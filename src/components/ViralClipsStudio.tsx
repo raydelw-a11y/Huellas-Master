@@ -2722,6 +2722,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         ⚡ Preparando vista previa ligera (720p) {previewProxyPct}% — puede ir lenta hasta entonces
                       </div>
                     )}
+                    {sourceMode === 'doc' && !useMasterSource && sourceVideoUrl && (
+                      <div className="absolute bottom-2 inset-x-2 z-30 px-2 py-1 rounded-lg bg-black/80 text-[10px] font-bold text-amber-200 text-center pointer-events-none">
+                        Vista provisional: es el video 16:9 ya exportado (trae sus propios subtítulos y título). El clip
+                        guardado no los lleva; el 9:16 del editor se está preparando.
+                      </div>
+                    )}
                     {selectedClip.reframeMode === 'fit_blur' && !useMasterSource && (
                       <video
                         src={viralMedia(playerVideoUrl)}

@@ -25399,9 +25399,23 @@ function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRan
   if (!info.rootFolder) return [];
   const windows = normalizeRenderWindows(parts.map((p) => ({ start: Math.max(0, p.start - padSec), end: p.end + padSec })));
   const candidates: string[] = [];
+  const clipsDir = path.join(info.rootFolder, '05_Clips_Video');
+  let clipFiles: string[] = [];
+  try {
+    clipFiles = fs.existsSync(clipsDir) ? fs.readdirSync(clipsDir).filter((n) => /\.(mp4|mov|webm)$/i.test(n)) : [];
+  } catch {}
   for (const i of viralScenesForRanges(info, windows)) {
-    const name = String(info.recipe.body.clips[i]?.fileName || '');
-    if (name) candidates.push(path.join(info.rootFolder, '05_Clips_Video', name));
+    const c = info.recipe.body.clips[i] || {};
+    const name = String(c.fileName || '');
+    if (name && clipFiles.includes(name)) {
+      candidates.push(path.join(clipsDir, name));
+      continue;
+    }
+    // The file is not under the name the editor sent: the exporter then takes the one with the scene's number
+    // (same rule as its own search), so every file with that number is brought down
+    const num = Number(c.clipNumber || i + 1);
+    const byNumber = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
+    for (const n of clipFiles) if (byNumber.test(n)) candidates.push(path.join(clipsDir, n));
   }
   for (const sub of ['02_Audio', 'Audio']) {
     try {
