@@ -417,6 +417,64 @@ function formatMMSS(sec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
+// Lines that never go inside a viral clip: the YouTube hook, the channel call, the slogan and the farewell
+const VIRAL_FORBIDDEN_LINE_RES = [
+  /^en los proximos minutos/,
+  /si quieres seguir cruzando el umbral/,
+  /dale like a este video/,
+  /cada historia deja una huella/,
+  /aqui seguimos sus rastros/,
+  /dejanos saber en los comentarios/,
+];
+function isViralForbiddenLine(text: string): boolean {
+  const t = String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return VIRAL_FORBIDDEN_LINE_RES.some((re) => re.test(t));
+}
+
+// Gemini's seconds are not trusted: it rounds them or adds up to reach the length, and a clip then starts or
+// ends in the middle of a sentence. Every piece is moved to whole sentences of the transcript (start = the
+// nearest sentence start, end = the nearest sentence end) and the forbidden lines are taken out.
+function snapViralPiecesToSentences(
+  pieces: Array<{ startSec: number; endSec: number }>,
+  sentences: Array<{ start: number; end: number; text: string }>
+): Array<{ startSec: number; endSec: number }> {
+  if (sentences.length === 0 || pieces.length === 0) return pieces;
+  const keep = new Set<number>();
+  for (const p of pieces) {
+    let i = 0;
+    let j = 0;
+    for (let k = 0; k < sentences.length; k++) {
+      if (Math.abs(sentences[k].start - p.startSec) < Math.abs(sentences[i].start - p.startSec)) i = k;
+      if (Math.abs(sentences[k].end - p.endSec) < Math.abs(sentences[j].end - p.endSec)) j = k;
+    }
+    for (let k = i; k <= Math.max(i, j); k++) if (!isViralForbiddenLine(sentences[k].text)) keep.add(k);
+  }
+  const idx = Array.from(keep).sort((a, b) => a - b);
+  const out: Array<{ startSec: number; endSec: number }> = [];
+  let runStart = -1;
+  for (let n = 0; n < idx.length; n++) {
+    if (runStart < 0) runStart = idx[n];
+    if (n === idx.length - 1 || idx[n + 1] !== idx[n] + 1) {
+      const first = sentences[runStart];
+      const last = sentences[idx[n]];
+      const prev = sentences[runStart - 1];
+      const next = sentences[idx[n] + 1];
+      // A little air: the voice is not clipped, and the line before or after is never touched
+      const st = Math.max(0, prev ? Math.max(prev.end + 0.05, first.start - 0.15) : first.start - 0.15);
+      const en = next ? Math.max(last.end, Math.min(last.end + 0.45, next.start - 0.1)) : last.end + 0.45;
+      if (en > st) out.push({ startSec: Number(st.toFixed(2)), endSec: Number(en.toFixed(2)) });
+      runStart = -1;
+    }
+  }
+  return out.length > 0 ? out : pieces;
+}
+
 function buildWordsFromSegmentClient(
   text: string,
   startSec: number,
@@ -522,7 +580,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // 4. Global Caption & Overlay Customization
   // Viral Clips: como máximo 2 palabras por línea de caption
   const [wordsPerLine, setWordsPerLine] = useState<number>(3);
-  const [fontSizeScale, setFontSizeScale] = useState<number>(1.0);
+  const [fontSizeScale, setFontSizeScale] = useState<number>(1.3); // XL Viral by default
   const [captionYPercent, setCaptionYPercent] = useState<number>(75);
   // The documentary's 9:16 look (logo + captions), mirrored by the preview and used by the render
   const [look916, setLook916] = useState<{
@@ -1078,13 +1136,26 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const buildViralClipsFromList = (list: any[], origin: 'gemini' | 'local'): ViralClipSuggestion[] =>
     list.map((c: any, idx: number) => {
       // Gemini may give the clip as several pieces in order (cuts allowed): the clip spans from the first to the last
-      const rawPieces: Array<{ startSec: number; endSec: number }> = (Array.isArray(c.segments) ? c.segments : [])
+      const givenPieces: Array<{ startSec: number; endSec: number }> = (Array.isArray(c.segments) ? c.segments : [])
         .map((r: any) =>
           Array.isArray(r)
             ? { startSec: Number(r[0]), endSec: Number(r[1]) }
             : { startSec: Number(r?.startSec ?? r?.start), endSec: Number(r?.endSec ?? r?.end) }
         )
         .filter((r: any) => Number.isFinite(r.startSec) && Number.isFinite(r.endSec) && r.endSec > r.startSec);
+      // Gemini's clips are moved to whole sentences, without the forbidden lines
+      const wholeClip = { startSec: Number(c.startSec), endSec: Number(c.endSec) };
+      const rawPieces: Array<{ startSec: number; endSec: number }> =
+        origin === 'gemini'
+          ? snapViralPiecesToSentences(
+              givenPieces.length > 0
+                ? givenPieces
+                : Number.isFinite(wholeClip.startSec) && wholeClip.endSec > wholeClip.startSec
+                  ? [wholeClip]
+                  : [],
+              transcriptSegments
+            )
+          : givenPieces;
       const st = Math.max(
         0,
         rawPieces.length > 0 ? Math.min(...rawPieces.map((r) => r.startSec)) : Number(c.startSec) || 0
@@ -1286,12 +1357,20 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     const fresh = built.filter((c) => !keptIds.has(c.id));
     setViralClips([...keptPublished, ...fresh]);
     const firstNew = fresh[0] || built[0];
+    // After moving the edges to whole sentences a clip may end up shorter than asked: it is said, not hidden
+    const askedMin = targetDurationRange === '15_30' ? 18 : targetDurationRange === '60_90' ? 62 : 30;
+    const shortOnes = fresh.filter((c) => Number(c.durationSec) < askedMin);
+    const shortNote = shortOnes.length
+      ? ` ⚠️ ${shortOnes.length === 1 ? 'Quedó 1 clip' : `Quedaron ${shortOnes.length} clips`} por debajo de ${askedMin} s: ${shortOnes
+          .map((c) => `#${keptPublished.length + fresh.indexOf(c) + 1} (${Math.round(Number(c.durationSec))} s)`)
+          .join(', ')}.`
+      : '';
     setSelectedClipId(firstNew.id);
     setPlayheadSec(firstNew.startSec);
     setActionToast(
       `✅ Gemini eligió ${fresh.length} clips. Ya están en la lista.${
         keptPublished.length ? ` Se conservan los ${keptPublished.length} ya publicados.` : ''
-      }${styleNote}`
+      }${shortNote}${styleNote}`
     );
     return true;
   };
