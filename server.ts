@@ -25196,6 +25196,8 @@ type ViralTramoRequest = {
   failedAt: number;
   /** The recipe it failed with (its content, not its date: the editor re-sends the same recipe often) */
   failedRecipeKey: string;
+  /** Files it needs that are only in iCloud and were asked for (0: none; it renders when they are on the Mac) */
+  downloading?: number;
 };
 type ViralRecipeInfo = {
   docId: string;
@@ -25388,6 +25390,46 @@ function findViralTramo(info: ViralRecipeInfo, quality: ViralTramoQuality, parts
   }
   return best;
 }
+/**
+ * Files a stretch needs that are only in iCloud (macOS frees old documentaries' files when the disk is short):
+ * its scenes and the documentary's voice and songs. The exporter cannot read those; they are asked for first.
+ */
+const viralIcloudAskedAt = new Map<string, number>();
+function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRange[], padSec: number): string[] {
+  if (!info.rootFolder) return [];
+  const windows = normalizeRenderWindows(parts.map((p) => ({ start: Math.max(0, p.start - padSec), end: p.end + padSec })));
+  const candidates: string[] = [];
+  for (const i of viralScenesForRanges(info, windows)) {
+    const name = String(info.recipe.body.clips[i]?.fileName || '');
+    if (name) candidates.push(path.join(info.rootFolder, '05_Clips_Video', name));
+  }
+  for (const sub of ['02_Audio', 'Audio']) {
+    try {
+      const dir = path.join(info.rootFolder, sub);
+      if (!fs.existsSync(dir)) continue;
+      for (const name of fs.readdirSync(dir)) {
+        if (/\.(mp3|m4a|wav)(\.icloud)?$/i.test(name)) candidates.push(path.join(dir, name));
+      }
+    } catch {}
+  }
+  return candidates.filter((file) => {
+    try {
+      return isDatalessIcloudStub(path.basename(file), fs.statSync(file));
+    } catch {
+      return false;
+    }
+  });
+}
+function askIcloudForFiles(files: string[]) {
+  if (process.platform !== 'darwin') return;
+  const now = Date.now();
+  for (const file of files) {
+    if (now - (viralIcloudAskedAt.get(file) || 0) < 60000) continue;
+    viralIcloudAskedAt.set(file, now);
+    // "brctl download" only asks iCloud for the file; macOS brings it down in the background
+    execFile('brctl', ['download', file], { timeout: 20000 }, () => {});
+  }
+}
 const viralTramoRequestKey = (docId: string, quality: ViralTramoQuality, parts: RenderTimeRange[]) =>
   `${docId}|${quality}|${parts.map((p) => `${p.start.toFixed(2)}-${p.end.toFixed(2)}`).join(',')}`;
 
@@ -25396,6 +25438,8 @@ type ViralTramoStatus = {
   tramo: ViralTramoMeta | null;
   progressPct: number;
   error: string;
+  /** Files still coming down from iCloud before it can be rendered */
+  downloading?: number;
 };
 /**
  * Where the stretch of these pieces stands. With `ask`, it is also asked for: it gets rendered as soon as the
@@ -25446,6 +25490,7 @@ function viralTramoStatus(docId: string, quality: ViralTramoQuality, rawParts: R
         ? Number(activeRenderJobState.progressPct) || 0
         : 0,
     error: '',
+    downloading: building ? 0 : req.downloading || 0,
   };
 }
 function pruneViralTramos() {
@@ -25596,7 +25641,18 @@ function tickViralTramos() {
   pending.sort((a, b) =>
     a.quality !== b.quality ? (a.quality === 'final' ? -1 : 1) : a.quality === 'final' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt
   );
-  void buildViralTramo(pending[0]);
+  for (const req of pending) {
+    // Files that are only in iCloud are asked for; the stretch waits for them and the next one goes meanwhile
+    const info = viralRecipeInfoFor(req.docId);
+    const inCloud = info ? viralTramoFilesOnlyInIcloud(info, req.parts, VIRAL_TRAMO_QUALITY[req.quality].padSec) : [];
+    req.downloading = inCloud.length;
+    if (inCloud.length > 0) {
+      askIcloudForFiles(inCloud);
+      continue;
+    }
+    void buildViralTramo(req);
+    return;
+  }
 }
 setInterval(() => {
   if ([...viralRenderJobs.values()].some((j) => j.status === 'waiting_master')) pumpViralRenderQueue();
@@ -25613,6 +25669,8 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[]) {
     building: st.state === 'building' || st.state === 'waiting',
     // The exporter is busy with something else (an export of the user, another clip): this one waits its turn
     waiting: st.state === 'waiting',
+    // Files of the clip that are only in iCloud and are coming down to the Mac first
+    downloading: st.downloading || 0,
     progressPct: st.progressPct,
     exists: !!t,
     fresh: !!t,
@@ -25774,7 +25832,9 @@ function publicViralRenderJob(j: ViralRenderJob) {
       ? (() => {
           const st = viralTramoStatus(j.docId, 'final', viralClipPartsFromBody(j.body), false);
           return {
-            masterState: st.state === 'no_recipe' ? 'no_recipe' : st.state === 'building' ? 'building' : 'waiting',
+            masterState:
+              st.state === 'no_recipe' ? 'no_recipe' : st.state === 'building' ? 'building' : st.downloading ? 'downloading' : 'waiting',
+            masterDownloading: st.downloading || 0,
             masterProgressPct: st.progressPct,
             masterError: st.error,
           };

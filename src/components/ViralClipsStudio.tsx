@@ -473,6 +473,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     building: boolean;
     /** The Mac's exporter is busy with something else: this stretch waits its turn */
     waiting?: boolean;
+    /** Files of the clip that are only in iCloud and are coming down to the Mac first */
+    downloading?: number;
     progressPct: number;
     exists: boolean;
     fresh: boolean;
@@ -1597,6 +1599,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             prev.state === next.state &&
             prev.progressPct === next.progressPct &&
             prev.waiting === next.waiting &&
+            prev.downloading === next.downloading &&
             prev.lastError === next.lastError
               ? prev
               : next
@@ -2110,6 +2113,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     progressPct: number;
     elapsedSec: number;
     masterState?: string;
+    masterDownloading?: number;
     masterProgressPct?: number;
     masterError?: string;
     finishedAt: number;
@@ -2445,6 +2449,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     </>
                   ) : state === 'error' ? (
                     <>⚠️ No se pudo preparar el 9:16 de este clip: {lastErrorLine || 'error del exportador'}</>
+                  ) : mine?.downloading ? (
+                    <>
+                      ☁️ Bajando de iCloud a la Mac {mine.downloading} archivo{mine.downloading === 1 ? '' : 's'} que usa este
+                      clip (sus escenas, la voz o la música estaban solo en iCloud). Al terminar se prepara su 9:16 solo
+                      {sourceVideoUrl ? '; mientras tanto se ve el video 16:9 recortado, con sus subtítulos y título propios' : ''}.
+                    </>
                   ) : (
                     <>
                       ⚙️ Preparando el 9:16 de este clip desde el editor
@@ -3781,6 +3791,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                               {j.status === 'waiting_master'
                                 ? j.masterState === 'no_recipe'
                                   ? '⏳ Falta abrir el documental en el Editor (Mac)'
+                                  : j.masterState === 'downloading'
+                                  ? `☁️ Bajando de iCloud (${j.masterDownloading || 0} archivos)`
                                   : j.masterState === 'building'
                                   ? `⚙️ Preparando su tramo 9:16${j.masterProgressPct ? ` (${j.masterProgressPct}%)` : ''}`
                                   : '⏳ En cola (tramo 9:16)'
