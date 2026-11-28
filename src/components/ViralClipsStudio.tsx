@@ -202,6 +202,33 @@ function writeViralPublishedQueue(q: ViralPublishedQueue) {
     localStorage.setItem(VIRAL_PUBLISHED_QUEUE_KEY, JSON.stringify(q));
   } catch {}
 }
+/** A mark the Mac (or GitHub) already has stops waiting on this device. */
+function dropViralPublishedFromQueue(docId: string, clipId: string, at: number) {
+  const q = readViralPublishedQueue();
+  const waiting = q[docId];
+  if (!waiting || !waiting[clipId] || (Number(waiting[clipId].at) || 0) > at) return;
+  delete waiting[clipId];
+  if (Object.keys(waiting).length === 0) delete q[docId];
+  writeViralPublishedQueue(q);
+}
+/**
+ * Sends one mark straight to the Mac, in a small request of its own that goes on even if the page is left
+ * right away (a phone switches app as soon as the clip is marked). True when the Mac kept it.
+ */
+async function sendViralPublishedMarkToMac(docId: string, clipId: string, mark: ViralPublishedMark): Promise<boolean> {
+  try {
+    const resp = await fetch(viralApi('/api/viral-clips/published-mark'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({ docId, clipId, published: mark.published, publishedAt: mark.publishedAt, at: mark.at }),
+    });
+    const data = resp.ok ? await resp.json().catch(() => null) : null;
+    return Boolean(data?.ok);
+  } catch {
+    return false;
+  }
+}
 /** The clips with the given marks applied (only marks newer than the clip's own last change). */
 function applyViralPublishedMarks<T extends { id: string }>(clips: T[], marks?: ViralPublishedMarks | null): T[] {
   if (!marks) return clips;
@@ -855,11 +882,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             Array.isArray(data.clips) ? data.clips : [],
             readViralPublishedQueue()[selectedDocId]
           );
+          // Each waiting mark is sent to the Mac on its own and stops waiting only when the Mac has it
           {
-            const q = readViralPublishedQueue();
-            if (q[selectedDocId]) {
-              delete q[selectedDocId];
-              writeViralPublishedQueue(q);
+            const docIdOfQueue = selectedDocId;
+            for (const [clipId, mark] of Object.entries(readViralPublishedQueue()[docIdOfQueue] || {})) {
+              void sendViralPublishedMarkToMac(docIdOfQueue, clipId, mark).then((ok) => {
+                if (ok) dropViralPublishedFromQueue(docIdOfQueue, clipId, Number(mark.at) || 0);
+              });
             }
           }
           void fetchViralPublishedMarksFromGitHub(selectedDocId).then((remote) => {
@@ -3278,26 +3307,26 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   const setPublished = (isPublished: boolean, publishedAt: string | undefined) => {
                     const at = Date.now();
                     updateSelectedClip({ published: isPublished, publishedAt, publishedChangedAt: at });
-                    // Mac off: the mark goes to GitHub (every device sees it and the Mac picks it up when it
-                    // is back). It also waits on this device until GitHub has it.
-                    if (viralOffline && selectedDocId) {
+                    // The mark waits on this device until the Mac has it (or GitHub, with the Mac off: every
+                    // device sees it there and the Mac picks it up when it is back). It never depends on the
+                    // page getting to save the whole list a moment later.
+                    if (sourceMode === 'doc' && selectedDocId) {
                       const docId = selectedDocId;
                       const clipId = selectedClip.id;
                       const mark: ViralPublishedMark = { published: isPublished, publishedAt, at };
                       const q = readViralPublishedQueue();
                       q[docId] = { ...(q[docId] || {}), [clipId]: mark };
                       writeViralPublishedQueue(q);
-                      void pushViralPublishedMarksToGitHub(docId, q[docId]).then((ok) => {
-                        if (!ok) return;
-                        const q2 = readViralPublishedQueue();
-                        const waiting = q2[docId] || {};
-                        for (const id of Object.keys(waiting)) {
-                          if ((Number(waiting[id].at) || 0) <= at) delete waiting[id];
-                        }
-                        if (Object.keys(waiting).length === 0) delete q2[docId];
-                        else q2[docId] = waiting;
-                        writeViralPublishedQueue(q2);
-                      });
+                      const toGitHub = () =>
+                        void pushViralPublishedMarksToGitHub(docId, { [clipId]: mark }).then((ok) => {
+                          if (ok) dropViralPublishedFromQueue(docId, clipId, at);
+                        });
+                      if (viralOffline) toGitHub();
+                      else
+                        void sendViralPublishedMarkToMac(docId, clipId, mark).then((ok) => {
+                          if (ok) dropViralPublishedFromQueue(docId, clipId, at);
+                          else toGitHub();
+                        });
                     }
                   };
                   // The date field works in the device's own day (YYYY-MM-DD)

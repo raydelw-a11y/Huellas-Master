@@ -23106,6 +23106,18 @@ app.post('/api/viral-clips/saved', (req, res) => {
     let prevDocStyleLocked = false;
     try {
       const prev = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+      // A page that loaded the list before another device marked a clip as published sends its old copy of
+      // the whole list: the newer "published" mark of each clip is kept, whoever saves
+      const prevById = new Map<string, any>((Array.isArray(prev?.clips) ? prev.clips : []).map((c: any) => [String(c?.id || ''), c]));
+      for (const c of clips) {
+        const old = prevById.get(String(c?.id || ''));
+        if (old && (Number(old.publishedChangedAt) || 0) > (Number(c?.publishedChangedAt) || 0)) {
+          c.published = Boolean(old.published);
+          if (old.published && old.publishedAt) c.publishedAt = old.publishedAt;
+          else delete c.publishedAt;
+          c.publishedChangedAt = Number(old.publishedChangedAt);
+        }
+      }
       prevPending = prev?.pendingGeminiAnswer || null;
       prevYoutubeUrl = String(prev?.youtubeUrl || '');
       prevDocStyle = prev?.docStyle || null;
@@ -23137,6 +23149,35 @@ app.post('/api/viral-clips/saved', (req, res) => {
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudieron guardar los clips.' });
+  }
+});
+
+// One clip marked as published (or not) from any device: a small request of its own, so the mark does not
+// depend on the page getting to save the whole list (a phone leaves the page right after marking)
+app.post('/api/viral-clips/published-mark', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    const clipId = String(req.body?.clipId || '').trim();
+    const at = Number(req.body?.at) || Date.now();
+    if (!docId || !clipId) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+    const f = viralSavedFileFor(docId);
+    const data = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+    const clip = (Array.isArray(data?.clips) ? data.clips : []).find((c: any) => String(c?.id || '') === clipId);
+    if (!clip) return res.status(404).json({ ok: false, error: 'Ese clip no está en la lista guardada.' });
+    // Only a mark newer than the clip's own last change replaces it
+    if (at > (Number(clip.publishedChangedAt) || 0)) {
+      clip.published = Boolean(req.body?.published);
+      const publishedAt = String(req.body?.publishedAt || '').slice(0, 40);
+      if (clip.published && publishedAt) clip.publishedAt = publishedAt;
+      else delete clip.publishedAt;
+      clip.publishedChangedAt = at;
+      data.savedAt = Date.now();
+      writeFileAtomicUtf8(f, JSON.stringify(data));
+      scheduleViralPublicCopy(docId);
+    }
+    res.json({ ok: true, published: Boolean(clip.published), publishedAt: clip.publishedAt || '', publishedChangedAt: Number(clip.publishedChangedAt) || 0 });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar la marca.' });
   }
 });
 
