@@ -503,8 +503,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const [youtubeUrlInput, setYoutubeUrlInput] = useState<string>('');
 
   // 2. OpusClip Virality Engine Settings
+  // 62–90 s by default: TikTok only pays for videos longer than one minute
   const [targetDurationRange, setTargetDurationRange] = useState<'15_30' | '30_60' | '60_90'>(
-    '30_60'
+    '60_90'
   );
   // 0 = Auto: the analysis decides how many clips the video supports
   const [desiredClipCount, setDesiredClipCount] = useState<number>(0);
@@ -1278,10 +1279,20 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       valid.sort((a, b) => (Number(b.viralityScore) || 0) - (Number(a.viralityScore) || 0)),
       'gemini'
     );
-    setViralClips(built);
-    setSelectedClipId(built[0].id);
-    setPlayheadSec(built[0].startSec);
-    setActionToast(`✅ Gemini eligió ${built.length} clips. Ya están en la lista.${styleNote}`);
+    // Clips already posted are kept, first and in their order (their number and their file do not change);
+    // the new ones go after them
+    const keptPublished = sourceMode === 'doc' ? viralClips.filter((c) => c.published) : [];
+    const keptIds = new Set(keptPublished.map((c) => c.id));
+    const fresh = built.filter((c) => !keptIds.has(c.id));
+    setViralClips([...keptPublished, ...fresh]);
+    const firstNew = fresh[0] || built[0];
+    setSelectedClipId(firstNew.id);
+    setPlayheadSec(firstNew.startSec);
+    setActionToast(
+      `✅ Gemini eligió ${fresh.length} clips. Ya están en la lista.${
+        keptPublished.length ? ` Se conservan los ${keptPublished.length} ya publicados.` : ''
+      }${styleNote}`
+    );
     return true;
   };
 
@@ -1428,9 +1439,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       // Fallback client-side 100% Free Local OpusClip Virality Scorer (zero paid Gemini API calls)
       const list: any[] = [];
       const minDur =
-        targetDurationRange === '15_30' ? 18 : targetDurationRange === '60_90' ? 55 : 30;
+        targetDurationRange === '15_30' ? 18 : targetDurationRange === '60_90' ? 62 : 30;
       const maxDur =
-        targetDurationRange === '15_30' ? 32 : targetDurationRange === '60_90' ? 88 : 58;
+        targetDurationRange === '15_30' ? 32 : targetDurationRange === '60_90' ? 90 : 58;
       const totalSpan = Math.max(
         60,
         transcriptSegments[transcriptSegments.length - 1].end - transcriptSegments[0].start
@@ -1471,7 +1482,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         });
       }
       const built = buildViralClipsFromList(list, 'local');
-      setViralClips(built);
+      // Clips already posted stay first, as they are
+      const keptPublished = sourceMode === 'doc' ? viralClips.filter((c) => c.published) : [];
+      setViralClips([...keptPublished, ...built]);
       if (built[0]) {
         setSelectedClipId(built[0].id);
         setPlayheadSec(built[0].startSec);
@@ -2586,8 +2599,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-200"
                   >
                     <option value="15_30">⚡ 15s – 30s</option>
-                    <option value="30_60">🔥 30s – 60s (Ideal)</option>
-                    <option value="60_90">🎬 60s – 90s</option>
+                    <option value="30_60">🔥 30s – 60s</option>
+                    <option value="60_90">💰 62s – 90s (TikTok paga desde 1 min)</option>
                   </select>
                 </div>
 
@@ -2632,9 +2645,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     ? buildViralStyleRequest((await fetchOtherDocStyles()).map((o) => ({ title: o.title, style: o.style })))
                     : '';
                   const minDur =
-                    targetDurationRange === '15_30' ? 18 : targetDurationRange === '60_90' ? 55 : 30;
+                    targetDurationRange === '15_30' ? 18 : targetDurationRange === '60_90' ? 62 : 30;
                   const maxDur =
-                    targetDurationRange === '15_30' ? 32 : targetDurationRange === '60_90' ? 88 : 58;
+                    targetDurationRange === '15_30' ? 32 : targetDurationRange === '60_90' ? 90 : 58;
                   const formattedTranscript = transcriptSegments
                     .map(
                       (s, idx) =>
@@ -2656,9 +2669,21 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   const docContextBlock = ctxLines.length
                     ? ` DOCUMENTARY CONTEXT (the full video these clips promote): ${ctxLines.join('; ')}.`
                     : '';
+                  // Clips already posted stay in the list as they are: Gemini is told which, so it does not send the
+                  // same clip again (their lines may still be used inside a new, different clip)
+                  const publishedNow = sourceMode === 'doc' ? viralClips.filter((c) => c.published) : [];
+                  const publishedBlock = publishedNow.length
+                    ? ` ALREADY PUBLISHED CLIPS (they stay as they are; do NOT return any of them again, nor a clip that tells the same story with the same opening): ${publishedNow
+                        .map((c) => `"${c.hookBannerText || c.title}" (${Number(c.startSec).toFixed(1)}s–${Number(c.endSec).toFixed(1)}s)`)
+                        .join('; ')}. A NEW clip MAY reuse stretches of those ranges when it tells a different, longer story around them.`
+                    : '';
                   const webPrompt = `Act as OpusClip Pro and an expert viral short-form video editor. From the following timestamped Spanish transcript of "${
                     (ctxDoc?.publishTitle as string) || sourceTitle
-                  }",${docContextBlock} ${desiredClipCount > 0 ? `select the ${desiredClipCount} most viral standalone clips` : 'decide yourself how many standalone clips this transcript genuinely supports with strong viral potential (at most about one per 75 seconds of narration, so a longer documentary can give more, never fewer than 3, and never a weak one just to reach a number), and select them'}, each lasting between ${minDur}s and ${maxDur}s IN TOTAL. CLIP STRUCTURE: a clip is built from 1 to 4 pieces ("segments") of the transcript, ALWAYS in chronological order (never a flash-forward, hook teaser or any later moment placed before an earlier one). Use several pieces only when cutting out filler, a tangent or a slow passage makes the clip stronger: skip what is in between and keep the best lines. Every piece starts at the beginning of a phrase and ends at the end of a phrase (never in the middle of a sentence), is at least 4 seconds long, and the pieces together must read as one clear, self-contained story. FORBIDDEN LINES (never inside any piece, not even partly): the documentary's YouTube hook that promises what the video will show ("En los próximos minutos descubrirás…" and whatever that sentence goes on to say), the full channel call ("Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete…"), the short slogan ("Cada historia deja una huella. Aquí seguimos sus rastros."), and the closing invitation ("Déjanos saber en los comentarios…"). End the piece before such a line or start it after; a clip must never open, close or pass through one of them. The first piece opens with the strongest possible line, because the first 3 seconds decide whether people keep watching. If the moment already works as one continuous stretch, use a single piece. The clip length is the SUM of its pieces. CRITICAL OUTPUT LANGUAGE REQUIREMENT: Return ONLY a valid JSON object (no markdown commentary) where all audience-facing text fields ("title", "viralityReason", "hookBannerText", "socialCaption", "hashtags", "pinnedComment") are written in Neutral Spanish: {"clips":[{"title":"...","viralityScore":96,"viralityReason":"...","segments":[{"startSec":120.5,"endSec":138.2},{"startSec":146.0,"endSec":171.4}],"hookBannerText":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}]}. EVERY clip has its OWN publication text, written for that clip only, for a COLD VIEWER who has never seen the channel or the documentary and scrolls past in 2 seconds: every text must say WHERE and WHEN (or WHO) it happens and why it matters, never vague abstractions like "El lujo mortal" or "La gran paradoja", never pronouns or references that only make sense inside the documentary ("él", "esto", "la fortaleza" without naming it). "hookBannerText" is the on-screen title shown during the first 8 seconds (UPPERCASE, max 55 characters): it names the concrete place/era or protagonist AND the intrigue, e.g. "PARÍS, AÑO 1200: EL LUJO QUE ENVENENABA A LOS REYES". "title" is a clear headline for that clip (max 70 characters), also with place/era or protagonist, used only as the clip name and NEVER repeated inside the description. "socialCaption" is 2 or 3 short sentences in this order: (1) the context in one line (where, when, who, e.g. "En el París del año 1200, dentro de la fortaleza del Louvre…"), (2) the specific fact or revelation this clip shows, (3) an open question or curiosity gap about what the full documentary explains, so the viewer wants to watch it; it must not start with or contain the title, and it must NOT include links or invitations like "mira el video completo" or "enlace en la bio" (a fixed closing paragraph with that invitation is added automatically). "hashtags" holds EXACTLY 5 hashtags specific to that clip (no generic repeats across all clips, never more than 5, never fewer), and EVERY hashtag is made of EXACTLY TWO Spanish words joined in CamelCase with no spaces or accents (e.g. #HistoriaMedieval #EdadMedia #DatosCuriosos), never a single-word hashtag like #Historia or #Reels. "pinnedComment" is the comment the channel pins under that clip: 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the clip's topic that makes people want to answer (an opinion, a choice, or "¿sabías que…?"), and nothing else: it must NOT mention YouTube, the channel, the full documentary or any link (the page adds that where it belongs); no hashtags, different for every clip.${styleRequest} TIMESTAMPED TRANSCRIPT: ${formattedTranscript}`;
+                  }",${docContextBlock} ${desiredClipCount > 0 ? `select the ${desiredClipCount} most viral standalone clips` : 'decide yourself how many standalone clips this transcript genuinely supports with strong viral potential (at most about one per 75 seconds of narration, so a longer documentary can give more, never fewer than 3, and never a weak one just to reach a number), and select them'}, each lasting between ${minDur}s and ${maxDur}s IN TOTAL${
+                    targetDurationRange === '60_90'
+                      ? ' (HARD MINIMUM: never a clip under 62 seconds, because TikTok only pays for videos longer than one minute; reach the length with more real content of the same story, joining pieces if needed, never with filler)'
+                      : ''
+                  }.${publishedBlock} CLIP STRUCTURE: a clip is built from 1 to 4 pieces ("segments") of the transcript, ALWAYS in chronological order (never a flash-forward, hook teaser or any later moment placed before an earlier one). Use several pieces only when cutting out filler, a tangent or a slow passage makes the clip stronger: skip what is in between and keep the best lines. Every piece starts at the beginning of a phrase and ends at the end of a phrase (never in the middle of a sentence), is at least 4 seconds long, and the pieces together must read as one clear, self-contained story. FORBIDDEN LINES (never inside any piece, not even partly): the documentary's YouTube hook that promises what the video will show ("En los próximos minutos descubrirás…" and whatever that sentence goes on to say), the full channel call ("Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete…"), the short slogan ("Cada historia deja una huella. Aquí seguimos sus rastros."), and the closing invitation ("Déjanos saber en los comentarios…"). End the piece before such a line or start it after; a clip must never open, close or pass through one of them. The first piece opens with the strongest possible line, because the first 3 seconds decide whether people keep watching. If the moment already works as one continuous stretch, use a single piece. The clip length is the SUM of its pieces. CRITICAL OUTPUT LANGUAGE REQUIREMENT: Return ONLY a valid JSON object (no markdown commentary) where all audience-facing text fields ("title", "viralityReason", "hookBannerText", "socialCaption", "hashtags", "pinnedComment") are written in Neutral Spanish: {"clips":[{"title":"...","viralityScore":96,"viralityReason":"...","segments":[{"startSec":120.5,"endSec":138.2},{"startSec":146.0,"endSec":171.4}],"hookBannerText":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}]}. EVERY clip has its OWN publication text, written for that clip only, for a COLD VIEWER who has never seen the channel or the documentary and scrolls past in 2 seconds: every text must say WHERE and WHEN (or WHO) it happens and why it matters, never vague abstractions like "El lujo mortal" or "La gran paradoja", never pronouns or references that only make sense inside the documentary ("él", "esto", "la fortaleza" without naming it). "hookBannerText" is the on-screen title shown during the first 8 seconds (UPPERCASE, max 55 characters): it names the concrete place/era or protagonist AND the intrigue, e.g. "PARÍS, AÑO 1200: EL LUJO QUE ENVENENABA A LOS REYES". "title" is a clear headline for that clip (max 70 characters), also with place/era or protagonist, used only as the clip name and NEVER repeated inside the description. "socialCaption" is 2 or 3 short sentences in this order: (1) the context in one line (where, when, who, e.g. "En el París del año 1200, dentro de la fortaleza del Louvre…"), (2) the specific fact or revelation this clip shows, (3) an open question or curiosity gap about what the full documentary explains, so the viewer wants to watch it; it must not start with or contain the title, and it must NOT include links or invitations like "mira el video completo" or "enlace en la bio" (a fixed closing paragraph with that invitation is added automatically). "hashtags" holds EXACTLY 5 hashtags specific to that clip (no generic repeats across all clips, never more than 5, never fewer), and EVERY hashtag is made of EXACTLY TWO Spanish words joined in CamelCase with no spaces or accents (e.g. #HistoriaMedieval #EdadMedia #DatosCuriosos), never a single-word hashtag like #Historia or #Reels. "pinnedComment" is the comment the channel pins under that clip: 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the clip's topic that makes people want to answer (an opinion, a choice, or "¿sabías que…?"), and nothing else: it must NOT mention YouTube, the channel, the full documentary or any link (the page adds that where it belongs); no hashtags, different for every clip.${styleRequest} TIMESTAMPED TRANSCRIPT: ${formattedTranscript}`;
                   // A documentary's order goes to ITS Gemini chat (same conversation as its stages, so Gemini
                   // knows the documentary); other sources (MP4, YouTube link) use a new chat. The answer comes back
                   // to this screen (VIRAL_CLIPS_GEMINI_STAGE), never into a stage.

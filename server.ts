@@ -23768,9 +23768,9 @@ app.post('/api/viral-clips/analyze', async (req, res) => {
     }
 
     const minDur =
-      targetDurationRange === '15_30' ? 18 : targetDurationRange === '60_90' ? 55 : 30;
+      targetDurationRange === '15_30' ? 18 : targetDurationRange === '60_90' ? 62 : 30;
     const maxDur =
-      targetDurationRange === '15_30' ? 32 : targetDurationRange === '60_90' ? 88 : 58;
+      targetDurationRange === '15_30' ? 32 : targetDurationRange === '60_90' ? 90 : 58;
 
     // 100% Free Local OpusClip Virality & Retention Scoring Engine (0 paid Gemini API usage)
     const hookPowerRegex =
