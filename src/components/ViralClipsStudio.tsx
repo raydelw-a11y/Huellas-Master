@@ -1701,6 +1701,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       }),
     };
   }, [clipCuts, useMasterSource, activeStretch?.builtAt]);
+  // The clip's own 9:16 file opens already at the clip's first second ("#t=" in its address): a phone that
+  // drops the first jump still starts in the right place. Fixed per clip and file, so nudging the times does
+  // not load the video again.
+  const playStartRef = useRef<number>(0);
+  playStartRef.current = playCuts?.parts[0]?.srcStart || 0;
+  const playerVideoSrc = useMemo(() => {
+    const base = viralMedia(playerVideoUrl);
+    const start = playStartRef.current;
+    return base && useMasterSource && start > 0.5 ? `${base}#t=${start.toFixed(2)}` : base;
+  }, [playerVideoUrl, useMasterSource, selectedClip?.id]);
   const partRef = useRef<number>(0);
   // Where the player should be (seconds of the source video). An iPhone can drop a jump (before the video has
   // data, and at other moments) and keep playing from where it was: the captions stayed on the first line,
@@ -1751,19 +1761,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         // The video is there: the jump is done once it has a picture at that point
         if (!vid.seeking && vid.readyState >= 2) pendingSeekRef.current = null;
       } else {
-        // The jump was dropped: ask again, at most every 0.4 s and for about 12 s
+        // The jump was dropped: ask again, every 0.4 s at first and every 2 s after about 12 s. It is never
+        // given up: over a slow link (iPhone through the tunnel) the video takes long to have data, and giving
+        // up left it playing from the start of the file instead of from the clip.
         const now = performance.now();
-        if (vid.readyState >= 1 && now - lastSeekFixAtRef.current > 400) {
+        if (vid.readyState >= 1 && now - lastSeekFixAtRef.current > (seekRetriesRef.current > 30 ? 2000 : 400)) {
           lastSeekFixAtRef.current = now;
           seekRetriesRef.current += 1;
-          if (seekRetriesRef.current > 30) {
-            pendingSeekRef.current = null;
-            seekGaveUpRef.current = true;
-          } else {
-            try {
-              vid.currentTime = pending;
-            } catch {}
-          }
+          try {
+            vid.currentTime = pending;
+          } catch {}
         }
         return true;
       }
@@ -2730,7 +2737,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     )}
                     {selectedClip.reframeMode === 'fit_blur' && !useMasterSource && (
                       <video
-                        src={viralMedia(playerVideoUrl)}
+                        src={playerVideoSrc}
                         muted
                         playsInline
                         className="absolute inset-0 w-full h-full object-cover blur-xl brightness-50 scale-110 pointer-events-none"
@@ -2738,7 +2745,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     )}
                     <video
                       ref={videoRef}
-                      src={viralMedia(playerVideoUrl)}
+                      src={playerVideoSrc}
                       onTimeUpdate={handleTimeUpdate}
                       onLoadedMetadata={() => {
                         // Keep the place (on the clip's own timeline) when the player switches source or preview

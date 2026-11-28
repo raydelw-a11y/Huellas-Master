@@ -25162,7 +25162,8 @@ const VIRAL_TRAMO_QUALITY: Record<ViralTramoQuality, { resolution: string; bitra
   // What a saved clip is cut from (the clip itself comes out in 2K)
   final: { resolution: '2K_1440P', bitrateMbps: 35, padSec: 0.5 },
   // What the page plays: lighter, and with room on both sides so nudging the clip's times needs no new render
-  preview: { resolution: 'HD_1080P', bitrateMbps: 8, padSec: 3 },
+  // (5 Mbps: it reaches an iPhone through the tunnel; at 8 it took too long to start)
+  preview: { resolution: 'HD_1080P', bitrateMbps: 5, padSec: 3 },
 };
 const VIRAL_TRAMO_REQUEST_TTL_MS = 90 * 1000;
 const VIRAL_TRAMO_FAILURE_HOLD_MS = 10 * 60 * 1000;
