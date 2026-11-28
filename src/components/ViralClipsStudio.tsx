@@ -1790,6 +1790,67 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     return false;
   };
 
+  // What the player is doing on this device, told to the Mac (a phone cannot be inspected from there): a few
+  // short lines per clip, when it loads, plays, jumps or fails, and once a second while it starts playing.
+  const playerDiagCountRef = useRef<number>(0);
+  const sendPlayerDiag = (ev: string, vid: HTMLVideoElement | null) => {
+    try {
+      if (!vid || playerDiagCountRef.current >= 70) return;
+      playerDiagCountRef.current += 1;
+      const src = String(vid.currentSrc || vid.src || '');
+      const part = playCuts?.parts[Math.max(0, Math.min((playCuts?.parts.length || 1) - 1, partRef.current))];
+      const range = (r: TimeRanges) => (r.length ? [Number(r.start(0).toFixed(2)), Number(r.end(r.length - 1).toFixed(2))] : []);
+      void fetch(viralApi('/api/editor/voice-diagnostic'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          tag: 'viral-player',
+          ev,
+          n: playerDiagCountRef.current,
+          docId: selectedDocId,
+          clip: selectedClip?.id,
+          file: src.split('/').pop()?.split('?')[0].slice(-40),
+          frag: src.split('#')[1] || '',
+          ct: Number(vid.currentTime.toFixed(2)),
+          dur: Number((vid.duration || 0).toFixed(2)),
+          rs: vid.readyState,
+          net: vid.networkState,
+          seeking: vid.seeking,
+          paused: vid.paused,
+          seekable: range(vid.seekable),
+          buffered: range(vid.buffered),
+          err: vid.error ? `${vid.error.code}` : '',
+          wanted: Number(wantedSourceRef.current.toFixed(2)),
+          pending: pendingSeekRef.current,
+          retries: seekRetriesRef.current,
+          part: partRef.current,
+          partStart: part ? Number(part.srcStart.toFixed(2)) : null,
+          partEnd: part ? Number(part.srcEnd.toFixed(2)) : null,
+          useMaster: useMasterSource,
+          captionSec: Number(captionSec.toFixed(2)),
+          built: typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '',
+          ua: navigator.userAgent.slice(0, 120),
+        }),
+      }).catch(() => {});
+    } catch {}
+  };
+  const sendPlayerDiagRef = useRef(sendPlayerDiag);
+  sendPlayerDiagRef.current = sendPlayerDiag;
+  useEffect(() => {
+    playerDiagCountRef.current = 0;
+  }, [selectedClip?.id]);
+  useEffect(() => {
+    if (!isPlaying) return;
+    let ticks = 0;
+    const timer = window.setInterval(() => {
+      ticks += 1;
+      if (ticks > 12) window.clearInterval(timer);
+      else sendPlayerDiagRef.current('tick', videoRef.current);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isPlaying]);
+
   // Sync video player when the selected clip (or its cuts) changes: back to the first frame of the export
   useEffect(() => {
     if (selectedClip && videoRef.current) {
@@ -2747,16 +2808,28 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       ref={videoRef}
                       src={playerVideoSrc}
                       onTimeUpdate={handleTimeUpdate}
-                      onLoadedMetadata={() => {
+                      onLoadedMetadata={(e) => {
+                        sendPlayerDiag('loadedmetadata', e.currentTarget);
                         // Keep the place (on the clip's own timeline) when the player switches source or preview
                         seekClipTime(captionSec);
+                        sendPlayerDiag('after-first-jump', e.currentTarget);
                       }}
-                      onSeeked={(e) => void applyClipCutsAt(e.currentTarget)}
+                      onError={(e) => sendPlayerDiag('error', e.currentTarget)}
+                      onSeeked={(e) => {
+                        sendPlayerDiag('seeked', e.currentTarget);
+                        void applyClipCutsAt(e.currentTarget);
+                      }}
                       onLoadedData={(e) => void applyClipCutsAt(e.currentTarget)}
                       onCanPlay={(e) => void applyClipCutsAt(e.currentTarget)}
                       onPlaying={(e) => void applyClipCutsAt(e.currentTarget)}
-                      onPlay={() => setIsPlaying(true)}
-                      onPause={() => setIsPlaying(false)}
+                      onPlay={(e) => {
+                        sendPlayerDiag('play', e.currentTarget);
+                        setIsPlaying(true);
+                      }}
+                      onPause={(e) => {
+                        sendPlayerDiag('pause', e.currentTarget);
+                        setIsPlaying(false);
+                      }}
                       playsInline
                       className={`absolute top-0 left-0 z-10 w-full ${
                         useMasterSource
