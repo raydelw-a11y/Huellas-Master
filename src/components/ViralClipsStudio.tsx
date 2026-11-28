@@ -706,7 +706,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         const data = await resp.json();
         if (data.ok) {
           setSourceTitle(data.title || 'Documental');
-          setSourceVideoUrl(data.masterVideoUrl || data.masterVideo9x16Url || '');
+          // Only the 16:9 final serves as the provisional picture while the clip's own 9:16 is prepared. The 9:16
+          // Reel export does not: it carries its own captions and title, and without the intro its seconds
+          // are not the timeline's (the clip showed double texts, at the wrong place).
+          setSourceVideoUrl(data.masterVideoUrl || '');
           setSourceLocalPath(data.masterVideoPath || data.masterVideo9x16Path || '');
           setDocRootFolder(data.rootFolder || '');
           setSourceDurationSec(Number(data.durationSec) || 180);
