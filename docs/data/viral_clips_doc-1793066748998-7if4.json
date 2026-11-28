@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793066748998-7if4",
-  "savedAt": 1795904059820,
+  "savedAt": 1795905166165,
   "youtubeUrl": "https://youtu.be/ZJVaGxrCmlU",
   "docStyle": {
     "titleFont": "league_gothic",
@@ -207,116 +207,99 @@
       "publishedChangedAt": 1795899594880
     },
     {
-      "id": "vc-1795362366209-6",
-      "rank": 7,
-      "title": "El secreto de la élite tras los muros del Louvre en el año 1200",
-      "viralityScore": 91,
+      "id": "vc-1795905165347-0",
+      "rank": 1,
+      "title": "París en el año 1200: Notre Dame, ciencia y azul más caro que el oro",
+      "viralityScore": 95,
       "scoreBreakdown": {
         "hook": 95,
         "retention": 92,
         "emotion": 94,
         "completeness": 91
       },
-      "viralityReason": "Apertura cinematográfica de alto impacto diseñada originalmente como gancho principal del documental, ideal para captar audiencias frías con promesa de revelación.",
-      "structureMode": "hook_teaser",
-      "startSec": 16.2,
-      "endSec": 42.9,
-      "durationSec": 26.7,
-      "hookTeaserStartSec": 30.9,
-      "hookTeaserEndSec": 41.8,
-      "hookBannerText": "AÑO 1200: EL SECRETO TRAS LOS MUROS DEL LOUVRE",
-      "storyTeaserDurationSec": 20,
-      "socialCaption": "Año 1200, París: tras los muros de piedra blanca del castillo del Louvre vivían la corona y la alta nobleza de Francia. Mientras afuera el pueblo caminaba sobre barro, cruzar esas murallas significaba ganar décadas de vida. ¿Cuál era el secreto que separaba a la élite del pueblo?",
-      "hashtags": "#CastilloLouvre #ParisMedieval #HistoriaUniversal #ViajeEnElTiempo #EdadMedia",
+      "viralityReason": "Combina hitos icónicos como Notre Dame y la Universidad de París con un dato visualmente fascinante: lapislázuli traído desde Afganistán más caro por gramo que el oro puro.",
+      "structureMode": "continuous",
+      "startSec": 415,
+      "endSec": 485,
+      "durationSec": 70,
+      "hookBannerText": "PARÍS, AÑO 1200: EL PIGMENTO MÁS CARO QUE EL ORO",
+      "socialCaption": "En el año 1200, a pocos pasos de la fortaleza del Louvre, París se convirtió en el mayor centro cultural e intelectual de Occidente. Mientras se alzaban los vitrales de Notre Dame y nacía la Universidad de París, los talleres reales molían lapislázuli de Afganistán para crear un pigmento azul más costoso que el oro. ¿Qué ironía silenciosa se escondía detrás de todo este esplendor intelectual y artístico?",
+      "hashtags": "#ParisMedieval #NotreDame #UniversidadParis #BlancaCastilla #ArteGotico",
+      "pinnedComment": "💎 ¿Sabías que en el año 1200 existía un pigmento azul más caro por gramo que el oro puro?",
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini",
-      "pinnedComment": "🏰 Si pudieras cruzar una sola noche los muros del Louvre de 1200, ¿qué querrías ver primero?"
+      "origin": "gemini"
     },
     {
-      "id": "vc-1795362366209-7",
-      "rank": 8,
-      "title": "Oro potable y perlas trituradas: la medicina de los reyes de Francia",
-      "viralityScore": 90,
+      "id": "vc-1795905165347-1",
+      "rank": 2,
+      "title": "Louvre, año 1200: el palacio medieval sin frío ni humedad",
+      "viralityScore": 94,
       "scoreBreakdown": {
         "hook": 95,
         "retention": 92,
         "emotion": 94,
         "completeness": 91
       },
-      "viralityReason": "El contraste entre la fortaleza militar de siete llaves y los remedios médicos extravagantes (azúcar bajo llave, perlas y oro líquido) mantiene la intriga de principio a fin.",
-      "structureMode": "hook_teaser",
-      "startSec": 499.4,
-      "endSec": 535.8,
-      "durationSec": 36.4,
-      "hookTeaserStartSec": 521.5,
-      "hookTeaserEndSec": 535.8,
-      "hookBannerText": "LOUVRE, AÑO 1200: ORO Y PERLAS COMO MEDICINA",
-      "storyTeaserDurationSec": 20,
-      "socialCaption": "En el corazón del castillo del Louvre, en el año 1200, el rey Felipe II Augusto guardaba su tesoro en una torre de 31 metros con muros de cuatro metros de grosor. Cuando los nobles enfermaban, sus médicos les recetaban azúcar guardada bajo llave, perlas trituradas y oro bebible. ¿Curaban de verdad aquellos remedios de reyes?",
-      "hashtags": "#MedicinaMedieval #EdadMedia #CastilloLouvre #DatosCuriosos #ReyesMedievales",
+      "viralityReason": "Rompe de inmediato el cliché del castillo medieval oscuro y helado con un contraste sensorial potente entre el barro de París y el lujo térmico de Felipe II Augusto.",
+      "structureMode": "continuous",
+      "startSec": 16,
+      "endSec": 106,
+      "durationSec": 65.5,
+      "segments": [
+        {
+          "startSec": 16,
+          "endSec": 41.5
+        },
+        {
+          "startSec": 66,
+          "endSec": 106
+        }
+      ],
+      "hookBannerText": "LOUVRE, AÑO 1200: EL CASTILLO QUE NO TENÍA FRÍO",
+      "socialCaption": "En el París del año 1200, el rey Felipe II Augusto levantó la fortaleza del Louvre como un refugio de piedra caliza blanca junto al río Sena. Mientras afuera el invierno castigaba los barrios bajos, adentro las chimeneas de roble ardían las 24 horas y muros de cuatro metros cubiertos con tapices de oro retenían el calor. ¿Cómo lograba este entorno artificial duplicar los años de vida de la nobleza frente al pueblo?",
+      "hashtags": "#LouvreMedieval #ParisAntiguo #FelipeSegundo #EdadMedia #HistoriaFrancia",
+      "pinnedComment": "🔥 ¿Creías que todos los castillos de la Edad Media eran oscuros y helados o ya sabías cómo se calefaccionaban los palacios reales?",
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini",
-      "pinnedComment": "💊 Perlas trituradas y oro bebible como medicina: ¿te los habrías tomado?"
+      "origin": "gemini"
     },
     {
-      "id": "vc-1795362366209-8",
-      "rank": 9,
-      "title": "El azul de Afganistán que en el París de 1200 valía más que el oro",
-      "viralityScore": 89,
+      "id": "vc-1795905165347-2",
+      "rank": 3,
+      "title": "La Gran Torre del Louvre en 1200: tesoro real y medicina de oro",
+      "viralityScore": 93,
       "scoreBreakdown": {
         "hook": 95,
         "retention": 92,
         "emotion": 94,
         "completeness": 91
       },
-      "viralityReason": "Conecta hitos icónicos reconocibles globalmente (Notre Dame, Universidad de París) con un dato de valor extremo (lapislázuli traído a 6.000 km más caro que el oro).",
-      "structureMode": "hook_teaser",
-      "startSec": 415.3,
-      "endSec": 464,
-      "durationSec": 48.7,
-      "hookTeaserStartSec": 451.1,
-      "hookTeaserEndSec": 464,
-      "hookBannerText": "PARÍS, AÑO 1200: UN AZUL MÁS CARO QUE EL ORO",
-      "storyTeaserDurationSec": 20,
-      "socialCaption": "En el año 1200, París se convertía en la capital cultural de Occidente: se alzaba Notre Dame y nacía la Universidad de París. En los talleres reales molían lapislázuli traído desde Afganistán, a más de 6.000 kilómetros, para crear un azul más caro que el oro. ¿Para qué usaba la corte un color tan valioso?",
-      "hashtags": "#ArteMedieval #NotreDame #ParisMedieval #HistoriaDelArte #DatosCuriosos",
+      "viralityReason": "Une el misterio de la torre central bajo siete llaves con remedios exóticos como azúcar bajo llave y oro potable, cerrando con el hallazgo real que hoy sigue bajo el museo.",
+      "structureMode": "continuous",
+      "startSec": 485.5,
+      "endSec": 611,
+      "durationSec": 75.5,
+      "segments": [
+        {
+          "startSec": 485.5,
+          "endSec": 536
+        },
+        {
+          "startSec": 586,
+          "endSec": 611
+        }
+      ],
+      "hookBannerText": "LOUVRE, AÑO 1200: ORO POTABLE Y SIETE LLAVES",
+      "socialCaption": "En el centro de la fortaleza del Louvre en el año 1200 se alzaba una torre de 31 metros donde Felipe II Augusto guardaba el tesoro real bajo siete llaves de hierro. Allí, médicos de Salerno y Montpellier trataban a la nobleza con azúcar de caña, perlas trituradas y oro potable, y sus cimientos originales aún sobreviven bajo el museo actual. ¿Qué enfermedad terminó cobrando factura a los reyes pese a toda esta medicina de élite?",
+      "hashtags": "#GranTorre #MuseoLouvre #MedicinaMedieval #TesoroReal #ArqueologiaParis",
+      "pinnedComment": "🗝️ Si pudieras bajar hoy a los cimientos medievales del Museo del Louvre, ¿qué secreto del año 1200 te gustaría ver de cerca?",
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini",
-      "pinnedComment": "🎨 ¿Sabías que un azul podía valer más que el oro? Dinos qué color te parecería hoy un lujo."
-    },
-    {
-      "id": "vc-1795362366209-9",
-      "rank": 10,
-      "title": "Cómo se calentaba el castillo del Louvre en pleno siglo XIII",
-      "viralityScore": 88,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Resuelve una duda cotidiana muy común sobre la vida en castillos antiguos (cómo combatían el frío extremo) con detalles arquitectónicos y materiales precisos.",
-      "structureMode": "hook_teaser",
-      "startSec": 67.7,
-      "endSec": 105.7,
-      "durationSec": 38,
-      "hookTeaserStartSec": 81.1,
-      "hookTeaserEndSec": 88.3,
-      "hookBannerText": "LOUVRE, SIGLO XIII: ASÍ VENCÍAN EL FRÍO",
-      "storyTeaserDurationSec": 20,
-      "socialCaption": "A comienzos del siglo XIII, bajo el rey Felipe II Augusto, el castillo del Louvre resplandecía junto al río Sena. Mientras el invierno golpeaba los barrios pobres de París, dentro ardían chimeneas día y noche y los muros de cuatro metros se cubrían con tapices con hilos de oro. ¿Cómo era el lujo de vivir en el palacio del rey?",
-      "hashtags": "#ArquitecturaMedieval #CastillosMedievales #EdadMedia #IngenieriaAntigua #CastilloLouvre",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini",
-      "pinnedComment": "🔥 ¿Cómo crees que se calentaba un castillo sin calefacción? Cuéntanos tu idea."
+      "origin": "gemini"
     }
   ]
 }
