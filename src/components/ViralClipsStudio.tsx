@@ -323,7 +323,43 @@ async function pushViralPublishedMarksToGitHub(docId: string, newMarks: ViralPub
 // Closing line of the pinned comment on Facebook: it carries the link the description promises ("el enlace
 // está en los comentarios") — the documentary's own link when it was pasted, otherwise the channel's
 // Last text to copy, for every network: the call to tap the link
-const VIRAL_TAP_HERE_TEXT = '¡TOCA AQUÍ PARA VER EL DOCUMENTAL COMPLETO!';
+// The call to tap the link: one of these, picked at random every time a clip is opened (never the one shown last)
+const VIRAL_TAP_HERE_TEXTS = [
+  '¡TOCA AQUÍ PARA VER EL DOCUMENTAL COMPLETO!',
+  '¡MIRA EL DOCUMENTAL COMPLETO AQUÍ!',
+  '¡LA HISTORIA COMPLETA ESTÁ AQUÍ, TOCA PARA VERLA!',
+  '¡TOCA AQUÍ Y DESCUBRE LA HISTORIA COMPLETA!',
+  '¿QUIERES SABER CÓMO TERMINA? ¡TOCA AQUÍ!',
+  '¡EL DOCUMENTAL COMPLETO TE ESPERA AQUÍ!',
+  '¡TOCA AQUÍ PARA VER TODO LO QUE NO CABE EN ESTE CLIP!',
+  '¡ESTO ES SOLO UNA PARTE: MIRA EL DOCUMENTAL COMPLETO AQUÍ!',
+  '¡SIGUE LA HISTORIA AQUÍ: DOCUMENTAL COMPLETO!',
+  '¡TOCA AQUÍ Y MIRA EL DOCUMENTAL DE PRINCIPIO A FIN!',
+  '¡TOCA AQUÍ: DOCUMENTAL COMPLETO!',
+  '¡MIRA EL DOCUMENTAL COMPLETO!',
+  '¡LA HISTORIA COMPLETA, AQUÍ!',
+  '¡TOCA Y MIRA EL DOCUMENTAL!',
+  '¡DOCUMENTAL COMPLETO AQUÍ!',
+  '¡TOCA AQUÍ!',
+  '¡VIDEO COMPLETO AQUÍ!',
+  '¡MIRA EL DOCUMENTAL!',
+  '¡HISTORIA COMPLETA AQUÍ!',
+  '¡VER DOCUMENTAL COMPLETO!',
+];
+const VIRAL_TAP_HERE_LAST_KEY = 'huellas_viral_tap_here_last';
+/** A text of the list at random, different from the one shown last on this device. */
+function pickViralTapHereIndex(): number {
+  let last = -1;
+  try {
+    last = Number(localStorage.getItem(VIRAL_TAP_HERE_LAST_KEY) ?? -1);
+  } catch {}
+  let next = Math.floor(Math.random() * VIRAL_TAP_HERE_TEXTS.length);
+  if (next === last) next = (next + 1) % VIRAL_TAP_HERE_TEXTS.length;
+  try {
+    localStorage.setItem(VIRAL_TAP_HERE_LAST_KEY, String(next));
+  } catch {}
+  return next;
+}
 const VIRAL_FACEBOOK_COMMENT_CLOSING = '¡Para ver el documental completo, visita nuestro canal de YouTube!';
 const VIRAL_YOUTUBE_CHANNEL_URL = 'https://youtube.com/@huellas_de_la_humanidad';
 
@@ -640,6 +676,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // Always TikTok / Instagram to begin with: the choice is not remembered, and every clip and every
   // documentary opens on it again (Facebook is picked by hand for the moment it is needed).
   const [linkPlace, setLinkPlace] = useState<ViralLinkPlace>('bio');
+  const [tapHereIdx, setTapHereIdx] = useState<number>(() => pickViralTapHereIndex());
   useEffect(() => {
     try {
       // The choice used to be remembered here
@@ -728,7 +765,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
 
   useEffect(() => {
     setLinkPlace('bio');
+    setTapHereIdx(pickViralTapHereIndex());
   }, [selectedClipId, selectedDocId]);
+  const tapHereText = VIRAL_TAP_HERE_TEXTS[tapHereIdx] || VIRAL_TAP_HERE_TEXTS[0];
   const selectedClip = useMemo(
     () => viralClips.find((c) => c.id === selectedClipId) || viralClips[0] || null,
     [viralClips, selectedClipId]
@@ -3851,7 +3890,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <span className="text-[11px] font-bold text-slate-300">👆 Texto del enlace:</span>
                     <button
                       type="button"
-                      onClick={() => copyText('tapHere', VIRAL_TAP_HERE_TEXT)}
+                      onClick={() => copyText('tapHere', tapHereText)}
                       className="text-[11px] text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
                     >
                       {copiedField === 'tapHere' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
@@ -3859,7 +3898,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     </button>
                   </div>
                   <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words">
-                    {VIRAL_TAP_HERE_TEXT}
+                    {tapHereText}
                   </p>
                 </div>
 
