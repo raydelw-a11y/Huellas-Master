@@ -160,17 +160,11 @@ const ClassicPosterTitle: React.FC<ViralPosterTitleProps> = ({
       }}
       aria-hidden={!visible}
     >
-      {/* Soft dark shadow under the letters (whole, so the worn spots read dark) */}
-      {/* Shadow and outline in separate layers: Safari (iPhone) also casts the shadow of the outline when both
-          sit on the same text, and the title came out wrapped in a thick black cloud */}
-      <div style={{ ...base, color: 'transparent', textShadow: '0 0 0.1em rgba(0,0,0,0.95), 0 0 0.22em rgba(0,0,0,0.85)' }}>
+      {/* The same soft shadow the exported clip draws: the letters again in black with a thick edge, blurred as
+          a whole (no text-shadow: browsers do not draw it alike) */}
+      <div style={{ ...base, color: '#000', filter: 'blur(0.111em)', opacity: 0.93 }}>
         {lines.map((line, i) => (
-          <div key={i}>{line.replace('|', ' ')}</div>
-        ))}
-      </div>
-      <div style={{ ...base, color: 'transparent' }}>
-        {lines.map((line, i) => (
-          <div key={i} style={{ WebkitTextStroke: '0.12em rgba(0,0,0,0.9)' }}>
+          <div key={i} style={{ WebkitTextStroke: '0.195em #000' }}>
             {line.replace('|', ' ')}
           </div>
         ))}

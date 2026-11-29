@@ -237,25 +237,31 @@ export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
   const capTopInLine = ((1 - (m.ascentEm + m.descentEm)) / 2 + m.ascentEm - m.capEm) * fontPx;
   const colorOf = (w: ViralTitleWordDraw) => (w.accent ? docStyle.titleAccentColor : docStyle.titleColor);
   const px = (units: number) => `${(units * unit).toFixed(2)}px`;
-  // The shadow and the outline go in two separate layers: Safari (iPhone) also casts the shadow of the outline
-  // when both sit on the same text, and the title came out wrapped in a thick black cloud
+  // What lies under the letters, drawn the way the exported clip draws it (server/viralTitleArt.ts): each
+  // piece is the word again with a thick edge, blurred as a whole. No text-shadow: Chrome and Safari (iPhone)
+  // do not draw it alike, and the preview showed a sharp black edge the video does not have.
   const underStyles = (color: string): React.CSSProperties[] => {
-    const shadows: string[] = [];
-    let stroke = 0;
-    if (docStyle.shadow === 'soft') {
-      shadows.push(`0 0 ${px(0.077)} rgba(0,0,0,0.95)`, `0 0 ${px(0.169)} rgba(0,0,0,0.85)`);
-      stroke = 0.092;
-    } else if (docStyle.shadow === 'hard') {
-      shadows.push(`${px(0.05)} ${px(0.06)} 0 rgba(0,0,0,0.88)`, `0 0 ${px(0.06)} rgba(0,0,0,0.55)`);
-    } else if (docStyle.shadow === 'glow') {
-      shadows.push(`0 0 ${px(0.09)} rgba(0,0,0,0.8)`, `0 0 ${px(0.14)} ${color}`, `0 0 ${px(0.26)} ${color}`);
-    }
-    if (docStyle.outline !== 'none') stroke = Math.max(stroke, docStyle.outline === 'thick' ? 0.13 : 0.064);
-    const layer: React.CSSProperties = { position: 'absolute', left: 0, top: 0, color: 'transparent' };
+    const layer: React.CSSProperties = { position: 'absolute', left: 0, top: 0 };
+    // `bord` and `blur` are the render's own numbers, in title units
+    const blob = (ink: string, bord: number, blur: number, opacity: number, dx = 0, dy = 0): React.CSSProperties => ({
+      ...layer,
+      color: ink,
+      WebkitTextStroke: `${px(2 * bord)} ${ink}`,
+      ...(blur > 0 ? { filter: `blur(${px(blur)})` } : {}),
+      opacity,
+      ...(dx || dy ? { transform: `translate(${px(dx)}, ${px(dy)})` } : {}),
+    });
     const out: React.CSSProperties[] = [];
-    if (shadows.length) out.push({ ...layer, textShadow: shadows.join(', ') });
-    if (stroke > 0)
-      out.push({ ...layer, WebkitTextStroke: `${px(stroke)} rgba(0,0,0,${docStyle.outline !== 'none' ? 1 : 0.9})` });
+    if (docStyle.shadow === 'soft') {
+      out.push(blob('#000', 0.075, 0.085, 0.93));
+    } else if (docStyle.shadow === 'hard') {
+      out.push(blob('#000', 0.03, 0.05, 0.56), blob('#000', L.inkBord, 0, 0.875, 0.05, 0.06));
+    } else if (docStyle.shadow === 'glow') {
+      out.push(blob('#000', 0.05, 0.07, 0.78), blob(color, 0.05, 0.12, 0.69));
+    }
+    if (docStyle.outline !== 'none') {
+      out.push({ ...layer, color: 'transparent', WebkitTextStroke: `${px(docStyle.outline === 'thick' ? 0.13 : 0.064)} #000` });
+    }
     return out;
   };
   const mask = textureMaskStyle(docStyle.texture, viralTextureStrength(docStyle.textureAmount), unit);
