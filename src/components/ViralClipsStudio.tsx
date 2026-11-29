@@ -3571,14 +3571,24 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <span className="text-[11px] font-bold text-slate-300 block">
                     🔗 Enlace del documental en YouTube (para el comentario de Facebook; si falta, lleva el del canal):
                   </span>
+                  <div className="flex items-center gap-2">
                   <input
                     type="url"
                     inputMode="url"
                     value={docYoutubeUrl}
                     onChange={(e) => setDocYoutubeUrl(e.target.value)}
                     placeholder="https://youtu.be/…"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-base sm:text-xs text-sky-300"
+                    className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-base sm:text-xs text-sky-300"
                   />
+                    <button
+                      type="button"
+                      disabled={!docYoutubeUrl.trim()}
+                      onClick={() => copyText('docYoutubeUrl', docYoutubeUrl.trim())}
+                      className="shrink-0 px-3 py-2 rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-200 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      {copiedField === 'docYoutubeUrl' ? '✅ Copiado' : '📋 Copiar'}
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-1.5">
                   <button
