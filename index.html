@@ -23,6 +23,22 @@
           }
         } catch (e) {}
 
+        // GitHub's servers keep each page for up to 10 minutes and ignore the "?v=" in the address, so the reload
+        // to a new version can still be handed the old one. It is tried again (at most once a minute, 15 times
+        // per version) instead of only once: before, the app stayed on the old version until it was closed.
+        window.__hmMayReloadFor = function (ver) {
+          try {
+            var st = null;
+            try { st = JSON.parse(sessionStorage.getItem('hm_reload_try') || 'null'); } catch (e) {}
+            var same = st && st.ver === ver;
+            if (same && (Date.now() - Number(st.at || 0) < 60000 || Number(st.n || 0) >= 15)) return false;
+            sessionStorage.setItem('hm_reload_try', JSON.stringify({ ver: ver, n: same ? Number(st.n || 0) + 1 : 1, at: Date.now() }));
+            return true;
+          } catch (e) {
+            return false;
+          }
+        };
+
         function checkLatestBuild() {
           try {
             fetch(window.location.pathname + '?_vcheck=' + Date.now(), {
@@ -41,19 +57,20 @@
                   // Defer the update while a Gemini order (Deep Research) awaits its result (flag auto-expires)
                   var aiBusyUntil = Number(sessionStorage.getItem('huellas_ai_busy_until') || 0);
                   if (aiBusyUntil > Date.now()) return;
-                  var lastReloaded = sessionStorage.getItem('hm_reloaded_ver');
-                  if (lastReloaded !== remoteVer) {
-                    sessionStorage.setItem('hm_reloaded_ver', remoteVer);
+                  if (window.__hmMayReloadFor(remoteVer)) {
                     var url = new URL(window.location.href);
                     url.searchParams.set('v', remoteVer);
+                    // A different address each try, so the phone does not answer from its own saved copy
+                    url.searchParams.set('_r', String(Date.now()));
                     setTimeout(function () {
                       window.location.replace(url.toString());
                     }, 1200);
                   }
                 } else {
                   var curUrl = new URL(window.location.href);
-                  if (curUrl.searchParams.has('v') || curUrl.searchParams.has('_vcheck')) {
+                  if (curUrl.searchParams.has('v') || curUrl.searchParams.has('_r') || curUrl.searchParams.has('_vcheck')) {
                     curUrl.searchParams.delete('v');
+                    curUrl.searchParams.delete('_r');
                     curUrl.searchParams.delete('_vcheck');
                     window.history.replaceState({}, '', curUrl.pathname + curUrl.search + curUrl.hash);
                   }

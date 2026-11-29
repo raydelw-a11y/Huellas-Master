@@ -255,7 +255,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:04 AM - 11/29/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:10 AM - 11/29/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -1858,11 +1858,12 @@ export default function App() {
         try { sessionStorage.removeItem('hm_is_waiting_update'); } catch {}
         const aiBusyUntil = Number(sessionStorage.getItem('huellas_ai_busy_until') || 0);
         if (aiBusyUntil > Date.now()) return;
-        const lastReloaded = sessionStorage.getItem('hm_reloaded_ver');
-        if (lastReloaded !== remoteVer) {
-          sessionStorage.setItem('hm_reloaded_ver', remoteVer);
+        // Tried again (once a minute at most) while GitHub still hands out the old page: see index.html
+        const mayReload = (window as any).__hmMayReloadFor;
+        if (typeof mayReload === 'function' ? mayReload(remoteVer) : true) {
           const url = new URL(window.location.href);
           url.searchParams.set('v', remoteVer);
+          url.searchParams.set('_r', String(Date.now()));
           setTimeout(() => {
             window.location.replace(url.toString());
           }, 1200);
