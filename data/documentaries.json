@@ -2143,19 +2143,14 @@
         "videoPrompt": "",
         "narrationSegment": "[pausa: 1.5s] En la cumbre del armazón metálico giran nueve grúas de mástil y pluma. Cinco levantan",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": true,
-        "videoReady": true,
+        "imageReady": false,
+        "videoReady": false,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": [],
-        "videoSavedFileName": "18_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1795988317007
+        "brollCameraMotion": "zoom_in"
       },
       {
         "id": "clip-19-1795617462787-19",

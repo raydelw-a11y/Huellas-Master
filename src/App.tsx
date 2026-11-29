@@ -256,7 +256,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '04:26 PM - 11/29/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:07 PM - 11/29/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -363,7 +363,7 @@ function hydrateClipsFromRawIfNeeded(
   const existing = Array.isArray(doc.clips) ? doc.clips : [];
   if (countRealAuthoredClips(existing) > 0) return existing;
   if (getRawClipsQualityTier(doc.rawClipsText) !== 2) return existing;
-  const parsed = parseClipsFromRawText(doc.rawClipsText || '', [], clip1Sec, standardClipSec);
+  const parsed = parseClipsFromRawText(doc.rawClipsText || '', [], clip1Sec, standardClipSec, doc.references);
   if (countRealAuthoredClips(parsed) === 0) return existing;
   if (existing.length === 0) return parsed;
   const parsedByNum = new Map<number, DocumentaryClip>();
@@ -6427,7 +6427,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       );
       const textWithHeader = ensureOperationalHeaderInRawClips(stage8Text, cleanOpHeader);
       const { clip1Sec, standardClipSec } = getStage1ClipDurations(activeDoc);
-      const parsedDirectly = parseClipsFromRawText(textWithHeader, [], clip1Sec, standardClipSec);
+      const parsedDirectly = parseClipsFromRawText(textWithHeader, [], clip1Sec, standardClipSec, activeDoc.references);
       // Gemini sometimes answers with a blank response (it does when the prompt goes out doubled). That is
       // a failure, not a result: say so and leave the documentary untouched.
       if (!/\b(?:Image|Imagen)\s+\[?0*\d+/i.test(stage8Text || '')) {

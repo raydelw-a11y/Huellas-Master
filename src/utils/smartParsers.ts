@@ -202,7 +202,7 @@ export function parseBrollMotionFromText(
   promptOrVideoText?: string,
   cameraSelection?: string,
   extraText?: string
-): { isStaticBroll: boolean; brollCameraMotion?: BrollCameraMotion } {
+): { isStaticBroll: boolean; brollCameraMotion?: BrollCameraMotion; motionIsExplicit?: boolean } {
   const combined = `${promptOrVideoText || ''} ${cameraSelection || ''} ${extraText || ''}`;
   const tagMatch = combined.match(/\[B-Roll\s*:\s*STATIC_([A-Z_]+)\]/i);
   if (tagMatch) {
@@ -217,7 +217,7 @@ export function parseBrollMotionFromText(
       TILT_DOWN: 'tilt_down',
       TILT: 'tilt_up',
     };
-    return { isStaticBroll: true, brollCameraMotion: map[raw] || 'zoom_in' };
+    return { isStaticBroll: true, brollCameraMotion: map[raw] || 'zoom_in', motionIsExplicit: true };
   }
   if (
     /STATIC\s+B-ROLL\s+PLATE\s+LOCK|IMAGE\s+ONLY\s*[—–-]?\s*DO\s+NOT\s+GENERATE\s+VIDEO\s+CLIP|Static\s+B-Roll\s+Plate|B-Roll\s+Est[áa]tico|\bfix\s+the\s+name\s+to\s+Broll_\d+|\bstill\s+archival\s+documentary\s+B-roll\s+plate\b/i.test(
@@ -228,14 +228,21 @@ export function parseBrollMotionFromText(
     // A motion tag that lost its "[B-Roll: " opening still names the motion
     const looseToken = combined.match(BROLL_MOTION_TOKEN_RE);
     if (looseToken) {
-      return { isStaticBroll: true, brollCameraMotion: looseToken[1].toLowerCase() as BrollCameraMotion };
+      return {
+        isStaticBroll: true,
+        brollCameraMotion: looseToken[1].toLowerCase() as BrollCameraMotion,
+        motionIsExplicit: true,
+      };
     }
     if (/zoom[-\s]*out/i.test(combined)) inferred = 'zoom_out';
     else if (/pan[-\s]*left|izquierda/i.test(combined)) inferred = 'pan_left';
     else if (/pan[-\s]*right|lateral\s+pan|derecha/i.test(combined)) inferred = 'pan_right';
     else if (/tilt[-\s]*down|abajo/i.test(combined)) inferred = 'tilt_down';
     else if (/tilt[-\s]*up|vertical.*up|arriba/i.test(combined)) inferred = 'tilt_up';
-    return { isStaticBroll: true, brollCameraMotion: inferred };
+    // Sin etiqueta ni palabra de movimiento, 'zoom_in' es solo un valor de relleno: quien llama
+    // debe conservar el movimiento que el clip ya tenía guardado.
+    const namesAMotion = inferred !== 'zoom_in' || /zoom[-\s]*in/i.test(combined);
+    return { isStaticBroll: true, brollCameraMotion: inferred, motionIsExplicit: namesAMotion };
   }
   return { isStaticBroll: false };
 }
@@ -756,16 +763,19 @@ export function sanitizeBrandSafeEditorialText(rawText: string): string {
 export function ensureAntiMutationPhysicsInPrompt(
   rawPrompt: string,
   isImagePrompt: boolean = false,
-  clipSec: number = 8
+  clipSec: number = 8,
+  references?: ReferenceAsset[]
 ): string {
   if (!rawPrompt || !rawPrompt.trim()) return '';
   const shielded = applyAutomaticFlowPolicyShield(rawPrompt.trim(), false);
+  // Con las fichas de referencia, un @Lugar se convierte en la descripción de su ficha
+  // (sin ellas, un lugar como @Architect_Executive_Office_1929 se tomaba por una persona).
   if (isImagePrompt) {
-    return sanitizeImagePromptForFlowSafety(shielded, undefined, undefined, {
+    return sanitizeImagePromptForFlowSafety(shielded, references, undefined, {
       isStaticBroll: isImageOnlyBrollPrompt(shielded),
     });
   }
-  return sanitizeVideoClipPromptForFlowSafety(shielded, undefined, undefined, {
+  return sanitizeVideoClipPromptForFlowSafety(shielded, references, undefined, {
     durationSec: clipSec,
   });
 }
@@ -847,7 +857,9 @@ export function resolveLocationDescriptorFromTag(
       .trim();
     if (
       firstClause.length >= 8 &&
-      firstClause.length <= 120 &&
+      // 160, not 120: a longer first clause ("the unfinished 82nd floor open structural steel skeleton of ...
+      // under construction in Midtown Manhattan") still beats falling back to the bare tag words
+      firstClause.length <= 160 &&
       !/reference\s+sheet|exact\s+same|distinct\s+views|\d+%/i.test(firstClause)
     ) {
       return /^(?:a|an|the)\b/i.test(firstClause) ? firstClause : `a ${firstClause}`;
@@ -867,7 +879,7 @@ export function resolveLocationDescriptorFromTag(
 // English/Spanish nouns that make a reference tag a PLACE ("@Alkaline_Lake_Texcoco_1325", "@Cutzamala_Pumping_Station_2026")
 // unless the tag also names a person's role ("@Mexica_Lake_Warrior_1325")
 const AT_TAG_EXTRA_PLACE_WORD_RE =
-  /(?:^@|_)(?:Lake|Lakes|Lagoon|Canal|Canals|Chinampas?|Dike|Dyke|Dam|Aqueduct|Tunnel|Drainage|City|Center|Centre|Downtown|Station|Valley|Basin|Causeway|Temple|Pyramid|Island|Islet|Swamp|Marsh|Reservoir|Desert|Forest|Jungle|Mountain|Mountains|Volcano|Coast|Beach|Bay|Port|Mine|Market|Field|Fields|Village|Town|Ruins|Road|Avenue|Canyon|Cave|Spring|Springs|Lago|Laguna|Canales|Dique|Acueducto|T[uú]nel|Desag[uü]e|Centro|Valle|Cuenca|Calzada|Templo|Pir[aá]mide|Isla|Islote|Pantano|Presa|Bosque|Selva|Monta[nñ]a|Volc[aá]n|Costa|Playa|Bah[ií]a|Mina|Pueblo|Ruinas|Camino|Avenida|Cueva|Manantial)(?:_|$)/i;
+  /(?:^@|_)(?:Lake|Lakes|Lagoon|Canal|Canals|Chinampas?|Dike|Dyke|Dam|Aqueduct|Tunnel|Drainage|City|Center|Centre|Downtown|Station|Valley|Basin|Causeway|Temple|Pyramid|Island|Islet|Swamp|Marsh|Reservoir|Desert|Forest|Jungle|Mountain|Mountains|Volcano|Coast|Beach|Bay|Port|Mine|Market|Field|Fields|Village|Town|Ruins|Road|Avenue|Canyon|Cave|Spring|Springs|Deck|Floor|Gate|Office|Pit|Mast|Summit|Site|Yard|Cafeteria|Railway|Building|Skyscraper|Factory|Workshop|Dock|Pier|Quarry|Hotel|Warehouse|Laboratory|Rooftop|Terrace|Lobby|Entrance|Shipyard|Lago|Laguna|Canales|Dique|Acueducto|T[uú]nel|Desag[uü]e|Centro|Valle|Cuenca|Calzada|Templo|Pir[aá]mide|Isla|Islote|Pantano|Presa|Bosque|Selva|Monta[nñ]a|Volc[aá]n|Costa|Playa|Bah[ií]a|Mina|Pueblo|Ruinas|Camino|Avenida|Cueva|Manantial)(?:_|$)/i;
 const AT_TAG_PERSON_ROLE_WORD_RE =
   /(?:^@|_)(?:Warrior|Farmer|Architect|Ruler|Emperor|King|Queen|Prince|Princess|Lord|Lady|Noble|Commander|Soldier|Captain|General|Officer|Guard|Sailor|Cosmographer|Engineer|Explorer|Naturalist|Scientist|Hydrologist|Geologist|Scout|Priest|Priestess|Monk|Nun|Merchant|Vendor|Trader|Worker|Laborer|Builder|Fisherman|Chronicler|Scribe|Doctor|Physician|Healer|Man|Woman|Boy|Girl|Child|Elder|Mother|Father|Guerrero|Campesino|Arquitecto|Gobernante|Emperador|Rey|Reina|Soldado|Capit[aá]n|Ingeniero|Explorador|Sacerdote|Comerciante|Vendedor|Obrero|Pescador|Cronista|M[eé]dico|Hombre|Mujer|Ni[nñ]o|Ni[nñ]a|Anciano|Anciana)(?:_|$)/i;
 
@@ -1333,6 +1345,26 @@ const ROLE_ONLY_SIGNAL_TOKENS = new Set([
  * (e.g. @Historiador_Antiguo, @Scottish_Bacteriologist, @Young_Clinical_Physician)
  * with zero proper personal names/surnames.
  */
+// Trade and role nouns end like this ("Riveter", "Connector", "Financier", "Photographer"); used only together
+// with evidence from the reference sheet itself, because surnames can end the same way
+const AGENT_NOUN_SUFFIX_RE = /(?:er|or|ist|ian|ier|eer|man|woman|smith|wright)$/i;
+
+/**
+ * A person reference whose own sheet prompt describes it with the tag's words in lowercase
+ * ("@Rivet_Heater_1930" -> "a weathered 1930s male rivet heater") is a role description, not a person's
+ * name: a proper name never appears in lowercase there. Without this, the words of such tags ("Steel",
+ * "Mohawk", even the year "1930") were treated as surnames and replaced in every prompt.
+ */
+function isRoleTagByOwnReferenceSheet(tagTokens: string[], ref?: ReferenceAsset): boolean {
+  const sheet = String(ref?.prompt || '');
+  const words = tagTokens.filter((t) => !/^\d+$/.test(t));
+  if (!sheet || words.length === 0) return false;
+  const inSheet = (w: string) => new RegExp(`\\b${escapeRegexLiteral(w.toLowerCase())}\\b`).test(sheet);
+  const hits = words.filter(inSheet).length;
+  const last = words[words.length - 1];
+  return inSheet(last) || (hits > 0 && AGENT_NOUN_SUFFIX_RE.test(last)) || hits > words.length / 2;
+}
+
 export function isAnonymousRoleReferenceTag(tag: string, ref?: ReferenceAsset): boolean {
   const raw = String(tag || '').trim();
   if (!raw) return false;
@@ -1352,6 +1384,7 @@ export function isAnonymousRoleReferenceTag(tag: string, ref?: ReferenceAsset): 
 
   const tokens = clean.split(/[_\s-]+/).filter(Boolean);
   if (tokens.length === 0) return false;
+  if (isRoleTagByOwnReferenceSheet(tokens, ref)) return true;
 
   let hasRoleWord = false;
   for (const tok of tokens) {
@@ -1537,7 +1570,7 @@ function extractContextPersonNames(docContextText?: string): string[] {
     // connector and contains no place noun
     if (parts.filter((w) => /^[A-ZÁÉÍÓÚÑ]/.test(w)).length < 2) continue;
     if (/^(?:de|del|la|y)$/i.test(parts[parts.length - 1])) continue;
-    if (parts.some((w) => AT_TAG_PLACE_WORD_RE.test(`@${w}`) || /^(?:Gran|Grande|Real|Reales|Santa|San|Nuestra|Notre|Dame)$/i.test(w))) continue;
+    if (parts.some((w) => AT_TAG_PLACE_WORD_RE.test(`@${w}`) || /^(?:Gran|Grande|Real|Reales|Santa|San|Nuestra|Notre|Dame|Empire|State|States|Building|Company|Corporation)$/i.test(w))) continue;
     const allWhitelisted = parts.every((w) => {
       const clean = w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
       return GEO_AND_CINEMA_SINGLE_WHITELIST.has(clean) || /^(de|del|la|y)$/i.test(clean);
@@ -1725,8 +1758,14 @@ export function sanitizePromptRemovePersonNames(
         const parts = humanName.split(/\s+/).filter(Boolean);
         for (const part of parts) {
           const normPart = part.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+          // A year ("1930") or a word the sheet itself writes in lowercase is never a surname
+          const isCommonWordInSheet = new RegExp(`\\b${escapeRegexLiteral(part.toLowerCase())}\\b`).test(
+            String(ref?.prompt || '')
+          );
           if (
             part.length >= 4 &&
+            !/^\d+$/.test(part) &&
+            !isCommonWordInSheet &&
             !GEO_AND_CINEMA_SINGLE_WHITELIST.has(normPart) &&
             !ANONYMOUS_ROLE_KEYWORDS.has(normPart)
           ) {
@@ -1850,7 +1889,15 @@ export function sanitizePromptRemovePersonNames(
   );
 
   // 7. Extract & scrub any document-context person names (from Spanish voiceover/research if supplied)
+  // A capitalised pair that is part of a place reference ("Empire State" in "@Empire_State_Floor82_Steel_Deck")
+  // is a place, not a person, even when the narration writes it after "del" / "el"
+  const placeReferenceText = (Array.isArray(references) ? references : [])
+    .filter((r) => r && r.category !== 'persona' && (r as any).type !== 'Persona')
+    .map((r) => `${String(r.tag || '').replace(/[@_]+/g, ' ')} ${String(r.prompt || '')}`)
+    .join(' ')
+    .toLowerCase();
   for (const ctxName of extractContextPersonNames(options.docContextText)) {
+    if (placeReferenceText.includes(ctxName.toLowerCase())) continue;
     const ctxRe = new RegExp(`(?<!@)\\b${escapeRegexLiteral(ctxName)}(?:['’]s)?\\b`, 'gi');
     p = p.replace(ctxRe, (m) =>
       m.endsWith("'s") || m.endsWith('’s') ? "the adult historical figure's" : 'the adult historical figure'
@@ -1886,6 +1933,8 @@ export function sanitizePromptRemovePersonNames(
     .replace(/\ba\s+a\b/gi, 'a')
     .replace(/\ban\s+an\b/gi, 'an')
     .replace(/\b(the adult historical (?:figure|leader|specialist|noblewoman))(?:\s+of\s+\1|\s+\1)+\b/gi, '$1')
+    // A place description that already ends "in New York" followed by the prompt's own "in New York"
+    .replace(/\b(in\s+[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,2})\s+\1\b/g, '$1')
     .replace(/\s+([,.;:!?])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .trim();
@@ -2122,7 +2171,7 @@ export function stripAllClosingBoilerplates(rawText: string): string {
 export function stripZeroPeopleBoilerplatePhrases(rawText: string): string {
   return String(rawText || '')
     .replace(
-      /,?\s*with\s+no\s+people\s+present\s+and\s+zero\s+human\s+figures\b/gi,
+      /,?\s*with\s+(?:no|zero)\s+people\s+present\s+and\s+zero\s+human\s+figures\b/gi,
       ' '
     )
     .replace(
@@ -2130,8 +2179,8 @@ export function stripZeroPeopleBoilerplatePhrases(rawText: string): string {
       ' '
     )
     .replace(
-      /,?\s*strictly\s+empty\s+environment\s+with\s+(?:no\s+people\s+present|zero\s+people(?:,\s*zero\s+human\s+hands,?\s*and\s+zero\s+characters\s+anywhere\s+in\s+the\s+frame)?)/gi,
-      ' '
+      /,?\s*strictly\s+empty\s+environment\s+with\s+(?:no\s+people\s+present|zero\s+people(?:,\s*zero\s+human\s+hands,?\s*and\s+zero\s+characters\s+anywhere\s+in\s+the\s+frame)?)(\s+and\s+zero\s+readable\s+text)?/gi,
+      (_m, text) => (text ? ', with zero readable text' : ' ')
     )
     .replace(
       /Strictly\s*zero\s*people(?:\s+or\s+human\s+figures\s+appearing\s+anywhere\s+in\s+the\s+frame|\s*,\s*zero\s*human\s*silhouettes,?|\s+and\s+zero\s+(?:moving\s*characters|human\s*figures))[^.]*\.?\s*/gi,
@@ -2140,7 +2189,10 @@ export function stripZeroPeopleBoilerplatePhrases(rawText: string): string {
     .replace(/,?\s*no\s+people\s+present\s+and\s+zero\s+human\s+figures\b/gi, ' ')
     // "...drifting across the peaks and no people present." must not leave a dangling "and"
     .replace(/,?\s*(?:(?:with|and)\s+)?no\s+people\s+present\b/gi, ' ')
-    .replace(/,?\s*(?:with\s+)?zero\s+people\b/gi, ' ')
+    // "with zero people present and zero readable text" used to leave "present and zero readable text" behind
+    .replace(/,?\s*(?:with\s+)?zero\s+people(?:\s+present)?(\s+and\s+zero\s+readable\s+text)?/gi, (_m, text) =>
+      text ? ', with zero readable text' : ' '
+    )
     .replace(/,?\s*(?:and\s+)?zero\s+human\s+figures\b/gi, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
@@ -2187,6 +2239,22 @@ function finalizeCleanFlowPromptParagraph(
   // Strip all brackets and trailing rename
   body = stripAllPromptBrackets(body).replace(FLOW_TRAILING_FIX_NAME_RE, '').trim();
 
+  // A prompt whose author states the scene is empty is believed, whatever nouns it contains ("a historian's desk ...
+  // with zero people present"). Read before those phrases are stripped; a two-shot clip may be empty in one shot only.
+  // Only the "zero people" wording counts: it is what Gemini writes and what this function writes back for a
+  // declared scene, so the declaration survives later passes. "with no people present" is the sentence added when
+  // the app itself found nobody, and that one is re-evaluated on every pass.
+  // In text this function has not normalized yet (Gemini's own "Create an image of ..." / "Create a cinematic
+  // 8-second video showing ..."), "with no people present" is the author's wording too.
+  const isAppNormalizedBody =
+    /^(?:Create\s+an\s+image\s+in\s+(?:16-9\s+horizontal|9-16\s+vertical)\s+aspect\s+ratio|Generate\s+a\s+video\s+in\s+(?:16-9|9-16)\b)/i.test(
+      body
+    );
+  const declaredEmptyScene =
+    !isTwoShotClip &&
+    (/\b(?:(?:with|strictly|and)\s+zero\s+people|zero\s+people\s+(?:present|visible)|strictly\s+empty\s+environment)\b/i.test(body) ||
+      (!isAppNormalizedBody && /\b(?:with\s+no\s+people|no\s+people\s+present)\b/i.test(body)));
+
   if (mode === 'image') {
     body = stripZeroPeopleBoilerplatePhrases(stripAllClosingBoilerplates(body))
       .replace(/\b16\s*:\s*9\b|\b16-by-9\b/gi, '16-9')
@@ -2219,10 +2287,12 @@ function finalizeCleanFlowPromptParagraph(
       );
     }
 
-    const hasHuman = detectPromptSceneHasHumanSubjects(body);
+    const hasHuman = !declaredEmptyScene && detectPromptSceneHasHumanSubjects(body);
     const subjectClause = hasHuman
       ? ', portrayed by anonymous mature adult historical reenactment actors in authentic period costume'
-      : ', with no people present';
+      : declaredEmptyScene
+        ? ', with zero people present'
+        : ', with no people present';
 
     body = body
       .replace(/,\s*,+/g, ', ')
@@ -2300,7 +2370,7 @@ function finalizeCleanFlowPromptParagraph(
         ' '
       )
       .replace(
-        /,?\s*(?:with\s+no\s+people\s+present\s+and\s+zero\s+human\s+figures,\s*)?all\s+background\s+furniture,\s+architectural\s+fixtures,\s+and\s+tabletop\s+props\s+remain\s+100%\s+gravity-locked[\s\S]*$/i,
+        /,?\s*(?:with\s+(?:no|zero)\s+people\s+present\s+and\s+zero\s+human\s+figures,\s*)?all\s+background\s+furniture,\s+architectural\s+fixtures,\s+and\s+tabletop\s+props\s+remain\s+100%\s+gravity-locked[\s\S]*$/i,
         ' '
       )
       .replace(
@@ -2321,7 +2391,11 @@ function finalizeCleanFlowPromptParagraph(
   ).trim();
   body = `Generate a video in 16-9 horizontal aspect ratio across ${resolvedDur} seconds showing ${body}`;
 
-  const hasHuman = detectPromptSceneHasHumanSubjects(body);
+  // Gemini marks every clip it wrote with people as played by "anonymous reenactment actor(s)", and that sentence
+  // stays in the clip text, so it settles scenes the word list cannot ("riveting teams hammering", "grimy fingers").
+  const declaredHumanScene = /\banonymous\s+(?:historical\s+)?reenactment\s+actors?\b/i.test(body);
+  const hasHuman =
+    !declaredEmptyScene && (declaredHumanScene || detectPromptSceneHasHumanSubjects(body));
   // One shot by default; a two-shot clip keeps its single hard cut instead of being forced back to one take
   const shotCountClause = isTwoShotClip
     ? `fixed subject count within each shot, exactly two shots joined by one clean hard cut near second ${Math.round(
@@ -2330,7 +2404,7 @@ function finalizeCleanFlowPromptParagraph(
     : `fixed subject count from 0s to ${resolvedDur}s, single continuous shot, strictly no shot changes`;
   const physicsClause = hasHuman
     ? `all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, ${shotCountClause}`
-    : `with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, ${shotCountClause}`;
+    : `with ${declaredEmptyScene ? 'zero' : 'no'} people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, ${shotCountClause}`;
 
   body = body
     .replace(/,\s*,+/g, ', ')
@@ -2703,7 +2777,8 @@ export function parseClipsFromRawText(
   rawText: string,
   existingClips: DocumentaryClip[] = [],
   clip1Duration: number = 6,
-  standardClipDuration: number = 10
+  standardClipDuration: number = 10,
+  references?: ReferenceAsset[]
 ): DocumentaryClip[] {
   if (!rawText || !rawText.trim()) return existingClips;
   // The on-screen graphics block Stage 8 writes after the last clip is never part of a prompt
@@ -2782,7 +2857,11 @@ export function parseClipsFromRawText(
       const numStr = num < 10 ? String(num).padStart(2, '0') : String(num);
       const imgBrollMeta = parseBrollMotionFromText(normalizedBody, clip.cameraSelection, clip.visualExplanation);
       if (isImageOnlyBrollPrompt(normalizedBody) || imgBrollMeta.isStaticBroll) {
-        const motion = imgBrollMeta.brollCameraMotion || clip.brollCameraMotion || 'zoom_in';
+        // El texto ya normalizado no lleva la etiqueta [B-Roll: STATIC_X]: sin ella manda el movimiento guardado
+        const motion =
+          (imgBrollMeta.motionIsExplicit ? imgBrollMeta.brollCameraMotion : clip.brollCameraMotion) ||
+          imgBrollMeta.brollCameraMotion ||
+          'zoom_in';
         clip.isStaticBroll = true;
         clip.brollCameraMotion = motion;
         if (clip.videoPrompt && !/STATIC\s+B-ROLL\s+PLATE\s+LOCK/i.test(clip.videoPrompt)) {
@@ -2797,7 +2876,7 @@ export function parseClipsFromRawText(
           motion
         );
       } else {
-        clip.imagePrompt = ensureAntiMutationPhysicsInPrompt(`Image ${numStr}: ${normalizedBody}`, true, targetSec);
+        clip.imagePrompt = ensureAntiMutationPhysicsInPrompt(`Image ${numStr}: ${normalizedBody}`, true, targetSec, references);
       }
       continue;
     }
@@ -2820,11 +2899,15 @@ export function parseClipsFromRawText(
       const candidateVideoPrompt = ensureAntiMutationPhysicsInPrompt(
         `Clip ${numStr}: ${normalizedBody}`,
         false,
-        targetSec
+        targetSec,
+        references
       );
       const brollMeta = parseBrollMotionFromText(candidateVideoPrompt, clip.cameraSelection);
       if (brollMeta.isStaticBroll) {
-        const motion = brollMeta.brollCameraMotion || clip.brollCameraMotion || 'zoom_in';
+        const motion =
+          (brollMeta.motionIsExplicit ? brollMeta.brollCameraMotion : clip.brollCameraMotion) ||
+          brollMeta.brollCameraMotion ||
+          'zoom_in';
         clip.isStaticBroll = true;
         clip.brollCameraMotion = motion;
         clip.previousVideoPrompt = clip.previousVideoPrompt || candidateVideoPrompt;
@@ -3679,7 +3762,8 @@ export function syncAndAuditProductionClips(
     rawClipsText,
     existingClips,
     clip1Duration,
-    standardClipDuration
+    standardClipDuration,
+    docRefs
   );
   const rawTimelineSentences = parseTimelineTextToSentences(timelineText);
   const clip1TimelineMarker = rawTimelineSentences.find((s) =>
@@ -3854,8 +3938,8 @@ export function syncAndAuditProductionClips(
       const rawImg1 = existing?.imagePrompt?.trim() || '';
       const rawVid1 = existing?.videoPrompt?.trim() || '';
       // Stage 6 is strictly manual: NEVER fabricate synthetic prompts when empty
-      const imgP = rawImg1 ? ensureAntiMutationPhysicsInPrompt(rawImg1, true, clip1Duration) : '';
-      const vidP = rawVid1 ? ensureAntiMutationPhysicsInPrompt(rawVid1, false, clip1Duration) : '';
+      const imgP = rawImg1 ? ensureAntiMutationPhysicsInPrompt(rawImg1, true, clip1Duration, docRefs) : '';
+      const vidP = rawVid1 ? ensureAntiMutationPhysicsInPrompt(rawVid1, false, clip1Duration, docRefs) : '';
 
       const c1VoiceStartLabel = clip1TimelineMarker ? formatMMSS(clip1TimelineMarker.end) : `00:${String(voiceEntrySec).padStart(2, '0')}`;
       let auditStatus: 'ok' | 'warning' | 'mismatch' = 'ok';
@@ -3977,12 +4061,12 @@ export function syncAndAuditProductionClips(
             standardClipDuration,
             resolvedBrollMotion || 'zoom_in'
           )
-        : ensureAntiMutationPhysicsInPrompt(rawImg, true, standardClipDuration)
+        : ensureAntiMutationPhysicsInPrompt(rawImg, true, standardClipDuration, docRefs)
       : '';
     const vidP = resolvedIsStaticBroll
       ? ''
       : rawVid
-        ? ensureAntiMutationPhysicsInPrompt(rawVid, false, standardClipDuration)
+        ? ensureAntiMutationPhysicsInPrompt(rawVid, false, standardClipDuration, docRefs)
         : '';
 
     // Buscar si esa frase en la Voz Narrativa Raw contiene una etiqueta [pausa: Xs]
@@ -6355,7 +6439,7 @@ const KNOWN_LOCATION_AT_TAG_PREFIX_RE =
   /^@(?:Enfermer[ií]a|Hospital|Laboratorio|Escuela|Sala|Mesa|Planta|Playas?|Boticas?|Sal[oó]n|Puerto|Muelle|Calle|Plaza|Palacio|Iglesia|Catedral|Castillo|Ciudad|Oficina|Banco|F[aá]brica|Estaci[oó]n|Tren|Barco|Puente|Valle|R[ií]o|Mina|Taller|Mercado|Archivo|Biblioteca|Tribunal|Parlamento|C[aá]mara|Universidad|Instituto|Cl[ií]nica|Farmacia|Almac[eé]n|Bodega|Cuartel|Trinchera|Campo| Playa| Costa| Isla| Bah[ií]a| Teatro| Museo)_/i;
 
 const HUMAN_SUBJECT_SCENE_REGEX =
-  /\b(man|men|woman|women|boy|boys|girl|girls|child|children|adult|adults|person|people|visitor|visitors|volunteer|volunteers|executive|executives|crowd|crowds|audience|listeners|spectators|delegate|delegates|passenger|passengers|peasant|peasants|worker|workers|laborer|laborers|miner|miners|sailor|sailors|soldier|soldiers|medic|medics|officer|officers|guard|guards|gendarme|gendarmes|policeman|policemen|constable|constables|contractor|contractors|official|officials|inspector|inspectors|clerk|clerks|notary|moneylender|usurer|merchant|merchants|grocer|grocers|governor|governors|captain|captains|doctor|doctors|physician|physicians|clinician|clinicians|surgeon|surgeons|nurse|nurses|patient|patients|pharmacist|pharmacists|scientist|scientists|researcher|researchers|scholar|scholars|professor|professors|director|directors|specialist|specialists|biochemist|biochemists|mycologist|mycologists|chemist|chemists|bacteriologist|bacteriologists|pathologist|pathologists|microbiologist|microbiologists|historian|historians|technician|technicians|assistant|assistants|journalist|journalists|reporter|reporters|diplomat|diplomats|priest|priests|monk|monks|bishop|bishops|clergyman|clergymen|king|kings|queen|queens|emperor|emperors|empress|empresses|prince|princes|princess|princesses|monarch|monarchs|ruler|rulers|sovereign|sovereigns|noble|nobles|nobleman|noblemen|noblewoman|noblewomen|farmer|farmers|villager|villagers|citizen|citizens|migrant|migrants|emigrant|emigrants|immigrant|immigrants|refugee|refugees|exile|exiles|traveler|travelers|pedestrian|pedestrians|couple|family|families|mother|father|parents|son|daughter|brother|sister|widow|elder|elders|veteran|veterans|blacksmith|carpenter|baker|tailor|weaver|fisherman|fishermen|shepherd|beggar|prisoner|prisoners|captive|captives|pilgrim|pilgrims|colonist|colonists|settler|settlers|actor|actors|actress|actresses|figure|figures|leader|leaders|statesman|statesmen|politician|politicians|poet|poets|writer|writers|author|authors|inventor|inventors|engineer|engineers|industrialist|industrialists|pioneer|pioneers|founder|founders|general|generals|commander|commanders|admiral|admirals|colonel|colonels|minister|ministers|mayor|mayors|judge|judges|lawyer|lawyers|philosopher|philosophers|composer|composers|architect|architects|explorer|explorers|operator|operators|courtier|courtiers|courtesan|courtesans|aristocrat|aristocrats|lord|lords|lady|ladies|duke|dukes|duchess|baron|barons|knight|knights|squire|squires|herald|heralds|jester|jesters|minstrel|minstrels|troubadour|troubadours|musician|musicians|dancer|dancers|guest|guests|diner|diners|banqueter|banqueters|cook|cooks|chef|chefs|servant|servants|maid|maids|maidservant|maidservants|handmaid|handmaids|butler|steward|stewards|cupbearer|cupbearers|attendant|attendants|apprentice|apprentices|craftsman|craftsmen|artisan|artisans|mason|masons|stonemason|stonemasons|scribe|scribes|nun|nuns|abbot|abbess|friar|friars|warrior|warriors|archer|archers|horseman|horsemen|rider|riders|hunter|hunters|falconer|falconers|executioner|healer|healers|midwife|midwives|messenger|messengers|onlooker|onlookers|bystander|bystanders|slave|slaves|serf|serfs|townsfolk|townspeople|\d+-year-old|he|she|him|his|her|seated\s+beside|in\s+his\s+hands|in\s+her\s+hands|silhouette\s+of\s+a\s+(?:man|woman|person|figure|boy|girl|doctor|scientist|soldier|officer)|figures?\s+(?:walking|standing|working|boarding|carrying|waiting|huddled|gathered|sitting|kneeling|running|looking|watching|leaning|examining)|(?:weathered|gloved|bare|trembling|steady|aged)\s+hands|hands\s+(?:holding|signing|counting|turning|resting|trembling|clutching|writing|tying|stitching|open|opening|closing|pouring|forging|hammering|placing|lifting|adjusting|sealing|labeling|examining|pipetting))\b/i;
+  /\b(man|men|woman|women|boy|boys|girl|girls|child|children|adult|adults|person|people|visitor|visitors|volunteer|volunteers|executive|executives|crowd|crowds|audience|listeners|spectators|delegate|delegates|passenger|passengers|peasant|peasants|worker|workers|laborer|laborers|miner|miners|sailor|sailors|soldier|soldiers|medic|medics|officer|officers|guard|guards|gendarme|gendarmes|policeman|policemen|constable|constables|contractor|contractors|official|officials|inspector|inspectors|clerk|clerks|notary|moneylender|usurer|merchant|merchants|grocer|grocers|governor|governors|captain|captains|doctor|doctors|physician|physicians|clinician|clinicians|surgeon|surgeons|nurse|nurses|patient|patients|pharmacist|pharmacists|scientist|scientists|researcher|researchers|scholar|scholars|professor|professors|director|directors|specialist|specialists|biochemist|biochemists|mycologist|mycologists|chemist|chemists|bacteriologist|bacteriologists|pathologist|pathologists|microbiologist|microbiologists|historian|historians|technician|technicians|assistant|assistants|journalist|journalists|reporter|reporters|diplomat|diplomats|priest|priests|monk|monks|bishop|bishops|clergyman|clergymen|king|kings|queen|queens|emperor|emperors|empress|empresses|prince|princes|princess|princesses|monarch|monarchs|ruler|rulers|sovereign|sovereigns|noble|nobles|nobleman|noblemen|noblewoman|noblewomen|farmer|farmers|villager|villagers|citizen|citizens|migrant|migrants|emigrant|emigrants|immigrant|immigrants|refugee|refugees|exile|exiles|traveler|travelers|pedestrian|pedestrians|couple|family|families|mother|father|parents|son|daughter|brother|sister|widow|elder|elders|veteran|veterans|blacksmith|carpenter|baker|tailor|weaver|fisherman|fishermen|shepherd|beggar|prisoner|prisoners|captive|captives|pilgrim|pilgrims|colonist|colonists|settler|settlers|actor|actors|actress|actresses|figure|figures|leader|leaders|statesman|statesmen|politician|politicians|poet|poets|writer|writers|author|authors|inventor|inventors|engineer|engineers|industrialist|industrialists|pioneer|pioneers|founder|founders|general|generals|commander|commanders|admiral|admirals|colonel|colonels|minister|ministers|mayor|mayors|judge|judges|lawyer|lawyers|philosopher|philosophers|composer|composers|architect|architects|explorer|explorers|operator|operators|courtier|courtiers|courtesan|courtesans|aristocrat|aristocrats|lord|lords|lady|ladies|duke|dukes|duchess|baron|barons|knight|knights|squire|squires|herald|heralds|jester|jesters|minstrel|minstrels|troubadour|troubadours|musician|musicians|dancer|dancers|guest|guests|diner|diners|banqueter|banqueters|cook|cooks|chef|chefs|servant|servants|maid|maids|maidservant|maidservants|handmaid|handmaids|butler|steward|stewards|cupbearer|cupbearers|attendant|attendants|apprentice|apprentices|craftsman|craftsmen|artisan|artisans|mason|masons|stonemason|stonemasons|scribe|scribes|nun|nuns|abbot|abbess|friar|friars|warrior|warriors|archer|archers|horseman|horsemen|rider|riders|hunter|hunters|falconer|falconers|executioner|healer|healers|midwife|midwives|messenger|messengers|onlooker|onlookers|bystander|bystanders|slave|slaves|serf|serfs|townsfolk|townspeople|ironworker|ironworkers|steelworker|steelworkers|metalworker|metalworkers|bricklayer|bricklayers|carpenters|riveter|riveters|welder|welders|rigger|riggers|mechanic|mechanics|machinist|machinists|dispatcher|dispatchers|foreman|foremen|workman|workmen|tradesman|tradesmen|crew|crews|crewman|crewmen|drivers|builder|builders|shipbuilder|shipbuilders|surveyor|surveyors|draftsman|draftsmen|stonecutter|stonecutters|electrician|electricians|plumber|plumbers|glazier|glaziers|roofer|roofers|plasterer|plasterers|dockworker|dockworkers|longshoreman|longshoremen|stevedore|stevedores|fireman|firemen|firefighter|firefighters|teacher|teachers|student|students|secretary|secretaries|typist|typists|photographer|photographers|banker|bankers|financier|financiers|businessman|businessmen|tycoon|tycoons|investor|investors|shopkeeper|shopkeepers|vendor|vendors|waiter|waiters|waitress|waitresses|employee|employees|(?:truck|cab|taxi|bus|wagon|cart|carriage|coach|train|lorry)\s+driver|\d{4}s\s+(?:[A-Za-z-]+\s+){0,2}connectors|\d+-year-old|he|she|him|his|her|seated\s+beside|in\s+his\s+hands|in\s+her\s+hands|silhouette\s+of\s+a\s+(?:man|woman|person|figure|boy|girl|doctor|scientist|soldier|officer)|figures?\s+(?:walking|standing|working|boarding|carrying|waiting|huddled|gathered|sitting|kneeling|running|looking|watching|leaning|examining)|(?:weathered|gloved|bare|trembling|steady|aged|calloused|callused|soot-stained|greasy)\s+hands?|hand\s+(?:gripping|reaching|grasping|holding|clutching|signing|writing)|hands\s+(?:gripping|reaching|grasping|tightening|pulling|catching|wiping)|boots\s+(?:standing|walking|stepping|striding|balancing|braced|planted)|hands\s+(?:holding|signing|counting|turning|resting|trembling|clutching|writing|tying|stitching|open|opening|closing|pouring|forging|hammering|placing|lifting|adjusting|sealing|labeling|examining|pipetting))\b/i;
 
 /**
  * Pure visual-content human detector that ignores B-Roll static plate flags and strips all
@@ -6745,7 +6829,9 @@ export function autoAssignPeriodicStaticBrollClips(
       text: `${c.narrationSegment || ''} ${c.visualExplanation || ''}`,
       isNonHuman: !hasHumans,
       authoredBrollMotion: !hasHumans && authoredParse.isStaticBroll
-        ? authoredParse.brollCameraMotion || 'zoom_in'
+        ? (authoredParse.motionIsExplicit ? authoredParse.brollCameraMotion : c.brollCameraMotion) ||
+          authoredParse.brollCameraMotion ||
+          'zoom_in'
         : undefined,
     };
   });

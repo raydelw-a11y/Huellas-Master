@@ -2651,7 +2651,8 @@ function mergeTwoDocumentaryObjects(
         finalRawClipsText,
         mergedClips,
         clip1Sec,
-        standardClipSec
+        standardClipSec,
+        Array.isArray(baseWinner.references) ? baseWinner.references : undefined
       );
       if (parsed.length > 0) {
         const parsedByNum = new Map<number, DocumentaryProject['clips'][number]>();

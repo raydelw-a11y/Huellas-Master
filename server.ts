@@ -9880,7 +9880,7 @@ function isPeopleFreeShotPrompt(imagePrompt: unknown, videoPrompt: unknown): boo
   // The video prompt describes the clip; a clip made from a still image only has the image's prompt
   const governing = String(videoPrompt || '').trim() || String(imagePrompt || '').trim();
   if (!REFRAME_NO_PEOPLE_DECLARED_RE.test(governing)) return false;
-  const described = governing.replace(/,?\s*with no people present[\s\S]*$/i, ' ');
+  const described = governing.replace(/,?\s*with (?:no|zero) people present[\s\S]*$/i, ' ');
   return !REFRAME_PEOPLE_WORDS_RE.test(described);
 }
 
