@@ -23683,6 +23683,16 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
       width,
       height,
       transcriptSegments,
+      // Where the picture changes scene on the editor's timeline: a clip's edge is moved off a sliver of a scene
+      sceneCuts: (() => {
+        try {
+          return (viralRecipeInfoFor(String(doc.id))?.slots || [])
+            .filter((sl) => sl.dur > 0)
+            .map((sl) => Number(sl.start.toFixed(3)));
+        } catch {
+          return [];
+        }
+      })(),
     });
   } catch (err: any) {
     console.error('[ViralClips] resolve-doc-source error:', err);

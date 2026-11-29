@@ -442,7 +442,8 @@ function isViralForbiddenLine(text: string): boolean {
 // nearest sentence start, end = the nearest sentence end) and the forbidden lines are taken out.
 function snapViralPiecesToSentences(
   pieces: Array<{ startSec: number; endSec: number }>,
-  sentences: Array<{ start: number; end: number; text: string }>
+  sentences: Array<{ start: number; end: number; text: string }>,
+  sceneCuts: number[] = []
 ): Array<{ startSec: number; endSec: number }> {
   if (sentences.length === 0 || pieces.length === 0) return pieces;
   const keep = new Set<number>();
@@ -466,8 +467,14 @@ function snapViralPiecesToSentences(
       const prev = sentences[runStart - 1];
       const next = sentences[idx[n] + 1];
       // A little air: the voice is not clipped, and the line before or after is never touched
-      const st = Math.max(0, prev ? Math.max(prev.end + 0.05, first.start - 0.15) : first.start - 0.15);
-      const en = next ? Math.max(last.end, Math.min(last.end + 0.45, next.start - 0.1)) : last.end + 0.45;
+      let st = Math.max(0, prev ? Math.max(prev.end + 0.05, first.start - 0.15) : first.start - 0.15);
+      let en = next ? Math.max(last.end, Math.min(last.end + 0.45, next.start - 0.1)) : last.end + 0.45;
+      // A sliver of a scene (under a second, with no voice on it) at either edge is left out: the piece starts
+      // right after that change of scene, or ends right before it
+      for (const cut of sceneCuts) {
+        if (cut > st && cut - st < 1 && cut <= first.start + 0.02) st = cut + 0.03;
+        if (cut < en && en - cut < 1 && cut >= last.end - 0.02) en = cut - 0.03;
+      }
       if (en > st) out.push({ startSec: Number(st.toFixed(2)), endSec: Number(en.toFixed(2)) });
       runStart = -1;
     }
@@ -581,6 +588,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // Viral Clips: como máximo 2 palabras por línea de caption
   const [wordsPerLine, setWordsPerLine] = useState<number>(3);
   const [fontSizeScale, setFontSizeScale] = useState<number>(1.3); // XL Viral by default
+  // Seconds of the editor's timeline where the picture changes scene (documentaries only)
+  const [sceneCuts, setSceneCuts] = useState<number[]>([]);
   const [captionYPercent, setCaptionYPercent] = useState<number>(75);
   // The documentary's 9:16 look (logo + captions), mirrored by the preview and used by the render
   const [look916, setLook916] = useState<{
@@ -751,6 +760,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     if (!docIdToLoad) return;
     setIsLoadingSource(true);
     setSourceStatusMsg('Cargando video master y transcripción del documental...');
+    setSceneCuts([]);
     try {
       const resp = await fetch(viralApi('/api/viral-clips/resolve-doc-source'), {
         method: 'POST',
@@ -775,6 +785,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           setTranscriptSegments(
             Array.isArray(data.transcriptSegments) ? data.transcriptSegments : []
           );
+          setSceneCuts(Array.isArray(data.sceneCuts) ? data.sceneCuts.map(Number).filter(Number.isFinite) : []);
           setStaleMasterClips(
             Array.isArray(data.clipsNewerThanMaster) ? data.clipsNewerThanMaster.map(Number) : []
           );
@@ -1076,6 +1087,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       setSourceLocalPath(data.localFilePath);
       setSourceDurationSec(Number(data.durationSec) || 60);
       setTranscriptSegments(Array.isArray(data.transcriptSegments) ? data.transcriptSegments : []);
+      setSceneCuts([]);
       setSourceStatusMsg(
         `✅ Video "${file.name}" cargado (${formatMMSS(data.durationSec)}) • ${
           (data.transcriptSegments || []).length
@@ -1114,6 +1126,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       setSourceLocalPath(data.localFilePath);
       setSourceDurationSec(Number(data.durationSec) || 120);
       setTranscriptSegments(Array.isArray(data.transcriptSegments) ? data.transcriptSegments : []);
+      setSceneCuts([]);
       if (data.sourceYoutubeUrl) {
         setIgConfig((prev) => ({
           ...prev,
@@ -1153,7 +1166,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 : Number.isFinite(wholeClip.startSec) && wholeClip.endSec > wholeClip.startSec
                   ? [wholeClip]
                   : [],
-              transcriptSegments
+              transcriptSegments,
+              sceneCuts
             )
           : givenPieces;
       const st = Math.max(
