@@ -1,6 +1,6 @@
 {
   "docId": "doc-1795644959273-rmqo",
-  "savedAt": 1795910834702,
+  "savedAt": 1795976198553,
   "youtubeUrl": "https://youtu.be/XiJYAztvZSQ",
   "docStyle": {
     "titleFont": "piedra",
@@ -15,6 +15,8 @@
     "shadow": "hard",
     "titleAnimation": "wipe",
     "captionAnimation": "highlight",
+    "titleShrink": "glide",
+    "captionEdge": "classic",
     "source": "manual",
     "reason": ""
   },
