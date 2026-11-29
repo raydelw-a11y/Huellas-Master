@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-11-29T22:23:37.239Z",
+    "updatedAt": "2026-11-29T22:24:16.911Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1795991017239"
+      "PROMPTS_RESTORED_AT": "1795991056911"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -1710,9 +1710,9 @@
         "auditStatus": "ok",
         "auditReason": "Clip 1 (00:00 - 00:08 sin voz en off, duración Flow 6s; la voz narrativa entra en 00:08).",
         "isStaticBroll": false,
-        "videoSavedFileName": "01_generate_a_video_in_16_9_eca002be_4K.mp4",
-        "videoDiscardOverriddenAt": 1795987250543,
-        "videoSavedAt": 1795987250543,
+        "videoSavedFileName": "01_generate_a_video_in_16_9_f2b6894a_4K.mp4",
+        "videoDiscardOverriddenAt": 1795991046194,
+        "videoSavedAt": 1795991046194,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 82,
         "reframeFocusXEnd": 82,
