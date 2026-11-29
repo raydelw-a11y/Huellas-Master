@@ -1,6 +1,6 @@
 {
   "docId": "doc-video-77-huellas",
-  "savedAt": 1795975301475,
+  "savedAt": 1795986264902,
   "youtubeUrl": "https://youtu.be/3uxAt5KeXQY",
   "docStyle": {
     "titleFont": "special_elite",
@@ -49,6 +49,7 @@
       "published": true,
       "publishedAt": "2026-11-29T18:01:40.156Z",
       "publishedChangedAt": 1795975300159,
+      "wordsSource": "real",
       "downloaded": true
     },
     {
@@ -74,7 +75,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795969356554-2",
@@ -99,7 +101,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795969356554-3",
@@ -124,7 +127,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795969356554-4",
@@ -149,7 +153,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795969356554-5",
@@ -174,7 +179,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795969356554-6",
@@ -209,7 +215,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795969356554-7",
@@ -234,7 +241,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     }
   ]
 }
