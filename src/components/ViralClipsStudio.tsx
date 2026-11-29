@@ -2803,7 +2803,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 <span className="text-[10px] text-slate-400">Score Viral</span>
               </div>
 
-              {viralClips.map((clip) => {
+              {viralClips.map((clip, clipListIdx) => {
                 const isSel = clip.id === selectedClip.id;
                 return (
                   <div
@@ -2817,7 +2817,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-xs font-black text-slate-100 leading-snug">
-                        #{clip.rank} • {clip.title}
+                        #{clipListIdx + 1} • {clip.title}
                         {clip.published && (
                           <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/50 text-[10px] font-bold text-emerald-300 whitespace-nowrap">
                             ✓ Publicado

@@ -23219,8 +23219,9 @@ function getViral916Look(docId?: string) {
     }
   } catch {}
   const logoBottomPct = logoYPct + logoWPct * (9 / 16) * logoAspectHW;
-  // Top of the title TEXT (its yellow box adds ~1.5% of padding above it): 1% gap under the logo, never above 13.5%
-  const hookBannerTopPct = Math.max(13.5, logoBottomPct + 1 + 1.5);
+  // Top of the title TEXT (its yellow box adds ~1.5% of padding above it): 2.5% gap under the logo, never above
+  // 13.5%. With 1% the poster title's accents and outline (PARÍS, AÑO) reached the logo's lettering.
+  const hookBannerTopPct = Math.max(13.5, logoBottomPct + 2.5 + 1.5);
   return {
     logoWPct,
     logoXPct: logoPosX + (4 / stageW) * 100,
