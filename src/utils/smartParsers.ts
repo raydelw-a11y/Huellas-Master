@@ -184,6 +184,20 @@ export function normalizeBrollImagePrompt(
   });
 }
 
+const BROLL_MOTION_TOKEN_RE = /\bSTATIC_(ZOOM_IN|ZOOM_OUT|PAN_RIGHT|PAN_LEFT|TILT_UP|TILT_DOWN)\b/i;
+
+/**
+ * Some answers reach the page with the opening "[B-Roll: " of the motion tag cut off, leaving
+ * "[IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] STATIC_ZOOM_OUT]". The tag is written back in full so the
+ * motion Gemini chose is kept (it used to fall back to zoom in).
+ */
+export function repairBrokenBrollTags(text: string): string {
+  return String(text || '').replace(
+    /(\[IMAGE\s+ONLY[^\]]*\])\s*STATIC_(ZOOM_IN|ZOOM_OUT|PAN_RIGHT|PAN_LEFT|TILT_UP|TILT_DOWN)\]/gi,
+    (_m, imageOnly: string, motion: string) => `${imageOnly} [B-Roll: STATIC_${motion.toUpperCase()}]`
+  );
+}
+
 export function parseBrollMotionFromText(
   promptOrVideoText?: string,
   cameraSelection?: string,
@@ -211,6 +225,11 @@ export function parseBrollMotionFromText(
     )
   ) {
     let inferred: BrollCameraMotion = 'zoom_in';
+    // A motion tag that lost its "[B-Roll: " opening still names the motion
+    const looseToken = combined.match(BROLL_MOTION_TOKEN_RE);
+    if (looseToken) {
+      return { isStaticBroll: true, brollCameraMotion: looseToken[1].toLowerCase() as BrollCameraMotion };
+    }
     if (/zoom[-\s]*out/i.test(combined)) inferred = 'zoom_out';
     else if (/pan[-\s]*left|izquierda/i.test(combined)) inferred = 'pan_left';
     else if (/pan[-\s]*right|lateral\s+pan|derecha/i.test(combined)) inferred = 'pan_right';

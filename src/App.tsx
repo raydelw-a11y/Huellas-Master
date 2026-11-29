@@ -146,6 +146,7 @@ import {
   autoAssignPeriodicStaticBrollClips,
   inferBestBrollMotionForNarration,
   sanitizeBrandSafeEditorialText,
+  repairBrokenBrollTags,
   normalizeFirstDayOfMonthInVoiceover,
   parseStage5TriggerBlocksShared,
   parseStage101ShortHooksShared,
@@ -255,7 +256,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '03:12 PM - 11/29/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '03:58 PM - 11/29/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -6391,7 +6392,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     } else if (stageNum === 8) {
       // The names / theses / stamps block Gemini writes after the last clip is not a prompt: it is split off
       // here (the prompt parser and Flow never see it) and kept in SCREEN_GRAPHICS_PLAN for the editor.
-      const { body: stage8Text, items: screenItems } = splitScreenGraphicsBlock(text);
+      const { body: stage8Text, items: screenItems } = splitScreenGraphicsBlock(repairBrokenBrollTags(text));
       let prevScreenPlan: ScreenGraphicPlanItem[] = [];
       try {
         prevScreenPlan = JSON.parse(String(activeDoc.promptConfig?.SCREEN_GRAPHICS_PLAN || '[]'));

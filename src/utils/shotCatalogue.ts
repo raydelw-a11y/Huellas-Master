@@ -164,7 +164,17 @@ export function buildShotDirectionClause(opts: {
   const selectiveColour = `
 - SELECTIVE COLOUR AT THE CLIMAX (EXACTLY ONE SCENE): Choose the ONE scene with the highest dramatic tension (the climax of the story; never Clip 01, a row marked ★, a historical support shot, the slogan scene or the final scene) and design it in monochrome with selective colour: in its Image NN write "black-and-white image with selective colour, only the [one key element: a flame, a seal, a banner, a blade, a document, a garment] keeps its natural colour", and in its Clip NN write "the black-and-white look with only the [same element] in colour is kept for the whole clip". Every other scene keeps full natural colour.`;
 
-  return `${catalogue}${support}${archive}${selectiveColour}`;
+  // Mistakes found when reviewing a finished Stage 8 answer by hand (Video 31): every rule below names one of them
+  const sceneAccuracy = `
+- SCENE ACCURACY CHECKS (REVIEW EVERY SCENE AGAINST THEM BEFORE WRITING IT):
+  1. IMAGE NN IS FRAME ONE OF CLIP NN: both describe the same subject, age, wardrobe, props and place. The clip's action starts from the exact pose Image NN shows: never begin Clip NN with a step Image NN already shows finished, and never bring into Clip NN a person, an object or a view that Image NN does not contain.
+  2. SMALL GROUPS, NEVER CROWDS: show at most 8 visible people in a scene. When the narration speaks of dozens, hundreds or thousands, show one small representative group of 6 to 8 people and write that exact number.
+  3. EVERYONE THE NARRATION NAMES TOGETHER IS IN THE FRAME: when a row speaks of two or more people acting together (brothers, partners, a pair of workers), show all of them, each by anonymous role, age and attire.
+  4. REAL AGES AND REAL FIGURES: when an anonymous role stands for a real historical person, give the age that person really had in the year narrated in that scene and keep the same person's age consistent from scene to scene. Every weight, height, count and date written in Image NN or Clip NN equals the one in that row's narration.
+  5. AN @LOCATION TAG ONLY WHERE IT IS TRUE: use an @Location tag only when the scene happens in that exact place and at a date when the place already looked as its reference sheet shows it. For another room, another building, or an earlier state of the same building (a part not built yet, a building not demolished yet), write the place in words with no tag and say what is not there yet.
+  6. OPENING SLOGAN SCENE AND FINAL SCENE: the scene whose narration closes the opening call to action with the channel slogan shows an antique historian's desk with parchment scrolls, quill pens and an inkpot, with no people. The very last scene of the documentary is a sweeping wide panoramic vista, never a close-up.`;
+
+  return `${catalogue}${support}${archive}${selectiveColour}${sceneAccuracy}`;
 }
 
 export interface ShotPlanClipLike {

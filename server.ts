@@ -29,6 +29,7 @@ import {
   parseStage101ShortHooksShared,
   cleanAndNormalizeStage5ThumbnailPrompt,
   sanitizeBrandSafeEditorialText,
+  repairBrokenBrollTags,
   normalizeFirstDayOfMonthInVoiceover,
   parseReferencesFromRawText,
   normalizeReferenceTagSlug,
@@ -14591,7 +14592,9 @@ function parseServerBrollMotionFromText(text?: string | null): {
     };
   }
   if (/\[IMAGE\s+ONLY\s*[—–-]?\s*DO\s+NOT\s+GENERATE\s+VIDEO\s+CLIP\]/i.test(s)) {
-    return { isStaticBroll: true, brollCameraMotion: 'zoom_in' };
+    // A motion tag that lost its "[B-Roll: " opening still names the motion
+    const looseToken = s.match(/\bSTATIC_(ZOOM_IN|ZOOM_OUT|PAN_RIGHT|PAN_LEFT|TILT_UP|TILT_DOWN)\b/i);
+    return { isStaticBroll: true, brollCameraMotion: looseToken ? normalizeServerBrollMotion(looseToken[1]) : 'zoom_in' };
   }
   return { isStaticBroll: false };
 }
@@ -28737,7 +28740,11 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
             : 'HYBRID_PEOPLE_OMNI_REST_LOWER';
         const cleanOpHeader = sanitizeOperationalHeaderServer(list[idx].operationalHeader, eng8);
         extraPatch.operationalHeader = cleanOpHeader;
-        extraPatch.rawClipsText = ensureOperationalHeaderText(sanitizeBrandSafeEditorialText(text), cleanOpHeader, eng8);
+        extraPatch.rawClipsText = ensureOperationalHeaderText(
+          repairBrokenBrollTags(sanitizeBrandSafeEditorialText(text)),
+          cleanOpHeader,
+          eng8
+        );
       } else if (stageNumber === 9) {
         extraPatch.correctedSrt = text
           .replace(/^```(?:srt|txt|plaintext)?\s*\n?/i, '')
