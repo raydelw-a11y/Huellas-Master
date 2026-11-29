@@ -530,7 +530,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const [transcriptSegments, setTranscriptSegments] = useState<TranscriptSegmentItem[]>([]);
   const [isLoadingSource, setIsLoadingSource] = useState<boolean>(false);
   const [sourceStatusMsg, setSourceStatusMsg] = useState<string>('');
-  // Video maestro que está solo en iCloud (sin descargar en la Mac): no se puede ver ni renderizar hasta bajarlo
+  // Video maestro 16:9 que está solo en iCloud (sin descargar en la Mac). Ya no hace falta bajarlo: solo servía de
+  // imagen provisional mientras se prepara el tramo 9:16 del clip
   // The 9:16 picture of the clip on screen: its own stretch of the documentary, rendered on the Mac by the
   // editor's exporter (the editor's framing per scene, logo, no captions). The preview plays it and a saved clip
   // is cut from one like it; there is no whole-documentary 9:16 master any more.
@@ -2672,19 +2673,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
               );
             })()}
 
-            {cloudOnlyMaster && (
-              <button
-                type="button"
-                onClick={handleRequestCloudMaster}
-                disabled={isRequestingCloudMaster}
-                className="w-full py-2 px-3 rounded-xl bg-sky-950/80 hover:bg-sky-900 border border-sky-500/40 text-sky-200 font-bold text-xs cursor-pointer disabled:opacity-50"
-                title="Pide a iCloud que descargue el video maestro en la Mac. Sin él no se puede ver ni renderizar el clip."
-              >
-                {isRequestingCloudMaster
-                  ? 'Pidiendo la descarga…'
-                  : `☁️ Descargar de iCloud el video maestro (${(cloudOnlyMaster.sizeMB / 1024).toFixed(1)} GB)`}
-              </button>
-            )}
+            {/* No button to download the 16:9 master from iCloud any more: clips come straight from the editor
+                (each one gets its own 9:16 stretch), so those gigabytes are never needed */}
 
             {/* Source Status Banner */}
             <div className="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
