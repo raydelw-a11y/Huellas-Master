@@ -24597,6 +24597,8 @@ async function listViralCoverCandidates(
 }
 
 // 5. Render Viral Clip to 9:16 MP4 (/api/viral-clips/render)
+const VIRAL_RENDER_CANCELLED_MESSAGE = 'Exportación del clip cancelada.';
+type ViralRenderCancel = { cancelled: boolean; kill: (() => void) | null };
 async function renderViralClipMp4Internal(params: {
   sourceVideoPath: string;
   docRootFolder?: string;
@@ -24636,6 +24638,8 @@ async function renderViralClipMp4Internal(params: {
   viralMasterSkipRanges?: Array<{ start: number; end: number }>;
   /** The documentary's design for the title and captions (see src/utils/viralStyle.ts); absent, the classic look */
   docStyle?: any;
+  /** Set by the queue: `cancelled` stops the export at its next step; `kill` stops the encoder at once */
+  cancel?: ViralRenderCancel;
 }): Promise<{
   outputFilePath: string;
   savedInDocFolderPath?: string;
@@ -24667,6 +24671,9 @@ async function renderViralClipMp4Internal(params: {
     viralMasterSkipRanges = [],
   } = params;
   const look916 = getViral916Look(docId);
+  const throwIfCancelled = () => {
+    if (params.cancel?.cancelled) throw new Error(VIRAL_RENDER_CANCELLED_MESSAGE);
+  };
   // The documentary's design. Without one, everything below draws exactly the classic look.
   // The design sent by the page; an older page does not send it, so the documentary's saved one is used;
   // a documentary with no design gets plain white letters
@@ -24727,6 +24734,7 @@ async function renderViralClipMp4Internal(params: {
           focusX,
         })
       : [];
+  throwIfCancelled();
   const bigTitleTopFor = (textHeightPx: number) =>
     Math.round(
       outH *
@@ -24858,6 +24866,7 @@ async function renderViralClipMp4Internal(params: {
     }
   }
 
+  throwIfCancelled();
   const assContent = buildOpusClipAssSubtitles({
     outW,
     outH,
@@ -24943,6 +24952,9 @@ async function renderViralClipMp4Internal(params: {
       ? `Video_${String(videoNumMatch[1]).padStart(2, '0')}_Viral_Clip_${String(clipNum).padStart(2, '0')}_${shortTitle}.mp4`
       : `${shortTitle.slice(0, 48)}_Reel_9x16_${stamp}.mp4`;
   const outputFilePath = path.join(VIRAL_EXPORTS_DIR, fileName);
+  // Encoded under another name and renamed when whole: a cancelled or failed export never spoils the clip
+  // saved before under the same name
+  const encodingFilePath = path.join(VIRAL_EXPORTS_DIR, `.enc_${stamp}_${fileName}`);
 
   // El video final del documental (06_Video_Final) ya trae subtítulos 16:9 grabados abajo:
   // se descarta la franja inferior antes del recorte vertical para que no salgan subtítulos dobles.
@@ -25148,10 +25160,18 @@ async function renderViralClipMp4Internal(params: {
           // The looped title stills must never make the file longer than the clip (plus its cover frame)
           '-t',
           (totalClipDurSec + coverExtraSec + (coverExtraSec > 0 ? 0.004 : 0)).toFixed(3),
-          outputFilePath,
+          encodingFilePath,
         ];
+      if (params.cancel?.cancelled) return reject(new Error(VIRAL_RENDER_CANCELLED_MESSAGE));
       // Progress: ffmpeg writes "out_time_us=…" lines to stdout (-progress pipe:1)
       const proc = spawn(ffmpegBin, args);
+      if (params.cancel) {
+        params.cancel.kill = () => {
+          try {
+            proc.kill('SIGKILL');
+          } catch {}
+        };
+      }
       let stderrTail = '';
       let lastPct = -1;
       const killTimer = setTimeout(() => {
@@ -25178,11 +25198,17 @@ async function renderViralClipMp4Internal(params: {
       });
       proc.on('close', (code) => {
         clearTimeout(killTimer);
-        if (code === 0) resolve();
+        if (params.cancel) params.cancel.kill = null;
+        if (params.cancel?.cancelled) reject(new Error(VIRAL_RENDER_CANCELLED_MESSAGE));
+        else if (code === 0) resolve();
         else reject(new Error(stderrTail || `ffmpeg terminó con código ${code}`));
       });
     });
+    fs.renameSync(encodingFilePath, outputFilePath);
   } finally {
+    try {
+      if (fs.existsSync(encodingFilePath)) fs.unlinkSync(encodingFilePath);
+    } catch {}
     try {
       if (fs.existsSync(assPath)) fs.unlinkSync(assPath);
     } catch {}
@@ -25941,7 +25967,7 @@ type ViralRenderJob = {
   clipNumber: number;
   title: string;
   /** waiting_master: a documentary clip waits for its 9:16 stretch to be rendered by the editor's exporter */
-  status: 'waiting_master' | 'queued' | 'running' | 'done' | 'error';
+  status: 'waiting_master' | 'queued' | 'running' | 'done' | 'error' | 'cancelled';
   progressPct: number;
   createdAt: number;
   startedAt: number;
@@ -25949,6 +25975,8 @@ type ViralRenderJob = {
   result?: any;
   error?: string;
   body: any;
+  /** The user's "Cancelar": stops the encoder of this clip */
+  cancel: ViralRenderCancel;
 };
 const VIRAL_RENDER_PARALLEL = 2;
 const viralRenderJobs = new Map<string, ViralRenderJob>();
@@ -25993,16 +26021,22 @@ function pumpViralRenderQueue() {
     job.startedAt = Date.now();
     renderViralClipMp4Internal({
       ...(job.body || {}),
+      cancel: job.cancel,
       onProgress: (pct: number) => {
         job.progressPct = pct;
       },
     })
       .then((result) => {
+        // Cancelled in the very last instant: the file was already whole, so it is kept and shown as saved
         job.status = 'done';
         job.progressPct = 100;
         job.result = result;
       })
       .catch((err: any) => {
+        if (job.cancel.cancelled) {
+          job.status = 'cancelled';
+          return;
+        }
         console.error('[ViralClips] render error:', err);
         job.status = 'error';
         job.error = String(err?.message || 'Error al renderizar el clip viral.').slice(-600);
@@ -26048,7 +26082,7 @@ function publicViralRenderJob(j: ViralRenderJob) {
 app.post('/api/viral-clips/render', async (req, res) => {
   if (req.body?.async) {
     for (const [k, j] of viralRenderJobs) {
-      if ((j.status === 'done' || j.status === 'error') && Date.now() - j.createdAt > 12 * 3600 * 1000) {
+      if ((j.status === 'done' || j.status === 'error' || j.status === 'cancelled') && Date.now() - j.createdAt > 12 * 3600 * 1000) {
         viralRenderJobs.delete(k);
       }
     }
@@ -26084,6 +26118,7 @@ app.post('/api/viral-clips/render', async (req, res) => {
       startedAt: 0,
       finishedAt: 0,
       body,
+      cancel: { cancelled: false, kill: null },
     });
     pumpViralRenderQueue();
     return res.json({ ok: true, jobId });
@@ -26100,6 +26135,53 @@ app.post('/api/viral-clips/render', async (req, res) => {
       ok: false,
       error: err?.message || 'Error al renderizar el clip viral.',
     });
+  }
+});
+
+// "Cancelar" under "Guardar Clip ##": the clip leaves the queue, its encoder is stopped, and the 9:16 stretch
+// being prepared only for it is dropped (never an export of the user's from the editor)
+app.post('/api/viral-clips/render-cancel', (req, res) => {
+  try {
+    const job = viralRenderJobs.get(String(req.body?.jobId || ''));
+    if (!job) return res.status(404).json({ ok: false, error: 'No se encontró esa exportación (¿se reinició la Mac?).' });
+    if (job.status !== 'queued' && job.status !== 'running' && job.status !== 'waiting_master') {
+      return res.json({ ok: true, wasActive: false, status: job.status });
+    }
+    const wasRunning = job.status === 'running';
+    job.cancel.cancelled = true;
+    if (!wasRunning && job.docId && job.body) {
+      const parts = viralClipPartsFromBody(job.body);
+      const key = parts.length > 0 ? viralTramoRequestKey(job.docId, 'final', parts) : '';
+      const wantedByAnother =
+        !!key &&
+        [...viralRenderJobs.values()].some(
+          (j) =>
+            j !== job &&
+            (j.status === 'queued' || j.status === 'waiting_master') &&
+            j.docId === job.docId &&
+            j.body &&
+            viralTramoRequestKey(j.docId, 'final', viralClipPartsFromBody(j.body)) === key
+        );
+      if (key && !wantedByAnother) {
+        viralTramoRequests.delete(key);
+        if (viralTramoBuilding?.key === key && activeRenderIsBackground && activeRenderJobState.running) cancelActiveRender();
+      }
+    }
+    job.status = 'cancelled';
+    job.finishedAt = Date.now();
+    if (wasRunning) {
+      // The encoder is stopped at once; the job's own promise then finds it cancelled and frees its place
+      try {
+        job.cancel.kill?.();
+      } catch {}
+    } else {
+      job.body = undefined;
+    }
+    console.log(`[ViralClips] Exportación cancelada por el usuario: clip ${job.clipNumber} de ${job.docId || 'archivo suelto'}.`);
+    pumpViralRenderQueue();
+    res.json({ ok: true, wasActive: true, status: job.status });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || 'No se pudo cancelar la exportación.' });
   }
 });
 
@@ -26186,6 +26268,7 @@ app.get('/api/viral-clips/render-job', (req, res) => {
     return res.json({ ok: true, running: true, ...publicViralRenderJob(job) });
   }
   if (job.status === 'error') return res.json({ ok: false, error: job.error });
+  if (job.status === 'cancelled') return res.json({ ok: false, cancelled: true, error: VIRAL_RENDER_CANCELLED_MESSAGE });
   return res.json({ ok: true, done: true, ...job.result });
 });
 

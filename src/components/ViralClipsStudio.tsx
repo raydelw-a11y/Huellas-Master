@@ -2427,7 +2427,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     clipId: string;
     clipNumber: number;
     title: string;
-    status: 'waiting_master' | 'queued' | 'running' | 'done' | 'error';
+    status: 'waiting_master' | 'queued' | 'running' | 'done' | 'error' | 'cancelled';
     progressPct: number;
     elapsedSec: number;
     masterState?: string;
@@ -2466,6 +2466,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         if (cancelled || !data?.ok || !Array.isArray(data.jobs)) return;
         const jobs: ViralRenderJobRow[] = data.jobs;
         setRenderJobs(jobs);
+        // A cancelled export is not announced here: whoever cancelled it already saw it stop
         const justFinished = jobs.filter(
           (j) => (j.status === 'done' || j.status === 'error') && !seenFinishedJobsRef.current.has(j.jobId)
         );
@@ -2577,6 +2578,35 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       setRenderJobsTick((t) => t + 1);
     } catch (err: any) {
       alert('Error al guardar el clip: ' + (err?.message || 'Error desconocido'));
+    }
+  };
+
+  /** "Cancelar" on an export that is waiting or encoding: the Mac stops it and frees its place in the queue. */
+  const [cancellingJobId, setCancellingJobId] = useState<string>('');
+  const handleCancelViralRender = async (job: ViralRenderJobRow) => {
+    const clipNo = String(job.clipNumber).padStart(2, '0');
+    if (job.status === 'running' && !window.confirm(`¿Cancelar la exportación del Clip ${clipNo}? Va por el ${job.progressPct} %.`)) {
+      return;
+    }
+    setCancellingJobId(job.jobId);
+    try {
+      const resp = await fetch(viralApi('/api/viral-clips/render-cancel'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId: job.jobId }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'La Mac no respondió.');
+      setActionToast(
+        data.wasActive
+          ? `⏹ Exportación del Clip ${clipNo} cancelada.`
+          : `El Clip ${clipNo} ya había terminado: no había nada que cancelar.`
+      );
+    } catch (err: any) {
+      setActionToast(`⚠️ No se pudo cancelar el Clip ${clipNo}: ${err?.message || 'error desconocido'}`);
+    } finally {
+      setCancellingJobId('');
+      setRenderJobsTick((t) => t + 1);
     }
   };
 
@@ -4099,11 +4129,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         (j.status === 'queued' || j.status === 'running' || j.status === 'waiting_master')
                     );
                     return (
+                      <div className="flex items-stretch gap-2">
                       <button
                         type="button"
                         disabled={Boolean(myJob)}
                         onClick={() => handleRenderViralClip(selectedClip)}
-                        className="py-2.5 px-3 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-black text-xs cursor-pointer flex items-center justify-center gap-1.5 shadow disabled:opacity-50"
+                        className="flex-1 min-w-0 py-2.5 px-3 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-black text-xs cursor-pointer flex items-center justify-center gap-1.5 shadow disabled:opacity-50"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>
@@ -4118,6 +4149,18 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             : `💾 Guardar Clip ${clipNo}`}
                         </span>
                       </button>
+                      {myJob && (
+                        <button
+                          type="button"
+                          disabled={cancellingJobId === myJob.jobId}
+                          onClick={() => void handleCancelViralRender(myJob)}
+                          title={`Cancelar la exportación del Clip ${clipNo}`}
+                          className="shrink-0 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs cursor-pointer shadow disabled:opacity-50"
+                        >
+                          {cancellingJobId === myJob.jobId ? 'Cancelando…' : '⏹ Cancelar'}
+                        </button>
+                      )}
+                      </div>
                     );
                   })()}
 
@@ -4136,6 +4179,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                               className={`shrink-0 font-bold ${
                                 j.status === 'done'
                                   ? 'text-emerald-400'
+                                  : j.status === 'cancelled'
+                                  ? 'text-slate-500'
                                   : j.status === 'error'
                                   ? 'text-rose-400'
                                   : j.status === 'running'
@@ -4157,8 +4202,21 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                                 ? `⚙️ ${j.progressPct}% · ${formatMMSS(j.elapsedSec)}`
                                 : j.status === 'done'
                                 ? `✅ Guardado · ${formatMMSS(j.elapsedSec)}`
+                                : j.status === 'cancelled'
+                                ? '⏹ Cancelado'
                                 : '⚠️ Error'}
                             </span>
+                            {(j.status === 'queued' || j.status === 'running' || j.status === 'waiting_master') && (
+                              <button
+                                type="button"
+                                disabled={cancellingJobId === j.jobId}
+                                onClick={() => void handleCancelViralRender(j)}
+                                title={`Cancelar la exportación del Clip ${String(j.clipNumber).padStart(2, '0')}`}
+                                className="shrink-0 px-1.5 py-0.5 rounded border border-rose-500/50 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                {cancellingJobId === j.jobId ? '…' : 'Cancelar'}
+                              </button>
+                            )}
                           </div>
                           {j.status === 'running' && (
                             <div className="h-1 rounded bg-slate-800 overflow-hidden">
