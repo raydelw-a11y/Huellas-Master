@@ -2899,7 +2899,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-11-29T21:10:33.083Z",
+    "updatedAt": "2026-11-29T21:23:57.316Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -4596,13 +4596,16 @@
         "videoPrompt": "Clip 01: Generate a video in 16-9 horizontal aspect ratio across 6 seconds showing a medium shot, lateral tracking shot at eye-level as the 38-year-old rivet heater in a wool flat cap and leather gauntlets swings his long iron tongs to toss a blazing orange-hot steel rivet in a high arc across the open girders toward a catcher's tin cone above 1930 Manhattan, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 6s, single continuous shot, strictly no shot changes, with subtle ambient foley of crackling coal forge, sharp metallic clank of tongs, high-altitude wind rush. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_01_generate_a_video_in_16_9",
         "narrationSegment": "(00:00 - 00:08 Sin Voz Narrativa — La voz entra en 00:08)",
         "pauseNotes": "Sin locución en el tramo inicial (00:00 - 00:08)",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Clip 1 (00:00 - 00:08 sin voz en off, duración Flow 6s; la voz narrativa entra en 00:08).",
-        "isStaticBroll": false
+        "isStaticBroll": false,
+        "videoSavedFileName": "01_generate_a_video_in_16_9_eca002be_4K.mp4",
+        "videoSavedAt": 1795987250543,
+        "videoDiscardOverriddenAt": 1795987250543
       },
       {
         "id": "clip-2-1795617462786-2",
@@ -4631,12 +4634,15 @@
         "videoPrompt": "Clip 03: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an insert shot of hands at work, handheld immersive at low angle as the gloved hands of the 38-year-old rivet heater lift the glowing orange rivet from the forge and launch it cleanly into the open air above the steel beams. Smooth, controlled motion maintaining rigid 3D perspective. Sustained continuous action across 8 seconds. Fixed subject count. Rigid 3D architectural geometry. Props 100% gravity-locked. Anonymous historical reenactment actor in period costume (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of metallic tongs scraping coal, sizzle of hot iron, rushing wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_03_generate_a_video_in_16_9",
         "narrationSegment": "con tenazas un remache de acero al rojo vivo a unos mil grados centígrados y lo lanza por el aire",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "03_generate_a_video_in_16_9_77c48cb5_4K.mp4",
+        "videoSavedAt": 1795987437316,
+        "videoDiscardOverriddenAt": 1795987437316
       },
       {
         "id": "clip-4-1795617462786-4",
@@ -4648,12 +4654,15 @@
         "videoPrompt": "Clip 04: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a cowboy shot, slow pan at eye-level as the 32-year-old rivet catcher in denim overalls traps the glowing rivet inside his dented tin cone with a burst of amber sparks on the narrow beam, then a hard cut to a second shot, an overhead top-down extreme wide shot, slow crane down revealing the 300-meter drop straight past bare steel girders toward tiny 1930 Midtown Manhattan avenues far below. Smooth fluid-head motion, rigid 3D geometry, fixed subject count, gravity-locked props, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of sharp tin clank, crackling sparks, howling vertical wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_04_generate_a_video_in_16_9",
         "narrationSegment": "abierto. Un receptor lo atrapa dentro de un cono de hojalata abollado sobre una viga estrecha. Debajo se abren",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "04_generate_a_video_in_16_9_dd850245_4K.mp4",
+        "videoSavedAt": 1795987243356,
+        "videoDiscardOverriddenAt": 1795987243356
       },
       {
         "id": "clip-5-1795617462787-5",
@@ -4665,12 +4674,15 @@
         "videoPrompt": "Clip 05: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, slow tilt down from an aerial bird's-eye view gliding over the 300-meter abyss from the open steel girders toward the sunlit 1930 Midtown Manhattan street grid far below. Smooth controlled camera motion maintaining rigid 3D spatial perspective. Solid, non-deforming architectural geometry. Steady continuous lighting, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of high-altitude wind whistling past steel beams, faint distant urban rumble. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_05_generate_a_video_in_16_9",
         "narrationSegment": "trescientos metros de vacío sobre el centro de Manhattan. Más abajo aún, en las calles de la",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "05_generate_a_video_in_16_9_1bd340f1_4K.mp4",
+        "videoSavedAt": 1795987248562,
+        "videoDiscardOverriddenAt": 1795987248562
       },
       {
         "id": "clip-6-1795617462787-6",
@@ -4682,12 +4694,15 @@
         "videoPrompt": "Clip 06: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, lateral tracking shot at eye-level moving past a solemn line of unemployed 1930s men in worn wool coats standing quietly on the Manhattan sidewalk in cool morning light. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, gravity-locked props, anonymous reenactment actors in period costume (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of muted street traffic, shuffling leather shoes, distant steam hiss. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_06_generate_a_video_in_16_9",
         "narrationSegment": "ciudad, la Gran Depresión golpea a una nación entera. [pausa: 1.5s] En los próximos minutos",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "06_generate_a_video_in_16_9_5206c859_4K.mp4",
+        "videoSavedAt": 1795987314004,
+        "videoDiscardOverriddenAt": 1795987314004
       },
       {
         "id": "clip-7-1795617462787-7",
@@ -4699,12 +4714,15 @@
         "videoPrompt": "Clip 07: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, slow dolly-in at low angle as the four 1930s ironworkers in wool caps and leather gloves coordinate smoothly around a steel joint on the open girders high above Manhattan. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, gravity-locked props, anonymous reenactment actors (no real public figures or prominent people, steady lighting), with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of pneumatic hammer bursts, clinking iron tools, brisk wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_07_generate_a_video_in_16_9",
         "narrationSegment": "descubrirás cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente a casi",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "07_generate_a_video_in_16_9_9f74b85a_4K.mp4",
+        "videoSavedAt": 1795987337057,
+        "videoDiscardOverriddenAt": 1795987337057
       },
       {
         "id": "clip-8-1795617462787-8",
@@ -4716,12 +4734,15 @@
         "videoPrompt": "Clip 08: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, slow pan from a low angle as the 63-year-old general contractor in a dark gray three-piece wool suit unrolls a blueprint sheet beside his 53-year-old brother in a brown wool overcoat as both gaze upward at the towering steel skeleton climbing into the sky. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, gravity-locked props, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of blueprint paper rustling, distant crane whistles, muffled street clamor. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_08_generate_a_video_in_16_9",
         "narrationSegment": "cuatrocientos metros de altura sin caer al abismo durante una jornada completa de diez horas bajo el mando de los hermanos Starrett.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "08_generate_a_video_in_16_9_d1b45ec9_4K.mp4",
+        "videoSavedAt": 1795987378144,
+        "videoDiscardOverriddenAt": 1795987378144
       },
       {
         "id": "clip-9-1795617462787-9",
@@ -4733,12 +4754,15 @@
         "videoPrompt": "Clip 09: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, slow dolly-out reveal from a backlit silhouette angle as the 35-year-old Mohawk steel connector in a felt fedora stands composed on the narrow steel beam overlooking hazy 1930 Manhattan. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of steady high-altitude breeze, faint metallic creak of steel. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_09_generate_a_video_in_16_9",
         "narrationSegment": "Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "09_generate_a_video_in_16_9_3170742b_4K.mp4",
+        "videoSavedAt": 1795987399197,
+        "videoDiscardOverriddenAt": 1795987399197
       },
       {
         "id": "clip-10-1795617462787-10",
