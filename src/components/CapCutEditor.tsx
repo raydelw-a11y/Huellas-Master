@@ -6845,6 +6845,31 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     });
   };
 
+  // The duration a hand-edited clip (trimmed, slowed or split) goes back to before the timeline is fitted to the
+  // voice. Unedited clips go back to the standard slot first; these kept the value of the previous fit and were
+  // fitted again from it, so they drifted a little every time the timeline was rebuilt (a clip made to cover its
+  // 10 s slot reached 39 s) and every new duration asked for a new Smooth Slow Motion file.
+  // null = leave the clip's duration as it is.
+  const stableManualClipDuration = (it: TimelineClipItem, stdDur: number): number | null => {
+    if (it.isStaticBroll) return null;
+    const srcDur = Number(it.sourceDuration) || 0;
+    const tStart = Math.max(0, Number(it.trimStart) || 0);
+    const tEnd = typeof it.trimEnd === 'number' && it.trimEnd > tStart + 0.05 ? it.trimEnd : srcDur;
+    const span = tEnd - tStart;
+    const speed = Number(it.speed) || 1;
+    const cur = Number(it.duration) || 0;
+    if (!(span > 0.2) || !(speed > 0.05) || !(cur > 0)) return null;
+    const bySpeed = Number((span / speed).toFixed(2));
+    // The duration its own speed gives (set with the speed or duration controls): exactly that, every time
+    if (Math.abs(cur - bySpeed) <= bySpeed * 0.03) return bySpeed;
+    // A part of a split clip keeps what it has
+    if (it.partLabel) return null;
+    // A slowed clip whose duration no longer matches its speed is one stretched to cover its slot (a little of
+    // it was trimmed away): it covers the standard slot, as the unedited clips do
+    if (speed < 0.99 && it.smoothSlowMo !== false && span >= stdDur * 0.75) return stdDur;
+    return null;
+  };
+
   // Build & align Track 3 clips for either Opción A (INTRO_INICIO_00: 00:00-00:08) or Opción B (INTRO_POST_SLOGAN: right after Slogan Completo without cutting any clip)
   const buildAlignedTimelineClipsForIntroMode = (
     rawClipsInput: TimelineClipItem[],
@@ -7097,6 +7122,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           if (!hasManualEdit || isPollutedDur) {
             it.duration = stdDur;
             it.originalSlotDuration = stdDur;
+          } else {
+            const stable = stableManualClipDuration(it, stdDur);
+            if (stable) {
+              it.duration = stable;
+              it.originalSlotDuration = stable;
+            }
           }
         });
         // Opción B: the Intro must start exactly where the opening Slogan ends in the narration, because the
@@ -7159,6 +7190,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         if (!hasManualEdit || isPollutedDur) {
           it.duration = stdDur;
           it.originalSlotDuration = stdDur;
+        } else {
+          const stable = stableManualClipDuration(it, stdDur);
+          if (stable) {
+            it.duration = stable;
+            it.originalSlotDuration = stable;
+          }
         }
       });
       if (isFullScheduleReviewed && effectiveVoiceDurationSec > 20 && narratedClips.length > 0) {
