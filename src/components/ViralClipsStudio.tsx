@@ -3891,14 +3891,25 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-slate-300">👆 Texto del enlace:</span>
-                    <button
-                      type="button"
-                      onClick={() => copyText('tapHere', tapHereText)}
-                      className="text-[11px] text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
-                    >
-                      {copiedField === 'tapHere' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                      <span>{copiedField === 'tapHere' ? '¡Copiado!' : 'Copiar texto del enlace'}</span>
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setTapHereIdx(pickViralTapHereIndex())}
+                        title="Cambiar por otro de los textos, al azar"
+                        className="text-[11px] text-sky-300 hover:text-sky-200 flex items-center gap-1 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Otro texto</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => copyText('tapHere', tapHereText)}
+                        className="text-[11px] text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
+                      >
+                        {copiedField === 'tapHere' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedField === 'tapHere' ? '¡Copiado!' : 'Copiar texto del enlace'}</span>
+                      </button>
+                    </div>
                   </div>
                   <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words">
                     {tapHereText}
