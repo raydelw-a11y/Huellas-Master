@@ -5597,7 +5597,15 @@ const officialAssetsManager = createOfficialAssetsManager({
   getFfmpegBin: () => resolveFfmpegBin(),
 });
 
+// Since 11/29/2026 the clips downloaded from Google Flow are NOT upscaled to 4K anymore: they are kept
+// exactly as Flow delivers them (the export already scales every clip to the output size with Lanczos).
+// The "_4K" suffix in the file name stays only as the internal "clip prepared" mark that the folder scan,
+// the review gate and the editor rely on; it no longer describes the resolution of the video.
+// Static B-Roll scenes ("_Broll_4K.mp4") are still rendered at 4K 60fps from the Flow image.
+const CLIP_4K_UPSCALE_ENABLED: boolean = false;
+
 async function upscaleMp4BufferTo4K(inputBuffer: Buffer): Promise<Buffer> {
+  if (!CLIP_4K_UPSCALE_ENABLED) return inputBuffer;
   const tmpDir = os.tmpdir();
   const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const inPath = path.join(tmpDir, `huellas_in_${stamp}.mp4`);
@@ -5693,7 +5701,7 @@ app.post('/api/flow/upscale-clip-4k', async (req, res) => {
   try {
     const { videoDataUrl } = req.body;
     if (!videoDataUrl || typeof videoDataUrl !== 'string') {
-      res.status(400).json({ error: 'Falta videoDataUrl para escalar a 4K.' });
+      res.status(400).json({ error: 'Falta videoDataUrl del clip.' });
       return;
     }
     const cleanBase64 = videoDataUrl.replace(/^data:[^;]+;base64,/, '');
@@ -5703,13 +5711,12 @@ app.post('/api/flow/upscale-clip-4k', async (req, res) => {
     res.json({
       ok: true,
       videoDataUrl: outDataUrl,
-      width: 3840,
-      height: 2160,
+      ...(CLIP_4K_UPSCALE_ENABLED ? { width: 3840, height: 2160 } : {}),
       bytes: upscaledBuffer.length,
     });
   } catch (err: any) {
     console.error('[4K Upscale Endpoint Error]:', err);
-    res.status(500).json({ error: err.message || 'Error al escalar clip a 4K.' });
+    res.status(500).json({ error: err.message || 'Error al preparar el clip.' });
   }
 });
 
@@ -6060,6 +6067,8 @@ async function isGenuine4kVideoOnDisk(
   fileSize: number
 ): Promise<boolean> {
   if (!filePath || !fs.existsSync(filePath)) return false;
+  // Without the 4K upscale a prepared clip keeps Flow's own frame size: only the "_4K" mark counts
+  if (!CLIP_4K_UPSCALE_ENABLED) return isVerified4kClipOnDisk(fileName, fileSize, filePath);
   try {
     const probed = await probeVideoDurationAndDims(filePath);
     const has4kDims =
@@ -14148,7 +14157,7 @@ app.get('/api/flow/serve-folder-file', async (req, res) => {
         const isInitialRange = !reqRange || /^bytes=0-(?:\d+)?$/i.test(reqRange);
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         if (!isInitialRange) {
-          res.status(410).send('Clip actualizado a 4K; recargando stream.');
+          res.status(410).send('Clip actualizado; recargando stream.');
           return;
         }
         const frameProbeSuffix = req.query.frameProbe
@@ -14492,7 +14501,7 @@ function syncUpscaledClipsToDocumentariesJson(
           nextClip.recreated = true;
           nextClip.videoAttempts = Math.max(2, Number(c.videoAttempts || 1) + 1);
           nextClip.auditStatus = 'ok';
-          nextClip.auditReason = '✅ Clip regenerado y escalado a 4K.';
+          nextClip.auditReason = '✅ Clip regenerado y cargado.';
           nextClip.videoAuditStatus = 'approved';
           nextClip.videoAuditReason = '';
           nextClip.videoAuditIssues = [];
@@ -14644,6 +14653,8 @@ function publishTempFileAtomicallyToDir(
   return finalDest;
 }
 
+const PREPARED_CLIP_MIN_BYTES = 10_000;
+
 function isVerified4kClipOnDisk(
   fileName: string,
   sizeBytes: number,
@@ -14659,7 +14670,8 @@ function isVerified4kClipOnDisk(
   if (!/[_\-]4k\.(mp4|mov|webm)$/i.test(fileName) || /[_\-](?:1080p|720p|2k|hd)[_\-]4k\.(mp4|mov|webm)$/i.test(fileName)) {
     return false;
   }
-  return sizeBytes >= 2 * 1024 * 1024;
+  // A real 4K upscale never weighed under 2 MB; a clip kept as Flow delivers it can be much smaller
+  return sizeBytes >= (CLIP_4K_UPSCALE_ENABLED ? 2 * 1024 * 1024 : PREPARED_CLIP_MIN_BYTES);
 }
 
 function isEligibleBrollImageEntry(entryName: string): boolean {
@@ -15192,12 +15204,67 @@ async function renderStaticBrollImageTo4K60OnDisk(
   }
 }
 
+/**
+ * Prepares a clip WITHOUT touching its picture: an .mp4 is copied byte for byte (exactly what Google Flow
+ * delivered); a .mov / .webm is only moved into an .mp4 container (video stream copied when the codec allows
+ * it, re-encoded at its own frame size otherwise, since the prepared file is always named ".mp4").
+ */
+async function prepareClipFileWithoutUpscaleOnDisk(inputPath: string, outputPath: string): Promise<void> {
+  if (/\.mp4$/i.test(inputPath)) {
+    await fs.promises.copyFile(inputPath, outputPath);
+    return;
+  }
+  const ffmpegBin = resolveFfmpegBin();
+  const run = (args: string[]) =>
+    new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const proc = spawn(ffmpegBin, args, { stdio: 'ignore' });
+      const killTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try {
+          proc.kill('SIGKILL');
+        } catch {}
+        reject(new Error('ffmpeg clip remux timed out after 180s'));
+      }, 180000);
+      proc.on('error', (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(killTimer);
+        reject(err);
+      });
+      proc.on('close', (code) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(killTimer);
+        if (code === 0 && fs.existsSync(outputPath) && fs.statSync(outputPath).size > 10000) resolve();
+        else reject(new Error(`ffmpeg exited with code ${code}`));
+      });
+    });
+  const isWebm = /\.webm$/i.test(inputPath);
+  try {
+    if (isWebm) throw new Error('webm needs re-encoding for an .mp4 the browser can play');
+    await run(['-nostdin', '-y', '-i', inputPath, '-c', 'copy', '-movflags', '+faststart', outputPath]);
+  } catch {
+    await run([
+      '-nostdin', '-y', '-threads', '0', '-i', inputPath,
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p',
+      '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '192k',
+      outputPath,
+    ]);
+  }
+}
+
 async function upscaleFileTo4KOnDisk(
   inputPath: string,
   outputPath: string,
   aspectRatio: string = '16:9'
 ): Promise<void> {
   const ffmpegBin = resolveFfmpegBin();
+  if (!CLIP_4K_UPSCALE_ENABLED) {
+    await prepareClipFileWithoutUpscaleOnDisk(inputPath, outputPath);
+    return;
+  }
   const isVertical = aspectRatio === '9:16';
   const targetW = isVertical ? 2160 : 3840;
   const targetH = isVertical ? 3840 : 2160;
@@ -15377,7 +15444,7 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
         alreadyRunning: true,
         queued: queuedClipsPipelinesByFolder.size > 0,
         resolvedRoot,
-        message: activeClipsPipelineStatus.message || 'Procesamiento 4K ya en ejecución...',
+        message: activeClipsPipelineStatus.message || 'Preparación de clips ya en ejecución...',
       };
     }
     while (activeClipsPipelinePromise) {
@@ -16065,7 +16132,7 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
           );
 
           activeClipsPipelineStatus.currentFileName = entry;
-          activeClipsPipelineStatus.message = `Mejorando a 4K (${activeClipsPipelineStatus.current + 1}/${activeClipsPipelineStatus.total}): ${entry}`;
+          activeClipsPipelineStatus.message = `Preparando clip (${activeClipsPipelineStatus.current + 1}/${activeClipsPipelineStatus.total}): ${entry}`;
 
           try {
             fs.copyFileSync(srcFull, tmpInputFull);
@@ -16270,7 +16337,7 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
         running: false,
         phase: 'completed',
         currentFileName: '',
-        message: `Proceso completado: ${activeClipsPipelineStatus.upscaled4kCount} convertidos a 4K, ${activeClipsPipelineStatus.already4kCount} ya en 4K (${clipVideos.length} listos en el Timeline).`,
+        message: `Proceso completado: ${activeClipsPipelineStatus.upscaled4kCount} clips nuevos preparados, ${activeClipsPipelineStatus.already4kCount} ya estaban listos (${clipVideos.length} en el Timeline).`,
         completedAt: new Date().toISOString(),
       };
 
@@ -16289,13 +16356,13 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
         ...activeClipsPipelineStatus,
         running: false,
         phase: 'error',
-        error: err?.message || 'Error procesando clips a 4K.',
-        message: err?.message || 'Error procesando clips a 4K.',
+        error: err?.message || 'Error preparando los clips.',
+        message: err?.message || 'Error preparando los clips.',
       };
       return {
         ok: false,
         statusCode: 500,
-        error: err?.message || 'Error procesando clips a 4K.',
+        error: err?.message || 'Error preparando los clips.',
       };
     }
   })();
@@ -17821,7 +17888,7 @@ app.post('/api/flow/load-and-upscale-single-clip', async (req, res) => {
   } catch (err: any) {
     res.status(500).json({
       ok: false,
-      error: err?.message || 'Error cargando y mejorando el clip a 4K.',
+      error: err?.message || 'Error cargando el clip.',
     });
   }
 });

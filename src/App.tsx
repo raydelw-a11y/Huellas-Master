@@ -256,7 +256,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '03:58 PM - 11/29/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '04:07 PM - 11/29/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -487,6 +487,10 @@ function cleanStage11SingleMetadataText(raw: string): string {
 
   return stripStage12ClosingChatter(clean);
 }
+
+// Los clips ya no se mejoran a 4K (11/29/2026): el sufijo "_4K" solo marca que el clip está preparado y el archivo
+// puede pesar mucho menos que un 4K real. Mismo mínimo que PREPARED_CLIP_MIN_BYTES en server.ts.
+const PREPARED_CLIP_MIN_BYTES = 10_000;
 
 /**
  * true cuando dos nombres de archivo guardados son el MISMO video del clip (solo cambia el sufijo "_4K"
@@ -9140,7 +9144,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         const is4kFile =
           isBroll4kFile ||
           (/[_\-]4k\.(mp4|webm|mov)$/i.test(matchedFile.name) &&
-            matchedFile.size >= 2 * 1024 * 1024);
+            matchedFile.size >= PREPARED_CLIP_MIN_BYTES);
         const isRecentRegen = Date.now() - matchedFile.lastModified <= 3 * 3600 * 1000;
 
         // If the clip file in 05_Clips_Video was recently regenerated manually and is not yet 4K, upscale it to 4K first on the local server before loading
@@ -10249,7 +10253,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const padded = String(clipNum).padStart(2, '0');
     setLoadingSingleClipMap((prev) => ({ ...prev, [clipNum]: 'loading' }));
     setFlowStatusLog(
-      `⏳ Buscando la última versión generada del Clip ${padded}, mejorando a 4K UHD y actualizando en el documental...`
+      `⏳ Buscando la última versión generada del Clip ${padded} y actualizándola en el documental...`
     );
 
     try {
@@ -10423,7 +10427,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         recreated: true,
                         videoAttempts: Math.max(2, (c.videoAttempts || 1) + 1),
                         auditStatus: 'ok' as const,
-                        auditReason: '✅ Clip regenerado y escalado a 4K.',
+                        auditReason: '✅ Clip regenerado y cargado.',
                         videoAuditStatus: 'approved' as const,
                         videoAuditReason: '',
                         videoAuditIssues: [],
@@ -10438,8 +10442,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             }
 
             const okMsg = clipRemainsReviewed
-              ? `✅ Clip ${padded} cargado (${data.fileName}), mejorado a 4K UHD y actualizado en el documental y Editor de Video.`
-              : `✅ Clip ${padded} cargado (${data.fileName}) y mejorado a 4K UHD en su visor. Márcalo como ☑️ Revisado cuando lo apruebes para pasarlo al Timeline del Editor de Video.`;
+              ? `✅ Clip ${padded} cargado (${data.fileName}) y actualizado en el documental y Editor de Video.`
+              : `✅ Clip ${padded} cargado (${data.fileName}) en su visor. Márcalo como ☑️ Revisado cuando lo apruebes para pasarlo al Timeline del Editor de Video.`;
             setFlowStatusLog(okMsg);
             setBridgeStatusType('SUCCESS');
             setBridgeStatusMsg(okMsg);
@@ -10881,14 +10885,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               current: Number(st.current || 0),
               total: Number(st.total || 0),
               currentFileName: String(st.currentFileName || ''),
-              message: String(st.message || 'Mejorando automáticamente clips a 4K...'),
+              message: String(st.message || 'Preparando automáticamente los clips...'),
             });
           } else if (wasAuto4kRunningRef.current && (!st || !st.running)) {
             wasAuto4kRunningRef.current = false;
             setIsProcessingClips4K(false);
             const doneMsg = String(
               st?.message ||
-                'Conversión automática a 4K completada y clips cargados en sus visores.'
+                'Clips preparados y cargados en sus visores.'
             );
             setClipsPipelineProgress({
               phase: 'completed',
@@ -11089,7 +11093,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             recreated: true,
                             videoAttempts: Math.max(2, (c.videoAttempts || 1) + 1),
                             auditStatus: 'ok' as const,
-                            auditReason: '✅ Clip regenerado y escalado a 4K.',
+                            auditReason: '✅ Clip regenerado y cargado.',
                             videoAuditStatus: 'approved' as const,
                             videoAuditReason: '',
                             videoAuditIssues: [],
@@ -11405,7 +11409,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     const is4kCandidate =
                       isBroll4kCandidate ||
                       (/[_\-]4k\.(mp4|webm|mov)$/i.test(String(entryName)) &&
-                        file.size >= 2 * 1024 * 1024);
+                        file.size >= PREPARED_CLIP_MIN_BYTES);
 
                     const prevIs4k = Boolean(bestFileIs4kByClip[num]);
                     const shouldTake =
@@ -11624,7 +11628,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       current: 0,
       total: 0,
       currentFileName: '',
-      message: 'Localizando clips, verificando archivos .ZIP y preparando conversión a 4K...',
+      message: 'Localizando clips, verificando archivos .ZIP y preparando los clips...',
     });
 
     const rawFolderPath = (
@@ -11680,7 +11684,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               current: Number(stData.current || 0),
               total: Number(stData.total || 0),
               currentFileName: stData.currentFileName || '',
-              message: stData.message || 'Procesando clips a 4K...',
+              message: stData.message || 'Preparando clips...',
             });
           }
         } catch {}
@@ -11808,7 +11812,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       recreated: true,
                       videoAttempts: Math.max(2, (c.videoAttempts || 1) + 1),
                       auditStatus: 'ok' as const,
-                      auditReason: '✅ Clip regenerado y escalado a 4K.',
+                      auditReason: '✅ Clip regenerado y cargado.',
                       videoAuditStatus: 'approved' as const,
                       videoAuditReason: '',
                       videoAuditIssues: [],
@@ -11836,7 +11840,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
       const summaryMsg =
         data.message ||
-        `✅ Clips procesados a 4K y montados en el Timeline del Editor (${data.upscaled4kCount || 0} nuevos en 4K, ${data.already4kCount || 0} ya estaban en 4K).`;
+        `✅ Clips preparados y montados en el Timeline del Editor (${data.upscaled4kCount || 0} nuevos, ${data.already4kCount || 0} ya estaban listos).`;
       setClipsPipelineProgress({
         phase: 'completed',
         current: Number(data.upscaled4kCount || 0),
@@ -11846,7 +11850,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       });
       setFlowStatusLog(summaryMsg);
     } catch (err: any) {
-      const errMsg = err?.message || 'Error al procesar los clips a 4K.';
+      const errMsg = err?.message || 'Error al preparar los clips.';
       setClipsPipelineProgress({
         phase: 'error',
         current: 0,
@@ -24636,14 +24640,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       }`}
                                       title={
                                         !clip.reviewedForEditor && isClipUpscalingTo4K(clip.clipNumber)
-                                          ? 'Este clip todavía se está mejorando a 4K. Podrás marcarlo como Revisado cuando termine.'
+                                          ? 'Este clip todavía se está preparando. Podrás marcarlo como Revisado cuando termine.'
                                           : 'Marcar o desmarcar este clip como Revisado'
                                       }
                                     >
                                       {clip.reviewedForEditor
                                         ? '☑️ Revisado ✓'
                                         : isClipUpscalingTo4K(clip.clipNumber)
-                                        ? '⏳ Mejorando a 4K…'
+                                        ? '⏳ Preparando clip…'
                                         : '☑️ Revisar'}
                                     </button>
                                     <button
@@ -25111,7 +25115,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     disabled={!clip.reviewedForEditor && isClipUpscalingTo4K(clip.clipNumber)}
                                     title={
                                       !clip.reviewedForEditor && isClipUpscalingTo4K(clip.clipNumber)
-                                        ? 'Este clip todavía se está mejorando a 4K. Podrás marcarlo como Revisado cuando termine.'
+                                        ? 'Este clip todavía se está preparando. Podrás marcarlo como Revisado cuando termine.'
                                         : undefined
                                     }
                                     onClick={() => {
@@ -25127,7 +25131,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                           clip.videoSavedFileName === effDiscName);
                                       if (nextChecked && isQuarantinedNoActive) {
                                         setFlowStatusLog(
-                                          `⚠️ El Clip ${paddedNum} está en la carpeta de descartados; pulsa "✅ Sobreescribir Descarte" para aceptar el guardado o regénéralo y cárgalo en 4K antes de enviarlo al Editor de Video.`
+                                          `⚠️ El Clip ${paddedNum} está en la carpeta de descartados; pulsa "✅ Sobreescribir Descarte" para aceptar el guardado o regénéralo y cárgalo antes de enviarlo al Editor de Video.`
                                         );
                                         return;
                                       }
@@ -25159,7 +25163,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     {clip.reviewedForEditor
                                       ? `✅ Clip ${paddedNum} Revisado`
                                       : isClipUpscalingTo4K(clip.clipNumber)
-                                      ? `⏳ Clip ${paddedNum} mejorando a 4K…`
+                                      ? `⏳ Preparando Clip ${paddedNum}…`
                                       : `☑️ Marcar Revisado Clip ${paddedNum}`}
                                   </button>
 
@@ -25249,7 +25253,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         ? 'bg-emerald-500 text-slate-950 border-emerald-300 shadow-emerald-500/25'
                                         : 'bg-sky-500 hover:bg-sky-400 text-slate-950 border-sky-300 shadow-sky-500/20'
                                     }`}
-                                    title={`Buscar en la carpeta de clips la última versión generada del Clip ${paddedNum}, mejorarla a 4K UHD y actualizarla en el documental`}
+                                    title={`Buscar en la carpeta de clips la última versión generada del Clip ${paddedNum} y actualizarla en el documental`}
                                   >
                                     <RefreshCw
                                       className={`w-3.5 h-3.5 ${
@@ -25259,9 +25263,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       }`}
                                     />
                                     {loadingSingleClipMap[clip.clipNumber] === 'loading'
-                                      ? `Mejorando Clip ${paddedNum} a 4K...`
+                                      ? `Cargando Clip ${paddedNum}...`
                                       : loadingSingleClipMap[clip.clipNumber] === 'done'
-                                      ? `✨ Clip ${paddedNum} 4K Actualizado`
+                                      ? `✨ Clip ${paddedNum} Actualizado`
                                       : '📥 Cargar Clip'}
                                   </button>
 
@@ -25339,12 +25343,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   ) && (
                                     <span
                                       className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[10px] font-black shadow-sm"
-                                      title={`Archivo 4K UHD: ${
+                                      title={`Clip preparado (tal como viene de Flow): ${
                                         folderClipFileNamesMap[clip.clipNumber] ||
                                         clip.videoSavedFileName
                                       }`}
                                     >
-                                      ✨ 4K
+                                      ✅ Listo
                                     </span>
                                   )}
 
@@ -25950,7 +25954,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         {isUpscalingClip && (
                                           <div className="pointer-events-none absolute top-2 right-2 z-10 px-2.5 py-1 rounded-full bg-slate-950/85 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold flex items-center gap-1.5 shadow-lg">
                                             <RefreshCw className="w-3 h-3 animate-spin" />
-                                            <span>⚡ Escalando a 4K...</span>
+                                            <span>⚡ Preparando clip...</span>
                                           </div>
                                         )}
                                       </>
@@ -26040,7 +26044,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         {isUpscalingClip && (
                                           <div className="pointer-events-none absolute top-2 right-2 z-10 px-2.5 py-1 rounded-full bg-slate-950/85 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold flex items-center gap-1.5 shadow-lg">
                                             <RefreshCw className="w-3 h-3 animate-spin" />
-                                            <span>⚡ Escalando a 4K...</span>
+                                            <span>⚡ Preparando clip...</span>
                                           </div>
                                         )}
                                         {!posterUrl && (
@@ -26091,7 +26095,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         {isUpscalingClip && (
                                           <div className="pointer-events-none absolute top-2 right-2 z-10 px-2.5 py-1 rounded-full bg-slate-950/85 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold flex items-center gap-1.5 shadow-lg">
                                             <RefreshCw className="w-3 h-3 animate-spin" />
-                                            <span>⚡ Escalando a 4K...</span>
+                                            <span>⚡ Preparando clip...</span>
                                           </div>
                                         )}
                                       </>
@@ -26103,7 +26107,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                           <RefreshCw className="w-5 h-5 text-emerald-300 animate-spin" />
                                         </div>
                                         <p className="text-xs sm:text-sm font-bold text-emerald-300 max-w-md">
-                                          ⚡ Mejorando automáticamente el Clip {paddedNum} a 4K UHD y subiendo a este visor...
+                                          ⚡ Preparando el Clip {paddedNum} y subiéndolo a este visor...
                                         </p>
                                         {clipsPipelineProgress?.message && (
                                           <p className="text-[11px] text-amber-200/80 max-w-md">
@@ -26175,8 +26179,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                           }`}
                                         />
                                         {loadingSingleClipMap[clip.clipNumber] === 'loading'
-                                          ? `Mejorando Clip ${paddedNum} a 4K...`
-                                          : '📥 Cargar Clip (Mejorar a 4K y Actualizar)'}
+                                          ? `Cargando Clip ${paddedNum}...`
+                                          : '📥 Cargar Clip (Actualizar)'}
                                       </button>
                                       {clip.isStaticBroll ? (
                                         <button
