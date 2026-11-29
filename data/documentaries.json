@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-11-29T23:01:43.202Z",
+    "updatedAt": "2026-11-29T23:27:59.256Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1795993303202"
+      "PROMPTS_RESTORED_AT": "1795994879256"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -2225,12 +2225,18 @@
         "videoPrompt": "Clip 21: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, parallax past a foreground object at low angle as the 35-year-old Mohawk connector uses his leather boots, knees, and gloved hands to steer the heavy suspended steel girder into alignment. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of leather scraping painted steel, heavy metallic clank, whistling wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_21_generate_a_video_in_16_9",
         "narrationSegment": "y mueve la carga suspendida. Los conectores guían el acero con botas de cuero, rodillas y palmas enguantadas.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "21_generate_a_video_in_16_9_1aaaae38_4K.mp4",
+        "videoSavedAt": 1795994879172,
+        "videoDiscardOverriddenAt": 1795994879172,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-22-1795617462788-22",
@@ -2259,12 +2265,18 @@
         "videoPrompt": "Clip 23: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, slow pan from a high angle showing the five-tonne girder swaying slightly in the harbor breeze as the two 1930s connectors cling steadily to the vertical steel columns. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of strong harbor wind gusts, taut steel cable hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_23_generate_a_video_in_16_9",
         "narrationSegment": "viga o columna de unas cinco toneladas pesa y oscila con el viento del puerto. Los conectores se aferran a los",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "23_generate_a_video_in_16_9_372ad231_4K.mp4",
+        "videoSavedAt": 1795994879172,
+        "videoDiscardOverriddenAt": 1795994879172,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-24-1795617462788-24",
@@ -2276,12 +2288,18 @@
         "videoPrompt": "Clip 24: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, lateral tracking shot at low angle as the 35-year-old Mohawk connector hugs the vertical steel column with one arm and presses the horizontal beam firmly into the flange with his leather boots. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy boot thud on iron, metallic scrape, rushing air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_24_generate_a_video_in_16_9",
         "narrationSegment": "pilares verticales sin apoyo mecánico. Empujan y alinean el metal con las rodillas y las botas antes de que golpee",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "24_generate_a_video_in_16_9_b6fcca8e_4K.mp4",
+        "videoSavedAt": 1795994879172,
+        "videoDiscardOverriddenAt": 1795994879172,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-25-1795617462788-25",
@@ -2310,12 +2328,18 @@
         "videoPrompt": "Clip 26: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, slow tilt up from a low angle as the 35-year-old Mohawk connector holds his calm balance on the newly bolted beam while the empty iron crane hook ascends smoothly above him. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of receding crane cable whir, steady high-altitude wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_26_generate_a_video_in_16_9",
         "narrationSegment": "antes de que la viga oscile de nuevo. Cada movimiento exige equilibrio y sangre fría sobre el abismo.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "26_generate_a_video_in_16_9_64f519a2_4K.mp4",
+        "videoSavedAt": 1795994879172,
+        "videoDiscardOverriddenAt": 1795994879172,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-27-1795617462788-27",
@@ -2344,12 +2368,18 @@
         "videoPrompt": "Clip 28: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, slow dolly-out reveal from a high angle showing the four 1930s riveters taking their exact stations around the open steel beam intersection beside the glowing coal forge. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hissing compressed air hoses, crackling coal fire, distant hammering. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_28_generate_a_video_in_16_9",
         "narrationSegment": "para la empresa. A pocos metros trabaja el equipo de remachado. Son cuatro hombres por cuadrilla y cada uno",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "28_generate_a_video_in_16_9_ca644e2a_4K.mp4",
+        "videoSavedAt": 1795994879172,
+        "videoDiscardOverriddenAt": 1795994879172,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-29-1795617462788-29",
