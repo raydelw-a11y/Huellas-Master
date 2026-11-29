@@ -1,0 +1,233 @@
+{
+  "docId": "doc-video-77-huellas",
+  "savedAt": 1795969357554,
+  "youtubeUrl": "",
+  "docStyle": {
+    "titleFont": "special_elite",
+    "captionFont": "barlow_condensed",
+    "titleColor": "#F5F1E3",
+    "titleAccentColor": "#F0B429",
+    "captionColor": "#F5F1E3",
+    "captionActiveColor": "#F0B429",
+    "texture": "ink",
+    "textureAmount": 20,
+    "outline": "thin",
+    "shadow": "soft",
+    "titleAnimation": "typewriter",
+    "captionAnimation": "highlight",
+    "source": "gemini",
+    "reason": "La tipografía de máquina de escribir con tinta sutil y tonos papel clínico y ámbar dorado evoca los expedientes médicos y laboratorios británicos de 1928 a 1945."
+  },
+  "clips": [
+    {
+      "id": "vc-1795969356553-0",
+      "rank": 1,
+      "title": "Oxford, 1941: Cuando reciclaron orina para salvar a un paciente",
+      "viralityScore": 98,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "El detalle impactante de pedalear bajo la lluvia para filtrar orina y recuperar antibiótico dispara comentarios y compartidos.",
+      "structureMode": "continuous",
+      "startSec": 459.86,
+      "endSec": 527.94,
+      "durationSec": 68.1,
+      "hookBannerText": "OXFORD, 1941: RECICLABAN ORINA POR FALTA DE DOSIS",
+      "socialCaption": "En la Escuela Dunn de Oxford en 1941, seis jóvenes técnicas conocidas como las Chicas de la Penicilina extraían a mano granos microscópicos del fármaco. La escasez era tan severa durante el tratamiento de Albert Alexander que Norman Heatley pedaleaba bajo la lluvia para filtrar la orina del paciente y volver a inyectarle el medicamento. ¿Qué ocurrió cuando los científicos pidieron ayuda industrial tras aquella pérdida?",
+      "hashtags": "#ChicasPenicilina #EscasezExtrema #Medicina1941 #HistoriasReales #SacrificioCientifico",
+      "pinnedComment": "🚲 ¿Te imaginabas que la penicilina fue tan escasa al principio que tenían que recuperarla de la orina del propio paciente?",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1795969356554-1",
+      "rank": 2,
+      "title": "Peoria, 1943: El melón podrido que multiplicó la penicilina",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "La historia de Mary Hunt recorriendo fruterías hasta hallar un melón con moho dorado es una anécdota viral clásica.",
+      "structureMode": "continuous",
+      "startSec": 672.22,
+      "endSec": 751.83,
+      "durationSec": 79.6,
+      "hookBannerText": "ILLINOIS, 1943: EL MELÓN QUE CAMBIÓ LA HISTORIA",
+      "socialCaption": "En el laboratorio agrícola de Peoria, Illinois, los científicos buscaban en 1943 cómo hacer crecer el hongo de la penicilina en tanques profundos. La clave llegó gracias a Mary Hunt, una asistente de 25 años que recorría fruterías locales y regresó con un melón cantalupo cubierto de un llamativo moho dorado. ¿Cómo lograron escalar aquel hallazgo a tanques gigantes antes del desembarco en Normandía?",
+      "hashtags": "#MaryHunt #Peoria1943 #MelonDorado #AvanceCientifico #CuriosidadesHistoricas",
+      "pinnedComment": "🍈 ¿Sabías que casi toda la penicilina moderna desciende de un simple melón comprado en un mercado de Illinois?",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1795969356554-2",
+      "rank": 3,
+      "title": "Oxford, 1941: La verdad sobre el primer paciente de la penicilina",
+      "viralityScore": 96,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Desmiente un mito histórico muy difundido con tensión clínica inmediata en plena Segunda Guerra Mundial.",
+      "structureMode": "continuous",
+      "startSec": 62.19,
+      "endSec": 142.07,
+      "durationSec": 79.9,
+      "hookBannerText": "OXFORD, 1941: EL MITO DEL PRIMER PACIENTE",
+      "socialCaption": "En el invierno de 1941, dentro de la Enfermería Radcliffe en Oxford, el policía Albert Alexander se convirtió en el primer ser humano tratado con penicilina purificada. Contrario a la fábula popular de una espina de rosa, su infección comenzó tras un bombardeo alemán en Southampton y el fármaco obró un giro inesperado en 24 horas. ¿Por qué la medicina tardó más de una década en usar un remedio que ya existía en papel?",
+      "hashtags": "#Oxford1941 #AlbertAlexander #HistoriaMedica #SegundaGuerra #ExpedienteClinico",
+      "pinnedComment": "🏥 ¿Conocías la verdadera historia del policía Albert Alexander o también habías escuchado el mito de la espina de rosa?",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1795969356554-3",
+      "rank": 4,
+      "title": "Estocolmo, 1945: La advertencia de Fleming que ya se cumplió",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Conecta un discurso histórico de 1945 directamente con la crisis actual de las bacterias resistentes, generando debate inmediato.",
+      "structureMode": "continuous",
+      "startSec": 1030.03,
+      "endSec": 1110.24,
+      "durationSec": 80.2,
+      "hookBannerText": "ESTOCOLMO, 1945: LA PROFECÍA QUE NADIE ESCUCHÓ",
+      "socialCaption": "El 11 de diciembre de 1945, al recibir el Premio Nobel en Estocolmo, Alexander Fleming sorprendió al mundo con una advertencia sombría. Pronosticó que el uso desinformado y en dosis insuficientes educaría a los microbios para volverse resistentes, algo que ya se confirmaba en hospitales de Londres y Ciudad de México apenas en 1947. ¿Cuánto peso tuvo el azar frente a la obstinación humana en toda esta epopeya?",
+      "hashtags": "#PremioNobel #ResistenciaBacteriana #Estocolmo1945 #AdvertenciaHistorica #SaludPublica",
+      "pinnedComment": "⚠️ ¿Alguna vez has dejado un tratamiento con antibióticos a medias sin saber que Fleming advirtió sobre esto en 1945?",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1795969356554-4",
+      "rank": 5,
+      "title": "Londres, 1928: El olvido en el sótano que creó la penicilina",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "El momento exacto del hallazgo accidental de Alexander Fleming tiene altísima retención por su detalle visual y cita irónica.",
+      "structureMode": "continuous",
+      "startSec": 159.23,
+      "endSec": 229.47,
+      "durationSec": 70.2,
+      "hookBannerText": "LONDRES, 1928: EL DESCUIDO QUE SALVÓ MILLONES",
+      "socialCaption": "El 28 de septiembre de 1928, el bacteriólogo Alexander Fleming regresó de vacaciones a su pequeño sótano del Hospital St. Mary en Londres. Al revisar una placa olvidada frente a la ventana, descubrió que una espora de moho había frenado por completo sus colonias de estafilococos. ¿Qué fuerzas invisibles lograron sepultar este hallazgo durante doce años enteros?",
+      "hashtags": "#AlexanderFleming #Londres1928 #DescubrimientoAccidental #HospitalStMary #CienciaHistorica",
+      "pinnedComment": "🔬 ¿Crees que los grandes avances de la ciencia nacen más del azar o de saber observar lo que otros ignoran?",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1795969356554-5",
+      "rank": 6,
+      "title": "Oxford, 1939: La máquina de penicilina hecha con chatarra",
+      "viralityScore": 93,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "El ingenio extremo de Norman Heatley usando estanterías, botellas de leche y un timbre de puerta genera asombro instantáneo.",
+      "structureMode": "continuous",
+      "startSec": 339.44,
+      "endSec": 405.6,
+      "durationSec": 66.2,
+      "hookBannerText": "OXFORD, 1939: UN LABORATORIO HECHO CON CHATARRA",
+      "socialCaption": "Al estallar la Segunda Guerra Mundial en 1939, el equipo de Oxford reclutó al joven ingeniero experimental Norman Heatley para rescatar la penicilina. Sin acceso a fábricas ocupadas en armamento, armó un extractor continuo con madera de la Biblioteca Bodleian, botellas de leche y el timbre eléctrico de una puerta. ¿Cómo lograron pasar de este invento casero a producir dosis para hospitales reales?",
+      "hashtags": "#NormanHeatley #IngenioCientifico #BibliotecaBodleian #InventosReales #HistoriaOculta",
+      "pinnedComment": "⚙️ ¿Habías escuchado alguna vez el nombre de Norman Heatley antes de ver cómo construyó esta máquina?",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1795969356554-6",
+      "rank": 7,
+      "title": "Reino Unido, 1941: Los 3 portazos de la industria a la penicilina",
+      "viralityScore": 92,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "La narrativa de rechazo corporativo y soberbia tecnológica conecta emocionalmente con audiencias modernas.",
+      "structureMode": "continuous",
+      "startSec": 529.5,
+      "endSec": 620.22,
+      "durationSec": 77.2,
+      "segments": [
+        {
+          "startSec": 529.5,
+          "endSec": 549.59
+        },
+        {
+          "startSec": 563.07,
+          "endSec": 620.22
+        }
+      ],
+      "hookBannerText": "INGLATERRA, 1941: RECHAZADA POR 3 GIGANTES",
+      "socialCaption": "En 1941, Howard Florey acudió a los grandes laboratorios farmacéuticos y químicos del Reino Unido para fabricar penicilina en masa. Entre plantas bombardeadas y la soberbia de quienes tacharon el método de arcaico frente a las sulfonamidas, recibió tres negativas rotundas. ¿Qué arriesgado plan clandestino ideó el equipo de Oxford para evitar que la cepa desapareciera en la guerra?",
+      "hashtags": "#IndustriaFarmaceutica #HowardFlorey #RechazoHistorico #GuerraMundial #DecisionesClave",
+      "pinnedComment": "🚪 ¿Por qué crees que a los grandes imperios industriales les cuesta tanto apostar por ideas que rompen su molde?",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1795969356554-7",
+      "rank": 8,
+      "title": "Brooklyn, 1944: La fábrica de hielo que abasteció al Día D",
+      "viralityScore": 91,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "La apuesta industrial contrarreloj de reconvertir una fábrica de hielo en tanques de 10 mil galones ofrece escala épica.",
+      "structureMode": "continuous",
+      "startSec": 753.75,
+      "endSec": 833.79,
+      "durationSec": 80,
+      "hookBannerText": "BROOKLYN, 1944: DE FÁBRICA DE HIELO A SALVAVIDAS",
+      "socialCaption": "Tras el ataque a Pearl Harbor, la penicilina pasó a ser prioridad militar en Estados Unidos, aunque en 1942 salvar a una sola paciente consumió la mitad de toda la reserva nacional. Para romper el límite, ingenieros en Nueva York reconvirtieron una planta abandonada de hielo en Brooklyn con catorce tanques de diez mil galones operando sin descanso. ¿Qué impacto tuvo este salto industrial al llegar a los hospitales de América Latina?",
+      "hashtags": "#Brooklyn1944 #IngenieriaIndustrial #DesembarcoNormandia #ProduccionMasiva #SigloXX",
+      "pinnedComment": "🏭 ¿Qué te impresiona más de esta hazaña: la ciencia detrás del hongo o la ingeniería para fabricarlo en tiempo récord?",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
