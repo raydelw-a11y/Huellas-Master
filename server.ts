@@ -23274,7 +23274,8 @@ function buildViralPublicCopy(docId: string): string | null {
     const clips = (Array.isArray(data?.clips) ? data.clips : []).map((c: any) => {
       // Not needed away from the Mac, and they carry its folder paths
       const { words, transcriptExcerpt, savedDocFolderPath, renderedReelUrl, ...rest } = c || {};
-      return rest;
+      // "Descargado" still shows with the Mac off: whether the clip's MP4 was saved, without its path
+      return renderedReelUrl ? { ...rest, downloaded: true } : rest;
     });
     if (clips.length === 0) return null;
     const docStyle = normalizeViralStyle(data?.docStyle);

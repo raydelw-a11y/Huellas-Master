@@ -162,6 +162,8 @@ export interface ViralClipSuggestion {
   captionStyle: 'yellow_white' | 'opus_gold' | 'hormozi_green' | 'viral_box' | 'huellas_cinema';
   renderedReelUrl?: string;
   savedDocFolderPath?: string;
+  /** In the copy of the texts read with the Mac off (it carries no file paths): the clip's MP4 was saved */
+  downloaded?: boolean;
   /** Who picked this clip: Gemini Web or the local engine (lists saved before this field count as local). */
   origin?: 'gemini' | 'local';
 }
@@ -3068,6 +3070,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-xs font-black text-slate-100 leading-snug">
                         #{clipListIdx + 1} • {clip.title}
+                        {/* Set by itself once the clip's MP4 has been saved ("Publicado" is marked by hand) */}
+                        {(clip.renderedReelUrl || clip.downloaded) && (
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/50 text-[10px] font-bold text-sky-300 whitespace-nowrap">
+                            ⬇ Descargado
+                          </span>
+                        )}
                         {clip.published && (
                           <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/50 text-[10px] font-bold text-emerald-300 whitespace-nowrap">
                             ✓ Publicado
@@ -3105,11 +3113,6 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       })()}
                     </div>
 
-                    {clip.renderedReelUrl && (
-                      <div className="text-[10px] text-emerald-300 font-bold flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" /> Reel 9:16 Renderizado
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -3939,6 +3942,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                       <span className="text-[11px] font-bold text-slate-300">📣 Estado de este clip:</span>
                       <div className="flex items-center gap-2">
+                        {(selectedClip.renderedReelUrl || selectedClip.downloaded) && (
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/50 text-[10px] font-bold text-sky-300 whitespace-nowrap">
+                            ⬇ Descargado
+                          </span>
+                        )}
                         {selectedClip.published && (
                           <input
                             type="date"
