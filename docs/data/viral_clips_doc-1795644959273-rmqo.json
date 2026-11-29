@@ -1,6 +1,6 @@
 {
   "docId": "doc-1795644959273-rmqo",
-  "savedAt": 1795976198553,
+  "savedAt": 1795982108313,
   "youtubeUrl": "https://youtu.be/XiJYAztvZSQ",
   "docStyle": {
     "titleFont": "piedra",
@@ -47,7 +47,8 @@
       "origin": "gemini",
       "published": true,
       "publishedAt": "2026-11-28T15:03:18.980Z",
-      "publishedChangedAt": 1795878198980
+      "publishedChangedAt": 1795878198980,
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795905309433-0",
@@ -72,7 +73,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795905309433-1",
@@ -97,7 +99,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795905309433-2",
@@ -122,7 +125,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795905309433-3",
@@ -147,7 +151,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795905309433-4",
@@ -182,7 +187,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     },
     {
       "id": "vc-1795905309433-5",
@@ -207,7 +213,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "wordsSource": "real"
     }
   ]
 }
