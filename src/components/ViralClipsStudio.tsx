@@ -9,6 +9,8 @@ import {
   viralSegmentsDurationSec,
   timelineToMasterTime,
   buildViralCaptionChunks,
+  viralCaptionMaxChars,
+  viralCaptionLineShrink,
 } from '../utils/viralClipCuts';
 import {
   Sparkles,
@@ -2064,6 +2066,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     const chunks = buildViralCaptionChunks(clipRawLocalWords, {
       wordsPerLine: lookStyle?.captionAnimation === 'single' ? 1 : wordsPerLine,
       cutTimes: viralCutTimes(clipCuts),
+      maxChars: viralCaptionMaxChars(fontSizeScale),
     });
     // The line that already started wins (latest start <= time). The 0.08 s lead and 0.15 s tail only fill
     // silences: before, the previous line's tail covered the next one and short words ("de", "y", "la")
@@ -2091,7 +2094,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       return { chunk, activeIdx };
     }
     return null;
-  }, [clipCuts, clipLocalWords, clipRawLocalWords, captionSec, wordsPerLine, lookStyle?.captionAnimation]);
+  }, [clipCuts, clipLocalWords, clipRawLocalWords, captionSec, wordsPerLine, lookStyle?.captionAnimation, fontSizeScale]);
   // The design's caption font (loaded from the Mac the first time it is needed)
   const captionFontDef = lookStyle ? viralFontById(lookStyle.captionFont) : null;
   useViralFontTick(captionFontDef);
@@ -3107,7 +3110,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       // The design's captions: its font (capitals as tall as the classic ones), colours and
                       // animation, with the same black edge and shadow the render draws
                       const anim = lookStyle.captionAnimation;
-                      const emPx = (look916 ? look916.captionEmOfHeight * previewFrameH : 17) * fontSizeScale;
+                      // A single word too long for the line is drawn smaller, as in the exported clip
+                      const emPx =
+                        (look916 ? look916.captionEmOfHeight * previewFrameH : 17) *
+                        fontSizeScale *
+                        viralCaptionLineShrink(activeCaptionChunk.chunk, fontSizeScale);
                       const grow = viralCaptionSizeFactor(captionFontDef, anim);
                       const capPx = emPx * VIRAL_CAPTION_REF_CAP_EM * grow;
                       const fontPx = capPx / Math.max(0.2, viralFontMetrics(captionFontDef).capEm);

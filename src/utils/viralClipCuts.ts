@@ -212,6 +212,21 @@ export function masterToTimelineTime(m: number, skipRanges: Array<{ start: numbe
 /** Most words a caption line may hold, and its longest text */
 export const VIRAL_CAPTION_MAX_WORDS = 3;
 export const VIRAL_CAPTION_MAX_CHARS = 20;
+/**
+ * Longest text of a caption line at a given letter size: bigger letters, fewer characters, so the line never
+ * runs off the sides of the picture (at 130% a 20-character line was cut on both sides).
+ */
+export const viralCaptionMaxChars = (fontSizeScale = 1): number =>
+  Math.max(8, Math.floor(VIRAL_CAPTION_MAX_CHARS / Math.max(1, Number(fontSizeScale) || 1)));
+/**
+ * How much a line must shrink to fit: 1 for a normal line, less for a single word longer than the line's
+ * limit (it cannot be split).
+ */
+export const viralCaptionLineShrink = (words: Array<{ word: string }>, fontSizeScale = 1): number => {
+  const len = words.reduce((n, w, i) => n + (i > 0 ? 1 : 0) + String(w.word || '').replace(/[{}]/g, '').length, 0);
+  const max = viralCaptionMaxChars(fontSizeScale);
+  return len > max ? max / len : 1;
+};
 /** Silence between two words (seconds) from which they never share a line */
 export const VIRAL_CAPTION_PAUSE_SEC = 0.35;
 
@@ -229,8 +244,9 @@ export const cleanViralCaptionWord = (w: string): string =>
  */
 export function buildViralCaptionChunks(
   words: ViralCutWord[],
-  opts: { wordsPerLine: number; cutTimes?: number[] }
+  opts: { wordsPerLine: number; cutTimes?: number[]; maxChars?: number }
 ): ViralCutWord[][] {
+  const maxChars = Math.max(4, Math.min(VIRAL_CAPTION_MAX_CHARS, Math.round(Number(opts.maxChars) || VIRAL_CAPTION_MAX_CHARS)));
   const perLine = Math.max(1, Math.min(VIRAL_CAPTION_MAX_WORDS, Math.round(Number(opts.wordsPerLine) || VIRAL_CAPTION_MAX_WORDS)));
   const cutTimes = opts.cutTimes || [];
   const chunks: ViralCutWord[][] = [];
@@ -253,7 +269,7 @@ export function buildViralCaptionChunks(
       prev !== null &&
       (sentenceEnded ||
         cur.length >= perLine ||
-        curLen + 1 + wl > VIRAL_CAPTION_MAX_CHARS ||
+        curLen + 1 + wl > maxChars ||
         raw.start - prev.end > VIRAL_CAPTION_PAUSE_SEC ||
         cutTimes.some((b) => prev.start < b && raw.start >= b));
     if (mustBreak) {

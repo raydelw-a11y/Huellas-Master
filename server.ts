@@ -52,6 +52,8 @@ import {
   computeViralClipCuts,
   buildViralLocalWords,
   buildViralCaptionChunks,
+  viralCaptionMaxChars,
+  viralCaptionLineShrink,
   viralCutTimes,
   normalizeViralSegments,
   viralSegmentsDurationSec,
@@ -24234,9 +24236,14 @@ function buildOpusClipAssSubtitles(params: {
   const wordChunks: WordTimestamp[][] = buildViralCaptionChunks(words, {
     wordsPerLine: capAnim === 'single' ? 1 : wordsPerLine,
     cutTimes: chunkBreaks,
+    // Bigger letters, shorter lines: the line never runs off the sides
+    maxChars: viralCaptionMaxChars(fontSizeScale),
   });
   for (const chunk of wordChunks) {
     if (chunk.length === 0) continue;
+    // A single word too long for the line is drawn smaller, just enough to fit
+    const shrink = viralCaptionLineShrink(chunk, fontSizeScale);
+    const fsTag = shrink < 1 ? `\\fs${Math.max(10, Math.round(baseFontSize * shrink))}` : '';
 
     for (let activeIdx = 0; activeIdx < chunk.length; activeIdx++) {
       const wStart = chunk[activeIdx].start;
@@ -24269,7 +24276,7 @@ function buildOpusClipAssSubtitles(params: {
           })
           .join(' ');
         assLines.push(
-          `Dialogue: 1,${formatAssTime(wStart)},${formatAssTime(wEnd)},OpusMain,,0,0,0,,{\\an2\\pos(${centerX},${posY})\\shad0\\alpha&HFF&}${under}`
+          `Dialogue: 1,${formatAssTime(wStart)},${formatAssTime(wEnd)},OpusMain,,0,0,0,,{\\an2\\pos(${centerX},${posY})${fsTag}\\shad0\\alpha&HFF&}${under}`
         );
       }
 
@@ -24277,7 +24284,7 @@ function buildOpusClipAssSubtitles(params: {
       assLines.push(
         `Dialogue: 2,${formatAssTime(wStart)},${formatAssTime(
           wEnd
-        )},OpusMain,,0,0,0,,{\\an2\\pos(${centerX},${posY})\\1c${baseColorAss}}${lineStr}`
+        )},OpusMain,,0,0,0,,{\\an2\\pos(${centerX},${posY})${fsTag}\\1c${baseColorAss}}${lineStr}`
       );
     }
   }
