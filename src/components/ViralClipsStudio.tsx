@@ -66,7 +66,7 @@ import {
   type ViralDocStyle,
 } from '../utils/viralStyle';
 import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetrics } from '../utils/viralFonts';
-import { sendCommandToWebBridge } from '../utils/webStudioBridge';
+import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 import { getBrowserGitHubToken, GITHUB_OWNER, GITHUB_REPO, GITHUB_BRANCH } from '../utils/cloudSync';
 import {
   getMediaBridgeSnapshot,
@@ -1248,6 +1248,113 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // Order for Gemini Web: a documentary's goes to ITS Gemini chat (same conversation as its stages, so
   // Gemini knows the documentary); other sources (MP4, YouTube link) use a new chat. The answer comes back to
   // this screen (VIRAL_CLIPS_GEMINI_STAGE), never into a stage.
+  // An order to Gemini Web. Gemini is written to by the Chrome extension, which only lives in the Mac's
+  // Chrome: there the order goes straight to it. On any other device (the iPhone) it is left with the Mac,
+  // whose extension picks it up, and the answer comes back through the Mac.
+  const remoteGeminiOrderRef = useRef<{ commandId: string; docId: string; startedAt: number; said: string } | null>(null);
+  const [remoteGeminiOrderTick, setRemoteGeminiOrderTick] = useState<number>(0);
+  const dispatchViralGeminiOrder = (payload: any) => {
+    if (isHuellasExtensionDetected()) {
+      sendCommandToWebBridge('GEMINI', payload);
+      return;
+    }
+    const docId = String(payload?.docId || '');
+    if (!docId) {
+      window.setTimeout(() => {
+        setIsWaitingGeminiClips(false);
+        setActionToast(
+          '⚠️ Desde este dispositivo solo se pueden pedir a Gemini los clips de un documental. Para un MP4 o un enlace, hazlo en Chrome de la Mac.'
+        );
+      }, 0);
+      return;
+    }
+    void (async () => {
+      try {
+        const resp = await fetch(viralApi('/api/viral-clips/gemini-order'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ docId, payload }),
+        });
+        const data = resp.ok ? await resp.json() : null;
+        if (!data?.ok || !data.commandId) throw new Error(data?.error || 'sin respuesta');
+        remoteGeminiOrderRef.current = { commandId: String(data.commandId), docId, startedAt: Date.now(), said: '' };
+        setRemoteGeminiOrderTick((t) => t + 1);
+        setActionToast('📡 Pedido entregado a la Mac: su Chrome se lo pasa a Gemini. La respuesta llegará aquí sola.');
+      } catch {
+        remoteGeminiOrderRef.current = null;
+        setIsWaitingGeminiClips(false);
+        setActionToast(
+          '⚠️ El pedido no salió: la Mac no responde. Desde este dispositivo Gemini se pide a través de la Mac (encendida y con Chrome abierto).'
+        );
+      }
+    })();
+  };
+  // While an order left with the Mac is on its way: where it stands, and its answer as soon as it is in
+  useEffect(() => {
+    if (!remoteGeminiOrderRef.current) return;
+    let stopped = false;
+    const say = (key: string, text: string) => {
+      const o = remoteGeminiOrderRef.current;
+      if (!o || o.said === key) return;
+      o.said = key;
+      setActionToast(text);
+    };
+    const finish = (text?: string) => {
+      remoteGeminiOrderRef.current = null;
+      if (text) {
+        setIsWaitingGeminiClips(false);
+        setActionToast(text);
+      }
+    };
+    const check = async () => {
+      const o = remoteGeminiOrderRef.current;
+      if (!o || stopped) return;
+      const waitedMs = Date.now() - o.startedAt;
+      try {
+        const resp = await fetch(viralApi(`/api/viral-clips/gemini-order?commandId=${encodeURIComponent(o.commandId)}`), {
+          cache: 'no-store',
+        });
+        const data = resp.ok ? await resp.json() : null;
+        if (stopped || remoteGeminiOrderRef.current !== o || !data?.ok) return;
+        if (data.status === 'answered') {
+          finish();
+          void fetchPendingGeminiAnswer(o.docId);
+          return;
+        }
+        if (data.status === 'failed') {
+          finish(`⚠️ Gemini no completó el pedido${data.error ? `: ${String(data.error).slice(0, 140)}` : '.'} Vuelve a pedirlo.`);
+          return;
+        }
+        if (data.status === 'unknown') {
+          finish('⚠️ La Mac se reinició y el pedido se perdió. Vuelve a pedirlo.');
+          return;
+        }
+        if (data.status === 'claimed') {
+          if (data.macUnattended && waitedMs > 3 * 60 * 1000) {
+            say(
+              'locked',
+              '🔒 La Mac está bloqueada y Gemini se puede quedar a medias con la pantalla apagada. Si la respuesta no llega, desbloquea la Mac y vuelve a pedirlo.'
+            );
+          } else {
+            say('claimed', '🤖 Chrome de la Mac ya le está escribiendo a Gemini. La respuesta llegará aquí sola.');
+          }
+        } else if (waitedMs > 25000 && (data.extensionSeenAgoMs === null || Number(data.extensionSeenAgoMs) > 20000)) {
+          say(
+            'no-chrome',
+            '⏳ La Mac tiene el pedido, pero su Chrome todavía no lo recoge. Tiene que estar abierto, con la extensión de Huellas y una pestaña de Huellas Master.'
+          );
+        }
+      } catch {}
+      if (waitedMs > 12 * 60 * 1000) {
+        finish('⚠️ Pasaron 12 minutos sin respuesta de Gemini. Si llega más tarde, aparecerá al volver a abrir este documental.');
+      }
+    };
+    const timer = window.setInterval(() => void check(), 4000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [remoteGeminiOrderTick]);
   const buildGeminiViralPayload = (prompt: string, ctxDoc: any) => {
     const docChatUrl = String(ctxDoc?.geminiChatUrl || ctxDoc?.promptConfig?.GEMINI_CHAT_URL || '').trim();
     const useDocChat = Boolean(ctxDoc && docChatUrl);
@@ -1302,7 +1409,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       ` Return ONLY a valid JSON object (no markdown, no commentary) with that single top-level key: {"style":{...}}.`;
     const payload = buildGeminiViralPayload(prompt, ctxDoc);
     geminiViralOrderRef.current = { payload, attempts: 1, styleOnly: true };
-    sendCommandToWebBridge('GEMINI', payload);
+    dispatchViralGeminiOrder(payload);
     setIsWaitingGeminiClips(true);
     setActionToast('🎨 Pedido a Gemini Web: el diseño de este documental. Cuando responda, se aplicará aquí solo.');
   };
@@ -1352,7 +1459,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       const pendingStyle = geminiViralOrderRef.current;
       if (pendingStyle && pendingStyle.attempts < 2) {
         pendingStyle.attempts += 1;
-        sendCommandToWebBridge('GEMINI', pendingStyle.payload);
+        dispatchViralGeminiOrder(pendingStyle.payload);
         setIsWaitingGeminiClips(true);
         setActionToast('🔁 La respuesta de Gemini llegó incompleta; la pido otra vez...');
         return false;
@@ -1384,7 +1491,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       const pending = geminiViralOrderRef.current;
       if (pending && pending.attempts < 2) {
         pending.attempts += 1;
-        sendCommandToWebBridge('GEMINI', pending.payload);
+        dispatchViralGeminiOrder(pending.payload);
         setIsWaitingGeminiClips(true);
         setActionToast('🔁 La respuesta de Gemini llegó incompleta; la pido otra vez...');
         return false;
@@ -2805,7 +2912,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   // to this screen (VIRAL_CLIPS_GEMINI_STAGE), never into a stage.
                   const geminiViralPayload = buildGeminiViralPayload(webPrompt, ctxDoc);
                   geminiViralOrderRef.current = { payload: geminiViralPayload, attempts: 1 };
-                  sendCommandToWebBridge('GEMINI', geminiViralPayload);
+                  dispatchViralGeminiOrder(geminiViralPayload);
                   setIsWaitingGeminiClips(true);
                   setActionToast(
                     '🌐 Enviado a Gemini Web. Cuando responda, los clips aparecerán aquí solos.'

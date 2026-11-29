@@ -5793,6 +5793,25 @@ function isDatalessIcloudStub(entryName: string, st: fs.Stats | null | undefined
   return st.size > 0 && typeof blocks === 'number' && blocks === 0;
 }
 
+/**
+ * Reads a small text file of a documentary's folder. A file that is only in iCloud cannot be read by the
+ * server (system error -11): iCloud is asked for it and the read is tried again for about ten seconds.
+ */
+async function readTextFileAskingIcloud(file: string): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch (err) {
+      if (attempt >= 13) throw err;
+      if (attempt === 0 && process.platform === 'darwin') {
+        // "brctl download" only asks iCloud for the file; macOS brings it down in the background
+        execFile('brctl', ['download', file], { timeout: 20000 }, () => {});
+      }
+      await new Promise((r) => setTimeout(r, 700));
+    }
+  }
+}
+
 function writeBufferAtomicallyToDir(buf: Buffer, destDir: string, finalFileName: string): string {
   fs.mkdirSync(destDir, { recursive: true });
   const finalDest = path.join(destDir, finalFileName);
@@ -7125,6 +7144,31 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
             ])
           );
           const currentResolved = path.resolve(targetRoot).normalize('NFC');
+          // Only the video files of the other episodes are sent back to iCloud, one by one and without holding
+          // the server. Their subtitles, script, audio and images stay on the Mac: they are small, and the server
+          // cannot read a file that is only in iCloud (system error -11). Before, the whole folder was evicted,
+          // and Viral Clips then worked with estimated times because Subtitulos.srt could not be read.
+          const videosToEvict: string[] = [];
+          const collectVideos = (dir: string, depth: number) => {
+            let entries: fs.Dirent[] = [];
+            try {
+              entries = fs.readdirSync(dir, { withFileTypes: true });
+            } catch {
+              return;
+            }
+            for (const e of entries) {
+              if (videosToEvict.length >= 4000) return;
+              const full = path.join(dir, e.name);
+              if (e.isDirectory()) {
+                if (depth < 4) collectVideos(full, depth + 1);
+              } else if (/\.(mp4|mov|m4v|mkv|webm)$/i.test(e.name)) {
+                try {
+                  // Already only in iCloud: nothing to do
+                  if (!isDatalessIcloudStub(e.name, fs.statSync(full))) videosToEvict.push(full);
+                } catch {}
+              }
+            }
+          };
           for (const dirToScan of candidateParentDirs) {
             if (!fs.existsSync(dirToScan)) continue;
             const siblings = fs.readdirSync(dirToScan, { withFileTypes: true });
@@ -7132,13 +7176,19 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
               if (!sib.isDirectory()) continue;
               const sibPath = path.join(dirToScan, sib.name);
               if (path.resolve(sibPath).normalize('NFC') === currentResolved) continue;
-              try {
-                execSync(`brctl evict "${sibPath.replace(/"/g, '\\"')}"`, {
-                  stdio: 'ignore',
-                  timeout: 8000,
-                });
-              } catch {}
+              collectVideos(sibPath, 0);
             }
+          }
+          if (videosToEvict.length > 0) {
+            console.log(`[StorageGuard] Quedan ${availGb.toFixed(1)} GB: se devuelven a iCloud ${videosToEvict.length} video(s) de otros episodios.`);
+            let next = 0;
+            const evictWorker = () => {
+              const file = videosToEvict[next++];
+              if (!file) return;
+              // A file not uploaded yet is refused by brctl and simply stays
+              execFile('brctl', ['evict', file], { timeout: 20000 }, () => evictWorker());
+            };
+            for (let w = 0; w < 4; w++) evictWorker();
           }
         }
       } catch {}
@@ -7400,7 +7450,8 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         ];
         for (const sc of diskSrtCandidates) {
           if (fs.existsSync(sc)) {
-            rawSrt = fs.readFileSync(sc, 'utf8');
+            // Only in iCloud: asked for and tried again, instead of failing the whole export
+            rawSrt = await readTextFileAskingIcloud(sc);
             if (rawSrt.trim()) break;
           }
         }
@@ -23258,22 +23309,119 @@ app.get('/api/viral-clips/look-916', (req, res) => {
 
 // Gemini Web's answer to a Viral Clips order. The page stores it here as soon as it arrives (whatever screen
 // is open), and the Viral Clips studio turns it into the clip list when it is (or next gets) opened.
+function storeViralGeminiAnswer(docId: string, text: string): number {
+  fs.mkdirSync(VIRAL_SAVED_DIR, { recursive: true });
+  const f = viralSavedFileFor(docId);
+  let prev: any = {};
+  try {
+    prev = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) || {} : {};
+  } catch {}
+  const at = Date.now();
+  writeFileAtomicUtf8(f, JSON.stringify({ ...prev, docId, pendingGeminiAnswer: { text: text.slice(0, 400000), at } }));
+  return at;
+}
+
+// A Viral Clips order asked from a device without the Chrome extension (the iPhone). The extension only lives
+// in the Mac's Chrome, so the order waits here; the extension picks it up through the same channel as the
+// stages launched from the phone (pendingGeminiCommands), writes it to Gemini and brings the answer back to
+// /api/gemini-web/remote-stage-result, which stores it as this documentary's pending answer.
+const VIRAL_GEMINI_STAGE_NUMBER = 970;
+type ViralGeminiOrder = { docId: string; status: 'queued' | 'claimed' | 'answered' | 'failed'; at: number; error?: string };
+const viralGeminiOrders = new Map<string, ViralGeminiOrder>();
+// Last time an extension that can take orders asked for them (0: never since the server started)
+let lastExtensionOrderPollAt = 0;
+
+app.post('/api/viral-clips/gemini-order', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    const p = req.body?.payload && typeof req.body.payload === 'object' ? req.body.payload : {};
+    const prompt = String(p.prompt || '');
+    if (!docId || prompt.trim().length < 50) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+    const doc = readDocumentaries().find((d) => d && d.id === docId);
+    if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    const now = Date.now();
+    // A newer order for the same documentary replaces one nobody has taken yet
+    for (const [k, v] of pendingGeminiCommands.entries()) {
+      if (v.docId === docId && v.stageNumber === VIRAL_GEMINI_STAGE_NUMBER && !v.claimedAt) {
+        pendingGeminiCommands.delete(k);
+        viralGeminiOrders.delete(k);
+      }
+    }
+    for (const [k, v] of viralGeminiOrders.entries()) if (now - v.at > 3 * 60 * 60 * 1000) viralGeminiOrders.delete(k);
+    const commandId = `viral-${now}-${Math.random().toString(36).slice(2, 7)}`;
+    const docChatUrl = String(doc.geminiChatUrl || doc.promptConfig?.GEMINI_CHAT_URL || '').trim();
+    const useDocChat = Boolean(docChatUrl);
+    pendingGeminiCommands.set(commandId, {
+      commandId,
+      docId,
+      action: 'SEND_PROMPT',
+      // One line, as the page sends it: a line break in Gemini's box would send the order half written
+      prompt: prompt
+        .replace(/\r\n/g, '\n')
+        .split('\n')
+        .map((l: string) => l.trim())
+        .filter(Boolean)
+        .join('   |   '),
+      stageNumber: VIRAL_GEMINI_STAGE_NUMBER,
+      taskType: 'VIRAL_CLIPS',
+      // The documentary's own Gemini chat (it knows the documentary); a new chat when it has none
+      videoName: useDocChat ? String((doc as any).geminiChatTitle || doc.title || '') : '',
+      deepResearchVideoName: '',
+      geminiChatUrl: docChatUrl,
+      geminiDeepResearchChatUrl: '',
+      notebookName: useDocChat ? 'Huellas de la Humanidad' : '',
+      standaloneNewChat: !useDocChat,
+      noNotebook: !useDocChat,
+      enableHighModel: false,
+      enableArgonLow: true,
+      enableCarbonLow: true,
+      preferredModel: String(p.preferredModel || 'CARBON_4_LOW'),
+      thinkingLevel: 'LOW',
+      enableDeepResearch: false,
+      enableCreateImage: false,
+      skipModelSwitch: false,
+      autoSubmit: true,
+      focusTab: false,
+      createdAt: now,
+      remoteStage: true,
+      remoteCommandId: commandId,
+    });
+    viralGeminiOrders.set(commandId, { docId, status: 'queued', at: now });
+    console.log(`[ViralGeminiOrder] Pedido ${commandId} en cola para ${docId} (${prompt.length} caracteres).`);
+    res.json({
+      ok: true,
+      commandId,
+      extensionSeenAgoMs: lastExtensionOrderPollAt ? now - lastExtensionOrderPollAt : null,
+    });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudo encolar el pedido a Gemini.' });
+  }
+});
+app.get('/api/viral-clips/gemini-order', (req, res) => {
+  const commandId = String(req.query.commandId || '').trim();
+  const order = viralGeminiOrders.get(commandId) || null;
+  const now = Date.now();
+  res.json({
+    ok: true,
+    // 'unknown': the server restarted since the order was made (it is lost and must be asked again)
+    status: order ? order.status : 'unknown',
+    error: order?.error || '',
+    ageMs: order ? now - order.at : 0,
+    extensionSeenAgoMs: lastExtensionOrderPollAt ? now - lastExtensionOrderPollAt : null,
+    // Locked screen or closed lid: Chrome stops painting the Gemini tab and the answer can stall
+    macUnattended: (() => {
+      if (now - macUnattendedCache.at > 8000) refreshMacUnattended();
+      return macUnattendedCache.value;
+    })(),
+  });
+});
+
 app.post('/api/viral-clips/gemini-answer', (req, res) => {
   try {
     const docId = String(req.body?.docId || '').trim();
     const text = String(req.body?.text || '');
     if (!docId || !text.trim()) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
-    fs.mkdirSync(VIRAL_SAVED_DIR, { recursive: true });
-    const f = viralSavedFileFor(docId);
-    let prev: any = {};
-    try {
-      prev = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) || {} : {};
-    } catch {}
-    const at = Date.now();
-    writeFileAtomicUtf8(
-      f,
-      JSON.stringify({ ...prev, docId, pendingGeminiAnswer: { text: text.slice(0, 400000), at } })
-    );
+    const at = storeViralGeminiAnswer(docId, text);
     res.json({ ok: true, at });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar la respuesta de Gemini.' });
@@ -23569,19 +23717,8 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
         try {
           const alignWords = readVoiceAlignWordsForDoc(doc);
           const cueAligner = alignWords.length > 0 ? makeSrtCueWordAligner(alignWords) : null;
-          // A subtitles file that is only in iCloud fails to read (system error -11): iCloud is asked for it and
-          // the read is tried again for a few seconds (it is a small file)
-          let srtText = '';
-          for (let attempt = 0; attempt < 14; attempt++) {
-            try {
-              srtText = fs.readFileSync(srtCandidates[0], 'utf8');
-              break;
-            } catch (readErr) {
-              if (attempt === 0) askIcloudForFiles([srtCandidates[0]]);
-              if (attempt === 13) throw readErr;
-              await new Promise((r) => setTimeout(r, 700));
-            }
-          }
+          // A subtitles file that is only in iCloud fails to read: iCloud is asked for it and it is tried again
+          const srtText = await readTextFileAskingIcloud(srtCandidates[0]);
           const srtSegs = buildSentenceSegmentsFromSrt(
             srtText,
             cueAligner ? cueAligner.aligner : undefined
@@ -27341,6 +27478,7 @@ app.get('/api/extension/fingerprint', (req, res) => {
   }
   const allowWorkspaceFallback = now - lastHuellasAppWindowPollAt > 15000;
   const canDeliverOrdersToCaller = hasAppWindow || (allowWorkspaceFallback && hasWorkspace);
+  if (canDeliverOrdersToCaller) lastExtensionOrderPollAt = now;
 
   if (req.query.ack === '1' && (canDeliverOrdersToCaller || req.query.hasAppWindow === undefined)) {
     lastExtensionAckAt = now;
@@ -27452,6 +27590,11 @@ app.post('/api/extension/claim-gemini-command', (req, res) => {
   const cmd = pendingGeminiCommands.get(commandId);
   if (cmd) {
     cmd.claimedAt = Date.now();
+  }
+  const viralOrder = viralGeminiOrders.get(commandId);
+  if (viralOrder && viralOrder.status === 'queued') {
+    viralOrder.status = 'claimed';
+    console.log(`[ViralGeminiOrder] La extensión tomó el pedido ${commandId}.`);
   }
   res.json({ ok: true, commandId });
 });
@@ -27821,6 +27964,29 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
     trimmed.length < 400 &&
     /encountering an error|something went wrong|algo sali[oó] mal|se produjo un error|try something else/i.test(trimmed);
   const minValidLen = stageNumber === 101 || stageNumber === 115 ? 6 : 50;
+  // Viral Clips (asked from the phone): never a stage. The answer is kept as the documentary's pending answer
+  // and its Viral Clips screen turns it into the clip list; the documentaries file is not touched.
+  if (stageNumber === VIRAL_GEMINI_STAGE_NUMBER) {
+    const viralOrder = viralGeminiOrders.get(remoteCommandId);
+    const valid = Boolean(docId) && trimmed.length >= 50 && !isError;
+    if (valid) {
+      try {
+        storeViralGeminiAnswer(docId, text);
+        if (viralOrder) viralOrder.status = 'answered';
+        console.log(`[ViralGeminiOrder] Respuesta de Gemini guardada para ${docId} (${trimmed.length} caracteres).`);
+      } catch (e: any) {
+        if (viralOrder) {
+          viralOrder.status = 'failed';
+          viralOrder.error = e?.message || 'No se pudo guardar la respuesta.';
+        }
+      }
+    } else if (viralOrder) {
+      viralOrder.status = 'failed';
+      viralOrder.error = isError ? trimmed.slice(0, 300) : 'Gemini respondió vacío.';
+    }
+    res.json({ ok: valid });
+    return;
+  }
   if (!docId || trimmed.length < minValidLen || isError) {
     try {
       const list = readDocumentaries();
