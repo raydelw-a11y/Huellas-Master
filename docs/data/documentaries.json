@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-10-27T02:05:48.997Z",
-    "updatedAt": "2026-11-29T21:10:42.380Z",
+    "updatedAt": "2026-11-29T21:28:12.275Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -20,7 +20,7 @@
       "TEMA_DEL_VIDEO": "Video 74 Castillo Louvre Parte II",
       "UBICACION_INTRO_MARCA": "INTRO_INICIO_00",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
-      "PROMPTS_RESTORED_AT": "1795986642380",
+      "PROMPTS_RESTORED_AT": "1795987692275",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "FIELD_CLEARED_AT_pinnedComment": "1795091965654",
       "FIELD_CLEARED_AT_correctedSrt": "0",
@@ -3169,7 +3169,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1795986633083"
+      "PROMPTS_RESTORED_AT": "1795987437316"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -4605,7 +4605,8 @@
         "isStaticBroll": false,
         "videoSavedFileName": "01_generate_a_video_in_16_9_eca002be_4K.mp4",
         "videoSavedAt": 1795987250543,
-        "videoDiscardOverriddenAt": 1795987250543
+        "videoDiscardOverriddenAt": 1795987250543,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-2-1795617462786-2",
@@ -4642,7 +4643,8 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "03_generate_a_video_in_16_9_77c48cb5_4K.mp4",
         "videoSavedAt": 1795987437316,
-        "videoDiscardOverriddenAt": 1795987437316
+        "videoDiscardOverriddenAt": 1795987437316,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-4-1795617462786-4",
@@ -4662,7 +4664,8 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "04_generate_a_video_in_16_9_dd850245_4K.mp4",
         "videoSavedAt": 1795987243356,
-        "videoDiscardOverriddenAt": 1795987243356
+        "videoDiscardOverriddenAt": 1795987243356,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-5-1795617462787-5",
@@ -4682,7 +4685,8 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "05_generate_a_video_in_16_9_1bd340f1_4K.mp4",
         "videoSavedAt": 1795987248562,
-        "videoDiscardOverriddenAt": 1795987248562
+        "videoDiscardOverriddenAt": 1795987248562,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-6-1795617462787-6",
@@ -4702,7 +4706,8 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "06_generate_a_video_in_16_9_5206c859_4K.mp4",
         "videoSavedAt": 1795987314004,
-        "videoDiscardOverriddenAt": 1795987314004
+        "videoDiscardOverriddenAt": 1795987314004,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-7-1795617462787-7",
@@ -4722,7 +4727,8 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "07_generate_a_video_in_16_9_9f74b85a_4K.mp4",
         "videoSavedAt": 1795987337057,
-        "videoDiscardOverriddenAt": 1795987337057
+        "videoDiscardOverriddenAt": 1795987337057,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-8-1795617462787-8",
@@ -4742,7 +4748,8 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "08_generate_a_video_in_16_9_d1b45ec9_4K.mp4",
         "videoSavedAt": 1795987378144,
-        "videoDiscardOverriddenAt": 1795987378144
+        "videoDiscardOverriddenAt": 1795987378144,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-9-1795617462787-9",
@@ -4762,7 +4769,8 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "09_generate_a_video_in_16_9_3170742b_4K.mp4",
         "videoSavedAt": 1795987399197,
-        "videoDiscardOverriddenAt": 1795987399197
+        "videoDiscardOverriddenAt": 1795987399197,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-10-1795617462787-10",
