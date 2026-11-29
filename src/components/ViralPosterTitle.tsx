@@ -161,7 +161,14 @@ const ClassicPosterTitle: React.FC<ViralPosterTitleProps> = ({
       aria-hidden={!visible}
     >
       {/* Soft dark shadow under the letters (whole, so the worn spots read dark) */}
+      {/* Shadow and outline in separate layers: Safari (iPhone) also casts the shadow of the outline when both
+          sit on the same text, and the title came out wrapped in a thick black cloud */}
       <div style={{ ...base, color: 'transparent', textShadow: '0 0 0.1em rgba(0,0,0,0.95), 0 0 0.22em rgba(0,0,0,0.85)' }}>
+        {lines.map((line, i) => (
+          <div key={i}>{line.replace('|', ' ')}</div>
+        ))}
+      </div>
+      <div style={{ ...base, color: 'transparent' }}>
         {lines.map((line, i) => (
           <div key={i} style={{ WebkitTextStroke: '0.12em rgba(0,0,0,0.9)' }}>
             {line.replace('|', ' ')}

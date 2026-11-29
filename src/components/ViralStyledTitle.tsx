@@ -237,7 +237,9 @@ export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
   const capTopInLine = ((1 - (m.ascentEm + m.descentEm)) / 2 + m.ascentEm - m.capEm) * fontPx;
   const colorOf = (w: ViralTitleWordDraw) => (w.accent ? docStyle.titleAccentColor : docStyle.titleColor);
   const px = (units: number) => `${(units * unit).toFixed(2)}px`;
-  const underStyle = (color: string): React.CSSProperties | null => {
+  // The shadow and the outline go in two separate layers: Safari (iPhone) also casts the shadow of the outline
+  // when both sit on the same text, and the title came out wrapped in a thick black cloud
+  const underStyles = (color: string): React.CSSProperties[] => {
     const shadows: string[] = [];
     let stroke = 0;
     if (docStyle.shadow === 'soft') {
@@ -249,15 +251,12 @@ export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
       shadows.push(`0 0 ${px(0.09)} rgba(0,0,0,0.8)`, `0 0 ${px(0.14)} ${color}`, `0 0 ${px(0.26)} ${color}`);
     }
     if (docStyle.outline !== 'none') stroke = Math.max(stroke, docStyle.outline === 'thick' ? 0.13 : 0.064);
-    if (shadows.length === 0 && stroke === 0) return null;
-    return {
-      position: 'absolute',
-      left: 0,
-      top: 0,
-      color: 'transparent',
-      ...(shadows.length ? { textShadow: shadows.join(', ') } : {}),
-      ...(stroke > 0 ? { WebkitTextStroke: `${px(stroke)} rgba(0,0,0,${docStyle.outline !== 'none' ? 1 : 0.9})` } : {}),
-    };
+    const layer: React.CSSProperties = { position: 'absolute', left: 0, top: 0, color: 'transparent' };
+    const out: React.CSSProperties[] = [];
+    if (shadows.length) out.push({ ...layer, textShadow: shadows.join(', ') });
+    if (stroke > 0)
+      out.push({ ...layer, WebkitTextStroke: `${px(stroke)} rgba(0,0,0,${docStyle.outline !== 'none' ? 1 : 0.9})` });
+    return out;
   };
   const mask = textureMaskStyle(docStyle.texture, viralTextureStrength(docStyle.textureAmount), unit);
   let k = -1;
@@ -290,7 +289,7 @@ export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
             k += 1;
             const idx = k;
             const color = colorOf(w);
-            const under = underStyle(color);
+            const unders = underStyles(color);
             return (
               <React.Fragment key={j}>
                 {j > 0 ? ' ' : null}
@@ -300,11 +299,11 @@ export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
                   }}
                   style={{ display: 'inline-block', position: 'relative', transformOrigin: '50% 50%' }}
                 >
-                  {under && (
-                    <span aria-hidden style={under}>
+                  {unders.map((st, n) => (
+                    <span key={n} aria-hidden style={st}>
                       {w.text}
                     </span>
-                  )}
+                  ))}
                   <span
                     style={{
                       position: 'relative',
