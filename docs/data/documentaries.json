@@ -1719,7 +1719,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.67,
         "reframeReason": "Enfoque inteligente IA en tercio derecho (82%)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-2-1795617462786-2",
@@ -1763,7 +1765,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.84,
         "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-4-1795617462786-4",
@@ -1790,7 +1794,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Clip con corte en 3.96 s: plano 1 al 50% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-5-1795617462787-5",
@@ -1817,7 +1823,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-6-1795617462787-6",
@@ -1844,7 +1852,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.66,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-7-1795617462787-7",
@@ -1871,7 +1881,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-8-1795617462787-8",
@@ -1898,7 +1910,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.9,
         "reframeReason": "El clip ya trae paneo de cámara hacia la derecha (12% del ancho): encuadre central fijo, sin paneo añadido",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-9-1795617462787-9",
@@ -1925,7 +1939,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.99,
         "reframeReason": "Paneo dinámico IA (18% → 72%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-10-1795617462787-10",
@@ -1946,7 +1962,9 @@
         "videoSavedFileName": "10_generate_a_video_in_16_9_a1e1dd45_4K.mp4",
         "videoSavedAt": 1795988291689,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1795987718220
+        "videoDiscardOverriddenAt": 1795987718220,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-11-1795617462787-11",
@@ -1967,7 +1985,9 @@
         "videoSavedFileName": "11_generate_a_video_in_16_9_a67f8dce_4K.mp4",
         "videoSavedAt": 1795988291689,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1795987780805
+        "videoDiscardOverriddenAt": 1795987780805,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-12-1795617462787-12",
@@ -1988,7 +2008,9 @@
         "videoSavedFileName": "12_generate_a_video_in_16_9_cf72f764_4K.mp4",
         "videoSavedAt": 1795988291689,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1795988015258
+        "videoDiscardOverriddenAt": 1795988015258,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-13-1795617462787-13",
@@ -2009,7 +2031,9 @@
         "videoSavedFileName": "13_generate_a_video_in_16_9_cfaefa42_4K.mp4",
         "videoSavedAt": 1795988291689,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1795988039769
+        "videoDiscardOverriddenAt": 1795988039769,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-14-1795617462787-14",
@@ -2030,7 +2054,9 @@
         "videoSavedFileName": "14_generate_a_video_in_16_9_acb3a1ef_4K.mp4",
         "videoSavedAt": 1795988291689,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1795988043604
+        "videoDiscardOverriddenAt": 1795988043604,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-15-1795617462787-15",
@@ -2051,7 +2077,9 @@
         "videoSavedFileName": "15_generate_a_video_in_16_9_54605fd6_4K.mp4",
         "videoSavedAt": 1795988291689,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1795988148344
+        "videoDiscardOverriddenAt": 1795988148344,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-16-1795617462787-16",
@@ -2072,7 +2100,9 @@
         "videoSavedFileName": "16_generate_a_video_in_16_9_4065cc04_4K.mp4",
         "videoSavedAt": 1795988291689,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1795988230493
+        "videoDiscardOverriddenAt": 1795988230493,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-17-1795617462787-17",
@@ -2109,7 +2139,7 @@
         "timeRange": "02:17 - 02:25",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 18: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing nine massive riveted steel guy derrick cranes with towering angled booms and taut wire cables mounted across the unfinished open steel summit of the Empire State Floor82 the adult historical figure in authentic period attire Deck in New York, the adult historical figure (weathered 1930s male in his late 30s with soot-smudged skin), against a dramatic sunlit summer sky, zero live figures, and zero readable text, wide-angle lens, clean uncluttered composition with rigid architectural perspective, cinematic documentary realism, 8k resolution, sharp focus, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_18_create_an_image_in_16_9",
+        "imagePrompt": "Image 18: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing nine massive riveted steel guy derrick cranes with towering angled booms and taut wire cables mounted across the unfinished open steel summit of the adult historical figure in authentic period attire in New York, 1930, against a dramatic sunlit summer sky, zero live figures, and zero readable text, wide-angle lens, clean uncluttered composition with rigid architectural perspective, cinematic documentary realism, 8k resolution, sharp focus, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_18_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "[pausa: 1.5s] En la cumbre del armazón metálico giran nueve grúas de mástil y pluma. Cinco levantan",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
@@ -2121,6 +2151,9 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
         "videoSavedFileName": "18_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1795988317007
       },
@@ -2143,7 +2176,9 @@
         "videoSavedFileName": "19_generate_a_video_in_16_9_e5ffd5fe_4K.mp4",
         "videoSavedAt": 1795988317007,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1795988310768
+        "videoDiscardOverriddenAt": 1795988310768,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-20-1795617462787-20",
