@@ -23557,6 +23557,9 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
     // (tiempos exactos del video maestro, ya incluyen Intro y pausas), agrupado en oraciones completas.
     const transcriptSegments: TranscriptSegmentItem[] = [];
     let transcriptSource = 'estimated';
+    // The final video's subtitles exist but could not be read (file only in iCloud): the page is told, because
+    // the fallback below has estimated times and clips cut with them start and end in the wrong place
+    let transcriptSrtUnreadable = false;
     if (masterVideoPath && rootFolder) {
       const srtCandidates = [
         path.join(rootFolder, 'Subtitulos.srt'),
@@ -23566,8 +23569,21 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
         try {
           const alignWords = readVoiceAlignWordsForDoc(doc);
           const cueAligner = alignWords.length > 0 ? makeSrtCueWordAligner(alignWords) : null;
+          // A subtitles file that is only in iCloud fails to read (system error -11): iCloud is asked for it and
+          // the read is tried again for a few seconds (it is a small file)
+          let srtText = '';
+          for (let attempt = 0; attempt < 14; attempt++) {
+            try {
+              srtText = fs.readFileSync(srtCandidates[0], 'utf8');
+              break;
+            } catch (readErr) {
+              if (attempt === 0) askIcloudForFiles([srtCandidates[0]]);
+              if (attempt === 13) throw readErr;
+              await new Promise((r) => setTimeout(r, 700));
+            }
+          }
           const srtSegs = buildSentenceSegmentsFromSrt(
-            fs.readFileSync(srtCandidates[0], 'utf8'),
+            srtText,
             cueAligner ? cueAligner.aligner : undefined
           );
           if (srtSegs.length > 0) {
@@ -23576,6 +23592,7 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
               cueAligner && cueAligner.matched() > 0 ? 'srt_video_final_voice_aligned' : 'srt_video_final';
           }
         } catch (e) {
+          transcriptSrtUnreadable = true;
           console.warn('[ViralClips] No se pudo leer Subtitulos.srt:', e);
         }
       }
@@ -23678,6 +23695,7 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
     res.json({
       ok: true,
       transcriptSource,
+      transcriptSrtUnreadable,
       docId: doc.id,
       title: doc.title,
       rootFolder,

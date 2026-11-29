@@ -815,6 +815,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   (data.transcriptSegments || []).length
                 } segmentos). No hace falta exportar el video: los clips salen directo del editor.`
           );
+          if (data.transcriptSrtUnreadable) {
+            setSourceStatusMsg(
+              '⚠️ Los subtítulos del video final están solo en iCloud y la Mac no pudo leerlos: los tiempos de ahora son estimados. Vuelve a elegir este documental en un momento antes de pedir clips a Gemini.'
+            );
+          }
           setIsLoadingSource(false);
           return;
         }
