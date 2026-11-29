@@ -21145,6 +21145,111 @@ let opticalFlowBakeQueue: Promise<void> = Promise.resolve();
 const OPTICAL_FLOW_WAIT_PER_REQUEST_MS = 70_000;
 const OPTICAL_FLOW_MAX_W = 3840;
 const OPTICAL_FLOW_MAX_H = 2160;
+// The motion search (minterpolate) runs on ONE core however many the Mac has, so a clip is cut into pieces that
+// are computed side by side, one per performance core, and joined. Each piece reads a little more of the clip
+// than it keeps (OPTICAL_FLOW_PART_MARGIN_SRC_SEC on each side) so that its frames come out exactly as in a
+// single pass: checked frame by frame, they are identical.
+const OPTICAL_FLOW_PART_MIN_FRAMES = 40;
+const OPTICAL_FLOW_PART_MARGIN_SRC_SEC = 0.25;
+// The motion search keeps about 300 bytes for every pixel of the frame (2.5 GB at 4K, 0.6 GB at 1080p), in
+// each piece: the pieces together never take more than this share of the Mac's memory, or it starts swapping
+// and everything, the bake included, gets slower instead of faster.
+const OPTICAL_FLOW_BYTES_PER_PIXEL = 300;
+const OPTICAL_FLOW_MEMORY_SHARE = 0.4;
+const OPTICAL_FLOW_PARTS_PREFIX = 'huellas_of_parts_';
+/** Every ffmpeg of a smooth slow-motion file being computed now, and the temporary file each bake writes. */
+const opticalFlowChildren = new Set<ChildProcess>();
+const opticalFlowActiveTmpFiles = new Set<string>();
+let opticalFlowWorkersCached = 0;
+function opticalFlowWorkerCount(): number {
+  if (opticalFlowWorkersCached > 0) return opticalFlowWorkersCached;
+  let cores = 0;
+  // Performance cores on Apple chips, physical cores on Intel (two threads of one core gain little here)
+  for (const key of ['hw.perflevel0.physicalcpu', 'hw.physicalcpu']) {
+    try {
+      const n = parseInt(String(execFileSync('sysctl', ['-n', key], { timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] })).trim(), 10);
+      if (Number.isFinite(n) && n > 0) {
+        cores = n;
+        break;
+      }
+    } catch {}
+  }
+  if (!cores) cores = Math.ceil(os.cpus().length / 2);
+  opticalFlowWorkersCached = Math.max(1, Math.min(8, cores));
+  return opticalFlowWorkersCached;
+}
+function killOpticalFlowChildren() {
+  for (const child of opticalFlowChildren) {
+    try {
+      child.kill('SIGKILL');
+    } catch {}
+  }
+  opticalFlowChildren.clear();
+}
+function removeOpticalFlowPartsDir(dir: string) {
+  try {
+    if (dir && path.basename(dir).startsWith(OPTICAL_FLOW_PARTS_PREFIX)) fs.rmSync(dir, { recursive: true, force: true });
+  } catch {}
+}
+// A server that is stopped takes its bakes with it. When it is killed outright (a restart through launchd) it
+// cannot: the next start stops the encoders it left running with no parent, and clears their pieces.
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+  process.once(sig, () => {
+    killOpticalFlowChildren();
+    for (const f of opticalFlowActiveTmpFiles) {
+      try {
+        fs.unlinkSync(f);
+      } catch {}
+    }
+    process.kill(process.pid, sig);
+  });
+}
+(function sweepOpticalFlowLeftovers() {
+  try {
+    const out = String(execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }));
+    for (const line of out.split('\n')) {
+      const m = line.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/);
+      if (!m || m[2] !== '1') continue;
+      const cmd = m[3];
+      if (!/ffmpeg/i.test(cmd)) continue;
+      if (!cmd.includes('/.optical_flow_cache/.tmp_') && !cmd.includes(OPTICAL_FLOW_PARTS_PREFIX)) continue;
+      try {
+        process.kill(Number(m[1]), 'SIGKILL');
+        console.log(`[SmoothSlowMo] Detenido un ffmpeg sin dueño de un arranque anterior (pid ${m[1]}).`);
+      } catch {}
+      // The unfinished file it was writing is the command's last argument (a path with spaces: the longest
+      // ending that is a file on disk)
+      const tail = cmd.lastIndexOf('/.optical_flow_cache/.tmp_');
+      for (let i = tail; i > 0; i--) {
+        if (cmd[i] !== '/' || cmd[i - 1] !== ' ') continue;
+        const candidate = cmd.slice(i).trim();
+        if (!/\/\.optical_flow_cache\/\.tmp_\d+_[a-z0-9]+\.mp4$/.test(candidate) || !fs.existsSync(candidate)) continue;
+        try {
+          fs.unlinkSync(candidate);
+        } catch {}
+        break;
+      }
+    }
+  } catch {}
+  try {
+    for (const name of fs.readdirSync(os.tmpdir())) {
+      if (name.startsWith(OPTICAL_FLOW_PARTS_PREFIX)) removeOpticalFlowPartsDir(path.join(os.tmpdir(), name));
+    }
+  } catch {}
+})();
+/** Unfinished files of earlier bakes in a cache folder (a restart cut them): nothing reads them again. */
+function removeStaleOpticalFlowTmpFiles(cacheDir: string) {
+  try {
+    for (const name of fs.readdirSync(cacheDir)) {
+      if (!/^\.tmp_\d+_[a-z0-9]+\.mp4$/.test(name)) continue;
+      const full = path.join(cacheDir, name);
+      if (opticalFlowActiveTmpFiles.has(full)) continue;
+      // Still growing: something is writing it right now
+      if (Date.now() - fs.statSync(full).mtimeMs < 90 * 1000) continue;
+      fs.unlinkSync(full);
+    }
+  } catch {}
+}
 
 app.post('/api/video/optical-flow', async (req, res) => {
   try {
@@ -21357,13 +21462,22 @@ app.post('/api/video/optical-flow', async (req, res) => {
     // The file keeps the clip's own frame size (4K clips stay 4K; anything larger is brought down to 4K) and the
     // motion is searched at that same size. It used to be searched at 854x480 and enlarged to 1080p, which lost
     // most of the detail of a 4K clip.
+    // ffprobe first; when it does not answer in time (a busy Mac, a file iCloud is still bringing down) the size is
+    // read from ffmpeg itself. Without a size the file was made at 1080p, whatever the clip's own size.
     const srcSize = await new Promise<{ w: number; h: number }>((resolve) => {
       exec(
         `ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=x "${sourceMp4.replace(/"/g, '\\"')}"`,
         { timeout: 4000 },
         (err, stdout) => {
           const m = String(stdout || '').trim().match(/^(\d+)x(\d+)/);
-          resolve(!err && m ? { w: Number(m[1]), h: Number(m[2]) } : { w: 0, h: 0 });
+          if (!err && m) {
+            resolve({ w: Number(m[1]), h: Number(m[2]) });
+            return;
+          }
+          execFile(ffmpegBin, ['-hide_banner', '-i', sourceMp4], { timeout: 20000 }, (_e, _out, stderr) => {
+            const v = String(stderr || '').match(/Stream #[^\n]*Video:[^\n]*?[ ,](\d{2,5})x(\d{2,5})[ ,\[]/);
+            resolve(v ? { w: Number(v[1]), h: Number(v[2]) } : { w: 0, h: 0 });
+          });
         }
       );
     });
@@ -21445,8 +21559,13 @@ app.post('/api/video/optical-flow', async (req, res) => {
           tmpOutPath,
         ];
         const proc = spawn(ffmpegBin, args, { stdio: 'ignore' });
-        proc.on('error', reject);
+        opticalFlowChildren.add(proc);
+        proc.on('error', (e) => {
+          opticalFlowChildren.delete(proc);
+          reject(e);
+        });
         proc.on('close', (code) => {
+          opticalFlowChildren.delete(proc);
           if (code === 0 && fs.existsSync(tmpOutPath) && fs.statSync(tmpOutPath).size > 10000) {
             resolve();
           } else {
@@ -21455,9 +21574,165 @@ app.post('/api/video/optical-flow', async (req, res) => {
         });
       });
 
+    // The same file, its motion computed in several pieces at once (see OPTICAL_FLOW_PART_MIN_FRAMES). Each piece
+    // reads the clip from the same start as the single pass (same timestamps), keeps only its own stretch a
+    // little widened before the motion search, and after it exactly its own frames. The sound is made once, apart.
+    const runParallelMci = async () => {
+      const totalFrames = Math.ceil(effectiveTargetDur * 30 - 1e-6);
+      const memoryPerPart = outW * outH * OPTICAL_FLOW_BYTES_PER_PIXEL + 200 * 1024 * 1024;
+      const partCount = Math.min(
+        opticalFlowWorkerCount(),
+        Math.floor(totalFrames / OPTICAL_FLOW_PART_MIN_FRAMES),
+        Math.floor((os.totalmem() * OPTICAL_FLOW_MEMORY_SHARE) / memoryPerPart)
+      );
+      if (partCount < 2) throw new Error('not worth pieces');
+      const partsDir = fs.mkdtempSync(path.join(os.tmpdir(), OPTICAL_FLOW_PARTS_PREFIX));
+      const mine: ChildProcess[] = [];
+      const run = (args: string[], wantFrames: boolean) =>
+        new Promise<number>((resolve, reject) => {
+          const proc = spawn(ffmpegBin, args, { stdio: ['ignore', wantFrames ? 'pipe' : 'ignore', 'ignore'] });
+          opticalFlowChildren.add(proc);
+          mine.push(proc);
+          let frames = 0;
+          let tail = '';
+          proc.stdout?.on('data', (d) => {
+            tail = (tail + d.toString()).slice(-400);
+            const all = tail.match(/frame=\s*(\d+)/g);
+            if (all) frames = Number(all[all.length - 1].replace(/\D+/g, ''));
+          });
+          proc.on('error', (e) => {
+            opticalFlowChildren.delete(proc);
+            reject(e);
+          });
+          proc.on('close', (code) => {
+            opticalFlowChildren.delete(proc);
+            if (code === 0) resolve(frames);
+            else reject(new Error(`ffmpeg exited with code ${code}`));
+          });
+        });
+      try {
+        const startedMs = Date.now();
+        const factor = Number(ptsFactor);
+        const marginSec = OPTICAL_FLOW_PART_MARGIN_SRC_SEC * factor;
+        const bounds = Array.from({ length: partCount + 1 }, (_v, i) => Math.round((totalFrames * i) / partCount));
+        const head = `${needsFitScale ? `scale=${outW}:${outH}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${outW}:${outH}:(ow-iw)/2:(oh-ih)/2,` : ''}setpts=${ptsFactor}*(PTS-STARTPTS),`;
+        const mci = `minterpolate=fps=30:mi_mode=mci:mc_mode=obmc:me_mode=bilat:me=ds:mb_size=16:search_param=${motionSearchPx}:scd=none`;
+        const partFile = (j: number) => path.join(partsDir, `p${j}.mp4`);
+        const audioFile = path.join(partsDir, 'audio.m4a');
+        const videoJobs = bounds.slice(0, -1).map((a, j) => {
+          const b = bounds[j + 1];
+          const keepIn = [
+            ...(j > 0 ? [`start=${(a / 30 - marginSec).toFixed(5)}`] : []),
+            ...(j < partCount - 1 ? [`end=${(b / 30 + marginSec).toFixed(5)}`] : []),
+          ];
+          // After the motion search a frame's timestamp is its number (30 per second): the limits are exact
+          const keepOut = [...(j > 0 ? [`start_pts=${a}`] : []), `end_pts=${b}`];
+          const vf = `${head}${keepIn.length ? `trim=${keepIn.join(':')},` : ''}${mci},trim=${keepOut.join(':')},setpts=PTS-STARTPTS,format=yuv420p`;
+          return run(
+            [
+              '-y',
+              '-progress',
+              'pipe:1',
+              '-nostats',
+              ...inputTrimArgs,
+              '-i',
+              sourceMp4,
+              '-an',
+              '-vf',
+              vf,
+              '-c:v',
+              'h264_videotoolbox',
+              '-b:v',
+              outW >= 3000 ? '45M' : outW >= 2200 ? '28M' : '16M',
+              '-pix_fmt',
+              'yuv420p',
+              partFile(j),
+            ],
+            true
+          );
+        });
+        // A clip with no sound of its own gets silence, as in the single pass
+        const audioJob = run(
+          ['-y', ...inputTrimArgs, '-i', sourceMp4, '-vn', '-af', afFilter, '-t', effectiveTargetDur.toFixed(3), '-c:a', 'aac', '-ar', '44100', '-ac', '2', audioFile],
+          false
+        ).then(
+          () => fs.existsSync(audioFile) && fs.statSync(audioFile).size > 500,
+          () => false
+        );
+        const frames = await Promise.all(videoJobs);
+        const hasAudio = await audioJob;
+        // Every piece but the last holds exactly its frames (the last one ends where the clip does)
+        for (let j = 0; j < partCount; j++) {
+          const want = bounds[j + 1] - bounds[j];
+          const ok = j < partCount - 1 ? frames[j] === want : frames[j] > 0 && frames[j] <= want;
+          if (!ok || !fs.existsSync(partFile(j))) throw new Error(`piece ${j + 1}/${partCount}: ${frames[j]} frames, expected ${want}`);
+        }
+        const listFile = path.join(partsDir, 'list.txt');
+        fs.writeFileSync(listFile, bounds.slice(0, -1).map((_a, j) => `file '${partFile(j).replace(/'/g, "'\\''")}'\n`).join(''));
+        await run(
+          [
+            '-y',
+            '-f',
+            'concat',
+            '-safe',
+            '0',
+            '-i',
+            listFile,
+            ...(hasAudio ? ['-i', audioFile] : ['-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100']),
+            '-map',
+            '0:v:0',
+            '-map',
+            '1:a:0',
+            '-c:v',
+            'copy',
+            ...(hasAudio ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-ar', '44100', '-ac', '2', '-shortest']),
+            '-t',
+            effectiveTargetDur.toFixed(3),
+            '-movflags',
+            '+faststart',
+            tmpOutPath,
+          ],
+          false
+        );
+        if (!fs.existsSync(tmpOutPath) || fs.statSync(tmpOutPath).size <= 10000) throw new Error('joined file missing');
+        console.log(
+          `[SmoothSlowMo] ${outputLabel} en ${partCount} partes a la vez: ${frames.reduce((x, y) => x + y, 0)} fotogramas en ${Math.round((Date.now() - startedMs) / 1000)} s.`
+        );
+      } catch (e) {
+        for (const proc of mine) {
+          try {
+            proc.kill('SIGKILL');
+          } catch {}
+        }
+        try {
+          if (fs.existsSync(tmpOutPath)) fs.unlinkSync(tmpOutPath);
+        } catch {}
+        throw e;
+      } finally {
+        removeOpticalFlowPartsDir(partsDir);
+      }
+    };
+
     const runBake = async () => {
+      removeStaleOpticalFlowTmpFiles(cacheDir);
+      opticalFlowActiveTmpFiles.add(tmpOutPath);
       try {
         afFilter = await buildAfFilter();
+        let madeInParts = false;
+        if (useOpticalFlow) {
+          try {
+            await runParallelMci();
+            madeInParts = true;
+          } catch (partsErr: any) {
+            if (!/not worth pieces/.test(String(partsErr?.message))) {
+              console.warn('[SmoothSlowMo] En partes no se pudo; se hace de una sola pasada:', partsErr?.message || partsErr);
+            }
+          }
+        }
+        if (madeInParts) {
+          fs.renameSync(tmpOutPath, outFullPath);
+          return;
+        }
         try {
           await runEncode(vfMci, true);
         } catch {
@@ -21474,6 +21749,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
 
         fs.renameSync(tmpOutPath, outFullPath);
       } finally {
+        opticalFlowActiveTmpFiles.delete(tmpOutPath);
         try {
           if (fs.existsSync(tmpOutPath)) fs.unlinkSync(tmpOutPath);
         } catch {}
