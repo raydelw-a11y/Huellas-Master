@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793066748998-7if4",
-  "savedAt": 1795986645362,
+  "savedAt": 1795988154640,
   "youtubeUrl": "https://youtu.be/ZJVaGxrCmlU",
   "docStyle": {
     "titleFont": "league_gothic",
@@ -280,6 +280,9 @@
       "origin": "gemini",
       "wordsSource": "real",
       "coverSec": 8.26,
+      "published": true,
+      "publishedAt": "2026-11-29T21:35:53.394Z",
+      "publishedChangedAt": 1795988153394,
       "downloaded": true
     },
     {
