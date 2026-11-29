@@ -85,6 +85,11 @@ import {
   viralHexToAss,
   viralInkOn,
   viralCaptionSizeFactor,
+  viralCaptionEdgeSpec,
+  viralCaptionEdgeHex,
+  viralCaptionDimHex,
+  viralTitleShrinkSpec,
+  VIRAL_CAPTION_ANIM,
   viralTitleFontMetrics,
   type ViralDocStyle,
   type ViralFontDef,
@@ -24290,8 +24295,16 @@ function buildOpusClipAssSubtitles(params: {
     capFont && capFont.id !== 'arial_black' ? Math.round((refFontSize * arialCapAss) / capFont.capAss) : refFontSize;
   const capFontName = capFont ? capFont.ass : 'Arial Black';
   const capBold = !capFont || capFont.bold ? -1 : 0;
-  const capOutline = Math.max(4, Math.round(refFontSize * 0.09));
-  const capShadow = Math.max(2, Math.round(refFontSize * 0.05));
+  // The captions' edge and shadow: the design's (see viralCaptionEdgeSpec); the classic ones without a design
+  const capEdge = viralCaptionEdgeSpec(docStyle?.captionEdge);
+  const capOutline = Math.max(capEdge.bord >= 0.09 ? 4 : 1, Math.round(refFontSize * capEdge.bord));
+  const capShadow = capEdge.shadow > 0 ? Math.max(2, Math.round(refFontSize * capEdge.shadow)) : 0;
+  const capBlur = capEdge.blur > 0 ? Math.max(1, Number((refFontSize * capEdge.blur).toFixed(1))) : 0;
+  const capEdgeColorAss = viralHexToAss(viralCaptionEdgeHex(docStyle?.captionEdge, docStyle ? docStyle.captionColor : '#FFFFFF'));
+  const capShadowAlpha = Math.round((1 - Math.max(0, Math.min(1, capEdge.shadowOpacity))) * 255)
+    .toString(16)
+    .toUpperCase()
+    .padStart(2, '0');
   const hookBannerFontSize = Math.round(outH * 0.042);
   const posY = Math.round((Math.max(20, Math.min(88, captionYPercent)) / 100) * outH);
   const centerX = Math.round(outW / 2);
@@ -24325,7 +24338,7 @@ function buildOpusClipAssSubtitles(params: {
     '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: OpusMain,${capFontName},${baseFontSize},&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,${capBold},0,0,0,100,100,1,0,1,${capOutline},${capShadow},5,40,40,40,1`,
+    `Style: OpusMain,${capFontName},${baseFontSize},&H00FFFFFF,&H0000FFFF,${capEdgeColorAss.replace(/&$/, '')},&H${capShadowAlpha}000000,${capBold},0,0,0,100,100,1,0,1,${capOutline},${capShadow},5,40,40,40,1`,
     `Style: OpusPillBg,Arial Black,${baseFontSize},&HB0000000,&H0000FFFF,&H00000000,&H00000000,-1,0,0,0,100,100,1,0,1,0,0,5,40,40,40,1`,
     `Style: HookBanner,Arial Black,${hookBannerFontSize},&H00101010,&H0000FFFF,&H0015CCFA,&H0015CCFA,-1,0,0,0,100,100,1,0,3,${Math.round(
       hookBannerFontSize * 0.36
@@ -24371,20 +24384,58 @@ function buildOpusClipAssSubtitles(params: {
   // Viral Clips: at most 2 words per caption line
   // How the word being said is drawn, by the design's caption animation
   const boxInkAss = docStyle ? viralHexToAss(viralInkOn(docStyle.captionActiveColor)) : '';
-  const activeToken = (word: string): string => {
+  const dimColorAss = docStyle ? viralHexToAss(viralCaptionDimHex(docStyle.captionColor)) : baseColorAss;
+  const blurTag = capBlur > 0 ? `\\blur${capBlur}` : '';
+  // "outline": the spoken word's edge, thicker and in the active colour
+  const outlineBord = Math.max(Math.round(capOutline * VIRAL_CAPTION_ANIM.outlineGrow), Math.round(refFontSize * 0.11));
+  const pct = (v: number) => Math.round(v * 100);
+  /** Word `j` of a line while word `activeIdx` is being said (the same looks as the page's preview) */
+  const captionToken = (word: string, j: number, activeIdx: number): string => {
     const back = `{\\1c${baseColorAss}\\fscx100\\fscy100}`;
+    const isActive = j === activeIdx;
     switch (capAnim) {
       case 'pop':
-        return `{\\1c${highlightColorAss}\\t(0,90,\\fscx126\\fscy126)\\t(90,210,\\fscx114\\fscy114)}${word}${back}`;
+        return isActive ? `{\\1c${highlightColorAss}\\t(0,90,\\fscx126\\fscy126)\\t(90,210,\\fscx114\\fscy114)}${word}${back}` : word;
       case 'box':
         // Dark or light ink on the colour block drawn under it (see the layer below)
-        return `{\\1c${boxInkAss}\\bord0\\shad0}${word}{\\1c${baseColorAss}\\bord${capOutline}\\shad${capShadow}}`;
+        return isActive
+          ? `{\\1c${boxInkAss}\\bord0\\shad0\\blur0}${word}{\\1c${baseColorAss}\\bord${capOutline}\\shad${capShadow}${blurTag}}`
+          : word;
       case 'underline':
-        return `{\\1c${highlightColorAss}\\u1}${word}{\\u0\\1c${baseColorAss}}`;
+        return isActive ? `{\\1c${highlightColorAss}\\u1}${word}{\\u0\\1c${baseColorAss}}` : word;
       case 'single':
-        return `{\\1c${highlightColorAss}\\fscx116\\fscy116\\t(0,110,\\fscx100\\fscy100)\\t(110,300,\\1c${baseColorAss})}${word}`;
+        return isActive
+          ? `{\\1c${highlightColorAss}\\fscx116\\fscy116\\t(0,110,\\fscx100\\fscy100)\\t(110,300,\\1c${baseColorAss})}${word}`
+          : word;
+      case 'fill':
+        // The words already said stay in the active colour
+        if (j < activeIdx) return `{\\1c${highlightColorAss}}${word}{\\1c${baseColorAss}}`;
+        return isActive ? `{\\1c${highlightColorAss}\\fscx108\\fscy108}${word}${back}` : word;
+      case 'reveal':
+        // The words not said yet keep their place but are not shown
+        if (j > activeIdx) return `{\\alpha&HFF&}${word}`;
+        return isActive
+          ? `{\\1c${highlightColorAss}\\fscx${pct(VIRAL_CAPTION_ANIM.revealFrom)}\\fscy${pct(VIRAL_CAPTION_ANIM.revealFrom)}\\t(0,120,\\fscx100\\fscy100)}${word}${back}`
+          : word;
+      case 'dim':
+        return isActive
+          ? `{\\1c${highlightColorAss}}${word}{\\1c${baseColorAss}}`
+          : `{\\1c${dimColorAss}}${word}{\\1c${baseColorAss}}`;
+      case 'outline':
+        return isActive
+          ? `{\\3c${highlightColorAss}\\bord${outlineBord}}${word}{\\3c${capEdgeColorAss}\\bord${capOutline}}`
+          : word;
+      case 'glow':
+        // The glow itself is the layer underneath; the word takes the active colour
+        return isActive ? `{\\1c${highlightColorAss}}${word}{\\1c${baseColorAss}}` : word;
+      case 'slant':
+        return isActive ? `{\\1c${highlightColorAss}\\fax-${VIRAL_CAPTION_ANIM.slant}}${word}{\\fax0\\1c${baseColorAss}}` : word;
+      case 'stretch':
+        return isActive
+          ? `{\\1c${highlightColorAss}\\fscy${pct(VIRAL_CAPTION_ANIM.stretchY)}}${word}{\\fscy100\\1c${baseColorAss}}`
+          : word;
       default:
-        return `{\\1c${highlightColorAss}\\fscx108\\fscy108}${word}${back}`;
+        return isActive ? `{\\1c${highlightColorAss}\\fscx108\\fscy108}${word}${back}` : word;
     }
   };
   // Shared with the page's preview: up to 3 words, never across two sentences, a pause or a cut
@@ -24399,6 +24450,11 @@ function buildOpusClipAssSubtitles(params: {
     // A single word too long for the line is drawn smaller, just enough to fit
     const shrink = viralCaptionLineShrink(chunk, fontSizeScale);
     const fsTag = shrink < 1 ? `\\fs${Math.max(10, Math.round(baseFontSize * shrink))}` : '';
+    // "slant": libass leans a word from the top of its line box, so its foot moves left, onto the word before
+    // (about 0.8 of the font size is above the foot). A space that much wider next to the spoken word puts
+    // the foot back; the line is always that much longer, so the other words stay still as the voice advances.
+    const slantPad =
+      docStyle && capAnim === 'slant' ? Math.round(VIRAL_CAPTION_ANIM.slant * 0.8 * baseFontSize * Math.min(1, shrink)) : 0;
 
     for (let activeIdx = 0; activeIdx < chunk.length; activeIdx++) {
       const wStart = chunk[activeIdx].start;
@@ -24410,23 +24466,31 @@ function buildOpusClipAssSubtitles(params: {
         const cleanWord = String(tokenObj.word || '')
           .replace(/[{}]/g, '')
           .toUpperCase();
+        if (docStyle) return captionToken(cleanWord, j, activeIdx);
         if (j === activeIdx) {
-          if (docStyle) return activeToken(cleanWord);
           return `{\\1c${highlightColorAss}\\fscx108\\fscy108}${cleanWord}{\\1c${baseColorAss}\\fscx100\\fscy100}`;
         }
         return cleanWord;
       });
 
-      if (docStyle && capAnim === 'box') {
-        // The colour block: the same line underneath, where only the spoken word shows, as a thick soft blob
-        const pad = Math.max(6, Math.round(refFontSize * arialCapAss * VIRAL_CAPTION_BOX_PAD_CAPS));
+      if (docStyle && (capAnim === 'box' || capAnim === 'glow')) {
+        // Under the spoken word: the same line underneath, where only that word shows, as a thick blob in the
+        // active colour (a solid block for "box", a soft halo for "glow")
+        const pad =
+          capAnim === 'box'
+            ? Math.max(6, Math.round(refFontSize * arialCapAss * VIRAL_CAPTION_BOX_PAD_CAPS))
+            : capOutline + Math.max(2, Math.round(refFontSize * VIRAL_CAPTION_ANIM.glowBord));
+        const underLook =
+          capAnim === 'box'
+            ? `\\bord${pad}\\blur1`
+            : `\\bord${pad}\\blur${Math.max(2, Math.round(refFontSize * VIRAL_CAPTION_ANIM.glowBlur))}\\1a&H38&\\3a&H38&`;
         const under = chunk
           .map((tokenObj, j) => {
             const w = String(tokenObj.word || '')
               .replace(/[{}]/g, '')
               .toUpperCase();
             return j === activeIdx
-              ? `{\\alpha&H00&\\1c${highlightColorAss}\\3c${highlightColorAss}\\bord${pad}\\blur1}${w}{\\alpha&HFF&}`
+              ? `{\\alpha&H00&\\1c${highlightColorAss}\\3c${highlightColorAss}${underLook}}${w}{\\alpha&HFF&}`
               : w;
           })
           .join(' ');
@@ -24435,11 +24499,19 @@ function buildOpusClipAssSubtitles(params: {
         );
       }
 
-      const lineStr = formattedTokens.join(' ');
+      // The wider space goes before the spoken word. The first word has no space before it: the whole line
+      // moves half of it instead, which leaves every word where the other moments of the line have it.
+      const lineStr =
+        slantPad > 0 && activeIdx > 0
+          ? formattedTokens
+              .map((tok, j) => (j === 0 ? tok : `${j === activeIdx ? `{\\fsp${slantPad}} {\\fsp0}` : ' '}${tok}`))
+              .join('')
+          : formattedTokens.join(' ');
+      const lineX = slantPad > 0 && activeIdx === 0 ? centerX + Math.round(slantPad / 2) : centerX;
       assLines.push(
         `Dialogue: 2,${formatAssTime(wStart)},${formatAssTime(
           wEnd
-        )},OpusMain,,0,0,0,,{\\an2\\pos(${centerX},${posY})${fsTag}\\1c${baseColorAss}}${lineStr}`
+        )},OpusMain,,0,0,0,,{\\an2\\pos(${lineX},${posY})${fsTag}${blurTag}\\1c${baseColorAss}}${lineStr}`
       );
     }
   }
@@ -24772,6 +24844,7 @@ async function renderViralClipMp4Internal(params: {
       const timeline = computeViralTitleTimeline(totalClipDurSec, {
         hasTitle: titleLines.length > 0,
         showNotice: showYoutubeNotice,
+        shrink: viralTitleShrinkSpec(docStyle.titleShrink),
       });
       let smallTextBottomY = titleTopY;
       if (timeline.big && titleStyle === 'poster_gold') {
@@ -25024,6 +25097,7 @@ async function renderViralClipMp4Internal(params: {
         totalDurSec: totalClipDurSec,
         morph: titleWordsMorph,
         anim: docStyle ? docStyle.titleAnimation : undefined,
+        shrink: docStyle ? docStyle.titleShrink : undefined,
         frameW: outW,
       });
       inputArgs.push(...wordFilters.inputArgs);
@@ -25037,7 +25111,7 @@ async function renderViralClipMp4Internal(params: {
       const fades = [`fade=t=in:st=0:d=0.25:alpha=1`];
       if (ov.fadeOut) fades.push(`fade=t=out:st=${Math.max(0, ov.durSec - 0.3).toFixed(3)}:d=0.3:alpha=1`);
       const nextLabel = `vt${k}`;
-      titleChain += `;[${inputIdx}:v]format=rgba,${fades.join(',')},setpts=PTS+${ov.startSec.toFixed(3)}/TB[tart${k}];[${lastVideoLabel}][tart${k}]overlay=0:${Math.round(ov.y)}:eof_action=pass:format=auto[${nextLabel}]`;
+      titleChain += `;[${inputIdx}:v]format=rgba,${fades.join(',')},setpts=PTS+${ov.startSec.toFixed(3)}/TB[tart${k}];[${lastVideoLabel}][tart${k}]overlay=${Math.round(ov.art.x || 0)}:${Math.round(ov.y)}:eof_action=pass:format=auto[${nextLabel}]`;
       lastVideoLabel = nextLabel;
     });
     // Cover: one last frame after the clip — a still of the clip with the big title, no captions and no

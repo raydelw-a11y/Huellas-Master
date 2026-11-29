@@ -8,10 +8,14 @@ import {
   viralTextureStrength,
   viralTitleLineStepFactor,
   viralTitleWordLines,
+  viralTitleUnderPasses,
+  viralUnderInkHex,
+  viralPatternTexture,
   type ViralDocStyle,
   type ViralFontDef,
   type ViralTexture,
   type ViralTitleWordDraw,
+  type ViralTitleWordState,
 } from '../utils/viralStyle';
 import {
   measureViralTextWidth100,
@@ -82,6 +86,64 @@ const alphaRow = (slope: number, offset: number) =>
 function textureMaskStyle(texture: ViralTexture, amount: number, unit: number): React.CSSProperties {
   if (texture === 'none' || amount <= 0) return {};
   const a = Math.max(0, Math.min(1, amount));
+  // Regular patterns: the same sizes the render uses (see viralPatternTexture), drawn with gradients
+  const pattern = viralPatternTexture(texture, a);
+  if (pattern) {
+    const P = Math.max(1.2, unit * pattern.period);
+    const cut = (v: number) => `${Math.max(0.1, v).toFixed(2)}px`;
+    if (texture === 'halftone') {
+      const R = unit * pattern.radius;
+      const image = `radial-gradient(circle at 50% 50%, transparent ${cut(R)}, #000 ${cut(R + 0.5)})`;
+      const size = `${P.toFixed(2)}px ${P.toFixed(2)}px`;
+      return { WebkitMaskImage: image, maskImage: image, WebkitMaskSize: size, maskSize: size };
+    }
+    const G = unit * pattern.gap;
+    const dir = texture === 'lines' ? 'to bottom' : '135deg';
+    const image = `repeating-linear-gradient(${dir}, transparent 0px, transparent ${cut(G)}, #000 ${cut(G)}, #000 ${P.toFixed(2)}px)`;
+    return { WebkitMaskImage: image, maskImage: image };
+  }
+  if (texture === 'cracked' || texture === 'dust') {
+    // Thin lines and small specks. The tile is drawn at about the size it is shown at (twice, for sharp
+    // screens): a big tile scaled down would smear them away, and one stretched would fatten them.
+    const tileUnits = texture === 'cracked' ? 3.4 : 2.4;
+    const cssPx = Math.max(24, unit * tileUnits);
+    const S = Math.max(96, Math.min(720, Math.round(cssPx * 2)));
+    const perUnit = S / tileUnits; // tile pixels in a title unit
+    const noise = (cellUnits: number, octaves: number, seed: number) =>
+      `<feTurbulence type='fractalNoise' baseFrequency='${(1 / Math.max(2, cellUnits * perUnit)).toFixed(4)}' numOctaves='${octaves}' seed='${seed}' stitchTiles='stitch'/>`;
+    let made = '';
+    if (texture === 'cracked') {
+      // Cracks: where a smooth noise crosses its middle value, for two noises of different sizes (the render
+      // does the same: see "cracked" in server/viralTitleArt.ts). `share` of the letters goes to each family
+      // of cracks; a crack is never thinner than about a tile pixel, or a small title would show none.
+      // 3.6: how often this noise sits at its middle value (measured in the browser).
+      const crack = (cellUnits: number, seed: number, result: string) => {
+        const cellPx = Math.max(2, cellUnits * perUnit);
+        const share = Math.min(0.09, Math.max((1.2 + 7 * a) / 108, 1.2 / cellPx));
+        const k = 3.6 / (2 * share);
+        return (
+          noise(cellUnits, 2, seed) +
+          `<feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 ${k.toFixed(2)} 0 0 0 ${(0.5 - 0.5 * k).toFixed(2)}'/>` +
+          `<feComponentTransfer result='${result}'><feFuncA type='table' tableValues='1 0 1'/></feComponentTransfer>`
+        );
+      };
+      made = crack(0.26, 13, 'a') + crack(0.13, 17, 'b') + `<feComposite in='a' in2='b' operator='in'/>`;
+    } else {
+      // Specks: the highest spots of a noise, small ones and a few larger. `share` of the letters is eaten
+      // (the render's own odds); the level a noise passes that seldom was measured in the browser.
+      const specks = (cellUnits: number, share: number, seed: number, result: string) => {
+        const level = 0.579 - 0.0313 * Math.log(Math.max(0.0005, share));
+        return noise(cellUnits, 1, seed) + alphaRow(-40, 40 * level + 0.5).replace('/>', ` result='${result}'/>`);
+      };
+      made =
+        specks(0.08, 0.9 * (0.01 + 0.07 * a), 21, 's') +
+        specks(0.16, 0.004 + 0.02 * a, 29, 'b') +
+        `<feComposite in='s' in2='b' operator='in'/>`;
+    }
+    const image = svgMask(S, made);
+    const shown = `${cssPx.toFixed(0)}px`;
+    return { WebkitMaskImage: image, maskImage: image, WebkitMaskSize: shown, maskSize: shown };
+  }
   const pits = (strength: number, result: string) =>
     `<feTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='2' seed='7'/>` +
     alphaRow(-13, 11.96 - 3.9 * strength).replace('/>', ` result='${result}'/>`);
@@ -141,6 +203,41 @@ export interface ViralStyledTitleProps {
   /** While the clip plays, the clip's second is read every frame from here */
   playing?: boolean;
   getClipSec?: () => number;
+  /** Someone else moves the words (see ViralTitleStage): this only draws them and hands over their elements */
+  controlled?: boolean;
+  wordElsRef?: React.MutableRefObject<Array<HTMLSpanElement | null>>;
+  /** Never drawn larger than this (the small line is never bigger than the opening title) */
+  maxFontPx?: number;
+}
+
+/**
+ * Draws one word of the title as it is at an instant: `st` is its look (null: at rest) and `glide` its travel
+ * towards its place in the small line (pixels and size). `unit` is the title's size in title units.
+ */
+export function applyViralTitleWordState(
+  el: HTMLElement | null,
+  st: ViralTitleWordState | null,
+  frameW: number,
+  unit: number,
+  glide?: { dx: number; dy: number; scale: number } | null
+) {
+  if (!el) return;
+  const tx = (glide ? glide.dx : 0) + (st ? st.shiftFrac * frameW : 0);
+  const ty = (glide ? glide.dy : 0) + (st ? st.shiftYFrac * frameW : 0);
+  const sx = (glide ? glide.scale : 1) * (st ? st.scale : 1);
+  const sy = sx * (st ? st.scaleY : 1);
+  const moved = Math.abs(tx) > 0.01 || Math.abs(ty) > 0.01 || Math.abs(sx - 1) > 0.0005 || Math.abs(sy - 1) > 0.0005;
+  el.style.opacity = st && st.opacity < 1 ? String(Number(st.opacity.toFixed(3))) : '';
+  el.style.transform = moved ? `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})` : '';
+  if (st && st.reveal < 1) {
+    const hide = ((1 - st.reveal) * 100).toFixed(1);
+    const gone = (st.reveal * 100).toFixed(1);
+    // Shown from its left edge as it comes in; wiped away from its left edge as it leaves
+    el.style.clipPath = st.revealFrom === 'right' ? `inset(-40% -40% -40% ${gone}%)` : `inset(-40% ${hide}% -40% -40%)`;
+  } else {
+    el.style.clipPath = '';
+  }
+  el.style.filter = st && st.blurUnits > 0 ? `blur(${(st.blurUnits * unit).toFixed(2)}px)` : '';
 }
 
 export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
@@ -155,35 +252,40 @@ export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
   clipSec,
   playing,
   getClipSec,
+  controlled,
+  wordElsRef,
+  maxFontPx,
 }) => {
   const L = VIRAL_TITLE_LOOK;
   const font = viralFontById(docStyle.titleFont);
   const fontTick = useViralFontTick(font);
   const linesKey = lines.join('\n');
   const wordLines = useMemo(() => viralTitleWordLines(lines, font.titleCase), [linesKey, font.titleCase]);
-  const layout = useMemo(
-    () => viralStyledTitleLayout(font, wordLines, frameW, frameH, maxTextWFrac, maxFontHFrac),
-    [font.id, wordLines, frameW, frameH, maxTextWFrac, maxFontHFrac, fontTick]
-  );
+  const layout = useMemo(() => {
+    const fit = viralStyledTitleLayout(font, wordLines, frameW, frameH, maxTextWFrac, maxFontHFrac);
+    if (!(maxFontPx && maxFontPx > 0) || fit.fontPx <= maxFontPx) return fit;
+    const k = maxFontPx / fit.fontPx;
+    return {
+      ...fit,
+      fontPx: maxFontPx,
+      unit: fit.unit * k,
+      lineStepPx: fit.lineStepPx * k,
+      capPx: fit.capPx * k,
+      textHeightPx: fit.textHeightPx * k,
+    };
+  }, [font.id, wordLines, frameW, frameH, maxTextWFrac, maxFontHFrac, fontTick, maxFontPx]);
   const wordCount = wordLines.reduce((acc, l) => acc + l.length, 0);
-  const wordEls = useRef<Array<HTMLSpanElement | null>>([]);
+  const ownWordEls = useRef<Array<HTMLSpanElement | null>>([]);
+  const wordEls = wordElsRef || ownWordEls;
   const anim = docStyle.titleAnimation;
-  const animated = typeof clipSec === 'number';
+  const animated = typeof clipSec === 'number' && !controlled;
   const { unit, fontPx } = layout;
 
   // How each word looks at a clip second (the same curves as the render's filters)
   const applyAt = (t: number | null) => {
+    if (controlled) return;
     for (let k = 0; k < wordCount; k++) {
-      const el = wordEls.current[k];
-      if (!el) continue;
-      const st = t === null ? null : viralTitleEntranceState(anim, k, wordCount, t);
-      el.style.opacity = st ? String(Number(st.opacity.toFixed(3))) : '';
-      el.style.transform =
-        st && (st.shiftFrac !== 0 || st.scale !== 1)
-          ? `translateX(${(st.shiftFrac * frameW).toFixed(1)}px) scale(${st.scale.toFixed(3)})`
-          : '';
-      el.style.clipPath = st && st.reveal < 1 ? `inset(-40% ${((1 - st.reveal) * 100).toFixed(1)}% -40% -40%)` : '';
-      el.style.filter = st && st.blurUnits > 0 ? `blur(${(st.blurUnits * unit).toFixed(2)}px)` : '';
+      applyViralTitleWordState(wordEls.current[k], t === null ? null : viralTitleEntranceState(anim, k, wordCount, t), frameW, unit);
     }
   };
   const applyRef = useRef(applyAt);
@@ -199,6 +301,7 @@ export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
     return end;
   }, [anim, wordCount]);
   useEffect(() => {
+    if (controlled) return;
     // The entrance is only played while the clip plays: paused, the title is shown whole (as it will be read)
     if (!animated || !playing || !getClipSecRef.current) {
       applyRef.current(null);
@@ -229,7 +332,7 @@ export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [animated, playing, entranceEnd, anim, wordCount, unit, frameW, linesKey]);
+  }, [animated, playing, entranceEnd, anim, wordCount, unit, frameW, linesKey, controlled]);
 
   if (wordLines.length === 0) return null;
   const m = layout.metrics;
@@ -240,31 +343,23 @@ export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
   // What lies under the letters, drawn the way the exported clip draws it (server/viralTitleArt.ts): each
   // piece is the word again with a thick edge, blurred as a whole. No text-shadow: Chrome and Safari (iPhone)
   // do not draw it alike, and the preview showed a sharp black edge the video does not have.
-  const underStyles = (color: string): React.CSSProperties[] => {
-    const layer: React.CSSProperties = { position: 'absolute', left: 0, top: 0 };
-    // `bord` and `blur` are the render's own numbers, in title units
-    const blob = (ink: string, bord: number, blur: number, opacity: number, dx = 0, dy = 0): React.CSSProperties => ({
-      ...layer,
-      color: ink,
-      WebkitTextStroke: `${px(2 * bord)} ${ink}`,
-      ...(blur > 0 ? { filter: `blur(${px(blur)})` } : {}),
-      opacity,
-      ...(dx || dy ? { transform: `translate(${px(dx)}, ${px(dy)})` } : {}),
+  const underStyles = (color: string, otherColor: string): React.CSSProperties[] =>
+    // `bord` and `blur` are the render's own numbers, in title units (the same list: viralTitleUnderPasses)
+    viralTitleUnderPasses(docStyle.shadow, docStyle.outline).map((piece) => {
+      const ink = viralUnderInkHex(piece.ink, color, otherColor);
+      return {
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        color: ink,
+        WebkitTextStroke: `${px(2 * piece.bord)} ${ink}`,
+        ...(piece.blur > 0 ? { filter: `blur(${px(piece.blur)})` } : {}),
+        ...(piece.opacity < 1 ? { opacity: piece.opacity } : {}),
+        ...(piece.dx || piece.dy ? { transform: `translate(${px(piece.dx)}, ${px(piece.dy)})` } : {}),
+      };
     });
-    const out: React.CSSProperties[] = [];
-    if (docStyle.shadow === 'soft') {
-      out.push(blob('#000', 0.075, 0.085, 0.93));
-    } else if (docStyle.shadow === 'hard') {
-      out.push(blob('#000', 0.03, 0.05, 0.56), blob('#000', L.inkBord, 0, 0.875, 0.05, 0.06));
-    } else if (docStyle.shadow === 'glow') {
-      out.push(blob('#000', 0.05, 0.07, 0.78), blob(color, 0.05, 0.12, 0.69));
-    }
-    if (docStyle.outline !== 'none') {
-      out.push({ ...layer, color: 'transparent', WebkitTextStroke: `${px(docStyle.outline === 'thick' ? 0.13 : 0.064)} #000` });
-    }
-    return out;
-  };
   const mask = textureMaskStyle(docStyle.texture, viralTextureStrength(docStyle.textureAmount), unit);
+  const isPatternTexture = docStyle.texture === 'halftone' || docStyle.texture === 'lines' || docStyle.texture === 'hatch';
   let k = -1;
   return (
     <div
@@ -295,7 +390,7 @@ export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
             k += 1;
             const idx = k;
             const color = colorOf(w);
-            const unders = underStyles(color);
+            const unders = underStyles(color, w.accent ? docStyle.titleColor : docStyle.titleAccentColor);
             return (
               <React.Fragment key={j}>
                 {j > 0 ? ' ' : null}
@@ -321,7 +416,8 @@ export const ViralStyledTitle: React.FC<ViralStyledTitleProps> = ({
                       WebkitTextStroke: `${px(2 * L.inkBord)} ${color}`,
                       paintOrder: 'stroke fill',
                       ...mask,
-                      ...(mask.maskImage
+                      // A noise texture starts at another spot on every word; a regular pattern keeps its grid
+                      ...(mask.maskSize && !isPatternTexture
                         ? { WebkitMaskPosition: `${idx * 37}px ${idx * 53}px`, maskPosition: `${idx * 37}px ${idx * 53}px` }
                         : {}),
                     }}

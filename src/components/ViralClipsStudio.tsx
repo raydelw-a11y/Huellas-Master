@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { DocumentaryProject } from '../types';
 import { ViralPosterTitle, useViralPosterFontPx, viralPosterTextHeightPx } from './ViralPosterTitle';
+import { ViralTitleStage } from './ViralTitleStage';
 import { ViralCoverPicker, type ViralCoverCandidate } from './ViralCoverPicker';
 import {
   VIRAL_TITLE_LOOK,
@@ -45,24 +46,33 @@ import {
   type ViralFaceBox,
 } from '../utils/viralTitle';
 import {
+  VIRAL_CAPTION_ANIM,
   VIRAL_CAPTION_ANIMS,
   VIRAL_CAPTION_BOX_PAD_CAPS,
+  VIRAL_CAPTION_EDGES,
   VIRAL_CAPTION_FONTS,
   VIRAL_CAPTION_REF_CAP_EM,
+  VIRAL_CAPTION_SIZES,
   VIRAL_CLASSIC_STYLE,
   VIRAL_PLAIN_STYLE,
   VIRAL_OUTLINES,
+  VIRAL_PALETTES,
   VIRAL_SHADOWS,
   VIRAL_TEXTURES,
   VIRAL_TITLE_ANIMS,
   VIRAL_TITLE_FONTS,
+  VIRAL_TITLE_SHRINKS,
   buildViralStyleRequest,
   makeViralStyleUnique,
   normalizeViralStyle,
+  viralCaptionDimHex,
+  viralCaptionEdgeHex,
+  viralCaptionEdgeSpec,
   viralCaptionSizeFactor,
   viralFontById,
   viralInkOn,
   viralStyleSignature,
+  viralTitleShrinkSpec,
   type ViralDocStyle,
 } from '../utils/viralStyle';
 import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetrics } from '../utils/viralFonts';
@@ -621,19 +631,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       return 'poster_gold';
     }
   });
-  // Where the link to the full documentary is for the network being posted to, and the link itself
-  const [linkPlace, setLinkPlace] = useState<ViralLinkPlace>(() => {
-    try {
-      return localStorage.getItem('huellas_viral_link_place') === 'comments' ? 'comments' : 'bio';
-    } catch {
-      return 'bio';
-    }
-  });
+  // Where the link to the full documentary is for the network being posted to, and the link itself.
+  // Always TikTok / Instagram to begin with: the choice is not remembered, and every clip and every
+  // documentary opens on it again (Facebook is picked by hand for the moment it is needed).
+  const [linkPlace, setLinkPlace] = useState<ViralLinkPlace>('bio');
   useEffect(() => {
     try {
-      localStorage.setItem('huellas_viral_link_place', linkPlace);
+      // The choice used to be remembered here
+      localStorage.removeItem('huellas_viral_link_place');
     } catch {}
-  }, [linkPlace]);
+  }, []);
   const [docYoutubeUrl, setDocYoutubeUrl] = useState<string>('');
   // The documentary's own design for its clips' title and captions (null = the classic look). Gemini chooses
   // it from the documentary's era, place and story when the clips are asked for; every piece can be changed
@@ -714,6 +721,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     publishedHistory: [],
   });
 
+  useEffect(() => {
+    setLinkPlace('bio');
+  }, [selectedClipId, selectedDocId]);
   const selectedClip = useMemo(
     () => viralClips.find((c) => c.id === selectedClipId) || viralClips[0] || null,
     [viralClips, selectedClipId]
@@ -2233,8 +2243,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       computeViralTitleTimeline(clipCuts ? clipCuts.totalDurSec : 0, {
         hasTitle: posterTitleLines.length > 0,
         showNotice: showYoutubeNotice,
+        shrink: viralTitleShrinkSpec(lookStyle.titleShrink),
       }).notices,
-    [clipCuts, posterTitleLines.length, showYoutubeNotice]
+    [clipCuts, posterTitleLines.length, showYoutubeNotice, lookStyle.titleShrink]
   );
   const noticeSpansKey = noticeSpansForFaces.map((n) => `${n.startSec.toFixed(1)}-${n.endSec.toFixed(1)}`).join(',');
   const titleFacesKey = selectedClip
@@ -2361,6 +2372,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     const timeline = computeViralTitleTimeline(clipCuts ? clipCuts.totalDurSec : 0, {
       hasTitle: posterTitleLines.length > 0,
       showNotice: showYoutubeNotice,
+      shrink: viralTitleShrinkSpec(lookStyle.titleShrink),
     });
     const topPx = (previewFrameH * (look916?.hookBannerTopPct ?? 13.5)) / 100;
     // The notice sits under the small title (under the logo when the yellow banner is used instead)
@@ -3155,36 +3167,24 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   </div>
                 )}
 
-                {/* Poster title (big for 8 s, then small to the end) and the YouTube notice, as in the render.
-                    The render moves and shrinks each word on its own; here the two sizes simply cross-fade. */}
+                {/* Poster title (big for 8 s, then small to the end) and the YouTube notice, as in the render:
+                    the words come in, and later become the small line, with the design's own animations. */}
                 {titleStyle === 'poster_gold' && posterTitle.timeline.big && (
-                  <ViralPosterTitle
-                    lines={posterTitle.lines}
+                  <ViralTitleStage
+                    bigLines={posterTitle.lines}
+                    smallLines={posterTitle.smallLines}
                     frameW={posterTitle.frameW}
                     frameH={previewFrameH}
-                    maxTextWFrac={VIRAL_TITLE_LOOK.bigTextWFrac}
-                    maxFontHFrac={VIRAL_TITLE_LOOK.bigFontHFrac}
-                    topPx={posterTitle.bigTopPx}
-                    visible={captionSec < posterTitle.timeline.big.endSec - 0.15}
+                    bigTopPx={posterTitle.bigTopPx}
+                    smallTopPx={posterTitle.topPx}
                     docStyle={lookStyle}
+                    timeline={posterTitle.timeline}
                     clipSec={captionSec}
                     playing={isPlaying}
                     getClipSec={() => {
                       const vid = videoRef.current;
                       return vid ? toClipTime(vid.currentTime) : captionSec;
                     }}
-                  />
-                )}
-                {titleStyle === 'poster_gold' && posterTitle.timeline.small && (
-                  <ViralPosterTitle
-                    lines={posterTitle.smallLines}
-                    frameW={posterTitle.frameW}
-                    frameH={previewFrameH}
-                    maxTextWFrac={VIRAL_TITLE_LOOK.smallTextWFrac}
-                    maxFontHFrac={VIRAL_TITLE_LOOK.bigFontHFrac * VIRAL_TITLE_LOOK.smallFontScale}
-                    topPx={posterTitle.topPx}
-                    visible={captionSec >= posterTitle.timeline.small.startSec}
-                    docStyle={lookStyle}
                   />
                 )}
                 {posterTitle.timeline.notices.length > 0 && (
@@ -3239,21 +3239,36 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 >
                   {activeCaptionChunk && lookStyle && captionFontDef ? (
                     (() => {
-                      // The design's captions: its font (capitals as tall as the classic ones), colours and
-                      // animation, with the same black edge and shadow the render draws
+                      // The design's captions, as the exported clip draws them (buildOpusClipAssSubtitles): its
+                      // font (capitals as tall as the classic ones), colours, edge and the animation of the word
+                      // being said
                       const anim = lookStyle.captionAnimation;
+                      const baseEmPx = (look916 ? look916.captionEmOfHeight * previewFrameH : 17) * fontSizeScale;
                       // A single word too long for the line is drawn smaller, as in the exported clip
-                      const emPx =
-                        (look916 ? look916.captionEmOfHeight * previewFrameH : 17) *
-                        fontSizeScale *
-                        viralCaptionLineShrink(activeCaptionChunk.chunk, fontSizeScale);
+                      const emPx = baseEmPx * viralCaptionLineShrink(activeCaptionChunk.chunk, fontSizeScale);
                       const grow = viralCaptionSizeFactor(captionFontDef, anim);
                       const capPx = emPx * VIRAL_CAPTION_REF_CAP_EM * grow;
-                      const fontPx = capPx / Math.max(0.2, viralFontMetrics(captionFontDef).capEm);
-                      const refAss = emPx * 1.41 * grow;
-                      const edge = Math.max(0.6, refAss * 0.09);
-                      const drop = Math.max(0.4, refAss * 0.05);
+                      const capMetrics = viralFontMetrics(captionFontDef);
+                      const fontPx = capPx / Math.max(0.2, capMetrics.capEm);
+                      // The edge, its blur and the shadow follow the letters' usual size (not the shrunk line's)
+                      const refAss = baseEmPx * 1.41 * grow;
+                      const edgeSpec = viralCaptionEdgeSpec(lookStyle.captionEdge);
+                      const edge = Math.max(0.3, refAss * edgeSpec.bord);
+                      const edgeBlur = refAss * edgeSpec.blur;
+                      const drop = refAss * edgeSpec.shadow;
+                      const edgeHex = viralCaptionEdgeHex(lookStyle.captionEdge, lookStyle.captionColor);
+                      const baseColor = lookStyle.captionColor;
                       const activeColor = lookStyle.captionActiveColor;
+                      const dimColor = viralCaptionDimHex(baseColor);
+                      const A = VIRAL_CAPTION_ANIM;
+                      const px = (v: number) => `${v.toFixed(2)}px`;
+                      // Where the letters stand inside a word's box (lines are 1.25 font sizes tall): the render
+                      // leans and stretches a word from there
+                      const lineEm = 1.25;
+                      const baselinePct =
+                        (((lineEm - (capMetrics.ascentEm + capMetrics.descentEm)) / 2 + capMetrics.ascentEm) / lineEm) * 100;
+                      const fromBaseline = `50% ${Math.max(40, Math.min(100, baselinePct)).toFixed(1)}%`;
+                      const activeIdx = activeCaptionChunk.activeIdx;
                       return (
                         <div
                           className="px-3 py-1.5 text-center leading-tight flex flex-wrap items-center justify-center gap-y-0.5"
@@ -3265,50 +3280,179 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             columnGap: '0.3em',
                           }}
                         >
-                          <style>{`@keyframes viralCapPop{0%{transform:scale(1)}43%{transform:scale(1.26)}100%{transform:scale(1.14)}}@keyframes viralCapSingle{0%{transform:scale(1.16);color:var(--vc-active)}37%{transform:scale(1);color:var(--vc-active)}100%{transform:scale(1);color:var(--vc-base)}}`}</style>
+                          <style>{`@keyframes viralCapPop{0%{transform:scale(1)}43%{transform:scale(1.26)}100%{transform:scale(1.14)}}@keyframes viralCapSingleMove{0%{transform:scale(1.16)}37%{transform:scale(1)}100%{transform:scale(1)}}@keyframes viralCapSingleInk{0%{color:var(--vc-active)}37%{color:var(--vc-active)}100%{color:var(--vc-base)}}@keyframes viralCapReveal{0%{transform:scale(${A.revealFrom})}100%{transform:scale(1)}}`}</style>
                           {activeCaptionChunk.chunk.map((w, idx) => {
-                            const isActive = idx === activeCaptionChunk.activeIdx;
-                            const base: React.CSSProperties = {
-                              display: 'inline-block',
-                              color: lookStyle.captionColor,
-                              WebkitTextStroke: `${(edge * 2).toFixed(2)}px #000`,
-                              paintOrder: 'stroke fill',
-                              textShadow: `${drop.toFixed(2)}px ${drop.toFixed(2)}px 0 rgba(0,0,0,0.5)`,
-                            };
-                            let active: React.CSSProperties = {};
+                            const isActive = idx === activeIdx;
+                            let color = baseColor;
+                            let strokeHex = edgeHex;
+                            let strokeW = edge;
+                            let withEdge = true;
+                            let glow = false;
+                            let underlined = false;
+                            // How the word moves (its letters and what lies under them alike)
+                            let motion: React.CSSProperties = {};
+                            // Only for the letters themselves
+                            let ink: React.CSSProperties = {};
+                            if (anim === 'fill' && idx < activeIdx) color = activeColor;
+                            if (anim === 'dim' && !isActive) color = dimColor;
+                            // "reveal": the words not said yet keep their place but are not shown
+                            const hidden = anim === 'reveal' && idx > activeIdx;
                             if (isActive) {
                               if (anim === 'box') {
                                 const pad = capPx * VIRAL_CAPTION_BOX_PAD_CAPS;
-                                active = {
-                                  color: viralInkOn(activeColor),
-                                  WebkitTextStroke: '0px transparent',
-                                  textShadow: 'none',
+                                withEdge = false;
+                                color = viralInkOn(activeColor);
+                                ink = {
                                   background: activeColor,
-                                  borderRadius: `${(pad * 0.9).toFixed(1)}px`,
-                                  boxShadow: `0 0 0 ${(pad * 0.55).toFixed(1)}px ${activeColor}`,
+                                  borderRadius: px(pad * 0.9),
+                                  boxShadow: `0 0 0 ${px(pad * 0.55)} ${activeColor}`,
                                 };
                               } else if (anim === 'underline') {
-                                active = {
-                                  color: activeColor,
-                                  textDecoration: 'underline',
-                                  textDecorationThickness: '0.09em',
-                                  textUnderlineOffset: '0.12em',
-                                };
+                                color = activeColor;
+                                underlined = true;
                               } else if (anim === 'pop') {
-                                active = { color: activeColor, animation: 'viralCapPop 0.21s ease-out forwards' };
+                                color = activeColor;
+                                motion = { animation: 'viralCapPop 0.21s ease-out forwards' };
                               } else if (anim === 'single') {
-                                active = {
+                                motion = { animation: 'viralCapSingleMove 0.3s linear forwards' };
+                                ink = {
                                   ['--vc-active' as any]: activeColor,
-                                  ['--vc-base' as any]: lookStyle.captionColor,
-                                  animation: 'viralCapSingle 0.3s linear forwards',
+                                  ['--vc-base' as any]: baseColor,
+                                  animation: 'viralCapSingleMove 0.3s linear forwards, viralCapSingleInk 0.3s linear forwards',
                                 };
+                              } else if (anim === 'reveal') {
+                                color = activeColor;
+                                motion = { animation: 'viralCapReveal 0.12s linear forwards' };
+                              } else if (anim === 'dim') {
+                                color = activeColor;
+                              } else if (anim === 'outline') {
+                                // The word keeps its colour; its edge grows and takes the active colour
+                                strokeHex = activeColor;
+                                strokeW = Math.max(edge * A.outlineGrow, refAss * 0.11);
+                              } else if (anim === 'glow') {
+                                color = activeColor;
+                                glow = true;
+                              } else if (anim === 'slant') {
+                                color = activeColor;
+                                motion = {
+                                  transform: `skewX(-${((Math.atan(A.slant) * 180) / Math.PI).toFixed(2)}deg)`,
+                                  transformOrigin: fromBaseline,
+                                };
+                              } else if (anim === 'stretch') {
+                                color = activeColor;
+                                motion = { transform: `scaleY(${A.stretchY})`, transformOrigin: fromBaseline };
                               } else {
-                                active = { color: activeColor, transform: 'scale(1.08)' };
+                                // "highlight" and "fill"
+                                color = activeColor;
+                                motion = { transform: 'scale(1.08)' };
                               }
                             }
+                            // A blurred edge cannot be a text stroke: it is the word again underneath, with a
+                            // thick edge, blurred as a whole (the render blurs only the edge, never the letters)
+                            const softEdge = withEdge && edgeBlur > 0;
+                            const under = (hex: string, width: number, blur: number, opacity: number): React.CSSProperties => ({
+                              position: 'absolute',
+                              left: 0,
+                              top: 0,
+                              zIndex: 0,
+                              display: 'inline-block',
+                              whiteSpace: 'nowrap',
+                              pointerEvents: 'none',
+                              color: hex,
+                              WebkitTextStroke: `${px(width * 2)} ${hex}`,
+                              opacity,
+                              ...(blur > 0 ? { filter: `blur(${px(blur)})` } : {}),
+                              ...motion,
+                            });
+                            // "underline": the render draws the font's own line as one more piece of the word, in
+                            // its colour and with its edge. A line set on the letters themselves would lie hidden
+                            // under their edge, so it is drawn apart: its edge below the letters, the line above.
+                            const line: React.CSSProperties = {
+                              position: 'absolute',
+                              left: 0,
+                              top: 0,
+                              display: 'inline-block',
+                              whiteSpace: 'nowrap',
+                              pointerEvents: 'none',
+                              color: 'transparent',
+                              WebkitTextStroke: '0px transparent',
+                              textDecorationLine: 'underline',
+                              textDecorationThickness: 'from-font',
+                              textUnderlinePosition: 'from-font',
+                              textDecorationSkipInk: 'none',
+                              ...motion,
+                            };
+                            const ring = (r: number, hex: string) =>
+                              [
+                                [1, 0],
+                                [-1, 0],
+                                [0, 1],
+                                [0, -1],
+                                [0.71, 0.71],
+                                [-0.71, 0.71],
+                                [0.71, -0.71],
+                                [-0.71, -0.71],
+                              ]
+                                .map(([x, y]) => `${px(x * r)} ${px(y * r)} 0 ${hex}`)
+                                .join(', ');
+                            const letters: React.CSSProperties = {
+                              position: 'relative',
+                              zIndex: 1,
+                              display: 'inline-block',
+                              color,
+                              ...(withEdge && !softEdge
+                                ? { WebkitTextStroke: `${px(strokeW * 2)} ${strokeHex}`, paintOrder: 'stroke fill' }
+                                : { WebkitTextStroke: '0px transparent' }),
+                              textShadow:
+                                withEdge && drop > 0
+                                  ? `${px(drop)} ${px(drop)} 0 rgba(0,0,0,${edgeSpec.shadowOpacity})`
+                                  : 'none',
+                              ...motion,
+                              ...ink,
+                            };
                             return (
-                              <span key={`${w.start}-${idx}`} className="uppercase" style={{ ...base, ...active }}>
-                                {w.word}
+                              <span
+                                key={`${w.start}-${idx}`}
+                                className="uppercase"
+                                style={{
+                                  position: 'relative',
+                                  display: 'inline-block',
+                                  visibility: hidden ? 'hidden' : 'visible',
+                                }}
+                              >
+                                {glow && (
+                                  <span
+                                    aria-hidden
+                                    style={under(activeColor, edge + refAss * A.glowBord, refAss * A.glowBlur, 0.78)}
+                                  >
+                                    {w.word}
+                                  </span>
+                                )}
+                                {softEdge && (
+                                  <span aria-hidden style={under(strokeHex, strokeW, edgeBlur, 1)}>
+                                    {w.word}
+                                  </span>
+                                )}
+                                {underlined && (
+                                  <span
+                                    aria-hidden
+                                    style={{
+                                      ...line,
+                                      zIndex: 0,
+                                      textDecorationColor: strokeHex,
+                                      textShadow: ring(strokeW, strokeHex),
+                                      ...(edgeBlur > 0 ? { filter: `blur(${px(edgeBlur)})` } : {}),
+                                    }}
+                                  >
+                                    {w.word}
+                                  </span>
+                                )}
+                                <span style={letters}>{w.word}</span>
+                                {underlined && (
+                                  <span aria-hidden style={{ ...line, zIndex: 2, textDecorationColor: activeColor }}>
+                                    {w.word}
+                                  </span>
+                                )}
                               </span>
                             );
                           })}
@@ -3499,10 +3643,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         onChange={(e) => setFontSizeScale(Number(e.target.value))}
                         className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px]"
                       >
-                        <option value={0.85}>Pequeña (85%)</option>
-                        <option value={1.0}>Normal (100%)</option>
-                        <option value={1.15}>Grande (115%)</option>
-                        <option value={1.3}>XL Viral (130%)</option>
+                        {VIRAL_CAPTION_SIZES.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div>
@@ -3934,7 +4079,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       const st = lookStyle;
                       const pick = (
                         label: string,
-                        key: 'titleFont' | 'captionFont' | 'texture' | 'outline' | 'shadow' | 'titleAnimation' | 'captionAnimation',
+                        key:
+                          | 'titleFont'
+                          | 'captionFont'
+                          | 'texture'
+                          | 'outline'
+                          | 'shadow'
+                          | 'titleAnimation'
+                          | 'titleShrink'
+                          | 'captionAnimation'
+                          | 'captionEdge',
                         options: Array<{ id: string; label: string }>
                       ) => (
                         <label className="block min-w-0">
@@ -3994,6 +4148,40 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             {pick('Fuente del título', 'titleFont', VIRAL_TITLE_FONTS)}
                             {pick('Fuente de los captions', 'captionFont', VIRAL_CAPTION_FONTS)}
                           </div>
+                          <label className="block min-w-0">
+                            <span className="block text-[10px] text-slate-400 mb-0.5">
+                              Paleta de colores (pone los cuatro colores de una vez)
+                            </span>
+                            <select
+                              value={
+                                VIRAL_PALETTES.find(
+                                  (pal) =>
+                                    pal.titleColor === String(st.titleColor).toUpperCase() &&
+                                    pal.titleAccentColor === String(st.titleAccentColor).toUpperCase() &&
+                                    pal.captionColor === String(st.captionColor).toUpperCase() &&
+                                    pal.captionActiveColor === String(st.captionActiveColor).toUpperCase()
+                                )?.id || ''
+                              }
+                              onChange={(e) => {
+                                const pal = VIRAL_PALETTES.find((x) => x.id === e.target.value);
+                                if (!pal) return;
+                                changeDocStyle({
+                                  titleColor: pal.titleColor,
+                                  titleAccentColor: pal.titleAccentColor,
+                                  captionColor: pal.captionColor,
+                                  captionActiveColor: pal.captionActiveColor,
+                                });
+                              }}
+                              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-amber-100"
+                            >
+                              <option value="">Colores propios (elegidos a mano)</option>
+                              {VIRAL_PALETTES.map((pal) => (
+                                <option key={pal.id} value={pal.id}>
+                                  {pal.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                           <div className="grid grid-cols-2 gap-2">
                             {colour('Título', 'titleColor')}
                             {colour('Última línea del título', 'titleAccentColor')}
@@ -4018,12 +4206,15 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             {pick('Contorno del título', 'outline', VIRAL_OUTLINES)}
                             {pick('Sombra del título', 'shadow', VIRAL_SHADOWS)}
                             {pick('Entrada del título', 'titleAnimation', VIRAL_TITLE_ANIMS)}
+                            {pick('Paso del título grande al pequeño', 'titleShrink', VIRAL_TITLE_SHRINKS)}
                             {pick('Animación de los captions', 'captionAnimation', VIRAL_CAPTION_ANIMS)}
+                            {pick('Borde de los captions', 'captionEdge', VIRAL_CAPTION_EDGES)}
                           </div>
                           <p className="text-[10px] text-slate-500 italic">
                             Los cambios se ven en la vista previa y valen para todos los clips de este documental. Un color
                             muy oscuro se aclara solo para que se lea sobre el video. Vuelve al inicio del clip y pulsa
-                            Reproducir para ver la entrada del título.
+                            Reproducir para ver la entrada del título; el paso al título pequeño se ve hacia el
+                            segundo 8.
                           </p>
                         </div>
                       );

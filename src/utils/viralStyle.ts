@@ -3,11 +3,97 @@
 // story when the clips are asked for, and every piece can be changed by hand. Shared by the page's preview and
 // the Mac's render so both draw the same thing. A documentary without a design keeps the classic look.
 
-export type ViralTexture = 'none' | 'worn' | 'grain' | 'scratched' | 'stone' | 'ink';
-export type ViralShadow = 'soft' | 'hard' | 'glow' | 'none';
-export type ViralOutline = 'none' | 'thin' | 'thick';
-export type ViralTitleAnim = 'fade' | 'words' | 'typewriter' | 'slide' | 'zoom' | 'wipe' | 'blur';
-export type ViralCaptionAnim = 'highlight' | 'pop' | 'box' | 'single' | 'underline';
+import { VIRAL_TITLE_LOOK } from './viralTitle';
+
+export type ViralTexture =
+  | 'none'
+  | 'worn'
+  | 'grain'
+  | 'scratched'
+  | 'stone'
+  | 'ink'
+  | 'halftone'
+  | 'lines'
+  | 'hatch'
+  | 'cracked'
+  | 'dust';
+export type ViralShadow =
+  | 'soft'
+  | 'hard'
+  | 'glow'
+  | 'none'
+  | 'wide'
+  | 'drop'
+  | 'long'
+  | 'neon'
+  | 'glow_white'
+  | 'retro'
+  | 'halo';
+export type ViralOutline =
+  | 'none'
+  | 'hairline'
+  | 'thin'
+  | 'medium'
+  | 'thick'
+  | 'heavy'
+  | 'soft'
+  | 'white'
+  | 'accent'
+  | 'double'
+  | 'double_white';
+export type ViralTitleAnim =
+  | 'fade'
+  | 'words'
+  | 'typewriter'
+  | 'slide'
+  | 'zoom'
+  | 'wipe'
+  | 'blur'
+  | 'rise'
+  | 'fall'
+  | 'slide_right'
+  | 'grow'
+  | 'unfold'
+  | 'bounce';
+/** How the big opening title becomes the small line that stays on screen */
+export type ViralTitleShrink =
+  | 'glide'
+  | 'together'
+  | 'arc'
+  | 'bounce'
+  | 'snap'
+  | 'slow'
+  | 'fade'
+  | 'zoom'
+  | 'wipe'
+  | 'slide'
+  | 'drop'
+  | 'cut';
+export type ViralCaptionAnim =
+  | 'highlight'
+  | 'pop'
+  | 'box'
+  | 'single'
+  | 'underline'
+  | 'fill'
+  | 'reveal'
+  | 'dim'
+  | 'outline'
+  | 'glow'
+  | 'slant'
+  | 'stretch';
+/** The dark edge and shadow that make the captions readable over the picture */
+export type ViralCaptionEdge =
+  | 'classic'
+  | 'thin'
+  | 'thick'
+  | 'heavy'
+  | 'border'
+  | 'soft'
+  | 'halo'
+  | 'hard_shadow'
+  | 'tinted'
+  | 'shadow';
 
 export interface ViralFontDef {
   id: string;
@@ -119,17 +205,37 @@ export const VIRAL_TEXTURES: Array<{ id: ViralTexture; label: string; mood: stri
   { id: 'scratched', label: 'Rayada (metal, celuloide)', mood: 'scratched metal or film' },
   { id: 'stone', label: 'Piedra picada', mood: 'chipped carved stone, ruins' },
   { id: 'ink', label: 'Tinta desigual (sello, imprenta)', mood: 'uneven ink, stamp, old press' },
+  { id: 'halftone', label: 'Trama de puntos (periódico)', mood: 'newspaper halftone dots, pop art, comics' },
+  { id: 'lines', label: 'Líneas de grabado', mood: 'engraving lines, banknotes, old TV scanlines' },
+  { id: 'hatch', label: 'Rayado diagonal', mood: 'diagonal hatching, etchings, blueprints' },
+  { id: 'cracked', label: 'Agrietada (pintura vieja)', mood: 'cracked old paint, dry earth, frescoes' },
+  { id: 'dust', label: 'Motas de polvo', mood: 'sparse specks of dust, old photographs' },
 ];
-export const VIRAL_SHADOWS: Array<{ id: ViralShadow; label: string }> = [
-  { id: 'soft', label: 'Sombra suave' },
-  { id: 'hard', label: 'Sombra dura desplazada' },
-  { id: 'glow', label: 'Resplandor de color' },
-  { id: 'none', label: 'Sin sombra' },
+export const VIRAL_SHADOWS: Array<{ id: ViralShadow; label: string; mood: string }> = [
+  { id: 'soft', label: 'Sombra suave', mood: 'soft dark shadow all around; works anywhere' },
+  { id: 'wide', label: 'Sombra amplia y muy suave', mood: 'wide, very soft dark shadow; calm, cinematic' },
+  { id: 'halo', label: 'Halo oscuro grande', mood: 'big dark halo behind the words; busy bright pictures' },
+  { id: 'hard', label: 'Sombra dura desplazada', mood: 'hard offset shadow; posters, impact' },
+  { id: 'drop', label: 'Sombra caída difuminada', mood: 'blurred shadow falling down-right; modern, clean' },
+  { id: 'long', label: 'Sombra larga (letras en 3D)', mood: 'long stacked shadow, letters look solid; retro signs, sport' },
+  { id: 'retro', label: 'Sombra del otro color del título', mood: 'offset shadow in the title\'s other colour; 60s-80s, comics' },
+  { id: 'glow', label: 'Resplandor de color', mood: 'soft glow in the letters\' colour; mystery, magic' },
+  { id: 'neon', label: 'Neón (resplandor fuerte)', mood: 'strong neon glow; night, cities, technology' },
+  { id: 'glow_white', label: 'Resplandor blanco', mood: 'white glow; sacred, dreamlike, snow' },
+  { id: 'none', label: 'Sin sombra', mood: 'no shadow (needs an outline)' },
 ];
-export const VIRAL_OUTLINES: Array<{ id: ViralOutline; label: string }> = [
-  { id: 'none', label: 'Sin contorno' },
-  { id: 'thin', label: 'Contorno fino' },
-  { id: 'thick', label: 'Contorno grueso' },
+export const VIRAL_OUTLINES: Array<{ id: ViralOutline; label: string; mood: string }> = [
+  { id: 'none', label: 'Sin contorno', mood: 'no edge (needs a shadow)' },
+  { id: 'hairline', label: 'Contorno muy fino', mood: 'hairline dark edge' },
+  { id: 'thin', label: 'Contorno fino', mood: 'thin dark edge' },
+  { id: 'medium', label: 'Contorno medio', mood: 'medium dark edge' },
+  { id: 'thick', label: 'Contorno grueso', mood: 'thick dark edge' },
+  { id: 'heavy', label: 'Contorno muy grueso', mood: 'very thick dark edge; stickers, comics' },
+  { id: 'soft', label: 'Contorno difuminado', mood: 'dark edge with a soft rim' },
+  { id: 'white', label: 'Contorno blanco con filo negro', mood: 'white edge with a black rim; stickers' },
+  { id: 'accent', label: 'Contorno del otro color del título', mood: 'edge in the title\'s other colour with a black rim' },
+  { id: 'double', label: 'Contorno doble (negro, color, negro)', mood: 'double edge in the letters\' colour; sport, signs' },
+  { id: 'double_white', label: 'Contorno doble (negro, blanco, negro)', mood: 'double edge with a white ring; retro signs' },
 ];
 export const VIRAL_TITLE_ANIMS: Array<{ id: ViralTitleAnim; label: string; mood: string }> = [
   { id: 'fade', label: 'Aparece entero', mood: 'the whole title fades in; calm, solemn' },
@@ -139,6 +245,26 @@ export const VIRAL_TITLE_ANIMS: Array<{ id: ViralTitleAnim; label: string; mood:
   { id: 'zoom', label: 'Zoom con golpe', mood: 'each word lands with a punch; impact, war, disaster' },
   { id: 'wipe', label: 'Revelado con barrido', mood: 'each word is revealed left to right; discovery, mystery' },
   { id: 'blur', label: 'De desenfocado a nítido', mood: 'words come into focus; memory, dream, the distant past' },
+  { id: 'rise', label: 'Sube desde abajo', mood: 'words rise into place; hope, growth, construction' },
+  { id: 'fall', label: 'Cae desde arriba', mood: 'words drop into place; weight, fate, verdicts' },
+  { id: 'slide_right', label: 'Desliza desde la derecha', mood: 'words slide in from the right; return, pursuit' },
+  { id: 'grow', label: 'Crece desde pequeño', mood: 'each word grows from small; revelation, something coming closer' },
+  { id: 'unfold', label: 'Se despliega', mood: 'each word unfolds from a line; scrolls, maps, banners' },
+  { id: 'bounce', label: 'Rebote', mood: 'each word bounces in; lively, curious, playful stories' },
+];
+export const VIRAL_TITLE_SHRINKS: Array<{ id: ViralTitleShrink; label: string; mood: string }> = [
+  { id: 'glide', label: 'Desliza palabra a palabra', mood: 'each word glides and shrinks to its place, one after another' },
+  { id: 'together', label: 'Todo el título a la vez', mood: 'the whole title glides and shrinks at once; sober' },
+  { id: 'arc', label: 'Viaja en arco', mood: 'words travel on a curve; elegant, flowing' },
+  { id: 'bounce', label: 'Llega con rebote', mood: 'words overshoot and settle; lively' },
+  { id: 'snap', label: 'Golpe rápido', mood: 'words snap to their place very fast; impact, action' },
+  { id: 'slow', label: 'Lento y suave', mood: 'a slow, calm glide; solemn, contemplative' },
+  { id: 'fade', label: 'Fundido', mood: 'the big title fades out while the small one fades in; calm' },
+  { id: 'zoom', label: 'Zoom', mood: 'the big title shrinks away and the small one lands; punchy' },
+  { id: 'wipe', label: 'Barrido', mood: 'the big title is wiped away and the small one is revealed; discovery' },
+  { id: 'slide', label: 'Deslizamiento lateral', mood: 'the big title leaves to one side and the small one comes from the other; journeys' },
+  { id: 'drop', label: 'Caída', mood: 'the big title falls away and the small one drops in; weight, endings' },
+  { id: 'cut', label: 'Corte palabra a palabra', mood: 'words vanish and reappear small one by one, sharply; files, investigation' },
 ];
 export const VIRAL_CAPTION_ANIMS: Array<{ id: ViralCaptionAnim; label: string; mood: string }> = [
   { id: 'highlight', label: 'Resalta la palabra', mood: 'the spoken word changes colour' },
@@ -146,6 +272,63 @@ export const VIRAL_CAPTION_ANIMS: Array<{ id: ViralCaptionAnim; label: string; m
   { id: 'box', label: 'Caja de color', mood: 'the spoken word sits on a colour block' },
   { id: 'single', label: 'Una palabra cada vez', mood: 'only the spoken word on screen, large' },
   { id: 'underline', label: 'Subrayado que avanza', mood: 'an underline follows the spoken word' },
+  { id: 'fill', label: 'Se va pintando (karaoke)', mood: 'the words already said stay in the active colour' },
+  { id: 'reveal', label: 'Aparecen al decirse', mood: 'each word appears when it is spoken' },
+  { id: 'dim', label: 'Las demás se apagan', mood: 'the spoken word is bright, the others are dimmed' },
+  { id: 'outline', label: 'Borde de color', mood: 'the spoken word gets a thick edge in the active colour' },
+  { id: 'glow', label: 'Brillo en la palabra', mood: 'the spoken word glows in the active colour' },
+  { id: 'slant', label: 'La palabra se inclina', mood: 'the spoken word leans forward in the active colour' },
+  { id: 'stretch', label: 'La palabra se estira', mood: 'the spoken word grows taller in the active colour' },
+];
+export const VIRAL_CAPTION_EDGES: Array<{ id: ViralCaptionEdge; label: string; mood: string }> = [
+  { id: 'classic', label: 'Borde negro y sombra (clásico)', mood: 'black edge and a small shadow; works anywhere' },
+  { id: 'thin', label: 'Borde fino', mood: 'thin black edge; elegant, light' },
+  { id: 'thick', label: 'Borde grueso', mood: 'thick black edge; strong' },
+  { id: 'heavy', label: 'Borde muy grueso', mood: 'very thick black edge; stickers, comics' },
+  { id: 'border', label: 'Solo borde, sin sombra', mood: 'black edge, no shadow; flat, clean' },
+  { id: 'soft', label: 'Borde difuminado', mood: 'soft dark rim; cinematic' },
+  { id: 'halo', label: 'Halo oscuro', mood: 'big soft dark halo; busy bright pictures' },
+  { id: 'hard_shadow', label: 'Sombra dura grande', mood: 'thin edge and a big hard shadow; posters, retro' },
+  { id: 'tinted', label: 'Borde del color del texto, oscurecido', mood: 'edge in a dark tone of the caption colour; warm, painted' },
+  { id: 'shadow', label: 'Casi sin borde, con sombra', mood: 'hairline edge and a shadow; modern, light' },
+];
+/** Sizes offered for the captions (1 = the documentary's own 9:16 caption size) */
+export const VIRAL_CAPTION_SIZES: Array<{ value: number; label: string }> = [
+  { value: 0.7, label: 'Mínima (70%)' },
+  { value: 0.8, label: 'Muy pequeña (80%)' },
+  { value: 0.85, label: 'Pequeña (85%)' },
+  { value: 0.92, label: 'Algo pequeña (92%)' },
+  { value: 1.0, label: 'Normal (100%)' },
+  { value: 1.08, label: 'Algo grande (108%)' },
+  { value: 1.15, label: 'Grande (115%)' },
+  { value: 1.22, label: 'Muy grande (122%)' },
+  { value: 1.3, label: 'XL Viral (130%)' },
+  { value: 1.4, label: 'XXL (140%)' },
+  { value: 1.5, label: 'Máxima (150%)' },
+];
+/** Ready-made colour sets: title, the title's last line, captions and the spoken word */
+export const VIRAL_PALETTES: Array<{
+  id: string;
+  label: string;
+  titleColor: string;
+  titleAccentColor: string;
+  captionColor: string;
+  captionActiveColor: string;
+}> = [
+  { id: 'bone_gold', label: 'Hueso y oro (clásica)', titleColor: '#EFE7D6', titleAccentColor: '#E3AA3C', captionColor: '#FFE600', captionActiveColor: '#FFFFFF' },
+  { id: 'white', label: 'Blanco puro', titleColor: '#FFFFFF', titleAccentColor: '#FFFFFF', captionColor: '#FFFFFF', captionActiveColor: '#FFE600' },
+  { id: 'parchment_blood', label: 'Pergamino y sangre (medieval)', titleColor: '#F1E2C0', titleAccentColor: '#D8362B', captionColor: '#F1E2C0', captionActiveColor: '#FF5A4D' },
+  { id: 'marble_laurel', label: 'Mármol y laurel (Roma, Grecia)', titleColor: '#F4F1EA', titleAccentColor: '#C9A227', captionColor: '#F4F1EA', captionActiveColor: '#E8C547' },
+  { id: 'jade_obsidian', label: 'Jade y turquesa (Mesoamérica)', titleColor: '#E9F5EC', titleAccentColor: '#2FBF8F', captionColor: '#7FE3C4', captionActiveColor: '#FFFFFF' },
+  { id: 'desert_sun', label: 'Arena y sol (Egipto, desierto)', titleColor: '#F6DFA6', titleAccentColor: '#F08A24', captionColor: '#FFD27A', captionActiveColor: '#FFFFFF' },
+  { id: 'sea_brass', label: 'Mar y latón (navegación)', titleColor: '#E6F2F7', titleAccentColor: '#D9A441', captionColor: '#9FD8F0', captionActiveColor: '#FFE9A8' },
+  { id: 'steel_ember', label: 'Acero y brasa (guerra, industria)', titleColor: '#DDE3EA', titleAccentColor: '#FF6A2B', captionColor: '#FFFFFF', captionActiveColor: '#FF8A4C' },
+  { id: 'deco_night', label: 'Latón y azul noche (años 20-30)', titleColor: '#F3E3B3', titleAccentColor: '#6FA8FF', captionColor: '#F3E3B3', captionActiveColor: '#9CC3FF' },
+  { id: 'soviet', label: 'Rojo y crema (revoluciones)', titleColor: '#F5EBD7', titleAccentColor: '#FF3B30', captionColor: '#FFFFFF', captionActiveColor: '#FF5147' },
+  { id: 'lab_green', label: 'Blanco y verde (ciencia, medicina)', titleColor: '#F2FBF4', titleAccentColor: '#4ADE80', captionColor: '#FFFFFF', captionActiveColor: '#4ADE80' },
+  { id: 'neon_city', label: 'Neón (ciudad, tecnología)', titleColor: '#F5F0FF', titleAccentColor: '#FF4FD8', captionColor: '#5EEBFF', captionActiveColor: '#FF7AE5' },
+  { id: 'ice', label: 'Hielo (polos, montaña)', titleColor: '#F4FBFF', titleAccentColor: '#7FD4FF', captionColor: '#DFF4FF', captionActiveColor: '#7FD4FF' },
+  { id: 'sepia', label: 'Sepia (fotografía antigua)', titleColor: '#F0DFC4', titleAccentColor: '#C98F5A', captionColor: '#F0DFC4', captionActiveColor: '#FFFFFF' },
 ];
 
 export interface ViralDocStyle {
@@ -164,6 +347,10 @@ export interface ViralDocStyle {
   shadow: ViralShadow;
   titleAnimation: ViralTitleAnim;
   captionAnimation: ViralCaptionAnim;
+  /** How the big title becomes the small line (absent in older designs: 'glide') */
+  titleShrink: ViralTitleShrink;
+  /** The captions' edge and shadow (absent in older designs: 'classic') */
+  captionEdge: ViralCaptionEdge;
   /** Who chose it and why (Gemini's own words) */
   source?: 'gemini' | 'manual';
   reason?: string;
@@ -186,6 +373,8 @@ export const VIRAL_PLAIN_STYLE: ViralDocStyle = {
   shadow: 'soft',
   titleAnimation: 'fade',
   captionAnimation: 'pop',
+  titleShrink: 'glide',
+  captionEdge: 'classic',
 };
 
 /** The first design (Video 30's): poster letters in bone white and gold, yellow captions */
@@ -202,6 +391,8 @@ export const VIRAL_CLASSIC_STYLE: ViralDocStyle = {
   shadow: 'soft',
   titleAnimation: 'fade',
   captionAnimation: 'highlight',
+  titleShrink: 'glide',
+  captionEdge: 'classic',
 };
 
 /**
@@ -298,6 +489,8 @@ export function normalizeViralStyle(raw: any): ViralDocStyle | null {
     shadow: pick(raw.shadow, VIRAL_SHADOWS.map((s) => s.id), C.shadow),
     titleAnimation: pick(raw.titleAnimation, VIRAL_TITLE_ANIMS.map((a) => a.id), C.titleAnimation),
     captionAnimation: pick(raw.captionAnimation, VIRAL_CAPTION_ANIMS.map((a) => a.id), C.captionAnimation),
+    titleShrink: pick(raw.titleShrink, VIRAL_TITLE_SHRINKS.map((a) => a.id), C.titleShrink),
+    captionEdge: pick(raw.captionEdge, VIRAL_CAPTION_EDGES.map((a) => a.id), C.captionEdge),
     source: raw.source === 'gemini' ? 'gemini' : 'manual',
     reason: String(raw.reason || '').replace(/\s+/g, ' ').trim().slice(0, 400),
   };
@@ -305,7 +498,7 @@ export function normalizeViralStyle(raw: any): ViralDocStyle | null {
   if (style.shadow === 'none' && style.outline === 'none') style.outline = 'thin';
   // The spoken word must stand out from the rest of the caption
   // (only where the colour is what marks it: with the other animations both may be the same)
-  const colourMarksWord = style.captionAnimation === 'highlight' || style.captionAnimation === 'box';
+  const colourMarksWord = (['highlight', 'box', 'fill', 'outline', 'glow', 'dim'] as ViralCaptionAnim[]).includes(style.captionAnimation);
   if (colourMarksWord && !colorsDiffer(style.captionColor, style.captionActiveColor)) {
     style.captionActiveColor = colorsDiffer(style.captionColor, '#FFFFFF') ? '#FFFFFF' : style.titleAccentColor;
     if (!colorsDiffer(style.captionColor, style.captionActiveColor)) style.captionActiveColor = '#FFE600';
@@ -328,6 +521,8 @@ export function viralStyleSignature(style: ViralDocStyle): string {
     style.shadow,
     style.titleAnimation,
     style.captionAnimation,
+    style.titleShrink,
+    style.captionEdge,
   ].join('|');
 }
 
@@ -346,7 +541,7 @@ export function makeViralStyleUnique(style: ViralDocStyle, usedSignatures: strin
 
 /** One-line summary of a design, for Gemini's list of combinations already taken. */
 export function describeViralStyle(style: ViralDocStyle): string {
-  return `titleFont=${style.titleFont}, captionFont=${style.captionFont}, titleColor=${style.titleColor}, titleAccentColor=${style.titleAccentColor}, captionColor=${style.captionColor}, captionActiveColor=${style.captionActiveColor}, texture=${style.texture}, outline=${style.outline}, shadow=${style.shadow}, titleAnimation=${style.titleAnimation}, captionAnimation=${style.captionAnimation}`;
+  return `titleFont=${style.titleFont}, captionFont=${style.captionFont}, titleColor=${style.titleColor}, titleAccentColor=${style.titleAccentColor}, captionColor=${style.captionColor}, captionActiveColor=${style.captionActiveColor}, texture=${style.texture}, outline=${style.outline}, shadow=${style.shadow}, titleAnimation=${style.titleAnimation}, titleShrink=${style.titleShrink}, captionAnimation=${style.captionAnimation}, captionEdge=${style.captionEdge}`;
 }
 
 /**
@@ -366,13 +561,15 @@ export function buildViralStyleRequest(usedByOthers: Array<{ title: string; styl
     ` Use ONLY these ids. "titleFont", one of: ${list(VIRAL_TITLE_FONTS)}.` +
     ` "captionFont", one of: ${list(VIRAL_CAPTION_FONTS)}.` +
     ` "texture" of the title letters, one of: ${list(VIRAL_TEXTURES)}; "textureAmount" from 0 to 100: keep it subtle, normally between 10 and 30 (100 is only moderate wear), so the letters stay clean and easy to read (the texture is a faint hint, never damage).` +
-    ` "outline": none, thin or thick (a dark edge around the title letters). "shadow": soft, hard, glow or none.` +
+    ` "outline", the edge around the title letters, one of: ${list(VIRAL_OUTLINES)}. "shadow", what lies behind the title letters, one of: ${list(VIRAL_SHADOWS)} (never "none" for both).` +
     ` "titleAnimation", how the title comes in, one of: ${list(VIRAL_TITLE_ANIMS)}.` +
+    ` "titleShrink", how the big title becomes the small line that stays on screen, one of: ${list(VIRAL_TITLE_SHRINKS)}.` +
     ` "captionAnimation", one of: ${list(VIRAL_CAPTION_ANIMS)}.` +
+    ` "captionEdge", the dark edge and shadow of the captions, one of: ${list(VIRAL_CAPTION_EDGES)}.` +
     ` Colours are free "#RRGGBB" values taken from the documentary's own world (its materials, landscape, flags, art): "titleColor" (most of the title), "titleAccentColor" (the title's last line; it must clearly differ from titleColor), "captionColor" (the captions) and "captionActiveColor" (the word being spoken; it must clearly differ from captionColor). The caption colours must match the title's palette. All four are shown over moving video with a dark edge, so they must be light or strongly saturated, never dark or greyish.` +
     ` "reason": one sentence in Neutral Spanish saying why this design fits this documentary.` +
     used +
-    ` Shape: "style":{"titleFont":"...","captionFont":"...","titleColor":"#RRGGBB","titleAccentColor":"#RRGGBB","captionColor":"#RRGGBB","captionActiveColor":"#RRGGBB","texture":"...","textureAmount":50,"outline":"...","shadow":"...","titleAnimation":"...","captionAnimation":"...","reason":"..."}.`
+    ` Shape: "style":{"titleFont":"...","captionFont":"...","titleColor":"#RRGGBB","titleAccentColor":"#RRGGBB","captionColor":"#RRGGBB","captionActiveColor":"#RRGGBB","texture":"...","textureAmount":50,"outline":"...","shadow":"...","titleAnimation":"...","titleShrink":"...","captionAnimation":"...","captionEdge":"...","reason":"..."}.`
   );
 }
 
@@ -474,6 +671,115 @@ export function viralCaptionSizeFactor(font: ViralFontDef, anim: ViralCaptionAni
 /** "box": padding of the colour block around the spoken word, in capital heights */
 export const VIRAL_CAPTION_BOX_PAD_CAPS = 0.37;
 
+// --- What lies under the title's letters (shadow and outline) ------------------------------------------------
+
+/** Whose colour a piece under the letters takes: black, white, the word's own colour or the title's other one */
+export type ViralUnderInk = 'black' | 'white' | 'word' | 'other' | 'other_deep';
+/**
+ * One piece drawn under a word: the word again with an edge `bord` thick around it, blurred by `blur`
+ * (both in title units: League Gothic font sizes), `opacity` strong and moved by (dx, dy).
+ * The render (libass) and the page's preview (CSS) both draw exactly this list, in order.
+ */
+export interface ViralUnderPass {
+  ink: ViralUnderInk;
+  bord: number;
+  blur: number;
+  opacity: number;
+  dx: number;
+  dy: number;
+}
+const up = (ink: ViralUnderInk, bord: number, blur = 0, opacity = 1, dx = 0, dy = 0): ViralUnderPass => ({
+  ink,
+  bord,
+  blur,
+  opacity,
+  dx,
+  dy,
+});
+const INK = VIRAL_TITLE_LOOK.inkBord;
+const SHADOW_PASSES: Record<ViralShadow, ViralUnderPass[]> = {
+  none: [],
+  soft: [up('black', 0.075, 0.085, 0.93)],
+  wide: [up('black', 0.11, 0.16, 0.9)],
+  halo: [up('black', 0.16, 0.22, 0.62)],
+  // A faint halo so the letters still read on a bright picture, then the offset copy
+  hard: [up('black', 0.03, 0.05, 0.56), up('black', INK, 0, 0.875, 0.05, 0.06)],
+  drop: [up('black', 0.03, 0.05, 0.5), up('black', 0.02, 0.045, 0.85, 0.035, 0.055)],
+  long: [
+    up('black', 0.03, 0.05, 0.5),
+    ...[5, 4, 3, 2, 1].map((k) => up('black', INK, 0, 0.92, 0.017 * k, 0.02 * k)),
+  ],
+  retro: [up('black', 0.035, 0.05, 0.6), up('other_deep', INK, 0, 1, 0.04, 0.05)],
+  glow: [up('black', 0.05, 0.07, 0.78), up('word', 0.05, 0.12, 0.69)],
+  // The last piece is a faint dark line hugging the letters: without it a white word on its own white glow
+  // cannot be read over a bright picture
+  neon: [
+    up('black', 0.04, 0.06, 0.6),
+    up('word', 0.07, 0.16, 0.75),
+    up('word', 0.03, 0.05, 0.9),
+    up('black', 0.014, 0.012, 0.55),
+  ],
+  glow_white: [up('black', 0.05, 0.07, 0.6), up('white', 0.05, 0.12, 0.7)],
+};
+const OUTLINE_PASSES: Record<ViralOutline, ViralUnderPass[]> = {
+  none: [],
+  hairline: [up('black', 0.016)],
+  thin: [up('black', 0.032)],
+  medium: [up('black', 0.048)],
+  thick: [up('black', 0.065)],
+  heavy: [up('black', 0.095)],
+  soft: [up('black', 0.05, 0.02, 0.95)],
+  white: [up('black', 0.058), up('white', 0.036)],
+  accent: [up('black', 0.062), up('other', 0.04)],
+  double: [up('black', 0.092), up('word', 0.064), up('black', 0.032)],
+  double_white: [up('black', 0.092), up('white', 0.064), up('black', 0.032)],
+};
+/** Everything drawn under a word of the title, bottom first: the shadow's pieces, then the outline's. */
+export function viralTitleUnderPasses(shadow: ViralShadow, outline: ViralOutline): ViralUnderPass[] {
+  return [...(SHADOW_PASSES[shadow] || []), ...(OUTLINE_PASSES[outline] || [])];
+}
+/** How far from the letters the pieces under them reach, in title units (room to leave around each word). */
+export function viralTitleUnderReach(shadow: ViralShadow, outline: ViralOutline): number {
+  return viralTitleUnderPasses(shadow, outline).reduce(
+    (acc, p) => Math.max(acc, p.bord + 2.6 * p.blur + Math.max(Math.abs(p.dx), Math.abs(p.dy))),
+    0
+  );
+}
+/** Hex colour of a piece under a word. `otherHex` is the title's other colour (black when both are alike). */
+export function viralUnderInkHex(ink: ViralUnderInk, wordHex: string, otherHex: string): string {
+  if (ink === 'white') return '#FFFFFF';
+  if (ink === 'word') return wordHex;
+  if (ink === 'other') return colorsDiffer(wordHex, otherHex) ? otherHex : '#000000';
+  // A deeper tone of the other colour, so a shadow made of it never competes with the letters
+  if (ink === 'other_deep') return colorsDiffer(wordHex, otherHex) ? viralDarken(otherHex, 0.62) : '#000000';
+  return '#000000';
+}
+
+// --- Textures made of a regular pattern (drawn alike by the render and by the page) ---------------------------
+
+/**
+ * Sizes of the pattern textures, in title units, for a strength `a` (see viralTextureStrength: 0–0.625).
+ * halftone: round holes every `period`, `radius` wide. lines: horizontal gaps `gap` tall every `period`.
+ * hatch: the same gaps, leaning 45°.
+ */
+export function viralPatternTexture(texture: ViralTexture, a: number): { period: number; radius: number; gap: number } | null {
+  const amt = Math.max(0, Math.min(0.625, a));
+  if (amt <= 0) return null;
+  if (texture === 'halftone') {
+    const period = 0.085;
+    return { period, radius: 0.43 * period * Math.sqrt(amt), gap: 0 };
+  }
+  if (texture === 'lines') {
+    const period = 0.062;
+    return { period, radius: 0, gap: period * (0.06 + 0.5 * amt) };
+  }
+  if (texture === 'hatch') {
+    const period = 0.07;
+    return { period, radius: 0, gap: period * (0.06 + 0.46 * amt) };
+  }
+  return null;
+}
+
 // --- How the title comes in ----------------------------------------------------------------------------------
 
 /** When word `k` of `wordCount` starts to come in and how long it takes (seconds from the clip's start). */
@@ -489,6 +795,7 @@ export function viralTitleEntrance(anim: ViralTitleAnim, k: number, wordCount: n
     case 'typewriter':
       return each(0.15, 1.6, 0.04);
     case 'slide':
+    case 'slide_right':
       return each(0.09, 1.2, 0.45);
     case 'zoom':
       return each(0.11, 1.3, 0.26);
@@ -496,39 +803,92 @@ export function viralTitleEntrance(anim: ViralTitleAnim, k: number, wordCount: n
       return each(0.1, 1.3, 0.36);
     case 'blur':
       return each(0.1, 1.3, 0.55);
+    case 'rise':
+    case 'fall':
+      return each(0.09, 1.2, 0.45);
+    case 'grow':
+      return each(0.11, 1.3, 0.32);
+    case 'unfold':
+      return each(0.1, 1.3, 0.36);
+    case 'bounce':
+      return each(0.12, 1.4, 0.38);
     default:
       return { startSec: 0, durSec: 0.25 };
   }
 }
-/** "slide": how far to the left a word starts, as a fraction of the frame width */
+/** "slide": how far to the side a word starts, as a fraction of the frame width */
 export const VIRAL_TITLE_SLIDE_FRAC = 0.2;
 /** "zoom": how much bigger a word starts (1.7 = 70% bigger) */
 export const VIRAL_TITLE_ZOOM_FROM = 1.7;
 /** "blur": blur radius at the start, in title units (League Gothic font sizes) */
 export const VIRAL_TITLE_BLUR_UNITS = 0.045;
+/** "rise" / "fall": how far below / above a word starts, as a fraction of the frame width */
+export const VIRAL_TITLE_RISE_FRAC = 0.07;
+/** "grow": the size a word starts at */
+export const VIRAL_TITLE_GROW_FROM = 0.35;
+/** "bounce": the size a word starts at, the size it overshoots to, and the share of its time spent growing */
+export const VIRAL_TITLE_BOUNCE = { from: 0.3, peak: 1.2, upTo: 0.55 } as const;
+/** "unfold": the height a word starts at (it opens from its middle line) */
+export const VIRAL_TITLE_UNFOLD_FROM = 0.04;
+
+/** How a word of the title looks at one instant: what the page draws and the render's filters follow. */
+export interface ViralTitleWordState {
+  opacity: number;
+  /** Sideways and downwards shift, as fractions of the frame width */
+  shiftFrac: number;
+  shiftYFrac: number;
+  scale: number;
+  /** Height on top of `scale` (1 = the same as the width) */
+  scaleY: number;
+  /** Share of the word shown, counted from its left edge (`revealFrom` 'left') or hidden from it ('right') */
+  reveal: number;
+  revealFrom: 'left' | 'right';
+  blurUnits: number;
+}
+export const VIRAL_TITLE_WORD_REST: ViralTitleWordState = {
+  opacity: 1,
+  shiftFrac: 0,
+  shiftYFrac: 0,
+  scale: 1,
+  scaleY: 1,
+  reveal: 1,
+  revealFrom: 'left',
+  blurUnits: 0,
+};
 
 /**
- * How word `k` looks at clip second `t` while it comes in: opacity, sideways shift (fraction of the frame
- * width), size, the share of the word already revealed from the left, and blur (title units).
+ * How word `k` looks at clip second `t` while it comes in: opacity, shift (fractions of the frame width),
+ * size, the share of the word already revealed from the left, and blur (title units).
  * The page draws exactly this; the render's filters follow the same curves.
  */
-export function viralTitleEntranceState(
-  anim: ViralTitleAnim,
-  k: number,
-  wordCount: number,
-  t: number
-): { opacity: number; shiftFrac: number; scale: number; reveal: number; blurUnits: number } {
+export function viralTitleEntranceState(anim: ViralTitleAnim, k: number, wordCount: number, t: number): ViralTitleWordState {
   const { startSec, durSec } = viralTitleEntrance(anim, k, wordCount);
   const p = Math.max(0, Math.min(1, (t - startSec) / Math.max(0.001, durSec)));
-  const rest = { opacity: 1, shiftFrac: 0, scale: 1, reveal: 1, blurUnits: 0 };
+  const rest = VIRAL_TITLE_WORD_REST;
   if (t < startSec) return { ...rest, opacity: 0 };
   if (p >= 1) return rest;
   const fadeOver = (sec: number) => Math.max(0, Math.min(1, (t - startSec) / sec));
+  const out3 = Math.pow(1 - p, 3);
   switch (anim) {
     case 'slide':
-      return { ...rest, opacity: fadeOver(0.2), shiftFrac: -VIRAL_TITLE_SLIDE_FRAC * Math.pow(1 - p, 3) };
+      return { ...rest, opacity: fadeOver(0.2), shiftFrac: -VIRAL_TITLE_SLIDE_FRAC * out3 };
+    case 'slide_right':
+      return { ...rest, opacity: fadeOver(0.2), shiftFrac: VIRAL_TITLE_SLIDE_FRAC * out3 };
+    case 'rise':
+      return { ...rest, opacity: fadeOver(0.2), shiftYFrac: VIRAL_TITLE_RISE_FRAC * out3 };
+    case 'fall':
+      return { ...rest, opacity: fadeOver(0.2), shiftYFrac: -VIRAL_TITLE_RISE_FRAC * out3 };
     case 'zoom':
       return { ...rest, opacity: fadeOver(0.1), scale: 1 + (VIRAL_TITLE_ZOOM_FROM - 1) * (1 - p * p) };
+    case 'grow':
+      return { ...rest, opacity: fadeOver(0.12), scale: 1 + (VIRAL_TITLE_GROW_FROM - 1) * out3 };
+    case 'bounce': {
+      const B = VIRAL_TITLE_BOUNCE;
+      const scale = p < B.upTo ? B.from + (B.peak - B.from) * (p / B.upTo) : B.peak + (1 - B.peak) * ((p - B.upTo) / (1 - B.upTo));
+      return { ...rest, opacity: fadeOver(0.1), scale };
+    }
+    case 'unfold':
+      return { ...rest, opacity: fadeOver(0.06), scaleY: VIRAL_TITLE_UNFOLD_FROM + (1 - VIRAL_TITLE_UNFOLD_FROM) * (1 - out3) };
     case 'wipe':
       return { ...rest, reveal: p };
     case 'blur':
@@ -537,3 +897,175 @@ export function viralTitleEntranceState(
       return { ...rest, opacity: p };
   }
 }
+
+// --- How the big title becomes the small line ------------------------------------------------------------------
+
+/**
+ * A transition of the title from big to small. 'glide': every word travels to its place in the small line while
+ * it shrinks (`ease` is the curve; `arc` bends the path). 'swap': the big word leaves (`out`) and the same word,
+ * already small, arrives at its place (`in`).
+ */
+export interface ViralShrinkSpec {
+  kind: 'glide' | 'swap';
+  /** Seconds one word takes, and how long after the previous word each one starts */
+  durSec: number;
+  staggerSec: number;
+  ease: 'smooth' | 'back' | 'out';
+  arc: boolean;
+  swap: 'fade' | 'zoom' | 'wipe' | 'slide' | 'drop' | 'cut';
+}
+const shrinkSpec = (patch: Partial<ViralShrinkSpec>): ViralShrinkSpec => ({
+  kind: 'glide',
+  durSec: 0.6,
+  staggerSec: 0.04,
+  ease: 'smooth',
+  arc: false,
+  swap: 'fade',
+  ...patch,
+});
+const SHRINK_SPECS: Record<ViralTitleShrink, ViralShrinkSpec> = {
+  glide: shrinkSpec({}),
+  together: shrinkSpec({ staggerSec: 0 }),
+  arc: shrinkSpec({ arc: true, durSec: 0.7 }),
+  bounce: shrinkSpec({ ease: 'back', durSec: 0.7 }),
+  snap: shrinkSpec({ ease: 'out', durSec: 0.28, staggerSec: 0.025 }),
+  slow: shrinkSpec({ durSec: 1.2, staggerSec: 0.06 }),
+  fade: shrinkSpec({ kind: 'swap', swap: 'fade', durSec: 0.7, staggerSec: 0 }),
+  zoom: shrinkSpec({ kind: 'swap', swap: 'zoom', durSec: 0.6, staggerSec: 0.03 }),
+  wipe: shrinkSpec({ kind: 'swap', swap: 'wipe', durSec: 0.7, staggerSec: 0.04 }),
+  slide: shrinkSpec({ kind: 'swap', swap: 'slide', durSec: 0.7, staggerSec: 0.04 }),
+  drop: shrinkSpec({ kind: 'swap', swap: 'drop', durSec: 0.7, staggerSec: 0.04 }),
+  cut: shrinkSpec({ kind: 'swap', swap: 'cut', durSec: 0.16, staggerSec: 0.08 }),
+};
+export function viralTitleShrinkSpec(anim: ViralTitleShrink | undefined | null): ViralShrinkSpec {
+  return SHRINK_SPECS[(anim || 'glide') as ViralTitleShrink] || SHRINK_SPECS.glide;
+}
+/** 'swap': the share of a word's time its big copy takes to leave, and the moment its small copy starts */
+export const VIRAL_SHRINK_SWAP = { outShare: 0.5, inAt: 0.42 } as const;
+/** 'swap' moves: sideways / downwards travel as fractions of the frame width, and the sizes of "zoom" */
+export const VIRAL_SHRINK_MOVE = { slideFrac: 0.16, dropFrac: 0.06, zoomOutTo: 0.6, zoomInFrom: 1.5 } as const;
+/** The curve of a glide for a progress 0–1: `x` moves it sideways and sizes it, `y` moves it up */
+export function viralShrinkEase(spec: ViralShrinkSpec, p: number): { x: number; y: number } {
+  const q = Math.max(0, Math.min(1, p));
+  let e = q * q * (3 - 2 * q);
+  if (spec.ease === 'back') e = 1 + 2.70158 * Math.pow(q - 1, 3) + 1.70158 * Math.pow(q - 1, 2);
+  else if (spec.ease === 'out') e = 1 - Math.pow(1 - q, 3);
+  return { x: e, y: spec.arc ? e * e : e };
+}
+
+export interface ViralTitleShrinkState {
+  /** 0 → 1: how far the big word has travelled to its place in the small line (sideways and size / upwards) */
+  travelX: number;
+  travelY: number;
+  /** The big word on top of its travel, and the small copy that arrives ('swap' only; hidden otherwise) */
+  big: ViralTitleWordState;
+  small: ViralTitleWordState;
+}
+/**
+ * How word `k` looks at clip second `t` during the change from the big title to the small line.
+ * `morph` is when it happens (see computeViralTitleTimeline). The page draws exactly this; the render's filters
+ * follow the same curves.
+ */
+export function viralTitleShrinkState(
+  anim: ViralTitleShrink | undefined | null,
+  k: number,
+  t: number,
+  morph: { startSec: number; durSec: number; staggerSec: number } | null
+): ViralTitleShrinkState {
+  const rest = VIRAL_TITLE_WORD_REST;
+  const hidden: ViralTitleWordState = { ...rest, opacity: 0 };
+  if (!morph) return { travelX: 0, travelY: 0, big: rest, small: hidden };
+  const spec = viralTitleShrinkSpec(anim);
+  const t0 = morph.startSec + k * morph.staggerSec;
+  const p = Math.max(0, Math.min(1, (t - t0) / Math.max(0.001, morph.durSec)));
+  if (spec.kind === 'glide') {
+    const e = viralShrinkEase(spec, p);
+    return { travelX: e.x, travelY: e.y, big: rest, small: hidden };
+  }
+  const S = VIRAL_SHRINK_SWAP;
+  const M = VIRAL_SHRINK_MOVE;
+  // 0 → 1 while the big word leaves, and while the small one arrives
+  const po = Math.max(0, Math.min(1, p / S.outShare));
+  const pi = Math.max(0, Math.min(1, (p - S.inAt) / (1 - S.inAt)));
+  const big: ViralTitleWordState = po >= 1 ? hidden : { ...rest };
+  const small: ViralTitleWordState = pi <= 0 && t < t0 + morph.durSec * S.inAt ? hidden : { ...rest };
+  if (po > 0 && po < 1) {
+    big.opacity = 1 - po;
+    if (spec.swap === 'zoom') big.scale = 1 + (M.zoomOutTo - 1) * po;
+    else if (spec.swap === 'slide') big.shiftFrac = -M.slideFrac * po * po;
+    else if (spec.swap === 'drop') big.shiftYFrac = M.dropFrac * po * po;
+    else if (spec.swap === 'wipe') {
+      big.opacity = 1;
+      big.reveal = po;
+      big.revealFrom = 'right';
+    } else if (spec.swap === 'cut') big.opacity = 1;
+  }
+  if (pi > 0 && pi < 1) {
+    const out3 = Math.pow(1 - pi, 3);
+    small.opacity = Math.min(1, pi * 2.5);
+    if (spec.swap === 'fade') small.opacity = pi;
+    else if (spec.swap === 'zoom') small.scale = 1 + (M.zoomInFrom - 1) * (1 - pi * pi);
+    else if (spec.swap === 'slide') small.shiftFrac = M.slideFrac * out3;
+    else if (spec.swap === 'drop') small.shiftYFrac = -M.dropFrac * out3;
+    else if (spec.swap === 'wipe') {
+      small.opacity = 1;
+      small.reveal = pi;
+    } else if (spec.swap === 'cut') small.opacity = 1;
+  }
+  return { travelX: 0, travelY: 0, big, small };
+}
+
+// --- The captions' edge and their animations --------------------------------------------------------------------
+
+/**
+ * The captions' edge: its thickness, blur and shadow distance as fractions of the caption's font size (the
+ * Arial Black size with capitals as tall), whether the edge takes a dark tone of the caption colour, and how
+ * strong the shadow is (0–1).
+ */
+export interface ViralCaptionEdgeSpec {
+  bord: number;
+  blur: number;
+  shadow: number;
+  shadowOpacity: number;
+  tinted: boolean;
+}
+const CAPTION_EDGES: Record<ViralCaptionEdge, ViralCaptionEdgeSpec> = {
+  classic: { bord: 0.09, blur: 0, shadow: 0.05, shadowOpacity: 0.5, tinted: false },
+  thin: { bord: 0.05, blur: 0, shadow: 0.03, shadowOpacity: 0.5, tinted: false },
+  thick: { bord: 0.13, blur: 0, shadow: 0.05, shadowOpacity: 0.5, tinted: false },
+  heavy: { bord: 0.18, blur: 0, shadow: 0.06, shadowOpacity: 0.5, tinted: false },
+  border: { bord: 0.09, blur: 0, shadow: 0, shadowOpacity: 0, tinted: false },
+  soft: { bord: 0.085, blur: 0.035, shadow: 0, shadowOpacity: 0, tinted: false },
+  halo: { bord: 0.14, blur: 0.09, shadow: 0, shadowOpacity: 0, tinted: false },
+  hard_shadow: { bord: 0.05, blur: 0, shadow: 0.11, shadowOpacity: 1, tinted: false },
+  tinted: { bord: 0.09, blur: 0, shadow: 0.05, shadowOpacity: 0.5, tinted: true },
+  shadow: { bord: 0.022, blur: 0, shadow: 0.07, shadowOpacity: 0.85, tinted: false },
+};
+export function viralCaptionEdgeSpec(edge: ViralCaptionEdge | undefined | null): ViralCaptionEdgeSpec {
+  return CAPTION_EDGES[(edge || 'classic') as ViralCaptionEdge] || CAPTION_EDGES.classic;
+}
+/** `hex` mixed with black: `keep` (0–1) of the colour stays */
+export function viralDarken(hex: string, keep: number): string {
+  const rgb = parseViralHex(hex) || [255, 255, 255];
+  return toHex(rgb.map((v) => v * Math.max(0, Math.min(1, keep))) as [number, number, number]);
+}
+/** Colour of the captions' edge for a design */
+export function viralCaptionEdgeHex(edge: ViralCaptionEdge | undefined | null, captionHex: string): string {
+  return viralCaptionEdgeSpec(edge).tinted ? viralDarken(captionHex, 0.26) : '#000000';
+}
+/** "dim": the colour of the words that are not being said */
+export const viralCaptionDimHex = (captionHex: string): string => viralDarken(captionHex, 0.5);
+/** Numbers of the caption animations shared by the render and the page */
+export const VIRAL_CAPTION_ANIM = {
+  /** "outline": the spoken word's edge next to the usual one */
+  outlineGrow: 1.4,
+  /** "glow": edge and blur of the spoken word's glow, as fractions of the caption's font size */
+  glowBord: 0.085,
+  glowBlur: 0.07,
+  /** "slant": how far the spoken word leans (shear; 0.2 ≈ 11°) */
+  slant: 0.2,
+  /** "stretch": the spoken word's height */
+  stretchY: 1.28,
+  /** "reveal": the size a word appears at before settling (in 0.12 s) */
+  revealFrom: 1.14,
+} as const;

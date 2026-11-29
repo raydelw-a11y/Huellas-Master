@@ -107,7 +107,12 @@ export interface ViralTitleSpan {
  */
 export function computeViralTitleTimeline(
   totalDurSec: number,
-  opts: { hasTitle: boolean; showNotice: boolean }
+  opts: {
+    hasTitle: boolean;
+    showNotice: boolean;
+    /** How long one word takes to go from big to small and the delay between words (the design's transition) */
+    shrink?: { durSec: number; staggerSec: number } | null;
+  }
 ): {
   big: ViralTitleSpan | null;
   small: ViralTitleSpan | null;
@@ -119,7 +124,9 @@ export function computeViralTitleTimeline(
   const bigEnd = opts.hasTitle ? Math.min(total, 8) : 0;
   const big = opts.hasTitle && total > 0 ? { startSec: 0, endSec: bigEnd } : null;
   const small = opts.hasTitle && total > bigEnd + 1 ? { startSec: bigEnd - 0.05, endSec: total } : null;
-  const morph = small ? { startSec: bigEnd - 0.4, durSec: 0.6, staggerSec: 0.04 } : null;
+  const shrinkDur = opts.shrink && opts.shrink.durSec > 0 ? opts.shrink.durSec : 0.6;
+  const shrinkStagger = opts.shrink && opts.shrink.staggerSec >= 0 ? opts.shrink.staggerSec : 0.04;
+  const morph = small ? { startSec: bigEnd - 0.4, durSec: shrinkDur, staggerSec: shrinkStagger } : null;
   const notices: ViralTitleSpan[] = [];
   if (opts.showNotice) {
     const NOTICE_SEC = 5;

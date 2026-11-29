@@ -20,15 +20,27 @@ import {
   viralTitleLineStepFactor,
   viralTitleEntrance,
   viralTextureStrength,
+  viralTitleUnderPasses,
+  viralTitleUnderReach,
+  viralUnderInkHex,
+  viralPatternTexture,
+  viralTitleShrinkSpec,
   VIRAL_TITLE_SLIDE_FRAC,
   VIRAL_TITLE_ZOOM_FROM,
   VIRAL_TITLE_BLUR_UNITS,
+  VIRAL_TITLE_RISE_FRAC,
+  VIRAL_TITLE_GROW_FROM,
+  VIRAL_TITLE_BOUNCE,
+  VIRAL_TITLE_UNFOLD_FROM,
+  VIRAL_SHRINK_SWAP,
+  VIRAL_SHRINK_MOVE,
   type ViralDocStyle,
   type ViralFontDef,
   type ViralOutline,
   type ViralShadow,
   type ViralTexture,
   type ViralTitleAnim,
+  type ViralTitleShrink,
 } from '../src/utils/viralStyle';
 
 export const VIRAL_TITLE_FONT_NAME = 'League Gothic';
@@ -39,6 +51,9 @@ export interface ViralTitleDrawLook {
   /** ASS colours (&HBBGGRR&) of most of the title and of its last line */
   mainAss: string;
   accentAss: string;
+  /** The same two colours as #RRGGBB (for the pieces under the letters that take one of them) */
+  mainHex: string;
+  accentHex: string;
   texture: ViralTexture;
   /** 0–1 (0.5 is the classic amount of wear) */
   textureAmount: number;
@@ -51,6 +66,8 @@ export function viralTitleDrawLookFor(style?: ViralDocStyle | null): ViralTitleD
     font: viralFontById(st.titleFont),
     mainAss: viralHexToAss(st.titleColor),
     accentAss: viralHexToAss(st.titleAccentColor),
+    mainHex: st.titleColor,
+    accentHex: st.titleAccentColor,
     texture: st.texture,
     textureAmount: viralTextureStrength(st.textureAmount),
     outline: st.outline,
@@ -61,6 +78,9 @@ const CLASSIC_LOOK = viralTitleDrawLookFor(null);
 
 export interface ViralTitleArt {
   path: string;
+  /** Where the image's left edge goes, from the frame's left edge (negative: it is wider than the frame so a
+   *  wide shadow is not cut at the sides) */
+  x: number;
   width: number;
   height: number;
   /** Rows of transparent padding above the first line of text (shadow room) */
@@ -193,42 +213,27 @@ function buildTitleAss(opts: {
       tags: (w) => `\\alpha&H00&\\1c${wordColor(w)}\\3c${wordColor(w)}\\bord${inkBord.toFixed(2)}`,
     });
   } else {
-    const black = '\\1c&H000000&\\3c&H000000&';
-    if (look.shadow === 'soft') {
+    // The shadow's pieces and then the outline's: the same list the page's preview draws (src/utils/viralStyle.ts)
+    const alphaHex = (opacity: number) =>
+      Math.round((1 - Math.max(0, Math.min(1, opacity))) * 255)
+        .toString(16)
+        .toUpperCase()
+        .padStart(2, '0');
+    for (const piece of viralTitleUnderPasses(look.shadow, look.outline)) {
+      const bord = Math.max(1, u * piece.bord);
+      // A crisp edge still gets a hair of blur so it is not jagged; an offset copy stays sharp
+      const blur = piece.blur > 0 ? Math.max(2, u * piece.blur) : piece.dx || piece.dy ? 0 : 0.6;
+      const a = alphaHex(piece.opacity);
       passes.push({
-        dx: 0,
-        dy: 0,
-        tags: () =>
-          `\\alpha&H00&${black}\\bord${Math.max(4, u * 0.075).toFixed(2)}\\blur${Math.max(5, u * 0.085).toFixed(1)}\\1a&H12&\\3a&H12&`,
+        dx: u * piece.dx,
+        dy: u * piece.dy,
+        tags: (w) => {
+          const ink = viralHexToAss(
+            viralUnderInkHex(piece.ink, w.gold ? look.accentHex : look.mainHex, w.gold ? look.mainHex : look.accentHex)
+          );
+          return `\\alpha&H00&\\1c${ink}\\3c${ink}\\bord${bord.toFixed(2)}\\blur${blur.toFixed(1)}\\1a&H${a}&\\3a&H${a}&`;
+        },
       });
-    } else if (look.shadow === 'hard') {
-      // A faint halo so the letters still read on a bright picture, then the offset shadow
-      passes.push({
-        dx: 0,
-        dy: 0,
-        tags: () => `\\alpha&H00&${black}\\bord${Math.max(2, u * 0.03).toFixed(2)}\\blur${Math.max(3, u * 0.05).toFixed(1)}\\1a&H70&\\3a&H70&`,
-      });
-      passes.push({
-        dx: u * 0.05,
-        dy: u * 0.06,
-        tags: () => `\\alpha&H00&${black}\\bord${inkBord.toFixed(2)}\\blur0\\1a&H20&\\3a&H20&`,
-      });
-    } else if (look.shadow === 'glow') {
-      passes.push({
-        dx: 0,
-        dy: 0,
-        tags: () => `\\alpha&H00&${black}\\bord${Math.max(3, u * 0.05).toFixed(2)}\\blur${Math.max(4, u * 0.07).toFixed(1)}\\1a&H38&\\3a&H38&`,
-      });
-      passes.push({
-        dx: 0,
-        dy: 0,
-        tags: (w) =>
-          `\\alpha&H00&\\1c${wordColor(w)}\\3c${wordColor(w)}\\bord${Math.max(3, u * 0.05).toFixed(2)}\\blur${Math.max(6, u * 0.12).toFixed(1)}\\1a&H50&\\3a&H50&`,
-      });
-    }
-    if (look.outline !== 'none') {
-      const edge = Math.max(2, u * (look.outline === 'thick' ? 0.065 : 0.032));
-      passes.push({ dx: 0, dy: 0, tags: () => `\\alpha&H00&${black}\\bord${edge.toFixed(2)}\\blur0.6` });
     }
   }
   const shown = (pass: Pass) => (w: TitleWord) => `{${pass.tags(w)}}${w.text}`;
@@ -370,6 +375,43 @@ function texturedTitleGraph(opts: {
       chains.push(`${src(`255*${hash(29)}`, canvasW / (g * 16), canvasH / (g * 16))},${up('bicubic')}[nblot]`);
       chains.push(`[nfine][nblot]blend=all_expr='if(gt(A,255-${n(Math.min(140, a * 150), 1)}*max(0,B-105)/150),0,255)',gblur=sigma=0.8[mink]`);
       masks.push('mink');
+    } else if (look.texture === 'halftone' || look.texture === 'lines' || look.texture === 'hatch') {
+      // Regular patterns, with the sizes the page's preview uses (see viralPatternTexture)
+      const pt = viralPatternTexture(look.texture, a);
+      if (pt) {
+        const P = Math.max(4, u * pt.period);
+        const full = `nullsrc=s=${canvasW}x${canvasH}:r=1,format=gray`;
+        if (look.texture === 'halftone') {
+          const R = u * pt.radius;
+          chains.push(`${full},geq=lum='255*clip(hypot(mod(X,${n(P, 2)})-${n(P / 2, 2)},mod(Y,${n(P, 2)})-${n(P / 2, 2)})-${n(R, 2)}+0.5,0,1)'[mpat]`);
+        } else if (look.texture === 'lines') {
+          const G = u * pt.gap;
+          chains.push(`${full},geq=lum='255*clip(mod(Y,${n(P, 2)})-${n(G, 2)}+0.5,0,1)'[mpat]`);
+        } else {
+          const G = u * pt.gap;
+          chains.push(`${full},geq=lum='255*clip((mod(X+Y,${n(P * Math.SQRT2, 2)})-${n(G * Math.SQRT2, 2)})/1.4142+0.5,0,1)'[mpat]`);
+        }
+        masks.push('mpat');
+      }
+    } else if (look.texture === 'cracked') {
+      // Cracks: the contour lines of two smooth noises of different sizes
+      const crack = (seed: number, size: number, label: string) => {
+        chains.push(
+          `${src(`255*${hash(seed)}`, canvasW / (g * size), canvasH / (g * size))},${up('bicubic')},lutyuv=y='if(lt(abs(val-128),${n(1.2 + 7 * a, 2)}),0,255)',gblur=sigma=0.6[${label}]`
+        );
+        masks.push(label);
+      };
+      crack(71, 22, 'mcrka');
+      crack(73, 11, 'mcrkb');
+    } else if (look.texture === 'dust') {
+      // Sparse specks, a few of them larger
+      chains.push(
+        `${src(`if(gt(${hash(91)},${n(1 - (0.01 + 0.07 * a), 5)}),0,255)`, canvasW / (g * 2.4), canvasH / (g * 2.4))},${up('bilinear')},lutyuv=y='if(lt(val,150),0,255)',gblur=sigma=0.6[mdusta]`
+      );
+      chains.push(
+        `${src(`if(gt(${hash(97)},${n(1 - (0.004 + 0.02 * a), 5)}),0,255)`, canvasW / (g * 5), canvasH / (g * 5))},${up('bicubic')},lutyuv=y='if(lt(val,150),0,255)',gblur=sigma=0.7[mdustb]`
+      );
+      masks.push('mdusta', 'mdustb');
     }
   }
   const out: string[] = [
@@ -450,8 +492,13 @@ function fitFontSize(
   return Math.max(18, Math.min(maxFontSize, (refSize * maxTextWidthPx) / refTextW));
 }
 
+/** How far the look's shadow and outline reach beyond the letters, in title units */
+const reachOf = (look: ViralTitleDrawLook) => viralTitleUnderReach(look.shadow, look.outline);
 /** `unit`: the font size in title units (the League Gothic size with capitals as tall), see viralTitleUnit */
-const padFor = (unit: number) => Math.round(Math.max(28, unit * 0.36));
+const padFor = (unit: number, look: ViralTitleDrawLook) => Math.round(Math.max(28, unit * Math.max(0.36, reachOf(look) + 0.06)));
+/** Extra width on each side of the frame so a wide shadow is not cut where the text comes near the edge */
+const sideRoomFor = (unit: number, frameW: number, look: ViralTitleDrawLook) =>
+  2 * Math.ceil(Math.max(0, unit * (reachOf(look) + 0.04) - frameW * 0.07) / 2);
 /** Tall enough for the lines at their distance plus the last line's full height in the font's own size. */
 const canvasHeightFor = (lineCount: number, fontSize: number, look: ViralTitleDrawLook) => {
   const unit = viralTitleUnit(look.font, fontSize);
@@ -459,7 +506,7 @@ const canvasHeightFor = (lineCount: number, fontSize: number, look: ViralTitleDr
     lineCount * unit * 1.05,
     (lineCount - 1) * unit * VIRAL_TITLE_LOOK.lineStep * viralTitleLineStepFactor(look.font) + fontSize * 1.05
   );
-  return 2 * Math.round((padFor(unit) * 2 + linesH + 40) / 2);
+  return 2 * Math.round((padFor(unit, look) * 2 + linesH + 40) / 2);
 };
 /** The font file is where the render looks for it (a font with no file is one the system has). */
 const fontAvailable = (fontsDir: string, look: ViralTitleDrawLook) =>
@@ -493,8 +540,10 @@ export function renderViralTitleArt(opts: {
   try {
     const fontSize = fitFontSize(ffmpegBin, fontsDir, tmp, 'art', lines, maxTextWidthPx, maxFontSize, look);
     if (!fontSize) return null;
-    const pad = padFor(viralTitleUnit(look.font, fontSize));
-    const canvasW = 2 * Math.round(frameW / 2);
+    const artUnit = viralTitleUnit(look.font, fontSize);
+    const pad = padFor(artUnit, look);
+    const sideRoom = sideRoomFor(artUnit, frameW, look);
+    const canvasW = 2 * Math.round(frameW / 2) + 2 * sideRoom;
     const canvasH = canvasHeightFor(lines.length, fontSize, look);
     const assArgs = { canvasW, canvasH, lines, fontSize, topY: pad, look };
     const textAss = tmp.write('art_text.ass', buildTitleAss({ ...assArgs, shadow: false }));
@@ -509,7 +558,7 @@ export function renderViralTitleArt(opts: {
       console.warn('[ViralClips] No se pudo dibujar el texto:', r.stderr.slice(-400));
       return null;
     }
-    return { path: outPath, width: canvasW, height: cropH, padTop: box.y1 - cropY };
+    return { path: outPath, x: -sideRoom, width: canvasW, height: cropH, padTop: box.y1 - cropY };
   } catch (e) {
     console.warn('[ViralClips] No se pudo dibujar el texto:', e);
     return null;
@@ -563,17 +612,18 @@ export function renderViralTitleWords(opts: {
     // The small line is never bigger than the opening title
     const smallFont = Math.min(smallFontFit, bigFont);
     const scale = smallFont / bigFont;
-    const canvasW = 2 * Math.round(frameW / 2);
-
     // Where each word sits: one frame per word, in the big title and in the small line
     const bigUnit = viralTitleUnit(look.font, bigFont);
-    const bigPad = padFor(bigUnit);
+    // Wider than the frame when the shadow is: positions are taken back to the frame at the end
+    const sideRoom = sideRoomFor(bigUnit, frameW, look);
+    const canvasW = 2 * Math.round(frameW / 2) + 2 * sideRoom;
+    const bigPad = padFor(bigUnit, look);
     const bigH = canvasHeightFor(bigLines.length, bigFont, look);
     const bigArgs = { canvasW, canvasH: bigH, lines: bigLines, fontSize: bigFont, topY: bigPad, oneWordPerSecond: true, look };
     const bigTextAss = tmp.write('big_text.ass', buildTitleAss({ ...bigArgs, shadow: false }));
     const bigShadowAss = tmp.write('big_shadow.ass', buildTitleAss({ ...bigArgs, shadow: true }));
     const bigBoxes = measureAssBoxes(ffmpegBin, fontsDir, bigTextAss, canvasW, bigH, wordCount);
-    const smallPad = padFor(viralTitleUnit(look.font, smallFont));
+    const smallPad = padFor(viralTitleUnit(look.font, smallFont), look);
     const smallH = canvasHeightFor(smallLines.length, smallFont, look);
     const smallTextAss = tmp.write(
       'small_text.ass',
@@ -603,7 +653,7 @@ export function renderViralTitleWords(opts: {
         return null;
       }
       // Cut each word out of its frame, with room for its shadow
-      const margin = Math.round(bigUnit * 0.3);
+      const margin = Math.round(bigUnit * Math.max(0.3, reachOf(look) + 0.04));
       const crops = (bigBoxes as Box[]).map((b) => {
         const x = Math.max(0, b.x1 - margin);
         const y = Math.max(0, b.y1 - margin);
@@ -636,10 +686,10 @@ export function renderViralTitleWords(opts: {
           path: outFiles[k],
           width: c.w,
           height: c.h,
-          bigX: c.x,
+          bigX: c.x - sideRoom,
           bigY: c.y - bigInkTop,
           // The word's ink starts (big.x1 - c.x) pixels into the image; shrunk, that offset shrinks too
-          smallX: small.x1 - (big.x1 - c.x) * scale,
+          smallX: small.x1 - sideRoom - (big.x1 - c.x) * scale,
           smallY: small.y1 - smallInkTop - (big.y1 - c.y) * scale,
         };
       });
@@ -664,8 +714,9 @@ export function renderViralTitleWords(opts: {
 /**
  * ffmpeg inputs and filter chain that lay the title's words over `inLabel`: each word comes in (the design's
  * animation; the classic one is a short fade of the whole title), sits in the big title, then (with `morph`)
- * shrinks and glides to its place in the small line, one word slightly after the other, easing in and out,
- * and stays there until the end of the clip.
+ * becomes part of the small line that stays until the end of the clip, the way the design's transition says:
+ * gliding and shrinking to its place, or leaving while a small copy of it arrives there.
+ * Every curve here is the one the page's preview draws (viralTitleEntranceState / viralTitleShrinkState).
  */
 export function buildViralTitleWordFilters(opts: {
   art: ViralTitleWordsArt;
@@ -679,17 +730,26 @@ export function buildViralTitleWordFilters(opts: {
   morph: { startSec: number; durSec: number; staggerSec: number } | null;
   /** How the words come in (the design's); absent, the classic fade */
   anim?: ViralTitleAnim;
+  /** How the big title becomes the small line (the design's); absent, each word glides to its place */
+  shrink?: ViralTitleShrink;
   /** Frame width, for the animations that move the words */
   frameW?: number;
 }): { inputArgs: string[]; chain: string; outLabel: string } {
   const { art, firstInputIdx, titleTopY, totalDurSec, morph } = opts;
   const anim: ViralTitleAnim = opts.anim || 'fade';
+  const spec = viralTitleShrinkSpec(opts.shrink);
   const frameW = opts.frameW || 1440;
   const inputArgs: string[] = [];
   let chain = '';
   let last = opts.inLabel;
   const f = (n: number) => n.toFixed(3);
   const count = art.words.length;
+  // A transparent strip beside the word and a window that slides over both: the word is shown (or hidden)
+  // from its left edge as `progress` goes 0 → 1
+  const wipeIn = (w: number, h: number, progress: string) =>
+    `,pad=w=${w * 2}:h=${h}:x=${w}:y=0:color=black@0.0,crop=w=${w}:h=${h}:x='${w}*${progress}':y=0:exact=1`;
+  const wipeOut = (w: number, h: number, progress: string) =>
+    `,pad=w=${w * 2}:h=${h}:x=0:y=0:color=black@0.0,crop=w=${w}:h=${h}:x='${w}*${progress}':y=0:exact=1`;
   art.words.forEach((w, k) => {
     inputArgs.push('-loop', '1', '-framerate', '30', '-t', f(totalDurSec + 0.5), '-i', w.path);
     const x0 = w.bigX;
@@ -697,63 +757,178 @@ export function buildViralTitleWordFilters(opts: {
     const { startSec: inAt, durSec: inDur } = viralTitleEntrance(anim, k, count);
     // 0 → 1 while the word comes in
     const pin = `clip((t-${f(inAt)})/${f(inDur)},0,1)`;
+    const out3 = `pow(1-${pin},3)`;
     let pre = `format=rgba`;
-    let sizeMul = '';
+    // Size on top of the word's own, as expressions (width and height), and what is added to its place
+    const mulX: string[] = [];
+    const mulY: string[] = [];
     let xAdd = '';
     let yAdd = '';
-    let blurChain = '';
+    let wantsBlurCopy = false;
+    const fadeIn = (sec: number) => {
+      pre += `,fade=t=in:st=${f(inAt)}:d=${f(sec)}:alpha=1`;
+    };
     if (anim === 'slide') {
-      pre += `,fade=t=in:st=${f(inAt)}:d=0.2:alpha=1`;
-      xAdd = `-${f(frameW * VIRAL_TITLE_SLIDE_FRAC)}*pow(1-${pin},3)`;
+      fadeIn(0.2);
+      xAdd += `-${f(frameW * VIRAL_TITLE_SLIDE_FRAC)}*${out3}`;
+    } else if (anim === 'slide_right') {
+      fadeIn(0.2);
+      xAdd += `+${f(frameW * VIRAL_TITLE_SLIDE_FRAC)}*${out3}`;
+    } else if (anim === 'rise') {
+      fadeIn(0.2);
+      yAdd += `+${f(frameW * VIRAL_TITLE_RISE_FRAC)}*${out3}`;
+    } else if (anim === 'fall') {
+      fadeIn(0.2);
+      yAdd += `-${f(frameW * VIRAL_TITLE_RISE_FRAC)}*${out3}`;
     } else if (anim === 'zoom') {
-      pre += `,fade=t=in:st=${f(inAt)}:d=0.1:alpha=1`;
+      fadeIn(0.1);
       // Starts bigger and lands on its place, growing from its centre
-      const extra = `(${f(VIRAL_TITLE_ZOOM_FROM - 1)}*(1-${pin}*${pin}))`;
-      sizeMul = `*(1+${extra})`;
-      xAdd = `-${f(w.width / 2)}*${extra}`;
-      yAdd = `-${f(w.height / 2)}*${extra}`;
+      const m = `(1+${f(VIRAL_TITLE_ZOOM_FROM - 1)}*(1-${pin}*${pin}))`;
+      mulX.push(m);
+      mulY.push(m);
+    } else if (anim === 'grow') {
+      fadeIn(0.12);
+      const m = `(1+${f(VIRAL_TITLE_GROW_FROM - 1)}*${out3})`;
+      mulX.push(m);
+      mulY.push(m);
+    } else if (anim === 'bounce') {
+      fadeIn(0.1);
+      const B = VIRAL_TITLE_BOUNCE;
+      const m = `if(lt(${pin},${f(B.upTo)}),${f(B.from)}+${f(B.peak - B.from)}*${pin}/${f(B.upTo)},${f(B.peak)}+${f(1 - B.peak)}*(${pin}-${f(B.upTo)})/${f(1 - B.upTo)})`;
+      mulX.push(`(${m})`);
+      mulY.push(`(${m})`);
+    } else if (anim === 'unfold') {
+      fadeIn(0.06);
+      mulY.push(`(${f(VIRAL_TITLE_UNFOLD_FROM)}+${f(1 - VIRAL_TITLE_UNFOLD_FROM)}*(1-${out3}))`);
     } else if (anim === 'wipe') {
-      // A transparent strip as wide as the word to its left; the window slides from the strip onto the word
-      pre += `,fade=t=in:st=${f(inAt)}:d=0.03:alpha=1,pad=w=${w.width * 2}:h=${w.height}:x=${w.width}:y=0:color=black@0.0,crop=w=${w.width}:h=${w.height}:x='${w.width}*${pin}':y=0:exact=1`;
-      xAdd = `-${f(w.width)}*(1-${pin})`;
+      fadeIn(0.03);
+      pre += wipeIn(w.width, w.height, pin);
+      xAdd += `-${f(w.width)}*(1-${pin})`;
     } else if (anim === 'blur') {
       // A blurred copy comes first and gives way to the sharp word
-      const sigma = Math.max(2, art.unit * VIRAL_TITLE_BLUR_UNITS);
-      const fadeOutAt = inAt + inDur * 0.45;
-      blurChain =
-        `;[${firstInputIdx + k}:v]split[twa${k}][twb${k}]` +
-        `;[twb${k}]format=rgba,trim=duration=${f(inAt + inDur + 0.1)},gblur=sigma=${f(sigma)},fade=t=in:st=${f(inAt)}:d=0.2:alpha=1,fade=t=out:st=${f(fadeOutAt)}:d=${f(inDur * 0.55)}:alpha=1[twblur${k}]`;
+      wantsBlurCopy = true;
       pre += `,fade=t=in:st=${f(inAt + inDur * 0.3)}:d=${f(inDur * 0.7)}:alpha=1`;
     } else {
       // fade (the whole title), words and typewriter (one after another, soft or sharp)
-      pre += `,fade=t=in:st=${f(inAt)}:d=${f(inDur)}:alpha=1`;
+      fadeIn(inDur);
     }
-    let scaleFilter = '';
+
+    // The change from big to small
+    const swap = morph && spec.kind === 'swap';
+    const t0 = morph ? morph.startSec + k * morph.staggerSec : 0;
+    let glideScale = '';
     let xExpr = f(x0);
     let yExpr = f(y0);
-    if (morph) {
-      const p = `clip((t-${f(morph.startSec + k * morph.staggerSec)})/${f(morph.durSec)},0,1)`;
-      // Smoothstep: starts and lands gently
-      const e = `(${p}*${p}*(3-2*${p}))`;
-      const sizeExpr = (px: number) => `max(2,${px}*(1+(${f(art.scale)}-1)*${e})${sizeMul})`;
-      scaleFilter = `,scale=w='${sizeExpr(w.width)}':h='${sizeExpr(w.height)}':eval=frame:flags=bilinear`;
+    let trimMain = '';
+    let smallChain = '';
+    let smallOverlay: { x: string; y: string } | null = null;
+    if (morph && !swap) {
+      const p = `clip((t-${f(t0)})/${f(morph.durSec)},0,1)`;
+      // Smoothstep (starts and lands gently), a curve that overshoots and settles, or a fast landing
+      const e =
+        spec.ease === 'back'
+          ? `(1+2.70158*pow(${p}-1,3)+1.70158*pow(${p}-1,2))`
+          : spec.ease === 'out'
+          ? `(1-pow(1-${p},3))`
+          : `(${p}*${p}*(3-2*${p}))`;
+      const ey = spec.arc ? `(${e}*${e})` : e;
+      glideScale = `(1+(${f(art.scale)}-1)*${e})`;
       xExpr = `${f(x0)}+(${f(w.smallX)}-${f(x0)})*${e}`;
-      yExpr = `${f(y0)}+(${f(titleTopY + w.smallY)}-${f(y0)})*${e}`;
-    } else if (sizeMul) {
-      scaleFilter = `,scale=w='max(2,${w.width}${sizeMul})':h='max(2,${w.height}${sizeMul})':eval=frame:flags=bilinear`;
+      yExpr = `${f(y0)}+(${f(titleTopY + w.smallY)}-${f(y0)})*${ey}`;
+    } else if (morph && swap) {
+      const S = VIRAL_SHRINK_SWAP;
+      const M = VIRAL_SHRINK_MOVE;
+      const outDur = morph.durSec * S.outShare;
+      const inStart = t0 + morph.durSec * S.inAt;
+      const inDur2 = morph.durSec * (1 - S.inAt);
+      const po = `clip((t-${f(t0)})/${f(outDur)},0,1)`;
+      const pi = `clip((t-${f(inStart)})/${f(inDur2)},0,1)`;
+      const fadeOut = `,fade=t=out:st=${f(t0)}:d=${f(outDur)}:alpha=1`;
+      // The big word leaves...
+      if (spec.swap === 'fade') pre += fadeOut;
+      else if (spec.swap === 'zoom') {
+        pre += fadeOut;
+        const m = `(1+${f(M.zoomOutTo - 1)}*${po})`;
+        mulX.push(m);
+        mulY.push(m);
+      } else if (spec.swap === 'slide') {
+        pre += fadeOut;
+        xAdd += `-${f(frameW * M.slideFrac)}*${po}*${po}`;
+      } else if (spec.swap === 'drop') {
+        pre += fadeOut;
+        yAdd += `+${f(frameW * M.dropFrac)}*${po}*${po}`;
+      } else if (spec.swap === 'wipe') {
+        pre += wipeOut(w.width, w.height, po);
+        xAdd += `+${f(w.width)}*${po}`;
+      }
+      trimMain = `,trim=duration=${f(t0 + outDur)}`;
+      // ...and the same word, already small, arrives at its place in the line that stays
+      const sw = Math.max(2, Math.round(w.width * art.scale));
+      const sh = Math.max(2, Math.round(w.height * art.scale));
+      let sPre = `format=rgba,scale=${sw}:${sh}:flags=bicubic,setpts=PTS+${f(inStart)}/TB`;
+      let sx = f(w.smallX);
+      let sy = f(titleTopY + w.smallY);
+      const sFade = (sec: number) => `,fade=t=in:st=${f(inStart)}:d=${f(Math.max(0.02, sec))}:alpha=1`;
+      const sOut3 = `pow(1-${pi},3)`;
+      if (spec.swap === 'fade') sPre += sFade(inDur2);
+      else if (spec.swap === 'zoom') {
+        sPre += sFade(inDur2 * 0.4);
+        const m = `(1+${f(M.zoomInFrom - 1)}*(1-${pi}*${pi}))`;
+        sPre += `,scale=w='max(2,${sw}*${m})':h='max(2,${sh}*${m})':eval=frame:flags=bilinear`;
+        sx += `-${f(sw / 2)}*(${m}-1)`;
+        sy += `-${f(sh / 2)}*(${m}-1)`;
+      } else if (spec.swap === 'slide') {
+        sPre += sFade(inDur2 * 0.4);
+        sx += `+${f(frameW * M.slideFrac)}*${sOut3}`;
+      } else if (spec.swap === 'drop') {
+        sPre += sFade(inDur2 * 0.4);
+        sy += `-${f(frameW * M.dropFrac)}*${sOut3}`;
+      } else if (spec.swap === 'wipe') {
+        sPre += wipeIn(sw, sh, pi);
+        sx += `-${f(sw)}*(1-${pi})`;
+      }
+      smallChain = sPre;
+      smallOverlay = { x: sx, y: sy };
     }
+
+    // Size: the entrance's and the leaving's own, times the glide's; the word grows and shrinks from its centre
+    const mx = [glideScale, ...mulX].filter(Boolean);
+    const my = [glideScale, ...mulX.length || mulY.length ? mulY : []].filter(Boolean);
+    const extraX = mulX.length ? `(${mulX.join('*')})` : '';
+    const extraY = mulY.length ? `(${mulY.join('*')})` : '';
+    let scaleFilter = '';
+    if (mx.length || my.length) {
+      const wExpr = `max(2,${w.width}${mx.map((m) => `*${m}`).join('')})`;
+      const hExpr = `max(2,${w.height}${my.map((m) => `*${m}`).join('')})`;
+      scaleFilter = `,scale=w='${wExpr}':h='${hExpr}':eval=frame:flags=bilinear`;
+    }
+    if (extraX) xAdd += `-${f(w.width / 2)}*(${extraX}-1)`;
+    if (extraY) yAdd += `-${f(w.height / 2)}*(${extraY}-1)`;
     xExpr += xAdd;
     yExpr += yAdd;
-    const next = `vtw${k}`;
-    if (blurChain) {
-      chain += blurChain;
+
+    // The streams this word needs: itself, a blurred copy for the "blur" entrance, a small copy for a swap
+    const src = `${firstInputIdx + k}:v`;
+    const copies = 1 + (wantsBlurCopy ? 1 : 0) + (smallChain ? 1 : 0);
+    let mainIn = `[${src}]`;
+    if (copies > 1) {
+      const labels = [`twa${k}`, ...(wantsBlurCopy ? [`twb${k}`] : []), ...(smallChain ? [`tws${k}`] : [])];
+      chain += `;[${src}]split=${copies}${labels.map((l) => `[${l}]`).join('')}`;
+      mainIn = `[twa${k}]`;
+    }
+    if (wantsBlurCopy) {
+      const sigma = Math.max(2, art.unit * VIRAL_TITLE_BLUR_UNITS);
+      const fadeOutAt = inAt + inDur * 0.45;
+      chain += `;[twb${k}]format=rgba,trim=duration=${f(inAt + inDur + 0.1)},gblur=sigma=${f(sigma)},fade=t=in:st=${f(inAt)}:d=0.2:alpha=1,fade=t=out:st=${f(fadeOutAt)}:d=${f(inDur * 0.55)}:alpha=1[twblur${k}]`;
       chain += `;[${last}][twblur${k}]overlay=x='${f(x0)}':y='${f(y0)}':eof_action=pass:format=auto[vtwb${k}]`;
       last = `vtwb${k}`;
-      chain += `;[twa${k}]${pre}${scaleFilter}[tword${k}];[${last}][tword${k}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass:format=auto[${next}]`;
-    } else {
-      chain += `;[${firstInputIdx + k}:v]${pre}${scaleFilter}[tword${k}];[${last}][tword${k}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass:format=auto[${next}]`;
     }
-    last = next;
+    chain += `;${mainIn}${pre}${trimMain}${scaleFilter}[tword${k}];[${last}][tword${k}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass:format=auto[vtw${k}]`;
+    last = `vtw${k}`;
+    if (smallChain && smallOverlay) {
+      chain += `;[tws${k}]${smallChain}[tsmall${k}];[${last}][tsmall${k}]overlay=x='${smallOverlay.x}':y='${smallOverlay.y}':eof_action=pass:format=auto[vts${k}]`;
+      last = `vts${k}`;
+    }
   });
   return { inputArgs, chain, outLabel: last };
 }
