@@ -23043,6 +23043,8 @@ app.get('/api/viral-clips/saved', (req, res) => {
       ok: true,
       clips: Array.isArray(data?.clips) ? data.clips : [],
       selectedClipId: String(data?.selectedClipId || ''),
+      // When that clip was chosen (on whichever device chose it last)
+      selectedClipAt: Number(data?.selectedClipAt || 0),
       savedAt: Number(data?.savedAt || 0),
       // Link to the full documentary on YouTube (goes in the pinned comment of Facebook posts)
       youtubeUrl: String(data?.youtubeUrl || ''),
@@ -23104,8 +23106,12 @@ app.post('/api/viral-clips/saved', (req, res) => {
     let prevYoutubeUrl = '';
     let prevDocStyle: any = null;
     let prevDocStyleLocked = false;
+    let prevSelectedId = '';
+    let prevSelectedAt = 0;
     try {
       const prev = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+      prevSelectedId = String(prev?.selectedClipId || '');
+      prevSelectedAt = Number(prev?.selectedClipAt || 0);
       // A page that loaded the list before another device marked a clip as published sends its old copy of
       // the whole list: the newer "published" mark of each clip is kept, whoever saves
       const prevById = new Map<string, any>((Array.isArray(prev?.clips) ? prev.clips : []).map((c: any) => [String(c?.id || ''), c]));
@@ -23132,12 +23138,21 @@ app.post('/api/viral-clips/saved', (req, res) => {
     // A Gemini answer waiting to be turned into clips survives list saves until the page says it applied it
     const clearedAt = Number(req.body?.clearPendingGeminiAt || 0);
     const keepPending = prevPending && !(clearedAt > 0 && clearedAt >= Number(prevPending.at || 0));
+    // The selected clip is the one chosen LAST on any device: a page left open elsewhere saves the whole list
+    // with its own, older choice, and that must not bring the list back to it
+    let selectedClipId = String(req.body?.selectedClipId || '');
+    let selectedClipAt = Number(req.body?.selectedClipAt || 0);
+    if (prevSelectedAt > selectedClipAt && clips.some((c: any) => String(c?.id || '') === prevSelectedId)) {
+      selectedClipId = prevSelectedId;
+      selectedClipAt = prevSelectedAt;
+    }
     writeFileAtomicUtf8(
       f,
       JSON.stringify({
         docId,
         clips,
-        selectedClipId: String(req.body?.selectedClipId || ''),
+        selectedClipId,
+        ...(selectedClipAt > 0 ? { selectedClipAt } : {}),
         savedAt: Date.now(),
         ...(youtubeUrl ? { youtubeUrl } : {}),
         ...(docStyle ? { docStyle } : {}),

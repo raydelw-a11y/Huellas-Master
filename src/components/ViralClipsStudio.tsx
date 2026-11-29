@@ -582,6 +582,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // 3. Generated Viral Clips & Active Selection
   const [viralClips, setViralClips] = useState<ViralClipSuggestion[]>([]);
   const [selectedClipId, setSelectedClipId] = useState<string>('');
+  const selectedClipSeenRef = useRef<string>('');
+  const selectedClipAtRef = useRef<number>(0);
+  const clipListBoxRef = useRef<HTMLDivElement | null>(null);
   const [copiedField, setCopiedField] = useState<string>('');
 
   // 4. Global Caption & Overlay Customization
@@ -995,6 +998,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
               }))
             );
             const sel = saved.find((c: any) => c.id === data.selectedClipId) || saved[0];
+            // The clip chosen last on any device, with the moment it was chosen
+            selectedClipSeenRef.current = sel.id;
+            selectedClipAtRef.current = Number(data.selectedClipAt) || 0;
             setSelectedClipId(sel.id);
             setPlayheadSec(Number(sel.startSec) || 0);
           }
@@ -1009,6 +1015,24 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       cancelled = true;
     };
   }, [sourceMode, selectedDocId]);
+  // When the selection changes on THIS device (not when it is read from the Mac) its moment is noted: the Mac
+  // keeps the choice made last, whichever device saves
+  useEffect(() => {
+    if (!selectedClipId || selectedClipId === selectedClipSeenRef.current) return;
+    selectedClipSeenRef.current = selectedClipId;
+    selectedClipAtRef.current = Date.now();
+  }, [selectedClipId]);
+  // The list (short on a phone) scrolls by itself to the selected clip, without moving the page
+  useEffect(() => {
+    const box = clipListBoxRef.current;
+    const item = box?.querySelector<HTMLElement>('[data-viral-clip-selected="1"]');
+    if (!box || !item) return;
+    const top = item.offsetTop; // the box is the items' positioned parent
+    const headH = 44;
+    if (top - headH < box.scrollTop || top + item.offsetHeight > box.scrollTop + box.clientHeight) {
+      box.scrollTop = Math.max(0, top - headH);
+    }
+  }, [selectedClipId, viralClips.length]);
   useEffect(() => {
     const docId = viralClipsDocIdRef.current;
     if (sourceMode !== 'doc' || !docId || docId !== selectedDocId) return;
@@ -1021,6 +1045,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           docId,
           clips: viralClips,
           selectedClipId,
+          selectedClipAt: selectedClipAtRef.current,
           youtubeUrl: docYoutubeUrl,
           docStyle,
           docStyleLocked,
@@ -2804,7 +2829,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             {/* LEFT 3 COLS: Ranked Viral Clips List */}
             {/* On a phone the list shows about three clips and scrolls for the rest */}
-            <div className="order-[-2] lg:order-none lg:col-span-3 bg-[#14110d] border border-amber-500/25 rounded-2xl p-3 space-y-2 max-h-[372px] lg:max-h-[760px] overflow-y-auto overscroll-contain">
+            <div
+              ref={clipListBoxRef}
+              className="relative order-[-2] lg:order-none lg:col-span-3 bg-[#14110d] border border-amber-500/25 rounded-2xl p-3 space-y-2 max-h-[372px] lg:max-h-[760px] overflow-y-auto overscroll-contain"
+            >
               <div className="sticky -top-3 z-10 -mx-3 -mt-3 px-4 pt-3 pb-1 bg-[#14110d] flex items-center justify-between border-b border-slate-800">
                 <span className="text-xs font-black text-amber-300 uppercase">
                   🏆 Clips Detectados ({viralClips.length})
@@ -2822,6 +2850,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 return (
                   <div
                     key={clip.id}
+                    data-viral-clip-selected={isSel ? '1' : undefined}
                     onClick={() => setSelectedClipId(clip.id)}
                     className={`p-3 rounded-xl border transition cursor-pointer space-y-1.5 ${
                       isSel
