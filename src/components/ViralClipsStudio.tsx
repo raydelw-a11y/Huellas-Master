@@ -155,6 +155,8 @@ export interface ViralClipSuggestion {
   publishedAt?: string;
   transcriptExcerpt: string;
   words: WordTimestamp[];
+  /** Where the words' times come from: the final video's subtitles ("real") or a spread by length ("estimated") */
+  wordsSource?: 'real' | 'estimated';
   reframeMode: 'center_fill' | 'fit_blur' | 'auto_pan';
   focusX: number;
   captionStyle: 'yellow_white' | 'opus_gold' | 'hormozi_green' | 'viral_box' | 'huellas_cinema';
@@ -538,6 +540,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const [docRootFolder, setDocRootFolder] = useState<string>('');
   const [sourceDurationSec, setSourceDurationSec] = useState<number>(180);
   const [transcriptSegments, setTranscriptSegments] = useState<TranscriptSegmentItem[]>([]);
+  // The transcript loaded now has estimated times (the Mac did not answer, or the documentary has no final
+  // video's subtitles): it must never replace words that were read from the real subtitles
+  const [transcriptEstimated, setTranscriptEstimated] = useState<boolean>(false);
   const [isLoadingSource, setIsLoadingSource] = useState<boolean>(false);
   const [sourceStatusMsg, setSourceStatusMsg] = useState<string>('');
   // Video maestro 16:9 que está solo en iCloud (sin descargar en la Mac). Ya no hace falta bajarlo: solo servía de
@@ -736,7 +741,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     if (isLoadingSource || transcriptSegments.length === 0 || viralClips.length === 0) return;
     const sig = (ws: WordTimestamp[] = []) => ws.map((w) => `${w.word}@${Number(w.start).toFixed(2)}`).join(' ');
     let changed = false;
+    const wordsSource: 'real' | 'estimated' = transcriptEstimated ? 'estimated' : 'real';
     const next = viralClips.map((c) => {
+      // Real words are kept while only an estimate is at hand (a clip saved with estimated words had its
+      // captions up to a second ahead of the voice)
+      if (transcriptEstimated && c.wordsSource === 'real' && (c.words || []).length > 0) return c;
       const st = Number(c.startSec) || 0;
       const en = Number(c.endSec) || st;
       const words: WordTimestamp[] = [];
@@ -745,12 +754,17 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         const wList = seg.words || buildWordsFromSegmentClient(seg.text, seg.start, seg.end);
         for (const w of wList) if (w.end > st && w.start < en) words.push(w);
       }
-      if (words.length === 0 || sig(words) === sig(c.words)) return c;
+      if (words.length === 0) return c;
+      if (sig(words) === sig(c.words)) {
+        if (c.wordsSource === wordsSource) return c;
+        changed = true;
+        return { ...c, wordsSource };
+      }
       changed = true;
-      return { ...c, words, transcriptExcerpt: words.map((w) => w.word).join(' ') };
+      return { ...c, words, wordsSource, transcriptExcerpt: words.map((w) => w.word).join(' ') };
     });
     if (changed) setViralClips(next);
-  }, [transcriptSegments, viralClips, isLoadingSource]);
+  }, [transcriptSegments, viralClips, isLoadingSource, transcriptEstimated]);
 
   // Load Instagram config on mount
   useEffect(() => {
@@ -798,6 +812,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           setSourceLocalPath(data.masterVideoPath || data.masterVideo9x16Path || '');
           setDocRootFolder(data.rootFolder || '');
           setSourceDurationSec(Number(data.durationSec) || 180);
+          setTranscriptEstimated(!String(data.transcriptSource || '').startsWith('srt_video_final'));
           setTranscriptSegments(
             Array.isArray(data.transcriptSegments) ? data.transcriptSegments : []
           );
@@ -878,9 +893,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           }
         }
       }
+      setTranscriptEstimated(true);
       setTranscriptSegments(segs);
       setSourceDurationSec(doc.targetDurationSeconds || 180);
-      setSourceStatusMsg(`📝 Guion cargado (${segs.length} segmentos).`);
+      setSourceStatusMsg(
+        `⚠️ La Mac no respondió: guion cargado con tiempos estimados (${segs.length} segmentos). Vuelve a elegir este documental para leer los tiempos reales.`
+      );
     }
     setIsLoadingSource(false);
   };
@@ -1129,6 +1147,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       setSourceVideoUrl(data.videoUrl);
       setSourceLocalPath(data.localFilePath);
       setSourceDurationSec(Number(data.durationSec) || 60);
+      setTranscriptEstimated(false);
       setTranscriptSegments(Array.isArray(data.transcriptSegments) ? data.transcriptSegments : []);
       setSceneCuts([]);
       setSourceStatusMsg(
@@ -1168,6 +1187,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       setSourceVideoUrl(data.videoUrl);
       setSourceLocalPath(data.localFilePath);
       setSourceDurationSec(Number(data.durationSec) || 120);
+      setTranscriptEstimated(false);
       setTranscriptSegments(Array.isArray(data.transcriptSegments) ? data.transcriptSegments : []);
       setSceneCuts([]);
       if (data.sourceYoutubeUrl) {
@@ -1248,6 +1268,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         pinnedComment: String(c.pinnedComment || '').trim(),
         transcriptExcerpt: overlapping.map((o) => o.text).join(' '),
         words,
+        wordsSource: transcriptEstimated ? 'estimated' : 'real',
         reframeMode: 'center_fill',
         focusX: 50,
         captionStyle: 'yellow_white',

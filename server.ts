@@ -23644,6 +23644,88 @@ function buildSentenceSegmentsFromSrt(
   return out;
 }
 
+/** The final video's subtitles as sentences with real word times (the voice's alignment, cue by cue). */
+async function readViralSrtTranscript(
+  doc: any,
+  rootFolder: string
+): Promise<{ segments: TranscriptSegmentItem[]; source: string; unreadable: boolean }> {
+  const out = { segments: [] as TranscriptSegmentItem[], source: 'estimated', unreadable: false };
+  const srtCandidates = [
+    path.join(rootFolder, 'Subtitulos.srt'),
+    path.join(rootFolder, '01_Guion_y_SEO', 'Subtitulos.srt'),
+  ].filter((f) => fs.existsSync(f));
+  if (srtCandidates.length === 0) return out;
+  try {
+    const alignWords = readVoiceAlignWordsForDoc(doc);
+    const cueAligner = alignWords.length > 0 ? makeSrtCueWordAligner(alignWords) : null;
+    // A subtitles file that is only in iCloud fails to read: iCloud is asked for it and it is tried again
+    const srtText = await readTextFileAskingIcloud(srtCandidates[0]);
+    const srtSegs = buildSentenceSegmentsFromSrt(srtText, cueAligner ? cueAligner.aligner : undefined);
+    if (srtSegs.length > 0) {
+      out.segments = srtSegs;
+      out.source = cueAligner && cueAligner.matched() > 0 ? 'srt_video_final_voice_aligned' : 'srt_video_final';
+    }
+  } catch (e) {
+    out.unreadable = true;
+    console.warn('[ViralClips] No se pudo leer Subtitulos.srt:', e);
+  }
+  return out;
+}
+
+// The words a clip is saved with are the Mac's own, read again from the final video's subtitles: the page's
+// copy can be an estimate (it spreads each sentence by length when it could not reach the Mac while the
+// documentary loaded), and a clip saved with it had its captions up to a second ahead of the voice.
+// Leaves the page's words when the documentary has no final video or its subtitles cannot be read.
+async function applyRealViralWords(body: any): Promise<void> {
+  try {
+    const docId = String(body?.docId || '');
+    if (!docId || !fs.existsSync(DOCS_FILE)) return;
+    const docs: any[] = JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8'));
+    const doc = docs.find((d) => d.id === docId);
+    if (!doc) return;
+    const icloudVideosBase = path.join(
+      os.homedir(),
+      'Library',
+      'Mobile Documents',
+      'com~apple~CloudDocs',
+      '0YouTube',
+      'Huellas de la Humanidad',
+      'Videos'
+    );
+    const rootFolder = [
+      String(doc.downloadFolderPath || ''),
+      doc.downloadFolderName ? path.join(icloudVideosBase, String(doc.downloadFolderName)) : '',
+      String(body?.docRootFolder || ''),
+    ].find((f) => f && fs.existsSync(f));
+    if (!rootFolder) return;
+    // As when the documentary is loaded: the subtitles count only next to an exported final video
+    const finalDir = path.join(rootFolder, '06_Video_Final');
+    if (!fs.existsSync(finalDir) || !fs.readdirSync(finalDir).some((f) => f.toLowerCase().endsWith('.mp4'))) return;
+    const real = await readViralSrtTranscript(doc, rootFolder);
+    if (real.segments.length === 0) return;
+    const st = Number(body?.startSec) || 0;
+    const en = Number(body?.endSec) || st;
+    const words: WordTimestamp[] = [];
+    for (const seg of real.segments) {
+      if (!(seg.end > st && seg.start < en)) continue;
+      for (const w of seg.words || []) if (w.end > st && w.start < en) words.push(w);
+    }
+    if (words.length === 0) return;
+    const sent: any[] = Array.isArray(body?.words) ? body.words : [];
+    const differs =
+      sent.length !== words.length ||
+      words.some((w, i) => Math.abs(Number(sent[i]?.start) - w.start) > 0.02 || Math.abs(Number(sent[i]?.end) - w.end) > 0.02);
+    if (differs) {
+      console.log(
+        `[ViralClips] Las palabras que envió la página para el clip ${body?.clipNumber || ''} de ${docId} no eran las del video final (${real.source}): se usan las reales.`
+      );
+    }
+    body.words = words;
+  } catch (e) {
+    console.warn('[ViralClips] No se pudieron releer las palabras reales del clip:', e);
+  }
+}
+
 app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
   try {
     const { docId, downloadFolderPath, downloadFolderName } = req.body || {};
@@ -23714,29 +23796,11 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
     // the fallback below has estimated times and clips cut with them start and end in the wrong place
     let transcriptSrtUnreadable = false;
     if (masterVideoPath && rootFolder) {
-      const srtCandidates = [
-        path.join(rootFolder, 'Subtitulos.srt'),
-        path.join(rootFolder, '01_Guion_y_SEO', 'Subtitulos.srt'),
-      ].filter((f) => fs.existsSync(f));
-      if (srtCandidates.length > 0) {
-        try {
-          const alignWords = readVoiceAlignWordsForDoc(doc);
-          const cueAligner = alignWords.length > 0 ? makeSrtCueWordAligner(alignWords) : null;
-          // A subtitles file that is only in iCloud fails to read: iCloud is asked for it and it is tried again
-          const srtText = await readTextFileAskingIcloud(srtCandidates[0]);
-          const srtSegs = buildSentenceSegmentsFromSrt(
-            srtText,
-            cueAligner ? cueAligner.aligner : undefined
-          );
-          if (srtSegs.length > 0) {
-            transcriptSegments.push(...srtSegs);
-            transcriptSource =
-              cueAligner && cueAligner.matched() > 0 ? 'srt_video_final_voice_aligned' : 'srt_video_final';
-          }
-        } catch (e) {
-          transcriptSrtUnreadable = true;
-          console.warn('[ViralClips] No se pudo leer Subtitulos.srt:', e);
-        }
+      const real = await readViralSrtTranscript(doc, rootFolder);
+      transcriptSrtUnreadable = real.unreadable;
+      if (real.segments.length > 0) {
+        transcriptSegments.push(...real.segments);
+        transcriptSource = real.source;
       }
     }
     if (transcriptSegments.length > 0) {
@@ -26154,6 +26218,7 @@ function publicViralRenderJob(j: ViralRenderJob) {
   };
 }
 app.post('/api/viral-clips/render', async (req, res) => {
+  if (req.body) await applyRealViralWords(req.body);
   if (req.body?.async) {
     for (const [k, j] of viralRenderJobs) {
       if ((j.status === 'done' || j.status === 'error' || j.status === 'cancelled') && Date.now() - j.createdAt > 12 * 3600 * 1000) {
@@ -26535,7 +26600,11 @@ app.post('/api/viral-clips/publish-instagram', async (req, res) => {
       const reelPath =
         renderedPath && fs.existsSync(renderedPath)
           ? renderedPath
-          : (await renderViralClipMp4Internal({ ...renderParams })).outputFilePath;
+          : (await (async () => {
+              const params = { ...renderParams };
+              await applyRealViralWords(params);
+              return renderViralClipMp4Internal(params);
+            })()).outputFilePath;
       reelResult = await publishReelToInstagramResumable({
         igUserId: store.igUserId,
         accessToken: store.accessToken,
