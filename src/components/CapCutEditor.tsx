@@ -15808,8 +15808,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     ).sort((a, b) => a - b);
     if (pendingInTimeline.length > 0) {
       const proceed = window.confirm(
-        `⚠️ ${pendingInTimeline.length} clip(s) del timeline todavía se están mejorando a 4K: ${pendingInTimeline.join(', ')}.\n\n` +
-          'Si exportas ahora entrarán con su calidad original (1080p). Lo recomendable es esperar a que terminen.\n\n' +
+        `⚠️ ${pendingInTimeline.length} clip(s) del timeline todavía se están preparando: ${pendingInTimeline.join(', ')}.\n\n` +
+          'Lo recomendable es esperar a que terminen.\n\n' +
           '¿Exportar de todos modos?'
       );
       if (!proceed) return;
