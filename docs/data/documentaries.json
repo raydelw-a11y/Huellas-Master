@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-11-30T23:55:56.084Z",
+    "updatedAt": "2026-11-30T23:56:49.641Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796082956084"
+      "PROMPTS_RESTORED_AT": "1796083009641"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -3773,12 +3773,18 @@
         "videoPrompt": "Clip 84: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, slow pan at eye-level as the 21-year-old water boy hands a brimming tin ladle of cool water to the soot-streaked rivet heater. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of ladle scooping water, gentle splashing droplets, high wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_84_generate_a_video_in_16_9",
         "narrationSegment": "Cobran cinco dólares al día más propinas de los trabajadores. [pausa: 2s] Cada sorbo de agua fresca",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "84_generate_a_video_in_16_9_28760b21_4K.mp4",
+        "videoSavedAt": 1796082972530,
+        "videoDiscardOverriddenAt": 1796082972530,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-85-1795617462791-85",
@@ -3859,12 +3865,18 @@
         "videoPrompt": "Clip 88: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an insert shot of hands at work, static locked-off tripod shot at eye-level as the pay clerk slides a crisp paper pay envelope across the wooden sill into the calloused hand of a 1930s ironworker. Rigid 3D geometry, fixed subject count, gravity-locked props, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp paper envelope sliding on wood, shuffling boots in line. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_88_generate_a_video_in_16_9",
         "narrationSegment": "qué tantos aceptan el vértigo en plena Gran Depresión. En mayo de 1930, montadores y albañiles ganan",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "88_generate_a_video_in_16_9_b9d57047_4K.mp4",
+        "videoSavedAt": 1796082998665,
+        "videoDiscardOverriddenAt": 1796082998665,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-89-1795617462791-89",
