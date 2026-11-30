@@ -1,6 +1,6 @@
 {
-  "aspectRatio": "16:9",
-  "exportResolution": "8K_4320P",
+  "aspectRatio": "9:16",
+  "exportResolution": "2K_1440P",
   "exportFps": 30,
   "formatProfiles": {
     "16:9": {
@@ -16,7 +16,7 @@
       "hookBoxWidthPct": 88,
       "captionFontSize": 25,
       "captionWordsPerLine": 0,
-      "captionBottomPct": 10,
+      "captionBottomPct": 11,
       "captionLineMode": "original",
       "captionMaxChars": 32
     },
@@ -48,11 +48,11 @@
     "_v10_9x16_captionBottom20": true,
     "_v11_profile_ratio_repair": true
   },
-  "updatedAt": "2026-11-30T18:55:35.619Z",
+  "updatedAt": "2026-11-30T19:07:20.642Z",
   "overlayStyles": {
-    "logoScalePct": 5,
+    "logoScalePct": 12,
     "logoOpacity": 95,
-    "logoPosX": 3,
+    "logoPosX": 10,
     "logoPosY": 3,
     "logoDefault16x9V4": true,
     "logoAnimIn": "fade",
@@ -82,18 +82,18 @@
     "hookLine2AnimInDur": 1,
     "hookLine2AnimOut": "fade",
     "hookLine2AnimOutDur": 1,
-    "clip1OverlayEndSec": 14,
+    "clip1OverlayEndSec": 16,
     "captionFontFamily": "'Cinzel', Georgia, 'Times New Roman', serif",
-    "captionFontSize": 25,
+    "captionFontSize": 21,
     "captionFontSize16x9": 25,
     "captionFontSize9x16": 21,
     "captionWordsPerLine16x9": 0,
     "captionWordsPerLine9x16": 0,
-    "captionMaxChars": 32,
-    "captionLineMode": "original",
+    "captionMaxChars": 16,
+    "captionLineMode": "subdivide",
     "captionOriginal16x9V1": true,
     "captionFontSizeV25": true,
-    "captionBottomPct": 10,
+    "captionBottomPct": 20,
     "captionBottom16x9V10": true,
     "captionColor": "white",
     "captionCustomColor": "#ffffff",
@@ -107,90 +107,7 @@
     "captionAnimOut": "fade",
     "captionAnimDur": 0.25
   },
-  "clipAudioEdits": {
-    "fixed-doc-intro": {
-      "foleyVolume": 100,
-      "audioMuted": false,
-      "customVolumeSet": false,
-      "audioFadeInSec": 1.8,
-      "audioFadeOutSec": 5
-    },
-    "num_0_full": {
-      "foleyVolume": 100,
-      "audioMuted": false,
-      "customVolumeSet": false,
-      "audioFadeInSec": 1.8,
-      "audioFadeOutSec": 5
-    },
-    "num_0": {
-      "foleyVolume": 100,
-      "audioMuted": false,
-      "customVolumeSet": false,
-      "audioFadeInSec": 1.8,
-      "audioFadeOutSec": 5
-    }
-  },
-  "timelineClips": [
-    {
-      "id": "fixed-doc-intro",
-      "clipNumber": 0,
-      "duration": 8,
-      "trimStart": 0,
-      "trimEnd": 8,
-      "speed": 1,
-      "smoothSlowMo": false,
-      "foleyVolume": 100,
-      "customVolumeSet": false,
-      "audioMuted": false
-    },
-    {
-      "id": "clip-1-1795229017000",
-      "clipNumber": 1,
-      "duration": 8,
-      "trimStart": 0.5,
-      "trimEnd": 8,
-      "speed": 1,
-      "smoothSlowMo": false,
-      "foleyVolume": 80,
-      "customVolumeSet": true,
-      "audioMuted": true
-    },
-    {
-      "id": "clip-2-1795229017000-2",
-      "clipNumber": 2,
-      "duration": 10,
-      "trimStart": 0,
-      "trimEnd": 10,
-      "speed": 1,
-      "smoothSlowMo": false,
-      "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
-    },
-    {
-      "id": "clip-48-1795229017002-48",
-      "clipNumber": 48,
-      "duration": 10,
-      "trimStart": 0,
-      "trimEnd": 10,
-      "speed": 1,
-      "smoothSlowMo": false,
-      "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
-    },
-    {
-      "id": "fixed-doc-outro",
-      "clipNumber": 999,
-      "duration": 8,
-      "trimStart": 0,
-      "trimEnd": 8,
-      "speed": 1,
-      "smoothSlowMo": false,
-      "foleyVolume": 100,
-      "customVolumeSet": false,
-      "audioMuted": false
-    }
-  ],
-  "docId": "doc-1795222673241-r5vg"
+  "clipAudioEdits": {},
+  "timelineClips": [],
+  "docId": "doc-1795401867074-v32r"
 }
