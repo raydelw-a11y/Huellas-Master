@@ -70,7 +70,7 @@ import {
   toCanonicalMediaBridgePath,
   isLocalMediaRuntimeOrigin,
 } from '../utils/mediaBridge';
-import { callLocalApiViaExtension } from '../utils/webStudioBridge';
+import { callLocalApiViaExtension, isHuellasExtensionDetected } from '../utils/webStudioBridge';
 import { useNoticeStack } from '../utils/noticeStack';
 import DocGraphicsLayer, { browserGraphicMeasure } from './DocGraphicsLayer';
 import DocGraphicsPanel from './DocGraphicsPanel';
@@ -15670,7 +15670,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const viralRecipeLastSentRef = useRef<string>('');
   useEffect(() => {
     if (!activeDoc?.id || typeof window === 'undefined') return;
-    if (!/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname)) return;
+    // From the Mac's own address, or from the published page in the Mac's Chrome (the Huellas extension, which
+    // only that Chrome has, carries it to the local server). This check used to let only the local address
+    // through, so the montage edited in the published page never reached Viral Clips: its stretches were
+    // rendered from whatever the local address had last saved.
+    if (!isLocalMediaRuntimeOrigin() && !isHuellasExtensionDetected()) return;
     const realClips = clipsWithTimelineBounds.filter(
       (c) => c.clipNumber > 0 && c.clipNumber !== 999 && (c.fileName || c.videoUrl)
     );
