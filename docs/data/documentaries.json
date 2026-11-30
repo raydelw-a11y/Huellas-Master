@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796080188521"
+      "PROMPTS_RESTORED_AT": "1796080221433"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -2966,7 +2966,9 @@
         "videoSavedFileName": "51_generate_a_video_in_16_9_ad7e33d7_4K.mp4",
         "videoSavedAt": 1796080088951,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796079905027
+        "videoDiscardOverriddenAt": 1796079905027,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-52-1795617462789-52",
@@ -2987,7 +2989,9 @@
         "videoSavedFileName": "52_generate_a_video_in_16_9_497e3b09_4K.mp4",
         "videoSavedAt": 1796080088951,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796079913141
+        "videoDiscardOverriddenAt": 1796079913141,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-53-1795617462789-53",
@@ -3024,16 +3028,27 @@
         "timeRange": "07:05 - 07:13",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 54: Create an image in 16-9 horizontal aspect ratio a 45-year-old lead architect in a brown tweed suit sketching rapid skyscraper elevation lines on tracing paper under a glowing brass lamp at night inside a 1929 Manhattan architectural and executive office in New York, September 1929, 35mm lens, clean uncluttered composition, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_54_create_an_image_in_16_9",
-        "videoPrompt": "Clip 54: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, lateral tracking shot at eye-level as the 45-year-old architect sketches swiftly across translucent tracing paper under the warm glow of his desk lamp at night. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rapid charcoal pencil scratching paper, soft paper rustle, night stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_54_generate_a_video_in_16_9",
+        "imagePrompt": "Image 54 [B-Roll: STATIC_ZOOM_OUT]: Create an image in 16-9 horizontal aspect ratio a 45-year-old lead architect in a brown tweed suit sketching rapid skyscraper elevation lines on tracing paper under a glowing brass lamp at night inside a 1929 Manhattan architectural and executive office in New York, September 1929, 35mm lens, clean uncluttered composition, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_54_create_an_image_in_16_9",
+        "videoPrompt": "",
         "narrationSegment": "renovar contratos. Lamb dibuja el esquema básico en dos horas de una noche y lo afina en quince intentos.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista (pendiente de revisión) — movimiento 4K 60fps local en Editor.",
+        "previousVideoPrompt": "Clip 54: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, lateral tracking shot at eye-level as the 45-year-old architect sketches swiftly across translucent tracing paper under the warm glow of his desk lamp at night. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rapid charcoal pencil scratching paper, soft paper rustle, night stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_54_generate_a_video_in_16_9",
+        "isStaticBroll": true,
+        "brollCameraMotion": "zoom_out",
+        "promptUpdatedAt": 1796080204924,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796080204924,
+        "videoSavedFileName": "54_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796080204924,
+        "videoDiscardOverriddenAt": 1796080204924
       },
       {
         "id": "clip-55-1795617462789-55",
@@ -3054,7 +3069,9 @@
         "videoSavedFileName": "55_generate_a_video_in_16_9_92f7287d_4K.mp4",
         "videoAuditStatus": "approved",
         "videoDiscardOverriddenAt": 1796080150954,
-        "videoSavedAt": 1796080150954
+        "videoSavedAt": 1796080150954,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-56-1795617462789-56",
@@ -3284,7 +3301,9 @@
         "videoSavedFileName": "65_generate_a_video_in_16_9_9581abab_4K.mp4",
         "videoSavedAt": 1796080088951,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796079786830
+        "videoDiscardOverriddenAt": 1796079786830,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-66-1795617462790-66",
@@ -3305,7 +3324,9 @@
         "videoSavedFileName": "66_generate_a_video_in_16_9_45057499_4K.mp4",
         "videoSavedAt": 1796080088951,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796079802931
+        "videoDiscardOverriddenAt": 1796079802931,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-67-1795617462790-67",
@@ -3326,7 +3347,9 @@
         "videoSavedFileName": "67_generate_a_video_in_16_9_4c572d21_4K.mp4",
         "videoSavedAt": 1796080088951,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796079828330
+        "videoDiscardOverriddenAt": 1796079828330,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-68-1795617462790-68",
@@ -3334,16 +3357,27 @@
         "timeRange": "08:57 - 09:05",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 68: Create an image in 16-9 horizontal aspect ratio the first massive steel base columns being lowered by crane cables onto concrete foundation piers inside the demolition and bedrock excavation site of the grand 1890s luxury hotel at Fifth Avenue and 34th Street in Manhattan in New York, April 7, 1930, guided by two 1930s ironworkers in wool caps, 35mm lens, clean uncluttered composition, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_68_create_an_image_in_16_9",
-        "videoPrompt": "Clip 68: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, slow dolly-in at low angle as two 1930s ironworkers guide the first towering steel base column smoothly onto its heavy iron bearing plate in the basement pit. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy steel settling onto iron plate, taut crane cables. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_68_generate_a_video_in_16_9",
+        "imagePrompt": "Image 68 [B-Roll: STATIC_TILT_UP]: Create an image in 16-9 horizontal aspect ratio the first massive steel base columns being lowered by crane cables onto concrete foundation piers inside the demolition and bedrock excavation site of the grand 1890s luxury hotel at Fifth Avenue and 34th Street in Manhattan in New York, April 7, 1930, guided by two 1930s ironworkers in wool caps, 35mm lens, clean uncluttered composition, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_68_create_an_image_in_16_9",
+        "videoPrompt": "",
         "narrationSegment": "primeras columnas de acero en el sótano. Los planos avanzan apenas unas semanas delante de quienes",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista (pendiente de revisión) — movimiento 4K 60fps local en Editor.",
+        "previousVideoPrompt": "Clip 68: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, slow dolly-in at low angle as two 1930s ironworkers guide the first towering steel base column smoothly onto its heavy iron bearing plate in the basement pit. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy steel settling onto iron plate, taut crane cables. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_68_generate_a_video_in_16_9",
+        "isStaticBroll": true,
+        "brollCameraMotion": "tilt_up",
+        "promptUpdatedAt": 1796080221409,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796080221409,
+        "videoSavedFileName": "68_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796080221409,
+        "videoDiscardOverriddenAt": 1796080221409
       },
       {
         "id": "clip-69-1795617462790-69",
@@ -3364,7 +3398,9 @@
         "videoSavedFileName": "69_generate_a_video_in_16_9_6c4bf573_4K.mp4",
         "videoSavedAt": 1796080088951,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796079866799
+        "videoDiscardOverriddenAt": 1796079866799,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-70-1795617462790-70",
@@ -3385,7 +3421,9 @@
         "videoSavedFileName": "70_generate_a_video_in_16_9_3d776de9_4K.mp4",
         "videoSavedAt": 1796080088951,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796079880848
+        "videoDiscardOverriddenAt": 1796079880848,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-71-1795617462790-71",
