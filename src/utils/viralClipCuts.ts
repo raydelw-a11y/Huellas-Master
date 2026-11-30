@@ -161,6 +161,33 @@ export function computeViralClipCuts(p: {
   return { parts, totalDurSec: Number(cursor.toFixed(3)) };
 }
 
+/**
+ * A piece is cut by the voice, so the picture can change scene a moment before the piece ends (it moved on
+ * while the last word was still being said) or a moment after it starts: that scene then flashes by for
+ * under a second. The voice is left as it is and the neighbouring scene's picture is held over that moment:
+ * `head` seconds at the start of the piece and `tail` seconds at its end (0 = nothing to hold). Shared by
+ * the render and the page's player. `sceneCuts` are on the same timeline as the pieces.
+ */
+export const VIRAL_SLIVER_MAX_SEC = 1.05;
+export function computeViralPieceHolds(
+  parts: Array<{ srcStart: number; dur: number }>,
+  sceneCuts: number[]
+): Array<{ head: number; tail: number }> {
+  return parts.map((part) => {
+    const partEnd = part.srcStart + part.dur;
+    let head = 0;
+    let tail = 0;
+    for (const cut of sceneCuts) {
+      const fromStart = cut - part.srcStart;
+      const toEnd = partEnd - cut;
+      if (toEnd > 0.03 && toEnd <= VIRAL_SLIVER_MAX_SEC && fromStart >= 1) tail = Math.max(tail, toEnd + 0.05);
+      if (fromStart > 0.03 && fromStart <= VIRAL_SLIVER_MAX_SEC && toEnd >= 1) head = Math.max(head, fromStart + 0.05);
+    }
+    if (head + tail > part.dur - 0.5) return { head: 0, tail: 0 };
+    return { head: Number(head.toFixed(3)), tail: Number(tail.toFixed(3)) };
+  });
+}
+
 /** Where each cut falls on the exported clip (a caption line never spans a cut). */
 export function viralCutTimes(cuts: ViralClipCuts): number[] {
   return cuts.parts.slice(1).map((p) => p.clipStart);

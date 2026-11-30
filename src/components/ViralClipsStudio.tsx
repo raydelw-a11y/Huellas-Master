@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   computeViralClipCuts,
+  computeViralPieceHolds,
   buildViralLocalWords,
   viralSourceToClipTime,
   viralClipTimeToSource,
@@ -2067,6 +2068,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     const vid = videoRef.current;
     if (!vid || !selectedClip) return;
     if (applyClipCutsAt(vid)) return;
+    updateHoldCanvas(vid);
     setPlayheadSec(vid.currentTime);
   };
 
@@ -2154,6 +2156,58 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     if (videoRef.current) requestVideoSeek(videoRef.current, sourceSec);
     setPlayheadSec(sourceSec);
     setCaptionSec(ct);
+  };
+  // A scene that would flash by for under a second at the end of a piece (see computeViralPieceHolds): the
+  // export holds the previous picture over it, and so does this player — the last frame before that moment is
+  // copied onto a canvas laid over the video, shown until the player is on the next piece.
+  const pieceHolds = useMemo(
+    () => (clipCuts && useMasterSource ? computeViralPieceHolds(clipCuts.parts, sceneCuts) : []),
+    [clipCuts, useMasterSource, sceneCuts]
+  );
+  const pieceHoldsRef = useRef(pieceHolds);
+  pieceHoldsRef.current = pieceHolds;
+  const holdCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const holdCapturedPartRef = useRef<number>(-1);
+  const holdShownRef = useRef<boolean>(false);
+  const updateHoldCanvas = (vid: HTMLVideoElement) => {
+    const canvas = holdCanvasRef.current;
+    if (!canvas) return;
+    const show = (on: boolean) => {
+      if (holdShownRef.current === on) return;
+      holdShownRef.current = on;
+      canvas.style.visibility = on ? 'visible' : 'hidden';
+    };
+    // While the player jumps to the next piece the video still shows its last frame: the canvas stays as it is
+    if (pendingSeekRef.current !== null || vid.seeking) return;
+    const idx = Math.max(0, Math.min((playCuts?.parts.length || 1) - 1, partRef.current));
+    const part = playCuts?.parts[idx];
+    const tail = pieceHoldsRef.current[idx]?.tail || 0;
+    if (!part || tail <= 0) {
+      show(false);
+      return;
+    }
+    // A little earlier than the export: the player's clock is not exact to the frame
+    const from = part.dur - tail - 0.07;
+    const off = vid.currentTime - part.srcStart;
+    if (off >= from) {
+      show(holdCapturedPartRef.current === idx);
+      return;
+    }
+    show(false);
+    if (off >= from - 0.5 && vid.readyState >= 2 && vid.videoWidth > 0) {
+      try {
+        const w = Math.min(720, vid.videoWidth);
+        const h = Math.round((w * vid.videoHeight) / vid.videoWidth);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        canvas.getContext('2d')?.drawImage(vid, 0, 0, w, h);
+        holdCapturedPartRef.current = idx;
+      } catch {}
+    } else if (off < from - 0.5) {
+      holdCapturedPartRef.current = -1;
+    }
   };
   /** Jump to the next piece and end of clip, checked every frame while playing (exact cuts, no half words) */
   const applyClipCutsAt = (vid: HTMLVideoElement): boolean => {
@@ -2268,6 +2322,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     if (selectedClip && videoRef.current) {
       videoRef.current.pause();
       setIsPlaying(false);
+      holdCapturedPartRef.current = -1;
       seekClipTime(0);
     }
   }, [selectedClip?.id, playCuts]);
@@ -2315,6 +2370,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     const tick = () => {
       const vid = videoRef.current;
       if (vid) {
+        updateHoldCanvas(vid);
         if (applyClipCutsAt(vid)) lastBucket = -2;
         const ct = toClipTime(vid.currentTime);
         // index of the last boundary already passed
@@ -3258,6 +3314,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         className="absolute inset-0 w-full h-full object-cover blur-xl brightness-50 scale-110 pointer-events-none"
                       />
                     )}
+                    {useMasterSource && (
+                      <canvas
+                        ref={holdCanvasRef}
+                        className="absolute top-0 left-0 z-[11] w-full h-full object-cover pointer-events-none"
+                        style={{ visibility: 'hidden' }}
+                      />
+                    )}
                     <video
                       ref={videoRef}
                       src={playerVideoSrc}
@@ -3272,6 +3335,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       onSeeked={(e) => {
                         sendPlayerDiag('seeked', e.currentTarget);
                         void applyClipCutsAt(e.currentTarget);
+                        updateHoldCanvas(e.currentTarget);
                       }}
                       onLoadedData={(e) => void applyClipCutsAt(e.currentTarget)}
                       onCanPlay={(e) => void applyClipCutsAt(e.currentTarget)}

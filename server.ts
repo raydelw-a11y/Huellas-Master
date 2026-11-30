@@ -51,6 +51,7 @@ import {
 } from './src/utils/stage1Proposals';
 import {
   computeViralClipCuts,
+  computeViralPieceHolds,
   buildViralLocalWords,
   buildViralCaptionChunks,
   viralCaptionMaxChars,
@@ -25679,24 +25680,13 @@ async function renderViralClipMp4Internal(params: {
         ? (viralRecipeInfoFor(docId)?.slots || []).filter((sl) => sl.dur > 0).map((sl) => Number(sl.start))
         : [];
     } catch {}
-    const SLIVER_MAX_SEC = 1.05;
+    const pieceHolds = computeViralPieceHolds(cuts.parts, pieceSceneCuts);
     cuts.parts.forEach((part, i) => {
       // Times are on the documentary's timeline; the 9:16 master leaves the intro/outro out
       const inputStart = sourceIsViralMaster ? timelineToMasterTime(part.srcStart, viralMasterSkipRanges) : part.srcStart;
       inputArgs.push('-ss', inputStart.toFixed(3), '-t', part.dur.toFixed(3), '-i', sourceVideoPath);
-      const partEnd = part.srcStart + part.dur;
-      let holdTail = 0;
-      let holdHead = 0;
-      for (const cut of pieceSceneCuts) {
-        const fromStart = cut - part.srcStart;
-        const toEnd = partEnd - cut;
-        if (toEnd > 0.03 && toEnd <= SLIVER_MAX_SEC && fromStart >= 1) holdTail = Math.max(holdTail, toEnd + 0.05);
-        if (fromStart > 0.03 && fromStart <= SLIVER_MAX_SEC && toEnd >= 1) holdHead = Math.max(holdHead, fromStart + 0.05);
-      }
-      if (holdHead + holdTail > part.dur - 0.5) {
-        holdHead = 0;
-        holdTail = 0;
-      }
+      const holdHead = pieceHolds[i]?.head || 0;
+      const holdTail = pieceHolds[i]?.tail || 0;
       const holdFilters =
         (holdHead > 0 || holdTail > 0
           ? `trim=start=${holdHead.toFixed(3)}:end=${(part.dur - holdTail).toFixed(3)},setpts=PTS-STARTPTS,tpad=` +
