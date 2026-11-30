@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-11-30T01:02:10.775Z",
+    "updatedAt": "2026-11-30T01:03:05.650Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796000530775"
+      "PROMPTS_RESTORED_AT": "1796000585650"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -2459,12 +2459,18 @@
         "videoPrompt": "Clip 31: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, slow dolly-in at high angle onto the blazing bed of glowing coals as the carbon-steel rivets radiate intense cherry-red and orange heat with shimmering air above. Smooth controlled motion, rigid 3D geometry, steady lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of intense coal crackle, low furnace roar, gentle air rush. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_31_generate_a_video_in_16_9",
         "narrationSegment": "hasta unos mil grados centígrados. A esa temperatura el metal brilla en rojo cereza o naranja vivo. Con tenazas largas",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "31_generate_a_video_in_16_9_ff74fbcc_4K.mp4",
+        "videoSavedAt": 1796000580785,
+        "videoDiscardOverriddenAt": 1796000580785,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-32-1795617462788-32",
