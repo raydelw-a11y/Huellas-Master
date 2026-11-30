@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-11-30T23:34:08.757Z",
+    "updatedAt": "2026-11-30T23:54:05.222Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796081648757"
+      "PROMPTS_RESTORED_AT": "1796082845222"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -3560,7 +3560,9 @@
         "videoSavedAt": 1796081413724,
         "reviewedUpdatedAt": 1796081422919,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796081401437
+        "videoDiscardOverriddenAt": 1796081401437,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-76-1795617462790-76",
@@ -3660,7 +3662,9 @@
         "videoAuditStatus": "approved",
         "reviewedUpdatedAt": 1796081644365,
         "videoSavedAt": 1796081541890,
-        "videoDiscardOverriddenAt": 1796081541890
+        "videoDiscardOverriddenAt": 1796081541890,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-80-1795617462791-80",
@@ -3686,7 +3690,9 @@
         "brollCameraMotion": "zoom_in",
         "promptUpdatedAt": 1796081551896,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796081551896
+        "videoDiscardOverriddenAt": 1796081551896,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-81-1795617462791-81",
@@ -3698,12 +3704,18 @@
         "videoPrompt": "Clip 81: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, slow dolly-in at eye-level gliding past rows of 1930s workers seated on rough plank benches eating hot meals with the vast Manhattan skyline visible through open window frames. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of clinking forks on tin plates, quiet lunch murmur, steady breeze through openings. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_81_generate_a_video_in_16_9",
         "narrationSegment": "en distintos pisos intermedios. Suben con la obra por los niveles 3, 9, 24, 47 y 64. Por cuarenta",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "81_generate_a_video_in_16_9_cf285d0a_4K.mp4",
+        "videoSavedAt": 1796082490641,
+        "videoDiscardOverriddenAt": 1796082490641,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-82-1795617462791-82",
@@ -3715,12 +3727,18 @@
         "videoPrompt": "Clip 82: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an insert shot of hands at work, static locked-off tripod shot at high angle as grimy fingers set four silver coins onto the wooden counter and lift a steaming tin plate of hot lunch. Rigid 3D geometry, fixed subject count, gravity-locked props, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp clink of silver coins on wood, tin plate sliding across plank. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_82_generate_a_video_in_16_9",
         "narrationSegment": "centavos el obrero recibe un plato caliente completo sin bajar a tierra. Es más barato que muchos comedores de la calle",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "82_generate_a_video_in_16_9_7d190084_4K.mp4",
+        "videoSavedAt": 1796082495348,
+        "videoDiscardOverriddenAt": 1796082495348,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-83-1795617462791-83",
@@ -3732,12 +3750,18 @@
         "videoPrompt": "Clip 83: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, following shot from behind at eye-level as the 21-year-old water boy in a newsboy cap walks steadily along the narrow pine planks carrying his sloshing tin water bucket toward a riveting crew. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of water sloshing in tin bucket, rattling metal ladle, boots on planks, wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_83_generate_a_video_in_16_9",
         "narrationSegment": "y ahorra tiempo vital. En las plantas abiertas, jóvenes aguadores recorren los tablones con agua fresca.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "83_generate_a_video_in_16_9_bd581a95_4K.mp4",
+        "videoSavedAt": 1796082584940,
+        "videoDiscardOverriddenAt": 1796082584940,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-84-1795617462791-84",
@@ -3766,12 +3790,18 @@
         "videoPrompt": "Clip 85: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, slow dolly-in at eye-level as the 38-year-old rivet heater tilts the tin ladle back, drinking deeply to soothe his dust-dry throat in the bright midday wind. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of water gulping, soft metallic clink of ladle, brisk harbor breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_85_generate_a_video_in_16_9",
         "narrationSegment": "alivia la garganta reseca por el polvo y el humo. Entre los tablones improvisados, los obreros mastican",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "85_generate_a_video_in_16_9_08c8eb78_4K.mp4",
+        "videoSavedAt": 1796082695712,
+        "videoDiscardOverriddenAt": 1796082695712,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-86-1795617462791-86",
@@ -3800,12 +3830,18 @@
         "videoPrompt": "Clip 87: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, slow dolly-out reveal at eye-level pulling back from the dented tin lunchbox and enamel mug on the steel rail to show the dusty industrial workfloor. Smooth controlled motion, rigid 3D geometry, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet midday breeze, faint distant city traffic. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_87_generate_a_video_in_16_9",
         "narrationSegment": "acero. Sobre los rieles y entre el polvo, la comida caliente devuelve fuerzas. El jornal explica por",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "87_generate_a_video_in_16_9_6b630bb8_4K.mp4",
+        "videoSavedAt": 1796082747941,
+        "videoDiscardOverriddenAt": 1796082747941,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-88-1795617462791-88",
@@ -3853,12 +3889,18 @@
         "videoPrompt": "Clip 90: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, slow dolly-in at eye-level as the 1930s bricklayer carefully folds his day's wages into a worn leather wallet with quiet relief. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp paper bills folding, muted street traffic. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_90_generate_a_video_in_16_9",
         "narrationSegment": "por una jornada ordinaria de ocho horas. Un solo día de paga equivale a casi treinta y nueve",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "90_generate_a_video_in_16_9_7d1429ff_4K.mp4",
+        "videoSavedAt": 1796082844472,
+        "videoDiscardOverriddenAt": 1796082844472,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-91-1795617462791-91",
