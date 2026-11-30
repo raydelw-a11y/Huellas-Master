@@ -4607,7 +4607,9 @@
         "videoSavedFileName": "01_generate_a_video_in_16_9_f2b6894a_4K.mp4",
         "videoDiscardOverriddenAt": 1795991046194,
         "videoSavedAt": 1795991046194,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-2-1795617462786-2",
@@ -4629,7 +4631,9 @@
         "videoSavedFileName": "02_generate_a_video_in_16_9_2c20b511_4K.mp4",
         "videoDiscardOverriddenAt": 1795993227345,
         "videoSavedAt": 1795993227345,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-3-1795617462786-3",
@@ -4651,7 +4655,9 @@
         "videoSavedFileName": "03_generate_a_video_in_16_9_5e248368_4K.mp4",
         "videoDiscardOverriddenAt": 1795989295827,
         "videoSavedAt": 1795989295827,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-4-1795617462786-4",
@@ -4673,7 +4679,9 @@
         "videoSavedFileName": "04_generate_a_video_in_16_9_dab653c2_4K.mp4",
         "videoDiscardOverriddenAt": 1795997778544,
         "videoSavedAt": 1795997790341,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-5-1795617462787-5",
@@ -4695,7 +4703,9 @@
         "videoSavedFileName": "05_generate_a_video_in_16_9_62609d96_4K.mp4",
         "videoDiscardOverriddenAt": 1795989321268,
         "videoSavedAt": 1795989321268,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-6-1795617462787-6",
@@ -4717,7 +4727,9 @@
         "videoSavedFileName": "06_generate_a_video_in_16_9_1e254ba8_4K.mp4",
         "videoDiscardOverriddenAt": 1795995592615,
         "videoSavedAt": 1795995594898,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-7-1795617462787-7",
@@ -4739,7 +4751,9 @@
         "videoSavedFileName": "07_generate_a_video_in_16_9_e2a08cdb_4K.mp4",
         "videoDiscardOverriddenAt": 1795989338651,
         "videoSavedAt": 1795989338651,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-8-1795617462787-8",
@@ -4761,7 +4775,9 @@
         "videoSavedFileName": "08_generate_a_video_in_16_9_1021ec78_4K.mp4",
         "videoDiscardOverriddenAt": 1795995609470,
         "videoSavedAt": 1795995621464,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-9-1795617462787-9",
@@ -4783,7 +4799,9 @@
         "videoSavedFileName": "09_generate_a_video_in_16_9_3170742b_4K.mp4",
         "videoDiscardOverriddenAt": 1795987399197,
         "videoSavedAt": 1795987399197,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-10-1795617462787-10",
@@ -4805,7 +4823,9 @@
         "videoSavedFileName": "10_generate_a_video_in_16_9_a1e1dd45_4K.mp4",
         "videoDiscardOverriddenAt": 1795987718220,
         "videoSavedAt": 1795988291689,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-11-1795617462787-11",
@@ -4827,7 +4847,9 @@
         "videoSavedFileName": "11_generate_a_video_in_16_9_a67f8dce_4K.mp4",
         "videoDiscardOverriddenAt": 1795987780805,
         "videoSavedAt": 1795988291689,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-12-1795617462787-12",
@@ -4849,7 +4871,9 @@
         "videoSavedFileName": "12_generate_a_video_in_16_9_cf72f764_4K.mp4",
         "videoDiscardOverriddenAt": 1795988015258,
         "videoSavedAt": 1795988291689,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-13-1795617462787-13",
@@ -4871,7 +4895,9 @@
         "videoSavedFileName": "13_generate_a_video_in_16_9_3735bfa5_4K.mp4",
         "videoDiscardOverriddenAt": 1795989336452,
         "videoSavedAt": 1795989336452,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-14-1795617462787-14",
@@ -4893,7 +4919,9 @@
         "videoSavedFileName": "14_generate_a_video_in_16_9_acb3a1ef_4K.mp4",
         "videoDiscardOverriddenAt": 1795988043604,
         "videoSavedAt": 1795988291689,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-15-1795617462787-15",
@@ -4915,7 +4943,9 @@
         "videoSavedFileName": "15_generate_a_video_in_16_9_674a9803_4K.mp4",
         "videoDiscardOverriddenAt": 1795996212275,
         "videoSavedAt": 1795996229710,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-16-1795617462787-16",
@@ -4937,7 +4967,9 @@
         "videoSavedFileName": "16_generate_a_video_in_16_9_4065cc04_4K.mp4",
         "videoDiscardOverriddenAt": 1795988230493,
         "videoSavedAt": 1795988291689,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-17-1795617462787-17",
@@ -4963,7 +4995,9 @@
         "videoDiscardOverriddenAt": 1795988448978,
         "videoSavedAt": 1795988448978,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1795988448978
+        "promptUpdatedAt": 1795988448978,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-18-1795617462787-18",
@@ -4971,22 +5005,18 @@
         "timeRange": "02:17 - 02:25",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 18: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing nine massive riveted steel guy derrick cranes with towering angled booms and taut wire cables mounted across the unfinished open steel summit of the Empire State Floor82 Steel Deck in New York, 1930, against a dramatic sunlit summer sky, zero live figures, and zero readable text, wide-angle lens, clean uncluttered composition with rigid architectural perspective, cinematic documentary realism, 8k resolution, sharp focus, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_18_create_an_image_in_16_9",
+        "imagePrompt": "Image 18: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing nine massive riveted steel guy derrick cranes with towering angled booms and taut wire cables mounted across the unfinished open steel summit of the unfinished 82nd floor open structural steel skeleton of the Empire State Building under construction in Midtown Manhattan in New York, 1930, against a dramatic sunlit summer sky, zero live figures, and zero readable text, wide-angle lens, clean uncluttered composition with rigid architectural perspective, cinematic documentary realism, 8k resolution, sharp focus, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_18_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "[pausa: 1.5s] En la cumbre del armazón metálico giran nueve grúas de mástil y pluma. Cinco levantan",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": true,
-        "videoReady": true,
-        "reviewedForEditor": true,
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in",
-        "reviewedUpdatedAt": 1795996013469,
-        "videoSavedFileName": "18_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1795988317007,
-        "videoAuditStatus": "approved"
+        "brollCameraMotion": "zoom_in"
       },
       {
         "id": "clip-19-1795617462787-19",
@@ -5008,7 +5038,9 @@
         "videoSavedFileName": "19_generate_a_video_in_16_9_e5ffd5fe_4K.mp4",
         "videoDiscardOverriddenAt": 1795988310768,
         "videoSavedAt": 1795988317007,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-20-1795617462787-20",
@@ -5034,7 +5066,9 @@
         "videoDiscardOverriddenAt": 1795988467218,
         "videoSavedAt": 1795988467218,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1795988467218
+        "promptUpdatedAt": 1795988467218,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-21-1795617462787-21",
@@ -5060,7 +5094,9 @@
         "videoDiscardOverriddenAt": 1795996162341,
         "videoSavedAt": 1795996172375,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1795996162341
+        "promptUpdatedAt": 1795996162341,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-22-1795617462788-22",
@@ -5086,7 +5122,9 @@
         "videoDiscardOverriddenAt": 1795997145988,
         "videoSavedAt": 1795997156508,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1795997145988
+        "promptUpdatedAt": 1795997145988,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-23-1795617462788-23",
@@ -5108,7 +5146,9 @@
         "videoSavedFileName": "23_generate_a_video_in_16_9_372ad231_4K.mp4",
         "videoDiscardOverriddenAt": 1795994879172,
         "videoSavedAt": 1795994879172,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-24-1795617462788-24",
@@ -5134,7 +5174,9 @@
         "videoDiscardOverriddenAt": 1795996464371,
         "videoSavedAt": 1795996464371,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1795996464371
+        "promptUpdatedAt": 1795996464371,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-25-1795617462788-25",
@@ -5160,7 +5202,9 @@
         "videoDiscardOverriddenAt": 1795997168429,
         "videoSavedAt": 1795997169867,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1795997168429
+        "promptUpdatedAt": 1795997168429,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-26-1795617462788-26",
@@ -5182,7 +5226,9 @@
         "videoSavedFileName": "26_generate_a_video_in_16_9_64f519a2_4K.mp4",
         "videoDiscardOverriddenAt": 1795994879172,
         "videoSavedAt": 1795994879172,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-27-1795617462788-27",
@@ -5208,7 +5254,9 @@
         "videoDiscardOverriddenAt": 1795997174859,
         "videoSavedAt": 1795997186645,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1795997174859
+        "promptUpdatedAt": 1795997174859,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-28-1795617462788-28",
@@ -5230,7 +5278,9 @@
         "videoSavedFileName": "28_generate_a_video_in_16_9_ca644e2a_4K.mp4",
         "videoDiscardOverriddenAt": 1795994879172,
         "videoSavedAt": 1795994879172,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-29-1795617462788-29",
@@ -5254,7 +5304,9 @@
         "videoSavedFileName": "29_Create_an_image_in_16_Broll_4K.mp4",
         "videoDiscardOverriddenAt": 1795996601243,
         "videoSavedAt": 1795996601243,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-30-1795617462788-30",
@@ -5280,7 +5332,9 @@
         "videoDiscardOverriddenAt": 1795997183028,
         "videoSavedAt": 1795997183028,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1795997183028
+        "promptUpdatedAt": 1795997183028,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-31-1795617462788-31",
@@ -5301,7 +5355,9 @@
         "videoSavedFileName": "31_generate_a_video_in_16_9_e3c4f6be_4K.mp4",
         "videoDiscardOverriddenAt": 1796002135280,
         "videoSavedAt": 1796002135280,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-32-1795617462788-32",
@@ -5327,7 +5383,9 @@
         "videoDiscardOverriddenAt": 1796001172561,
         "videoSavedAt": 1796001172561,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1796001172561
+        "promptUpdatedAt": 1796001172561,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-33-1795617462788-33",
@@ -5348,7 +5406,9 @@
         "videoSavedFileName": "33_generate_a_video_in_16_9_ba27cb4f_4K.mp4",
         "videoDiscardOverriddenAt": 1796000189073,
         "videoSavedAt": 1796000189073,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-34-1795617462788-34",
@@ -5369,7 +5429,9 @@
         "videoSavedFileName": "34_generate_a_video_in_16_9_a5a51ac2_4K.mp4",
         "videoDiscardOverriddenAt": 1796001544992,
         "videoSavedAt": 1796001544992,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-35-1795617462788-35",
@@ -5390,7 +5452,9 @@
         "videoSavedFileName": "35_generate_a_video_in_16_9_d5b2165e_4K.mp4",
         "videoDiscardOverriddenAt": 1796000655551,
         "videoSavedAt": 1796000655551,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-36-1795617462788-36",
@@ -5411,7 +5475,9 @@
         "videoSavedFileName": "36_generate_a_video_in_16_9_d1481763_4K.mp4",
         "videoDiscardOverriddenAt": 1796000682410,
         "videoSavedAt": 1796000682410,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-37-1795617462788-37",
@@ -5432,7 +5498,9 @@
         "videoSavedFileName": "37_generate_a_video_in_16_9_8d9d9ecd_4K.mp4",
         "videoDiscardOverriddenAt": 1796002163148,
         "videoSavedAt": 1796002163148,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-38-1795617462788-38",
@@ -5453,7 +5521,9 @@
         "videoSavedFileName": "38_generate_a_video_in_16_9_e1204033_4K.mp4",
         "videoDiscardOverriddenAt": 1796000218895,
         "videoSavedAt": 1796000218895,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-39-1795617462788-39",
@@ -5479,7 +5549,9 @@
         "videoDiscardOverriddenAt": 1796001194942,
         "videoSavedAt": 1796001194942,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1796001194942
+        "promptUpdatedAt": 1796001194942,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-40-1795617462788-40",
@@ -5500,7 +5572,9 @@
         "videoSavedFileName": "40_generate_a_video_in_16_9_afaaa780_4K.mp4",
         "videoDiscardOverriddenAt": 1796000376745,
         "videoSavedAt": 1796000376745,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-41-1795617462788-41",
@@ -5526,7 +5600,9 @@
         "videoDiscardOverriddenAt": 1796001211256,
         "videoSavedAt": 1796001211256,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1796001210384
+        "promptUpdatedAt": 1796001210384,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-42-1795617462789-42",
@@ -5552,7 +5628,9 @@
         "videoDiscardOverriddenAt": 1796001277566,
         "videoSavedAt": 1796001277566,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1796001273771
+        "promptUpdatedAt": 1796001273771,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-43-1795617462789-43",
@@ -5573,7 +5651,9 @@
         "videoSavedFileName": "43_generate_a_video_in_16_9_9869974f_4K.mp4",
         "videoDiscardOverriddenAt": 1796001544992,
         "videoSavedAt": 1796001544992,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-44-1795617462789-44",
@@ -5594,7 +5674,9 @@
         "videoSavedFileName": "44_generate_a_video_in_16_9_d9c9d2d4_4K.mp4",
         "videoDiscardOverriddenAt": 1796002403857,
         "videoSavedAt": 1796002403857,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-45-1795617462789-45",
@@ -5615,7 +5697,9 @@
         "videoSavedFileName": "45_generate_a_video_in_16_9_5221af25_4K.mp4",
         "videoDiscardOverriddenAt": 1796002059534,
         "videoSavedAt": 1796002059534,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-46-1795617462789-46",
@@ -5638,7 +5722,9 @@
         "videoSavedFileName": "46_Create_an_image_in_16_Broll_4K.mp4",
         "videoDiscardOverriddenAt": 1796000377451,
         "videoSavedAt": 1796000377451,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-47-1795617462789-47",
@@ -5659,7 +5745,9 @@
         "videoSavedFileName": "47_generate_a_video_in_16_9_c7011853_4K.mp4",
         "videoDiscardOverriddenAt": 1796002070506,
         "videoSavedAt": 1796002070506,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-48-1795617462789-48",
@@ -5680,7 +5768,9 @@
         "videoSavedFileName": "48_generate_a_video_in_16_9_f7a72615_4K.mp4",
         "videoDiscardOverriddenAt": 1796000376745,
         "videoSavedAt": 1796000376745,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-49-1795617462789-49",
@@ -5701,7 +5791,9 @@
         "videoSavedFileName": "49_generate_a_video_in_16_9_3ac300ad_4K.mp4",
         "videoDiscardOverriddenAt": 1796002102453,
         "videoSavedAt": 1796002102453,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-50-1795617462789-50",
@@ -5722,7 +5814,9 @@
         "videoSavedFileName": "50_generate_a_video_in_16_9_3414ecd6_4K.mp4",
         "videoDiscardOverriddenAt": 1796002127703,
         "videoSavedAt": 1796002127703,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-51-1795617462789-51",
