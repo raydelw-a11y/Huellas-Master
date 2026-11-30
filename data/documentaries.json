@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-11-30T00:21:19.298Z",
+    "updatedAt": "2026-11-30T00:26:35.810Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1795998079298"
+      "PROMPTS_RESTORED_AT": "1795998395810"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -4525,7 +4525,7 @@
       {
         "id": "date_card_mwwuu62x_o6v9i",
         "startSec": 420,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "1 de mayo de 1931",
         "line2": "",
@@ -4535,7 +4535,7 @@
       {
         "id": "date_card_mwwuu62x_haz5f",
         "startSec": 454.35,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "24 de octubre de 1929",
         "line2": "",
@@ -4545,7 +4545,7 @@
       {
         "id": "date_card_mwwuu62x_2mhrr",
         "startSec": 941.51,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "19 de septiembre de 1930",
         "line2": "",
@@ -4555,17 +4555,145 @@
       {
         "id": "date_card_mwwuu62x_ifm1o",
         "startSec": 1129.58,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "1 de mayo de 1931",
         "line2": "",
         "position": "center",
         "anchorSpoken": "primero de mayo de 1931"
+      },
+      {
+        "id": "name_tag_mx2j2mv6_zzqqf",
+        "kind": "name_tag",
+        "startSec": 57.09,
+        "durationSec": 6,
+        "name": "Paul y William Starrett",
+        "role": "Constructores generales del Empire State",
+        "target": null,
+        "anchorSpoken": "bajo el mando de los hermanos Starrett"
+      },
+      {
+        "id": "name_tag_mx2j2mvj_ivdyg",
+        "kind": "name_tag",
+        "startSec": 357.45,
+        "durationSec": 6,
+        "name": "Alfred E. «Al» Smith",
+        "role": "Exgobernador de Nueva York",
+        "target": null,
+        "anchorSpoken": "El exgobernador Al Smith anuncia el proyecto"
+      },
+      {
+        "id": "name_tag_mx2j2mvr_h2o2v",
+        "kind": "name_tag",
+        "startSec": 364.84,
+        "durationSec": 6,
+        "name": "John J. Raskob",
+        "role": "Principal financista del proyecto",
+        "target": null,
+        "anchorSpoken": "Detrás de Smith empuja John Raskob"
+      },
+      {
+        "id": "name_tag_mx2j2mvy_cshgg",
+        "kind": "name_tag",
+        "startSec": 371.56,
+        "durationSec": 6,
+        "name": "Walter P. Chrysler",
+        "role": "Industrial automotriz y rival",
+        "target": null,
+        "anchorSpoken": "superar la torre que Walter Chrysler levanta"
+      },
+      {
+        "id": "name_tag_mx2j2mw5_vzjz5",
+        "kind": "name_tag",
+        "startSec": 388.35,
+        "durationSec": 6,
+        "name": "William F. Lamb",
+        "role": "Arquitecto jefe del diseño",
+        "target": null,
+        "anchorSpoken": "Raskob llama al arquitecto William Lamb"
+      },
+      {
+        "id": "name_tag_mx2j2mwd_d0wzx",
+        "kind": "name_tag",
+        "startSec": 735.28,
+        "durationSec": 6,
+        "name": "Joseph «Joe» Jocks",
+        "role": "Conector indígena mohawk de Kahnawake",
+        "target": null,
+        "anchorSpoken": "El montador Joe Jocks recordó que los"
+      },
+      {
+        "id": "name_tag_mx2j2mwo_07wsg",
+        "kind": "name_tag",
+        "startSec": 864.04,
+        "durationSec": 6,
+        "name": "Lewis Wickes Hine",
+        "role": "Fotógrafo documental de la obra",
+        "target": null,
+        "anchorSpoken": "El fotógrafo Lewis Hine se asoma en"
+      },
+      {
+        "id": "name_tag_mx2j2mww_6tlg2",
+        "kind": "name_tag",
+        "startSec": 1135.33,
+        "durationSec": 6,
+        "name": "Herbert Hoover",
+        "role": "Presidente de Estados Unidos",
+        "target": null,
+        "anchorSpoken": "mientras Herbert Hoover enciende las luces desde"
+      },
+      {
+        "id": "thesis_card_mx2j2mx3_om2xn",
+        "kind": "thesis_card",
+        "startSec": 227.78,
+        "durationSec": 7,
+        "oldText": "Acero soldado con sopletes eléctricos",
+        "newText": "Millones de remaches forjados en caliente",
+        "anchorSpoken": "No hay soldadura estructural en la armazón"
+      },
+      {
+        "id": "thesis_card_mx2j2mxb_y9ye5",
+        "kind": "thesis_card",
+        "startSec": 1045.72,
+        "durationSec": 7,
+        "oldText": "Solo cinco bajas oficiales en obra",
+        "newText": "Al menos ocho personas perdieron la vida",
+        "anchorSpoken": "Un parte de octubre de 1930 registró cinco"
+      },
+      {
+        "id": "stamp_mx2j2mxh_ybprn",
+        "kind": "stamp",
+        "startSec": 1000.9,
+        "durationSec": 3.5,
+        "text": "INVIABLE",
+        "anchorSpoken": "el puerto aéreo en el cielo nunca funciona"
+      },
+      {
+        "id": "stamp_mx2j2mxp_pk5lh",
+        "kind": "stamp",
+        "startSec": 1142.87,
+        "durationSec": 3.5,
+        "text": "VACÍO",
+        "anchorSpoken": "tres cuartas partes de las oficinas quedan vacías"
       }
     ],
     "docGraphicsAuto": {
       "datesSig": "v2|15600:1wmmg9i",
-      "quoteKeys": []
+      "quoteKeys": [],
+      "screenKeys": [
+        "name|bajo el mando de los hermanos starrett",
+        "name|el exgobernador al smith anuncia el proyecto",
+        "name|detras de smith empuja john raskob",
+        "name|superar la torre que walter chrysler levanta",
+        "name|raskob llama al arquitecto william lamb",
+        "name|el montador joe jocks recordo que los",
+        "name|el fotografo lewis hine se asoma en",
+        "name|mientras herbert hoover enciende las luces desde",
+        "thesis|no hay soldadura estructural en la armazon",
+        "thesis|un parte de octubre de 1930 registro cinco",
+        "stamp|el puerto aereo en el cielo nunca funciona",
+        "stamp|tres cuartas partes de las oficinas quedan vacias"
+      ]
     }
   },
   {
