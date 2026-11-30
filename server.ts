@@ -25669,11 +25669,53 @@ async function renderViralClipMp4Internal(params: {
     const inputArgs: string[] = [];
     const chains: string[] = [];
     let concatIn = '';
+    // Where the picture changes scene on the documentary's timeline. A piece is cut by the voice, so a scene
+    // can change a moment before the piece ends (the picture moved on while the last word was still being
+    // said) or a moment after it starts: that scene then flashed by for under a second. The voice is left as
+    // it is and the picture of the neighbouring scene is held over that moment instead.
+    let pieceSceneCuts: number[] = [];
+    try {
+      pieceSceneCuts = docId
+        ? (viralRecipeInfoFor(docId)?.slots || []).filter((sl) => sl.dur > 0).map((sl) => Number(sl.start))
+        : [];
+    } catch {}
+    const SLIVER_MAX_SEC = 1.05;
     cuts.parts.forEach((part, i) => {
       // Times are on the documentary's timeline; the 9:16 master leaves the intro/outro out
       const inputStart = sourceIsViralMaster ? timelineToMasterTime(part.srcStart, viralMasterSkipRanges) : part.srcStart;
       inputArgs.push('-ss', inputStart.toFixed(3), '-t', part.dur.toFixed(3), '-i', sourceVideoPath);
-      chains.push(`[${i}:v]setpts=PTS-STARTPTS[v${i}]`);
+      const partEnd = part.srcStart + part.dur;
+      let holdTail = 0;
+      let holdHead = 0;
+      for (const cut of pieceSceneCuts) {
+        const fromStart = cut - part.srcStart;
+        const toEnd = partEnd - cut;
+        if (toEnd > 0.03 && toEnd <= SLIVER_MAX_SEC && fromStart >= 1) holdTail = Math.max(holdTail, toEnd + 0.05);
+        if (fromStart > 0.03 && fromStart <= SLIVER_MAX_SEC && toEnd >= 1) holdHead = Math.max(holdHead, fromStart + 0.05);
+      }
+      if (holdHead + holdTail > part.dur - 0.5) {
+        holdHead = 0;
+        holdTail = 0;
+      }
+      const holdFilters =
+        (holdHead > 0 || holdTail > 0
+          ? `trim=start=${holdHead.toFixed(3)}:end=${(part.dur - holdTail).toFixed(3)},setpts=PTS-STARTPTS,tpad=` +
+            [
+              holdHead > 0 ? `start_mode=clone:start_duration=${holdHead.toFixed(3)}` : '',
+              holdTail > 0 ? `stop_mode=clone:stop_duration=${holdTail.toFixed(3)}` : '',
+            ]
+              .filter(Boolean)
+              .join(':') +
+            `,trim=duration=${part.dur.toFixed(3)},`
+          : '');
+      if (holdFilters) {
+        console.log(
+          `[ViralClips] Pieza ${i + 1}: imagen sostenida ${holdHead > 0 ? `${holdHead.toFixed(2)} s al inicio ` : ''}${
+            holdTail > 0 ? `${holdTail.toFixed(2)} s al final ` : ''
+          }(escena de menos de un segundo en el borde)`
+        );
+      }
+      chains.push(`[${i}:v]${holdFilters}setpts=PTS-STARTPTS[v${i}]`);
       if (sourceHasAudio) {
         const fades: string[] = [];
         if (i > 0) fades.push('afade=t=in:st=0:d=0.06');
