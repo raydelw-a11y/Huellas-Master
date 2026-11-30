@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-11-30T00:59:37.452Z",
+    "updatedAt": "2026-11-30T01:02:10.775Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796000377452"
+      "PROMPTS_RESTORED_AT": "1796000530775"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -2826,12 +2826,18 @@
         "videoPrompt": "Clip 50: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, slow dolly-in at low angle moving toward the upright wooden pencil casting a long shadow across the oak desk beside rolled architectural paper. Smooth controlled motion, rigid 3D geometry, steady warm light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint tick of a brass desk clock, deep quiet room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_50_generate_a_video_in_16_9",
         "narrationSegment": "y pregunta qué tan alto puede hacerse sin caer. [pausa: 2s] Exige un presupuesto cerrado,",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "50_generate_a_video_in_16_9_3f56b951_4K.mp4",
+        "videoSavedAt": 1796000520263,
+        "videoDiscardOverriddenAt": 1796000520263,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-51-1795617462789-51",
