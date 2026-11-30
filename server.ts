@@ -25912,6 +25912,8 @@ type ViralRecipeInfo = {
   slots: Array<{ start: number; dur: number; isIntro: boolean; isOutro: boolean }>;
   clipHashes: string[];
   baseKeys: Record<ViralTramoQuality, string>;
+  /** The scan of fleeting shots the recipe was read with (see viralFlashScanRev) */
+  flashRev: number;
 };
 const viralTramos = new Map<string, ViralTramoMeta>();
 let viralTramosLoaded = false;
@@ -25952,6 +25954,173 @@ function loadViralTramos() {
   } catch {}
 }
 
+// ---------------------------------------------------------------------------
+// Fleeting shots at the edges of a scene's file. A generated clip sometimes opens (or closes) with a third of a
+// second of another shot before its real one; in a viral clip that reads as a wrong frame flashing by. Each
+// scene's file is looked at once (its first and last second) and, in the recipe a stretch is rendered from, the
+// scene starts right after that shot (or ends right before it); the exporter stretches what is left over the
+// scene's slot. Only viral clips' stretches: the documentary's own exports are untouched.
+// ---------------------------------------------------------------------------
+const VIRAL_FLASH_SCAN_FILE = path.join(VIRAL_MASTERS_DIR, 'tomas_fugaces.json');
+/** A change of shot this close to the start or the end of the file is a fleeting shot */
+const VIRAL_FLASH_EDGE_SEC = 0.8;
+const VIRAL_FLASH_SCENE_SCORE = 0.3;
+type ViralFlashScan = { lead: number; tail: number; dur: number };
+const viralFlashScans = new Map<string, ViralFlashScan>();
+const viralFlashFailed = new Set<string>();
+const viralFlashQueue: Array<{ key: string; file: string; docId: string }> = [];
+let viralFlashScansLoaded = false;
+let viralFlashScanRunning = false;
+/** Goes up whenever a scan finds something: recipes read before it are read again */
+let viralFlashScanRev = 0;
+function loadViralFlashScans() {
+  if (viralFlashScansLoaded) return;
+  viralFlashScansLoaded = true;
+  const saved = readJsonSafe(VIRAL_FLASH_SCAN_FILE);
+  for (const [k, v] of Object.entries(saved?.files || {})) {
+    const x = v as any;
+    viralFlashScans.set(k, { lead: Number(x?.lead) || 0, tail: Number(x?.tail) || 0, dur: Number(x?.dur) || 0 });
+  }
+}
+/** The file a scene of the recipe plays (only video files the editor reads from a folder of this Mac). */
+function viralRecipeClipFile(c: any): string {
+  const m = String(c?.videoUrl || '').match(/[?&]filePath=([^&#]+)/);
+  if (!m) return '';
+  try {
+    const f = decodeURIComponent(m[1]);
+    return path.isAbsolute(f) && /\.(mp4|mov|m4v|webm)$/i.test(f) && !f.includes('.optical_flow_cache') ? f : '';
+  } catch {
+    return '';
+  }
+}
+/** Key of a scene's file as it is on disk now ('' when it is not there, or is only in iCloud: never read then). */
+function viralFlashFileKey(file: string): string {
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile() || !(st.size > 0) || !(st.blocks > 0)) return '';
+    return `${file}|${st.size}|${Math.round(st.mtimeMs)}`;
+  } catch {
+    return '';
+  }
+}
+function viralFlashClipSkipped(c: any, slot: { isIntro: boolean; isOutro: boolean; dur: number }): boolean {
+  return slot.isIntro || slot.isOutro || !(slot.dur > 0) || Boolean(c?.opticalFlowUrl) || Boolean(c?.isStaticBroll);
+}
+function runViralFlashProbe(args: string[]): Promise<string> {
+  return new Promise((resolve) => {
+    let err = '';
+    let done = false;
+    const finish = (text: string) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(text);
+    };
+    const p = spawn(getFfmpegPath(), args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const timer = setTimeout(() => {
+      try {
+        p.kill('SIGKILL');
+      } catch {}
+      finish('');
+    }, 30000);
+    p.stderr.on('data', (d) => {
+      err += String(d);
+      if (err.length > 400000) err = err.slice(-200000);
+    });
+    p.on('close', (code) => finish(code === 0 ? err : ''));
+    p.on('error', () => finish(''));
+  });
+}
+async function scanViralFlashFile(file: string): Promise<ViralFlashScan | null> {
+  const filter = `scale=160:-2,select='gt(scene,${VIRAL_FLASH_SCENE_SCORE})',showinfo`;
+  const cutsOf = (text: string) => Array.from(text.matchAll(/pts_time:([0-9.]+)/g)).map((m) => Number(m[1]));
+  const head = await runViralFlashProbe(['-hide_banner', '-t', '1', '-i', file, '-an', '-vf', filter, '-f', 'null', '-']);
+  if (!head) return null;
+  const durM = head.match(/Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/);
+  const dur = durM ? Number(durM[1]) * 3600 + Number(durM[2]) * 60 + Number(durM[3]) : 0;
+  // Too short to have a shot of its own left after the trim
+  if (!(dur > 3)) return { lead: 0, tail: 0, dur };
+  const tailOut = await runViralFlashProbe(['-hide_banner', '-sseof', '-1', '-i', file, '-an', '-vf', filter, '-f', 'null', '-']);
+  // The last change of shot of the first stretch, and the first one of the last stretch (seconds before the end)
+  const lead = Math.max(0, ...cutsOf(head).filter((t) => t > 0.02 && t <= VIRAL_FLASH_EDGE_SEC));
+  const tail = Math.max(0, ...cutsOf(tailOut).map((t) => 1 - t).filter((t) => t > 0.02 && t <= VIRAL_FLASH_EDGE_SEC));
+  return { lead: Number(lead.toFixed(3)), tail: Number(tail.toFixed(3)), dur };
+}
+async function runViralFlashQueue() {
+  if (viralFlashScanRunning) return;
+  viralFlashScanRunning = true;
+  try {
+    while (viralFlashQueue.length > 0) {
+      const job = viralFlashQueue[0];
+      let scan: ViralFlashScan | null = null;
+      try {
+        // The file may have changed (or left for iCloud) while it waited
+        if (viralFlashFileKey(job.file) === job.key) scan = await scanViralFlashFile(job.file);
+      } catch {}
+      viralFlashQueue.shift();
+      if (!scan) {
+        viralFlashFailed.add(job.key);
+        continue;
+      }
+      viralFlashScans.set(job.key, scan);
+      try {
+        writeJsonAtomicSafe(VIRAL_FLASH_SCAN_FILE, { files: Object.fromEntries(viralFlashScans) });
+      } catch {}
+      if (scan.lead > 0 || scan.tail > 0) {
+        viralFlashScanRev++;
+        console.log(
+          `[ViralTramo] Toma fugaz en ${path.basename(job.file)}: ${scan.lead > 0 ? `${scan.lead.toFixed(2)} s al inicio` : ''}${
+            scan.lead > 0 && scan.tail > 0 ? ' y ' : ''
+          }${scan.tail > 0 ? `${scan.tail.toFixed(2)} s al final` : ''}; los Viral Clips la saltan.`
+        );
+      }
+    }
+  } finally {
+    viralFlashScanRunning = false;
+  }
+}
+/**
+ * Asks for the scan of the files of these scenes that were never looked at. Returns how many are still to be
+ * looked at: a stretch is not made (nor given as ready) until that is 0.
+ */
+function viralFlashScansPending(info: ViralRecipeInfo, sceneIndexes: number[]): number {
+  loadViralFlashScans();
+  const clips: any[] = Array.isArray(info.recipe?.body?.clips) ? info.recipe.body.clips : [];
+  let pending = 0;
+  for (const i of sceneIndexes) {
+    const c = clips[i];
+    const slot = info.slots[i];
+    if (!c || !slot || viralFlashClipSkipped(c, slot)) continue;
+    const file = viralRecipeClipFile(c);
+    const key = file ? viralFlashFileKey(file) : '';
+    if (!key || viralFlashScans.has(key) || viralFlashFailed.has(key)) continue;
+    pending++;
+    if (!viralFlashQueue.some((q) => q.key === key)) viralFlashQueue.push({ key, file, docId: info.docId });
+  }
+  if (pending > 0) void runViralFlashQueue();
+  return pending;
+}
+/** The recipe's scenes with their fleeting shots left out (what is already known of them). */
+function applyViralFlashTrims(clips: any[]) {
+  loadViralFlashScans();
+  let running = 0;
+  for (const c of clips) {
+    const slot = exportClipSlot(c, running);
+    if (slot.dur > 0) running = slot.start + slot.dur;
+    if (viralFlashClipSkipped(c, slot)) continue;
+    const file = viralRecipeClipFile(c);
+    const scan = file ? viralFlashScans.get(viralFlashFileKey(file)) : undefined;
+    if (!scan || !(scan.dur > 3) || (!(scan.lead > 0) && !(scan.tail > 0))) continue;
+    let st = Math.max(0, Number(c.trimStart) || 0);
+    let en = Number(c.trimEnd) > st ? Math.min(Number(c.trimEnd), scan.dur) : scan.dur;
+    if (scan.lead > 0 && st < scan.lead + 0.005) st = scan.lead + 0.01;
+    if (scan.tail > 0 && en > scan.dur - scan.tail - 0.005) en = scan.dur - scan.tail - 0.01;
+    if (en - st < 2) continue;
+    c.trimStart = Number(st.toFixed(3));
+    c.trimEnd = Number(en.toFixed(3));
+  }
+}
+
 /** The documentary's recipe with what a stretch is checked against (worked out once per saved recipe). */
 function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   if (!docId) return null;
@@ -25963,11 +26132,16 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     return null;
   }
   const hit = viralRecipeInfoCache.get(docId);
-  if (hit && hit.mtimeMs === mtimeMs) return hit;
+  if (hit && hit.mtimeMs === mtimeMs && hit.flashRev === viralFlashScanRev) return hit;
+  const flashRev = viralFlashScanRev;
   const recipe = readJsonSafe(file);
   const body = recipe?.body;
   const clips: any[] = Array.isArray(body?.clips) ? body.clips : [];
   if (!body || clips.length === 0) return null;
+  // Scenes whose file opens or closes with a fleeting shot start after it / end before it (this copy only)
+  try {
+    applyViralFlashTrims(clips);
+  } catch {}
   // Where each scene sits, exactly as the exporter walks the timeline
   const slots: ViralRecipeInfo['slots'] = [];
   let running = 0;
@@ -26004,6 +26178,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     slots,
     clipHashes,
     baseKeys: { final: baseKeyOf('final'), preview: baseKeyOf('preview') },
+    flashRev,
   };
   viralRecipeInfoCache.set(docId, info);
   return info;
@@ -26165,6 +26340,12 @@ type ViralTramoStatus = {
  * Where the stretch of these pieces stands. With `ask`, it is also asked for: it gets rendered as soon as the
  * exporter is free, and whoever wants it keeps asking (a stretch nobody asks for any more is dropped).
  */
+/** Scene files of a stretch (its pieces plus the room around them) still to be looked at for fleeting shots. */
+function viralTramoFlashPending(info: ViralRecipeInfo, quality: ViralTramoQuality, parts: RenderTimeRange[]): number {
+  const pad = VIRAL_TRAMO_QUALITY[quality].padSec;
+  const windows = normalizeRenderWindows(parts.map((p) => ({ start: Math.max(0, p.start - pad), end: p.end + pad })));
+  return viralFlashScansPending(info, viralScenesForRanges(info, windows));
+}
 function viralTramoStatus(docId: string, quality: ViralTramoQuality, rawParts: RenderTimeRange[], ask: boolean): ViralTramoStatus {
   const parts = normalizeViralParts(rawParts);
   const info = viralRecipeInfoFor(docId);
@@ -26173,6 +26354,18 @@ function viralTramoStatus(docId: string, quality: ViralTramoQuality, rawParts: R
     return { state: 'error', tramo: null, progressPct: 0, error: 'El clip no tiene ningún tramo de la línea de tiempo.' };
   }
   const key = viralTramoRequestKey(docId, quality, parts);
+  // Scene files never looked at for fleeting shots are looked at first (about a second each): the stretch
+  // made, or found, before that could show one of them
+  if (viralTramoFlashPending(info, quality, parts) > 0) {
+    if (ask) {
+      const waiting = viralTramoRequests.get(key);
+      if (waiting) waiting.askedAt = Date.now();
+      else {
+        viralTramoRequests.set(key, { key, docId, quality, parts, createdAt: Date.now(), askedAt: Date.now(), error: '', failedAt: 0, failedRecipeKey: '' });
+      }
+    }
+    return { state: 'waiting', tramo: null, progressPct: 0, error: '' };
+  }
   const ready = findViralTramo(info, quality, parts);
   if (ready) {
     if (ask) ready.usedAt = Date.now();
@@ -26370,6 +26563,8 @@ function tickViralTramos() {
       askIcloudForFiles(inCloud);
       continue;
     }
+    // Its scene files are looked at for fleeting shots first (the recipe changes when one is found)
+    if (info && viralTramoFlashPending(info, req.quality, req.parts) > 0) continue;
     void buildViralTramo(req);
     return;
   }
