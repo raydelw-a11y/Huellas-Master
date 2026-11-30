@@ -6973,6 +6973,29 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       0
     );
 
+    // Clip of the script in which the opening Slogan ends ("...Aquí seguimos sus rastros."), read from the
+    // script's narration: a timeline item restored from the saved editor state carries no narration text.
+    const normSloganText = (v: unknown) =>
+      String(v || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    const openingScriptClips = allScriptClips.filter(
+      (sc) => sc && typeof sc.clipNumber === 'number' && sc.clipNumber > 1 && sc.clipNumber <= 15
+    );
+    const scriptSloganClipNumber =
+      openingScriptClips.find((sc) => normSloganText(sc.narrationSegment).includes('seguimos sus rastros'))
+        ?.clipNumber ??
+      openingScriptClips.find((sc) => normSloganText(sc.narrationSegment).includes('historia deja una huella'))
+        ?.clipNumber ??
+      0;
+    // "Clip 7" is where the Slogan ends in Video 76. It was applied to every documentary, so in Opción B the Intro
+    // of a documentary whose Slogan ends later (clip 10 in Video 31) came in before the call to action and the
+    // Slogan. It is kept for Video 76, for Opción A (untouched here) and when the script does not say where it ends.
+    const useLegacyClip7AsSloganClip =
+      isVideo76Doc || mode !== 'INTRO_POST_SLOGAN' || scriptSloganClipNumber <= 0;
+    const openingLastClipNumber = useLegacyClip7AsSloganClip ? 7 : scriptSloganClipNumber;
+
     // 2. Locate the exact clip in the opening section (Clips 2..15) where the Slogan Completo ("Aquí seguimos sus rastros.") ends
     let sloganClipIdx = -1;
     const searchLimit = Math.min(cleanBody.length, firstNarratedIdx + 14);
@@ -6989,6 +7012,20 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
+      if (!useLegacyClip7AsSloganClip) {
+        if (c.clipNumber === scriptSloganClipNumber) {
+          // A clip split in parts stays whole in front of the Intro
+          sloganClipIdx = i;
+          while (
+            sloganClipIdx + 1 < cleanBody.length &&
+            cleanBody[sloganClipIdx + 1].clipNumber === scriptSloganClipNumber
+          ) {
+            sloganClipIdx += 1;
+          }
+          break;
+        }
+        continue;
+      }
       if (
         c.clipNumber === 7 ||
         haystack.includes('seguimos sus rastros') ||
@@ -7028,13 +7065,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         : 0;
     if (mode === 'INTRO_POST_SLOGAN') {
       if (sloganClipIdx < firstNarratedIdx) {
-        // Partial review where the Slogan clip is not reviewed yet: place Intro after any opening clips (<= 7), or at start if only clips > 7 exist
+        // Partial review where the Slogan clip is not reviewed yet: place Intro after any opening clips (up to the Slogan's clip), or at start if only later clips exist
         const preOpening = cleanBody
           .slice(firstNarratedIdx)
-          .filter((c) => c.clipNumber > 1 && c.clipNumber <= 7);
+          .filter((c) => c.clipNumber > 1 && c.clipNumber <= openingLastClipNumber);
         const postOpening = cleanBody
           .slice(firstNarratedIdx)
-          .filter((c) => !(c.clipNumber > 1 && c.clipNumber <= 7));
+          .filter((c) => !(c.clipNumber > 1 && c.clipNumber <= openingLastClipNumber));
         if (clip1Slice.length === 0 && preOpening.length === 0) {
           return [
             fixedIntroClip,
