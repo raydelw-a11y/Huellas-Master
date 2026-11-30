@@ -527,6 +527,19 @@ function snapViralPiecesToSentences(
         if (cut > st && cut - st < 1 && cut <= first.start + 0.02) st = cut + 0.03;
         if (cut < en && en - cut < 1 && cut >= last.end - 0.02) en = cut - 0.03;
       }
+      // A scene that shows for under a second WITH voice on it cannot be left out: the piece takes the air
+      // around it so that scene lasts a full second (it flashed by for half a second before a cut), without
+      // ever reaching the line before or after
+      for (const cut of sceneCuts) {
+        if (cut > st && cut < en && en - cut < 1 && cut < last.end - 0.02) {
+          const maxEn = next ? next.start - 0.1 : cut + 1;
+          if (maxEn > en) en = Math.min(cut + 1, maxEn);
+        }
+        if (cut > st && cut < en && cut - st < 1 && cut > first.start + 0.02) {
+          const minSt = prev ? prev.end + 0.05 : 0;
+          if (minSt < st) st = Math.max(cut - 1, minSt, 0);
+        }
+      }
       if (en > st) out.push({ startSec: Number(st.toFixed(2)), endSec: Number(en.toFixed(2)) });
       runStart = -1;
     }
