@@ -2386,7 +2386,60 @@
         "reframeConfidence": 0.93,
         "reframeReason": "Encuadre manual: la copa al inicio y luego la entrada oscura",
         "userReframed9x16": true,
-        "reframeUpdatedAt": 1796063369288
+        "reframeUpdatedAt": 1796063369288,
+        "frameTransformAt": 1796063369288,
+        "frameZoomInSec9x16": 0,
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 50
+          },
+          {
+            "t": 1.2,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 50
+          },
+          {
+            "t": 3.2,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 67
+          },
+          {
+            "t": 5,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 66
+          },
+          {
+            "t": 6.2,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 62
+          },
+          {
+            "t": 7.6,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 54
+          },
+          {
+            "t": 10.03,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 53
+          }
+        ]
       },
       {
         "id": "clip-50-1794891908490-c4mo",
