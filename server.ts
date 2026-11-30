@@ -23526,6 +23526,10 @@ function buildViralPublicCopy(docId: string): string | null {
     return JSON.stringify({
       docId,
       savedAt: Number(data?.savedAt || 0),
+      // The clip chosen last (on any device) and when: with the Mac off the phone opens the list on it. It
+      // travels with the copy but is not a reason to upload one (see viralPublicCopyHash).
+      selectedClipId: String(data?.selectedClipId || ''),
+      selectedClipAt: Number(data?.selectedClipAt || 0),
       youtubeUrl: String(data?.youtubeUrl || ''),
       ...(docStyle ? { docStyle } : {}),
       clips,
@@ -23534,6 +23538,13 @@ function buildViralPublicCopy(docId: string): string | null {
     return null;
   }
 }
+/** What makes two copies differ: everything but the moment of the save and the clip chosen last (choosing a
+ *  clip must not upload a new copy every time; the choice goes along when the texts or marks change). */
+const viralPublicCopyHash = (json: string): string =>
+  crypto
+    .createHash('sha1')
+    .update(json.replace(/"savedAt":\d+,/, '').replace(/"selectedClipId":"[^"]*","selectedClipAt":\d+,/, ''))
+    .digest('hex');
 async function pushViralPublicCopy(docId: string): Promise<void> {
   try {
     const content = buildViralPublicCopy(docId);
@@ -23541,7 +23552,7 @@ async function pushViralPublicCopy(docId: string): Promise<void> {
     const safe = docId.replace(/[^a-zA-Z0-9_-]+/g, '_');
     const fileName = `viral_clips_${safe}.json`;
     // `savedAt` changes on every save: compare what matters
-    const hash = crypto.createHash('sha1').update(content.replace(/"savedAt":\d+,/, '')).digest('hex');
+    const hash = viralPublicCopyHash(content);
     if (viralPublicCopyLastHash.get(docId) === hash) return;
     writePublicDataCopy(fileName, JSON.parse(content));
     const token = getLocalGitHubToken();
@@ -23562,7 +23573,7 @@ async function pushViralPublicCopy(docId: string): Promise<void> {
       // Already the same on GitHub: nothing to upload
       try {
         const remote = Buffer.from(String(info?.content || ''), 'base64').toString('utf8');
-        if (remote && crypto.createHash('sha1').update(JSON.stringify(JSON.parse(remote)).replace(/"savedAt":\d+,/, '')).digest('hex') === hash) {
+        if (remote && viralPublicCopyHash(JSON.stringify(JSON.parse(remote))) === hash) {
           viralPublicCopyLastHash.set(docId, hash);
           return;
         }

@@ -227,6 +227,36 @@ function dropViralPublishedFromQueue(docId: string, clipId: string, at: number) 
   if (Object.keys(waiting).length === 0) delete q[docId];
   writeViralPublishedQueue(q);
 }
+// The clip chosen last in each documentary is also remembered on this device. With the Mac off there is
+// nowhere else to keep it (the list is then a read-only copy from GitHub), so the list used to open on its
+// first clip every time; the choice goes to the Mac as soon as it answers again.
+const VIRAL_LAST_CLIP_KEY = 'huellas_viral_last_clip_v1';
+interface ViralLastClip {
+  id: string;
+  /** When it was chosen (ms); 0 when not known */
+  at: number;
+}
+function readViralLastClip(docId: string): ViralLastClip | null {
+  try {
+    const all = JSON.parse(localStorage.getItem(VIRAL_LAST_CLIP_KEY) || '{}');
+    const entry = all && typeof all === 'object' ? all[docId] : null;
+    return entry && typeof entry.id === 'string' && entry.id ? { id: entry.id, at: Number(entry.at) || 0 } : null;
+  } catch {
+    return null;
+  }
+}
+function writeViralLastClip(docId: string, id: string, at: number) {
+  if (!docId || !id) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(VIRAL_LAST_CLIP_KEY) || '{}');
+    const map = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+    map[docId] = { id, at: Number(at) || 0 };
+    localStorage.setItem(VIRAL_LAST_CLIP_KEY, JSON.stringify(map));
+  } catch {}
+}
+// The Mac did not answer the last time it was asked (while this page has been open): the next documentary
+// opened shows its copy from GitHub at once instead of after two failed tries. The Mac is still asked.
+let viralMacSeemsOff = false;
 /**
  * Sends one mark straight to the Mac, in a small request of its own that goes on even if the page is left
  * right away (a phone switches app as soon as the clip is marked). True when the Mac kept it.
@@ -982,6 +1012,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // Detected clips are kept per documentary on the Mac: they come back after a reload or a restart.
   // `viralClipsDocIdRef` is the documentary the list on screen belongs to (never saved under another one).
   const viralClipsDocIdRef = useRef<string>('');
+  // The documentary the list on screen belongs to, also when it is the copy from GitHub (Mac off)
+  const viralShownDocIdRef = useRef<string>('');
   const viralSaveTimerRef = useRef<number | null>(null);
   // The Mac cannot be reached: the list on screen is the copy of the texts kept on GitHub (read and copy
   // only; "published" marks wait on this device until the Mac is back)
@@ -989,11 +1021,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   useEffect(() => {
     if (sourceMode !== 'doc' || !selectedDocId) return;
     let cancelled = false;
-    if (viralClipsDocIdRef.current && viralClipsDocIdRef.current !== selectedDocId) {
+    const shownDocId = viralShownDocIdRef.current || viralClipsDocIdRef.current;
+    if (shownDocId && shownDocId !== selectedDocId) {
       setViralClips([]);
       setSelectedClipId('');
       setDocStyle(null);
       setDocStyleLocked(false);
+      viralShownDocIdRef.current = '';
     }
     viralClipsDocIdRef.current = '';
     setViralOffline(false);
@@ -1002,8 +1036,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       // The page reloads itself right after a server update, while the server may still be starting:
       // keep asking instead of showing an empty list (the clips are still saved on the Mac). After a couple
       // of failed tries the texts kept on GitHub are shown meanwhile; the Mac keeps being asked, more slowly.
+      // (At once when the Mac already failed to answer for another documentary a moment ago.)
       for (let attempt = 0; !cancelled; attempt++) {
-        if (attempt === 2 && !triedPublicCopy) {
+        if ((attempt === 2 || viralMacSeemsOff) && !triedPublicCopy) {
           triedPublicCopy = true;
           try {
             const safeId = selectedDocId.replace(/[^a-zA-Z0-9_-]+/g, '_');
@@ -1027,8 +1062,27 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   readViralPublishedQueue()[selectedDocId]
                 )
               );
-              setSelectedClipId(String(copyClips[0].id));
+              // Opens on the clip chosen last: the one this device remembers, or the one the copy carries
+              // (chosen on any device before the Mac went off), whichever was chosen later
+              const hasClip = (id: string) => Boolean(id) && copyClips.some((c: any) => String(c?.id || '') === id);
+              const remembered = readViralLastClip(selectedDocId);
+              const copyChoice: ViralLastClip = {
+                id: String(copy?.selectedClipId || ''),
+                at: Number(copy?.selectedClipAt) || 0,
+              };
+              const choice =
+                remembered && hasClip(remembered.id) && (remembered.at >= copyChoice.at || !hasClip(copyChoice.id))
+                  ? remembered
+                  : hasClip(copyChoice.id)
+                  ? copyChoice
+                  : { id: String(copyClips[0].id), at: 0 };
+              // Read, not chosen now: its moment stays the one it was chosen at
+              selectedClipSeenRef.current = choice.id;
+              selectedClipAtRef.current = choice.at;
+              viralShownDocIdRef.current = selectedDocId;
+              setSelectedClipId(choice.id);
               setViralOffline(true);
+              viralMacSeemsOff = true;
               // Marks made from any device while the Mac is off
               void fetchViralPublishedMarksFromGitHub(selectedDocId).then((remote) => {
                 if (cancelled || !remote || viralClipsDocIdRef.current) return;
@@ -1064,6 +1118,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             setViralClips((prev) => applyViralPublishedMarks(prev, remote.marks));
           });
           viralClipsDocIdRef.current = selectedDocId;
+          viralShownDocIdRef.current = selectedDocId;
+          viralMacSeemsOff = false;
           setViralOffline(false);
           setDocYoutubeUrl(String(data.youtubeUrl || ''));
           setDocStyle(normalizeViralStyle(data.docStyle));
@@ -1087,10 +1143,20 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 pinnedComment: viralCommentQuestionOnly(c?.pinnedComment || '') || String(c?.pinnedComment || ''),
               }))
             );
-            const sel = saved.find((c: any) => c.id === data.selectedClipId) || saved[0];
+            const macSel = saved.find((c: any) => c.id === data.selectedClipId) || saved[0];
+            const macSelAt = Number(data.selectedClipAt) || 0;
+            // A clip chosen on this device while the Mac was off, later than the Mac's choice: it stays, and
+            // the save below takes it to the Mac with its moment
+            const remembered = readViralLastClip(selectedDocId);
+            const rememberedSel =
+              remembered && remembered.at > macSelAt ? saved.find((c: any) => c.id === remembered.id) || null : null;
+            const sel = rememberedSel || macSel;
+            const selAt = rememberedSel && remembered ? remembered.at : macSelAt;
             // The clip chosen last on any device, with the moment it was chosen
             selectedClipSeenRef.current = sel.id;
-            selectedClipAtRef.current = Number(data.selectedClipAt) || 0;
+            selectedClipAtRef.current = selAt;
+            // This device keeps it too, for when the Mac is off
+            writeViralLastClip(selectedDocId, sel.id, selAt);
             setSelectedClipId(sel.id);
             setPlayheadSec(Number(sel.startSec) || 0);
           }
@@ -1111,6 +1177,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     if (!selectedClipId || selectedClipId === selectedClipSeenRef.current) return;
     selectedClipSeenRef.current = selectedClipId;
     selectedClipAtRef.current = Date.now();
+    // Remembered on this device as well (the only place that keeps it while the Mac is off)
+    if (sourceMode === 'doc' && viralShownDocIdRef.current) {
+      writeViralLastClip(viralShownDocIdRef.current, selectedClipId, selectedClipAtRef.current);
+    }
   }, [selectedClipId]);
   // The list (short on a phone) scrolls by itself to the selected clip, without moving the page
   useEffect(() => {
