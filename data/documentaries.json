@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-11-30T01:04:25.960Z",
+    "updatedAt": "2026-11-30T01:04:53.169Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796000665960"
+      "PROMPTS_RESTORED_AT": "1796000693169"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -2562,12 +2562,18 @@
         "videoPrompt": "Clip 36: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, slow pan at high angle across the newly driven steel rivet as its faint red heat fades into solid dark steel with tiny wisps of heat shimmer rising. Smooth controlled motion, rigid 3D geometry, steady lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle metallic ticking as hot steel contracts, steady wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_36_generate_a_video_in_16_9",
         "narrationSegment": "Si el remache se enfría demasiado, pierde maleabilidad y se agrieta bajo el golpe. Al enfriarse en su sitio,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "36_generate_a_video_in_16_9_d1481763_4K.mp4",
+        "videoSavedAt": 1796000682410,
+        "videoDiscardOverriddenAt": 1796000682410,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-37-1795617462788-37",
@@ -2579,12 +2585,18 @@
         "videoPrompt": "Clip 37: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, handheld immersive at low angle showing the 42-year-old riveter squinting with intense focus as his shoulders absorb the powerful vibration of the pneumatic hammer. Smooth motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of thunderous pneumatic gun hammering, deep metallic resonance. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_37_generate_a_video_in_16_9",
         "narrationSegment": "el acero se contrae y sella la unión con fuerza permanente. El estruendo de los martillos neumáticos",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "37_generate_a_video_in_16_9_32284c6b_4K.mp4",
+        "videoSavedAt": 1796000682410,
+        "videoDiscardOverriddenAt": 1796000682410,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-38-1795617462788-38",
