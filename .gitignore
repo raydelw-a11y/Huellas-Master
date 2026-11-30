@@ -11,3 +11,4 @@ data/flow_pc_*.local.json
 *.log
 data/viral-clips/
 data/viral_clips_store.json
+data/editor-montages/

@@ -150,6 +150,55 @@ function getEditorPrimaryServerOrigin(): string {
   return bases[0] || '';
 }
 
+/**
+ * What the user decides about a montage: the order of the clips, their cuts, speeds, lengths, transitions and
+ * sound. Two montages with the same signature are the same edit, whatever else differs (addresses of the
+ * files, cached pictures, framing — which travels with the documentary). The shared montage's date only moves
+ * when this changes by the user's hand.
+ */
+function editorMontageSignature(clips: unknown): string {
+  const r = (v: unknown, d = 2) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : '');
+  return (Array.isArray(clips) ? (clips as any[]) : [])
+    .map((c) =>
+      [
+        c?.id,
+        c?.clipNumber,
+        c?.partLabel || '',
+        r(c?.trimStart),
+        r(c?.trimEnd),
+        r(c?.speed),
+        c?.smoothSlowMo ? 1 : 0,
+        r(c?.duration),
+        c?.transition || '',
+        c?.audioMuted ? 1 : 0,
+        r(c?.foleyVolume, 1),
+        c?.customVolumeSet ? 1 : 0,
+        r(c?.audioFadeInSec),
+        r(c?.audioFadeOutSec),
+        c?.isStaticBroll ? 1 : 0,
+        c?.brollCameraMotion || '',
+      ].join(':')
+    )
+    .join('|');
+}
+/** Which device and address a montage was last changed from (shown in the Mac's copy, to tell them apart). */
+function editorMontageDeviceLabel(): string {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return '';
+  const ua = navigator.userAgent || '';
+  const device = /iPhone/i.test(ua)
+    ? 'iPhone'
+    : /iPad/i.test(ua)
+    ? 'iPad'
+    : /Android/i.test(ua)
+    ? 'Android'
+    : /Macintosh/i.test(ua)
+    ? 'Mac'
+    : /Windows/i.test(ua)
+    ? 'Windows'
+    : 'otro';
+  return `${device} ${window.location.hostname}`.slice(0, 60);
+}
+
 function normalizeEditorClipTransition(raw: unknown): ClipTransitionType {
   const t = String(raw || '').trim();
   if (t === 'fade_black' || t === 'fade') return 'dip_black';
@@ -3127,6 +3176,16 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const voPlayStartedAtMsRef = useRef<number>(0);
   const voPrepositionedSplitRef = useRef<boolean>(false);
   const lastSyncedDocIdRef = useRef<string>('');
+  // Shared montage (kept on the Mac, see /api/editor/montage): the timeline is rebuilt when a newer one is
+  // taken from the Mac, and that rebuild must not mix in the timeline that was on screen
+  const [montageSyncTick, setMontageSyncTick] = useState<number>(0);
+  const montageAdoptedDocIdRef = useRef<string>('');
+  const montageActiveDocIdRef = useRef<string>('');
+  montageActiveDocIdRef.current = activeDoc?.id || '';
+  const montageBusyRef = useRef<boolean>(false);
+  /** Documentary whose comparison was asked for while another one was running ('' none) */
+  const montageAgainRef = useRef<string>('');
+  const montagePushTimerRef = useRef<number | null>(null);
   const lastSyncedIntroPlacementRef = useRef<string>(
     activeDoc?.promptConfig?.UBICACION_INTRO_MARCA === 'INTRO_POST_SLOGAN'
       ? 'INTRO_POST_SLOGAN'
@@ -7406,6 +7465,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const docId = activeDoc.id || 'default';
     const isDocSwitch = lastSyncedDocIdRef.current !== docId;
     lastSyncedDocIdRef.current = docId;
+    // A montage just taken from the Mac replaces the one on screen: nothing of the live timeline is kept
+    const adoptedSharedMontage = montageAdoptedDocIdRef.current === docId;
+    montageAdoptedDocIdRef.current = '';
+    const keepLiveTimeline = !isDocSwitch && !adoptedSharedMontage;
     const savedDocOverlays = readSavedDocOverlays(docId);
     // Media of this documentary only: drops URLs that point into another documentary's folder
     const ownMedia = (u?: string | null | false): string =>
@@ -7623,7 +7686,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           ? clip1VisualDur
           : standardDur;
       // On a documentary switch the live timeline still belongs to the previous documentary: never inherit from it
-      const existingItem = isDocSwitch
+      const existingItem = !keepLiveTimeline
         ? undefined
         : timelineClips.find(
             (tc) =>
@@ -7864,12 +7927,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       : [];
     const savedOrExistingIntro =
       savedCustomClipsList.find((c) => c.id === 'fixed-doc-intro' || c.clipNumber === 0) ||
-      (!isDocSwitch
+      (keepLiveTimeline
         ? timelineClips.find((c) => c.id === 'fixed-doc-intro' || c.clipNumber === 0)
         : undefined);
     const savedOrExistingOutro =
       savedCustomClipsList.find((c) => c.id === 'fixed-doc-outro' || c.clipNumber === 999) ||
-      (!isDocSwitch
+      (keepLiveTimeline
         ? timelineClips.find((c) => c.id === 'fixed-doc-outro' || c.clipNumber === 999)
         : undefined);
 
@@ -8369,7 +8432,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       }
     }
     const builtClips = alignedBuiltClips.map((bc) => {
-      const liveMatch = !isDocSwitch
+      const liveMatch = keepLiveTimeline
         ? timelineClips.find(
             (lc) =>
               lc.id === bc.id ||
@@ -8959,6 +9022,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     officialIntroTier,
     officialOutroTier,
     mediaBridgeGen,
+    montageSyncTick,
   ]);
 
   const prealignedVideo76SrtRef = useRef<string>('');
@@ -14213,7 +14277,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               }
             : c
         );
-        persistDocOverlaysPatch({ customTimelineClips: updated }, docId);
+        // The camera movement is part of the shared montage: it gets its date and goes to the Mac
+        const montageChanged = editorMontageSignature(updated) !== editorMontageSignature(prev);
+        persistDocOverlaysPatch(
+          { customTimelineClips: updated, ...(montageChanged ? { montageAt: Date.now() } : {}) },
+          docId
+        );
+        if (montageChanged) scheduleMontagePush(docId);
         return updated;
       });
 
@@ -14604,6 +14674,237 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     return Math.max(0.2, Number((tEnd - tStart).toFixed(2)));
   };
 
+  // ---------------------------------------------------------------------------
+  // Shared montage. The timeline the user edits lives in this browser's storage, which is separate for every
+  // address the page is opened from (the Mac's own address, the published page, the phone): a trim made in one
+  // never reached the others. It is also kept on the Mac (/api/editor/montage) with the moment the user last
+  // changed it (`montageAt`); the copy with the most recent change wins:
+  //  - when a documentary is opened (and again when the page comes back to the front, and every half minute)
+  //    this editor compares its copy with the Mac's and takes the Mac's if it is newer;
+  //  - when the user changes the montage here, it is sent to the Mac a moment later.
+  // A copy from before this existed has no date. The one in the published page of the Mac's Chrome (the page
+  // with the Huellas extension: where the montages have been edited so far) becomes the shared one the first
+  // time, whatever the Mac had; a copy without a date anywhere else is never sent, and the Mac's replaces it
+  // (after a copy of it is left on the Mac).
+  // ---------------------------------------------------------------------------
+  const syncMontageWithMac = async (docId: string): Promise<void> => {
+    if (!docId || docId === 'default' || typeof window === 'undefined') return;
+    const serverOrigin = getEditorPrimaryServerOrigin();
+    // Away from the Mac's own address a call without the Mac's address would go to the published site
+    if (!serverOrigin && !isLocalMediaRuntimeOrigin()) return;
+    if (montageBusyRef.current) {
+      montageAgainRef.current = docId;
+      return;
+    }
+    montageBusyRef.current = true;
+    let again = false;
+    try {
+      const readLocal = () => {
+        const saved = readSavedDocOverlays(docId) || {};
+        const clips: TimelineClipItem[] = Array.isArray(saved.customTimelineClips) ? saved.customTimelineClips : [];
+        const has = Boolean(saved.userEditedClips) && clips.length > 0;
+        return { saved, clips, has, at: has ? Math.max(0, Number(saved.montageAt) || 0) : 0 };
+      };
+      const readLocalAudioEdits = (): Record<string, any> => {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(`huellas_clip_audio_edits_${docId}`) || '{}');
+          return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        } catch {
+          return {};
+        }
+      };
+      const local = readLocal();
+      const resp = await fetch(
+        `${serverOrigin}/api/editor/montage?docId=${encodeURIComponent(docId)}&have=${local.at}`,
+        { cache: 'no-store' }
+      );
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (!data?.ok) return;
+      const serverAt = Math.max(0, Number(data.montageAt) || 0);
+      // The user changed the montage while the Mac was answering: compared again with what there is now
+      const localNow = readLocal();
+      if (localNow.at !== local.at) {
+        again = true;
+        return;
+      }
+      const serverHas = serverAt > 0 && Array.isArray(data.clips) && data.clips.length > 0;
+      // The undated copy of the Mac's published page: it is the one that stays, unless the Mac already has
+      // the very same edit
+      const legacyStays =
+        local.has &&
+        local.at === 0 &&
+        !isLocalMediaRuntimeOrigin() &&
+        isHuellasExtensionDetected() &&
+        (!serverHas || editorMontageSignature(local.clips) !== editorMontageSignature(data.clips));
+      if (serverHas && serverAt > local.at && !legacyStays) {
+        // Only the documentary on screen takes the Mac's montage (another one takes it when it is opened)
+        if (montageActiveDocIdRef.current !== docId) return;
+        // The Mac's is newer: it replaces this browser's. If this browser's is a different edit that the Mac
+        // never got (one from before the montage was shared, or changes made while the Mac was out of reach),
+        // a copy of it is left on the Mac first.
+        const localIsOtherEdit = local.has && editorMontageSignature(local.clips) !== editorMontageSignature(data.clips);
+        if (localIsOtherEdit && (local.at === 0 || Number(local.saved.montagePushedAt) !== local.at)) {
+          try {
+            await fetch(`${serverOrigin}/api/editor/montage-backup`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                docId,
+                from: editorMontageDeviceLabel(),
+                reason: 'reemplazado por el montaje compartido',
+                montageAt: local.at,
+                clips: local.clips,
+                parked: local.saved.parkedTimelineClipsByNumber || {},
+                audioEdits: readLocalAudioEdits(),
+              }),
+            });
+          } catch {}
+          if (montageActiveDocIdRef.current !== docId) return;
+        }
+        const audioEdits =
+          data.audioEdits && typeof data.audioEdits === 'object' && !Array.isArray(data.audioEdits) ? data.audioEdits : {};
+        try {
+          localStorage.setItem(`huellas_clip_audio_edits_${docId}`, JSON.stringify(audioEdits));
+        } catch {}
+        clipAudioEditsRef.current = { ...audioEdits };
+        persistDocOverlaysPatch(
+          {
+            customTimelineClips: data.clips,
+            parkedTimelineClipsByNumber: data.parked && typeof data.parked === 'object' ? data.parked : {},
+            userEditedClips: true,
+            montageAt: serverAt,
+            montagePushedAt: serverAt,
+          },
+          docId
+        );
+        // Taken only if it really was saved: a full storage, or clips that belong to another documentary, leave
+        // this browser's clips as they were, and then its date stays as it was too
+        if (editorMontageSignature(readLocal().clips) !== editorMontageSignature(data.clips)) {
+          persistDocOverlaysPatch({ montageAt: local.at, montagePushedAt: local.saved.montagePushedAt }, docId);
+          return;
+        }
+        setClipUndoStack([]);
+        montageAdoptedDocIdRef.current = docId;
+        setMontageSyncTick((t) => t + 1);
+        if (localIsOtherEdit) {
+          setStatusMessage('🔄 Montaje actualizado con los últimos cambios hechos desde otro dispositivo o dirección.');
+        }
+        return;
+      }
+      if (local.has && (legacyStays || local.at > serverAt)) {
+        // This browser's is newer: it becomes the Mac's. The undated one of the Mac's published page gets a
+        // date just past the Mac's (the lowest one if the Mac has none), so it wins this once and any montage
+        // changed from now on, anywhere, passes it.
+        const sendAt = local.at > 0 ? local.at : Math.max(1, serverAt + 1);
+        if (local.at === 0) persistDocOverlaysPatch({ montageAt: sendAt }, docId);
+        const push = await fetch(`${serverOrigin}/api/editor/montage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            docId,
+            montageAt: sendAt,
+            from: editorMontageDeviceLabel(),
+            clips: local.clips,
+            parked: local.saved.parkedTimelineClipsByNumber || {},
+            audioEdits: readLocalAudioEdits(),
+          }),
+        });
+        const pushed = push.ok ? await push.json().catch(() => null) : null;
+        // Another device changed it later, between the two calls: read again and take that one
+        if (pushed?.stale) again = true;
+        else if (pushed?.ok) persistDocOverlaysPatch({ montagePushedAt: sendAt }, docId);
+      }
+    } catch {
+      // The Mac is off or out of reach: this browser's copy stays as it is and is compared again later
+    } finally {
+      montageBusyRef.current = false;
+      const nextDocId = montageAgainRef.current || (again ? docId : '');
+      montageAgainRef.current = '';
+      if (nextDocId) {
+        window.setTimeout(() => void syncMontageWithMacRef.current(nextDocId), 400);
+      }
+    }
+  };
+  const syncMontageWithMacRef = useRef(syncMontageWithMac);
+  syncMontageWithMacRef.current = syncMontageWithMac;
+  /** The user changed the montage: sent to the Mac a moment later (several quick changes go as one). */
+  const scheduleMontagePush = (docId: string) => {
+    if (!docId || docId === 'default' || typeof window === 'undefined') return;
+    if (montagePushTimerRef.current !== null) window.clearTimeout(montagePushTimerRef.current);
+    montagePushTimerRef.current = window.setTimeout(() => {
+      montagePushTimerRef.current = null;
+      void syncMontageWithMacRef.current(docId);
+    }, 1500);
+  };
+  // The published page in the Mac's Chrome holds the montages edited so far, one per documentary. They all
+  // become the shared ones as soon as the editor is opened there once, not only the documentary on screen:
+  // otherwise a montage changed first on another device would get ahead of one that was never sent.
+  const montageLegacySentRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (montageLegacySentRef.current || typeof window === 'undefined') return;
+    if (isLocalMediaRuntimeOrigin() || !isHuellasExtensionDetected() || !getEditorPrimaryServerOrigin()) return;
+    montageLegacySentRef.current = true;
+    const prefix = 'huellas_editor_doc_overlays_';
+    const pending: string[] = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) || '';
+        if (!key.startsWith(prefix)) continue;
+        const docId = key.slice(prefix.length);
+        if (!docId || docId === 'default' || docId === (activeDoc?.id || '')) continue;
+        const saved = readSavedDocOverlays(docId);
+        if (
+          saved?.userEditedClips &&
+          Array.isArray(saved.customTimelineClips) &&
+          saved.customTimelineClips.length > 0 &&
+          !(Number(saved.montageAt) > 0)
+        ) {
+          pending.push(docId);
+        }
+      }
+    } catch {}
+    if (pending.length === 0) return;
+    void (async () => {
+      // After the documentary on screen has had its turn
+      await new Promise((r) => window.setTimeout(r, 4000));
+      for (const docId of pending) {
+        for (let waited = 0; montageBusyRef.current && waited < 100; waited++) {
+          await new Promise((r) => window.setTimeout(r, 200));
+        }
+        await syncMontageWithMacRef.current(docId);
+      }
+    })();
+  }, [mediaBridgeGen]);
+
+  // Compared with the Mac's when the documentary is opened, when the Mac's address becomes known, when the
+  // page comes back to the front and every half minute (never while playing or exporting: the timeline is not
+  // swapped under the user's hands)
+  const montageSyncQuietRef = useRef<boolean>(false);
+  montageSyncQuietRef.current = isPlaying || isRenderingVideo;
+  useEffect(() => {
+    const docId = activeDoc?.id || '';
+    if (!docId || typeof window === 'undefined') return;
+    const run = () => {
+      if (document.visibilityState === 'hidden' || montageSyncQuietRef.current) return;
+      // A change of this browser still waiting to be sent goes first, with its own call
+      if (montagePushTimerRef.current !== null) return;
+      void syncMontageWithMacRef.current(docId);
+    };
+    run();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') run();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', run);
+    const timer = window.setInterval(run, 30000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', run);
+      window.clearInterval(timer);
+    };
+  }, [activeDoc?.id, mediaBridgeGen]);
+
   const commitTimelineClipsUpdate = (
     updater: (prev: TimelineClipItem[]) => TimelineClipItem[],
     recordUndo = true
@@ -14654,13 +14955,18 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         }
       }
       const docId = activeDoc?.id || 'default';
+      // Only a change the user made to the montage itself moves its date (and sends it to the Mac): a file
+      // address or a cached picture that changed on its own must not make this copy pass for the newest
+      const montageChanged = editorMontageSignature(next) !== editorMontageSignature(prev);
       persistDocOverlaysPatch(
         {
           userEditedClips: true,
           customTimelineClips: next,
+          ...(montageChanged ? { montageAt: Date.now() } : {}),
         },
         docId
       );
+      if (montageChanged) scheduleMontagePush(docId);
       return next;
     });
   };
@@ -14679,9 +14985,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         {
           userEditedClips: true,
           customTimelineClips: previousClips,
+          montageAt: Date.now(),
         },
         docId
       );
+      scheduleMontagePush(docId);
       setStatusMessage('↩️ Último cambio en los clips deshecho.');
       return nextStack;
     });

@@ -6885,6 +6885,180 @@ app.get('/api/editor/sync-client-state', (_req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// The editor's montage of each documentary: its timeline as the user left it (cuts, trims, speeds, order,
+// transitions, each clip's sound). The editor kept it only in the browser, apart for every address the page is
+// opened from (the Mac's own address, the published page, the phone), so a trim made in one never reached the
+// others and each one exported or sent Viral Clips a different montage. It is kept here, on the Mac: every
+// editor reads it when it opens a documentary and sends it when the user changes something. The one with the
+// most recent change wins (`montageAt`: when the user last changed it, on whichever device). What a newer
+// montage replaces is kept as a copy.
+// ---------------------------------------------------------------------------
+const EDITOR_MONTAGES_DIR = path.join(process.cwd(), 'data', 'editor-montages');
+const EDITOR_MONTAGE_COPIES_DIR = path.join(EDITOR_MONTAGES_DIR, 'copias');
+const EDITOR_MONTAGE_MAX_COPIES_PER_DOC = 12;
+const EDITOR_MONTAGE_MAX_BYTES = 12 * 1024 * 1024;
+const editorMontageDocKey = (docId: unknown): string => {
+  const safe = String(docId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+  return safe && safe !== 'default' ? safe : '';
+};
+const editorMontageFile = (docKey: string) => path.join(EDITOR_MONTAGES_DIR, `${docKey}.json`);
+function readEditorMontage(docKey: string): any | null {
+  try {
+    const f = editorMontageFile(docKey);
+    if (!fs.existsSync(f)) return null;
+    const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+    return data && Array.isArray(data.clips) && Number(data.montageAt) > 0 ? data : null;
+  } catch {
+    return null;
+  }
+}
+/** Clips as they are kept: no pictures or videos embedded in the text, no addresses that only one page can open. */
+function cleanEditorMontageClips(raw: unknown): any[] {
+  const dropHeavy = (v: any) => (typeof v === 'string' && /^(data:|blob:)/i.test(v) ? '' : v);
+  return (Array.isArray(raw) ? raw : [])
+    .slice(0, 800)
+    .filter((c) => c && typeof c === 'object' && typeof c.id === 'string')
+    .map((c: any) => {
+      const out: any = { ...c };
+      for (const k of Object.keys(out)) out[k] = dropHeavy(out[k]);
+      return out;
+    });
+}
+function cleanEditorMontageParked(raw: unknown): Record<string, any[]> {
+  const out: Record<string, any[]> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, arr] of Object.entries(raw as Record<string, unknown>).slice(0, 400)) {
+    const clean = cleanEditorMontageClips(arr);
+    if (clean.length > 0) out[String(k).slice(0, 12)] = clean;
+  }
+  return out;
+}
+function keepEditorMontageCopy(docKey: string, data: any, tag: string) {
+  try {
+    fs.mkdirSync(EDITOR_MONTAGE_COPIES_DIR, { recursive: true });
+    const safeTag = String(tag || 'copia').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'copia';
+    writeFileAtomicUtf8(
+      path.join(EDITOR_MONTAGE_COPIES_DIR, `${docKey}__${Date.now()}__${safeTag}.json`),
+      JSON.stringify(data)
+    );
+    const mine = fs
+      .readdirSync(EDITOR_MONTAGE_COPIES_DIR)
+      .filter((n) => n.startsWith(`${docKey}__`) && n.endsWith('.json'))
+      .sort();
+    for (const old of mine.slice(0, Math.max(0, mine.length - EDITOR_MONTAGE_MAX_COPIES_PER_DOC))) {
+      try {
+        fs.unlinkSync(path.join(EDITOR_MONTAGE_COPIES_DIR, old));
+      } catch {}
+    }
+  } catch (e) {
+    console.warn('[Montaje] No se pudo guardar la copia del montaje anterior:', e);
+  }
+}
+const editorMontageLastCopyAt = new Map<string, number>();
+
+app.get('/api/editor/montage', (req, res) => {
+  try {
+    const docKey = editorMontageDocKey(req.query.docId);
+    if (!docKey) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    const data = readEditorMontage(docKey);
+    if (!data) return res.json({ ok: true, montageAt: 0 });
+    const montageAt = Number(data.montageAt) || 0;
+    // The editor that already has this one (or a newer one) is told so, without the whole montage
+    if ((Number(req.query.have) || 0) >= montageAt) {
+      return res.json({ ok: true, montageAt, from: String(data.from || ''), unchanged: true });
+    }
+    res.json({
+      ok: true,
+      montageAt,
+      from: String(data.from || ''),
+      savedAt: Number(data.savedAt) || 0,
+      clips: data.clips,
+      parked: data.parked && typeof data.parked === 'object' ? data.parked : {},
+      audioEdits: data.audioEdits && typeof data.audioEdits === 'object' ? data.audioEdits : {},
+    });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudo leer el montaje.' });
+  }
+});
+
+app.post('/api/editor/montage', (req, res) => {
+  try {
+    const docKey = editorMontageDocKey(req.body?.docId);
+    const montageAt = Math.round(Number(req.body?.montageAt) || 0);
+    const clips = cleanEditorMontageClips(req.body?.clips);
+    if (!docKey || !(montageAt > 0) || clips.length === 0) {
+      return res.status(400).json({ ok: false, error: 'Faltan datos del montaje.' });
+    }
+    const from = String(req.body?.from || '').replace(/[^\p{L}\p{N} ._:()\-]/gu, '').slice(0, 60);
+    const existing = readEditorMontage(docKey);
+    const existingAt = Number(existing?.montageAt) || 0;
+    // A newer montage is already here (changed later on another device): this one is not taken; the editor
+    // that sent it reads the newer one
+    if (existingAt > montageAt) {
+      return res.json({ ok: true, stale: true, montageAt: existingAt, from: String(existing?.from || '') });
+    }
+    const next = {
+      docId: docKey,
+      montageAt,
+      savedAt: Date.now(),
+      from,
+      clips,
+      parked: cleanEditorMontageParked(req.body?.parked),
+      audioEdits:
+        req.body?.audioEdits && typeof req.body.audioEdits === 'object' && !Array.isArray(req.body.audioEdits)
+          ? req.body.audioEdits
+          : {},
+    };
+    const text = JSON.stringify(next);
+    if (text.length > EDITOR_MONTAGE_MAX_BYTES) {
+      return res.status(413).json({ ok: false, error: 'El montaje es demasiado grande para guardarlo.' });
+    }
+    // What it replaces is kept: always when it comes from another device, and every ten minutes otherwise
+    if (existing && existingAt < montageAt) {
+      const lastCopy = editorMontageLastCopyAt.get(docKey) || 0;
+      if (String(existing.from || '') !== from || Date.now() - lastCopy > 10 * 60 * 1000) {
+        keepEditorMontageCopy(docKey, existing, 'anterior');
+        editorMontageLastCopyAt.set(docKey, Date.now());
+      }
+    }
+    writeFileAtomicUtf8(editorMontageFile(docKey), text);
+    res.json({ ok: true, montageAt });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar el montaje.' });
+  }
+});
+
+// A montage an editor is about to replace with the Mac's (it had no date of its own: it comes from before the
+// montage was shared): kept so nothing a device had is lost for good.
+app.post('/api/editor/montage-backup', (req, res) => {
+  try {
+    const docKey = editorMontageDocKey(req.body?.docId);
+    const clips = cleanEditorMontageClips(req.body?.clips);
+    if (!docKey || clips.length === 0) return res.status(400).json({ ok: false, error: 'Faltan datos del montaje.' });
+    const data = {
+      docId: docKey,
+      montageAt: Math.round(Number(req.body?.montageAt) || 0),
+      savedAt: Date.now(),
+      from: String(req.body?.from || '').replace(/[^\p{L}\p{N} ._:()\-]/gu, '').slice(0, 60),
+      reason: String(req.body?.reason || '').slice(0, 120),
+      clips,
+      parked: cleanEditorMontageParked(req.body?.parked),
+      audioEdits:
+        req.body?.audioEdits && typeof req.body.audioEdits === 'object' && !Array.isArray(req.body.audioEdits)
+          ? req.body.audioEdits
+          : {},
+    };
+    if (JSON.stringify(data).length > EDITOR_MONTAGE_MAX_BYTES) {
+      return res.status(413).json({ ok: false, error: 'El montaje es demasiado grande para guardarlo.' });
+    }
+    keepEditorMontageCopy(docKey, data, 'dispositivo');
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar la copia del montaje.' });
+  }
+});
+
 app.post('/api/editor/update-clip-reframe-9x16', (req, res) => {
   try {
     const {
