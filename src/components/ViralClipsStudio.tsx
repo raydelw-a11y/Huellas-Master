@@ -1827,9 +1827,17 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             endSec: selectedClip.endSec,
             segments: selectedClip.segments,
             words: selectedClip.words || [],
+            tightenPauses: selectedClip.wordsSource === 'real',
           })
         : null,
-    [selectedClip?.id, selectedClip?.startSec, selectedClip?.endSec, selectedClip?.segments, selectedClip?.words]
+    [
+      selectedClip?.id,
+      selectedClip?.startSec,
+      selectedClip?.endSec,
+      selectedClip?.segments,
+      selectedClip?.words,
+      selectedClip?.wordsSource,
+    ]
   );
 
   // The clip's pieces on the documentary's timeline: what its 9:16 stretch has to hold
@@ -2353,6 +2361,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           endSec: selectedClip.endSec,
           segments: selectedClip.segments,
           words: selectedClip.words,
+          tightenPauses: selectedClip.wordsSource === 'real',
           reframeMode: selectedClip.reframeMode,
           focusX: selectedClip.focusX,
           noticeSpans: noticeSpansForFaces,
@@ -2398,6 +2407,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           endSec: selectedClip.endSec,
           segments: selectedClip.segments,
           words: selectedClip.words,
+          tightenPauses: selectedClip.wordsSource === 'real',
           reframeMode: selectedClip.reframeMode,
           focusX: selectedClip.focusX,
           hookBannerText: selectedClip.hookBannerText,
@@ -2641,6 +2651,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           fontSizeScale,
           captionYPercent,
           words: clip.words,
+          tightenPauses: clip.wordsSource === 'real',
           hookBannerText: clip.hookBannerText,
           showHookBanner,
           titleStyle,

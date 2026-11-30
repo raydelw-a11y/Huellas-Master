@@ -24068,6 +24068,8 @@ async function applyRealViralWords(body: any): Promise<void> {
       );
     }
     body.words = words;
+    // Real word times: the voice's long pauses can be shortened safely
+    body.tightenPauses = true;
   } catch (e) {
     console.warn('[ViralClips] No se pudieron releer las palabras reales del clip:', e);
   }
@@ -25099,6 +25101,8 @@ async function renderViralClipMp4Internal(params: {
   fontSizeScale: number;
   captionYPercent: number;
   words: WordTimestamp[];
+  /** The words are the final video's real ones: the voice's long pauses are shortened (viralClipCuts.ts) */
+  tightenPauses?: boolean;
   hookBannerText?: string;
   showHookBanner?: boolean;
   /** 'poster_gold' (default): condensed poster title, bone white + gold, worn texture, big for 8 s and then
@@ -25143,6 +25147,7 @@ async function renderViralClipMp4Internal(params: {
     fontSizeScale = 1.0,
     captionYPercent = 75,
     words = [],
+    tightenPauses = false,
     hookBannerText = '',
     showHookBanner = true,
     titleStyle = 'poster_gold',
@@ -25187,7 +25192,7 @@ async function renderViralClipMp4Internal(params: {
 
   // Cuts shared with the Viral Clips preview (src/utils/viralClipCuts.ts): the clip is one or more pieces of
   // the documentary in order, no cut splits a word, and the page plays exactly the same pieces as this render
-  const cuts = computeViralClipCuts({ startSec, endSec, segments, words });
+  const cuts = computeViralClipCuts({ startSec, endSec, segments, words, tightenPauses: tightenPauses === true });
   const totalClipDurSec = cuts.totalDurSec;
 
   // Words on the clip's own timeline [0, totalClipDurSec]
@@ -26032,6 +26037,7 @@ function viralClipPartsFromBody(body: any): RenderTimeRange[] {
     endSec: Number(body?.endSec) || 0,
     segments: body?.segments,
     words: Array.isArray(body?.words) ? body.words : [],
+    tightenPauses: body?.tightenPauses === true,
   });
   return normalizeViralParts(cuts.parts.map((p) => ({ start: p.srcStart, end: p.srcStart + p.dur })));
 }
@@ -26697,6 +26703,7 @@ function viralFrameSourceFromBody(body: any): ViralClipFrameSource {
       endSec: Number(body?.endSec) || 0,
       segments: body?.segments,
       words: Array.isArray(body?.words) ? body.words : [],
+      tightenPauses: body?.tightenPauses === true,
     }),
     reframeMode: String(body?.reframeMode || 'center_fill'),
     focusX: Number(body?.focusX) || 50,

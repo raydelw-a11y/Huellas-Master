@@ -37,6 +37,14 @@ const WORD_TAIL_SEC = 0.12; // air left after the last word before a cut
 const WORD_LEAD_SEC = 0.06; // air left before the first word after a cut
 const MIN_PIECE_SEC = 1;
 const MERGE_GAP_SEC = 0.35; // pieces closer than this are played as one (no point in a cut)
+/**
+ * A pause of the voice longer than this inside a piece is shortened: the documentary breathes two seconds or
+ * more between paragraphs, and in a short clip that reads as dead air. What is left of the pause is the air
+ * after the last word plus the air before the next one.
+ */
+export const VIRAL_PAUSE_MAX_SEC = 1;
+const PAUSE_KEEP_TAIL_SEC = 0.35;
+const PAUSE_KEEP_LEAD_SEC = 0.25;
 
 /** Reads Gemini's / the saved list's pieces ([{startSec,endSec}] or [[start,end]]), in order, inside the clip range. */
 export function normalizeViralSegments(clip: {
@@ -71,6 +79,11 @@ export function computeViralClipCuts(p: {
   endSec: number;
   segments?: unknown;
   words?: ViralCutWord[];
+  /**
+   * Shorten the voice's long pauses (see VIRAL_PAUSE_MAX_SEC). Only with the real word times of the final
+   * video: with estimated ones the cut could land on the voice.
+   */
+  tightenPauses?: boolean;
 }): ViralClipCuts {
   const words = (Array.isArray(p.words) ? p.words : [])
     .filter((w) => Number.isFinite(Number(w?.start)) && Number.isFinite(Number(w?.end)))
@@ -114,9 +127,28 @@ export function computeViralClipCuts(p: {
     if (last && pc.s <= last.e + MERGE_GAP_SEC) last.e = Math.max(last.e, pc.e);
     else joined.push({ ...pc });
   }
+  // Long pauses of the voice: the piece is split there and the middle of the silence is left out
+  const tightened: Array<{ s: number; e: number }> = [];
+  for (const pc of joined) {
+    if (!p.tightenPauses) {
+      tightened.push(pc);
+      continue;
+    }
+    let curS = pc.s;
+    let lastEnd = -Infinity;
+    for (const w of words) {
+      if (w.start < pc.s - 0.05 || w.end > pc.e + 0.05) continue;
+      if (lastEnd > -Infinity && w.start - lastEnd > VIRAL_PAUSE_MAX_SEC) {
+        tightened.push({ s: curS, e: lastEnd + PAUSE_KEEP_TAIL_SEC });
+        curS = w.start - PAUSE_KEEP_LEAD_SEC;
+      }
+      lastEnd = Math.max(lastEnd, w.end);
+    }
+    tightened.push({ s: curS, e: pc.e });
+  }
   const parts: ViralClipPart[] = [];
   let cursor = 0;
-  for (const pc of joined) {
+  for (const pc of tightened) {
     const dur = Math.max(MIN_PIECE_SEC, pc.e - pc.s);
     parts.push({
       srcStart: Number(pc.s.toFixed(3)),
