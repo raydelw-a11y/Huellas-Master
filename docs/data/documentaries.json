@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T02:51:04.166Z",
+    "updatedAt": "2026-12-01T02:51:57.948Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796093464166"
+      "PROMPTS_RESTORED_AT": "1796093517948"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -4802,12 +4802,18 @@
         "videoPrompt": "Clip 127: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, slow pan at low angle following the silver airship banking away from the mast while releasing a shimmering veil of water ballast into the gusting wind. Smooth controlled motion, rigid 3D geometry, steady light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of receding drone of airship engines, rushing wind, fine spray hiss. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_127_generate_a_video_in_16_9",
         "narrationSegment": "térmicas hacen imposible el amarre. Cuando un dirigible intenta acoplarse bajo fuertes ráfagas, el viento lo",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "127_generate_a_video_in_16_9_50018cb2_4K.mp4",
+        "videoSavedAt": 1796093495887,
+        "videoDiscardOverriddenAt": 1796093495887,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-128-1795617462794-128",
@@ -4819,12 +4825,18 @@
         "videoPrompt": "Clip 128: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, slow dolly-in at eye-level across the empty limestone terrace toward the gleaming steel parapet overlooking 1931 Manhattan. Smooth controlled motion, rigid 3D geometry, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of lonely whistling summit wind, distant city hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_128_generate_a_video_in_16_9",
         "narrationSegment": "sacude y obliga a soltar lastre. La famosa imagen de una aeronave amarrada a la torre fue solo un fotomontaje.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "128_generate_a_video_in_16_9_2d2bb819_4K.mp4",
+        "videoSavedAt": 1796093508260,
+        "videoDiscardOverriddenAt": 1796093508260,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-129-1795617462794-129",
