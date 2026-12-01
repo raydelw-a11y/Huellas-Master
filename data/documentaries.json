@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T02:37:01.550Z",
+    "updatedAt": "2026-12-01T02:49:54.897Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796092621550"
+      "PROMPTS_RESTORED_AT": "1796093394897"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -4699,12 +4699,18 @@
         "videoPrompt": "Clip 122: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, crane up at low angle gliding smoothly upward alongside the 14-story Art Deco mast soaring 381 meters above 1931 Manhattan. Smooth controlled motion, rigid 3D geometry, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soaring high-altitude wind currents, deep atmospheric hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_122_generate_a_video_in_16_9",
         "narrationSegment": "de catorce pisos. Así se completan ciento dos niveles y trescientos ochenta y un metros de azotea. Con la antena añadida",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "122_generate_a_video_in_16_9_a7ab0460_4K.mp4",
+        "videoSavedAt": 1796093394267,
+        "videoDiscardOverriddenAt": 1796093394267,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-123-1795617462793-123",
@@ -4733,12 +4739,18 @@
         "videoPrompt": "Clip 124: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, slow dolly-in at eye-level toward a static, locked-off scene in which nothing inside the frame moves, gliding smoothly toward the hand-built 1930 scale model of the skyscraper mast on the oak table. Smooth controlled motion, rigid 3D geometry, steady warm light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet engineering office room tone, faint distant wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_124_generate_a_video_in_16_9",
         "narrationSegment": "dirigibles transatlánticos. Los ingenieros calculan enormes fuerzas de viento y tracción lateral sobre esa aguja. En",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "124_generate_a_video_in_16_9_ca2216d7_4K.mp4",
+        "videoSavedAt": 1796093394267,
+        "videoDiscardOverriddenAt": 1796093394267,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-125-1795617462793-125",
