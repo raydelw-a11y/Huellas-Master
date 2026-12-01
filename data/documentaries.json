@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796087299531"
+      "PROMPTS_RESTORED_AT": "1796087409313"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -3908,7 +3908,9 @@
         "reviewedUpdatedAt": 1796084064050,
         "videoSavedFileName": "89_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1796083408269,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-90-1795617462791-90",
@@ -4052,7 +4054,9 @@
         "reviewedUpdatedAt": 1796087276330,
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-96-1795617462791-96",
@@ -4218,7 +4222,9 @@
         "videoSavedAt": 1796087083771,
         "videoAuditStatus": "approved",
         "videoDiscardOverriddenAt": 1796087056271,
-        "reviewedUpdatedAt": 1796087146031
+        "reviewedUpdatedAt": 1796087146031,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-103-1795617462792-103",
@@ -4242,7 +4248,9 @@
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796087323876
+        "reviewedUpdatedAt": 1796087323876,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-104-1795617462792-104",
@@ -4256,19 +4264,21 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista (pendiente de revisión) — movimiento 4K 60fps local en Editor.",
         "previousVideoPrompt": "Clip 104: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, slow dolly-in at low angle as two 1930s masons guide a cut block of Indiana limestone tightly into place between the gleaming vertical metal mullions from inside the floor. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy stone scraping mortar, wooden mallet taps, brisk wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_104_generate_a_video_in_16_9",
         "videoSavedFileName": "104_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796087293964,
+        "videoSavedAt": 1796087403768,
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in",
-        "promptUpdatedAt": 1796087290740,
+        "brollCameraMotion": "tilt_up",
+        "promptUpdatedAt": 1796087403768,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796087337052,
-        "videoDiscardOverriddenAt": 1796087290740
+        "reviewedUpdatedAt": 1796087403768,
+        "videoDiscardOverriddenAt": 1796087403768,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-105-1795617462792-105",
@@ -4315,7 +4325,9 @@
         "videoSavedFileName": "106_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1796087083771,
         "reviewedUpdatedAt": 1796087164459,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-107-1795617462792-107",
@@ -4337,7 +4349,9 @@
         "videoSavedAt": 1796087269274,
         "videoAuditStatus": "approved",
         "videoDiscardOverriddenAt": 1796087256296,
-        "reviewedUpdatedAt": 1796087299530
+        "reviewedUpdatedAt": 1796087299530,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-108-1795617462792-108",
