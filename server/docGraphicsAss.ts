@@ -389,6 +389,23 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
   return events;
 }
 
+/**
+ * The same events moved `dyPx` output pixels down (up when negative): every position and every rotation
+ * centre. Used by Viral Clips, where a graphic is moved into the band left free by the title and the captions.
+ */
+export function shiftGraphicAssEvents(events: GraphicAssEvent[], dyPx: number): GraphicAssEvent[] {
+  const dy = Number(dyPx) || 0;
+  if (Math.abs(dy) < 0.05) return events;
+  const move = (tag: string) =>
+    new RegExp(`\\\\${tag}\\((-?[\\d.]+),(-?[\\d.]+)\\)`, 'g');
+  return events.map((ev) => ({
+    ...ev,
+    text: ev.text
+      .replace(move('pos'), (_m, x, y) => `\\pos(${x},${(Number(y) + dy).toFixed(1)})`)
+      .replace(move('org'), (_m, x, y) => `\\org(${x},${Math.round(Number(y) + dy)})`),
+  }));
+}
+
 /** Dialogue lines of the events that overlap one exported segment, in that segment's local time. */
 export function sliceDocGraphicsForSegment(events: GraphicAssEvent[], segStartSec: number, segDurSec: number): string[] {
   const segEnd = segStartSec + segDurSec;

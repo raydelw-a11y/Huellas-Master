@@ -69,7 +69,16 @@ import {
   trimDuplicatedTakeInPcm,
 } from './src/utils/geminiTtsAudioClean';
 import { buildSegmentAss, resolveExportFont, type ExportHookConfig } from './server/exportOverlayAss';
-import { buildDocGraphicsAssEvents, sliceDocGraphicsForSegment, writeGraphicSfxWav } from './server/docGraphicsAss';
+import {
+  buildDocGraphicsAssEvents,
+  sliceDocGraphicsForSegment,
+  writeGraphicSfxWav,
+  shiftGraphicAssEvents,
+  makeServerGraphicMeasure,
+  type GraphicAssEvent,
+} from './server/docGraphicsAss';
+import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT } from './src/utils/docGraphics';
+import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
   renderViralTitleWords,
@@ -23681,6 +23690,53 @@ app.get('/api/viral-clips/published-summary', (_req, res) => {
   res.json({ ok: true, docs });
 });
 
+// Graphics in the viral clips. A clip shows the documentary's own graphics (made in the editor) plus the ones
+// kept here only for its clips ("extra": a finished, locked documentary keeps its editor untouched). `off`
+// leaves the whole documentary's clips without graphics. Kept apart from the clip list, so no save of the
+// list from a page that was opened earlier can lose them.
+const VIRAL_GRAPHICS_DIR = path.join(VIRAL_CLIPS_DIR, 'graphics');
+const viralGraphicsFileFor = (docId: string) =>
+  path.join(VIRAL_GRAPHICS_DIR, `${String(docId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80)}.json`);
+function readViralGraphicsConfig(docId: string): { off: boolean; extra: ReturnType<typeof sanitizeDocGraphics>; updatedAt: number } {
+  try {
+    const f = viralGraphicsFileFor(docId);
+    if (docId && fs.existsSync(f)) {
+      const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+      return { off: Boolean(data?.off), extra: sanitizeDocGraphics(data?.extra), updatedAt: Number(data?.updatedAt) || 0 };
+    }
+  } catch {}
+  return { off: false, extra: [], updatedAt: 0 };
+}
+app.get('/api/viral-clips/graphics', (req, res) => {
+  try {
+    const docId = String(req.query.docId || '').trim();
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    const cfg = readViralGraphicsConfig(docId);
+    let docGraphics: ReturnType<typeof sanitizeDocGraphics> = [];
+    try {
+      docGraphics = sanitizeDocGraphics((readDocumentaries() || []).find((d: any) => d && d.id === docId)?.docGraphics);
+    } catch {}
+    res.json({ ok: true, off: cfg.off, extra: cfg.extra, docGraphics, updatedAt: cfg.updatedAt });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudieron leer los gráficos.' });
+  }
+});
+app.post('/api/viral-clips/graphics', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    const prev = readViralGraphicsConfig(docId);
+    // Only what is sent changes: the switch, the list, or both
+    const off = typeof req.body?.off === 'boolean' ? req.body.off : prev.off;
+    const extra = Array.isArray(req.body?.extra) ? sanitizeDocGraphics(req.body.extra).slice(0, 200) : prev.extra;
+    fs.mkdirSync(VIRAL_GRAPHICS_DIR, { recursive: true });
+    writeFileAtomicUtf8(viralGraphicsFileFor(docId), JSON.stringify({ docId, off, extra, updatedAt: Date.now() }));
+    res.json({ ok: true, off, extra: extra.length });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudieron guardar los gráficos.' });
+  }
+});
+
 app.get('/api/viral-clips/styles', (req, res) => {
   try {
     const except = String(req.query.exceptDocId || '').trim();
@@ -25332,6 +25388,14 @@ async function renderViralClipMp4Internal(params: {
   docStyle?: any;
   /** Set by the queue: `cancelled` stops the export at its next step; `kill` stops the encoder at once */
   cancel?: ViralRenderCancel;
+  /** The documentary's graphics that fall in this clip, on the documentary's timeline (the page sends the ones
+   *  switched on, with their times already on the voice). Placed with src/utils/viralGraphics.ts, as in the viewer */
+  graphics?: unknown;
+  /** How far the viewer moved each of those graphics up or down (id -> fraction of the frame height): the
+   *  saved clip shows the same graphics in the same places. Absent, the places are worked out here. */
+  graphicsDy?: unknown;
+  /** Level of the graphics' sounds (percentage; 0 = silent) */
+  graphicsSfxVolume?: number;
 }): Promise<{
   outputFilePath: string;
   savedInDocFolderPath?: string;
@@ -25561,10 +25625,137 @@ async function renderViralClipMp4Internal(params: {
   }
 
   throwIfCancelled();
+  // The documentary's graphics (dates, names, stamps...) that fall inside the clip: each one at its second of
+  // the clip and in the band left free by the title and the captions, exactly as the viewer places them. If
+  // anything fails here the clip is made without graphics.
+  let graphicsAssPath = '';
+  let graphicsSfxPath = '';
+  let captionWords: WordTimestamp[] = localWords;
+  try {
+    const clipGraphics = sanitizeDocGraphics(params.graphics);
+    if (clipGraphics.length > 0) {
+      const fontsDir = path.join(process.cwd(), 'data', 'fonts');
+      const bigEndSec = Math.min(totalClipDurSec, 8);
+      const topSpans: Array<{ startSec: number; endSec: number; bottomFrac: number }> = [];
+      if (titleWordsArt) {
+        topSpans.push({ startSec: 0, endSec: bigEndSec + 0.45, bottomFrac: (titleBigTopY + titleWordsArt.bigTextHeight) / outH });
+        if (titleWordsMorph) {
+          topSpans.push({ startSec: bigEndSec, endSec: totalClipDurSec, bottomFrac: (titleTopY + titleWordsArt.smallTextBottom) / outH });
+        }
+      } else if (showHookBanner && String(hookBannerText || '').trim() && !posterTitleDrawn) {
+        // Yellow banner: first 8 seconds, a line for every ~18 letters
+        const lines = Math.max(1, Math.ceil(String(hookBannerText).trim().length / 18));
+        topSpans.push({ startSec: 0, endSec: 8.2, bottomFrac: titleTopY / outH + 0.03 + 0.035 * lines });
+      }
+      for (const ov of titleOverlays) {
+        topSpans.push({
+          startSec: ov.startSec,
+          endSec: ov.startSec + ov.durSec,
+          bottomFrac: (ov.y + ov.art.height - ov.art.padTop) / outH,
+        });
+      }
+      const captionBottomFrac = Math.max(0.2, Math.min(0.95, (Number(captionYPercent) || 75) / 100));
+      const viewerDy =
+        params.graphicsDy && typeof params.graphicsDy === 'object' && !Array.isArray(params.graphicsDy)
+          ? (params.graphicsDy as Record<string, unknown>)
+          : null;
+      const plan = viewerDy
+        ? (() => {
+            // The viewer already chose which graphics show and where; their second of the clip is worked
+            // out here, from the pieces this export really cuts
+            const placed: Array<{ graphic: (typeof clipGraphics)[number]; dyFrac: number }> = [];
+            const captionHideSpans: Array<{ startSec: number; endSec: number }> = [];
+            let left = 0;
+            for (const g of clipGraphics) {
+              const at = String(g.id) in viewerDy ? mapGraphicToClip(g, cuts.parts, totalClipDurSec) : null;
+              if (!at || 'skip' in at) {
+                left += 1;
+                continue;
+              }
+              const dyFrac = Math.max(-0.7, Math.min(0.7, Number(viewerDy[String(g.id)]) || 0));
+              placed.push({ graphic: { ...g, startSec: at.startSec, durationSec: at.durationSec }, dyFrac });
+              if (g.kind === 'quote_card') {
+                captionHideSpans.push({ startSec: at.startSec, endSec: at.startSec + at.durationSec });
+              }
+            }
+            return { placed, captionHideSpans, skipped: new Array(left).fill(null) };
+          })()
+        : planViralClipGraphics({
+        graphics: clipGraphics,
+        parts: cuts.parts,
+        frame: {
+          totalDurSec: totalClipDurSec,
+          topSpans,
+          topFrac: titleTopY / outH,
+          captionBottomFrac,
+          captionTopFrac: captionBottomFrac - viralCaptionHeightFrac(look916.captionEmOfHeight, fontSizeScale),
+        },
+        measure: makeServerGraphicMeasure(fontsDir),
+      });
+      if (plan.placed.length > 0) {
+        const events: GraphicAssEvent[] = [];
+        for (const p of plan.placed) {
+          events.push(
+            ...shiftGraphicAssEvents(
+              buildDocGraphicsAssEvents({ graphics: [p.graphic], outW, outH, aspect: '9:16', fontsDir }),
+              p.dyFrac * outH
+            )
+          );
+        }
+        const graphicsAss = buildSegmentAss({
+          outW,
+          outH,
+          fontsDir,
+          segStartSec: 0,
+          segDurSec: totalClipDurSec,
+          captions: [],
+          captionStyle: null,
+          hook: null,
+          extraEvents: sliceDocGraphicsForSegment(events, 0, totalClipDurSec),
+        });
+        if (graphicsAss) {
+          graphicsAssPath = path.join(os.tmpdir(), `viral_graphics_${stamp}.ass`);
+          fs.writeFileSync(graphicsAssPath, graphicsAss, 'utf8');
+        }
+        // A source quote takes the captions' place while it is on screen
+        if (plan.captionHideSpans.length > 0) {
+          captionWords = localWords.filter(
+            (w) => !plan.captionHideSpans.some((sp) => w.start < sp.endSec && w.end > sp.startSec)
+          );
+        }
+        const sfxVolume = Number.isFinite(Number(params.graphicsSfxVolume))
+          ? Number(params.graphicsSfxVolume)
+          : DEFAULT_GRAPHICS_SFX_VOLUME_PCT;
+        const sfxPath = path.join(os.tmpdir(), `viral_graphics_sfx_${stamp}.wav`);
+        if (
+          graphicsAssPath &&
+          writeGraphicSfxWav({
+            graphics: plan.placed.map((p) => p.graphic),
+            aspect: '9:16',
+            fontsDir,
+            volumePct: sfxVolume,
+            outPath: sfxPath,
+          })
+        ) {
+          graphicsSfxPath = sfxPath;
+        }
+        console.log(
+          `[ViralClips] Gráficos del documental en el clip: ${plan.placed.length} colocados` +
+            (plan.skipped.length ? `, ${plan.skipped.length} sin sitio o fuera del clip` : '')
+        );
+      }
+    }
+  } catch (e) {
+    console.warn('[ViralClips] Gráficos del documental omitidos:', e);
+    graphicsAssPath = '';
+    graphicsSfxPath = '';
+    captionWords = localWords;
+  }
+
   const assContent = buildOpusClipAssSubtitles({
     outW,
     outH,
-    words: localWords,
+    words: captionWords,
     captionStyle,
     wordsPerLine,
     fontSizeScale,
@@ -25590,6 +25781,11 @@ async function renderViralClipMp4Internal(params: {
         .replace(/:/g, '\\:')
         .replace(/'/g, "\\'")}'`
     : `ass='${escapedAssPath}'`;
+  // Captions and, over them, the documentary's graphics (the title images go on top of both later)
+  const escAssFilterPath = (pth: string) => pth.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+  const overlaysFilter = graphicsAssPath
+    ? `${captionsFilter},ass='${escAssFilterPath(graphicsAssPath)}':fontsdir='${escAssFilterPath(path.join(process.cwd(), 'data', 'fonts'))}'`
+    : captionsFilter;
 
   // Official logo, same size and place as in the documentary's 9:16 Reel (the 9:16 master already has it)
   let logoOverlaySuffix = '';
@@ -25661,17 +25857,17 @@ async function renderViralClipMp4Internal(params: {
   let reframeVf = '';
   if (sourceIsViralMaster) {
     // Clean 9:16 master: the editor's framing per scene is already in the picture
-    reframeVf = `scale=${outW}:${outH}:flags=lanczos,setsar=1,${captionsFilter}`;
+    reframeVf = `scale=${outW}:${outH}:flags=lanczos,setsar=1,${overlaysFilter}`;
   } else if (reframeMode === 'fit_blur') {
-    reframeVf = `${preCropVf}split=2[bg][fg];[bg]scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${outW}:${outH},boxblur=24:4,eq=brightness=-0.18[bgblur];[fg]scale=${outW}:${outH}:force_original_aspect_ratio=decrease:flags=lanczos[fgscaled];[bgblur][fgscaled]overlay=(W-w)/2:(H-h)/2,${captionsFilter}${logoOverlaySuffix}`;
+    reframeVf = `${preCropVf}split=2[bg][fg];[bg]scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${outW}:${outH},boxblur=24:4,eq=brightness=-0.18[bgblur];[fg]scale=${outW}:${outH}:force_original_aspect_ratio=decrease:flags=lanczos[fgscaled];[bgblur][fgscaled]overlay=(W-w)/2:(H-h)/2,${overlaysFilter}${logoOverlaySuffix}`;
   } else if (reframeMode === 'auto_pan') {
     reframeVf = `${preCropVf}scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${outW}:${outH}:'(iw-ow)*(0.25+0.5*min(1,t/${Math.max(1, totalClipDurSec).toFixed(
       2
-    )}))':(ih-oh)/2,${captionsFilter}${logoOverlaySuffix}`;
+    )}))':(ih-oh)/2,${overlaysFilter}${logoOverlaySuffix}`;
   } else {
     reframeVf = `${preCropVf}scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${outW}:${outH}:(iw-ow)*${fX.toFixed(
       3
-    )}:(ih-oh)/2,${captionsFilter}${logoOverlaySuffix}`;
+    )}:(ih-oh)/2,${overlaysFilter}${logoOverlaySuffix}`;
   }
 
   try {
@@ -25808,7 +26004,7 @@ async function renderViralClipMp4Internal(params: {
         const coverScale = coverPlace.scale;
         const coverPath = path.join(os.tmpdir(), `viral_cover_${stamp}.png`);
         // The frame goes through the clip's own framing (without captions), then every word of the title on top
-        const coverVf = reframeVf.replace(`,${captionsFilter}`, '');
+        const coverVf = reframeVf.replace(`,${overlaysFilter}`, '');
         const coverArgs = ['-hide_banner', '-v', 'error', '-y', '-ss', viralClipSecToSourceSec(frameSource, coverSec).toFixed(3), '-i', sourceVideoPath];
         let coverGraph = `[0:v]${coverVf}[cv0]`;
         titleWordsArt.words.forEach((w, k) => {
@@ -25854,9 +26050,20 @@ async function renderViralClipMp4Internal(params: {
         console.warn('[ViralClips] Portada no disponible:', e);
       }
     }
+    // The graphics' sounds (typing, stamps...) are laid over the clip's own sound: one more input, after all
+    // the others, that starts at the clip's first frame
+    let sfxChain = '';
+    const withGraphicsSfx = sourceHasAudio && !!graphicsSfxPath && fs.existsSync(graphicsSfxPath);
+    if (withGraphicsSfx) {
+      const sfxInputIdx = nextTitleInputIdx + titleOverlays.length + (coverExtraSec > 0 ? 1 : 0);
+      inputArgs.push('-i', graphicsSfxPath);
+      sfxChain =
+        `;[${sfxInputIdx}:a]aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=N/SR/TB[gsfx]` +
+        `;[acat][gsfx]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.891:attack=3:release=100:level=disabled:latency=1[aout]`;
+    }
     const complexFilter = `${chains.join(';')};${concatIn}concat=n=${n}:v=1:a=${sourceHasAudio ? 1 : 0}[vc]${
-      sourceHasAudio ? '[aout]' : ''
-    };[vc]${reframeVf}[vbase]${titleChain}${closingChain}`;
+      sourceHasAudio ? (withGraphicsSfx ? '[acat]' : '[aout]') : ''
+    }${sfxChain};[vc]${reframeVf}[vbase]${titleChain}${closingChain}`;
 
     await new Promise<void>((resolve, reject) => {
       const args = [
@@ -25938,6 +26145,11 @@ async function renderViralClipMp4Internal(params: {
     try {
       if (fs.existsSync(assPath)) fs.unlinkSync(assPath);
     } catch {}
+    for (const f of [graphicsAssPath, graphicsSfxPath]) {
+      try {
+        if (f && fs.existsSync(f)) fs.unlinkSync(f);
+      } catch {}
+    }
     try {
       if (logoPngPath && fs.existsSync(logoPngPath)) fs.unlinkSync(logoPngPath);
     } catch {}

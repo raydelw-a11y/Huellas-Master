@@ -1,0 +1,272 @@
+/**
+ * Documentary graphics (date cards, name tags, stamps, theses, quotes...) inside a viral clip.
+ *
+ * A viral clip is made of pieces of the documentary with the long pauses shortened, and it carries its own
+ * title at the top and its own captions at the bottom. This module decides, for one clip, which graphics of
+ * the documentary are shown, at which second of the clip and how far each one is moved up or down so that it
+ * sits in the free band between the title and the captions. The Viral Clips viewer and the exporter both call
+ * it, so the saved clip shows what the viewer shows.
+ *
+ * Everything is expressed on the 9:16 canonical stage of the graphics (520 px high) and in fractions of the
+ * frame height.
+ */
+import {
+  DOC_GRAPHICS_STAGE_HEIGHT,
+  graphicShowsInAspect,
+  isGraphicDrawable,
+  layoutDateCard,
+  layoutNameTag,
+  layoutQuoteCard,
+  layoutStamp,
+  layoutThesisCard,
+  stageWidthFor,
+  type DocGraphic,
+  type DocGraphicMeasure,
+  type TimedCaptionLike,
+} from './docGraphics';
+
+/** What is on screen besides the picture while the clip plays (fractions of the frame height). */
+export interface ViralGraphicsFrame {
+  totalDurSec: number;
+  /** Bottom edge of what sits at the top during each span: the big title, the small one, the YouTube notice */
+  topSpans: Array<{ startSec: number; endSec: number; bottomFrac: number }>;
+  /** Top limit when nothing else is there (just under the logo) */
+  topFrac: number;
+  /** Top and bottom edges of the captions */
+  captionTopFrac: number;
+  captionBottomFrac: number;
+}
+
+export interface ViralPlacedGraphic {
+  /** The graphic on the clip's own timeline (second 0 = first frame of the clip) */
+  graphic: DocGraphic;
+  /** Vertical shift as a fraction of the frame height (positive = down) */
+  dyFrac: number;
+  /** Second of the documentary's timeline it comes from */
+  timelineSec: number;
+}
+
+export type ViralGraphicSkipReason = 'hidden' | 'outside' | 'ends_after' | 'no_room';
+
+export interface ViralGraphicsPlan {
+  placed: ViralPlacedGraphic[];
+  /** Graphics of this stretch of the documentary that are not shown, and why */
+  skipped: Array<{ graphic: DocGraphic; reason: ViralGraphicSkipReason }>;
+  /** While a source quote is on screen the captions are hidden (clip seconds) */
+  captionHideSpans: Array<{ startSec: number; endSec: number }>;
+}
+
+export interface ViralGraphicsPart {
+  srcStart: number;
+  srcEnd: number;
+  dur: number;
+  clipStart: number;
+}
+
+/** A graphic that starts this long before a piece (inside the pause that was cut) still enters with the piece. */
+const START_LEAD_TOLERANCE_SEC = 0.6;
+/** Air left between a graphic and the title, the captions or another graphic (fraction of the frame height). */
+const GAP_FRAC = 0.012;
+/** Graphics that share the screen for less than this are not treated as being on screen together. */
+const MIN_SHARED_SEC = 0.25;
+
+/** Height of the caption line, as a fraction of the frame height (one line of the clip's captions). */
+export function viralCaptionHeightFrac(captionEmOfHeight: number, fontSizeScale: number): number {
+  const em = Number(captionEmOfHeight) > 0 ? Number(captionEmOfHeight) : 0.031;
+  const scale = Number(fontSizeScale) > 0 ? Number(fontSizeScale) : 1;
+  return Math.max(0.045, Math.min(0.16, em * scale * 2.3));
+}
+
+/** The documentary's subtitles as the graphics' time anchors read them. */
+export function viralTranscriptAsCaptions(
+  segments: Array<{ start: number; end: number; text: string; words?: Array<{ word: string; start: number }> }>
+): TimedCaptionLike[] {
+  const out: TimedCaptionLike[] = [];
+  for (const s of Array.isArray(segments) ? segments : []) {
+    const text = String(s?.text || '').trim();
+    if (!text) continue;
+    const count = text.split(/\s+/).filter(Boolean).length;
+    const starts = Array.isArray(s.words) && s.words.length === count ? s.words.map((w) => Number(w.start)) : undefined;
+    out.push({
+      start: Number(s.start) || 0,
+      end: Number(s.end) || 0,
+      text,
+      ...(starts && starts.every((n) => Number.isFinite(n)) ? { wordStarts: starts } : {}),
+    });
+  }
+  return out;
+}
+
+/** Where a graphic of the documentary falls on the clip, or why it does not. */
+export function mapGraphicToClip(
+  g: DocGraphic,
+  parts: ViralGraphicsPart[],
+  totalDurSec: number
+): { startSec: number; durationSec: number } | { skip: 'outside' | 'ends_after' } {
+  const gs = Number(g.startSec) || 0;
+  const part = parts.find((p) => gs >= p.srcStart - START_LEAD_TOLERANCE_SEC && gs < p.srcEnd - 0.4);
+  if (!part) return { skip: 'outside' };
+  const startSec = part.clipStart + Math.max(0, gs - part.srcStart);
+  const dur = Math.max(0.5, Number(g.durationSec) || 0);
+  // It must stay long enough to be read before the clip ends
+  const room = totalDurSec - startSec - 0.2;
+  const minDur = Math.min(dur, Math.max(2.2, dur * 0.6));
+  if (room < minDur) return { skip: 'ends_after' };
+  return { startSec: Number(startSec.toFixed(3)), durationSec: Number(Math.min(dur, room).toFixed(3)) };
+}
+
+/** Whether the graphic belongs to this stretch of the documentary at all (it is listed under the clip). */
+export function graphicTouchesClip(g: DocGraphic, parts: ViralGraphicsPart[]): boolean {
+  const gs = Number(g.startSec) || 0;
+  const ge = gs + (Number(g.durationSec) || 0);
+  return parts.some((p) => ge > p.srcStart - START_LEAD_TOLERANCE_SEC && gs < p.srcEnd);
+}
+
+/**
+ * Top and bottom of a graphic that can be moved (fractions of the frame height), or null for one tied to a
+ * place of the picture (a route, a circle, a name tag whose red line points at someone): those stay put.
+ */
+function floatingBox(g: DocGraphic, measure: DocGraphicMeasure): { top: number; bottom: number } | null {
+  const stageH = DOC_GRAPHICS_STAGE_HEIGHT;
+  const stageW = stageWidthFor('9:16');
+  const frac = (top: number, bottom: number) => ({ top: top / stageH, bottom: bottom / stageH });
+  if (g.kind === 'date_card') {
+    const L = layoutDateCard(g, stageW, stageH, measure);
+    if (!L.rows.length) return null;
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const r of L.rows) {
+      top = Math.min(top, r.yCenter - r.fontPx * 0.62);
+      bottom = Math.max(bottom, r.yCenter + r.fontPx * 0.62);
+    }
+    return frac(top, bottom);
+  }
+  if (g.kind === 'quote_card') {
+    const L = layoutQuoteCard(g, stageW, stageH, measure);
+    return frac(L.cy - L.h / 2 - 4, L.cy + L.h / 2 + 10);
+  }
+  if (g.kind === 'thesis_card') {
+    const L = layoutThesisCard(g, stageW, stageH, measure);
+    return frac(L.panel.y - 2, L.panel.y + L.panel.h + 2);
+  }
+  if (g.kind === 'stamp') {
+    const L = layoutStamp(g, stageW, stageH, measure);
+    const half = L.h / 2 + L.w * 0.08 + 6;
+    return frac(L.cy - half, L.cy + half);
+  }
+  if (g.kind === 'name_tag') {
+    if (g.target && (g.targetAspect || '16:9') === '9:16') return null;
+    const L = layoutNameTag({ ...g, slot: undefined }, stageW, stageH, measure, '9:16');
+    return frac(L.box.y - 3, L.box.y + L.box.h + 6);
+  }
+  return null;
+}
+
+/** The place nearest to `desiredTop` inside the band where `h` fits without touching an obstacle. */
+function placeInBand(
+  desiredTop: number,
+  h: number,
+  bandTop: number,
+  bandBottom: number,
+  obstacles: Array<{ top: number; bottom: number }>
+): number | null {
+  const obs = obstacles
+    .map((o) => ({ top: o.top - GAP_FRAC, bottom: o.bottom + GAP_FRAC }))
+    .sort((a, b) => a.top - b.top);
+  const free: Array<[number, number]> = [];
+  let cur = bandTop;
+  for (const o of obs) {
+    if (o.bottom <= cur) continue;
+    if (o.top > cur) free.push([cur, Math.min(o.top, bandBottom)]);
+    cur = Math.max(cur, o.bottom);
+    if (cur >= bandBottom) break;
+  }
+  if (cur < bandBottom) free.push([cur, bandBottom]);
+  let best: number | null = null;
+  let bestCost = Infinity;
+  for (const [a, b] of free) {
+    if (b - a < h - 1e-6) continue;
+    const top = Math.max(a, Math.min(b - h, desiredTop));
+    const cost = Math.abs(top - desiredTop);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = top;
+    }
+  }
+  return best;
+}
+
+export function planViralClipGraphics(input: {
+  /** Graphics on the documentary's timeline, with their times already on the voice */
+  graphics: DocGraphic[];
+  parts: ViralGraphicsPart[];
+  frame: ViralGraphicsFrame;
+  measure: DocGraphicMeasure;
+  /** Graphics the user switched off for this clip */
+  hiddenIds?: string[];
+}): ViralGraphicsPlan {
+  const plan: ViralGraphicsPlan = { placed: [], skipped: [], captionHideSpans: [] };
+  const parts = (Array.isArray(input.parts) ? input.parts : []).filter((p) => p && p.dur > 0);
+  const total = Number(input.frame?.totalDurSec) || 0;
+  if (!parts.length || !(total > 0)) return plan;
+  const hidden = new Set((input.hiddenIds || []).map(String));
+  const frame = input.frame;
+  const candidates = (Array.isArray(input.graphics) ? input.graphics : [])
+    .filter((g) => g && graphicShowsInAspect(g, '9:16') && isGraphicDrawable(g) && graphicTouchesClip(g, parts))
+    .sort((a, b) => a.startSec - b.startSec);
+  const placedBoxes: Array<{ start: number; end: number; top: number; bottom: number }> = [];
+  for (const g of candidates) {
+    if (hidden.has(String(g.id))) {
+      plan.skipped.push({ graphic: g, reason: 'hidden' });
+      continue;
+    }
+    const at = mapGraphicToClip(g, parts, total);
+    if ('skip' in at) {
+      plan.skipped.push({ graphic: g, reason: at.skip });
+      continue;
+    }
+    // Its place among other name tags is worked out here, never taken from the documentary's layout
+    const onClip = { ...(g as any), startSec: at.startSec, durationSec: at.durationSec } as DocGraphic;
+    if (onClip.kind === 'name_tag') delete (onClip as any).slot;
+    const start = at.startSec;
+    const end = at.startSec + at.durationSec;
+    const box = floatingBox(onClip, input.measure);
+    if (!box) {
+      plan.placed.push({ graphic: onClip, dyFrac: 0, timelineSec: g.startSec });
+      continue;
+    }
+    const shares = (s: number, e: number) => Math.min(end, e) - Math.max(start, s) > MIN_SHARED_SEC;
+    let bandTop = Number(frame.topFrac) || 0;
+    for (const sp of frame.topSpans || []) {
+      if (shares(sp.startSec, sp.endSec)) bandTop = Math.max(bandTop, sp.bottomFrac);
+    }
+    bandTop += GAP_FRAC;
+    // A source quote hides the captions while it is on screen, so it may use their place too
+    const bandBottom = (onClip.kind === 'quote_card' ? frame.captionBottomFrac : frame.captionTopFrac) - GAP_FRAC;
+    const h = box.bottom - box.top;
+    if (h > bandBottom - bandTop) {
+      plan.skipped.push({ graphic: g, reason: 'no_room' });
+      continue;
+    }
+    // Name tags sit as low as the captions allow; cards keep their own place unless something is there
+    const desiredTop =
+      onClip.kind === 'name_tag' ? Math.min(box.top, bandBottom - h) : Math.max(bandTop, Math.min(bandBottom - h, box.top));
+    const obstacles = placedBoxes.filter((b) => shares(b.start, b.end));
+    const top = placeInBand(desiredTop, h, bandTop, bandBottom, obstacles);
+    if (top === null) {
+      plan.skipped.push({ graphic: g, reason: 'no_room' });
+      continue;
+    }
+    placedBoxes.push({ start, end, top, bottom: top + h });
+    plan.placed.push({ graphic: onClip, dyFrac: Number((top - box.top).toFixed(4)), timelineSec: g.startSec });
+    if (onClip.kind === 'quote_card') plan.captionHideSpans.push({ startSec: start, endSec: end });
+  }
+  return plan;
+}
+
+export const VIRAL_GRAPHIC_SKIP_LABEL: Record<ViralGraphicSkipReason, string> = {
+  hidden: 'apagado',
+  outside: 'cae en un trozo que el clip salta',
+  ends_after: 'no le da tiempo antes del final',
+  no_room: 'no cabe entre el título y los subtítulos',
+};

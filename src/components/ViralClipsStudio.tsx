@@ -37,6 +37,16 @@ import { DocumentaryProject } from '../types';
 import { reportViralPublishedCount, useViralFullyPublishedDocIds } from '../utils/viralPublishedSummary';
 import { ViralPosterTitle, useViralPosterFontPx, viralPosterTextHeightPx } from './ViralPosterTitle';
 import { ViralTitleStage } from './ViralTitleStage';
+import { ViralGraphicsStage } from './ViralGraphicsStage';
+import { browserGraphicMeasure, useDocGraphicFontsReady } from './DocGraphicsLayer';
+import { DOC_GRAPHIC_KIND_LABEL, resolveSpokenAnchors, sanitizeDocGraphics, type DocGraphic } from '../utils/docGraphics';
+import {
+  VIRAL_GRAPHIC_SKIP_LABEL,
+  planViralClipGraphics,
+  viralCaptionHeightFrac,
+  viralTranscriptAsCaptions,
+  type ViralGraphicsPlan,
+} from '../utils/viralGraphics';
 import { ViralCoverPicker, type ViralCoverCandidate } from './ViralCoverPicker';
 import {
   VIRAL_TITLE_LOOK,
@@ -154,6 +164,10 @@ export interface ViralClipSuggestion {
   publishedChangedAt?: number;
   /** Clip second of the cover frame chosen by hand (absent = the one the page proposes) */
   coverSec?: number;
+  /** The documentary's graphics (dates, names, stamps...) are left out of this clip */
+  graphicsOff?: boolean;
+  /** Graphics switched off one by one for this clip (their ids) */
+  hiddenGraphicIds?: string[];
   /** Marked by hand once the clip is posted; saved with the list, so it shows on the Mac and on the iPhone */
   published?: boolean;
   publishedAt?: string;
@@ -2886,6 +2900,162 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     lookStyle,
   ]);
 
+  // ---- The documentary's graphics inside the clip (dates, names, stamps, theses, quotes) ----
+  // The graphics made in the editor plus the ones kept only for the clips, read from the Mac (the exporter is
+  // sent the same ones). With the Mac off, the documentary's own graphics still come with the documentary.
+  const [viralGraphicsCfg, setViralGraphicsCfg] = useState<{ docId: string; off: boolean; list: DocGraphic[] }>({
+    docId: '',
+    off: false,
+    list: [],
+  });
+  // Changes when the documentary's graphics are edited in the editor (here or on another device)
+  const selectedDocGraphicsSig = useMemo(() => {
+    const g = documentaries.find((d) => d.id === selectedDocId)?.docGraphics;
+    return Array.isArray(g) ? `${g.length}:${JSON.stringify(g).length}` : '';
+  }, [documentaries, selectedDocId]);
+  useEffect(() => {
+    if (sourceMode !== 'doc' || !selectedDocId) {
+      setViralGraphicsCfg({ docId: '', off: false, list: [] });
+      return;
+    }
+    let cancelled = false;
+    const fromDoc = sanitizeDocGraphics(documentaries.find((d) => d.id === selectedDocId)?.docGraphics);
+    setViralGraphicsCfg((prev) => (prev.docId === selectedDocId ? prev : { docId: selectedDocId, off: false, list: fromDoc }));
+    (async () => {
+      try {
+        const r = await fetch(viralApi(`/api/viral-clips/graphics?docId=${encodeURIComponent(selectedDocId)}`), {
+          cache: 'no-store',
+        });
+        const data = r.ok ? await r.json() : null;
+        if (cancelled || !data?.ok) return;
+        setViralGraphicsCfg({
+          docId: selectedDocId,
+          off: Boolean(data.off),
+          list: sanitizeDocGraphics([
+            ...(Array.isArray(data.docGraphics) ? data.docGraphics : []),
+            ...(Array.isArray(data.extra) ? data.extra : []),
+          ]),
+        });
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceMode, selectedDocId, selectedDocGraphicsSig, macBackTick]);
+  const setDocGraphicsOff = (off: boolean) => {
+    const docId = selectedDocId;
+    if (sourceMode !== 'doc' || !docId) return;
+    setViralGraphicsCfg((prev) => (prev.docId === docId ? { ...prev, off } : prev));
+    fetch(viralApi('/api/viral-clips/graphics'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ docId, off }),
+    }).catch(() => {});
+  };
+  const graphicFontsReady = useDocGraphicFontsReady();
+  // Each graphic's time follows the words it was made from, read from the final video's real subtitles (the
+  // times saved with the documentary are used while only estimated subtitles are at hand)
+  const timelineGraphics = useMemo(() => {
+    if (sourceMode !== 'doc' || viralGraphicsCfg.docId !== selectedDocId || viralGraphicsCfg.list.length === 0) {
+      return [] as DocGraphic[];
+    }
+    if (transcriptEstimated || transcriptSegments.length === 0) return viralGraphicsCfg.list;
+    return resolveSpokenAnchors(viralGraphicsCfg.list, viralTranscriptAsCaptions(transcriptSegments));
+  }, [sourceMode, viralGraphicsCfg, selectedDocId, transcriptSegments, transcriptEstimated]);
+  // Which of them this clip shows, at which second of the clip and how far each is moved so that it sits
+  // between the title and the captions (src/utils/viralGraphics.ts: the exporter places them the same way)
+  const clipGraphicsPlan = useMemo((): ViralGraphicsPlan => {
+    const empty: ViralGraphicsPlan = { placed: [], skipped: [], captionHideSpans: [] };
+    if (!clipCuts || !selectedClip || viralGraphicsCfg.off || timelineGraphics.length === 0) return empty;
+    const H = Math.max(1, previewFrameH);
+    const total = clipCuts.totalDurSec;
+    const topFrac = (look916?.hookBannerTopPct ?? 13.5) / 100;
+    const topSpans: Array<{ startSec: number; endSec: number; bottomFrac: number }> = [];
+    const tl = posterTitle.timeline;
+    if (titleStyle === 'poster_gold' && tl.big) {
+      topSpans.push({
+        startSec: 0,
+        endSec: tl.big.endSec + 0.45,
+        bottomFrac: (posterTitle.bigTopPx + viralPosterTextHeightPx(posterTitle.lines.length, posterBigFontPx, lookStyle)) / H,
+      });
+      if (tl.small) {
+        topSpans.push({
+          startSec: tl.big.endSec,
+          endSec: total,
+          bottomFrac:
+            (posterTitle.topPx + viralPosterTextHeightPx(posterTitle.smallLines.length, posterSmallFontPx, lookStyle)) / H,
+        });
+      }
+    } else if (titleStyle === 'yellow_box' && showHookBanner && String(selectedClip.hookBannerText || '').trim()) {
+      const lines = Math.max(1, Math.ceil(String(selectedClip.hookBannerText).trim().length / 18));
+      topSpans.push({ startSec: 0, endSec: 8.2, bottomFrac: topFrac + 0.03 + 0.035 * lines });
+    }
+    const noticeH = viralPosterTextHeightPx(1, posterNoticeFontPx, lookStyle);
+    tl.notices.forEach((sp, i) =>
+      topSpans.push({
+        startSec: sp.startSec,
+        endSec: sp.endSec,
+        bottomFrac: ((posterTitle.noticeTopsPx[i] ?? posterTitle.noticeTopPx) + noticeH) / H,
+      })
+    );
+    const captionBottomFrac = Math.max(0.2, Math.min(0.95, captionYPercent / 100));
+    return planViralClipGraphics({
+      graphics: timelineGraphics,
+      parts: clipCuts.parts,
+      frame: {
+        totalDurSec: total,
+        topSpans,
+        topFrac,
+        captionBottomFrac,
+        captionTopFrac: captionBottomFrac - viralCaptionHeightFrac(look916?.captionEmOfHeight ?? 17 / 551, fontSizeScale),
+      },
+      measure: browserGraphicMeasure,
+      hiddenIds: selectedClip.graphicsOff ? timelineGraphics.map((g) => g.id) : selectedClip.hiddenGraphicIds,
+    });
+    // graphicFontsReady: measured again once the graphics' fonts have loaded
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    clipCuts,
+    selectedClip?.id,
+    selectedClip?.graphicsOff,
+    selectedClip?.hiddenGraphicIds,
+    selectedClip?.hookBannerText,
+    viralGraphicsCfg.off,
+    timelineGraphics,
+    previewFrameH,
+    look916?.hookBannerTopPct,
+    look916?.captionEmOfHeight,
+    posterTitle,
+    titleStyle,
+    showHookBanner,
+    posterBigFontPx,
+    posterSmallFontPx,
+    posterNoticeFontPx,
+    lookStyle,
+    captionYPercent,
+    fontSizeScale,
+    graphicFontsReady,
+  ]);
+  // While a source quote is on screen the captions leave it their place (the exporter does the same)
+  const captionsHiddenByGraphic = clipGraphicsPlan.captionHideSpans.some(
+    (sp) => captionSec >= sp.startSec && captionSec < sp.endSec
+  );
+  const graphicText = (g: DocGraphic): string =>
+    g.kind === 'date_card'
+      ? [g.line1, g.line2].filter(Boolean).join(' · ')
+      : g.kind === 'quote_card'
+      ? g.quote
+      : g.kind === 'name_tag'
+      ? [g.name, g.role].filter(Boolean).join(' — ')
+      : g.kind === 'thesis_card'
+      ? g.newText || g.oldText
+      : g.kind === 'stamp'
+      ? g.text
+      : g.kind === 'route_map'
+      ? g.label || 'Ruta'
+      : 'Círculo';
+
   // Exports ("Guardar Clip ##"): each click queues a render on the Mac; several can run at once (the Mac
   // encodes two at a time, the rest wait). The list under the button comes from the Mac, so it survives a
   // reload and is the same from the iPhone.
@@ -3031,6 +3201,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           // The documentary's design (absent: the classic look)
           docStyle: lookStyle,
           coverClipSec: typeof clip.coverSec === 'number' ? clip.coverSec : undefined,
+          // The documentary's graphics the viewer shows in this clip, on the documentary's timeline (the Mac
+          // places them on the clip as the viewer does)
+          graphics:
+            clip.id === selectedClip?.id
+              ? timelineGraphics.filter((g) => clipGraphicsPlan.placed.some((p) => p.graphic.id === g.id))
+              : [],
+          graphicsDy:
+            clip.id === selectedClip?.id
+              ? Object.fromEntries(clipGraphicsPlan.placed.map((p) => [p.graphic.id, p.dyFrac]))
+              : {},
           // Background job in the Mac's queue (through the tunnel a request open more than 100 s is cut)
           async: true,
         }),
@@ -3635,6 +3815,21 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   </div>
                 )}
 
+                {/* The documentary's graphics that fall in this clip, each in its place between the title and
+                    the captions (same places and moments as the saved clip) */}
+                {clipGraphicsPlan.placed.length > 0 && (
+                  <ViralGraphicsStage
+                    placed={clipGraphicsPlan.placed}
+                    frameH={previewFrameH}
+                    clipSec={captionSec}
+                    playing={isPlaying}
+                    getClipSec={() => {
+                      const vid = videoRef.current;
+                      return vid ? toClipTime(playerTime(vid)) : captionSec;
+                    }}
+                  />
+                )}
+
                 {/* Poster title (big for 8 s, then small to the end) and the YouTube notice, as in the render:
                     the words come in, and later become the small line, with the design's own animations. */}
                 {titleStyle === 'poster_gold' && posterTitle.timeline.big && (
@@ -3705,7 +3900,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   className="absolute inset-x-3 z-20 flex justify-center pointer-events-none"
                   style={{ top: `${captionYPercent}%`, transform: 'translateY(-100%)' }}
                 >
-                  {activeCaptionChunk && lookStyle && captionFontDef ? (
+                  {captionsHiddenByGraphic ? null : activeCaptionChunk && lookStyle && captionFontDef ? (
                     (() => {
                       // The design's captions, as the exported clip draws them (buildOpusClipAssSubtitles): its
                       // font (capitals as tall as the classic ones), colours, edge and the animation of the word
@@ -4741,6 +4936,101 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <p className="text-[11px] text-slate-400 italic px-1">
                     La portada solo se añade con el título "Póster dorado".
                   </p>
+                )}
+                {/* The documentary's graphics (dates, names, stamps...) that fall in this clip: all on by
+                    default, one switch for the clip and one per graphic */}
+                {sourceMode === 'doc' && viralGraphicsCfg.docId === selectedDocId && viralGraphicsCfg.list.length > 0 && (
+                  <div className="rounded-xl border border-slate-700/70 bg-slate-950/50 p-2.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                      <label className="flex items-center gap-2 font-bold text-amber-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={!viralGraphicsCfg.off && !selectedClip.graphicsOff}
+                          disabled={viralGraphicsCfg.off}
+                          onChange={(e) => updateSelectedClip({ graphicsOff: !e.target.checked })}
+                          className="accent-amber-400"
+                        />
+                        🗺️ Gráficos del documental en este clip
+                      </label>
+                      <label
+                        className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer"
+                        title="Deja sin gráficos todos los clips de este documental"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={viralGraphicsCfg.off}
+                          onChange={(e) => setDocGraphicsOff(e.target.checked)}
+                          className="accent-slate-400"
+                        />
+                        Sin gráficos en todo el documental
+                      </label>
+                    </div>
+                    {!viralGraphicsCfg.off &&
+                      !selectedClip.graphicsOff &&
+                      (clipGraphicsPlan.placed.length + clipGraphicsPlan.skipped.length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic px-1">Este trozo del documental no tiene gráficos.</p>
+                      ) : (
+                        <ul className="space-y-1">
+                          {[
+                            ...clipGraphicsPlan.placed.map((p) => ({
+                              g: p.graphic,
+                              atSec: p.graphic.startSec as number | null,
+                              sortSec: p.timelineSec,
+                              reason: '' as string,
+                            })),
+                            ...clipGraphicsPlan.skipped.map((sk) => ({
+                              g: sk.graphic,
+                              atSec: null as number | null,
+                              sortSec: sk.graphic.startSec,
+                              reason: sk.reason as string,
+                            })),
+                          ]
+                            .sort((a, b) => a.sortSec - b.sortSec)
+                            .map((row) => {
+                              const on = !row.reason;
+                              const switchable = on || row.reason === 'hidden';
+                              return (
+                                <li key={row.g.id} className="flex items-start gap-2 text-[11px] leading-snug">
+                                  <input
+                                    type="checkbox"
+                                    checked={on}
+                                    disabled={!switchable}
+                                    onChange={(e) => {
+                                      const hidden = new Set(selectedClip.hiddenGraphicIds || []);
+                                      if (e.target.checked) hidden.delete(row.g.id);
+                                      else hidden.add(row.g.id);
+                                      updateSelectedClip({ hiddenGraphicIds: Array.from(hidden) });
+                                    }}
+                                    className="mt-0.5 accent-amber-400"
+                                  />
+                                  {row.atSec !== null ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => seekClipTime(Math.max(0, (row.atSec || 0) + 0.6))}
+                                      className="shrink-0 font-mono text-amber-300 hover:text-amber-200 underline decoration-dotted"
+                                      title="Ir a ese momento del clip"
+                                    >
+                                      {formatMMSS(row.atSec)}
+                                    </button>
+                                  ) : (
+                                    <span className="shrink-0 font-mono text-slate-500">--:--</span>
+                                  )}
+                                  <span className={on ? 'text-slate-200' : 'text-slate-500'}>
+                                    <span className="font-semibold">{DOC_GRAPHIC_KIND_LABEL[row.g.kind]}:</span>{' '}
+                                    {graphicText(row.g).slice(0, 70)}
+                                    {row.reason && row.reason !== 'hidden' && (
+                                      <span className="italic">
+                                        {' '}
+                                        ({VIRAL_GRAPHIC_SKIP_LABEL[row.reason as keyof typeof VIRAL_GRAPHIC_SKIP_LABEL]})
+                                      </span>
+                                    )}
+                                  </span>
+                                </li>
+                              );
+                            })}
+                        </ul>
+                      ))}
+                  </div>
                 )}
               </div>
 
