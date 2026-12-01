@@ -3905,12 +3905,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
-        "reviewedUpdatedAt": 1796084064050,
-        "videoSavedFileName": "89_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796083408269,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796084064050,
+        "videoSavedFileName": "89_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796083408269
       },
       {
         "id": "clip-90-1795617462791-90",
@@ -4048,15 +4048,15 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "previousVideoPrompt": "Clip 95: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, slow pan at low angle following the two 1930s ironworkers walking briskly across the high open steel girder against bright clouds. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of firm boots on steel, steady wind rush, distant crane bell. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_95_generate_a_video_in_16_9",
-        "videoSavedFileName": "95_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796087269274,
-        "reviewedUpdatedAt": 1796087276330,
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
+        "previousVideoPrompt": "Clip 95: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, slow pan at low angle following the two 1930s ironworkers walking briskly across the high open steel girder against bright clouds. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of firm boots on steel, steady wind rush, distant crane bell. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_95_generate_a_video_in_16_9",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796087276330,
+        "videoSavedFileName": "95_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796087269274
       },
       {
         "id": "clip-96-1795617462791-96",
@@ -4242,15 +4242,15 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "previousVideoPrompt": "Clip 103: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, lateral tracking shot at eye-level gliding past the multiethnic 1930s crew lifting timber planks and laying bricks together in smooth coordination. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of trowels scraping mortar, wooden planks thudding, bustling workfloor hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_103_generate_a_video_in_16_9",
-        "videoSavedFileName": "103_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796087293964,
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
+        "previousVideoPrompt": "Clip 103: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, lateral tracking shot at eye-level gliding past the multiethnic 1930s crew lifting timber planks and laying bricks together in smooth coordination. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of trowels scraping mortar, wooden planks thudding, bustling workfloor hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_103_generate_a_video_in_16_9",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796087323876,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796087323876,
+        "videoSavedFileName": "103_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796087293964
       },
       {
         "id": "clip-104-1795617462792-104",
@@ -4322,12 +4322,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoSavedFileName": "106_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796087083771,
-        "reviewedUpdatedAt": 1796087164459,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796087164459,
+        "videoSavedFileName": "106_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796087083771
       },
       {
         "id": "clip-107-1795617462792-107",
