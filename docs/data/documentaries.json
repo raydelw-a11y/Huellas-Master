@@ -4691,7 +4691,9 @@
         "videoSavedFileName": "121_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1796093876173,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796094863177
+        "reviewedUpdatedAt": 1796094863177,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-122-1795617462793-122",
@@ -5325,7 +5327,9 @@
         "videoSavedFileName": "148_generate_a_video_in_16_9_31cd4dae_4K.mp4",
         "videoDiscardOverriddenAt": 1796094643141,
         "videoSavedAt": 1796094662661,
-        "reviewedUpdatedAt": 1796095124127
+        "reviewedUpdatedAt": 1796095124127,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-149-1795622076865-149",
