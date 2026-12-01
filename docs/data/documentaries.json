@@ -3760,7 +3760,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "83_generate_a_video_in_16_9_ca776b1d_4K.mp4",
         "videoSavedAt": 1796084051521,
-        "videoDiscardOverriddenAt": 1796084007384,
+        "videoDiscardOverriddenAt": 1796084037295,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -3905,9 +3905,11 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
         "videoSavedFileName": "89_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796083408269,
-        "videoAuditStatus": "approved"
+        "videoSavedAt": 1796083408269
       },
       {
         "id": "clip-90-1795617462791-90",
