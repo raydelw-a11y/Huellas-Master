@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796087264975"
+      "PROMPTS_RESTORED_AT": "1796087290748"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -4048,11 +4048,14 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "previousVideoPrompt": "Clip 95: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, slow pan at low angle following the two 1930s ironworkers walking briskly across the high open steel girder against bright clouds. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of firm boots on steel, steady wind rush, distant crane bell. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_95_generate_a_video_in_16_9",
-        "videoSavedFileName": "95_Create_an_image_in_16_Broll_4K.mp4",
-        "reviewedUpdatedAt": 1796087276330,
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
+        "previousVideoPrompt": "Clip 95: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, slow pan at low angle following the two 1930s ironworkers walking briskly across the high open steel girder against bright clouds. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of firm boots on steel, steady wind rush, distant crane bell. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_95_generate_a_video_in_16_9",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796087276330,
+        "videoSavedFileName": "95_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1796087269274
       },
       {
@@ -4239,10 +4242,13 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "previousVideoPrompt": "Clip 103: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, lateral tracking shot at eye-level gliding past the multiethnic 1930s crew lifting timber planks and laying bricks together in smooth coordination. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of trowels scraping mortar, wooden planks thudding, bustling workfloor hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_103_generate_a_video_in_16_9",
-        "videoSavedFileName": "103_Create_an_image_in_16_Broll_4K.mp4",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
+        "previousVideoPrompt": "Clip 103: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, lateral tracking shot at eye-level gliding past the multiethnic 1930s crew lifting timber planks and laying bricks together in smooth coordination. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of trowels scraping mortar, wooden planks thudding, bustling workfloor hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_103_generate_a_video_in_16_9",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "103_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1796087293964
       },
       {
@@ -4251,7 +4257,7 @@
         "timeRange": "13:45 - 13:53",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 104: Create an image in 16-9 horizontal aspect ratio exterior facade masons working from inside an intermediate floor of an intermediate enclosed construction floor of the Empire State Building in New York, 1930, setting pale Indiana limestone blocks along vertical chrome-nickel steel mullions four stories below the open steel deck, 35mm lens, clean uncluttered composition, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_104_create_an_image_in_16_9",
+        "imagePrompt": "Image 104 [B-Roll: STATIC_TILT_UP]: Create an image in 16-9 horizontal aspect ratio exterior facade masons working from inside an intermediate floor of an intermediate enclosed construction floor of the Empire State Building in New York, 1930, setting pale Indiana limestone blocks along vertical chrome-nickel steel mullions four stories below the open steel deck, 35mm lens, clean uncluttered composition, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_104_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "mezcla acentos distintos, pero todos confían en el mismo pulso. Cuatro pisos debajo del frente metálico avanza el",
         "pauseNotes": "",
@@ -4262,10 +4268,16 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "previousVideoPrompt": "Clip 104: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, slow dolly-in at low angle as two 1930s masons guide a cut block of Indiana limestone tightly into place between the gleaming vertical metal mullions from inside the floor. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy stone scraping mortar, wooden mallet taps, brisk wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_104_generate_a_video_in_16_9",
-        "videoSavedFileName": "104_Create_an_image_in_16_Broll_4K.mp4",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoSavedAt": 1796087293964
+        "promptUpdatedAt": 1796087290740,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796087290740,
+        "videoSavedFileName": "104_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796087293964,
+        "videoDiscardOverriddenAt": 1796087290740
       },
       {
         "id": "clip-105-1795617462792-105",
