@@ -16185,7 +16185,95 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     downloadFolderName,
   ]);
 
+  // Everything the documentary still lacks to be exported, each as one exact line. The export does not start while
+  // this list has anything in it (shown inside the export window, and checked again on the Export button).
+  const getExportMissingItems = (): string[] => {
+    const missing: string[] = [];
+    const listNums = (nums: number[]) => {
+      const sorted = Array.from(new Set(nums)).sort((a, b) => a - b);
+      return sorted.length > 25 ? `${sorted.slice(0, 25).join(', ')} y ${sorted.length - 25} más` : sorted.join(', ');
+    };
+    if (!effectiveVoiceoverUrl) {
+      missing.push('🎙️ Voz narrativa: el documental no tiene audio de narración (genérala en la Etapa 4).');
+    } else if (!(voiceDurationSec > 0)) {
+      missing.push('🎙️ Voz narrativa: el audio de narración no ha cargado (no se pudo medir su duración).');
+    }
+    if (captions.filter((c) => String(c.text || '').trim()).length === 0) {
+      missing.push('💬 Subtítulos: no hay ningún subtítulo en el timeline.');
+    }
+    const expectedSongs = activeDoc?.sunoTracks || [];
+    if (musicTracks.length === 0) {
+      missing.push(
+        expectedSongs.length > 0
+          ? `🎵 Música: las ${expectedSongs.length} canciones del documental no están en el timeline.`
+          : '🎵 Música: el documental no tiene ninguna canción.'
+      );
+    } else {
+      const noAudio = musicTracks.filter((mt) => !String(mt.audioUrl || '').trim());
+      if (noAudio.length > 0) {
+        missing.push(
+          `🎵 Música: falta el audio de ${noAudio.length === 1 ? 'la canción' : 'las canciones'} ${noAudio
+            .map((mt) => `${mt.trackNumber}${mt.title ? ` «${mt.title}»` : ''}`)
+            .join(', ')}.`
+        );
+      }
+      if (expectedSongs.length > musicTracks.length) {
+        missing.push(
+          `🎵 Música: el documental tiene ${expectedSongs.length} canciones y en el timeline solo hay ${musicTracks.length}.`
+        );
+      }
+    }
+    const bodyClips = clipsWithTimelineBounds.filter(
+      (c) => c.id !== 'fixed-doc-intro' && c.id !== 'fixed-doc-outro' && c.clipNumber > 0 && c.clipNumber < 999
+    );
+    const inTimeline = new Set(bodyClips.map((c) => c.clipNumber));
+    const scriptNums = (activeDoc?.clips || [])
+      .map((c) => Number(c.clipNumber))
+      .filter((n) => Number.isFinite(n) && n > 0 && n < 999);
+    const notInTimeline = scriptNums.filter((n) => !inTimeline.has(n));
+    if (notInTimeline.length > 0) {
+      missing.push(
+        `🎬 Clips: ${notInTimeline.length === 1 ? 'falta el clip' : `faltan ${new Set(notInTimeline).size} clips`} ${listNums(
+          notInTimeline
+        )} (sin video o sin marcar como «✅ Revisado» en la Etapa 6).`
+      );
+    }
+    const noFile = bodyClips.filter((c) => !String(c.fileName || '').trim() && !String(c.videoUrl || '').trim());
+    if (noFile.length > 0) {
+      missing.push(`🎬 Clips: ${listNums(noFile.map((c) => c.clipNumber))} están en el timeline sin archivo de video.`);
+    }
+    if (aspectRatio === '16:9') {
+      const intro = clipsWithTimelineBounds.find((c) => c.id === 'fixed-doc-intro' || c.clipNumber === 0);
+      const outro = clipsWithTimelineBounds.find((c) => c.id === 'fixed-doc-outro' || c.clipNumber === 999);
+      if (!intro || !String(intro.videoUrl || intro.fileName || '').trim()) {
+        missing.push('🎬 Intro: falta el Intro oficial en el timeline.');
+      }
+      if (!outro || !String(outro.videoUrl || outro.fileName || '').trim()) {
+        missing.push('🎬 Outro: falta el Outro oficial al final del timeline.');
+      }
+    }
+    if (docGraphics.length === 0) {
+      missing.push('🗺️ Gráficos: el documental no tiene ningún gráfico (pestaña Gráf.).');
+    }
+    if (!officialLogoUrl || !officialLogoUrl.trim()) {
+      missing.push('🏷️ Logo: falta el Logo Oficial (pestaña «Logo y Textos» o Etapa 5).');
+    }
+    if (burnInHook && !String(clip1Line1 || '').trim() && !String(clip1Line2 || '').trim()) {
+      missing.push('🔤 Texto del Clip 1: está activado pero sus dos líneas están vacías.');
+    }
+    return missing;
+  };
+
   const handleExportMasterVideo = async () => {
+    const missingForExport = getExportMissingItems();
+    if (missingForExport.length > 0) {
+      const blockMsg = `⚠️ No se puede exportar: ${
+        missingForExport.length === 1 ? 'falta 1 cosa' : `faltan ${missingForExport.length} cosas`
+      }.`;
+      setStatusMessage(blockMsg);
+      alert(`${blockMsg}\n\n${missingForExport.map((m) => `• ${m}`).join('\n')}\n\nCompleta lo que falta y vuelve a exportar.`);
+      return;
+    }
     // Ask once (needs a user gesture) for permission to show the "8K export stopped" browser notification.
     try {
       if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
@@ -18493,6 +18581,25 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 </div>
               )}
             </div>
+
+            {/* What is still missing: the export stays blocked until this list is empty */}
+            {!isRenderingVideo &&
+              (() => {
+                const missingItems = getExportMissingItems();
+                if (missingItems.length === 0) return null;
+                return (
+                  <div className="mx-4 mb-3 px-3 py-2 rounded-xl bg-rose-950/60 border border-rose-500/60 text-rose-100 text-[11px] leading-snug max-h-40 overflow-y-auto">
+                    <div className="font-black text-rose-300 mb-1">
+                      ⛔ No se puede exportar todavía: {missingItems.length === 1 ? 'falta 1 cosa' : `faltan ${missingItems.length} cosas`}
+                    </div>
+                    <ul className="space-y-0.5">
+                      {missingItems.map((item) => (
+                        <li key={item}>• {item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
 
             {/* Footer Actions */}
             <div className="px-4 py-3 bg-slate-950/90 border-t border-slate-800 flex flex-wrap items-center justify-end gap-2">
