@@ -257,7 +257,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '03:42 PM - 12/01/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:08 PM - 12/01/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -4041,6 +4041,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     sunoCurrentTrackNumRef.current = n;
     setSunoCurrentTrackNumState(n);
   };
+  // Etapa 8: botón "Hacer Todo" — id del documental que debe lanzar la cola de canciones al llegar los prompts de Gemini
+  const musicFullAutoDocIdRef = React.useRef<string | null>(null);
+  const handleStartFlowMusicAutoPilotRef = React.useRef<(tracks?: SunoTrack[]) => void>(() => {});
   const handleSendSunoTrackAndCaptureRef = React.useRef<
     | ((
         trackNumber: number,
@@ -6604,7 +6607,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           FIELD_CLEARED_AT_sunoTracks: '0',
         } as any,
       });
-      // El piloto automático NO se activa solo: el usuario lo inicia con el botón cuando lo desee
+      // El piloto automático solo se activa solo cuando se pidió con el botón "Hacer Todo" para este documental
+      if (musicFullAutoDocIdRef.current && musicFullAutoDocIdRef.current === liveDoc?.id) {
+        musicFullAutoDocIdRef.current = null;
+        if (mergedParsed.length > 0) {
+          setTimeout(() => handleStartFlowMusicAutoPilotRef.current(mergedParsed), 600);
+        }
+      } else {
+        musicFullAutoDocIdRef.current = null;
+      }
     } else if (stageNum === 11 || stageNum === 111) {
       const hasExplicitSectionMarkers = /===\s*SECCI[OÓ]N_(?:YOUTUBE|FACEBOOK|COMENTARIO|TAGS)\s*===/i.test(
         text
@@ -13593,6 +13604,17 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     } catch {}
   };
 
+  handleStartFlowMusicAutoPilotRef.current = handleStartFlowMusicAutoPilot;
+
+  // Etapa 8: un solo botón — Gemini escribe los prompts y, al llegar, arranca la cola de canciones
+  const handleMusicDoEverything = async () => {
+    const doc = activeDocRef.current || activeDoc;
+    if (!doc) return;
+    await ensureSingleDownloadFolderReadyOnGesture();
+    musicFullAutoDocIdRef.current = doc.id;
+    handleGenerateWithGemini(80);
+  };
+
   const handleStopFlowMusicAutoPilot = () => {
     setSunoAutoPilotActive(false);
     sunoAutoPilotActiveRef.current = false;
@@ -13944,6 +13966,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             sessionStorage.removeItem('huellas_ai_busy_until');
           } catch {}
           pendingStage11QueueRef.current = [];
+          musicFullAutoDocIdRef.current = null;
           setAiGenerating(false);
           setThumbOptionsGenerating(false);
           setThumbnailGeneratingOption(null);
@@ -27923,8 +27946,20 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <button
+                        type="button"
+                        disabled={aiGenerating || sunoAutoPilotActive || sunoCurrentTrackNum !== null}
+                        onClick={() => handleMusicDoEverything()}
+                        className="px-3.5 py-2 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-white font-black text-xs flex items-center gap-1.5 cursor-pointer shadow disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="Hace todo seguido: Gemini escribe los prompts de las canciones y, en cuanto llegan, se crean todas con el motor elegido"
+                      >
+                        ⚡ Hacer Todo (Prompts + Canciones en {(activeDoc.musicEngine || 'SUNO') === 'SUNO' ? 'Suno' : 'Flow Music'})
+                      </button>
+                      <button
                         disabled={aiGenerating}
-                        onClick={() => handleGenerateWithGemini(80)}
+                        onClick={() => {
+                          musicFullAutoDocIdRef.current = null;
+                          handleGenerateWithGemini(80);
+                        }}
                         className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                         title="Diseña automáticamente todas las canciones según las escenas visuales y la duración real del documental, y lanza la cola en Flow Music"
                       >
