@@ -979,6 +979,42 @@
     } catch {}
   }
 
+  // Suno solo carga y actualiza su lista de canciones cuando la pestaña se está viendo de verdad: con la ventana
+  // de Chrome tapada por otra aplicación (o en otra pestaña) la lista queda vacía o vieja, y las versiones nuevas
+  // nunca aparecen (comprobado el 12/01/2026: 0 filas tras recargar con Chrome detrás de otra app). Por eso el
+  // trabajo trae la pestaña al frente y espera a que se vea antes de leer la lista.
+  let musicLastBringToFrontAt = 0;
+  async function musicEnsureVisible(label, trackNum, alive, maxWaitMs = 10 * 60 * 1000) {
+    if (document.visibilityState !== 'hidden') return true;
+    const t0 = Date.now();
+    let lastReport = 0;
+    while (Date.now() - t0 < maxWaitMs) {
+      if (!alive()) return false;
+      if (document.visibilityState !== 'hidden') {
+        await musicSleep(2500);
+        return true;
+      }
+      if (Date.now() - musicLastBringToFrontAt > 45000) {
+        musicLastBringToFrontAt = Date.now();
+        try {
+          chrome.runtime.sendMessage({ type: 'SUNO_BRING_TO_FRONT' }).catch(() => {});
+        } catch {}
+      }
+      if (Date.now() - lastReport > 20000) {
+        lastReport = Date.now();
+        reportStatus(
+          'WORKING',
+          `🎵 ${label}: Suno solo funciona con su pestaña a la vista. La traigo al frente; deja la ventana de Chrome visible hasta que termine.`,
+          { trackNumber: trackNum }
+        );
+      }
+      await musicSleep(1000);
+    }
+    return document.visibilityState !== 'hidden';
+  }
+  const SUNO_HIDDEN_FAIL = (label) =>
+    `⚠️ ${label}: Suno no carga su lista con la ventana de Chrome tapada u oculta. Deja Chrome a la vista y pulsa "🚀 Crear Todas" para seguir.`;
+
   const musicIsVisible = (el) => {
     if (!el) return false;
     const r = el.getBoundingClientRect();
@@ -1253,6 +1289,13 @@
       await musicWaitFor(() => /^\/create/.test(location.pathname), 15000, 400, alive);
     }
 
+    if (!(await musicEnsureVisible(label, trackNum, alive))) {
+      if (!alive()) return;
+      return musicFail(trackNum, SUNO_HIDDEN_FAIL(label));
+    }
+    // La lista tarda un momento en cargar tras abrir Create o volver a verse la pestaña
+    await musicWaitFor(() => musicSongAnchors().length > 0, 8000, 400, alive);
+
     const isRowDone = (row) =>
       Array.from(row.querySelectorAll('[role="button"]')).some(
         (b) => /^Play /.test(b.getAttribute('aria-label') || '') && /^\d{1,2}:\d{2}$/.test((b.innerText || '').trim())
@@ -1455,8 +1498,17 @@
       // 8. Esperar las 2 versiones terminadas (fila con duración M:SS visible)
       const t0 = Date.now();
       const maxMs = 10 * 60 * 1000;
-      while (Date.now() - t0 < maxMs) {
+      let hiddenWaitMs = 0;
+      while (Date.now() - t0 - hiddenWaitMs < maxMs) {
         if (!alive()) return;
+        // Con la pestaña tapada la lista no cambia: ese rato no cuenta para el plazo
+        if (document.visibilityState === 'hidden') {
+          const hiddenSince = Date.now();
+          const nowVisible = await musicEnsureVisible(label, trackNum, alive);
+          if (!alive()) return;
+          hiddenWaitMs += Date.now() - hiddenSince;
+          if (!nowVisible) return musicFail(trackNum, SUNO_HIDDEN_FAIL(label));
+        }
         if (musicDetectCaptcha()) {
           return musicFail(trackNum, `🛑 ${label}: apareció una verificación humana. Complétala tú y reintenta.`);
         }
@@ -1470,7 +1522,7 @@
           if (row) uniq.push({ ...x, row });
         }
         doneRows = uniq.filter((x) => isRowDone(x.row));
-        const elapsed = Date.now() - t0;
+        const elapsed = Date.now() - t0 - hiddenWaitMs;
         if (doneRows.length >= 2 || (doneRows.length >= 1 && uniq.length === 1 && elapsed > 120000)) break;
         const sec = Math.round(elapsed / 1000);
         if (sec % 20 < 5) {
@@ -1485,6 +1537,10 @@
     const first = doneRows[0];
 
     // 9. Download de la primera versión exclusivamente en MP3 (capturado por el interceptor MAIN world)
+    if (!(await musicEnsureVisible(label, trackNum, alive))) {
+      if (!alive()) return;
+      return musicFail(trackNum, SUNO_HIDDEN_FAIL(label));
+    }
     reportStatus('WORKING', `🎵 ${label}: descargando la primera versión en MP3...`, { trackNumber: trackNum });
     const moreBtn = first.row.querySelector('button[aria-label="More options"]');
     if (!moreBtn) return musicFail(trackNum, `⚠️ ${label}: no encontré el menú de la canción.`);

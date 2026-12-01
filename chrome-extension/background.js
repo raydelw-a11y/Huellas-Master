@@ -6732,6 +6732,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
 
+  // Suno only loads and refreshes its song list while its tab is really on screen (not in a background tab, not
+  // with the Chrome window covered by another app): the music job asks to be put in front while it works.
+  if (message.type === 'SUNO_BRING_TO_FRONT' && sender?.tab?.id) {
+    const sunoTabId = sender.tab.id;
+    const sunoWindowId = sender.tab.windowId;
+    chrome.tabs.update(sunoTabId, { active: true }).catch(() => {});
+    if (typeof sunoWindowId === 'number') {
+      chrome.windows.update(sunoWindowId, { focused: true, drawAttention: true }).catch(() => {});
+    }
+    return false;
+  }
+
   if (message.type === 'HUELLAS_UNTHROTTLED_SLEEP') {
     const delayMs = Math.min(Math.max(Number(message.ms) || 50, 10), 15000);
     setTimeout(() => {
