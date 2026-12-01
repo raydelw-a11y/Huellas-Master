@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T03:01:03.787Z",
+    "updatedAt": "2026-12-01T03:02:10.455Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796094063787"
+      "PROMPTS_RESTORED_AT": "1796094130455"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -5177,12 +5177,18 @@
         "videoPrompt": "Clip 144: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, slow dolly-in at eye-level gliding across the cavernous empty unrented office floor where moonlight falls across bare floors. Smooth controlled motion, rigid 3D geometry, steady night light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of vast hollow empty room tone, faint wind against glass panes. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_144_generate_a_video_in_16_9",
         "narrationSegment": "quedan vacías. [pausa: 1.5s] La Gran Depresión frena los alquileres durante el primer año entero.",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "144_generate_a_video_in_16_9_c9fb3efd_4K.mp4",
+        "videoSavedAt": 1796094079526,
+        "videoDiscardOverriddenAt": 1796094079526,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-145-1795622076864-145",
@@ -5211,12 +5217,18 @@
         "videoPrompt": "Clip 146: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an insert shot of hands at work, static locked-off tripod shot at eye-level as a gloved hand slides a crisp dollar bill across the brass counter and receives a paper observation ticket. Rigid 3D geometry, fixed subject count, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp paper bill rustle, metallic ticket punch click. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_146_generate_a_video_in_16_9",
         "narrationSegment": "adultos y veinticinco centavos para niños mantiene viva la esperanza. Los obreros que levantaron la torre sin arneses",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "146_generate_a_video_in_16_9_aa0811e6_4K.mp4",
+        "videoSavedAt": 1796094120448,
+        "videoDiscardOverriddenAt": 1796094120448,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-147-1795622076865-147",
