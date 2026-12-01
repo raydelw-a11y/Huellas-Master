@@ -256,7 +256,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '02:32 PM - 11/30/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:34 PM - 11/30/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -24959,15 +24959,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     idx === 0 ||
                                     c.clipNumber === visible[idx - 1].clipNumber + 1
                                 );
-                                const currentHeader =
-                                  effectiveBatchFilter >= 1 ||
-                                  clipStatusFilter !== 'ALL' ||
-                                  clipBatchSize !== 10
-                                    ? baseHeader.replace(
-                                        /Divide creation into batches of \d+\./gi,
-                                        `Divide creation into batches of ${Math.max(1, visible.length)}.`
-                                      )
-                                    : baseHeader;
+                                // Flow always works 10 at a time, no matter how many prompts the
+                                // selected batch carries (15, 20, a filtered list...).
+                                const currentHeader = baseHeader.replace(
+                                  /Divide creation into batches of \d+\./gi,
+                                  'Divide creation into batches of 10.'
+                                );
                                 const firstVisibleNum = visible[0]?.clipNumber || 1;
                                 const lastVisibleNum =
                                   visible[visible.length - 1]?.clipNumber || allDocClips.length;
