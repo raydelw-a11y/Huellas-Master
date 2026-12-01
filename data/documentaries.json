@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T00:49:22.557Z",
+    "updatedAt": "2026-12-01T00:54:25.510Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796086162557"
+      "PROMPTS_RESTORED_AT": "1796086465510"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -4009,12 +4009,18 @@
         "videoPrompt": "Clip 94: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, following shot from behind at eye-level pacing gently behind the 1930s woman in a wool coat walking down a quiet brick sidewalk cradling a paper-wrapped loaf of bread. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of steady leather shoes on sidewalk, rustling brown paper, cool breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_94_generate_a_video_in_16_9",
         "narrationSegment": "[pausa: 2s] Su esposa caminaba kilómetros buscando pan del día anterior para alimentar a la familia. En una ciudad",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "94_generate_a_video_in_16_9_1ae53c47_4K.mp4",
+        "videoSavedAt": 1796086464683,
+        "videoDiscardOverriddenAt": 1796086464683,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-95-1795617462791-95",
@@ -4043,12 +4049,18 @@
         "videoPrompt": "Clip 96: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, slow orbit at eye-level moving gently around the 35-year-old Mohawk steel connector poised with quiet mastery on the high steel column above 1930 Manhattan. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of whistling high-altitude wind, subtle creak of leather belt. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_96_generate_a_video_in_16_9",
         "narrationSegment": "Entre los conectores sobresalen trabajadores indígenas mohawk llegados desde Kahnawake. ¿Por qué estos hombres dominaban el",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "96_generate_a_video_in_16_9_8a5c5e28_4K.mp4",
+        "videoSavedAt": 1796086464683,
+        "videoDiscardOverriddenAt": 1796086464683,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-97-1795617462791-97",
