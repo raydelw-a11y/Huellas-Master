@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T00:36:33.545Z",
+    "updatedAt": "2026-12-01T00:38:04.319Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -4048,12 +4048,15 @@
         "videoPrompt": "Clip 97: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, slow dolly-in at eye-level gliding across the misty river toward the colossal iron cantilever bridge trusses of the late 19th century. Smooth controlled motion, rigid 3D geometry, steady overcast light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rushing river water, wind whistling through iron bridge trusses. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_97_generate_a_video_in_16_9",
         "narrationSegment": "trabajo sobre el acero a tanta altura? Su oficio viene de décadas construyendo grandes puentes desde el siglo XIX. [pausa: 1.5s]",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "97_generate_a_video_in_16_9_84cc2e14_4K.mp4",
+        "videoSavedAt": 1796085482930,
+        "videoDiscardOverriddenAt": 1796085482930
       },
       {
         "id": "clip-98-1795617462792-98",
