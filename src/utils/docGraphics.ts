@@ -72,6 +72,8 @@ export interface RouteMapGraphic extends DocGraphicBase {
  * the narration text the dates were taken from, the quotes placed and the route clips handled.
  */
 export interface DocGraphicsAutoState {
+  /** True: the page creates no graphics by itself in this documentary (its graphics were written by hand). */
+  off?: boolean;
   datesSig?: string;
   quoteKeys?: string[];
   routeClips?: number[];

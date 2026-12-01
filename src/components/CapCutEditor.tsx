@@ -11164,7 +11164,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // Date cards from the narration and quote cards from the research ("CITAS PARA PANTALLA") are created by
   // themselves; each date set / quote / route is handled once, so whatever the user deletes stays deleted.
   // Locked (finished) documentaries are never touched.
-  const docGraphicsLocked = activeDoc?.promptConfig?.PRODUCTION_LOCKED === 'YES';
+  // No graphics are created by the page in a locked documentary, nor in one whose graphics were written by hand
+  // and marked so (docGraphicsAuto.off)
+  const docGraphicsLocked =
+    activeDoc?.promptConfig?.PRODUCTION_LOCKED === 'YES' || activeDoc?.docGraphicsAuto?.off === true;
   // Subtitles with the second each word is spoken (the automatic cards are found and kept on these)
   const timedCaptionsForGraphics: TimedCaptionLike[] = useMemo(
     () =>
