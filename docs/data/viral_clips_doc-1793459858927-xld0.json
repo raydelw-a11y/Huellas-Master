@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793459858927-xld0",
-  "savedAt": 1796095911775,
+  "savedAt": 1796096711248,
   "selectedClipId": "vc-1796095910676-0",
   "selectedClipAt": 1796095910867,
   "youtubeUrl": "",
@@ -47,7 +47,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "coverSec": 53.65
     },
     {
       "id": "vc-1796095910677-1",
@@ -147,6 +148,58 @@
       "socialCaption": "El esfuerzo de los inmigrantes españoles en México y Cuba levantó hospitales colosales y cientos de escuelas en el norte de España. Sin embargo, tras las crisis de 1921 y 1929, miles cayeron en la indigencia y dejaron de escribir a sus madres para ocultar su fracaso. ¿Qué giro histórico cambió para siempre el destino de esta comunidad en 1939?",
       "hashtags": "#CrisisEconomica #EscuelasIndianos #MemoriaHistorica #LazoTransatlantico #RaicesFamiliares",
       "pinnedComment": "✉️ ¿Tienes en tu familia alguna historia de antepasados que emigraron buscando una vida mejor y nunca pudieron volver?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796096615766-5",
+      "rank": 6,
+      "title": "Veracruz, 1939: el barco que cambió a México para siempre",
+      "viralityScore": 92,
+      "scoreBreakdown": {
+        "hook": 92,
+        "retention": 91,
+        "emotion": 95,
+        "completeness": 92
+      },
+      "viralityReason": "Cierra la historia con una fecha exacta, un personaje con nombre y una imagen final muy emotiva: la maleta de madera de quienes lo arriesgaron todo.",
+      "hookBannerText": "VERACRUZ, 1939: EL BARCO QUE CAMBIÓ A MÉXICO",
+      "socialCaption": "El 13 de junio de 1939 atracó en Veracruz el vapor Sinaia con la primera gran expedición del exilio español acogida por México. En su cubierta viajaban poetas, médicos, maestros y obreros que al día siguiente se sumaron al esfuerzo de los antiguos inmigrantes. ¿Cuánto de aquella travesía sigue vivo hoy en el pan, las calles y las familias de América?",
+      "hashtags": "#VaporSinaia #ExilioRepublicano #VeracruzAntiguo #HerenciaCompartida #AbuelosEmigrantes",
+      "pinnedComment": "🧳 ¿Algún abuelo o bisabuelo tuyo cruzó el mar con una maleta de madera? Cuéntanos de dónde salió y a dónde llegó.",
+      "structureMode": "continuous",
+      "startSec": 815.94,
+      "endSec": 888.38,
+      "durationSec": 72.4,
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796096615766-6",
+      "rank": 7,
+      "title": "Asturias y Galicia, 1885: vivir con una peseta al día",
+      "viralityScore": 90,
+      "scoreBreakdown": {
+        "hook": 89,
+        "retention": 90,
+        "emotion": 90,
+        "completeness": 91
+      },
+      "viralityReason": "Retrato muy visual de la pobreza rural que empujó al éxodo: la lareira, el ganado bajo el piso y un jornal de una peseta, con un cierre que deja abierta la siguiente causa.",
+      "hookBannerText": "ESPAÑA, 1885: VIVIR CON UNA PESETA AL DÍA",
+      "socialCaption": "En las aldeas de Asturias, Lugo y Orense de 1885, las familias dormían encima de la cuadra para aprovechar el calor del ganado y cocinaban en la lareira, un fuego a ras del suelo. Más del 83 por ciento de las parcelas no llegaba a media hectárea y un bracero ganaba apenas una peseta al día. ¿Qué otro miedo, además del hambre, empujó a aquellos jóvenes hacia el mar?",
+      "hashtags": "#AldeasGallegas #AsturiasRural #PobrezaCampesina #CasasGraniticas #NorteEspanol",
+      "pinnedComment": "🏚️ ¿Habrías aguantado un invierno en una casa de piedra sin chimenea, durmiendo encima del ganado para no pasar frío?",
+      "structureMode": "continuous",
+      "startSec": 102.12,
+      "endSec": 168.34,
+      "durationSec": 66.2,
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
