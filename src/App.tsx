@@ -257,7 +257,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:08 PM - 12/01/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:15 PM - 12/01/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -27965,8 +27965,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       >
                         <Wand2 className="w-3.5 h-3.5" />
                         {aiGenerating
-                          ? 'Componiendo Música (FlowMusic)...'
-                          : '✨ Diseñar Música (Gemini + FlowMusic)'}
+                          ? 'Creando los Prompts (Gemini)...'
+                          : '✨ Crear Todos los Prompts (Gemini)'}
                       </button>
                       <div
                         className="flex items-center rounded-xl border border-slate-700 bg-slate-950 p-0.5 text-[11px] font-bold"
@@ -28147,7 +28147,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         No hay canciones agregadas en la Etapa 8
                       </p>
                       <p className="text-xs text-slate-500 max-w-md mx-auto">
-                        Haz clic en <strong>"✨ Diseñar Música (Gemini + FlowMusic)"</strong> para componerlas automáticamente según las escenas visuales de tu documental, o añade pistas manualmente con <strong>"+ Añadir Pista FlowMusic"</strong>.
+                        Haz clic en <strong>"✨ Crear Todos los Prompts (Gemini)"</strong> para componerlas automáticamente según las escenas visuales de tu documental, o añade pistas manualmente con <strong>"+ Añadir Pista FlowMusic"</strong>.
                       </p>
                     </div>
                   )}
