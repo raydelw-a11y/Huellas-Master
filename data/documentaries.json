@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T01:55:19.638Z",
+    "updatedAt": "2026-12-01T02:36:13.895Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796090119638"
+      "PROMPTS_RESTORED_AT": "1796092573895"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -4436,12 +4436,15 @@
         "videoPrompt": "Clip 111: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, static locked-off tripod shot at eye-level holding on the composed, fearless expression of the 35-year-old steel connector as wind ruffles his hair high above the city. Rigid 3D geometry, fixed subject count, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rushing high wind, distant muffled harbor whistle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_111_generate_a_video_in_16_9",
         "narrationSegment": "[pausa: 2s] Su calma sobre el precipicio sorprende incluso a quienes conocen el oficio.",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
-        "reviewedForEditor": false,
+        "imageReady": true,
+        "videoReady": true,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "111_Man_standing_in_wind_f6a8cd26_4K.mp4",
+        "videoSavedAt": 1796092569174,
+        "reviewedUpdatedAt": 1796092573894
       },
       {
         "id": "clip-112-1795617462792-112",
@@ -4453,12 +4456,14 @@
         "videoPrompt": "Clip 112: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, slow dolly-out reveal at eye-level pulling back from the 25-year-old steelworker clinging to the vertical hoist cable as he tightens a bolt above the vast expanse of 1930 Midtown Manhattan. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actor (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of metallic wrench clanks, wind whistling past cable. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_112_generate_a_video_in_16_9",
         "narrationSegment": "También queda registrada la imagen de un joven montador colgado de un cable. Cae la tarde y el ritmo",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "112_generate_a_video_in_16_9_5e29d598_4K.mp4",
+        "videoSavedAt": 1796092403971
       },
       {
         "id": "clip-113-1795617462793-113",
@@ -4470,12 +4475,14 @@
         "videoPrompt": "Clip 113: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, slow tilt up from a low angle sweeping up the towering golden-lit silhouette of the rising skyscraper in late afternoon. Smooth controlled motion, rigid 3D geometry, steady golden-hour light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of warm late-afternoon breeze, distant urban hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_113_generate_a_video_in_16_9",
         "narrationSegment": "de la obra impresiona. El promedio sostenido es de cuatro pisos y medio por semana. A medida que",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "113_generate_a_video_in_16_9_295919e8_4K.mp4",
+        "videoSavedAt": 1796092403971
       },
       {
         "id": "clip-114-1795617462793-114",
@@ -4487,12 +4494,14 @@
         "videoPrompt": "Clip 114: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, lateral tracking shot at eye-level moving past tired 1930s ironworkers catching their breath in warm golden sunlight before lifting their tools again. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of tired breathing, clinking iron wrenches, golden-hour breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_114_generate_a_video_in_16_9",
         "narrationSegment": "avanza la tarde, la luz se vuelve dorada sobre los tejados. El cansancio pesa en los hombros, pero el acero",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "114_generate_a_video_in_16_9_512a8c10_4K.mp4",
+        "videoSavedAt": 1796092569174
       },
       {
         "id": "clip-115-1795617462793-115",
@@ -4521,12 +4530,14 @@
         "videoPrompt": "Clip 116: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, slow pan at eye-level watching cold gray autumn clouds drift swiftly through the bare upper steel skeleton. Smooth controlled motion, rigid 3D geometry, steady overcast light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of sharp autumn wind gusts whistling through steel. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_116_generate_a_video_in_16_9",
         "narrationSegment": "tramos se logran hasta catorce pisos en diez días. A medida que el edificio sube, el clima cambia por",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "116_generate_a_video_in_16_9_4bc6cc8a_4K.mp4",
+        "videoSavedAt": 1796092403971
       },
       {
         "id": "clip-117-1795617462793-117",
@@ -4538,12 +4549,14 @@
         "videoPrompt": "Clip 117: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, slow dolly-in at low angle gliding over glistening frost golden-amber grains clinging to the freezing steel beam high above Manhattan. Smooth controlled motion, rigid 3D geometry, steady cold winter light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of biting icy wind howling across bare metal. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_117_generate_a_video_in_16_9",
         "narrationSegment": "completo. [pausa: 1.5s] Cuando llega el otoño y luego el invierno, las vigas se cubren de escarcha. Los",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "117_generate_a_video_in_16_9_2d2f2811_4K.mp4",
+        "videoSavedAt": 1796092403971
       },
       {
         "id": "clip-118-1795617462793-118",
@@ -4572,12 +4585,14 @@
         "videoPrompt": "Clip 119: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, slow dolly-out reveal at high angle pulling back from the topped-out 86th-floor steel crown to show it rising clearly above the distant rival Midtown tower. Smooth controlled motion, rigid 3D geometry, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of sweeping high-altitude wind, distant city drone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_119_generate_a_video_in_16_9",
         "narrationSegment": "corona el piso 86. La estructura supera por muy poco la torre de Chrysler en apenas veintitrés semanas. Para mediados",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "119_generate_a_video_in_16_9_c163ae31_4K.mp4",
+        "videoSavedAt": 1796092569174
       },
       {
         "id": "clip-120-1795617462793-120",
@@ -4589,12 +4604,14 @@
         "videoPrompt": "Clip 120: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, slow tilt up from ground-level tracing the sleek completed limestone facade climbing all the way to the 86th-floor terrace. Smooth controlled motion, rigid 3D geometry, steady autumn light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of brisk October wind, muted Fifth Avenue traffic. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_120_generate_a_video_in_16_9",
         "narrationSegment": "de octubre, la fachada principal queda casi cerrada antes del invierno. ¿Bastaba esa altura para satisfacer la",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "120_generate_a_video_in_16_9_0fc77e7f_4K.mp4",
+        "videoSavedAt": 1796092569174
       },
       {
         "id": "clip-121-1795617462793-121",
