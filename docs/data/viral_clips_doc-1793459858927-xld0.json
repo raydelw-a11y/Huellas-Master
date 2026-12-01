@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793459858927-xld0",
-  "savedAt": 1796096711248,
+  "savedAt": 1796126845480,
   "selectedClipId": "vc-1796095910676-0",
   "selectedClipAt": 1796095910867,
   "youtubeUrl": "",
@@ -36,19 +36,18 @@
       },
       "viralityReason": "Desmonta el mito del inmigrante que se hacía rico rápido con detalles cotidianos impactantes: jornadas de 17 horas, prohibición de casarse y dormir sobre sacos de harina.",
       "structureMode": "continuous",
-      "startSec": 609.85,
-      "endSec": 699.53,
-      "durationSec": 89.7,
+      "startSec": 642.43,
+      "endSec": 734.66,
+      "durationSec": 92.2,
       "hookBannerText": "MÉXICO Y CUBA, 1885: DORMIR EN EL MOSTRADOR SIN SUELDO",
-      "socialCaption": "En las tiendas de abarrotes de Puebla, Ciudad de México y La Habana, los jóvenes españoles recién llegados vivían bajo el rígido sistema de dependientes. Trabajaban de 5 de la mañana a 10 de la noche, dormían sobre el mostrador de madera y tenían prohibido casarse o salir a cantinas. ¿Cuántos años debían soportar esta disciplina para poder tocar su propio dinero?",
+      "socialCaption": "En las tiendas de abarrotes de Puebla, Ciudad de México y La Habana, los jóvenes españoles recién llegados vivían bajo el rígido sistema de dependientes. Trabajaban de 5 de la mañana a 10 de la noche, dormían sobre el mostrador de madera y tenían prohibido casarse o salir a cantinas. ¿Habrías aguantado tantos años sin poder tocar tu propio dinero?",
       "hashtags": "#ComercioAntiguo #VidaLaboral #HistoriaMexicana #TiendasAntiguas #InmigrantesEspanoles",
       "pinnedComment": "🏪 ¿Aceptarías trabajar 17 horas al día y dormir sobre el mostrador a cambio de una oportunidad de futuro?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini",
-      "coverSec": 53.65
+      "origin": "gemini"
     },
     {
       "id": "vc-1796095910677-1",
