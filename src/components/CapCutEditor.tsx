@@ -6819,6 +6819,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     setDetectedSloganSplitSec(null);
   }, [activeDoc?.id, effectiveVoiceoverUrl]);
 
+  // The voice length read from the previous documentary's audio is not this one's: until this one's audio
+  // reports its own, the length saved with the voice track is used (the timeline is fitted to this number)
+  useEffect(() => {
+    setVoiceDurationSec(0);
+  }, [activeDoc?.id]);
+
   // Exact audio second (relative to 0.0s of Voiceover MP3) where the opening Slogan Completo ("...Aquí seguimos sus rastros.") ends
   const sloganSplitAudioSec = useMemo(() => {
     if (isVideo76Doc) {
@@ -6924,9 +6930,32 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     // A part of a split clip keeps what it has
     if (it.partLabel) return null;
     // A slowed clip whose duration no longer matches its speed is one stretched to cover its slot (a little of
-    // it was trimmed away): it covers the standard slot, as the unedited clips do
-    if (speed < 0.99 && it.smoothSlowMo !== false && span >= stdDur * 0.75) return stdDur;
+    // it was trimmed away): it covers the standard slot, as the unedited clips do. So does one left at less than
+    // half a slot: no slow motion is that short on purpose. It was crushed by a fit to a voice length that was
+    // not the real one yet and kept that length from then on, so every clip after it ran seconds ahead of the voice
+    if (speed < 0.99 && it.smoothSlowMo !== false && (span >= stdDur * 0.75 || cur < stdDur * 0.5)) return stdDur;
     return null;
+  };
+
+  // A clip stretched in Smooth Slow Motion (the cut buttons) is always slower than 1x. One that is faster and
+  // shorter than half a slot was crushed as described above and then took the speed of that length from its
+  // slow-motion file, which made the wrong length look intended: it covers the standard slot again.
+  const repairCrushedSlowMoClip = (it: TimelineClipItem, stdDur: number): boolean => {
+    if (it.isStaticBroll || it.partLabel || it.smoothSlowMo !== true) return false;
+    const speed = Number(it.speed) || 1;
+    const cur = Number(it.duration) || 0;
+    if (!(speed > 1.01) || !(cur > 0) || !(cur < stdDur * 0.5)) return false;
+    const tStart = Math.max(0, Number(it.trimStart) || 0);
+    const tEnd =
+      typeof it.trimEnd === 'number' && it.trimEnd > tStart + 0.05 ? it.trimEnd : Number(it.sourceDuration) || 0;
+    const span = tEnd - tStart;
+    if (!(span > 0.2) || span >= stdDur) return false;
+    it.duration = stdDur;
+    it.originalSlotDuration = stdDur;
+    it.speed = Number(Math.max(0.15, Math.min(0.98, span / stdDur)).toFixed(2));
+    it.opticalFlowUrl = undefined;
+    it.opticalFlowBakedKey = undefined;
+    return true;
   };
 
   // Build & align Track 3 clips for either Opción A (INTRO_INICIO_00: 00:00-00:08) or Opción B (INTRO_POST_SLOGAN: right after Slogan Completo without cutting any clip)
@@ -7219,7 +7248,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             it.duration = stdDur;
             it.originalSlotDuration = stdDur;
           } else {
-            const stable = stableManualClipDuration(it, stdDur);
+            const stable = repairCrushedSlowMoClip(it, stdDur) ? null : stableManualClipDuration(it, stdDur);
             if (stable) {
               it.duration = stable;
               it.originalSlotDuration = stable;
@@ -7259,7 +7288,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               voiceEntrySec + effectiveVoiceDurationSec - actualClip1SpanSec - preNaturalSpan
             ).toFixed(2)
           );
-          scaleClipsToExactSpan(postClips, postTargetSpan, false);
+          // A voice length that would leave the clips at less than half their slot is not this voice's real
+          // length (another documentary's, or an audio still loading): the clips keep their own length
+          if (postTargetSpan >= postClips.length * stdDur * 0.5) {
+            scaleClipsToExactSpan(postClips, postTargetSpan, false);
+          }
         }
       }
 
@@ -7287,7 +7320,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           it.duration = stdDur;
           it.originalSlotDuration = stdDur;
         } else {
-          const stable = stableManualClipDuration(it, stdDur);
+          const stable = repairCrushedSlowMoClip(it, stdDur) ? null : stableManualClipDuration(it, stdDur);
           if (stable) {
             it.duration = stable;
             it.originalSlotDuration = stable;
@@ -7303,7 +7336,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             voiceTimelineEndSec - (introDurSec + actualClip1SpanSec)
           ).toFixed(2)
         );
-        scaleClipsToExactSpan(narratedClips, exactNarratedSpanSec, false);
+        // Same guard as in Opción B: never fit to a voice length that halves the clips
+        if (exactNarratedSpanSec >= narratedClips.length * stdDur * 0.5) {
+          scaleClipsToExactSpan(narratedClips, exactNarratedSpanSec, false);
+        }
       }
     } else if (isFullScheduleReviewed && targetVoiceDur > 10 && cleanBody.length > firstNarratedIdx) {
       if (
@@ -15105,6 +15141,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       clip.duration || 8
     ).toFixed(2)}_of4`;
 
+    // Slow motion fills more seconds than the piece of video it shows. A clip left shorter than that piece is
+    // not one (its length is waiting to be put right): a file made for it would hand back a speed above 1x
+    if (Number(clip.duration || 0) < (safeTrimEnd - safeTrimStart) * 1.01) return;
+
     if (clip.opticalFlowUrl && clip.opticalFlowBakedKey === expectedKey) {
       if (!silent) {
         setStatusMessage(
@@ -15197,7 +15237,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       ? { sourceDuration: Number(data.actualSourceDuration) }
                       : {}),
                     ...(Number(data.trimEnd) > 0.4 ? { trimEnd: Number(data.trimEnd) } : {}),
-                    ...(Number(data.speed) > 0.1
+                    // Only a slow-motion speed is taken from the file: 1x or more means it was made for a
+                    // wrong length
+                    ...(Number(data.speed) > 0.1 && Number(data.speed) < 0.99
                       ? { speed: Number(Number(data.speed).toFixed(2)) }
                       : {}),
                   }
