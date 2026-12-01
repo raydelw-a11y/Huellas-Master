@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T03:10:58.400Z",
+    "updatedAt": "2026-12-01T03:14:23.179Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796094658400"
+      "PROMPTS_RESTORED_AT": "1796094863179"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -4600,7 +4600,7 @@
         "timeRange": "15:37 - 15:45",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 118 [B-Roll: STATIC_ZOOM_OUT]: Create an image in 16-9 horizontal aspect ratio two 1930s ironworkers in heavy wool coats, ear-flap caps, and thick stiff leather gloves gripping frosted steel tools on the 102nd-floor observation terrace and Art Deco airship mooring mast at the summit of the Empire State Building 381 meters above New York in New York, late 1930, 50mm lens, clean uncluttered composition, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_118_create_an_image_in_16_9",
+        "imagePrompt": "Image 118: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing two 1930s ironworkers in heavy wool coats, ear-flap caps, and thick stiff leather gloves gripping frosted steel tools on the 102nd-floor observation terrace and Art Deco airship mooring mast at the summit of the Empire State Building 381 meters above New York in New York, late 1930, 50mm lens, clean uncluttered composition, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_118_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "guantes gruesos se endurecen y el viento golpea con fuerza cortante. El 19 de septiembre de 1930 el armazón principal",
         "pauseNotes": "",
@@ -4682,17 +4682,16 @@
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": [],
         "videoSavedFileName": "121_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796093876173
+        "videoSavedAt": 1796093876173,
+        "videoAuditStatus": "approved",
+        "reviewedUpdatedAt": 1796094863177
       },
       {
         "id": "clip-122-1795617462793-122",
@@ -5298,12 +5297,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "148_generate_a_video_in_16_9_31cd4dae_4K.mp4",
-        "videoSavedAt": 1796094643141,
-        "videoDiscardOverriddenAt": 1796094643141,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "148_generate_a_video_in_16_9_31cd4dae_4K.mp4",
+        "videoDiscardOverriddenAt": 1796094643141,
+        "videoSavedAt": 1796094662661
       },
       {
         "id": "clip-149-1795622076865-149",
