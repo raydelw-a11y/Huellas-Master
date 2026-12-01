@@ -4691,7 +4691,9 @@
         "videoSavedFileName": "121_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1796093876173,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796094863177
+        "reviewedUpdatedAt": 1796094863177,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-122-1795617462793-122",
@@ -5123,7 +5125,7 @@
         "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista (pendiente de revisión) — movimiento 4K 60fps local en Editor.",
         "previousVideoPrompt": "Clip 139: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, static locked-off tripod shot at eye-level watching eight tired 1930s workers carrying tool bags and tin lunchboxes step out of the ground-floor hoist bay onto 34th Street at dusk. Rigid 3D geometry, fixed subject count, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy footsteps on asphalt, quiet evening chatter, distant streetcars. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_139_generate_a_video_in_16_9",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
@@ -5349,7 +5351,9 @@
         "videoSavedFileName": "148_generate_a_video_in_16_9_31cd4dae_4K.mp4",
         "videoDiscardOverriddenAt": 1796094643141,
         "videoSavedAt": 1796094662661,
-        "reviewedUpdatedAt": 1796095124127
+        "reviewedUpdatedAt": 1796095124127,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-149-1795622076865-149",
