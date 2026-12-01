@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T03:02:10.455Z",
+    "updatedAt": "2026-12-01T03:03:18.338Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796094130455"
+      "PROMPTS_RESTORED_AT": "1796094198338"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -5274,12 +5274,18 @@
         "videoPrompt": "Clip 149: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, slow pan at high angle sweeping across the glittering 1931 Manhattan night skyline seen from 381 meters above the streets. Smooth controlled motion, rigid 3D geometry, steady night lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of calm high-altitude night breeze, distant hushed city resonance. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_149_generate_a_video_in_16_9",
         "narrationSegment": "Déjanos saber en los comentarios si habrías soportado el vértigo de caminar sin arneses a trescientos ochenta",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "149_generate_a_video_in_16_9_a4932f8b_4K.mp4",
+        "videoSavedAt": 1796094190445,
+        "videoDiscardOverriddenAt": 1796094190445,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-150-1795622076865-150",
@@ -5291,12 +5297,18 @@
         "videoPrompt": "Clip 150: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, slow dolly-out reveal at low angle pulling back serenely from the illuminated Art Deco mast glowing against the starry 1931 sky. Smooth controlled motion, rigid 3D geometry, steady night lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft high-altitude wind fading gently, deep quiet atmosphere. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_150_generate_a_video_in_16_9",
         "narrationSegment": "y un metros sobre Manhattan o qué detalle de aquella jornada te ha impactado más. Cada historia deja una huella.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "150_generate_a_video_in_16_9_8ac21854_4K.mp4",
+        "videoSavedAt": 1796094197826,
+        "videoDiscardOverriddenAt": 1796094197826,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-151-1795622076865-151",
