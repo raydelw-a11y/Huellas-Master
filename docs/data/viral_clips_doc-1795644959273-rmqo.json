@@ -1,8 +1,8 @@
 {
   "docId": "doc-1795644959273-rmqo",
-  "savedAt": 1796040884295,
+  "savedAt": 1796096244307,
   "selectedClipId": "vc-1795905309433-0",
-  "selectedClipAt": 0,
+  "selectedClipAt": 1796096243350,
   "youtubeUrl": "https://youtu.be/XiJYAztvZSQ",
   "docStyle": {
     "titleFont": "piedra",
@@ -78,6 +78,9 @@
       "captionStyle": "yellow_white",
       "origin": "gemini",
       "wordsSource": "real",
+      "published": true,
+      "publishedAt": "2026-11-30T02:02:52.051Z",
+      "publishedChangedAt": 1796004172051,
       "downloaded": true
     },
     {
