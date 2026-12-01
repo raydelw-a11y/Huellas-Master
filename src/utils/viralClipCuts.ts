@@ -173,7 +173,9 @@ export function computeViralPieceHolds(
   parts: Array<{ srcStart: number; dur: number }>,
   sceneCuts: number[]
 ): Array<{ head: number; tail: number }> {
-  return parts.map((part) => {
+  // The scene a moment of the timeline belongs to (how many changes of scene came before it)
+  const sceneOf = (t: number) => sceneCuts.reduce((n, cut) => (cut <= t ? n + 1 : n), 0);
+  return parts.map((part, i) => {
     const partEnd = part.srcStart + part.dur;
     let head = 0;
     let tail = 0;
@@ -183,6 +185,12 @@ export function computeViralPieceHolds(
       if (toEnd > 0.03 && toEnd <= VIRAL_SLIVER_MAX_SEC && fromStart >= 1) tail = Math.max(tail, toEnd + 0.05);
       if (fromStart > 0.03 && fromStart <= VIRAL_SLIVER_MAX_SEC && toEnd >= 1) head = Math.max(head, fromStart + 0.05);
     }
+    // Not a flash when the neighbouring piece goes on in that same scene (a piece split only to shorten a
+    // pause of the voice): the scene is seen long enough across the two pieces
+    const next = parts[i + 1];
+    const prev = parts[i - 1];
+    if (tail > 0 && next && sceneOf(next.srcStart + 0.02) === sceneOf(partEnd - 0.02)) tail = 0;
+    if (head > 0 && prev && sceneOf(prev.srcStart + prev.dur - 0.02) === sceneOf(part.srcStart + 0.02)) head = 0;
     if (head + tail > part.dur - 0.5) return { head: 0, tail: 0 };
     return { head: Number(head.toFixed(3)), tail: Number(tail.toFixed(3)) };
   });
