@@ -2077,7 +2077,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     if (!vid || !selectedClip) return;
     if (applyClipCutsAt(vid)) return;
     updateHoldCanvas(vid);
-    setPlayheadSec(vid.currentTime);
+    setPlayheadSec(playerTime(vid));
   };
 
   const togglePlayClip = () => {
@@ -2143,7 +2143,52 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const seekRetriesRef = useRef<number>(0);
   const seekGaveUpRef = useRef<boolean>(false);
   const lastSeekFixAtRef = useRef<number>(0);
+  // On an iPhone the video's own clock falls behind the sound after playback starts and after every jump: it
+  // reports about a second and a third less than what is being heard (measured 2026-12-01: in the last piece
+  // of a clip, 1.2 to 1.45 s more real time went by than the clock advanced, three times out of three, with
+  // the video saying all along that it had data). The player stopped at the right second of the clock, and
+  // the voice had already gone on into the next sentence. So on those devices the place of the sound is also
+  // counted with real time since the last moment the clock was known to be right (playback started, or a
+  // jump landed), and whichever is further ahead decides where pieces end and which caption shows. A real
+  // wait for data (the video says so) stops that count. A quarter of a second of the difference is not
+  // believed: the sound may take that long to start.
+  // (`huellas_viral_audio_lead` in this browser's storage forces it 'on' or 'off', for tests.)
+  const audioLeadDevice = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    try {
+      const forced = localStorage.getItem('huellas_viral_audio_lead');
+      if (forced === 'on' || forced === 'off') return forced === 'on';
+    } catch {}
+    return (
+      /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (/Macintosh/.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1)
+    );
+  }, []);
+  const clockAnchorRef = useRef<{ ct: number; wall: number } | null>(null);
+  const clockLeadRef = useRef<number>(0);
+  const anchorPlayerClock = (vid: HTMLVideoElement | null) => {
+    clockLeadRef.current = 0;
+    clockAnchorRef.current =
+      audioLeadDevice && vid && !vid.paused ? { ct: vid.currentTime, wall: performance.now() } : null;
+  };
+  /** Where the sound is (seconds of the source video): the video's clock, or further ahead on an iPhone */
+  const playerTime = (vid: HTMLVideoElement): number => {
+    const ct = vid.currentTime;
+    const anchor = clockAnchorRef.current;
+    if (!anchor || vid.paused || vid.seeking || vid.readyState < 3 || pendingSeekRef.current !== null) return ct;
+    const lead = anchor.ct + ((performance.now() - anchor.wall) / 1000) * (vid.playbackRate || 1) - ct;
+    // Too far apart to be that delay: the video really stopped for a while. Count again from here.
+    if (lead > 2.5 || lead < -0.5) {
+      clockAnchorRef.current = { ct, wall: performance.now() };
+      clockLeadRef.current = 0;
+      return ct;
+    }
+    clockLeadRef.current = Math.max(0, lead - 0.25);
+    return ct + clockLeadRef.current;
+  };
   const requestVideoSeek = (vid: HTMLVideoElement, sourceSec: number) => {
+    clockAnchorRef.current = null;
+    clockLeadRef.current = 0;
     wantedSourceRef.current = sourceSec;
     pendingSeekRef.current = sourceSec;
     seekRetriesRef.current = 0;
@@ -2233,7 +2278,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       const off = vid.currentTime - pending;
       if (off >= -1.5 && off <= 3) {
         // The video is there: the jump is done once it has a picture at that point
-        if (!vid.seeking && vid.readyState >= 2) pendingSeekRef.current = null;
+        if (!vid.seeking && vid.readyState >= 2) {
+          pendingSeekRef.current = null;
+          // The jump landed: the clock is right at this moment
+          anchorPlayerClock(vid);
+        }
       } else {
         // The jump was dropped: ask again, every 0.4 s at first and every 2 s after about 12 s. It is never
         // given up: over a slow link (iPhone through the tunnel) the video takes long to have data, and giving
@@ -2249,7 +2298,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         return true;
       }
     }
-    if (vid.currentTime >= part.srcEnd - 0.01) {
+    if (playerTime(vid) >= part.srcEnd - 0.01) {
       const next = playCuts.parts[idx + 1];
       if (next) {
         partRef.current = idx + 1;
@@ -2303,6 +2352,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           partEnd: part ? Number(part.srcEnd.toFixed(2)) : null,
           useMaster: useMasterSource,
           captionSec: Number(captionSec.toFixed(2)),
+          lead: Number(clockLeadRef.current.toFixed(2)),
           built: typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '',
           ua: navigator.userAgent.slice(0, 120),
         }),
@@ -2380,7 +2430,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       if (vid) {
         updateHoldCanvas(vid);
         if (applyClipCutsAt(vid)) lastBucket = -2;
-        const ct = toClipTime(vid.currentTime);
+        const ct = toClipTime(playerTime(vid));
         // index of the last boundary already passed
         let lo = 0;
         let hi = captionBoundaries.length;
@@ -3349,13 +3399,19 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       }}
                       onLoadedData={(e) => void applyClipCutsAt(e.currentTarget)}
                       onCanPlay={(e) => void applyClipCutsAt(e.currentTarget)}
-                      onPlaying={(e) => void applyClipCutsAt(e.currentTarget)}
+                      onPlaying={(e) => {
+                        void applyClipCutsAt(e.currentTarget);
+                        if (!clockAnchorRef.current && pendingSeekRef.current === null) anchorPlayerClock(e.currentTarget);
+                      }}
+                      onWaiting={() => anchorPlayerClock(null)}
+                      onRateChange={(e) => anchorPlayerClock(e.currentTarget)}
                       onPlay={(e) => {
                         sendPlayerDiag('play', e.currentTarget);
                         setIsPlaying(true);
                       }}
                       onPause={(e) => {
                         sendPlayerDiag('pause', e.currentTarget);
+                        anchorPlayerClock(null);
                         setIsPlaying(false);
                       }}
                       playsInline
