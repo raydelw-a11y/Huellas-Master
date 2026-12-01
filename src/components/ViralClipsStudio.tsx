@@ -603,6 +603,61 @@ function buildWordsFromSegmentClient(
   });
 }
 
+/**
+ * A "copy" button that answers at once: the text goes to the clipboard and the button says "¡Copiado!" by
+ * itself, without the whole studio being drawn again (that took a moment on a phone, and the button seemed
+ * slow). `touch-action: manipulation` takes away the phone's wait for a second tap.
+ */
+const ViralCopyButton: React.FC<{
+  getText: () => string;
+  label: string;
+  disabled?: boolean;
+  /** 'link' = the small amber text buttons; 'box' = the framed button next to the YouTube link */
+  look?: 'link' | 'box';
+}> = ({ getText, label, disabled, look = 'link' }) => {
+  const [copied, setCopied] = useState<boolean>(false);
+  const timerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    },
+    []
+  );
+  const onClick = () => {
+    try {
+      void navigator.clipboard.writeText(getText());
+    } catch {}
+    setCopied(true);
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setCopied(false), 1800);
+  };
+  if (look === 'box') {
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onClick}
+        style={{ touchAction: 'manipulation' }}
+        className="shrink-0 px-3 py-2 rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-200 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        {copied ? '✅ Copiado' : label}
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      style={{ touchAction: 'manipulation' }}
+      className="text-[11px] text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer disabled:opacity-40"
+    >
+      {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+      <span>{copied ? '¡Copiado!' : label}</span>
+    </button>
+  );
+};
+
 export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   documentaries,
   activeDoc,
@@ -686,7 +741,6 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const selectedClipSeenRef = useRef<string>('');
   const selectedClipAtRef = useRef<number>(0);
   const clipListBoxRef = useRef<HTMLDivElement | null>(null);
-  const [copiedField, setCopiedField] = useState<string>('');
 
   // 4. Global Caption & Overlay Customization
   // Viral Clips: como máximo 2 palabras por línea de caption
@@ -2892,12 +2946,6 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     }
   };
 
-  const copyText = (key: string, val: string) => {
-    navigator.clipboard.writeText(val);
-    setCopiedField(key);
-    setTimeout(() => setCopiedField(''), 1800);
-  };
-
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[#0c0a08] text-slate-100">
       {/* TOP HEADER BAR FOR VIRAL CLIPS */}
@@ -3983,20 +4031,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-slate-300">📝 Descripción:</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyText('caption', buildViralDescription(selectedClip.socialCaption, selectedClip.hashtags, linkPlace))
-                      }
-                      className="text-[11px] text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
-                    >
-                      {copiedField === 'caption' ? (
-                        <Check className="w-3 h-3 text-emerald-400" />
-                      ) : (
-                        <Copy className="w-3 h-3" />
-                      )}
-                      <span>{copiedField === 'caption' ? '¡Copiado!' : 'Copiar descripción'}</span>
-                    </button>
+                    <ViralCopyButton
+                      label="Copiar descripción"
+                      getText={() => buildViralDescription(selectedClip.socialCaption, selectedClip.hashtags, linkPlace)}
+                    />
                   </div>
                   <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
                     {buildViralDescription(selectedClip.socialCaption, selectedClip.hashtags, linkPlace)}
@@ -4007,20 +4045,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-slate-300">📌 Comentario fijado:</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyText(
-                          'pinned',
-                          buildViralPinnedComment(String(selectedClip.pinnedComment || ''), linkPlace, docYoutubeUrl)
-                        )
-                      }
+                    <ViralCopyButton
+                      label="Copiar comentario"
                       disabled={!selectedClip.pinnedComment}
-                      className="text-[11px] text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer disabled:opacity-40"
-                    >
-                      {copiedField === 'pinned' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                      <span>{copiedField === 'pinned' ? '¡Copiado!' : 'Copiar comentario'}</span>
-                    </button>
+                      getText={() =>
+                        buildViralPinnedComment(String(selectedClip.pinnedComment || ''), linkPlace, docYoutubeUrl)
+                      }
+                    />
                   </div>
                   <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
                     {buildViralPinnedComment(String(selectedClip.pinnedComment || ''), linkPlace, docYoutubeUrl) || '—'}
@@ -4042,14 +4073,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     placeholder="https://youtu.be/…"
                     className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-base sm:text-xs text-sky-300"
                   />
-                    <button
-                      type="button"
-                      disabled={!docYoutubeUrl.trim()}
-                      onClick={() => copyText('docYoutubeUrl', docYoutubeUrl.trim())}
-                      className="shrink-0 px-3 py-2 rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-200 text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      {copiedField === 'docYoutubeUrl' ? '✅ Copiado' : '📋 Copiar'}
-                    </button>
+                    <ViralCopyButton look="box" label="📋 Copiar" disabled={!docYoutubeUrl.trim()} getText={() => docYoutubeUrl.trim()} />
                   </div>
                 </div>
                 <div className="space-y-1.5">
@@ -4096,14 +4120,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-slate-300">🌐 Comentario del sitio web (solo Facebook):</span>
-                      <button
-                        type="button"
-                        onClick={() => copyText('website', VIRAL_WEBSITE_COMMENT)}
-                        className="text-[11px] text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
-                      >
-                        {copiedField === 'website' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                        <span>{copiedField === 'website' ? '¡Copiado!' : 'Copiar comentario del sitio web'}</span>
-                      </button>
+                      <ViralCopyButton label="Copiar comentario del sitio web" getText={() => VIRAL_WEBSITE_COMMENT} />
                     </div>
                     <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words whitespace-pre-line">
                       {VIRAL_WEBSITE_COMMENT}
@@ -4125,14 +4142,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         <RefreshCw className="w-3 h-3" />
                         <span>Otro texto</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => copyText('tapHere', tapHereText)}
-                        className="text-[11px] text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
-                      >
-                        {copiedField === 'tapHere' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                        <span>{copiedField === 'tapHere' ? '¡Copiado!' : 'Copiar texto del enlace'}</span>
-                      </button>
+                      <ViralCopyButton label="Copiar texto del enlace" getText={() => tapHereText} />
                     </div>
                   </div>
                   <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words">
