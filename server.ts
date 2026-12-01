@@ -11529,7 +11529,7 @@ type PreviewProxyQuality = 'low' | 'medium';
 const PREVIEW_PROXY_CACHE_DIR = path.join(os.tmpdir(), 'huellas-preview-cache');
 const MAX_PREVIEW_PROXY_WORKERS = 2;
 const MAX_PREVIEW_PROXY_QUEUE = 300;
-const MAX_PREVIEW_PROXY_CACHE_BYTES = 3 * 1024 * 1024 * 1024; // 3 GB cap outside iCloud
+const MAX_PREVIEW_PROXY_CACHE_BYTES = 1 * 1024 * 1024 * 1024; // 1 GB cap outside iCloud
 const inFlightPreviewProxies = new Map<string, Promise<void>>();
 const queuedPreviewProxyKeys = new Set<string>();
 const queuedPreviewProxyTasks: Array<{ key: string; run: () => Promise<void> }> = [];
