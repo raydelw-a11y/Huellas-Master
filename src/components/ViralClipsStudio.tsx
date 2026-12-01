@@ -84,6 +84,8 @@ import {
   getMediaBridgeSnapshot,
   getOrderedMediaBridgeBases,
   isLocalMediaRuntimeOrigin,
+  refreshLiveMacMediaTunnelUrl,
+  subscribeMediaBridge,
   withTunnelAccessParam,
 } from '../utils/mediaBridge';
 
@@ -259,6 +261,38 @@ function writeViralLastClip(docId: string, id: string, at: number) {
 // The Mac did not answer the last time it was asked (while this page has been open): the next documentary
 // opened shows its copy from GitHub at once instead of after two failed tries. The Mac is still asked.
 let viralMacSeemsOff = false;
+// The Mac gets a new address every time it wakes up, and publishes it about half a minute later. A page that
+// was opened while the Mac was off only knows the old one: asking it again never works. So while the Mac does
+// not answer, the page looks for the new address: at once when the published copy of the address changes (a
+// small file of this same site, read on every try), and otherwise every 30 s during the first 5 minutes and
+// every 5 minutes after that (that search also asks GitHub directly, which allows few requests per hour).
+let viralMacSearchAt = 0;
+let viralMacCheckAt = 0;
+let viralMacAddressSeen = '';
+let viralMacMissSince = 0;
+/** Looks for the Mac's current address when it is due (or `force`). True when the Mac was found. */
+async function viralLookForMac(force = false): Promise<boolean> {
+  if (typeof window === 'undefined' || isLocalMediaRuntimeOrigin()) return false;
+  if ((window.location.hostname || '').endsWith('.trycloudflare.com')) return false;
+  const now = Date.now();
+  if (!force && now - viralMacCheckAt < 2500) return false;
+  viralMacCheckAt = now;
+  if (!viralMacMissSince) viralMacMissSince = now;
+  let seen = '';
+  try {
+    const r = await fetch(`${import.meta.env.BASE_URL}data/flow_pc_tunnel.enc.json?t=${now}`, { cache: 'no-store' });
+    const j = r.ok ? await r.json() : null;
+    if (j) seen = `${j.updatedAt || ''}|${String(j.studioBridge?.ctB64 || j.ctB64 || '').slice(0, 24)}`;
+  } catch {}
+  const changed = Boolean(seen) && seen !== viralMacAddressSeen;
+  if (changed) viralMacMissSince = now;
+  const everyMs = now - viralMacMissSince < 5 * 60000 ? 30000 : 5 * 60000;
+  if (!force && !changed && now - viralMacSearchAt < everyMs) return false;
+  viralMacSearchAt = now;
+  if (seen) viralMacAddressSeen = seen;
+  const found = await refreshLiveMacMediaTunnelUrl({ force: true, allowRelayWake: true }).catch(() => '');
+  return Boolean(found);
+}
 /**
  * Sends one mark straight to the Mac, in a small request of its own that goes on even if the page is left
  * right away (a phone switches app as soon as the clip is marked). True when the Mac kept it.
@@ -906,7 +940,25 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     if (changed) setViralClips(next);
   }, [transcriptSegments, viralClips, isLoadingSource, transcriptEstimated]);
 
-  // Load Instagram config on mount
+  // Goes up each time the Mac answers again after not answering (it was off, or its address changed): what is
+  // read from it only once is then read again
+  const [macBackTick, setMacBackTick] = useState<number>(0);
+  // Documentary whose video, voice times and scene cuts were really read from the Mac ('' = estimated ones)
+  const docSourceFromMacRef = useRef<string>('');
+  // The Mac did not answer when the documentary's video and voice times were asked for
+  const [docSourceMissing, setDocSourceMissing] = useState<boolean>(false);
+  // The Mac's address the player's video was last built with: when a new one is found, the video follows it
+  // (never emptied, so a short network cut does not reload a video that is playing)
+  const [macAddressTick, setMacAddressTick] = useState<string>('');
+  useEffect(
+    () =>
+      subscribeMediaBridge((snap) => {
+        if (snap.activeOrigin) setMacAddressTick(snap.activeOrigin);
+      }),
+    []
+  );
+
+  // Load Instagram config on mount (and again when the Mac is back)
   useEffect(() => {
     fetch(viralApi('/api/viral-clips/instagram-config'))
       .then((r) => (r.ok ? r.json() : null))
@@ -916,7 +968,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         }
       })
       .catch(() => {});
-  }, []);
+  }, [macBackTick]);
 
   // Sync selectedDocId when activeDoc changes
   useEffect(() => {
@@ -931,6 +983,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     setIsLoadingSource(true);
     setSourceStatusMsg('Cargando video master y transcripción del documental...');
     setSceneCuts([]);
+    // The Mac answered, even if with an error: asking again by itself would change nothing
+    let macAnswered = false;
     try {
       const resp = await fetch(viralApi('/api/viral-clips/resolve-doc-source'), {
         method: 'POST',
@@ -944,6 +998,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       if (resp.ok) {
         const data = await resp.json();
         if (data.ok) {
+          docSourceFromMacRef.current = docIdToLoad;
+          setDocSourceMissing(false);
           setSourceTitle(data.title || 'Documental');
           // Only the 16:9 final serves as the provisional picture while the clip's own 9:16 is prepared. The 9:16
           // Reel export does not: it carries its own captions and title, and without the intro its seconds
@@ -988,10 +1044,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           setIsLoadingSource(false);
           return;
         }
+        macAnswered = true;
+      } else {
+        const errData = await resp.json().catch(() => null);
+        if (errData && errData.ok === false) macAnswered = true;
       }
     } catch {}
 
     // Client-side fallback if backend is offline
+    if (docSourceFromMacRef.current === docIdToLoad) docSourceFromMacRef.current = '';
+    setDocSourceMissing(!macAnswered);
     setCloudOnlyMaster(null);
     setStaleMasterClips([]);
     setViralMaster(null);
@@ -1037,7 +1099,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       setTranscriptSegments(segs);
       setSourceDurationSec(doc.targetDurationSeconds || 180);
       setSourceStatusMsg(
-        `⚠️ La Mac no respondió: guion cargado con tiempos estimados (${segs.length} segmentos). Vuelve a elegir este documental para leer los tiempos reales.`
+        `⚠️ La Mac no respondió: guion cargado con tiempos estimados (${segs.length} segmentos). Los tiempos reales y el video se cargan solos cuando la Mac responda.`
       );
     }
     setIsLoadingSource(false);
@@ -1054,6 +1116,28 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // Automatic reload (no button): while iCloud downloads the requested master, check again every 20 s
   const loadDocSourceRef = useRef(handleLoadDocumentarySource);
   loadDocSourceRef.current = handleLoadDocumentarySource;
+  // The Mac did not answer for this documentary's video and voice times: they are asked again by themselves
+  // as soon as it answers (a light question every 15 s; nothing on screen changes until it does)
+  useEffect(() => {
+    if (!docSourceMissing || sourceMode !== 'doc' || !selectedDocId) return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const ctrl = new AbortController();
+        const stop = window.setTimeout(() => ctrl.abort(), 6000);
+        const r = await fetch(viralApi(`/api/flow-pc/ping?t=${Date.now()}`), { cache: 'no-store', signal: ctrl.signal });
+        window.clearTimeout(stop);
+        const d = r.ok ? await r.json().catch(() => null) : null;
+        if (!cancelled && d?.ok && docSourceFromMacRef.current !== selectedDocId) {
+          void loadDocSourceRef.current(selectedDocId);
+        }
+      } catch {}
+    }, 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [docSourceMissing, sourceMode, selectedDocId]);
   useEffect(() => {
     if (!cloudMasterRequested || !cloudOnlyMaster || sourceMode !== 'doc' || !selectedDocId) {
       if (cloudMasterRequested && !cloudOnlyMaster) setCloudMasterRequested(false);
@@ -1094,6 +1178,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     }
     viralClipsDocIdRef.current = '';
     setViralOffline(false);
+    // The wait between two tries ends early when the page comes back to the screen (the phone was unlocked, or
+    // the browser reopened): that is when the Mac has usually just been turned on
+    let endWait: (() => void) | null = null;
+    let cameBack = false;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      cameBack = true;
+      endWait?.();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     (async () => {
       let triedPublicCopy = false;
       // The page reloads itself right after a server update, while the server may still be starting:
@@ -1155,10 +1249,19 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           } catch {}
         }
         try {
-          const resp = await fetch(viralApi(`/api/viral-clips/saved?docId=${encodeURIComponent(selectedDocId)}`), {
-            cache: 'no-store',
-          });
-          const data = resp.ok ? await resp.json() : null;
+          // (an address that no longer exists can leave the request hanging: it is dropped after 12 s)
+          const savedCtrl = new AbortController();
+          const savedStop = window.setTimeout(() => savedCtrl.abort(), 12000);
+          let data: any = null;
+          try {
+            const resp = await fetch(viralApi(`/api/viral-clips/saved?docId=${encodeURIComponent(selectedDocId)}`), {
+              cache: 'no-store',
+              signal: savedCtrl.signal,
+            });
+            data = resp.ok ? await resp.json() : null;
+          } finally {
+            window.clearTimeout(savedStop);
+          }
           if (cancelled) return;
           if (!data?.ok) throw new Error('not ready');
           // Marks made while the Mac was off go onto its list now (and are saved there by the effect below):
@@ -1183,7 +1286,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           viralClipsDocIdRef.current = selectedDocId;
           viralShownDocIdRef.current = selectedDocId;
           viralMacSeemsOff = false;
+          viralMacMissSince = 0;
           setViralOffline(false);
+          // The Mac is back after not answering: what is read from it only once is read again now (the video,
+          // the real voice times and scene cuts of this documentary, its look)
+          if (attempt > 0) {
+            if (docSourceFromMacRef.current !== selectedDocId) void loadDocSourceRef.current(selectedDocId);
+            setMacBackTick((t) => t + 1);
+          }
           setDocYoutubeUrl(String(data.youtubeUrl || ''));
           setDocStyle(normalizeViralStyle(data.docStyle));
           setDocStyleLocked(Boolean(data.docStyleLocked));
@@ -1225,13 +1335,31 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           }
           return;
         } catch {
-          await new Promise((r) => window.setTimeout(r, attempt < 40 ? 3000 : 20000));
+          if (cancelled) return;
+          // The Mac may be awake again under a new address: look for it meanwhile (the search can take many
+          // seconds, so the tries and the copy of the texts do not wait for it), and when found ask again at once
+          const justCameBack = cameBack;
+          cameBack = false;
+          void viralLookForMac(justCameBack).then((found) => {
+            if (found && !cancelled) endWait?.();
+          });
+          await new Promise<void>((resolve) => {
+            const done = () => {
+              window.clearTimeout(timer);
+              endWait = null;
+              resolve();
+            };
+            const timer = window.setTimeout(done, attempt < 40 ? 3000 : 10000);
+            endWait = done;
+          });
         }
       }
       // Never saves over the Mac's list unless it was read (the ref stays empty)
     })();
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      endWait?.();
     };
   }, [sourceMode, selectedDocId]);
   // When the selection changes on THIS device (not when it is read from the Mac) its moment is noted: the Mac
@@ -2080,8 +2208,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
               : next
           );
           nextMs = next.state === 'ready' ? 30000 : next.state === 'building' ? 4000 : 15000;
+        } else if (!cancelled && !data) {
+          // The Mac did not answer (it slept and woke up under a new address while this page was open)
+          void viralLookForMac();
         }
-      } catch {}
+      } catch {
+        if (!cancelled) void viralLookForMac();
+      }
       if (!cancelled) timer = window.setTimeout(poll, nextMs);
     };
     timer = window.setTimeout(poll, 800);
@@ -2116,7 +2249,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [sourceMode, selectedDocId]);
+  }, [sourceMode, selectedDocId, macBackTick]);
   useEffect(() => {
     const el = previewFrameRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -2186,7 +2319,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     const base = viralMedia(playerVideoUrl);
     const start = playStartRef.current;
     return base && useMasterSource && start > 0.5 ? `${base}#t=${start.toFixed(2)}` : base;
-  }, [playerVideoUrl, useMasterSource, selectedClip?.id]);
+  }, [playerVideoUrl, useMasterSource, selectedClip?.id, macAddressTick]);
   const partRef = useRef<number>(0);
   // Where the player should be (seconds of the source video). An iPhone can drop a jump (before the video has
   // data, and at other moments) and keep playing from where it was: the captions stayed on the first line,
@@ -4011,6 +4144,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <p className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-[11px] text-sky-200">
                     La Mac no responde: ves la copia guardada de los textos. Puedes copiarlos y marcar "Publicado";
                     la marca se guarda en GitHub y la Mac la recoge al encenderse. Los cambios de texto no se guardan.
+                    La página sigue buscándola: al encenderla, los videos aparecen solos en uno o dos minutos.
                   </p>
                 )}
                 {/* Network being posted to: it decides where the text says the link is */}
