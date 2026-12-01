@@ -23662,6 +23662,25 @@ function viralSavedDocStyle(docId: string): ViralDocStyle | null {
 }
 
 // Designs the other documentaries already have, so a new one never repeats a whole combination
+// How many viral clips each documentary has and how many are published (the selectors label the documentaries
+// whose clips are all published)
+app.get('/api/viral-clips/published-summary', (_req, res) => {
+  const docs: Record<string, { total: number; published: number }> = {};
+  try {
+    if (fs.existsSync(VIRAL_SAVED_DIR)) {
+      for (const n of fs.readdirSync(VIRAL_SAVED_DIR).filter((x) => x.endsWith('.json'))) {
+        try {
+          const data = JSON.parse(fs.readFileSync(path.join(VIRAL_SAVED_DIR, n), 'utf8'));
+          const docId = String(data?.docId || '');
+          const clips: any[] = Array.isArray(data?.clips) ? data.clips : [];
+          if (docId) docs[docId] = { total: clips.length, published: clips.filter((c) => c?.published).length };
+        } catch {}
+      }
+    }
+  } catch {}
+  res.json({ ok: true, docs });
+});
+
 app.get('/api/viral-clips/styles', (req, res) => {
   try {
     const except = String(req.query.exceptDocId || '').trim();

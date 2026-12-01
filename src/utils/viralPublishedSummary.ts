@@ -1,0 +1,102 @@
+/**
+ * Which documentaries have ALL their viral clips published: a label in the documentary selectors.
+ * Asked to the Mac (it has every saved list); with the Mac off, counted from each documentary's copy of the
+ * clip texts on GitHub Pages. Viral Clips also reports its own list the moment a clip is marked.
+ */
+import { useEffect, useState } from 'react';
+import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntimeOrigin } from './mediaBridge';
+
+export interface ViralPublishedCount {
+  total: number;
+  published: number;
+}
+const counts = new Map<string, ViralPublishedCount>();
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((fn) => fn());
+
+function macOrigin(): string {
+  if (typeof window === 'undefined' || isLocalMediaRuntimeOrigin()) return '';
+  const origin = String(getMediaBridgeSnapshot().activeOrigin || getOrderedMediaBridgeBases()[0] || '').replace(/\/+$/, '');
+  return origin && origin !== window.location.origin ? origin : '';
+}
+
+/** Viral Clips tells what its list on screen has (so the label changes at once). */
+export function reportViralPublishedCount(docId: string, total: number, published: number): void {
+  if (!docId) return;
+  const prev = counts.get(docId);
+  if (prev && prev.total === total && prev.published === published) return;
+  counts.set(docId, { total, published });
+  notify();
+}
+
+let refreshing = false;
+async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
+  if (refreshing || typeof window === 'undefined') return;
+  refreshing = true;
+  try {
+    let fromMac: Record<string, ViralPublishedCount> | null = null;
+    try {
+      const origin = macOrigin();
+      if (origin || isLocalMediaRuntimeOrigin()) {
+        const ctrl = new AbortController();
+        const timer = window.setTimeout(() => ctrl.abort(), 6000);
+        const resp = await fetch(`${origin}/api/viral-clips/published-summary`, { cache: 'no-store', signal: ctrl.signal });
+        window.clearTimeout(timer);
+        const data = resp.ok ? await resp.json() : null;
+        if (data?.ok && data.docs && typeof data.docs === 'object') fromMac = data.docs;
+      }
+    } catch {}
+    if (fromMac) {
+      for (const [docId, c] of Object.entries(fromMac)) {
+        counts.set(docId, { total: Number(c?.total) || 0, published: Number(c?.published) || 0 });
+      }
+    } else if (!isLocalMediaRuntimeOrigin()) {
+      // Mac off: the copies of the texts on GitHub Pages carry each clip's "published" mark
+      await Promise.all(
+        docIds.map(async (docId) => {
+          try {
+            const safeId = docId.replace(/[^a-zA-Z0-9_-]+/g, '_');
+            const resp = await fetch(`${import.meta.env.BASE_URL}data/viral_clips_${safeId}.json?t=${Date.now()}`, {
+              cache: 'no-store',
+            });
+            if (!resp.ok) return;
+            const copy = await resp.json();
+            const clips: any[] = Array.isArray(copy?.clips) ? copy.clips : [];
+            // What Viral Clips reported on this device (a mark made with the Mac off) is newer than the copy
+            if (!counts.has(docId)) {
+              counts.set(docId, { total: clips.length, published: clips.filter((c) => c?.published).length });
+            }
+          } catch {}
+        })
+      );
+    }
+    notify();
+  } finally {
+    refreshing = false;
+  }
+}
+
+/** Ids of the documentaries whose viral clips are all published (kept up to date while the page is open). */
+export function useViralFullyPublishedDocIds(docIds: string[]): Set<string> {
+  const [, setTick] = useState(0);
+  const key = docIds.join('|');
+  useEffect(() => {
+    const onChange = () => setTick((t) => t + 1);
+    listeners.add(onChange);
+    return () => {
+      listeners.delete(onChange);
+    };
+  }, []);
+  useEffect(() => {
+    if (!key) return;
+    const ids = key.split('|');
+    void refreshViralPublishedCounts(ids);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') void refreshViralPublishedCounts(ids);
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [key]);
+  const done = new Set<string>();
+  for (const [docId, c] of counts) if (c.total > 0 && c.published >= c.total) done.add(docId);
+  return done;
+}

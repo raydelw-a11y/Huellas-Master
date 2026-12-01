@@ -34,6 +34,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { DocumentaryProject } from '../types';
+import { reportViralPublishedCount, useViralFullyPublishedDocIds } from '../utils/viralPublishedSummary';
 import { ViralPosterTitle, useViralPosterFontPx, viralPosterTextHeightPx } from './ViralPosterTitle';
 import { ViralTitleStage } from './ViralTitleStage';
 import { ViralCoverPicker, type ViralCoverCandidate } from './ViralCoverPicker';
@@ -1016,6 +1017,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // The documentary the list on screen belongs to, also when it is the copy from GitHub (Mac off)
   const viralShownDocIdRef = useRef<string>('');
   const viralSaveTimerRef = useRef<number | null>(null);
+  // Documentaries whose viral clips are all published: a label in the selector (here and in the page's header)
+  const viralDoneDocIds = useViralFullyPublishedDocIds(documentaries.map((d) => d.id));
+  useEffect(() => {
+    const docId = viralShownDocIdRef.current;
+    if (sourceMode !== 'doc' || !docId || docId !== selectedDocId) return;
+    reportViralPublishedCount(docId, viralClips.length, viralClips.filter((c) => c.published).length);
+  }, [viralClips, selectedDocId, sourceMode]);
   // The Mac cannot be reached: the list on screen is the copy of the texts kept on GitHub (read and copy
   // only; "published" marks wait on this device until the Mac is back)
   const [viralOffline, setViralOffline] = useState<boolean>(false);
@@ -2939,7 +2947,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   >
                     {documentaries.map((d) => (
                       <option key={d.id} value={d.id}>
+                        {viralDoneDocIds.has(d.id) ? '✅ ' : ''}
                         {d.title} ({(d.clips || []).length} clips)
+                        {viralDoneDocIds.has(d.id) ? ' — Virales publicados' : ''}
                       </option>
                     ))}
                   </select>

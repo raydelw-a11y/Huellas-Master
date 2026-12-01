@@ -65,6 +65,7 @@ import {
   resolveDocCaptionLength16x9,
 } from './components/CapCutEditor';
 import { ViralClipsStudio } from './components/ViralClipsStudio';
+import { useViralFullyPublishedDocIds } from './utils/viralPublishedSummary';
 import MultiVideoResearchPanel from './components/MultiVideoResearchPanel';
 import { FlowPcModal } from './components/FlowPcModal';
 import {
@@ -256,7 +257,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:51 PM - 11/30/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:31 PM - 11/30/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -1940,6 +1941,8 @@ export default function App() {
     nonce: number;
   } | null>(null);
   const [documentaries, setDocumentaries] = useState<DocumentaryProject[]>([]);
+  // Documentaries whose viral clips are all published (a label in the selectors)
+  const viralDoneDocIds = useViralFullyPublishedDocIds(documentaries.map((d) => d.id));
   const [activeDocId, setActiveDocId] = useState<string | null>(() => {
     return localStorage.getItem('huellas_master_active_doc') || null;
   });
@@ -18888,7 +18891,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   >
                     {documentaries.map((d) => (
                       <option key={d.id} value={d.id} className="bg-slate-950 text-amber-200">
+                        {viralDoneDocIds.has(d.id) ? '✅ ' : ''}
                         {d.title || d.downloadFolderName || 'Sin título'}
+                        {viralDoneDocIds.has(d.id) ? ' — Virales publicados' : ''}
                       </option>
                     ))}
                   </select>
