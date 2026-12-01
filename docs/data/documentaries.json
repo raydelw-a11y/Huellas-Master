@@ -4047,7 +4047,7 @@
         "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "previousVideoPrompt": "Clip 95: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, slow pan at low angle following the two 1930s ironworkers walking briskly across the high open steel girder against bright clouds. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of firm boots on steel, steady wind rush, distant crane bell. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_95_generate_a_video_in_16_9",
@@ -4444,7 +4444,11 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "111_Man_standing_in_wind_f6a8cd26_4K.mp4",
         "videoSavedAt": 1796092569174,
-        "reviewedUpdatedAt": 1796092573894
+        "reviewedUpdatedAt": 1796092573894,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796092525036
       },
       {
         "id": "clip-112-1795617462792-112",
@@ -4464,7 +4468,11 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "112_generate_a_video_in_16_9_5e29d598_4K.mp4",
         "videoSavedAt": 1796092403971,
-        "reviewedUpdatedAt": 1796092591047
+        "reviewedUpdatedAt": 1796092591047,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796092294167
       },
       {
         "id": "clip-113-1795617462793-113",
@@ -4484,7 +4492,11 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "113_generate_a_video_in_16_9_295919e8_4K.mp4",
         "videoSavedAt": 1796092403971,
-        "reviewedUpdatedAt": 1796092593524
+        "reviewedUpdatedAt": 1796092593524,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796092310295
       },
       {
         "id": "clip-114-1795617462793-114",
@@ -4504,7 +4516,11 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "114_generate_a_video_in_16_9_512a8c10_4K.mp4",
         "videoSavedAt": 1796092569174,
-        "reviewedUpdatedAt": 1796092596100
+        "reviewedUpdatedAt": 1796092596100,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796092535773
       },
       {
         "id": "clip-115-1795617462793-115",
@@ -4524,7 +4540,11 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "115_generate_a_video_in_16_9_9d6e8671_4K.mp4",
         "videoSavedAt": 1796092579406,
-        "reviewedUpdatedAt": 1796092597799
+        "reviewedUpdatedAt": 1796092597799,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796092564711
       },
       {
         "id": "clip-116-1795617462793-116",
@@ -4544,7 +4564,11 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "116_generate_a_video_in_16_9_4bc6cc8a_4K.mp4",
         "videoSavedAt": 1796092403971,
-        "reviewedUpdatedAt": 1796092601555
+        "reviewedUpdatedAt": 1796092601555,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796092376847
       },
       {
         "id": "clip-117-1795617462793-117",
@@ -4564,7 +4588,11 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "117_generate_a_video_in_16_9_2d2f2811_4K.mp4",
         "videoSavedAt": 1796092403971,
-        "reviewedUpdatedAt": 1796092603265
+        "reviewedUpdatedAt": 1796092603265,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796092382523
       },
       {
         "id": "clip-118-1795617462793-118",
@@ -4572,16 +4600,27 @@
         "timeRange": "15:37 - 15:45",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 118: Create an image in 16-9 horizontal aspect ratio two 1930s ironworkers in heavy wool coats, ear-flap caps, and thick stiff leather gloves gripping frosted steel tools on the 102nd-floor observation terrace and Art Deco airship mooring mast at the summit of the Empire State Building 381 meters above New York in New York, late 1930, 50mm lens, clean uncluttered composition, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_118_create_an_image_in_16_9",
-        "videoPrompt": "Clip 118: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, handheld immersive at eye-level as the two bundled 1930s ironworkers flex their stiff gloved hands and brace against cutting wind on the frosted beams. Smooth motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of howling winter gusts, stiff leather creaking, metallic clanks. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_118_generate_a_video_in_16_9",
+        "imagePrompt": "Image 118 [B-Roll: STATIC_ZOOM_OUT]: Create an image in 16-9 horizontal aspect ratio two 1930s ironworkers in heavy wool coats, ear-flap caps, and thick stiff leather gloves gripping frosted steel tools on the 102nd-floor observation terrace and Art Deco airship mooring mast at the summit of the Empire State Building 381 meters above New York in New York, late 1930, 50mm lens, clean uncluttered composition, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_118_create_an_image_in_16_9",
+        "videoPrompt": "",
         "narrationSegment": "guantes gruesos se endurecen y el viento golpea con fuerza cortante. El 19 de septiembre de 1930 el armazón principal",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista (pendiente de revisión) — movimiento 4K 60fps local en Editor.",
+        "previousVideoPrompt": "Clip 118: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, handheld immersive at eye-level as the two bundled 1930s ironworkers flex their stiff gloved hands and brace against cutting wind on the frosted beams. Smooth motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of howling winter gusts, stiff leather creaking, metallic clanks. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_118_generate_a_video_in_16_9",
+        "isStaticBroll": true,
+        "brollCameraMotion": "zoom_out",
+        "promptUpdatedAt": 1796092685356,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796092685356,
+        "videoSavedFileName": "118_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796092685356,
+        "videoDiscardOverriddenAt": 1796092685356
       },
       {
         "id": "clip-119-1795617462793-119",
@@ -4601,7 +4640,11 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "119_generate_a_video_in_16_9_c163ae31_4K.mp4",
         "videoSavedAt": 1796092569174,
-        "reviewedUpdatedAt": 1796092615740
+        "reviewedUpdatedAt": 1796092615740,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796092429934
       },
       {
         "id": "clip-120-1795617462793-120",
@@ -4621,7 +4664,11 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "120_generate_a_video_in_16_9_0fc77e7f_4K.mp4",
         "videoSavedAt": 1796092569174,
-        "reviewedUpdatedAt": 1796092621550
+        "reviewedUpdatedAt": 1796092621550,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796092435064
       },
       {
         "id": "clip-121-1795617462793-121",
