@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T02:52:52.342Z",
+    "updatedAt": "2026-12-01T02:53:56.413Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796093572342"
+      "PROMPTS_RESTORED_AT": "1796093636413"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -4854,12 +4854,18 @@
         "videoPrompt": "Clip 129: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, slow crane up from ground-level revealing the newly completed 102-story limestone skyscraper standing serene in April 1931. Smooth controlled motion, rigid 3D geometry, steady spring daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of calm spring breeze, quiet distant avenue traffic. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_129_generate_a_video_in_16_9",
         "narrationSegment": "Al terminar la obra física en abril de 1931, surge una pregunta inevitable. ¿Cuántas personas perdieron la vida",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "129_generate_a_video_in_16_9_6dbf0da1_4K.mp4",
+        "videoSavedAt": 1796093613733,
+        "videoDiscardOverriddenAt": 1796093613733,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-130-1795617462794-130",
@@ -4894,12 +4900,18 @@
         "videoPrompt": "Clip 131: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, slow pan at high angle gliding solemnly across the stacked 1930s newspapers and the open construction ledger on the dark oak desk. Smooth controlled motion, rigid 3D geometry, steady muted light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet archival stillness, faint rustle of paper. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_131_generate_a_video_in_16_9",
         "narrationSegment": "de un fallecido por piso o de decenas de bajas. Un parte de octubre de 1930 registró cinco bajas",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "131_generate_a_video_in_16_9_d8d01d7c_4K.mp4",
+        "videoSavedAt": 1796093587011,
+        "videoDiscardOverriddenAt": 1796093587011,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-132-1795617462794-132",
@@ -4911,12 +4923,18 @@
         "videoPrompt": "Clip 132: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, slow dolly-out reveal at eye-level pulling back from the timber safety barricade around the quiet interior shaftway. Smooth controlled motion, rigid 3D geometry, steady somber lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hollow interior draft, deep quiet resonance. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_132_generate_a_video_in_16_9",
         "narrationSegment": "hasta esa fecha. Sin embargo, una investigación histórica reciente documenta al menos ocho personas",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "132_generate_a_video_in_16_9_66c14b38_4K.mp4",
+        "videoSavedAt": 1796093628574,
+        "videoDiscardOverriddenAt": 1796093628574,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-133-1795617462794-133",
