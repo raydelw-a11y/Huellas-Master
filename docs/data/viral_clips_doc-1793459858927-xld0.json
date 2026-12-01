@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793459858927-xld0",
-  "savedAt": 1796127207668,
+  "savedAt": 1796128295144,
   "selectedClipId": "vc-1796095910676-0",
   "selectedClipAt": 1796095910867,
   "youtubeUrl": "",
@@ -48,7 +48,8 @@
       "focusX": 50,
       "captionStyle": "yellow_white",
       "origin": "gemini",
-      "coverSec": 53.65
+      "coverSec": 53.65,
+      "downloaded": true
     },
     {
       "id": "vc-1796095910677-1",
