@@ -242,6 +242,7 @@ import {
   getStoredMediaBridgeTunnel,
   persistDiscoveredMacTunnel as persistSharedMacTunnel,
   getOrderedMediaBridgeBases,
+  getLocalDesktopBridgeOriginForLastResort,
   getMediaBridgeCandidateTimeoutMs,
   probeMediaBridgeOrigin as probeSharedMediaBridgeOrigin,
   refreshLiveMacMediaTunnelUrl as refreshSharedMacMediaTunnelUrl,
@@ -257,7 +258,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:23 PM - 12/01/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:40 PM - 12/01/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -8062,7 +8063,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const activeDocTitle = `${currentDocForSave?.title || ''} ${currentDocForSave?.topic || ''}`.trim();
 
     if ((activeServerPath || activeFolderName || activeDocTitle) && dataUrl.startsWith('data:')) {
-      const saveBases = getMacMediaBridgeBases();
+      // The Mac's own address is always tried last on the Mac: without it, a moment with no known address sent the
+      // file to Chrome's download folder instead of the documentary's subfolder (a song ended up in 05_Clips_Video)
+      const localLastResort = getLocalDesktopBridgeOriginForLastResort();
+      const knownBases = getMacMediaBridgeBases();
+      const saveBases =
+        localLastResort && !knownBases.includes(localLastResort)
+          ? [...knownBases.filter((b) => b !== ''), localLastResort, ...knownBases.filter((b) => b === '')]
+          : knownBases;
       for (const baseOrigin of saveBases) {
         try {
           const res = await fetch(`${baseOrigin}/api/flow/save-asset-to-folder`, {

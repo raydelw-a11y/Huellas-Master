@@ -938,6 +938,47 @@
       }
     });
 
+  // Una pestaña oculta más de 5 minutos solo despierta sus temporizadores una vez por minuto (Chrome). Los de esta
+  // extensión no se frenan (musicSleep pasa por el fondo), pero los de la propia página de Suno sí: sus ventanas
+  // tardaban en aparecer y la descarga del MP3 no llegaba a tiempo, y la cola se detenía (Video 31, 12/01/2026).
+  // Chrome no aplica ese freno a una página con un canal de datos WebRTC abierto: se abre uno local, sin red,
+  // mientras dura el trabajo de una canción.
+  let musicKeepAwake = null;
+  function musicKeepAwakeStart() {
+    if (musicKeepAwake) return;
+    try {
+      const a = new RTCPeerConnection();
+      const b = new RTCPeerConnection();
+      a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate).catch(() => {});
+      b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate).catch(() => {});
+      const ch = a.createDataChannel('huellas-keep-awake');
+      musicKeepAwake = { a, b, ch };
+      a.createOffer()
+        .then((o) => a.setLocalDescription(o))
+        .then(() => b.setRemoteDescription(a.localDescription))
+        .then(() => b.createAnswer())
+        .then((ans) => b.setLocalDescription(ans))
+        .then(() => a.setRemoteDescription(b.localDescription))
+        .catch(() => {});
+    } catch {
+      musicKeepAwake = null;
+    }
+  }
+  function musicKeepAwakeStop() {
+    const k = musicKeepAwake;
+    musicKeepAwake = null;
+    if (!k) return;
+    try {
+      k.ch.close();
+    } catch {}
+    try {
+      k.a.close();
+    } catch {}
+    try {
+      k.b.close();
+    } catch {}
+  }
+
   const musicIsVisible = (el) => {
     if (!el) return false;
     const r = el.getBoundingClientRect();
@@ -1262,13 +1303,23 @@
           Array.from(document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')).find((b) =>
             /^confirm$/i.test((b.innerText || '').trim())
           ),
-        2500,
-        200,
+        15000,
+        250,
         alive
       );
+      if (!alive()) return;
       if (confirmClearBtn) {
         confirmClearBtn.click();
         await musicSleep(500);
+      }
+    }
+    // La confirmación no puede quedarse abierta: tapa el formulario y deja la letra de la canción anterior
+    for (const d of Array.from(document.querySelectorAll('[role="alertdialog"]'))) {
+      if (!musicIsVisible(d) || !/clear entire form/i.test(d.innerText || '')) continue;
+      const okBtn = Array.from(d.querySelectorAll('button')).find((b) => /^confirm$/i.test((b.innerText || '').trim()));
+      if (okBtn) {
+        okBtn.click();
+        await musicSleep(600);
       }
     }
 
@@ -1282,6 +1333,15 @@
     if (!lyricsEditor) return musicFail(trackNum, `⚠️ ${label}: no encontré el campo Lyrics.`);
     lyricsEditor.focus();
     await musicSleep(150);
+    // Lo que quede de otra canción se borra antes: pegar sin vaciar juntaba las dos letras en la misma canción
+    const lyricsTextNow = () => (lyricsEditor.innerText || '').replace(/\s+/g, ' ').trim();
+    if (lyricsTextNow()) {
+      try {
+        document.execCommand('selectAll', false, null);
+        document.execCommand('delete', false, null);
+      } catch {}
+      await musicSleep(300);
+    }
     try {
       const dt = new DataTransfer();
       dt.setData('text/plain', lyrics);
@@ -1299,6 +1359,19 @@
     }
     if (firstLyricLine && !(lyricsEditor.innerText || '').includes(firstLyricLine)) {
       return musicFail(trackNum, `⚠️ ${label}: no pude pegar la letra en Lyrics.`);
+    }
+    // Solo esta letra: si el campo trae bastante más texto, quedó algo de otra canción y se sustituye entero
+    const wantLyricsLen = lyrics.replace(/\s+/g, ' ').trim().length;
+    if (wantLyricsLen > 0 && lyricsTextNow().length > wantLyricsLen * 1.25 + 20) {
+      try {
+        lyricsEditor.focus();
+        document.execCommand('selectAll', false, null);
+        document.execCommand('insertText', false, lyrics);
+      } catch {}
+      await musicSleep(500);
+      if (lyricsTextNow().length > wantLyricsLen * 1.25 + 20) {
+        return musicFail(trackNum, `⚠️ ${label}: el campo Lyrics conserva la letra de otra canción. Vacíalo en Suno y reintenta.`);
+      }
     }
 
     // 4. Styles
@@ -1418,7 +1491,7 @@
     moreBtn.click();
     const dlItem = await musicWaitFor(
       () => Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => /^download/i.test((i.innerText || '').trim())),
-      6000,
+      20000,
       300,
       alive
     );
@@ -1426,7 +1499,7 @@
     dlItem.click();
     const dialog = await musicWaitFor(
       () => Array.from(document.querySelectorAll('[role="dialog"]')).find((d) => /MP3/.test(d.innerText || '')),
-      8000,
+      20000,
       300,
       alive
     );
@@ -1467,7 +1540,7 @@
       const timer = setTimeout(() => {
         window.removeEventListener('message', onMsg);
         resolve(null);
-      }, 90000);
+      }, 300000);
       function onMsg(ev) {
         if (ev.source !== window || !ev.data || ev.data.source !== 'HUELLAS_SUNO_DL') return;
         clearTimeout(timer);
@@ -1481,7 +1554,10 @@
     const got = await captured;
     document.documentElement.removeAttribute('data-huellas-suno-capture');
     try {
-      const closeBtn = Array.from(document.querySelectorAll('[role="dialog"] button')).find(
+      const dlDialogNow = document.contains(dialog)
+        ? dialog
+        : Array.from(document.querySelectorAll('[role="dialog"]')).find((d) => /MP3/.test(d.innerText || ''));
+      const closeBtn = Array.from((dlDialogNow || document).querySelectorAll('button')).find(
         (b) => (b.getAttribute('aria-label') || b.innerText || '').trim() === 'Close'
       );
       if (closeBtn) closeBtn.click();
@@ -1510,6 +1586,7 @@
     }
     const engine = String(msg.engine || '').toUpperCase();
     const host = (location.hostname || '').toLowerCase();
+    musicKeepAwakeStart();
     try {
       if (engine === 'SUNO') {
         if (!host.includes('suno.com')) return musicFail(msg.trackNumber, '⚠️ Esta pestaña no es suno.com.');
@@ -1520,6 +1597,9 @@
       }
     } catch (err) {
       musicFail(msg.trackNumber, `⚠️ Error inesperado en ${engine || 'FLOWMUSIC'}: ${String((err && err.message) || err)}`);
+    } finally {
+      // Otra canción que ya empezó (trabajo más nuevo) sigue necesitando la pestaña despierta
+      if (jobSeq === activeSunoJobSeq) musicKeepAwakeStop();
     }
   }
 

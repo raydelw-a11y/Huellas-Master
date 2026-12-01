@@ -223,6 +223,16 @@ export function getMediaBridgeCandidateTimeoutMs(origin: string): number {
   return 6500;
 }
 
+/**
+ * The Mac's own server address, for a last attempt from the published page opened on the Mac itself when no other
+ * address is known ('' on a phone or when the page already runs from the Mac's address).
+ */
+export function getLocalDesktopBridgeOriginForLastResort(): string {
+  if (typeof window === 'undefined') return '';
+  if (isLocalRuntimeOrigin() || isRealMobileClient()) return '';
+  return LOCAL_DESKTOP_BRIDGE_ORIGINS[0];
+}
+
 export async function probeMediaBridgeOrigin(
   origin: string,
   timeoutMs?: number
@@ -623,7 +633,9 @@ export async function refreshLiveMacMediaTunnelUrl(options?: {
     // RAM-only emergency fallback #2 for local Mac desktop if entire HTTPS cascade returned ''
     if (!isMobile && !isLocalPage && typeof window !== 'undefined') {
       const localOrigin = LOCAL_DESKTOP_BRIDGE_ORIGINS[0];
-      if (await probeMediaBridgeOrigin(localOrigin, 900)) {
+      // 4 s, not 0.9 s: with the Mac busy (several ffmpeg jobs) its own server answered late, the probe gave up and
+      // the page was left with no Mac address at all, so saves and syncs went to GitHub Pages (405) (12/01/2026)
+      if (await probeMediaBridgeOrigin(localOrigin, 4000)) {
         const prevEmergency = emergencyLocalHttpOrigin;
         emergencyLocalHttpOrigin = localOrigin;
         deadOriginsSet.delete(localOrigin);
