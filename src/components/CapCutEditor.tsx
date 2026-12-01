@@ -14704,6 +14704,17 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   >({});
   const [autoStretchOnTrim, setAutoStretchOnTrim] = useState<boolean>(true);
   const opticalFlowDebounceTimerRef = useRef<Record<string, any>>({});
+  // A smooth slow-motion file takes minutes and every core. It is asked for by itself only once the clip has
+  // stopped changing for this long (each small change used to start a full file), and one that failed is not
+  // asked for again by itself until this much later (a clip iCloud had taken off the disk was retried 117 times).
+  const OPTICAL_FLOW_SETTLE_MS = 25000;
+  const OPTICAL_FLOW_FAILED_RETRY_MS = 10 * 60 * 1000;
+  const opticalFlowFailedRef = useRef<Record<string, { key: string; at: number }>>({});
+  const opticalFlowAutoTimerRef = useRef<number | null>(null);
+  const timelineClipsRef = useRef<TimelineClipItem[]>(timelineClips);
+  timelineClipsRef.current = timelineClips;
+  const opticalFlowProcessingRef = useRef(opticalFlowProcessingByClipId);
+  opticalFlowProcessingRef.current = opticalFlowProcessingByClipId;
 
   const getClipActiveSourceSpan = (clip: TimelineClipItem): number => {
     const srcDur = clip.sourceDuration && clip.sourceDuration > 0.2 ? clip.sourceDuration : 8;
@@ -15148,6 +15159,17 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     // not one (its length is waiting to be put right): a file made for it would hand back a speed above 1x
     if (Number(clip.duration || 0) < (safeTrimEnd - safeTrimStart) * 1.01) return;
 
+    // Asked by itself (not with the button): a file that just failed for these same values is left alone for a while
+    const failedBefore = opticalFlowFailedRef.current[clip.id];
+    if (
+      silent &&
+      failedBefore &&
+      failedBefore.key === expectedKey &&
+      Date.now() - failedBefore.at < OPTICAL_FLOW_FAILED_RETRY_MS
+    ) {
+      return;
+    }
+
     if (clip.opticalFlowUrl && clip.opticalFlowBakedKey === expectedKey) {
       if (!silent) {
         setStatusMessage(
@@ -15188,6 +15210,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         speed: clip.speed,
         targetDuration: clip.duration,
         smoothSlowMo: true,
+        // Files of this documentary's clips still in use: the Mac deletes the other lengths of this same clip
+        keepKeys: Array.from(
+          new Set([
+            expectedKey,
+            ...timelineClipsRef.current
+              .filter((c) => c.id !== clip.id && c.opticalFlowBakedKey)
+              .map((c) => String(c.opticalFlowBakedKey)),
+          ])
+        ),
       });
       // The motion is computed at the clip's own resolution (4K), which takes minutes per clip. The server answers
       // "pending" before the tunnel's 100 s limit and keeps working; the same request is repeated until the file is ready.
@@ -15257,14 +15288,23 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             ).padStart(2, '0')} (${clip.speed}x • ${clip.duration}s).`
           );
         }
-      } else if (!silent) {
-        setStatusMessage(
-          `⚠️ Optical Flow en visor activo (${clip.speed}x • ${clip.duration}s). ${
-            data?.error || ''
-          }`
-        );
+        delete opticalFlowFailedRef.current[clip.id];
+      } else if (data?.cancelled) {
+        // The clip changed meanwhile: its new values have their own request
+      } else {
+        const firstFailure = opticalFlowFailedRef.current[clip.id]?.key !== expectedKey;
+        opticalFlowFailedRef.current[clip.id] = { key: expectedKey, at: Date.now() };
+        // Said once even when the file was asked for by itself; the button tries again at any time
+        if (!silent || firstFailure) {
+          setStatusMessage(
+            `⚠️ Smooth Slow Motion del Clip ${String(clip.clipNumber).padStart(2, '0')} no se pudo calcular (${clip.speed}x • ${
+              clip.duration
+            }s). ${data?.error || ''} No se reintenta solo: usa el botón del clip para volver a intentarlo.`
+          );
+        }
       }
     } catch {
+      opticalFlowFailedRef.current[clip.id] = { key: expectedKey, at: Date.now() };
       if (!silent) {
         setStatusMessage(
           `🌊 Smooth Slow Motion (${clip.speed}x • ${clip.duration}s) activo en la línea de tiempo.`
@@ -15277,18 +15317,34 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   // Automatically upgrade any existing slow-mo clip whose Optical Flow cache was generated with an older key (_of1 / _of2 / _of3) so it uses _of4: motion computed at the clip's own resolution (4K), not 480p enlarged to 1080p
   useEffect(() => {
-    const staleClip = timelineClips.find(
-      (c) =>
-        c.clipNumber > 0 &&
-        c.clipNumber !== 999 &&
-        c.speed < 0.99 &&
-        c.smoothSlowMo !== false &&
-        !opticalFlowProcessingByClipId[c.id] &&
-        (!c.opticalFlowUrl || !String(c.opticalFlowBakedKey || '').endsWith('_of4'))
-    );
-    if (staleClip) {
-      triggerOpticalFlowForClip(staleClip, true);
-    }
+    if (opticalFlowAutoTimerRef.current) window.clearTimeout(opticalFlowAutoTimerRef.current);
+    // Only once the timeline has been still for a while: every change restarts the wait
+    opticalFlowAutoTimerRef.current = window.setTimeout(() => {
+      opticalFlowAutoTimerRef.current = null;
+      const now = Date.now();
+      const staleClip = timelineClipsRef.current.find((c) => {
+        if (
+          !(c.clipNumber > 0) ||
+          c.clipNumber === 999 ||
+          !(c.speed < 0.99) ||
+          c.smoothSlowMo === false ||
+          opticalFlowProcessingRef.current[c.id] ||
+          (c.opticalFlowUrl && String(c.opticalFlowBakedKey || '').endsWith('_of4'))
+        ) {
+          return false;
+        }
+        // A clip whose file failed a moment ago does not hold up the ones after it
+        const failed = opticalFlowFailedRef.current[c.id];
+        return !(failed && now - failed.at < OPTICAL_FLOW_FAILED_RETRY_MS);
+      });
+      if (staleClip) triggerOpticalFlowForClip(staleClip, true);
+    }, OPTICAL_FLOW_SETTLE_MS);
+    return () => {
+      if (opticalFlowAutoTimerRef.current) {
+        window.clearTimeout(opticalFlowAutoTimerRef.current);
+        opticalFlowAutoTimerRef.current = null;
+      }
+    };
   }, [timelineClips, activeDoc?.id]);
 
   const scheduleAutoOpticalFlow = (clip: TimelineClipItem) => {
@@ -15298,8 +15354,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     }
     if (clip.speed < 0.99 && clip.smoothSlowMo !== false) {
       opticalFlowDebounceTimerRef.current[clip.id] = setTimeout(() => {
-        triggerOpticalFlowForClip(clip, true);
-      }, 750);
+        // The clip as it is now, not as it was when the wait started
+        const current = timelineClipsRef.current.find((c) => c.id === clip.id) || clip;
+        triggerOpticalFlowForClip(current, true);
+      }, OPTICAL_FLOW_SETTLE_MS);
     }
   };
 

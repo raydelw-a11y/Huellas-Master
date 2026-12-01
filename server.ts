@@ -21393,7 +21393,17 @@ Return EXCLUSIVELY a valid JSON object with this structure (write the extracted 
 // Smooth slow-motion files are computed one at a time (the motion search at 4K takes minutes and every core) and
 // outlive the request that started them: the tunnel cuts any request at 100 s, so a request that is still waiting
 // after OPTICAL_FLOW_WAIT_PER_REQUEST_MS answers "pending" and the editor asks again.
-type OpticalFlowBakeJob = { startedAtMs: number; settled: boolean; error: string; promise: Promise<void> };
+type OpticalFlowBakeCtl = { cancelled: boolean; children: Set<ChildProcess> };
+type OpticalFlowBakeJob = {
+  startedAtMs: number;
+  settled: boolean;
+  error: string;
+  promise: Promise<void>;
+  /** The timeline clip the file is for: a newer request for the same clip replaces this one. */
+  clipKey: string;
+  ctl: OpticalFlowBakeCtl;
+};
+const OPTICAL_FLOW_CANCELLED_MESSAGE = 'Cálculo sustituido por uno más nuevo del mismo clip.';
 const opticalFlowBakeJobs = new Map<string, OpticalFlowBakeJob>();
 let opticalFlowBakeQueue: Promise<void> = Promise.resolve();
 const OPTICAL_FLOW_WAIT_PER_REQUEST_MS = 70_000;
@@ -21408,8 +21418,38 @@ const OPTICAL_FLOW_PART_MARGIN_SRC_SEC = 0.25;
 // The motion search keeps about 300 bytes for every pixel of the frame (2.5 GB at 4K, 0.6 GB at 1080p), in
 // each piece: the pieces together never take more than this share of the Mac's memory, or it starts swapping
 // and everything, the bake included, gets slower instead of faster.
+// A quarter of the memory, not 40 %: on the 16 GB Mac the editor runs on, two 4K pieces (5.4 GB) next to Chrome
+// pushed it deep into swap (9.7 GB on 12/01/2026). 1080p still gets its four pieces; 4K is made in one pass.
 const OPTICAL_FLOW_BYTES_PER_PIXEL = 300;
-const OPTICAL_FLOW_MEMORY_SHARE = 0.4;
+const OPTICAL_FLOW_MEMORY_SHARE = 0.25;
+/** Below everything else the Mac is doing (the editor, Chrome, an export): the bake takes what is left over. */
+const OPTICAL_FLOW_NICE = 10;
+function lowerOpticalFlowPriority(proc: ChildProcess) {
+  try {
+    if (proc.pid) os.setPriority(proc.pid, OPTICAL_FLOW_NICE);
+  } catch {}
+}
+/**
+ * iCloud takes clips of older documentaries off the disk. ffmpeg cannot read such a file (it exits with 245) and the
+ * editor kept asking again: the file is asked back from iCloud first and waited for a while.
+ */
+async function ensureOpticalFlowSourceOnDisk(filePath: string, maxWaitMs = 90_000): Promise<boolean> {
+  const onDisk = () => {
+    try {
+      return isMaterializedLocalFile(fs.statSync(filePath));
+    } catch {
+      return false;
+    }
+  };
+  if (onDisk()) return true;
+  await new Promise<void>((resolve) => execFile('brctl', ['download', filePath], { timeout: 20000 }, () => resolve()));
+  const t0 = Date.now();
+  while (Date.now() - t0 < maxWaitMs) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    if (onDisk()) return true;
+  }
+  return false;
+}
 const OPTICAL_FLOW_PARTS_PREFIX = 'huellas_of_parts_';
 /** Every ffmpeg of a smooth slow-motion file being computed now, and the temporary file each bake writes. */
 const opticalFlowChildren = new Set<ChildProcess>();
@@ -21521,6 +21561,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
       speed = 1,
       targetDuration = 0,
       smoothSlowMo = true,
+      keepKeys = null,
     } = req.body || {};
 
     let sourceMp4 = '';
@@ -21602,6 +21643,15 @@ app.post('/api/video/optical-flow', async (req, res) => {
       res.status(404).json({
         ok: false,
         error: `No se encontró el archivo MP4 original para el Clip ${String(clipNumber || '').padStart(2, '0')}.`,
+      });
+      return;
+    }
+
+    if (!(await ensureOpticalFlowSourceOnDisk(sourceMp4))) {
+      res.status(409).json({
+        ok: false,
+        notOnDisk: true,
+        error: `El Clip ${String(clipNumber || '').padStart(2, '0')} no está en el disco: iCloud lo tiene solo en la nube. Ya se pidió su descarga; vuelve a intentarlo en unos minutos.`,
       });
       return;
     }
@@ -21782,8 +21832,18 @@ app.post('/api/video/optical-flow', async (req, res) => {
       `.tmp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.mp4`
     );
 
+    // One per request; only the request that starts the bake hands it to the job (see below)
+    const bakeCtl: OpticalFlowBakeCtl = { cancelled: false, children: new Set<ChildProcess>() };
+    const stopIfCancelled = () => {
+      if (bakeCtl.cancelled) throw new Error(OPTICAL_FLOW_CANCELLED_MESSAGE);
+    };
+
     const runEncode = (vf: string, withAudio: boolean) =>
       new Promise<void>((resolve, reject) => {
+        if (bakeCtl.cancelled) {
+          reject(new Error(OPTICAL_FLOW_CANCELLED_MESSAGE));
+          return;
+        }
         const args = [
           '-y',
           ...inputTrimArgs,
@@ -21814,12 +21874,20 @@ app.post('/api/video/optical-flow', async (req, res) => {
         ];
         const proc = spawn(ffmpegBin, args, { stdio: 'ignore' });
         opticalFlowChildren.add(proc);
+        bakeCtl.children.add(proc);
+        lowerOpticalFlowPriority(proc);
         proc.on('error', (e) => {
           opticalFlowChildren.delete(proc);
+          bakeCtl.children.delete(proc);
           reject(e);
         });
         proc.on('close', (code) => {
           opticalFlowChildren.delete(proc);
+          bakeCtl.children.delete(proc);
+          if (bakeCtl.cancelled) {
+            reject(new Error(OPTICAL_FLOW_CANCELLED_MESSAGE));
+            return;
+          }
           if (code === 0 && fs.existsSync(tmpOutPath) && fs.statSync(tmpOutPath).size > 10000) {
             resolve();
           } else {
@@ -21846,6 +21914,8 @@ app.post('/api/video/optical-flow', async (req, res) => {
         new Promise<number>((resolve, reject) => {
           const proc = spawn(ffmpegBin, args, { stdio: ['ignore', wantFrames ? 'pipe' : 'ignore', 'ignore'] });
           opticalFlowChildren.add(proc);
+          bakeCtl.children.add(proc);
+          lowerOpticalFlowPriority(proc);
           mine.push(proc);
           let frames = 0;
           let tail = '';
@@ -21856,11 +21926,14 @@ app.post('/api/video/optical-flow', async (req, res) => {
           });
           proc.on('error', (e) => {
             opticalFlowChildren.delete(proc);
+            bakeCtl.children.delete(proc);
             reject(e);
           });
           proc.on('close', (code) => {
             opticalFlowChildren.delete(proc);
-            if (code === 0) resolve(frames);
+            bakeCtl.children.delete(proc);
+            if (bakeCtl.cancelled) reject(new Error(OPTICAL_FLOW_CANCELLED_MESSAGE));
+            else if (code === 0) resolve(frames);
             else reject(new Error(`ffmpeg exited with code ${code}`));
           });
         });
@@ -21967,17 +22040,46 @@ app.post('/api/video/optical-flow', async (req, res) => {
       }
     };
 
+    // Other files of this same clip that no timeline clip uses any more (older lengths of it). Only when the editor
+    // says which ones it still uses, and never a file another request is making right now.
+    const removeUnusedVariants = () => {
+      if (!Array.isArray(keepKeys)) return;
+      const keep = new Set(keepKeys.map((k: any) => String(k || '')));
+      keep.add(bakedKey);
+      try {
+        for (const name of fs.readdirSync(cacheDir)) {
+          if (name === outFileName || !name.startsWith(`${baseKey}_t`)) continue;
+          const m = name.slice(baseKey.length + 1).match(/^(t[\d.]+_[\d.]+_d[\d.]+_of\d)\.mp4$/);
+          if (!m || keep.has(m[1])) continue;
+          const full = path.join(cacheDir, name);
+          if (opticalFlowBakeJobs.has(full)) continue;
+          try {
+            fs.unlinkSync(full);
+          } catch {}
+        }
+      } catch {}
+    };
+
     const runBake = async () => {
+      stopIfCancelled();
+      // An export (the user's or the Viral Clips master) needs every core and the hardware encoder: the bake waits
+      const waitStartedMs = Date.now();
+      while (activeRenderJobState.running && Date.now() - waitStartedMs < 3 * 60 * 60 * 1000) {
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+        stopIfCancelled();
+      }
       removeStaleOpticalFlowTmpFiles(cacheDir);
       opticalFlowActiveTmpFiles.add(tmpOutPath);
       try {
         afFilter = await buildAfFilter();
+        stopIfCancelled();
         let madeInParts = false;
         if (useOpticalFlow) {
           try {
             await runParallelMci();
             madeInParts = true;
           } catch (partsErr: any) {
+            stopIfCancelled();
             if (!/not worth pieces/.test(String(partsErr?.message))) {
               console.warn('[SmoothSlowMo] En partes no se pudo; se hace de una sola pasada:', partsErr?.message || partsErr);
             }
@@ -21985,23 +22087,28 @@ app.post('/api/video/optical-flow', async (req, res) => {
         }
         if (madeInParts) {
           fs.renameSync(tmpOutPath, outFullPath);
+          removeUnusedVariants();
           return;
         }
         try {
           await runEncode(vfMci, true);
         } catch {
+          stopIfCancelled();
           try {
             await runEncode(vfMci, false);
           } catch {
+            stopIfCancelled();
             try {
               await runEncode(vfBlendFallback, true);
             } catch {
+              stopIfCancelled();
               await runEncode(vfBlendFallback, false);
             }
           }
         }
 
         fs.renameSync(tmpOutPath, outFullPath);
+        removeUnusedVariants();
       } finally {
         opticalFlowActiveTmpFiles.delete(tmpOutPath);
         try {
@@ -22011,13 +22118,30 @@ app.post('/api/video/optical-flow', async (req, res) => {
     };
 
     let bakeJob = opticalFlowBakeJobs.get(outFullPath);
+    // Back to a length whose file was just called off: it is started again
+    if (bakeJob && bakeJob.ctl.cancelled) bakeJob = undefined;
     if (!bakeJob) {
+      // The clip changed (length, trim or speed) while an earlier file of it was waiting or being computed: that
+      // one is no longer wanted. It used to run to the end, minutes each, one after another (six files of the same
+      // clip in one afternoon on 12/01/2026).
+      const clipKey = `${cacheDir}|${String(clipId || clipNumber || baseKey)}`;
+      for (const [otherPath, other] of opticalFlowBakeJobs) {
+        if (other.settled || other.clipKey !== clipKey || otherPath === outFullPath) continue;
+        other.ctl.cancelled = true;
+        for (const child of other.ctl.children) {
+          try {
+            child.kill('SIGKILL');
+          } catch {}
+        }
+      }
       const queued = opticalFlowBakeQueue.then(runBake);
       opticalFlowBakeQueue = queued.catch(() => {});
       const newJob: OpticalFlowBakeJob = {
         startedAtMs: Date.now(),
         settled: false,
         error: '',
+        clipKey,
+        ctl: bakeCtl,
         promise: queued.then(
           () => {
             newJob.settled = true;
@@ -22054,6 +22178,10 @@ app.post('/api/video/optical-flow', async (req, res) => {
         queuedAhead,
         elapsedSec: Math.round((Date.now() - waitedJob.startedAtMs) / 1000),
       });
+      return;
+    }
+    if (waitedJob.ctl.cancelled) {
+      res.json({ ok: false, cancelled: true, clipId, clipNumber, bakedKey, error: OPTICAL_FLOW_CANCELLED_MESSAGE });
       return;
     }
     if (waitedJob.error || !fs.existsSync(outFullPath)) {
