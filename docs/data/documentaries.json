@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T00:13:26.802Z",
+    "updatedAt": "2026-12-01T00:14:04.697Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796084006802"
+      "PROMPTS_RESTORED_AT": "1796084044697"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -3759,11 +3759,13 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "83_y_ahorra_tiempo_vital_En_las_4K.mp4",
-        "videoSavedAt": 1796084006801,
-        "videoDiscardOverriddenAt": 1796084006801,
+        "videoSavedAt": 1796084013340,
+        "videoDiscardOverriddenAt": 1796084007384,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "imagePreviewUrl": "/api/flow/serve-folder-file?filePath=%2FUsers%2Fraydelsantana%2FLibrary%2FMobile%20Documents%2Fcom~apple~CloudDocs%2F0YouTube%2FHuellas%20de%20la%20Humanidad%2FVideos%2FVideo%2031%20Construccio%CC%81n%20del%20Empire%20State%2F05_Clips_Video%2F83_Imagen_Inicial_y_ahorra_tiempo_vital_En_las.jpg&v=1796084007384",
+        "reviewedUpdatedAt": 1796084007384
       },
       {
         "id": "clip-84-1795617462791-84",
@@ -3777,7 +3779,7 @@
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -3786,7 +3788,8 @@
         "videoDiscardOverriddenAt": 1796082972530,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796084044145
       },
       {
         "id": "clip-85-1795617462791-85",
@@ -3800,7 +3803,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -3809,7 +3812,8 @@
         "videoDiscardOverriddenAt": 1796082695712,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796084044697
       },
       {
         "id": "clip-86-1795617462791-86",
@@ -3898,11 +3902,9 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": [],
         "videoSavedFileName": "89_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796083408269
+        "videoSavedAt": 1796083408269,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-90-1795617462791-90",
