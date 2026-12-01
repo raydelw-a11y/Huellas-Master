@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T03:06:17.527Z",
+    "updatedAt": "2026-12-01T03:08:50.615Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796094377527"
+      "PROMPTS_RESTORED_AT": "1796094530615"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -5258,12 +5258,18 @@
         "videoPrompt": "Clip 147: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, following shot from behind at eye-level pacing gently behind the three 1930s ironworkers in flat caps as they walk down the lamplit 34th Street sidewalk into the night. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rhythmic leather footsteps on pavement, quiet evening street breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_147_generate_a_video_in_16_9",
         "narrationSegment": "vuelven al anonimato de la calle 34. Sus nombres rara vez aparecen en las grandes crónicas, aunque sus manos sostuvieron",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "147_generate_a_video_in_16_9_e8e168fd_4K.mp4",
+        "videoSavedAt": 1796094520004,
+        "videoDiscardOverriddenAt": 1796094520004,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-148-1795622076865-148",
