@@ -48,11 +48,11 @@
     "_v10_9x16_captionBottom20": true,
     "_v11_profile_ratio_repair": true
   },
-  "updatedAt": "2026-12-01T00:37:03.825Z",
+  "updatedAt": "2026-12-01T01:10:30.543Z",
   "overlayStyles": {
-    "logoScalePct": 12,
+    "logoScalePct": 5,
     "logoOpacity": 95,
-    "logoPosX": 10,
+    "logoPosX": 3,
     "logoPosY": 3,
     "logoDefault16x9V4": true,
     "logoAnimIn": "fade",
@@ -84,16 +84,16 @@
     "hookLine2AnimOutDur": 1,
     "clip1OverlayEndSec": 16,
     "captionFontFamily": "'Cinzel', Georgia, 'Times New Roman', serif",
-    "captionFontSize": 21,
+    "captionFontSize": 25,
     "captionFontSize16x9": 25,
     "captionFontSize9x16": 21,
     "captionWordsPerLine16x9": 0,
     "captionWordsPerLine9x16": 0,
-    "captionMaxChars": 16,
-    "captionLineMode": "subdivide",
+    "captionMaxChars": 32,
+    "captionLineMode": "original",
     "captionOriginal16x9V1": true,
     "captionFontSizeV25": true,
-    "captionBottomPct": 20,
+    "captionBottomPct": 10,
     "captionBottom16x9V10": true,
     "captionColor": "white",
     "captionCustomColor": "#ffffff",
@@ -643,7 +643,7 @@
       "duration": 2,
       "trimStart": 0,
       "trimEnd": 3.88,
-      "speed": 0.49,
+      "speed": 1.94,
       "smoothSlowMo": true,
       "foleyVolume": 20,
       "customVolumeSet": false,
@@ -1257,9 +1257,9 @@
       "trimEnd": 8,
       "speed": 1,
       "smoothSlowMo": false,
-      "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
+      "foleyVolume": 0,
+      "customVolumeSet": true,
+      "audioMuted": true
     },
     {
       "id": "clip-96-1795617462791-96",
@@ -1353,9 +1353,9 @@
       "trimEnd": 8,
       "speed": 1,
       "smoothSlowMo": false,
-      "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
+      "foleyVolume": 0,
+      "customVolumeSet": true,
+      "audioMuted": true
     },
     {
       "id": "clip-104-1795617462792-104",
@@ -1365,9 +1365,9 @@
       "trimEnd": 8,
       "speed": 1,
       "smoothSlowMo": false,
-      "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
+      "foleyVolume": 0,
+      "customVolumeSet": true,
+      "audioMuted": true
     },
     {
       "id": "clip-105-1795617462792-105",
