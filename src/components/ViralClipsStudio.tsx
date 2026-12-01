@@ -2764,7 +2764,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [titleFacesKey, titleStyle, showHookBanner, sourceMode, noticeSpansKey]);
+    // stretchHoldsClip / macBackTick: asked again once the clip's own 9:16 stretch is ready on the Mac (before
+    // that the Mac has no frames to read) and when the Mac comes back
+  }, [titleFacesKey, titleStyle, showHookBanner, sourceMode, noticeSpansKey, stretchHoldsClip, macBackTick]);
   const posterNoticeFontPx = useViralPosterFontPx(
     VIRAL_TITLE_LOOK.noticeLines as unknown as string[],
     previewFrameW,
@@ -2819,7 +2821,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       window.clearTimeout(timer);
       setCoverLoading(false);
     };
-  }, [titleFacesKey, coverWanted, coverTitleKey, sourceMode, lookStyle?.titleFont]);
+    // stretchHoldsClip / macBackTick: asked again once the clip's own 9:16 stretch is ready on the Mac (before
+    // that the Mac has no frames to read) and when the Mac comes back
+  }, [titleFacesKey, coverWanted, coverTitleKey, sourceMode, lookStyle?.titleFont, stretchHoldsClip, macBackTick]);
   const posterBigFontPx = useViralPosterFontPx(
     posterTitleLines,
     previewFrameW,
