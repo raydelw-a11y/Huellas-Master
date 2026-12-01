@@ -3211,6 +3211,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             clip.id === selectedClip?.id
               ? Object.fromEntries(clipGraphicsPlan.placed.map((p) => [p.graphic.id, p.dyFrac]))
               : {},
+          // Seconds each one waits for the big title to leave
+          graphicsLate:
+            clip.id === selectedClip?.id
+              ? Object.fromEntries(clipGraphicsPlan.placed.filter((p) => p.lateSec > 0).map((p) => [p.graphic.id, p.lateSec]))
+              : {},
           // Background job in the Mac's queue (through the tunnel a request open more than 100 s is cut)
           async: true,
         }),

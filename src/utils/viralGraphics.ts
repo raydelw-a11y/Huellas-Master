@@ -44,6 +44,8 @@ export interface ViralPlacedGraphic {
   dyFrac: number;
   /** Second of the documentary's timeline it comes from */
   timelineSec: number;
+  /** Seconds it comes in after its words, waiting for the title above it to leave (0 = on its words) */
+  lateSec: number;
 }
 
 export type ViralGraphicSkipReason = 'hidden' | 'outside' | 'ends_after' | 'no_room';
@@ -69,6 +71,8 @@ const START_LEAD_TOLERANCE_SEC = 0.6;
 const GAP_FRAC = 0.012;
 /** Graphics that share the screen for less than this are not treated as being on screen together. */
 const MIN_SHARED_SEC = 0.25;
+/** Longest a graphic waits for the title above it to leave before it is given up. */
+const MAX_LATE_SEC = 3;
 
 /** Height of the caption line, as a fraction of the frame height (one line of the clip's captions). */
 export function viralCaptionHeightFrac(captionEmOfHeight: number, fontSizeScale: number): number {
@@ -226,39 +230,62 @@ export function planViralClipGraphics(input: {
       continue;
     }
     // Its place among other name tags is worked out here, never taken from the documentary's layout
-    const onClip = { ...(g as any), startSec: at.startSec, durationSec: at.durationSec } as DocGraphic;
-    if (onClip.kind === 'name_tag') delete (onClip as any).slot;
-    const start = at.startSec;
-    const end = at.startSec + at.durationSec;
-    const box = floatingBox(onClip, input.measure);
+    const base = { ...(g as any) } as DocGraphic;
+    if (base.kind === 'name_tag') delete (base as any).slot;
+    const box = floatingBox({ ...(base as any), startSec: at.startSec, durationSec: at.durationSec } as DocGraphic, input.measure);
     if (!box) {
-      plan.placed.push({ graphic: onClip, dyFrac: 0, timelineSec: g.startSec });
+      plan.placed.push({
+        graphic: { ...(base as any), startSec: at.startSec, durationSec: at.durationSec } as DocGraphic,
+        dyFrac: 0,
+        timelineSec: g.startSec,
+        lateSec: 0,
+      });
       continue;
     }
-    const shares = (s: number, e: number) => Math.min(end, e) - Math.max(start, s) > MIN_SHARED_SEC;
-    let bandTop = Number(frame.topFrac) || 0;
-    for (const sp of frame.topSpans || []) {
-      if (shares(sp.startSec, sp.endSec)) bandTop = Math.max(bandTop, sp.bottomFrac);
-    }
-    bandTop += GAP_FRAC;
-    // A source quote hides the captions while it is on screen, so it may use their place too
-    const bandBottom = (onClip.kind === 'quote_card' ? frame.captionBottomFrac : frame.captionTopFrac) - GAP_FRAC;
     const h = box.bottom - box.top;
-    if (h > bandBottom - bandTop) {
-      plan.skipped.push({ graphic: g, reason: 'no_room' });
-      continue;
+    const tryAt = (start: number, end: number): number | null => {
+      const shares = (s: number, e: number) => Math.min(end, e) - Math.max(start, s) > MIN_SHARED_SEC;
+      let bandTop = Number(frame.topFrac) || 0;
+      for (const sp of frame.topSpans || []) {
+        if (shares(sp.startSec, sp.endSec)) bandTop = Math.max(bandTop, sp.bottomFrac);
+      }
+      bandTop += GAP_FRAC;
+      // A source quote hides the captions while it is on screen, so it may use their place too
+      const bandBottom = (base.kind === 'quote_card' ? frame.captionBottomFrac : frame.captionTopFrac) - GAP_FRAC;
+      if (h > bandBottom - bandTop) return null;
+      // Name tags sit as low as the captions allow; cards keep their own place unless something is there
+      const desiredTop =
+        base.kind === 'name_tag' ? Math.min(box.top, bandBottom - h) : Math.max(bandTop, Math.min(bandBottom - h, box.top));
+      return placeInBand(desiredTop, h, bandTop, bandBottom, placedBoxes.filter((b) => shares(b.start, b.end)));
+    };
+    let start = at.startSec;
+    const end = at.startSec + at.durationSec;
+    let top = tryAt(start, end);
+    if (top === null) {
+      // Something above it (the big title, a notice) leaves within a few seconds: the graphic waits for it and
+      // comes in as soon as the place is free, if enough of its time is left to read it
+      const minDur = Math.min(at.durationSec, Math.max(2.2, at.durationSec * 0.6));
+      const waits = (frame.topSpans || [])
+        .map((sp) => sp.endSec)
+        .filter((e) => e > start && e - start <= MAX_LATE_SEC && end - e >= minDur)
+        .sort((x, y) => x - y);
+      for (const e of waits) {
+        const t = tryAt(e, end);
+        if (t !== null) {
+          top = t;
+          start = e;
+          break;
+        }
+      }
     }
-    // Name tags sit as low as the captions allow; cards keep their own place unless something is there
-    const desiredTop =
-      onClip.kind === 'name_tag' ? Math.min(box.top, bandBottom - h) : Math.max(bandTop, Math.min(bandBottom - h, box.top));
-    const obstacles = placedBoxes.filter((b) => shares(b.start, b.end));
-    const top = placeInBand(desiredTop, h, bandTop, bandBottom, obstacles);
     if (top === null) {
       plan.skipped.push({ graphic: g, reason: 'no_room' });
       continue;
     }
+    const lateSec = Number((start - at.startSec).toFixed(3));
+    const onClip = { ...(base as any), startSec: Number(start.toFixed(3)), durationSec: Number((end - start).toFixed(3)) } as DocGraphic;
     placedBoxes.push({ start, end, top, bottom: top + h });
-    plan.placed.push({ graphic: onClip, dyFrac: Number((top - box.top).toFixed(4)), timelineSec: g.startSec });
+    plan.placed.push({ graphic: onClip, dyFrac: Number((top - box.top).toFixed(4)), timelineSec: g.startSec, lateSec });
     if (onClip.kind === 'quote_card') plan.captionHideSpans.push({ startSec: start, endSec: end });
   }
   return plan;

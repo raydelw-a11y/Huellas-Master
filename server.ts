@@ -25394,6 +25394,7 @@ async function renderViralClipMp4Internal(params: {
   /** How far the viewer moved each of those graphics up or down (id -> fraction of the frame height): the
    *  saved clip shows the same graphics in the same places. Absent, the places are worked out here. */
   graphicsDy?: unknown;
+  graphicsLate?: unknown;
   /** Level of the graphics' sounds (percentage; 0 = silent) */
   graphicsSfxVolume?: number;
 }): Promise<{
@@ -25659,6 +25660,10 @@ async function renderViralClipMp4Internal(params: {
         params.graphicsDy && typeof params.graphicsDy === 'object' && !Array.isArray(params.graphicsDy)
           ? (params.graphicsDy as Record<string, unknown>)
           : null;
+      const viewerLate =
+        params.graphicsLate && typeof params.graphicsLate === 'object' && !Array.isArray(params.graphicsLate)
+          ? (params.graphicsLate as Record<string, unknown>)
+          : null;
       const plan = viewerDy
         ? (() => {
             // The viewer already chose which graphics show and where; their second of the clip is worked
@@ -25673,9 +25678,13 @@ async function renderViralClipMp4Internal(params: {
                 continue;
               }
               const dyFrac = Math.max(-0.7, Math.min(0.7, Number(viewerDy[String(g.id)]) || 0));
-              placed.push({ graphic: { ...g, startSec: at.startSec, durationSec: at.durationSec }, dyFrac });
+              // A graphic the viewer holds back until the big title has left comes in that much later here too
+              const late = Math.max(0, Math.min(3, Math.min(at.durationSec - 1, Number(viewerLate?.[String(g.id)]) || 0)));
+              const gStart = at.startSec + late;
+              const gDur = at.durationSec - late;
+              placed.push({ graphic: { ...g, startSec: gStart, durationSec: gDur }, dyFrac });
               if (g.kind === 'quote_card') {
-                captionHideSpans.push({ startSec: at.startSec, endSec: at.startSec + at.durationSec });
+                captionHideSpans.push({ startSec: gStart, endSec: gStart + gDur });
               }
             }
             return { placed, captionHideSpans, skipped: new Array(left).fill(null) };
