@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-01T03:20:29.745Z",
+    "updatedAt": "2026-12-01T03:27:31.624Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,7 +276,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796095229745"
+      "PROMPTS_RESTORED_AT": "1796095651624"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -4688,12 +4688,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
-        "videoSavedFileName": "121_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796093876173,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796094863177,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796094863177,
+        "videoSavedFileName": "121_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796093876173
       },
       {
         "id": "clip-122-1795617462793-122",
@@ -5098,17 +5098,16 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "previousVideoPrompt": "Clip 138: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, lateral tracking shot at eye-level as 1930s carpenters pry loose the wooden cafeteria planks and stack them neatly at the close of the final shift. Smooth fluid-head motion, fixed subject count, rigid 3D geometry, anonymous reenactment actors (no real public figures or prominent people, steady lighting), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking timber nails pulling free, stacked planks thudding, five o'clock whistle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_138_generate_a_video_in_16_9",
+        "isStaticBroll": true,
+        "brollCameraMotion": "pan_right",
+        "promptUpdatedAt": 1796095187939,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796095222758,
         "videoSavedFileName": "138_Create_an_image_in_16_Broll_4K.mp4",
-        "videoDiscardOverriddenAt": 1796095187939,
         "videoSavedAt": 1796095187939,
-        "promptUpdatedAt": 1796095187939,
-        "isStaticBroll": true,
-        "brollCameraMotion": "pan_right",
-        "imagePreviewUrl": "/api/flow/serve-folder-file?filePath=%2FUsers%2Fraydelsantana%2FLibrary%2FMobile%20Documents%2Fcom~apple~CloudDocs%2F0YouTube%2FHuellas%20de%20la%20Humanidad%2FVideos%2FVideo%2031%20Construccio%CC%81n%20del%20Empire%20State%2F05_Clips_Video%2F138_Imagen_Inicial_Create_an_image_in_16.jpg&t=1796095187285&v=1796095187939",
-        "reviewedUpdatedAt": 1796095222758
+        "videoDiscardOverriddenAt": 1796095187939
       },
       {
         "id": "clip-139-1795617462795-139",
@@ -5413,12 +5412,18 @@
         "videoPrompt": "Clip 151: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, static locked-off tripod shot at high angle holding solemnly on the panoramic 1931 Midtown Manhattan night skyline crowned by the illuminated Art Deco skyscraper before fading smoothly into darkness. Rigid 3D geometry, steady night lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet night breeze decaying smoothly into complete silence. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_151_generate_a_video_in_16_9",
         "narrationSegment": "Aquí seguimos sus rastros.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "151_generate_a_video_in_16_9_e9832963_4K.mp4",
+        "videoSavedAt": 1796095643811,
+        "videoDiscardOverriddenAt": 1796095643811,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       }
     ],
     "capcutRawSrt": "",
