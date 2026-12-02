@@ -3635,6 +3635,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             describe={(caption, hashtags) => buildViralDescription(caption, hashtags, linkPlace)}
             pinned={(comment) => buildViralPinnedComment(comment, linkPlace, docYoutubeUrl)}
             CopyButton={ViralCopyButton}
+            youtubeUrl={docYoutubeUrl}
+            onYoutubeUrl={setDocYoutubeUrl}
+            websiteComment={VIRAL_WEBSITE_COMMENT}
           />
         )}
 

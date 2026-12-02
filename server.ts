@@ -23974,6 +23974,8 @@ app.post('/api/viral-clips/saved', (req, res) => {
       })
     );
     scheduleViralPublicCopy(docId);
+    // The trailer's copy on GitHub carries the documentary's YouTube link too
+    if (youtubeUrl !== prevYoutubeUrl) scheduleViralTrailerPublicCopy(docId);
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudieron guardar los clips.' });

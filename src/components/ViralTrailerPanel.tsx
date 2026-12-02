@@ -80,7 +80,12 @@ export function ViralTrailerPanel(props: {
   /** Description and pinned comment exactly as they are copied, built as for every viral clip */
   describe: (caption: string, hashtags: string) => string;
   pinned: (comment: string) => string;
-  CopyButton: React.ComponentType<{ getText: () => string; label: string; disabled?: boolean }>;
+  CopyButton: React.ComponentType<{ getText: () => string; label: string; disabled?: boolean; look?: 'link' | 'box' }>;
+  /** The documentary's YouTube link (the one its viral clips use): it goes in the Facebook comment */
+  youtubeUrl: string;
+  onYoutubeUrl: (url: string) => void;
+  /** Second comment, for Facebook only: the channel's website */
+  websiteComment: string;
 }) {
   const { docId, api, media, notify } = props;
   const [info, setInfo] = useState<TrailerInfo | null>(null);
@@ -128,6 +133,8 @@ export function ViralTrailerPanel(props: {
           const copy = resp.ok ? await resp.json() : null;
           if (copy && String(copy.docId || '') === docIdRef.current && (copy.socialCaption || copy.pinnedComment)) {
             if (!textsDirtyRef.current) setTexts(textsOf(copy));
+            // The link saved with the documentary, when this screen has none (its clip list did not bring one)
+            if (copy.youtubeUrl && !youtubeUrlRef.current.trim()) props.onYoutubeUrl(String(copy.youtubeUrl));
             setOffline(true);
           }
         } catch {}
@@ -139,6 +146,8 @@ export function ViralTrailerPanel(props: {
   infoRef.current = info;
   const docIdRef = useRef(docId);
   docIdRef.current = docId;
+  const youtubeUrlRef = useRef(props.youtubeUrl);
+  youtubeUrlRef.current = props.youtubeUrl;
 
   useEffect(() => {
     setInfo(null);
@@ -488,6 +497,36 @@ export function ViralTrailerPanel(props: {
               {texts.pinnedComment ? props.pinned(texts.pinnedComment) : '—'}
             </p>
           </div>
+          {/* The link the Facebook comment carries: the documentary's, shared with its viral clips */}
+          <div className="space-y-1">
+            <span className="text-[11px] font-bold text-slate-300 block">
+              🔗 Enlace del documental en YouTube (para el comentario de Facebook; si falta, lleva el del canal):
+            </span>
+            <div className="flex items-center gap-2">
+              <input
+                type="url"
+                inputMode="url"
+                value={props.youtubeUrl}
+                onChange={(e) => props.onYoutubeUrl(e.target.value)}
+                placeholder="https://youtu.be/…"
+                className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-base sm:text-xs text-sky-300"
+              />
+              <props.CopyButton look="box" label="📋 Copiar" disabled={!props.youtubeUrl.trim()} getText={() => props.youtubeUrl.trim()} />
+            </div>
+            {offline && <p className="text-[10px] text-slate-500">Con la Mac apagada el enlace sirve para copiar, pero no se guarda.</p>}
+          </div>
+          {/* Website comment: Facebook only */}
+          {props.linkPlace === 'comments' && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-300">🌐 Comentario del sitio web (solo Facebook):</span>
+                <props.CopyButton label="Copiar comentario del sitio web" getText={() => props.websiteComment} />
+              </div>
+              <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
+                {props.websiteComment}
+              </p>
+            </div>
+          )}
           {!offline && (
             <div className="space-y-1.5">
               <button type="button" onClick={() => setEditTexts((v) => !v)} className="text-[11px] text-amber-300 hover:text-amber-200">
