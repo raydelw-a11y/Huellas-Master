@@ -8961,9 +8961,18 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       const MAX_MUSIC_GAP_SEC = 90;
       const cardDurSec = (st: { duration?: string }) =>
         parseClockSec((String(st.duration || '').match(/\d{1,2}:\d{2}/) || [''])[0]) || 0;
+      // The Intro in the middle of the timeline pauses the song under it (it goes on afterwards from the same
+      // point): a song that crosses it needs that much more room to be heard to its end.
+      const midIntro = syncPostSloganBounds as { start: number; end: number; duration: number } | null;
       builtMusic.forEach((bm, idx) => {
         const own = cardDurSec(sunoList[idx]);
-        if (own >= 5 && bm.duration > own + 0.5) bm.duration = own;
+        if (own < 5) return;
+        const crossesIntro =
+          !!midIntro && midIntro.end > midIntro.start && bm.start < midIntro.start && bm.start + own > midIntro.start;
+        const room = own + (crossesIntro && midIntro ? midIntro.end - midIntro.start : 0);
+        if (bm.duration > room + 0.5 || (crossesIntro && bm.duration < room - 0.5 && bm.duration >= own - 0.5)) {
+          bm.duration = Number(room.toFixed(2));
+        }
       });
       if (builtMusic.length > 1) {
         const lastSong = builtMusic[builtMusic.length - 1];
