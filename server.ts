@@ -28,6 +28,7 @@ import {
   parseStage5TriggerBlocksShared,
   parseStage101ShortHooksShared,
   cleanAndNormalizeStage5ThumbnailPrompt,
+  BRAND_SAFETY_LEXICAL_RULE_EN,
   sanitizeBrandSafeEditorialText,
   repairBrokenBrollTags,
   normalizeFirstDayOfMonthInVoiceover,
@@ -24069,6 +24070,17 @@ app.get('/api/viral-clips/look-916', (req, res) => {
 // Gemini Web's answer to a Viral Clips order. The page stores it here as soon as it arrives (whatever screen
 // is open), and the Viral Clips studio turns it into the clip list when it is (or next gets) opened.
 function storeViralGeminiAnswer(docId: string, text: string): number {
+  // A trailer script ({"trailer":{...}}) is not a clip list: it becomes the trailer's draft
+  if (/"trailer"\s*:/.test(text)) {
+    try {
+      const a = text.indexOf('{');
+      const b = text.lastIndexOf('}');
+      const parsed = a >= 0 && b > a ? JSON.parse(text.slice(a, b + 1)) : null;
+      if (parsed?.trailer && typeof parsed.trailer === 'object') return saveViralTrailerDraft(docId, parsed.trailer, 'gemini');
+    } catch (e: any) {
+      return noteViralTrailerDraftError(docId, String(e?.message || 'Gemini devolvió un guion que no se pudo leer.'));
+    }
+  }
   fs.mkdirSync(VIRAL_SAVED_DIR, { recursive: true });
   const f = viralSavedFileFor(docId);
   let prev: any = {};
@@ -27595,6 +27607,150 @@ interface ViralTrailerJob {
 }
 const viralTrailerJobs = new Map<string, ViralTrailerJob>();
 
+/** True for a file whose content is on this Mac (a file that lives only in iCloud has no blocks). */
+function viralTrailerFileHere(file: string): boolean {
+  try {
+    const st = fs.statSync(file);
+    return st.isFile() && st.size > 0 && st.blocks > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Where a trailer's files belong inside its documentary's folder: the finished video with the other viral
+ * clips (07_Viral_Clips), the song and the voice with the documentary's audio (02_Audio). `tag` is "Video_31".
+ */
+function viralTrailerPlaces(doc: any): { audioDir: string; clipsDir: string; tag: string } {
+  const root = String(doc?.downloadFolderPath || '');
+  const has = Boolean(root) && fs.existsSync(root);
+  const m =
+    String(doc?.title || '').match(/\bvideo[_\-\s]*0*(\d+)/i) ||
+    String(doc?.downloadFolderName || '').match(/\bvideo[_\-\s]*0*(\d+)/i) ||
+    root.match(/\bvideo[_\-\s]*0*(\d+)/i);
+  return {
+    audioDir: has ? path.join(root, '02_Audio') : '',
+    clipsDir: has ? path.join(root, '07_Viral_Clips') : '',
+    tag: m ? `Video_${String(m[1]).padStart(2, '0')}` : 'Video',
+  };
+}
+const VIRAL_TRAILER_SONG_RE = /^Canci[oó]n_Tr[aá]iler_.*\.(mp3|m4a|wav)$/i;
+const VIRAL_TRAILER_OLD_SONGS = ['musica.mp3', 'musica.wav', 'musica.m4a'];
+
+/** The trailer's song: in the documentary's 02_Audio, or (older trailers, or no folder) next to the work files. */
+function findViralTrailerSong(doc: any, dir: string): string {
+  const { audioDir } = viralTrailerPlaces(doc);
+  try {
+    if (audioDir && fs.existsSync(audioDir)) {
+      const hit = fs.readdirSync(audioDir).find((n) => VIRAL_TRAILER_SONG_RE.test(n.normalize('NFC')));
+      if (hit && viralTrailerFileHere(path.join(audioDir, hit))) return path.join(audioDir, hit);
+    }
+  } catch {}
+  return VIRAL_TRAILER_OLD_SONGS.map((n) => path.join(dir, n)).find((f) => fs.existsSync(f)) || '';
+}
+
+/** Puts a song in its place (replacing the one before it). Returns the file. */
+function storeViralTrailerSong(doc: any, dir: string, data: Buffer | string, ext: string): string {
+  const { audioDir, tag } = viralTrailerPlaces(doc);
+  const target = audioDir ? path.join(audioDir, `Canción_Tráiler_${tag}.${ext}`) : path.join(dir, `musica.${ext}`);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const tmp = `${target}.nueva`;
+  if (typeof data === 'string') fs.copyFileSync(data, tmp);
+  else fs.writeFileSync(tmp, data);
+  try {
+    if (audioDir) {
+      for (const n of fs.readdirSync(audioDir)) if (VIRAL_TRAILER_SONG_RE.test(n.normalize('NFC'))) fs.unlinkSync(path.join(audioDir, n));
+    }
+    for (const n of VIRAL_TRAILER_OLD_SONGS) if (fs.existsSync(path.join(dir, n)) && path.join(dir, n) !== data) fs.unlinkSync(path.join(dir, n));
+  } catch {}
+  fs.renameSync(tmp, target);
+  if (typeof data === 'string' && data !== target) {
+    try {
+      fs.unlinkSync(data);
+    } catch {}
+  }
+  return target;
+}
+
+const viralTrailerDraftFile = (docId: string) => path.join(viralTrailerDirFor(docId), 'receta.json');
+
+/** Saves a trailer script as the documentary's draft (Gemini's, or the one edited on the page). Returns its instant. */
+function saveViralTrailerDraft(docId: string, raw: any, source: 'gemini' | 'manual'): number {
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  if (!doc) throw new Error('No se encontró el documental.');
+  const numbers = new Set<number>();
+  const stills = new Set<number>();
+  for (const c of Array.isArray(doc.clips) ? doc.clips : []) {
+    numbers.add(Number(c?.clipNumber));
+    if (c?.isStaticBroll) stills.add(Number(c?.clipNumber));
+  }
+  const recipe = normalizeViralTrailerRecipe(
+    raw,
+    (n) => numbers.has(n),
+    (n) => stills.has(n)
+  );
+  if (!recipe.title || recipe.lines.length < 4) throw new Error('El guion del tráiler llegó incompleto.');
+  const at = Date.now();
+  fs.mkdirSync(viralTrailerDirFor(docId), { recursive: true });
+  writeFileAtomicUtf8(viralTrailerDraftFile(docId), JSON.stringify({ recipe, at, source }));
+  return at;
+}
+function noteViralTrailerDraftError(docId: string, error: string): number {
+  const at = Date.now();
+  try {
+    fs.mkdirSync(viralTrailerDirFor(docId), { recursive: true });
+    const prev = readJsonSafe(viralTrailerDraftFile(docId)) || {};
+    writeFileAtomicUtf8(viralTrailerDraftFile(docId), JSON.stringify({ ...prev, error: error.slice(0, 300), errorAt: at }));
+  } catch {}
+  return at;
+}
+
+/**
+ * The order that asks Gemini for a documentary's trailer script: the hook, the lines with their scenes, the
+ * black cards, the burst, the end card and the song's order. Every scene offered is on this Mac; still images
+ * are marked so Gemini avoids them. One line (a line break in Gemini's box would send the order half written).
+ */
+function buildViralTrailerOrder(doc: any): string {
+  const clipsDir = path.join(String(doc.downloadFolderPath || ''), '05_Clips_Video');
+  const clean = (t: any) => String(t || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
+  const scenes: string[] = [];
+  for (const c of Array.isArray(doc.clips) ? doc.clips : []) {
+    const n = Number(c?.clipNumber);
+    const name = String(c?.videoSavedFileName || '');
+    if (!(n > 0) || !name || !viralTrailerFileHere(path.join(clipsDir, name))) continue;
+    // What the scene shows, without the order's own boilerplate
+    const image = clean(c.imagePrompt || c.videoPrompt)
+      .replace(/^image\s*\d+\s*:\s*/i, '')
+      .replace(/^create an image\s*(in 16[-:]9 horizontal aspect ratio|of)?\s*/i, '')
+      .replace(/^structured as a completely still archival documentary B-roll plate showing\s*/i, '')
+      .slice(0, 140);
+    const voice = clean(c.narrationSegment)
+      .replace(/\[pausa:[^\]]*\]/gi, '')
+      .replace(/^\(\d[^)]*sin voz[^)]*\)\s*/i, '')
+      .slice(0, 230);
+    scenes.push(`#${n}${c.isStaticBroll ? ' [STILL]' : ''} IMAGE: ${image} // VOICE: ${voice || '(none)'}`);
+  }
+  if (scenes.length < 20) throw new Error('Las escenas de este documental no están en esta Mac: no hay con qué montar el tráiler.');
+  const title = clean(doc.publishTitle || doc.title).replace(/^video\s*\d+\s*[—–:-]?\s*/i, '');
+  const rules = [
+    `Act as the editor of a cinema trailer for vertical short video (Reels, Shorts, TikTok). Write the TRAILER SCRIPT of the documentary "${title}", in neutral Latin American Spanish, 60 to 70 seconds long, built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it).`,
+    `GOAL: stop the thumb in the first two seconds, hold the viewer to the last second and leave them wanting the full documentary. Fast cuts, cinematic, its OWN narration (never copy the documentary's sentences), no graphics.`,
+    `LINES: 7 or 8 spoken lines, 9 to 17 words each, 105 to 125 words in all. LINE 1 is the HOOK: a person in immediate danger, a brutal contradiction or a question that hurts — never a technical fact. Each following line raises the stakes. The SECOND TO LAST line ends with an open question the trailer does not answer. The LAST line is exactly: "El documental completo, ya en YouTube."`,
+    `FACTS: only facts, figures and names that appear in the VOICE texts below. Never invent.`,
+    `NUMBERS: in "text" write every number in words as it is spoken ("mil novecientos treinta"); when a line has numbers add "display" with the same sentence using digits ("1930"), without thousands separators ("3439", never "3,439"). No "display" when the line has no numbers.`,
+    `SCENES: give each line 3 to 5 scene numbers ("clips") whose IMAGE shows what the line says, most striking first. The first scene of line 1 must be a scene WITH MOVEMENT showing a person. Avoid scenes marked [STILL]: use one only when nothing else shows it. Never use a scene twice in the whole trailer. The last line has no scenes ("clips": []).`,
+    `BURST: "burst" is a list of 12 to 14 other scenes, the most visually violent or beautiful (sparks, heights, faces, machines), for a rapid-fire montage before the question.`,
+    `END CARD: "hero" is a list of 2 or 3 scenes that show the subject whole (the place, the building, the object), for the closing title.`,
+    `BLACK CARDS: "cards" has exactly 3 texts in capitals of at most 18 characters, each shown alone on a black screen: one after line 1 with place and year ("NUEVA YORK · 1930"), one after a middle line echoing its last words, and one after the last line before the question with a figure. "afterLine" is the number of the line it follows (1-based).`,
+    `TITLE: "title" in capitals, at most 36 characters, as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
+    `MUSIC: "musicPrompt" is an order in English for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place, that starts sparse and tense, rises without rest to a huge climax in its last third and ends on one massive final hit.`,
+    clean(BRAND_SAFETY_LEXICAL_RULE_EN),
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"title":"...","lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"burst":[...],"hero":[...],"musicPrompt":"..."}}`,
+    `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
+  ];
+  return rules.join('   |   ');
+}
+
 /** Decodes audio with ffmpeg to 32-bit float samples (interleaved when stereo). `args` hold the input and its format. */
 function decodeViralTrailerAudio(ffmpegBin: string, args: string[]): Promise<Float32Array> {
   return new Promise((resolve, reject) => {
@@ -27765,7 +27921,8 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
   const lines = (Array.isArray(raw?.lines) ? raw.lines : [])
     .map((l: any) => ({
       text: safe(l?.text),
-      display: safe(l?.display) || undefined,
+      // Figures on screen go without thousands separators ("3439", never "3,439"): one caption word each
+      display: safe(l?.display).replace(/(\d)[.,](?=\d{3}(?:\D|$))/g, '$1') || undefined,
       clips: keep(l?.clips),
     }))
     .filter((l: any) => l.text);
@@ -27829,7 +27986,13 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   // 2. The plan. With a song of its own, the trailer is cut on the song's beat: the song is brought to the
   // nearest tempo whose beat is a whole even number of frames (a stretch of a few percent, pitch untouched)
   setStep('Montaje del tráiler', 32);
-  const musicFile = ['musica.mp3', 'musica.wav', 'musica.m4a'].map((n) => path.join(dir, n)).find((f) => fs.existsSync(f)) || '';
+  let musicFile = findViralTrailerSong(doc, dir);
+  // A song still next to the work files (older trailers) moves to the documentary's audio folder
+  if (musicFile && path.dirname(musicFile) === dir && viralTrailerPlaces(doc).audioDir) {
+    try {
+      musicFile = storeViralTrailerSong(doc, dir, musicFile, path.extname(musicFile).slice(1).toLowerCase());
+    } catch {}
+  }
   let music: { analysis: TrailerMusicAnalysis; gridBpm: number; tempo: number; sync: boolean } | null = null;
   if (musicFile) {
     const mono = await decodeViralTrailerAudio(ffmpegBin, ['-i', musicFile, '-ac', '1', '-ar', '11025']);
@@ -27873,8 +28036,13 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   const probes = new Map<number, { dur: number; hasAudio: boolean; lead: number; tail: number }>();
   const sources: TrailerShotSource[] = [];
   const focusNotes: string[] = [];
+  // This part takes minutes (every shot is looked at for its people): the progress says which shot it is on
+  const shotTotal = timeline.segments.filter((s) => s.type === 'shot').length;
+  let shotIdx = 0;
   for (const seg of timeline.segments) {
     if (seg.type !== 'shot') continue;
+    shotIdx++;
+    setStep(`Encuadre de las escenas: ${shotIdx} de ${shotTotal}`, 32 + Math.floor((shotIdx / Math.max(1, shotTotal)) * 6));
     const file = fileOf.get(seg.clip)!;
     let info = probes.get(seg.clip);
     if (!info) {
@@ -28040,6 +28208,15 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     outW * L.bigTextWFrac,
     outH * L.bigFontHFrac
   );
+  // The cover's title is drawn apart, in shorter lines and a little wider: bigger letters, so it reads on a
+  // thumbnail the size of a fingernail
+  const coverTitleArt =
+    drawArt(
+      'titulo_portada',
+      trailerTitleLines(recipe.title, (text) => splitViralTitleLines(text, 1), 14),
+      outW * 0.9,
+      outH * L.bigFontHFrac
+    ) || titleArt;
   const noticeArt = drawArt('aviso', [recipe.notice || 'DOCUMENTAL COMPLETO|EN YOUTUBE'], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
   const endArt: TrailerGraphInput['endArt'] = [];
   {
@@ -28052,9 +28229,9 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     if (titleArt) {
       endArt.push({ file: titleArt.path, x: titleArt.x, y: y - titleArt.padTop, atSec: timeline.endCard.titleAtSec, hideOnCover: true });
       endArt.push({
-        file: titleArt.path,
-        x: titleArt.x,
-        y: Math.round((outH * (look916.hookBannerTopPct ?? 13.5)) / 100) - titleArt.padTop,
+        file: coverTitleArt!.path,
+        x: coverTitleArt!.x,
+        y: Math.round((outH * (look916.hookBannerTopPct ?? 13.5)) / 100) - coverTitleArt!.padTop,
         atSec: timeline.totalSec,
         onlyOnCover: true,
       });
@@ -28208,9 +28385,42 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     }
   }
   fs.renameSync(tmpOut, path.join(dir, fileName));
+  // The finished trailer goes with the documentary's other viral clips, and its voice with the documentary's
+  // audio (the copy here is the one the page plays, as with every viral clip)
+  const places = viralTrailerPlaces(doc);
+  let savedInDocFolder = '';
+  if (places.clipsDir) {
+    try {
+      fs.mkdirSync(places.clipsDir, { recursive: true });
+      const safeTitle = recipe.title
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 80);
+      const docCopy = path.join(places.clipsDir, `${places.tag}_Trailer_${safeTitle}.mp4`);
+      for (const n of fs.readdirSync(places.clipsDir)) {
+        if (new RegExp(`^${places.tag}_Trailer_.*\\.mp4$`).test(n) && path.join(places.clipsDir, n) !== docCopy) fs.unlinkSync(path.join(places.clipsDir, n));
+      }
+      fs.copyFileSync(path.join(dir, fileName), docCopy);
+      savedInDocFolder = docCopy;
+    } catch (e) {
+      console.warn('[Tráiler] No se pudo copiar a 07_Viral_Clips:', e);
+    }
+  }
+  if (places.audioDir) {
+    try {
+      fs.mkdirSync(places.audioDir, { recursive: true });
+      const voiceCopy = path.join(places.audioDir, `Voz_Tráiler_${places.tag}.mp3`);
+      await new Promise<void>((resolve) => {
+        execFile(ffmpegBin, ['-hide_banner', '-v', 'error', '-y', '-i', voiceFile, '-codec:a', 'libmp3lame', '-b:a', '192k', voiceCopy], { timeout: 120000 }, () => resolve());
+      });
+    } catch {}
+  }
   const state = {
     docId,
     fileName,
+    savedInDocFolder,
     url: `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/${fileName}`,
     durationSec: Number(timeline.totalSec.toFixed(3)),
     builtAt: stamp,
@@ -28236,7 +28446,58 @@ app.get('/api/viral-clips/trailer', (req, res) => {
   if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
   const state = readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'));
   const file = state?.fileName ? path.join(viralTrailerDirFor(docId), String(state.fileName)) : '';
-  res.json({ ok: true, trailer: file && fs.existsSync(file) ? state : null, job: viralTrailerJobs.get(docId) || null });
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const song = doc ? findViralTrailerSong(doc, viralTrailerDirFor(docId)) : '';
+  res.json({
+    ok: true,
+    trailer: file && fs.existsSync(file) ? state : null,
+    job: viralTrailerJobs.get(docId) || null,
+    // The script being reviewed (Gemini's or the edited one); the finished trailer keeps the one it was built from
+    draft: readJsonSafe(viralTrailerDraftFile(docId)) || null,
+    song: song ? path.basename(song) : '',
+  });
+});
+
+// The order for Gemini that writes a documentary's trailer script (the page sends it through the extension)
+app.get('/api/viral-clips/trailer/order', (req, res) => {
+  try {
+    const docId = String(req.query.docId || '');
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    res.json({ ok: true, prompt: buildViralTrailerOrder(doc) });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo preparar el pedido del guion.') });
+  }
+});
+
+// The script as edited on the page
+app.post('/api/viral-clips/trailer/recipe', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    if (!docId || !req.body?.recipe) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+    const at = saveViralTrailerDraft(docId, req.body.recipe, 'manual');
+    res.json({ ok: true, at, draft: readJsonSafe(viralTrailerDraftFile(docId)) });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo guardar el guion.') });
+  }
+});
+
+// The trailer's song, as the extension hands it over from Suno (a data URL)
+app.post('/api/viral-clips/trailer/music', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    const m = String(req.body?.audioDataUrl || '').match(/^data:([^;,]+)[^,]*;base64,(.+)$/s);
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc || !m) return res.status(400).json({ ok: false, error: 'Faltan datos de la canción.' });
+    const mime = m[1].toLowerCase();
+    const ext = /mpeg|mp3/.test(mime) ? 'mp3' : /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : '';
+    const data = Buffer.from(m[2], 'base64');
+    if (!ext || data.length < 50000) return res.status(400).json({ ok: false, error: 'La canción llegó vacía o en un formato que no se puede usar.' });
+    const file = storeViralTrailerSong(doc, viralTrailerDirFor(docId), data, ext);
+    res.json({ ok: true, song: path.basename(file) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar la canción.') });
+  }
 });
 
 // Builds (or builds again) a documentary's trailer from its recipe. A background job: voice, sound and export
@@ -28246,7 +28507,8 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
   if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
   const running = viralTrailerJobs.get(docId);
   if (running && running.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
-  const recipe = req.body?.recipe || readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'))?.recipe;
+  const recipe =
+    req.body?.recipe || readJsonSafe(viralTrailerDraftFile(docId))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'))?.recipe;
   if (!recipe) return res.status(400).json({ ok: false, error: 'Este documental todavía no tiene guion de tráiler.' });
   const job: ViralTrailerJob = { docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
   viralTrailerJobs.set(docId, job);

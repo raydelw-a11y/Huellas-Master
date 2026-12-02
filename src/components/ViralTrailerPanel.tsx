@@ -1,0 +1,621 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
+
+/**
+ * The documentary's trailer, inside Viral Clips. Two steps, so nothing is spent before the script is read:
+ *   1. Gemini writes the script (hook, lines with their scenes, black cards, burst, title, song order) and it
+ *      is shown here to review and edit.
+ *   2. "Crear el tráiler" runs the rest in order: the song (Suno, through the extension), the voice and the
+ *      montage. The finished trailer plays here and is saved with the documentary's other viral clips.
+ * Everything lives on the Mac: this panel only reads and asks, so it shows the same on the iPhone.
+ */
+
+interface TrailerLine {
+  text: string;
+  display?: string;
+  clips: number[];
+}
+interface TrailerRecipe {
+  title: string;
+  lines: TrailerLine[];
+  cards: Array<{ afterLine: number; text: string }>;
+  burst: number[];
+  hero: number[];
+  bpm?: number;
+  notice?: string;
+  musicPrompt?: string;
+}
+interface TrailerInfo {
+  trailer: any | null;
+  job: { status: string; step: string; pct: number; error?: string } | null;
+  draft: { recipe?: TrailerRecipe; at?: number; source?: string; error?: string; errorAt?: number } | null;
+  song: string;
+}
+
+/** The track number that marks a Suno order as the trailer's song (no documentary has that many songs). */
+const TRAILER_SONG_TRACK = 971;
+/** Gemini orders from Viral Clips travel under this stage number (never a real stage) */
+const TRAILER_GEMINI_STAGE = 970;
+const SCRIPT_WAIT_MS = 12 * 60 * 1000;
+const SONG_WAIT_MS = 10 * 60 * 1000;
+
+const numbersOf = (text: string): number[] =>
+  String(text || '')
+    .split(/[^0-9]+/)
+    .map((n) => Number(n))
+    .filter((n) => Number.isFinite(n) && n > 0);
+const wordsOf = (text: string): number => String(text || '').trim().split(/\s+/).filter(Boolean).length;
+
+/** Length of the trailer a script gives, in seconds (the voice at trailer pace plus cards, burst and end card). */
+function estimateTrailerSec(r: TrailerRecipe): number {
+  const words = r.lines.reduce((sum, l) => sum + wordsOf(l.text), 0);
+  const cards = r.cards.filter((c) => c.text.trim()).length;
+  return Math.round(words / 2.6 + r.lines.length * 0.55 + cards * 1.2 + Math.min(14, r.burst.length) * 0.4 + 1.7 + 4);
+}
+
+export function ViralTrailerPanel(props: {
+  docId: string;
+  docTitle: string;
+  api: (pathname: string) => string;
+  media: (url: string) => string;
+  /** Sends an order to Gemini Web (straight to the extension on the Mac, through the Mac from any other device) */
+  onAskGemini: (prompt: string) => void;
+  notify: (text: string) => void;
+}) {
+  const { docId, api, media, notify } = props;
+  const [info, setInfo] = useState<TrailerInfo | null>(null);
+  const [recipe, setRecipe] = useState<TrailerRecipe | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [waitingScriptSince, setWaitingScriptSince] = useState(0);
+  const [phase, setPhase] = useState<'' | 'song' | 'render'>('');
+  const [songNote, setSongNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const loadedDraftAtRef = useRef(0);
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+  const songWaitRef = useRef<{ resolve: (dataUrl: string) => void; reject: (why: string) => void } | null>(null);
+
+  const load = async (): Promise<TrailerInfo | null> => {
+    try {
+      const resp = await fetch(api(`/api/viral-clips/trailer?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' });
+      const data = resp.ok ? await resp.json() : null;
+      if (!data?.ok) return null;
+      const next: TrailerInfo = { trailer: data.trailer || null, job: data.job || null, draft: data.draft || null, song: String(data.song || '') };
+      setInfo(next);
+      // The script on screen follows the saved one unless it is being edited
+      const saved = next.draft?.recipe || next.trailer?.recipe || null;
+      const savedAt = Number(next.draft?.recipe ? next.draft?.at : next.trailer?.builtAt) || 0;
+      if (saved && !dirtyRef.current && savedAt !== loadedDraftAtRef.current) {
+        loadedDraftAtRef.current = savedAt;
+        setRecipe(JSON.parse(JSON.stringify(saved)));
+      }
+      return next;
+    } catch {
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    setInfo(null);
+    setRecipe(null);
+    setDirty(false);
+    setWaitingScriptSince(0);
+    setPhase('');
+    setSongNote('');
+    loadedDraftAtRef.current = 0;
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docId]);
+
+  // While something is on its way (Gemini's script, the montage) the Mac is asked every few seconds
+  const jobRunning = info?.job?.status === 'running';
+  useEffect(() => {
+    if (!waitingScriptSince && !jobRunning && !phase) return;
+    const timer = window.setInterval(() => void load(), 4000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitingScriptSince, jobRunning, phase, docId]);
+
+  // Gemini's script has arrived (or failed)
+  useEffect(() => {
+    if (!waitingScriptSince) return;
+    const d = info?.draft;
+    if (d?.recipe && Number(d.at) > waitingScriptSince) {
+      setWaitingScriptSince(0);
+      setOpen(true);
+      notify('🎬 Gemini escribió el guion del tráiler. Revísalo y, cuando esté a tu gusto, pulsa «Crear el tráiler».');
+    } else if (Number(d?.errorAt) > waitingScriptSince) {
+      setWaitingScriptSince(0);
+      notify(`⚠️ El guion del tráiler llegó incompleto (${d?.error || 'no se pudo leer'}). Vuelve a pedirlo.`);
+    } else if (Date.now() - waitingScriptSince > SCRIPT_WAIT_MS) {
+      setWaitingScriptSince(0);
+      notify('⚠️ Pasaron 12 minutos sin el guion de Gemini. Si llega más tarde, aparecerá aquí al volver a abrir el documental.');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info, waitingScriptSince]);
+
+  // The montage finished (or failed)
+  const lastJobStatusRef = useRef('');
+  useEffect(() => {
+    const st = info?.job?.status || '';
+    if (phase === 'render' && lastJobStatusRef.current === 'running' && st === 'done') {
+      setPhase('');
+      notify('✅ Tráiler listo. Ya está en la carpeta de Viral Clips del documental.');
+    } else if (phase === 'render' && st === 'error') {
+      setPhase('');
+      notify(`⚠️ El tráiler no se pudo montar: ${String(info?.job?.error || '').slice(0, 220)}`);
+    }
+    lastJobStatusRef.current = st;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info]);
+
+  // The song comes back from Suno through the extension, as a message to this page
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const msg = event.data;
+      if (!msg || msg.source !== 'HUELLAS_EXTENSION') return;
+      // Gemini could not complete an order from this screen: the script is not coming
+      if (Number(msg.stageNumber) === TRAILER_GEMINI_STAGE && msg.status === 'ERROR') {
+        setWaitingScriptSince(0);
+        return;
+      }
+      const mine = Number(msg.trackNumber) === TRAILER_SONG_TRACK;
+      if (msg.type === 'SUNO_AUDIO_CAPTURED') {
+        if (!mine || msg.fromPassiveScan) return;
+        const dataUrl = String(msg.audioDataUrl || '');
+        if (/^data:audio\//i.test(dataUrl)) songWaitRef.current?.resolve(dataUrl);
+        else songWaitRef.current?.reject('Suno creó la canción, pero su audio llegó vacío.');
+      } else if (msg.type === 'BRIDGE_STATUS' && msg.service === 'SUNO') {
+        // An error with no track number, while this song is the one awaited, is about it (no Suno tab, bridge error)
+        const untagged = msg.trackNumber === undefined || msg.trackNumber === null;
+        if (msg.status === 'ERROR' && (mine || untagged)) songWaitRef.current?.reject(String(msg.message || 'Suno no pudo crear la canción.'));
+        else if (mine && msg.message && songWaitRef.current) setSongNote(String(msg.message));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  const edit = (change: (r: TrailerRecipe) => void) => {
+    setRecipe((prev) => {
+      if (!prev) return prev;
+      const next: TrailerRecipe = JSON.parse(JSON.stringify(prev));
+      change(next);
+      return next;
+    });
+    setDirty(true);
+  };
+
+  const saveScript = async (): Promise<boolean> => {
+    if (!recipe) return false;
+    try {
+      const resp = await fetch(api('/api/viral-clips/trailer/recipe'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, recipe }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        notify(`⚠️ ${data.error || 'No se pudo guardar el guion.'}`);
+        return false;
+      }
+      loadedDraftAtRef.current = Number(data.at) || 0;
+      setDirty(false);
+      if (data.draft?.recipe) setRecipe(JSON.parse(JSON.stringify(data.draft.recipe)));
+      setInfo((prev) => (prev ? { ...prev, draft: data.draft || prev.draft } : prev));
+      return true;
+    } catch {
+      notify('⚠️ No se pudo conectar con la Mac para guardar el guion.');
+      return false;
+    }
+  };
+
+  const askScript = async () => {
+    if (waitingScriptSince || busy) return;
+    if (dirty && !window.confirm('Tienes cambios sin guardar en el guion. Si pides uno nuevo a Gemini, se pierden. ¿Seguir?')) return;
+    setBusy(true);
+    try {
+      const resp = await fetch(api(`/api/viral-clips/trailer/order?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok || !data.prompt) {
+        notify(`⚠️ ${data.error || 'No se pudo preparar el pedido del guion.'}`);
+        return;
+      }
+      setDirty(false);
+      setWaitingScriptSince(Date.now());
+      props.onAskGemini(String(data.prompt));
+      notify('🎬 Pedido a Gemini: el guion del tráiler. Cuando responda, aparecerá aquí para que lo revises.');
+    } catch {
+      notify('⚠️ No se pudo conectar con la Mac para pedir el guion.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Asks Suno for the song and hands it to the Mac. Resolves when the song is saved. */
+  const makeSong = async (): Promise<boolean> => {
+    if (!isHuellasExtensionDetected()) {
+      notify('⚠️ La canción la crea Suno desde Chrome de la Mac, con la extensión de Huellas. Abre esta página allí y pulsa «Crear el tráiler».');
+      return false;
+    }
+    // Suno makes one song at a time: a documentary song under way would be cut short by this one
+    if ((window as any).__HUELLAS_SUNO_TRACK_BUSY__) {
+      notify('⚠️ Suno está creando ahora una canción del documental (Etapa 8). Cuando termine, vuelve a pulsar «Crear el tráiler».');
+      return false;
+    }
+    const styles = String(recipe?.musicPrompt || '').trim() || 'Epic cinematic trailer score, instrumental, no vocals, 100 BPM, tense sparse intro rising to a huge climax and one massive final hit';
+    setSongNote('Pidiendo la canción a Suno…');
+    const safeName = String(props.docTitle || 'Documental')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40);
+    const wait = new Promise<string>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject('Suno no entregó la canción en 10 minutos.'), SONG_WAIT_MS);
+      songWaitRef.current = {
+        resolve: (d) => {
+          window.clearTimeout(timer);
+          resolve(d);
+        },
+        reject: (why) => {
+          window.clearTimeout(timer);
+          reject(why);
+        },
+      };
+    });
+    sendCommandToWebBridge('SUNO', {
+      action: 'SEND_PROMPT',
+      engine: 'SUNO',
+      prompt: styles,
+      stylePrompt: /no vocals/i.test(styles) ? styles : `${styles}, 100% instrumental, no vocals`,
+      lyricsPrompt: '',
+      durationLabel: '1:30',
+      // A name of its own each time: the extension picks the two new versions by it
+      songTitle: `Trailer_${safeName}_${String(Date.now()).slice(-6)}`,
+      reuseExistingTitleMatch: false,
+      trackNumber: TRAILER_SONG_TRACK,
+      trackTitle: 'Tráiler',
+      autoSubmit: true,
+      focusTab: false,
+    } as any);
+    try {
+      const dataUrl = await wait;
+      setSongNote('Canción recibida; guardándola en la Mac…');
+      const resp = await fetch(api('/api/viral-clips/trailer/music'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, audioDataUrl: dataUrl }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw String(data.error || 'La Mac no pudo guardar la canción.');
+      setSongNote('');
+      return true;
+    } catch (why) {
+      setSongNote('');
+      notify(`⚠️ ${String(why)}`);
+      return false;
+    } finally {
+      songWaitRef.current = null;
+    }
+  };
+
+  const createTrailer = async (newSong: boolean) => {
+    if (phase || busy || !recipe) return;
+    setBusy(true);
+    try {
+      if (dirty && !(await saveScript())) return;
+      const fresh = (await load()) || info;
+      if (fresh?.job?.status === 'running') {
+        setPhase('render');
+        return;
+      }
+      if (newSong || !fresh?.song) {
+        setPhase('song');
+        const ok = await makeSong();
+        if (!ok) {
+          setPhase('');
+          return;
+        }
+      }
+      setPhase('render');
+      const resp = await fetch(api('/api/viral-clips/trailer/render'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        setPhase('');
+        notify(`⚠️ ${data.error || 'No se pudo empezar el montaje.'}`);
+        return;
+      }
+      lastJobStatusRef.current = 'running';
+      void load();
+    } catch {
+      setPhase('');
+      notify('⚠️ No se pudo conectar con la Mac para crear el tráiler.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const trailer = info?.trailer || null;
+  const job = info?.job || null;
+  const working = Boolean(phase) || jobRunning;
+  const scriptNewerThanTrailer = Boolean(trailer && info?.draft?.recipe && Number(info.draft.at) > Number(trailer.builtAt));
+  const stepLabel = phase === 'song' ? songNote || 'Canción en Suno…' : job?.status === 'running' ? `${job.step} · ${job.pct}%` : '';
+  const steps: Array<{ key: string; label: string; state: 'done' | 'now' | 'todo' }> = (() => {
+    const voice = /voz/i.test(job?.step || '');
+    const inRender = phase === 'render' || jobRunning;
+    return [
+      { key: 'song', label: 'Canción (Suno)', state: phase === 'song' ? 'now' : info?.song ? 'done' : 'todo' },
+      { key: 'voice', label: 'Voz', state: inRender ? (voice ? 'now' : 'done') : 'todo' },
+      { key: 'cut', label: 'Montaje', state: inRender && !voice ? 'now' : 'todo' },
+    ];
+  })();
+  const field = 'w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100';
+
+  return (
+    <div className="bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-3 text-xs">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="font-bold text-amber-300">🎬 Tráiler del documental</span>
+        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 shrink-0">
+          {working ? 'Creándose…' : trailer ? `Listo · ${Math.round(Number(trailer.durationSec) || 0)} s` : recipe ? 'Guion por revisar' : 'Sin guion'}
+        </span>
+      </div>
+      <p className="text-[11px] text-slate-400">
+        Un clip de 60 a 70 segundos con las mejores escenas, narración propia, pantallas negras y efectos de cine, que manda a ver el
+        documental completo. Va en dos pasos: primero el guion, para que lo revises; después se crea todo lo demás.
+      </p>
+
+      {/* Step 1 */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <button
+          type="button"
+          onClick={() => void askScript()}
+          disabled={Boolean(waitingScriptSince) || busy || working}
+          className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200 font-bold disabled:opacity-50"
+        >
+          {waitingScriptSince ? '⏳ Gemini está escribiendo el guion…' : recipe ? '✍️ 1 · Pedir otro guion a Gemini' : '✍️ 1 · Escribir el guion (Gemini)'}
+        </button>
+        {Boolean(waitingScriptSince) && (
+          <button type="button" onClick={() => setWaitingScriptSince(0)} className="text-[11px] text-slate-400 underline hover:text-slate-200">
+            Dejar de esperar
+          </button>
+        )}
+        {recipe && (
+          <button type="button" onClick={() => setOpen((v) => !v)} className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200">
+            {open ? 'Ocultar el guion' : 'Revisar el guion'}
+          </button>
+        )}
+        {recipe && (
+          <span className="text-[11px] text-slate-400">
+            {recipe.lines.reduce((sum, l) => sum + wordsOf(l.text), 0)} palabras · unos {estimateTrailerSec(recipe)} s
+          </span>
+        )}
+      </div>
+
+      {/* The script, to review and edit */}
+      {recipe && open && (
+        <div className="space-y-2.5 border border-slate-800 rounded-xl p-3 bg-black/20">
+          <label className="block space-y-1">
+            <span className="text-[11px] text-slate-400">Título de la pantalla final</span>
+            <input className={`${field} font-bold text-amber-200`} value={recipe.title} onChange={(e) => edit((r) => void (r.title = e.target.value))} />
+          </label>
+          {recipe.lines.map((line, i) => {
+            const last = i === recipe.lines.length - 1;
+            const question = i === recipe.lines.length - 2;
+            const name = i === 0 ? 'Gancho' : last ? 'Cierre' : question ? 'Pregunta' : `Frase ${i + 1}`;
+            const cardIdx = recipe.cards.findIndex((c) => Number(c.afterLine) === i + 1);
+            return (
+              <div key={i} className="space-y-1 border-l-2 border-amber-500/30 pl-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-amber-300">
+                    {i + 1} · {name} <span className="font-normal text-slate-500">({wordsOf(line.text)} palabras)</span>
+                  </span>
+                  {!last && recipe.lines.length > 4 && (
+                    <button
+                      type="button"
+                      className="text-[10px] text-slate-500 hover:text-rose-300"
+                      onClick={() =>
+                        edit((r) => {
+                          r.lines.splice(i, 1);
+                          // The cards keep following their lines
+                          r.cards = r.cards
+                            .filter((c) => Number(c.afterLine) !== i + 1)
+                            .map((c) => (Number(c.afterLine) > i + 1 ? { ...c, afterLine: Number(c.afterLine) - 1 } : c));
+                        })
+                      }
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  className={`${field} leading-snug`}
+                  rows={2}
+                  value={line.text}
+                  onChange={(e) => edit((r) => void (r.lines[i].text = e.target.value))}
+                  placeholder="Lo que dice la voz (los números, en letras)"
+                />
+                {!last && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <input
+                      className={field}
+                      value={line.display || ''}
+                      onChange={(e) => edit((r) => void (r.lines[i].display = e.target.value || undefined))}
+                      placeholder="En pantalla, con cifras (solo si la frase tiene números)"
+                    />
+                    <input
+                      className={`${field} font-mono`}
+                      value={line.clips.join(', ')}
+                      onChange={(e) => edit((r) => void (r.lines[i].clips = numbersOf(e.target.value)))}
+                      placeholder="Escenas (números de clip), la más fuerte primero"
+                    />
+                  </div>
+                )}
+                {!last && !question && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] text-slate-500 shrink-0">Pantalla negra después:</span>
+                    <input
+                      className={`${field} uppercase`}
+                      maxLength={28}
+                      value={cardIdx >= 0 ? recipe.cards[cardIdx].text : ''}
+                      onChange={(e) =>
+                        edit((r) => {
+                          const k = r.cards.findIndex((c) => Number(c.afterLine) === i + 1);
+                          const text = e.target.value.toUpperCase();
+                          if (k >= 0) {
+                            if (text.trim()) r.cards[k].text = text;
+                            else r.cards.splice(k, 1);
+                          } else if (text.trim()) r.cards.push({ afterLine: i + 1, text });
+                        })
+                      }
+                      placeholder="(ninguna)"
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <button
+            type="button"
+            className="text-[11px] text-amber-300 hover:text-amber-200"
+            onClick={() =>
+              edit((r) => {
+                // A new line goes before the question; the cards after it move with their lines
+                const at = Math.max(1, r.lines.length - 2);
+                r.lines.splice(at, 0, { text: '', clips: [] });
+                r.cards = r.cards.map((c) => (Number(c.afterLine) > at ? { ...c, afterLine: Number(c.afterLine) + 1 } : c));
+              })
+            }
+          >
+            ＋ Añadir una frase antes de la pregunta
+          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <label className="block space-y-1">
+              <span className="text-[11px] text-slate-400">Ráfaga del clímax (12 a 14 escenas)</span>
+              <input className={`${field} font-mono`} value={recipe.burst.join(', ')} onChange={(e) => edit((r) => void (r.burst = numbersOf(e.target.value)))} />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] text-slate-400">Escena de la pantalla final (la primera que esté en la Mac)</span>
+              <input className={`${field} font-mono`} value={recipe.hero.join(', ')} onChange={(e) => edit((r) => void (r.hero = numbersOf(e.target.value)))} />
+            </label>
+          </div>
+          <label className="block space-y-1">
+            <span className="text-[11px] text-slate-400">Orden de la canción para Suno (en inglés)</span>
+            <textarea className={`${field} leading-snug`} rows={3} value={recipe.musicPrompt || ''} onChange={(e) => edit((r) => void (r.musicPrompt = e.target.value))} />
+          </label>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              disabled={!dirty || busy}
+              onClick={() => void saveScript().then((ok) => ok && notify('💾 Guion del tráiler guardado.'))}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 disabled:opacity-50"
+            >
+              💾 Guardar cambios
+            </button>
+            <span className="text-[10px] text-slate-500">
+              Las palabras de la familia de «muerte» o «asesino» se sustituyen solas al guardar. Las imágenes fijas se usan solo si a una
+              frase no le quedan escenas con movimiento.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Step 2 */}
+      {recipe && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => void createTrailer(false)}
+              disabled={working || busy || Boolean(waitingScriptSince)}
+              className="px-3 py-1.5 rounded-lg bg-amber-500 text-black font-black disabled:opacity-50"
+            >
+              {working ? '⏳ Creando el tráiler…' : trailer ? '🎬 2 · Montar de nuevo' : '🎬 2 · Crear el tráiler'}
+            </button>
+            {info?.song && !working && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Se pedirá a Suno una canción nueva para este tráiler (gasta créditos y una descarga). ¿Seguir?')) void createTrailer(true);
+                }}
+                disabled={busy || Boolean(waitingScriptSince)}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 disabled:opacity-50"
+              >
+                🎵 Con otra canción
+              </button>
+            )}
+            {info?.song ? (
+              <span className="text-[11px] text-slate-400">Canción: {info.song}</span>
+            ) : (
+              <span className="text-[11px] text-slate-400">La canción se pide a Suno al crear (en Chrome de la Mac).</span>
+            )}
+          </div>
+          {working && (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {steps.map((s) => (
+                  <span
+                    key={s.key}
+                    className={`px-2 py-0.5 rounded-full border text-[10px] ${
+                      s.state === 'now'
+                        ? 'border-amber-400 text-amber-200 bg-amber-500/15'
+                        : s.state === 'done'
+                          ? 'border-emerald-600/50 text-emerald-300'
+                          : 'border-slate-700 text-slate-500'
+                    }`}
+                  >
+                    {s.state === 'done' ? '✓ ' : s.state === 'now' ? '● ' : ''}
+                    {s.label}
+                  </span>
+                ))}
+              </div>
+              {stepLabel && <p className="text-[11px] text-amber-200">{stepLabel}</p>}
+              {jobRunning && (
+                <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div className="h-full bg-amber-400 transition-all" style={{ width: `${Math.max(2, Math.min(100, Number(job?.pct) || 0))}%` }} />
+                </div>
+              )}
+            </div>
+          )}
+          {job?.status === 'error' && !working && <p className="text-[11px] text-rose-300">El último intento falló: {String(job.error || '').slice(0, 260)}</p>}
+        </div>
+      )}
+
+      {/* The finished trailer */}
+      {trailer && (
+        <div className="flex gap-3 flex-wrap items-start">
+          <video
+            key={String(trailer.fileName)}
+            controls
+            playsInline
+            preload="metadata"
+            src={media(String(trailer.url || ''))}
+            className="w-40 rounded-xl border border-slate-800 bg-black"
+            style={{ aspectRatio: '9 / 16' }}
+          />
+          <div className="space-y-1.5 min-w-[180px] flex-1">
+            <p className="font-bold text-amber-200">{String(trailer.recipe?.title || '')}</p>
+            <p className="text-[11px] text-slate-400">
+              {Math.round(Number(trailer.durationSec) || 0)} s · {trailer.music === 'provisional' ? 'música provisional (sin canción)' : 'con canción de Suno'}
+              {Number.isFinite(Number(trailer.loudnessLufs)) ? ` · ${Number(trailer.loudnessLufs).toFixed(0)} LUFS` : ''}
+            </p>
+            {trailer.savedInDocFolder && <p className="text-[11px] text-slate-400">Guardado en 07_Viral_Clips: {String(trailer.savedInDocFolder).split('/').pop()}</p>}
+            {scriptNewerThanTrailer && <p className="text-[11px] text-amber-300">El guion cambió después de este montaje: pulsa «Montar de nuevo» para aplicarlo.</p>}
+            <a
+              href={media(String(trailer.url || ''))}
+              download={String(trailer.savedInDocFolder || trailer.fileName).split('/').pop()}
+              className="inline-block px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200"
+            >
+              ⬇️ Descargar
+            </a>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

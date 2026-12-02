@@ -89,6 +89,7 @@ import {
 } from '../utils/viralStyle';
 import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetrics } from '../utils/viralFonts';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
+import { ViralTrailerPanel } from './ViralTrailerPanel';
 import { getBrowserGitHubToken, GITHUB_OWNER, GITHUB_REPO, GITHUB_BRANCH } from '../utils/cloudSync';
 import {
   getMediaBridgeSnapshot,
@@ -1923,6 +1924,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       if (!docId || docId !== selectedDocId) return;
       // The Mac could not store the answer: it comes in the event itself
       const directText = String((ev as CustomEvent).detail?.text || '');
+      // A trailer script is kept by the Mac (the Tráiler panel reads it from there): never a clip list
+      if (/"trailer"\s*:/.test(directText)) {
+        setActionToast('⚠️ Gemini escribió el guion del tráiler, pero la Mac no respondió para guardarlo. Vuelve a pedirlo con la Mac encendida.');
+        return;
+      }
       if (directText.trim()) {
         pendingGeminiAnswerRef.current = { docId, text: directText, at: Date.now() };
         setPendingGeminiTick((t) => t + 1);
@@ -3612,6 +3618,20 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
 
           </div>
         </div>
+
+        {/* The documentary's trailer: its script first (to review), then everything else in one go */}
+        {sourceMode === 'doc' && selectedDocId && (
+          <ViralTrailerPanel
+            docId={selectedDocId}
+            docTitle={String((documentaries.find((d) => d.id === selectedDocId) as any)?.title || '')}
+            api={viralApi}
+            media={viralMedia}
+            onAskGemini={(prompt) =>
+              dispatchViralGeminiOrder(buildGeminiViralPayload(prompt, documentaries.find((d) => d.id === selectedDocId) || null))
+            }
+            notify={setActionToast}
+          />
+        )}
 
         {/* STEP 3: WORKSPACE — VIRAL CLIPS LIST + 9:16 INTERACTIVE PLAYER + INSTAGRAM PUBLISHER */}
         {viralClips.length > 0 && selectedClip ? (

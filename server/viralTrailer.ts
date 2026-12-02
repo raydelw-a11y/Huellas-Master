@@ -380,12 +380,13 @@ export function trailerCardAss(opts: {
  * Lines of the end card's title. A title with a colon ("EMPIRE STATE: EL PRECIO DEL CIELO") breaks
  * there, so the name stays whole on its line; any other title is split by `split` as usual.
  */
-export function trailerTitleLines(title: string, split: (text: string) => string[]): string[] {
+export function trailerTitleLines(title: string, split: (text: string) => string[], maxOneLine = 22): string[] {
   const clean = String(title || '').replace(/\s+/g, ' ').trim();
   const m = clean.match(/^(.{2,40}?):\s+(.{2,})$/);
   if (!m) return split(clean);
-  // Each half stays on one line while it is short enough to read there; only a long half is split again
-  const half = (text: string) => (text.length <= 22 ? [text.replace(/[{}\\|]/g, '').toUpperCase()] : split(text));
+  // Each half stays on one line while it is short enough to read there; only a long half is split again.
+  // `maxOneLine` is that length: the cover asks for shorter lines, so its letters come out bigger
+  const half = (text: string) => (text.length <= maxOneLine ? [text.replace(/[{}\\|]/g, '').toUpperCase()] : split(text));
   return [...half(`${m[1].trim()}:`), ...half(m[2].trim())];
 }
 

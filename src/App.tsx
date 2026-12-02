@@ -258,7 +258,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '02:57 AM - 12/02/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '03:57 AM - 12/02/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -4040,6 +4040,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   const sunoCurrentTrackNumRef = React.useRef<number | null>(null);
   const setSunoCurrentTrackNum = (n: number | null) => {
     sunoCurrentTrackNumRef.current = n;
+    // Other screens (the trailer's song in Viral Clips) wait while a documentary song is being made
+    try {
+      (window as any).__HUELLAS_SUNO_TRACK_BUSY__ = n;
+    } catch {}
     setSunoCurrentTrackNumState(n);
   };
   // Etapa 8: botón "Hacer Todo" — id del documental que debe lanzar la cola de canciones al llegar los prompts de Gemini
@@ -13979,7 +13983,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           setThumbOptionsGenerating(false);
           setThumbnailGeneratingOption(null);
           // Etapa 8: un error de FlowMusic (timeout, sin input, descarga fallida) detiene la cola limpia en vez de dejarla colgada
-          if (msg.service === 'SUNO') {
+          // (track 971 is the trailer's song, asked from Viral Clips: it never belongs to this queue)
+          if (msg.service === 'SUNO' && Number(msg.trackNumber) !== 971) {
             const failedNum = Number(msg.trackNumber) || sunoCurrentTrackNumRef.current;
             if (sunoAutoPilotActiveRef.current) {
               setSunoAutoPilotActive(false);
