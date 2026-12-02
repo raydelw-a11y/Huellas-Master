@@ -97,12 +97,13 @@ import {
   spreadWordsEvenly,
   trailerCardAss,
   trailerTitleLines,
+  type TrailerGraphInput,
   type TrailerRecipe,
   type TrailerShotSource,
   type TrailerVoiceLine,
   type TrailerWord,
 } from './server/viralTrailer';
-import { renderTrailerSound } from './server/trailerSound';
+import { analyzeTrailerMusic, renderTrailerSound, writeTrailerMusicStem, type TrailerMusicAnalysis } from './server/trailerSound';
 import {
   VIRAL_FONT_FILES,
   VIRAL_PLAIN_STYLE,
@@ -27593,10 +27594,28 @@ interface ViralTrailerJob {
 }
 const viralTrailerJobs = new Map<string, ViralTrailerJob>();
 
+/** Decodes audio with ffmpeg to 32-bit float samples (interleaved when stereo). `args` hold the input and its format. */
+function decodeViralTrailerAudio(ffmpegBin: string, args: string[]): Promise<Float32Array> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      ffmpegBin,
+      ['-hide_banner', '-v', 'error', ...args, '-vn', '-f', 'f32le', '-'],
+      { encoding: 'buffer', timeout: 180000, maxBuffer: 1024 * 1024 * 1024 },
+      (err, stdout) => {
+        if (err) return reject(new Error(`No se pudo leer la música del tráiler: ${String(err.message || err).slice(0, 200)}`));
+        const buf = stdout as Buffer;
+        const copy = new Uint8Array(buf.length - (buf.length % 4));
+        copy.set(buf.subarray(0, copy.length));
+        resolve(new Float32Array(copy.buffer));
+      }
+    );
+  });
+}
+
 const VIRAL_TRAILER_VOICE_STYLE =
-  'Speak as the narrator of an epic cinema trailer: a very deep, grave, slow voice with weight on every phrase, ' +
-  'restrained intensity and suspense. Land each sentence firmly and leave a short dramatic beat between sentences. ' +
-  'Never cheerful, never casual, never rushed.';
+  'Speak as the narrator of a cinema trailer: a deep, grave voice with urgency and drive. Keep a firm, agile pace, ' +
+  'clearly faster than a documentary narration, with punch on the key words and only the briefest breath between ' +
+  'sentences. Intense and gripping. Never cheerful, never casual, never slow, never drawn out.';
 
 /** A narration line as it comes from the voice: silence cut at both ends and every line at the same level. */
 function trimAndLevelTrailerVoice(pcm: Buffer): Buffer {
@@ -27692,7 +27711,7 @@ async function ensureViralTrailerVoiceLine(
 ): Promise<TrailerVoiceLine & { file: string; fresh: boolean }> {
   const voiceDir = path.join(dir, 'voz');
   fs.mkdirSync(voiceDir, { recursive: true });
-  const key = sha1Of(`v1|${cfg.voice}|${cfg.language}|${VIRAL_TRAILER_VOICE_STYLE}|${text}`).slice(0, 16);
+  const key = sha1Of(`v2|fast|${cfg.voice}|${cfg.language}|${VIRAL_TRAILER_VOICE_STYLE}|${text}`).slice(0, 16);
   const wav = path.join(voiceDir, `${key}.wav`);
   const metaFile = path.join(voiceDir, `${key}.json`);
   if (fs.existsSync(wav) && fs.existsSync(metaFile)) {
@@ -27705,7 +27724,7 @@ async function ensureViralTrailerVoiceLine(
     text,
     voice: cfg.voice,
     style: 'dramatic',
-    speed: 'slow',
+    speed: 'fast',
     language: cfg.language,
     consistencyMode: true,
     customStyleDescription: VIRAL_TRAILER_VOICE_STYLE,
@@ -27736,18 +27755,20 @@ function probeViralTrailerClip(file: string): Promise<{ dur: number; hasAudio: b
 function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean): TrailerRecipe {
   const keep = (list: any): number[] =>
     (Array.isArray(list) ? list : []).map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n) && hasClip(n));
+  // The channel's word rule (no "muerte", "asesino" or their families) holds for what the trailer says and shows
+  const safe = (text: any) => sanitizeBrandSafeEditorialText(String(text || '').replace(/\s+/g, ' ').trim());
   const lines = (Array.isArray(raw?.lines) ? raw.lines : [])
     .map((l: any) => ({
-      text: String(l?.text || '').replace(/\s+/g, ' ').trim(),
-      display: String(l?.display || '').replace(/\s+/g, ' ').trim() || undefined,
+      text: safe(l?.text),
+      display: safe(l?.display) || undefined,
       clips: keep(l?.clips),
     }))
     .filter((l: any) => l.text);
   return {
-    title: String(raw?.title || '').replace(/\s+/g, ' ').trim().slice(0, 80),
+    title: safe(raw?.title).slice(0, 80),
     lines,
     cards: (Array.isArray(raw?.cards) ? raw.cards : [])
-      .map((c: any) => ({ afterLine: Number(c?.afterLine) || 0, text: String(c?.text || '').replace(/\s+/g, ' ').trim().slice(0, 28) }))
+      .map((c: any) => ({ afterLine: Number(c?.afterLine) || 0, text: safe(c?.text).slice(0, 28) }))
       .filter((c: any) => c.afterLine > 0 && c.text),
     burst: keep(raw?.burst),
     hero: keep(raw?.hero),
@@ -27796,9 +27817,35 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     if (line.fresh && i < recipe.lines.length - 1) await new Promise((r) => setTimeout(r, 6500));
   }
 
-  // 2. The plan
+  // 2. The plan. With a song of its own, the trailer is cut on the song's beat: the song is brought to the
+  // nearest tempo whose beat is a whole even number of frames (a stretch of a few percent, pitch untouched)
   setStep('Montaje del tráiler', 32);
-  const timeline = planTrailerTimeline(recipe, voice);
+  const musicFile = ['musica.mp3', 'musica.wav', 'musica.m4a'].map((n) => path.join(dir, n)).find((f) => fs.existsSync(f)) || '';
+  let music: { analysis: TrailerMusicAnalysis; gridBpm: number; tempo: number; sync: boolean } | null = null;
+  if (musicFile) {
+    const mono = await decodeViralTrailerAudio(ffmpegBin, ['-i', musicFile, '-ac', '1', '-ar', '11025']);
+    if (mono.length > 11025 * 20) {
+      const analysis = analyzeTrailerMusic(mono, 11025);
+      const gridBpm = [14, 16, 18, 20, 22]
+        .map((frames) => (60 * TRAILER_FPS) / frames)
+        .sort((a, b) => Math.abs(Math.log(a / analysis.bpm)) - Math.abs(Math.log(b / analysis.bpm)))[0];
+      const tempo = gridBpm / analysis.bpm;
+      // The cuts follow the song's beat only when that beat is beyond doubt: clear over the whole song and
+      // the same tempo in each half. An orchestral piece without a steady pulse plays as it is (a tempo read
+      // wrong by 1% would put the cuts three quarters of a second off by the end)
+      const half = Math.floor(mono.length / 2);
+      const halves = [analyzeTrailerMusic(mono.subarray(0, half), 11025), analyzeTrailerMusic(mono.subarray(half), 11025)];
+      const steady = halves.every((h) => h.beatStrength >= 1.5 && Math.abs(h.bpm / analysis.bpm - 1) < 0.003);
+      const sync = steady && analysis.beatStrength >= 1.5 && Math.abs(tempo - 1) <= 0.1;
+      music = { analysis, gridBpm, tempo: sync ? tempo : 1, sync };
+      console.log(
+        `[Tráiler] Música ${path.basename(musicFile)}: ${analysis.bpm} BPM (fuerza ${analysis.beatStrength}; mitades ${halves.map((h) => h.bpm).join(' y ')}), ` +
+          `clímax en ${analysis.climaxSec} s` +
+          (sync ? ` → cortes al compás, ${gridBpm.toFixed(1)} BPM (×${tempo.toFixed(4)})` : ' → compás poco claro: suena tal cual')
+      );
+    }
+  }
+  const timeline = planTrailerTimeline(music?.sync ? { ...recipe, bpm: music.gridBpm } : recipe, voice);
   const outW = 1440;
   const outH = 2560;
   const look916 = getViral916Look(docId);
@@ -27850,8 +27897,48 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   // 4. Sound: effects, score (or the trailer's own music track when it has one) and the voice on its timeline
   setStep('Sonido del tráiler', 38);
   const sfxFile = path.join(workDir, 'efectos.wav');
-  const musicFile = ['musica.mp3', 'musica.wav', 'musica.m4a'].map((n) => path.join(dir, n)).find((f) => fs.existsSync(f)) || '';
-  const scoreFile = musicFile || path.join(workDir, 'base.wav');
+  const scoreFile = path.join(workDir, 'base.wav');
+  let musicFromSec = 0;
+  if (musicFile) {
+    // Where the song starts: its loudest eight seconds begin three seconds before the burst and, when the
+    // cuts follow its beat, one of its beats falls on the trailer's first frame
+    const tempo = music ? music.tempo : 1;
+    const beat = timeline.beatSec;
+    const total = timeline.totalSec;
+    if (music) {
+      const burstAt = timeline.segments.find((sg) => sg.type === 'shot' && sg.role === 'burst')?.startSec ?? total * 0.7;
+      const maxFrom = Math.max(0, music.analysis.durationSec / tempo - total - 0.3);
+      let from = Math.max(0, Math.min(maxFrom, music.analysis.climaxSec / tempo - (burstAt - 3)));
+      if (music.sync) {
+        const phase = music.analysis.phaseSec / tempo;
+        from = phase + Math.round((from - phase) / beat) * beat;
+        while (from < 0) from += beat;
+        while (from > maxFrom && from - beat >= 0) from -= beat;
+      }
+      musicFromSec = from;
+    }
+    const pcm = await decodeViralTrailerAudio(ffmpegBin, [
+      '-ss',
+      (musicFromSec * tempo).toFixed(4),
+      '-t',
+      ((total + 1) * tempo).toFixed(3),
+      '-i',
+      musicFile,
+      ...(Math.abs(tempo - 1) > 0.0005 ? ['-af', `atempo=${tempo.toFixed(5)}`] : []),
+      '-ac',
+      '2',
+      '-ar',
+      '48000',
+    ]);
+    const frames = pcm.length >> 1;
+    const left = new Float32Array(frames);
+    const right = new Float32Array(frames);
+    for (let i = 0; i < frames; i++) {
+      left[i] = pcm[2 * i];
+      right[i] = pcm[2 * i + 1];
+    }
+    writeTrailerMusicStem({ left, right, durationSec: total, sections: timeline.sections, file: scoreFile });
+  }
   renderTrailerSound({
     durationSec: timeline.totalSec,
     bpm: timeline.bpm,
@@ -27925,7 +28012,7 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     outH * L.bigFontHFrac
   );
   const noticeArt = drawArt('aviso', [recipe.notice || 'DOCUMENTAL COMPLETO|EN YOUTUBE'], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
-  const endArt: Array<{ file: string; x: number; y: number; atSec: number }> = [];
+  const endArt: TrailerGraphInput['endArt'] = [];
   {
     const titleH = titleArt ? titleArt.height - 2 * titleArt.padTop : 0;
     const noticeH = noticeArt ? noticeArt.height - 2 * noticeArt.padTop : 0;
@@ -27935,7 +28022,7 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
       endArt.push({ file: titleArt.path, x: titleArt.x, y: y - titleArt.padTop, atSec: timeline.endCard.titleAtSec });
       y += titleH + gap;
     }
-    if (noticeArt) endArt.push({ file: noticeArt.path, x: noticeArt.x, y: y - noticeArt.padTop, atSec: timeline.endCard.noticeAtSec });
+    if (noticeArt) endArt.push({ file: noticeArt.path, x: noticeArt.x, y: y - noticeArt.padTop, atSec: timeline.endCard.noticeAtSec, hideOnCover: true });
   }
   let logo: { file: string; xPct: number; yPct: number; wPct: number; opacity: number } | null = null;
   try {
@@ -27961,10 +28048,25 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     voiceFile,
     sfxFile,
     scoreFile,
-    scoreGain: musicFile ? 0.5 : 0.62,
+    scoreGain: 0.62,
     sfxGain: 0.9,
     mixGainDb: 0,
+    cover: null as TrailerGraphInput['cover'],
   };
+  // Cover: the gold HD badge of the 9:16 thumbnails, top right, mirrored on the logo's left margin
+  {
+    const badgeFile = THUMB_BADGE_FILES.vertical;
+    if (fs.existsSync(badgeFile)) {
+      const w = Math.max(24, 2 * Math.round((outW * 430) / 3072 / 2));
+      graphInput.cover = {
+        badgeFile,
+        w,
+        x: Math.max(0, outW - Math.round((outW * look916.logoXPct) / 100) - w),
+        y: Math.round((outH * (look916.logoYPct + 1)) / 100),
+      };
+    }
+  }
+  const coverSec = graphInput.cover ? 1 / TRAILER_FPS : 0;
   setStep('Mezcla de sonido', 45);
   let integrated = NaN;
   {
@@ -28017,8 +28119,9 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     '192k',
     '-movflags',
     '+faststart',
+    // The looped stills must never make the file longer than the trailer (plus its cover frame)
     '-t',
-    timeline.totalSec.toFixed(3),
+    (timeline.totalSec + coverSec + (coverSec > 0 ? 0.004 : 0)).toFixed(3),
     tmpOut,
   ];
   // The exact command and what ffmpeg said stay next to the work files, so a failed export can be read and repeated by hand
@@ -28075,6 +28178,9 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     builtAt: stamp,
     loudnessLufs: Number.isFinite(integrated) ? Number((integrated + graphInput.mixGainDb).toFixed(1)) : null,
     music: musicFile ? path.basename(musicFile) : 'provisional',
+    musicFit: music
+      ? { cutsOnBeat: music.sync, bpm: music.analysis.bpm, playedAtBpm: music.sync ? Number(music.gridBpm.toFixed(2)) : null, fromSec: Number((musicFromSec * music.tempo).toFixed(2)) }
+      : null,
     recipe,
     timeline: { bpm: timeline.bpm, segments: timeline.segments, voice: timeline.voice, endCard: timeline.endCard },
   };

@@ -616,3 +616,244 @@ export function renderTrailerSound(opts: {
   }
   return { sfxPeak, scorePeak };
 }
+
+// ---------------------------------------------------------------------------------------------------
+// A real music track under the trailer (the song made for it): its beat, and its place in the mix
+// ---------------------------------------------------------------------------------------------------
+
+export interface TrailerMusicAnalysis {
+  /** Tempo, folded into 75–150 BPM */
+  bpm: number;
+  /** Time of a beat near the start of the track */
+  phaseSec: number;
+  /** Start of the track's loudest eight seconds */
+  climaxSec: number;
+  durationSec: number;
+  /** How much stronger the track is on the beat than off it (1 = no beat found) */
+  beatStrength: number;
+}
+
+/**
+ * Finds a track's tempo, where its beats fall and where it is loudest. `x` is the track in mono.
+ * The tempo comes from how the low and high energy rise (10 ms steps): a first guess by
+ * autocorrelation, then the period and the phase that put the most rises on a steady grid over the
+ * whole track — fine enough (0.01%) for cuts to stay on the beat for minutes.
+ */
+export function analyzeTrailerMusic(x: Float32Array, sr: number): TrailerMusicAnalysis {
+  const hop = Math.max(1, Math.round(sr * 0.01));
+  const hopSec = hop / sr;
+  const n = Math.floor(x.length / hop);
+  const durationSec = x.length / sr;
+  const lp = new Biquad().set('lp', 160, 0.7);
+  const eLow = new Float64Array(n);
+  const eHigh = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let a = 0;
+    let b = 0;
+    for (let j = i * hop; j < (i + 1) * hop; j++) {
+      const low = lp.run(x[j]);
+      const high = x[j] - low;
+      a += low * low;
+      b += high * high;
+    }
+    eLow[i] = Math.log(1e-7 + a / hop);
+    eHigh[i] = Math.log(1e-7 + b / hop);
+  }
+  const rise = new Float64Array(n);
+  for (let i = 1; i < n; i++) rise[i] = Math.max(0, eLow[i] - eLow[i - 1]) + 0.6 * Math.max(0, eHigh[i] - eHigh[i - 1]);
+  // Only what stands out of its own second counts, and a rise spills a little on its neighbours
+  const env = new Float64Array(n);
+  {
+    const half = Math.round(0.5 / hopSec);
+    let sum = 0;
+    for (let i = 0; i < Math.min(n, half); i++) sum += rise[i];
+    for (let i = 0; i < n; i++) {
+      if (i + half < n) sum += rise[i + half];
+      if (i - half - 1 >= 0) sum -= rise[i - half - 1];
+      const mean = sum / (Math.min(n - 1, i + half) - Math.max(0, i - half) + 1);
+      env[i] = Math.max(0, rise[i] - mean);
+    }
+    const copy = Float64Array.from(env);
+    for (let i = 1; i < n - 1; i++) env[i] = 0.25 * copy[i - 1] + 0.5 * copy[i] + 0.25 * copy[i + 1];
+  }
+  let envMean = 0;
+  for (let i = 0; i < n; i++) envMean += env[i];
+  envMean = envMean / Math.max(1, n) || 1e-9;
+
+  // First guess: autocorrelation between 60 and 180 BPM, leaning towards the middle of that range
+  const acf = (lag: number) => {
+    let s = 0;
+    for (let i = 0; i + lag < n; i++) s += env[i] * env[i + lag];
+    return s / Math.max(1, n - lag);
+  };
+  let bestLag = Math.round(0.6 / hopSec);
+  let bestScore = -1;
+  for (let lag = Math.round(60 / 180 / hopSec); lag <= Math.round(1 / hopSec); lag++) {
+    const bpm = 60 / (lag * hopSec);
+    const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 105) / 0.7, 2));
+    const score = (acf(lag) + 0.5 * acf(lag * 2) + 0.25 * acf(lag * 4)) * prior;
+    if (score > bestScore) {
+      bestScore = score;
+      bestLag = lag;
+    }
+  }
+  // Then the exact period and phase: the steady grid that collects the most rises
+  const at = (tSec: number) => {
+    const p = tSec / hopSec;
+    const i = Math.floor(p);
+    if (i < 0 || i + 1 >= n) return 0;
+    const f = p - i;
+    return env[i] * (1 - f) + env[i + 1] * f;
+  };
+  const grid = (period: number, phase: number) => {
+    let s = 0;
+    let c = 0;
+    for (let t = phase; t < durationSec; t += period) {
+      s += at(t);
+      c++;
+    }
+    return c ? s / c : 0;
+  };
+  const p0 = bestLag * hopSec;
+  let period = p0;
+  let phase = 0;
+  let best = -1;
+  for (let k = -150; k <= 150; k++) {
+    const p = p0 * (1 + k * 0.0001);
+    for (let ph = 0; ph < p; ph += 0.005) {
+      const s = grid(p, ph);
+      if (s > best) {
+        best = s;
+        period = p;
+        phase = ph;
+      }
+    }
+  }
+  // A finer pass around the winner
+  for (let k = -20; k <= 20; k++) {
+    const p = period * (1 + k * 0.00001);
+    for (let ph = Math.max(0, phase - 0.01); ph <= phase + 0.01; ph += 0.001) {
+      const s = grid(p, ph);
+      if (s > best) {
+        best = s;
+        period = p;
+        phase = ph;
+      }
+    }
+  }
+  let bpm = 60 / period;
+  while (bpm >= 150) bpm /= 2;
+  while (bpm < 75) bpm *= 2;
+
+  // Loudest eight seconds
+  const step = Math.round(0.5 * sr);
+  const blocks = Math.floor(x.length / step);
+  const pow = new Float64Array(blocks);
+  for (let i = 0; i < blocks; i++) {
+    let s = 0;
+    for (let j = i * step; j < (i + 1) * step; j++) s += x[j] * x[j];
+    pow[i] = s / step;
+  }
+  let climaxSec = 0;
+  let climaxPow = -1;
+  for (let i = 0; i + 16 <= blocks; i++) {
+    let s = 0;
+    for (let j = i; j < i + 16; j++) s += pow[j];
+    if (s > climaxPow) {
+      climaxPow = s;
+      climaxSec = i * 0.5;
+    }
+  }
+  return {
+    bpm: Number(bpm.toFixed(3)),
+    phaseSec: Number((phase % (60 / bpm)).toFixed(4)),
+    climaxSec,
+    durationSec: Number(durationSec.toFixed(3)),
+    beatStrength: Number((best / envMean).toFixed(2)),
+  };
+}
+
+/**
+ * How loud the trailer's music plays at each level (RMS of the section, in dBFS, before the mix): silent in
+ * the black after the burst, full in the burst. A song has dynamics of its own — a quiet opening, a loud
+ * ending — that rarely match the trailer's; each section is brought to its level's loudness, so the voice
+ * keeps the same margin over any song.
+ */
+const MUSIC_LEVEL_DB = [-120, -21, -19.5, -17.5, -16, -13.5];
+
+/**
+ * Makes the stretch of a music track that plays under a trailer follow the trailer: its loudest eight
+ * seconds are brought to `targetRmsDb`, then each section is turned up or down to its level's loudness
+ * (down to silence in a few hundredths of a second, back up in a fifth), and the stem is written at
+ * 48 kHz stereo.
+ * `left` and `right` are the stretch already cut and at 48 kHz. Returns the stem's peak.
+ */
+export function writeTrailerMusicStem(opts: {
+  left: Float32Array;
+  right: Float32Array;
+  durationSec: number;
+  sections: TrailerScoreSection[];
+  file: string;
+  targetRmsDb?: number;
+}): number {
+  const total = Math.ceil(opts.durationSec * TRAILER_SR);
+  const buf: Stereo = [new Float32Array(total), new Float32Array(total)];
+  const have = Math.min(total, opts.left.length, opts.right.length);
+  buf[0].set(opts.left.subarray(0, have));
+  buf[1].set(opts.right.subarray(0, have));
+  // Level: the loudest eight seconds decide
+  const win = 8 * TRAILER_SR;
+  const step = TRAILER_SR / 2;
+  let loud = 0;
+  for (let i = 0; i + step <= have; i += step) {
+    let s = 0;
+    let c = 0;
+    for (let j = i; j < Math.min(have, i + win); j++) {
+      const m = 0.5 * (buf[0][j] + buf[1][j]);
+      s += m * m;
+      c++;
+    }
+    if (c >= step) loud = Math.max(loud, Math.sqrt(s / c));
+  }
+  let k = loud > 1e-5 ? Math.pow(10, (opts.targetRmsDb ?? -14) / 20) / loud : 1;
+  const peak0 = peakOf(buf);
+  if (peak0 * k > 0.9) k = 0.9 / peak0;
+  // The trailer's arc: one gain per section, from how loud the song is there and how loud it should be
+  const sorted = [...opts.sections].sort((a, b) => a.startSec - b.startSec);
+  const gainOf = sorted.map((sec) => {
+    const level = Math.max(0, Math.min(5, sec.level));
+    if (level === 0) return 0;
+    const a = Math.max(0, Math.floor(sec.startSec * TRAILER_SR));
+    const b = Math.min(have, Math.ceil(sec.endSec * TRAILER_SR));
+    let sum = 0;
+    for (let j = a; j < b; j++) {
+      const m = 0.5 * (buf[0][j] + buf[1][j]) * k;
+      sum += m * m;
+    }
+    const rms = b > a ? Math.sqrt(sum / (b - a)) : 0;
+    if (rms < 1e-4) return 1;
+    // Never more than 5 dB up (a bare passage stays bare) nor more than 12 dB down
+    return Math.max(0.25, Math.min(1.8, Math.pow(10, MUSIC_LEVEL_DB[level] / 20) / rms));
+  });
+  const up = 1 - Math.exp(-1 / (0.07 * TRAILER_SR));
+  const down = 1 - Math.exp(-1 / (0.012 * TRAILER_SR));
+  let si = 0;
+  let target = gainOf[0] ?? 1;
+  let g = target;
+  const fadeIn = Math.round(0.03 * TRAILER_SR);
+  const fadeOut = Math.round(0.06 * TRAILER_SR);
+  for (let i = 0; i < total; i++) {
+    if (i % 128 === 0) {
+      const t = i / TRAILER_SR;
+      while (si < sorted.length - 1 && t >= sorted[si].endSec - 1e-6) si++;
+      if (sorted[si] && t >= sorted[si].startSec - 1e-6) target = gainOf[si];
+    }
+    // Only the cut to silence is abrupt; between two playing sections the gain glides
+    g += (target - g) * (target === 0 ? down : up);
+    const edge = (i < fadeIn ? i / fadeIn : 1) * (i > total - fadeOut ? (total - i) / fadeOut : 1);
+    buf[0][i] *= k * g * edge;
+    buf[1][i] *= k * g * edge;
+  }
+  writeStereoWav(opts.file, buf);
+  return peakOf(buf);
+}

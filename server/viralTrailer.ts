@@ -113,6 +113,9 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
   let t = 0;
   let afterBlack = false;
   let cutSide = 1;
+  // Cuts inside a block since the last one that had a sound: only one cut in three gets a soft whoosh,
+  // so the picture can change fast without the sound hammering every change
+  let quietCuts = 0;
 
   const pushShots = (clips: number[], beatsList: number[], role: 'body' | 'burst' | 'question', zoomOf?: (k: number) => number) => {
     clips.forEach((clip, k) => {
@@ -147,14 +150,15 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
         } else if (afterBlack) {
           sfx.push({ kind: 'hit', t: cutT, gain: 0.72, metal: true });
         } else {
-          sfx.push({ kind: 'whoosh', t: cutT, gain: 0.6, pan: cutSide });
-          if (per <= 3) sfx.push({ kind: 'hit', t: cutT, gain: 0.42 });
+          // A new sentence: one whoosh, no blow
+          sfx.push({ kind: 'whoosh', t: cutT, gain: 0.5, pan: cutSide });
           cutSide = -cutSide;
         }
-      } else if (per <= 3) {
-        sfx.push({ kind: 'whoosh', t: cutT, gain: 0.5, pan: cutSide });
-        if (per === 2) sfx.push({ kind: 'hit', t: cutT, gain: 0.34, pan: cutSide * 0.3, metal: k % 2 === 1 });
+        quietCuts = 0;
+      } else if (++quietCuts >= 3) {
+        sfx.push({ kind: 'whoosh', t: cutT, gain: 0.38, pan: cutSide });
         cutSide = -cutSide;
+        quietCuts = 0;
       }
       cutT += beatsList[k] * beat;
     }
@@ -174,23 +178,23 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
     }
   }
 
-  // The burst: very short shots, faster in its second half, with a blow on every cut
+  // The burst: very short shots, faster in its second half. The blows mark every second beat, not every
+  // cut: the riser and the music carry the rest
   const burst = uniqueClips(recipe.burst, used);
   if (burst.length >= 4) {
     const burstStart = t;
     const nLong = Math.max(1, Math.min(4, Math.floor(burst.length / 3)));
     const beatsList = burst.map((_, k) => (k < nLong ? 1 : 0.5));
-    let cutT = burstStart;
-    burst.forEach((_, k) => {
+    const burstBeats = beatsList.reduce((a, b) => a + b, 0);
+    for (let b = 0; b < burstBeats - 0.01; b += 2) {
       sfx.push({
         kind: 'hit',
-        t: cutT,
-        gain: 0.5 + 0.5 * (k / Math.max(1, burst.length - 1)),
-        metal: k % 2 === 0,
-        pan: k % 2 === 0 ? -0.4 : 0.4,
+        t: burstStart + b * beat,
+        gain: 0.55 + 0.4 * (b / Math.max(1, burstBeats - 2)),
+        metal: (b / 2) % 2 === 0,
+        pan: (b / 2) % 2 === 0 ? -0.35 : 0.35,
       });
-      cutT += beatsList[k] * beat;
-    });
+    }
     pushShots(burst, beatsList, 'burst', (k) => (k % 2 === 1 ? 1.12 : 1));
     sfx.push({ kind: 'riser', t: burstStart, dur: t - burstStart, gain: 1 });
     sections.push({ startSec: burstStart, endSec: t, level: 5 });
@@ -230,7 +234,7 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
     { kind: 'boom', t: endStart, gain: 0.8 },
     { kind: 'boom', t: Math.min(endStart + endDur - 1.3, endStart + endLead + voice[closing].durSec + 0.15), gain: 1 }
   );
-  sections.push({ startSec: endStart, endSec: endStart + endDur, level: 2 });
+  sections.push({ startSec: endStart, endSec: endStart + endDur, level: 1 });
   t = Number((endStart + endDur).toFixed(6));
 
   return {
@@ -444,8 +448,14 @@ export interface TrailerGraphInput {
   assFile: string;
   fontsDir: string;
   logo?: { file: string; xPct: number; yPct: number; wPct: number; opacity: number } | null;
-  /** End card images (transparent PNGs laid at x, y) */
-  endArt: Array<{ file: string; x: number; y: number; atSec: number }>;
+  /** End card images (transparent PNGs laid at x, y); `hideOnCover` ones leave before the cover frame */
+  endArt: Array<{ file: string; x: number; y: number; atSec: number; hideOnCover?: boolean }>;
+  /**
+   * Cover: one more frame after the trailer — the end card's picture with the title and the logo, without
+   * the notice, and the gold HD badge — so it can be picked as the cover on any network. With a cover the
+   * picture does not fade to black at the end.
+   */
+  cover?: { badgeFile: string; x: number; y: number; w: number } | null;
   voiceFile: string;
   sfxFile: string;
   /** The score stem, or the trailer's own music track */
@@ -515,11 +525,13 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
       }
       pieceLabels.push(`[v${k}][a${k}]`);
     });
-    parts.push(`${pieceLabels.join('')}concat=n=${timeline.segments.length}:v=1:a=1[vcat][anat]`);
+    parts.push(`${pieceLabels.join('')}concat=n=${timeline.segments.length}:v=1:a=1[vcat0][anat]`);
+    // The cover is the end card's last frame held one frame longer
+    parts.push(`[vcat0]${input.cover ? 'tpad=stop=1:stop_mode=clone' : 'null'}[vcat]`);
     natLabel = '[anat]';
     let v = 'vcat';
     if (input.logo?.file) {
-      args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', total.toFixed(3), '-i', input.logo.file);
+      args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', (total + 0.2).toFixed(3), '-i', input.logo.file);
       const blacks = timeline.segments
         .filter((s) => s.type === 'black')
         .map((s) => `between(t,${s.startSec.toFixed(3)},${(s.startSec + s.durSec - 0.001).toFixed(3)})`);
@@ -535,15 +547,30 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
     parts.push(`[${v}]ass='${esc(input.assFile)}':fontsdir='${esc(input.fontsDir)}'[vass]`);
     v = 'vass';
     input.endArt.forEach((art, k) => {
-      args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', total.toFixed(3), '-i', art.file);
+      args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', (total + 0.2).toFixed(3), '-i', art.file);
+      const shown =
+        input.cover && art.hideOnCover
+          ? `between(t,${art.atSec.toFixed(3)},${(total - 0.002).toFixed(3)})`
+          : `gte(t,${art.atSec.toFixed(3)})`;
       parts.push(
         `[${idx}:v]format=rgba,fade=t=in:st=${art.atSec.toFixed(3)}:d=0.35:alpha=1[ea${k}]`,
-        `[${v}][ea${k}]overlay=${Math.round(art.x)}:${Math.round(art.y)}:enable='gte(t,${art.atSec.toFixed(3)})'[ve${k}]`
+        `[${v}][ea${k}]overlay=${Math.round(art.x)}:${Math.round(art.y)}:enable='${shown}'[ve${k}]`
       );
       v = `ve${k}`;
       idx++;
     });
-    parts.push(`[${v}]fade=t=out:st=${Math.max(0, total - 0.45).toFixed(3)}:d=0.45,format=yuv420p[vout]`);
+    if (input.cover) {
+      args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', (total + 0.2).toFixed(3), '-i', input.cover.badgeFile);
+      parts.push(
+        `[${idx}:v]scale=${Math.max(24, Math.round(input.cover.w))}:-1:flags=lanczos,format=rgba[hd]`,
+        `[${v}][hd]overlay=${Math.round(input.cover.x)}:${Math.round(input.cover.y)}:enable='gte(t,${(total - 0.002).toFixed(3)})'[vhd]`
+      );
+      v = 'vhd';
+      idx++;
+      parts.push(`[${v}]format=yuv420p[vout]`);
+    } else {
+      parts.push(`[${v}]fade=t=out:st=${Math.max(0, total - 0.45).toFixed(3)}:d=0.45,format=yuv420p[vout]`);
+    }
   }
 
   const voiceIdx = idx++;
@@ -556,10 +583,11 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
       `acompressor=threshold=0.1:ratio=3:attack=6:release=140:makeup=2,aformat=sample_fmts=fltp:channel_layouts=stereo,asplit=4[vdry][vkey][vkey2][vsend]`,
     `[vsend]aecho=0.8:0.7:70|113:0.26|0.17,highpass=f=220,lowpass=f=3600,volume=0.5[vwet]`,
     `[vdry][vwet]amix=inputs=2:normalize=0:duration=first[voc]`,
-    // The score ducks under the voice and comes back up in the gaps. Measured on the pilot, the voice
-    // stays 9 dB or more over the music at its loudest and about 20 dB over it at its quietest
+    // The score ducks under the voice and comes back up in the gaps — by 20 dB at most (`mix`), so a dense
+    // sentence does not push the music out of hearing. Measured on the pilot, the voice stays 9 dB or more
+    // over the music at its loudest and about 20 dB over it at its quietest
     `[${scoreIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.scoreGain.toFixed(3)}[sc0]`,
-    `[sc0][vkey]sidechaincompress=threshold=0.012:ratio=8:attack=15:release=600[scd]`,
+    `[sc0][vkey]sidechaincompress=threshold=0.012:ratio=8:attack=15:release=600:mix=0.9[scd]`,
     // The effects give way too, more gently: a hit between two words still lands, its tail does not cover the next one
     `[${sfxIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.sfxGain.toFixed(3)}[fx0]`,
     `[fx0][vkey2]sidechaincompress=threshold=0.03:ratio=3:attack=10:release=250[fx]`
