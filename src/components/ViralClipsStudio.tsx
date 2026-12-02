@@ -3638,6 +3638,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             youtubeUrl={docYoutubeUrl}
             onYoutubeUrl={setDocYoutubeUrl}
             websiteComment={VIRAL_WEBSITE_COMMENT}
+            tapHereText={tapHereText}
+            onOtherTapHere={() => setTapHereIdx(pickViralTapHereIndex())}
           />
         )}
 

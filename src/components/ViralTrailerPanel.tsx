@@ -86,6 +86,9 @@ export function ViralTrailerPanel(props: {
   onYoutubeUrl: (url: string) => void;
   /** Second comment, for Facebook only: the channel's website */
   websiteComment: string;
+  /** Call to tap the link (for the story's link sticker): the text shown now and a way to pick another */
+  tapHereText: string;
+  onOtherTapHere: () => void;
 }) {
   const { docId, api, media, notify } = props;
   const [info, setInfo] = useState<TrailerInfo | null>(null);
@@ -514,6 +517,24 @@ export function ViralTrailerPanel(props: {
               <props.CopyButton look="box" label="📋 Copiar" disabled={!props.youtubeUrl.trim()} getText={() => props.youtubeUrl.trim()} />
             </div>
             {offline && <p className="text-[10px] text-slate-500">Con la Mac apagada el enlace sirve para copiar, pero no se guarda.</p>}
+          </div>
+          {/* Call to tap the link: every network */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] font-bold text-slate-300">👆 Texto del enlace:</span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={props.onOtherTapHere}
+                  title="Cambiar por otro de los textos, al azar"
+                  className="text-[11px] text-sky-300 hover:text-sky-200 cursor-pointer"
+                >
+                  🔄 Otro texto
+                </button>
+                <props.CopyButton label="Copiar texto del enlace" getText={() => props.tapHereText} />
+              </div>
+            </div>
+            <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words">{props.tapHereText}</p>
           </div>
           {/* Website comment: Facebook only */}
           {props.linkPlace === 'comments' && (
