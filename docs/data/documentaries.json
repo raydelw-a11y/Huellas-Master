@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-02T04:52:37.044Z",
+    "updatedAt": "2026-12-02T04:53:01.101Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,12 +276,13 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796187157044",
+      "PROMPTS_RESTORED_AT": "1796187181101",
       "FIELD_CLEARED_AT_rawSunoText": "0",
       "STAGE9_TITLE_OPTIONS": "Así Era Construir el Empire State en 1930 Sin Arneses ni Redes | Documental Completo\nUn Día a 381 Metros: Los 3,400 Obreros del Empire State en 1930 | Documental Completo\nCómo los Obreros del Empire State Sobrevivían sin Red en 1930 | Documental Completo\nLa Rutina Extrema en las Vigas del Empire State (1930-1931) | Documental Completo\nEl Empire State en 1930: Acero a Mil Grados en la Gran Depresión | Documental Completo",
       "FIELD_CLEARED_AT_publishTitle": "0",
       "FIELD_CLEARED_AT_rawYoutubeMetadata": "0",
-      "FIELD_CLEARED_AT_rawFacebookMetadata": "0"
+      "FIELD_CLEARED_AT_rawFacebookMetadata": "0",
+      "FIELD_CLEARED_AT_youtubeTags": "0"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
@@ -5460,7 +5461,7 @@
     "aiNote": "",
     "slogan": "Cada historia deja una huella. Aquí seguimos sus rastros.",
     "hashtags": "",
-    "youtubeTags": "",
+    "youtubeTags": "construcción del Empire State, Empire State Building 1930, obreros del Empire State, documental en español, historia de Nueva York, Gran Depresión 1930, hermanos Starrett, rascacielos Manhattan, obreros sin arnés, historia del siglo XX, ingeniería histórica, remachadores 1930, indígenas mohawk, Lewis Hine, cómo se construyó el Empire State, documentales de historia, arquitectura Nueva York, Manhattan años 30, historia real, Huellas de la Humanidad, vida cotidiana 1930, Estados Unidos 1930",
     "pinnedComment": "Casi siete siglos después de 1325, el antiguo lago de Texcoco sigue recordándonos bajo el asfalto del siglo XXI que nuestra historia cotidiana siempre estará ligada al agua. ¿Vivirías tú en una ciudad que se hunde mientras busca agua limpia, o guardas algún recuerdo familiar sobre las lluvias y la escasez en tu tierra? Cuéntanos tu historia o reflexión aquí abajo, te leemos en los comentarios.",
     "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
     "downloadFolderName": "Video 31 Construcción del Empire State",
