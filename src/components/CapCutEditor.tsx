@@ -8953,6 +8953,35 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           videoTimeRange: st.videoTimeRange,
         };
       });
+      // No long stretch without music. The first song always starts with Clip 1, wherever the Intro is; when Gemini
+      // had placed it later (a documentary with the Intro after the opening), moving it left its slot longer than
+      // the song itself and more than two minutes of silence before the second one (Video 31). A song never takes
+      // more room than its own length, and when any silence between songs passes the limit the songs are spread
+      // again with the same silence between each, from Clip 1 to the end of the last song.
+      const MAX_MUSIC_GAP_SEC = 90;
+      const cardDurSec = (st: { duration?: string }) =>
+        parseClockSec((String(st.duration || '').match(/\d{1,2}:\d{2}/) || [''])[0]) || 0;
+      builtMusic.forEach((bm, idx) => {
+        const own = cardDurSec(sunoList[idx]);
+        if (own >= 5 && bm.duration > own + 0.5) bm.duration = own;
+      });
+      if (builtMusic.length > 1) {
+        const lastSong = builtMusic[builtMusic.length - 1];
+        const spanStart = builtMusic[0].start;
+        const spanEnd = lastSong.start + lastSong.duration;
+        const sumDur = builtMusic.reduce((acc, bm) => acc + bm.duration, 0);
+        const widestGap = builtMusic
+          .slice(1)
+          .reduce((mx, bm, i) => Math.max(mx, bm.start - (builtMusic[i].start + builtMusic[i].duration)), 0);
+        const evenGap = (spanEnd - spanStart - sumDur) / (builtMusic.length - 1);
+        if (widestGap > MAX_MUSIC_GAP_SEC && evenGap >= 0 && evenGap < widestGap - 1) {
+          let cursor = spanStart;
+          builtMusic.forEach((bm) => {
+            bm.start = Number(cursor.toFixed(2));
+            cursor += bm.duration + evenGap;
+          });
+        }
+      }
       setMusicTracks((prev) =>
         builtMusic.map((bm) => {
           const prevMatch =
