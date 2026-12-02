@@ -442,7 +442,7 @@ export function ViralTrailerPanel(props: {
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <span className="font-bold text-amber-300">🎬 Tráiler del documental</span>
         <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 shrink-0">
-          {working ? 'Creándose…' : trailer ? `Listo · ${Math.round(Number(trailer.durationSec) || 0)} s` : recipe ? 'Guion por revisar' : 'Sin guion'}
+          {offline ? 'Copia guardada · Mac apagada' : working ? 'Creándose…' : trailer ? `Listo · ${Math.round(Number(trailer.durationSec) || 0)} s` : recipe ? 'Guion por revisar' : 'Sin guion'}
         </span>
       </div>
       <p className="text-[11px] text-slate-400">
