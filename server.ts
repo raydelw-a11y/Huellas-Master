@@ -27753,9 +27753,13 @@ function probeViralTrailerClip(file: string): Promise<{ dur: number; hasAudio: b
   });
 }
 
-function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean): TrailerRecipe {
-  const keep = (list: any): number[] =>
-    (Array.isArray(list) ? list : []).map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n) && hasClip(n));
+function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, isStill: (n: number) => boolean = () => false): TrailerRecipe {
+  // Scenes with movement go first in every list: still images are used only when a line runs out of moving
+  // scenes (the plan takes as many as it needs from the front), and a trailer never opens on one
+  const keep = (list: any): number[] => {
+    const ok = (Array.isArray(list) ? list : []).map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n) && hasClip(n));
+    return [...ok.filter((n: number) => !isStill(n)), ...ok.filter((n: number) => isStill(n))];
+  };
   // The channel's word rule (no "muerte", "asesino" or their families) holds for what the trailer says and shows
   const safe = (text: any) => sanitizeBrandSafeEditorialText(String(text || '').replace(/\s+/g, ' ').trim());
   const lines = (Array.isArray(raw?.lines) ? raw.lines : [])
@@ -27799,7 +27803,11 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     } catch {}
   }
   if (fileOf.size === 0) throw new Error('Las escenas del documental no están en esta Mac.');
-  const recipe = normalizeViralTrailerRecipe(rawRecipe, (n) => fileOf.has(n));
+  const stills = new Set<number>((Array.isArray(doc.clips) ? doc.clips : []).filter((c: any) => c?.isStaticBroll).map((c: any) => Number(c.clipNumber)));
+  const recipe = normalizeViralTrailerRecipe(rawRecipe, (n) => fileOf.has(n), (n) => stills.has(n));
+  if (recipe.lines[0] && (recipe.lines[0].clips.length === 0 || stills.has(recipe.lines[0].clips[0]))) {
+    throw new Error('El tráiler tiene que abrir con una escena con movimiento, no con una imagen fija.');
+  }
   if (!recipe.title) throw new Error('El tráiler no tiene título.');
   const dir = viralTrailerDirFor(docId);
   const workDir = path.join(dir, 'trabajo');
@@ -28002,7 +28010,8 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
         outH,
         words,
         captionStyle: 'yellow_white',
-        wordsPerLine: 3,
+        // Trailers show one word at a time, at the viral size of the other clips
+        wordsPerLine: 1,
         fontSizeScale: 1.3,
         captionYPercent,
         captionEmOfHeight: look916.captionEmOfHeight,
@@ -28037,10 +28046,18 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     const titleH = titleArt ? titleArt.height - 2 * titleArt.padTop : 0;
     const noticeH = noticeArt ? noticeArt.height - 2 * noticeArt.padTop : 0;
     const gap = titleArt && noticeArt ? Math.round(outH * 0.022) : 0;
-    // The title sits where the big title of every other viral clip sits: under the logo
-    let y = Math.round((outH * (look916.hookBannerTopPct ?? 13.5)) / 100);
+    // In the last scene the title and the notice sit in the middle of the picture; on the cover (the last
+    // frame) the title goes where the big title of every other viral clip goes, under the logo
+    let y = Math.round(outH * 0.5 - (titleH + gap + noticeH) / 2);
     if (titleArt) {
-      endArt.push({ file: titleArt.path, x: titleArt.x, y: y - titleArt.padTop, atSec: timeline.endCard.titleAtSec });
+      endArt.push({ file: titleArt.path, x: titleArt.x, y: y - titleArt.padTop, atSec: timeline.endCard.titleAtSec, hideOnCover: true });
+      endArt.push({
+        file: titleArt.path,
+        x: titleArt.x,
+        y: Math.round((outH * (look916.hookBannerTopPct ?? 13.5)) / 100) - titleArt.padTop,
+        atSec: timeline.totalSec,
+        onlyOnCover: true,
+      });
       y += titleH + gap;
     }
     if (noticeArt) endArt.push({ file: noticeArt.path, x: noticeArt.x, y: y - noticeArt.padTop, atSec: timeline.endCard.noticeAtSec, hideOnCover: true });

@@ -200,9 +200,11 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
     sections.push({ startSec: burstStart, endSec: t, level: 5 });
     // Slam to black and silence
     sfx.push({ kind: 'boom', t, gain: 1.12 }, { kind: 'subdrop', t: t + 0.04, dur: 1.6, gain: 0.75 });
-    segments.push({ type: 'black', startSec: t, durSec: 2 * beat, text: '' });
-    sections.push({ startSec: t, endSec: t + 2 * beat, level: 0 });
-    t = Number((t + 2 * beat).toFixed(6));
+    // The silence after the burst: two beats and half a second more, so the question lands on a held breath
+    const hush = Number((2 * beat + 15 / TRAILER_FPS).toFixed(6));
+    segments.push({ type: 'black', startSec: t, durSec: hush, text: '' });
+    sections.push({ startSec: t, endSec: t + hush, level: 0 });
+    t = Number((t + hush).toFixed(6));
   }
 
   // The question, over slow shots and an almost bare score
@@ -449,7 +451,7 @@ export interface TrailerGraphInput {
   fontsDir: string;
   logo?: { file: string; xPct: number; yPct: number; wPct: number; opacity: number } | null;
   /** End card images (transparent PNGs laid at x, y); `hideOnCover` ones leave before the cover frame */
-  endArt: Array<{ file: string; x: number; y: number; atSec: number; hideOnCover?: boolean }>;
+  endArt: Array<{ file: string; x: number; y: number; atSec: number; hideOnCover?: boolean; onlyOnCover?: boolean }>;
   /**
    * Cover: one more frame after the trailer — the end card's picture with the title and the logo, without
    * the notice, and the gold HD badge — so it can be picked as the cover on any network. With a cover the
@@ -548,12 +550,13 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
     v = 'vass';
     input.endArt.forEach((art, k) => {
       args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', (total + 0.2).toFixed(3), '-i', art.file);
-      const shown =
-        input.cover && art.hideOnCover
+      const shown = art.onlyOnCover
+        ? `gte(t,${(total - 0.002).toFixed(3)})`
+        : input.cover && art.hideOnCover
           ? `between(t,${art.atSec.toFixed(3)},${(total - 0.002).toFixed(3)})`
           : `gte(t,${art.atSec.toFixed(3)})`;
       parts.push(
-        `[${idx}:v]format=rgba,fade=t=in:st=${art.atSec.toFixed(3)}:d=0.35:alpha=1[ea${k}]`,
+        `[${idx}:v]format=rgba${art.onlyOnCover ? '' : `,fade=t=in:st=${art.atSec.toFixed(3)}:d=0.35:alpha=1`}[ea${k}]`,
         `[${v}][ea${k}]overlay=${Math.round(art.x)}:${Math.round(art.y)}:enable='${shown}'[ve${k}]`
       );
       v = `ve${k}`;
