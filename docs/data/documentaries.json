@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-23T02:44:27.074Z",
-    "updatedAt": "2026-12-02T04:36:57.628Z",
+    "updatedAt": "2026-12-02T04:37:21.456Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -276,8 +276,10 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_pinnedComment": "0",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796186217628",
-      "FIELD_CLEARED_AT_rawSunoText": "0"
+      "PROMPTS_RESTORED_AT": "1796186241456",
+      "FIELD_CLEARED_AT_rawSunoText": "0",
+      "STAGE9_TITLE_OPTIONS": "Así Era Construir el Empire State en 1930 Sin Arneses ni Redes | Documental Completo\nUn Día a 381 Metros: Los 3,400 Obreros del Empire State en 1930 | Documental Completo\nCómo los Obreros del Empire State Sobrevivían sin Red en 1930 | Documental Completo\nLa Rutina Extrema en las Vigas del Empire State (1930-1931) | Documental Completo\nEl Empire State en 1930: Acero a Mil Grados en la Gran Depresión | Documental Completo",
+      "FIELD_CLEARED_AT_publishTitle": "0"
     },
     "compiledMasterPrompt": "",
     "topic": "La rutina extrema de los 3,400 obreros y los hermanos Starrett al levantar sin arneses el Empire State en Nueva York entre 1930 y 1931 durante la Gran Depresión, reconstruida como una jornada sensorial completa de diez horas desde el asfalto hasta los 381 metros para responder cómo el cuerpo humano lograba comer, coordinarse y ensamblar acero incandescente sobre las nubes sin caer al abismo.",
