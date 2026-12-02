@@ -1,0 +1,574 @@
+import type { TrailerScoreSection, TrailerSfxEvent } from './trailerSound';
+
+// Trailer of a documentary for Viral Clips: its own narration over fast cuts of the documentary's best scenes,
+// black cards between blocks, a burst of very short shots, a question and an end card with the title.
+// This file is the plan (what is on screen and what sounds at every second) and the ffmpeg graph that builds
+// it; the voice, the files and the job live in server.ts.
+
+export interface TrailerRecipeLine {
+  /** What the voice says */
+  text: string;
+  /** The same sentence as it is written on screen when it differs (figures as numerals: "3.439 hombres") */
+  display?: string;
+  /** Scenes of the documentary shown under this line, the strongest first */
+  clips: number[];
+}
+
+export interface TrailerRecipe {
+  /** Title of the end card */
+  title: string;
+  /**
+   * Narration, in order. The last line is the closing one (spoken over the end card) and the one before it is
+   * the question the trailer leaves open; the rest are the body.
+   */
+  lines: TrailerRecipeLine[];
+  /** Black cards: `afterLine` is the number (1 = first) of the body line each one follows */
+  cards: Array<{ afterLine: number; text: string }>;
+  /** Scenes of the fast run before the question (no voice) */
+  burst: number[];
+  /** Scene of the end card (first one that exists) */
+  hero: number[];
+  bpm?: number;
+  /** Line under the title on the end card */
+  notice?: string;
+  /** Prompt for the trailer's own music track (kept with the recipe) */
+  musicPrompt?: string;
+}
+
+export interface TrailerWord {
+  word: string;
+  start: number;
+  end: number;
+}
+
+export interface TrailerVoiceLine {
+  durSec: number;
+  /** Times from the start of the line's own audio */
+  words: TrailerWord[];
+}
+
+export type TrailerSegment =
+  | {
+      type: 'shot';
+      clip: number;
+      startSec: number;
+      durSec: number;
+      role: 'body' | 'burst' | 'question' | 'end';
+      zoom: number;
+    }
+  | { type: 'black'; startSec: number; durSec: number; text: string };
+
+export interface TrailerTimeline {
+  bpm: number;
+  beatSec: number;
+  totalSec: number;
+  segments: TrailerSegment[];
+  /** Where each narration line starts */
+  voice: Array<{ line: number; startSec: number; durSec: number }>;
+  sfx: TrailerSfxEvent[];
+  sections: TrailerScoreSection[];
+  endCard: { startSec: number; durSec: number; titleAtSec: number; noticeAtSec: number };
+}
+
+export const TRAILER_FPS = 30;
+
+/** The beat as a whole, even number of frames (so half a beat is whole frames too). */
+export function trailerBeatSec(bpm?: number): number {
+  const b = Math.max(84, Math.min(126, Number(bpm) || 100));
+  const frames = Math.round((TRAILER_FPS * 60) / b / 2) * 2;
+  return frames / TRAILER_FPS;
+}
+
+const uniqueClips = (list: number[] | undefined, used: Set<number>): number[] => {
+  const out: number[] = [];
+  for (const raw of Array.isArray(list) ? list : []) {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || used.has(n) || out.includes(n)) continue;
+    out.push(n);
+  }
+  return out;
+};
+
+/**
+ * Lays the trailer out on its beat grid. Every cut falls on a beat (or half a beat in the burst), so the
+ * score, the impacts and the picture move together.
+ */
+export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLine[]): TrailerTimeline {
+  const beat = trailerBeatSec(recipe.bpm);
+  const bpm = 60 / beat;
+  const lines = recipe.lines;
+  if (lines.length < 4) throw new Error('El tráiler necesita al menos cuatro líneas de narración.');
+  if (voice.length !== lines.length) throw new Error('Falta la voz de alguna línea del tráiler.');
+  const closing = lines.length - 1;
+  const question = lines.length - 2;
+  const nBody = question;
+  const segments: TrailerSegment[] = [];
+  const voiceAt: TrailerTimeline['voice'] = [];
+  const sfx: TrailerSfxEvent[] = [];
+  const sections: TrailerScoreSection[] = [];
+  const used = new Set<number>();
+  // The end card's scene is kept for the end card
+  const hero = uniqueClips(recipe.hero, used)[0];
+  if (hero !== undefined) used.add(hero);
+  let t = 0;
+  let afterBlack = false;
+  let cutSide = 1;
+
+  const pushShots = (clips: number[], beatsList: number[], role: 'body' | 'burst' | 'question', zoomOf?: (k: number) => number) => {
+    clips.forEach((clip, k) => {
+      const durSec = beatsList[k] * beat;
+      segments.push({ type: 'shot', clip, startSec: t, durSec, role, zoom: zoomOf ? zoomOf(k) : 1 });
+      used.add(clip);
+      t = Number((t + durSec).toFixed(6));
+    });
+  };
+  const spread = (beats: number, n: number): number[] => {
+    const base = Math.floor(beats / n);
+    const extra = beats - base * n;
+    return Array.from({ length: n }, (_, k) => base + (k < extra ? 1 : 0));
+  };
+
+  for (let i = 0; i < nBody; i++) {
+    const blockStart = t;
+    const lead = i === 0 ? 0.5 : 0.25;
+    const beats = Math.max(4, Math.ceil((lead + voice[i].durSec + 0.3) / beat - 1e-6));
+    const p = nBody > 1 ? i / (nBody - 1) : 0;
+    const per = p < 0.3 ? 4 : p < 0.7 ? 3 : 2;
+    const clips = uniqueClips(lines[i].clips, used);
+    if (clips.length === 0) throw new Error(`La línea ${i + 1} del tráiler no tiene escenas disponibles.`);
+    const n = Math.max(1, Math.min(clips.length, Math.round(beats / per)));
+    const beatsList = spread(beats, n);
+    // Impacts and air on the cuts
+    let cutT = blockStart;
+    for (let k = 0; k < n; k++) {
+      if (k === 0) {
+        if (i === 0) {
+          sfx.push({ kind: 'boom', t: 0, gain: 0.85 }, { kind: 'hit', t: 0, gain: 0.8, metal: true });
+        } else if (afterBlack) {
+          sfx.push({ kind: 'hit', t: cutT, gain: 0.72, metal: true });
+        } else {
+          sfx.push({ kind: 'whoosh', t: cutT, gain: 0.6, pan: cutSide });
+          if (per <= 3) sfx.push({ kind: 'hit', t: cutT, gain: 0.42 });
+          cutSide = -cutSide;
+        }
+      } else if (per <= 3) {
+        sfx.push({ kind: 'whoosh', t: cutT, gain: 0.5, pan: cutSide });
+        if (per === 2) sfx.push({ kind: 'hit', t: cutT, gain: 0.34, pan: cutSide * 0.3, metal: k % 2 === 1 });
+        cutSide = -cutSide;
+      }
+      cutT += beatsList[k] * beat;
+    }
+    pushShots(clips.slice(0, n), beatsList, 'body');
+    voiceAt.push({ line: i, startSec: blockStart + lead, durSec: voice[i].durSec });
+    sections.push({ startSec: blockStart, endSec: t, level: i === 0 ? 1 : p < 0.3 ? 2 : p < 0.7 ? 3 : 4 });
+    afterBlack = false;
+    const card = (recipe.cards || []).find((c) => Number(c.afterLine) === i + 1 && String(c.text || '').trim());
+    if (card) {
+      const riserDur = Math.min(t - blockStart - 0.2, 3 * beat);
+      if (riserDur > 0.6) sfx.push({ kind: 'riser', t: t - riserDur, dur: riserDur, gain: 0.8 });
+      sfx.push({ kind: 'boom', t, gain: 1 });
+      segments.push({ type: 'black', startSec: t, durSec: 2 * beat, text: String(card.text).trim().toLocaleUpperCase('es-ES') });
+      sections.push({ startSec: t, endSec: t + 2 * beat, level: 1 });
+      t = Number((t + 2 * beat).toFixed(6));
+      afterBlack = true;
+    }
+  }
+
+  // The burst: very short shots, faster in its second half, with a blow on every cut
+  const burst = uniqueClips(recipe.burst, used);
+  if (burst.length >= 4) {
+    const burstStart = t;
+    const nLong = Math.max(1, Math.min(4, Math.floor(burst.length / 3)));
+    const beatsList = burst.map((_, k) => (k < nLong ? 1 : 0.5));
+    let cutT = burstStart;
+    burst.forEach((_, k) => {
+      sfx.push({
+        kind: 'hit',
+        t: cutT,
+        gain: 0.5 + 0.5 * (k / Math.max(1, burst.length - 1)),
+        metal: k % 2 === 0,
+        pan: k % 2 === 0 ? -0.4 : 0.4,
+      });
+      cutT += beatsList[k] * beat;
+    });
+    pushShots(burst, beatsList, 'burst', (k) => (k % 2 === 1 ? 1.12 : 1));
+    sfx.push({ kind: 'riser', t: burstStart, dur: t - burstStart, gain: 1 });
+    sections.push({ startSec: burstStart, endSec: t, level: 5 });
+    // Slam to black and silence
+    sfx.push({ kind: 'boom', t, gain: 1.12 }, { kind: 'subdrop', t: t + 0.04, dur: 1.6, gain: 0.75 });
+    segments.push({ type: 'black', startSec: t, durSec: 2 * beat, text: '' });
+    sections.push({ startSec: t, endSec: t + 2 * beat, level: 0 });
+    t = Number((t + 2 * beat).toFixed(6));
+  }
+
+  // The question, over slow shots and an almost bare score
+  {
+    const blockStart = t;
+    const lead = 0.3;
+    const beats = Math.max(6, Math.ceil((lead + voice[question].durSec + 0.5) / beat - 1e-6));
+    const clips = uniqueClips(lines[question].clips, used);
+    if (clips.length === 0) throw new Error('La pregunta del tráiler no tiene escenas disponibles.');
+    const n = Math.max(1, Math.min(clips.length, Math.round(beats / 5.5)));
+    pushShots(clips.slice(0, n), spread(beats, n), 'question');
+    voiceAt.push({ line: question, startSec: blockStart + lead, durSec: voice[question].durSec });
+    sections.push({ startSec: blockStart, endSec: t, level: 1 });
+    const riserDur = Math.min(t - blockStart - 0.2, 2 * beat);
+    if (riserDur > 0.6) sfx.push({ kind: 'riser', t: t - riserDur, dur: riserDur, gain: 0.7 });
+  }
+
+  // End card: the title lands with the brass; the closing line waits for the brass to pass
+  const endStart = t;
+  const endLead = 1.6;
+  const endBeats = Math.ceil((endLead + voice[closing].durSec + 1.6) / beat - 1e-6);
+  const endDur = endBeats * beat;
+  if (hero === undefined) throw new Error('El tráiler no tiene escena para la pantalla final.');
+  segments.push({ type: 'shot', clip: hero, startSec: endStart, durSec: endDur, role: 'end', zoom: 1 });
+  voiceAt.push({ line: closing, startSec: endStart + endLead, durSec: voice[closing].durSec });
+  sfx.push(
+    { kind: 'braam', t: endStart, dur: 2.4, gain: 1 },
+    { kind: 'hit', t: endStart, gain: 1, metal: true },
+    { kind: 'boom', t: endStart, gain: 0.8 },
+    { kind: 'boom', t: Math.min(endStart + endDur - 1.3, endStart + endLead + voice[closing].durSec + 0.15), gain: 1 }
+  );
+  sections.push({ startSec: endStart, endSec: endStart + endDur, level: 2 });
+  t = Number((endStart + endDur).toFixed(6));
+
+  return {
+    bpm,
+    beatSec: beat,
+    totalSec: t,
+    segments,
+    voice: voiceAt,
+    sfx,
+    sections,
+    endCard: { startSec: endStart, durSec: endDur, titleAtSec: endStart + 0.1, noticeAtSec: endStart + endLead },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Captions
+// ---------------------------------------------------------------------------------------------------
+
+const foldWord = (w: string) =>
+  String(w || '')
+    .toLocaleLowerCase('es-ES')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9ñ]/g, '');
+
+/** Times for a sentence's words when no alignment is at hand: shared out by the length of each word. */
+export function spreadWordsEvenly(text: string, durSec: number): TrailerWord[] {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const a = Math.min(0.06, durSec * 0.05);
+  const b = Math.max(a + 0.1, durSec - Math.min(0.12, durSec * 0.08));
+  const weights = words.map((w) => 1.5 + foldWord(w).length + (/[.,;:?!]$/.test(w) ? 2.5 : 0));
+  const total = weights.reduce((x, y) => x + y, 0);
+  let acc = 0;
+  return words.map((w, i) => {
+    const start = a + ((b - a) * acc) / total;
+    acc += weights[i];
+    const end = a + ((b - a) * acc) / total;
+    return { word: w, start: Number(start.toFixed(3)), end: Number(end.toFixed(3)) };
+  });
+}
+
+/**
+ * The words shown on screen with the times of the words spoken, when the two are written differently
+ * ("3.439 hombres" on screen, "tres mil cuatrocientos treinta y nueve hombres" in the voice). Words that
+ * match keep their own time; the ones in between share the time of what was said in between.
+ */
+export function mapDisplayWords(spoken: TrailerWord[], display: string): TrailerWord[] {
+  const shown = String(display || '').split(/\s+/).filter(Boolean);
+  if (shown.length === 0 || spoken.length === 0) return spoken;
+  const a = spoken.map((w) => foldWord(w.word));
+  const b = shown.map(foldWord);
+  const n = a.length;
+  const m = b.length;
+  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = a[i] && a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const pairOf: number[] = new Array(m).fill(-1);
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i] && a[i] === b[j]) {
+      pairOf[j] = i;
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+  const out: TrailerWord[] = [];
+  let k = 0;
+  while (k < m) {
+    if (pairOf[k] >= 0) {
+      out.push({ word: shown[k], start: spoken[pairOf[k]].start, end: spoken[pairOf[k]].end });
+      k++;
+      continue;
+    }
+    let e = k;
+    while (e < m && pairOf[e] < 0) e++;
+    const prevSpoken = k > 0 ? pairOf[k - 1] : -1;
+    const nextSpoken = e < m ? pairOf[e] : n;
+    const from = prevSpoken >= 0 ? spoken[prevSpoken].end : spoken[0].start;
+    const to = nextSpoken < n ? spoken[nextSpoken].start : spoken[n - 1].end;
+    // What was said in between (the figure spelled out) gives the real span when there is one
+    const span0 = prevSpoken + 1 <= nextSpoken - 1 ? spoken[prevSpoken + 1].start : from;
+    const span1 = prevSpoken + 1 <= nextSpoken - 1 ? spoken[nextSpoken - 1].end : to;
+    const s0 = Math.min(span0, span1);
+    const s1 = Math.max(span0, span1, s0 + 0.12);
+    const count = e - k;
+    for (let q = 0; q < count; q++) {
+      out.push({
+        word: shown[k + q],
+        start: Number((s0 + ((s1 - s0) * q) / count).toFixed(3)),
+        end: Number((s0 + ((s1 - s0) * (q + 1)) / count).toFixed(3)),
+      });
+    }
+    k = e;
+  }
+  return out;
+}
+
+const assTime = (sec: number): string => {
+  const c = Math.max(0, Math.round(sec * 100));
+  const h = Math.floor(c / 360000);
+  const m = Math.floor((c % 360000) / 6000);
+  const s = Math.floor((c % 6000) / 100);
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`;
+};
+
+/** The black cards' text as an ASS style and its events (added to the captions' file). */
+export function trailerCardAss(opts: {
+  outW: number;
+  outH: number;
+  cards: Array<{ startSec: number; durSec: number; text: string }>;
+}): { style: string; events: string[] } {
+  const { outW, outH } = opts;
+  const spacingEm = 0.07;
+  const events: string[] = [];
+  for (const c of opts.cards) {
+    const text = String(c.text || '').trim();
+    if (!text) continue;
+    // League Gothic capitals measure about 0.24 em; 0.28 leaves room for a line of wide letters, so a
+    // long card fills some 70% of the frame's width and a short one stops at the height ceiling
+    const size = Math.round(Math.min(outH * 0.13, (outW * 0.82) / (text.length * 0.28 + Math.max(0, text.length - 1) * spacingEm)));
+    const ms = Math.round(c.durSec * 1000);
+    events.push(
+      `Dialogue: 6,${assTime(c.startSec + 0.03)},${assTime(c.startSec + c.durSec - 0.02)},TrailerCard,,0,0,0,,` +
+        `{\\an5\\pos(${Math.round(outW / 2)},${Math.round(outH * 0.47)})\\fs${size}\\fsp${Math.round(size * spacingEm)}` +
+        `\\fad(60,110)\\blur0.8\\fscx93\\fscy93\\t(0,${ms},\\fscx101\\fscy101)}${text.replace(/[{}\\]/g, '')}`
+    );
+  }
+  return {
+    style: `Style: TrailerCard,League Gothic,120,&H00E9F1F6,&H00E9F1F6,&H00000000,&H00000000,0,0,0,0,100,100,6,0,1,0,0,5,40,40,40,1`,
+    events,
+  };
+}
+
+/**
+ * Lines of the end card's title. A title with a colon ("EMPIRE STATE: EL PRECIO DEL CIELO") breaks
+ * there, so the name stays whole on its line; any other title is split by `split` as usual.
+ */
+export function trailerTitleLines(title: string, split: (text: string) => string[]): string[] {
+  const clean = String(title || '').replace(/\s+/g, ' ').trim();
+  const m = clean.match(/^(.{2,40}?):\s+(.{2,})$/);
+  if (!m) return split(clean);
+  // Each half stays on one line while it is short enough to read there; only a long half is split again
+  const half = (text: string) => (text.length <= 22 ? [text.replace(/[{}\\|]/g, '').toUpperCase()] : split(text));
+  return [...half(`${m[1].trim()}:`), ...half(m[2].trim())];
+}
+
+/** Adds a style and events to an ASS file's text. */
+export function mergeAssParts(ass: string, style: string, events: string[]): string {
+  if (!events.length) return ass;
+  const lines = ass.split('\n');
+  let lastStyle = -1;
+  for (let i = 0; i < lines.length; i++) if (lines[i].startsWith('Style:')) lastStyle = i;
+  if (lastStyle >= 0) lines.splice(lastStyle + 1, 0, style);
+  return `${lines.join('\n').replace(/\n+$/, '')}\n${events.join('\n')}\n`;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Picture and sound graph
+// ---------------------------------------------------------------------------------------------------
+
+export interface TrailerShotSource {
+  file: string;
+  /** Second of the file where the shot starts */
+  fromSec: number;
+  /** Seconds of the file it uses (shorter than the shot when the scene has to be slowed to fill it) */
+  srcDurSec: number;
+  hasAudio: boolean;
+  /** Volume of the scene's own sound (0 = silent) */
+  natGain: number;
+  /** Where the vertical frame looks, 0–1 across and down the scene */
+  focusX: number;
+  focusY: number;
+}
+
+/**
+ * Which stretch of a scene's file a shot shows: around its middle (a little before it), away from the first and
+ * last instants, where a scene may open or close on a stray shot. A shot longer than what the file holds is
+ * slowed down to fill its time.
+ */
+export function pickTrailerShotWindow(opts: {
+  fileDurSec: number;
+  leadSec: number;
+  tailSec: number;
+  shotDurSec: number;
+  role: 'body' | 'burst' | 'question' | 'end';
+}): { fromSec: number; srcDurSec: number } {
+  const margin = 0.35;
+  const u0 = Math.max(opts.leadSec + 0.15, margin);
+  const u1 = Math.max(u0 + 0.3, opts.fileDurSec - Math.max(opts.tailSec + 0.15, margin));
+  const usable = u1 - u0;
+  if (opts.shotDurSec >= usable) return { fromSec: Number(u0.toFixed(3)), srcDurSec: Number(usable.toFixed(3)) };
+  // Long, calm shots start early (they have time to breathe); short ones sit near the middle of the action
+  const where = opts.role === 'end' || opts.role === 'question' ? 0.15 : opts.role === 'burst' ? 0.5 : 0.4;
+  return { fromSec: Number((u0 + (usable - opts.shotDurSec) * where).toFixed(3)), srcDurSec: opts.shotDurSec };
+}
+
+const esc = (p: string) => p.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");
+
+export interface TrailerGraphInput {
+  outW: number;
+  outH: number;
+  timeline: TrailerTimeline;
+  /** One per 'shot' segment, in order */
+  sources: TrailerShotSource[];
+  assFile: string;
+  fontsDir: string;
+  logo?: { file: string; xPct: number; yPct: number; wPct: number; opacity: number } | null;
+  /** End card images (transparent PNGs laid at x, y) */
+  endArt: Array<{ file: string; x: number; y: number; atSec: number }>;
+  voiceFile: string;
+  sfxFile: string;
+  /** The score stem, or the trailer's own music track */
+  scoreFile: string;
+  scoreGain: number;
+  sfxGain: number;
+  /** Gain of the whole mix, in dB (worked out from a first pass so every trailer is as loud) */
+  mixGainDb: number;
+}
+
+/** ffmpeg inputs and filter graph for the audio alone (the loudness pass) or the whole trailer. */
+/**
+ * Deeper blacks for the cinema look: the black point moves up 4%, on luma and chroma alike so
+ * the colour keeps its weight. A lookup table on the YUV picture — `colorlevels` did the same
+ * on RGB, but next to `tpad` it brings ffmpeg 6.1 down with a segmentation fault.
+ */
+const TRAILER_CRUSH_BLACKS =
+  "lutyuv=y='clip(16+(val-24.76)/0.96,16,235)':u='clip(128+(val-128)/0.96,16,240)':v='clip(128+(val-128)/0.96,16,240)'";
+
+export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean): { args: string[]; graph: string; maps: string[] } {
+  const { outW, outH, timeline } = input;
+  const total = timeline.totalSec;
+  const args: string[] = [];
+  const parts: string[] = [];
+  let idx = 0;
+  let natLabel = '';
+
+  if (!audioOnly) {
+    const pieceLabels: string[] = [];
+    let shotIdx = 0;
+    timeline.segments.forEach((seg, k) => {
+      const frames = Math.round(seg.durSec * TRAILER_FPS);
+      if (seg.type === 'black') {
+        parts.push(`color=c=black:s=${outW}x${outH}:r=${TRAILER_FPS},trim=end_frame=${frames},format=yuv420p,setsar=1[v${k}]`);
+        parts.push(`anullsrc=r=48000:cl=stereo,atrim=0:${seg.durSec.toFixed(4)}[a${k}]`);
+      } else {
+        const src = input.sources[shotIdx++];
+        args.push('-ss', src.fromSec.toFixed(3), '-t', (src.srcDurSec + 0.25).toFixed(3), '-i', src.file);
+        const slow = seg.durSec / Math.max(0.2, src.srcDurSec);
+        const w2 = 2 * Math.round((outW * seg.zoom) / 2);
+        const h2 = 2 * Math.round((outH * seg.zoom) / 2);
+        const fx = Math.max(0, Math.min(1, src.focusX)).toFixed(4);
+        const fy = Math.max(0, Math.min(1, src.focusY)).toFixed(4);
+        const look =
+          seg.role === 'end'
+            ? // The end card is darkened so the title reads on any picture
+              `,eq=contrast=1.06:saturation=0.9:brightness=-0.05,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.42:t=fill`
+            : `,eq=contrast=1.06:saturation=0.94`;
+        parts.push(
+          `[${idx}:v]setpts=${slow > 1.01 ? `${slow.toFixed(4)}*` : ''}(PTS-STARTPTS),fps=${TRAILER_FPS},` +
+            `scale=${w2}:${h2}:force_original_aspect_ratio=increase:flags=lanczos,` +
+            `crop=${outW}:${outH}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',tpad=stop_mode=clone:stop_duration=1,` +
+            `trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p,${TRAILER_CRUSH_BLACKS}${look},` +
+            `format=yuv420p,setsar=1[v${k}]`
+        );
+        const d = seg.durSec;
+        if (src.hasAudio && src.natGain > 0.001 && slow <= 1.01) {
+          parts.push(
+            `[${idx}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
+              `volume=${src.natGain.toFixed(3)},afade=t=in:st=0:d=0.03,afade=t=out:st=${Math.max(0, d - 0.06).toFixed(3)}:d=0.06,` +
+              `apad,atrim=0:${d.toFixed(4)},asetpts=PTS-STARTPTS[a${k}]`
+          );
+        } else {
+          parts.push(`anullsrc=r=48000:cl=stereo,atrim=0:${d.toFixed(4)}[a${k}]`);
+        }
+        idx++;
+      }
+      pieceLabels.push(`[v${k}][a${k}]`);
+    });
+    parts.push(`${pieceLabels.join('')}concat=n=${timeline.segments.length}:v=1:a=1[vcat][anat]`);
+    natLabel = '[anat]';
+    let v = 'vcat';
+    if (input.logo?.file) {
+      args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', total.toFixed(3), '-i', input.logo.file);
+      const blacks = timeline.segments
+        .filter((s) => s.type === 'black')
+        .map((s) => `between(t,${s.startSec.toFixed(3)},${(s.startSec + s.durSec - 0.001).toFixed(3)})`);
+      const lw = 2 * Math.round((outW * input.logo.wPct) / 200);
+      parts.push(
+        `[${idx}:v]scale=${lw}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${input.logo.opacity.toFixed(2)}[lg]`,
+        `[${v}][lg]overlay=${Math.round((outW * input.logo.xPct) / 100)}:${Math.round((outH * input.logo.yPct) / 100)}` +
+          `${blacks.length ? `:enable='not(${blacks.join('+')})'` : ''}[vlg]`
+      );
+      v = 'vlg';
+      idx++;
+    }
+    parts.push(`[${v}]ass='${esc(input.assFile)}':fontsdir='${esc(input.fontsDir)}'[vass]`);
+    v = 'vass';
+    input.endArt.forEach((art, k) => {
+      args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', total.toFixed(3), '-i', art.file);
+      parts.push(
+        `[${idx}:v]format=rgba,fade=t=in:st=${art.atSec.toFixed(3)}:d=0.35:alpha=1[ea${k}]`,
+        `[${v}][ea${k}]overlay=${Math.round(art.x)}:${Math.round(art.y)}:enable='gte(t,${art.atSec.toFixed(3)})'[ve${k}]`
+      );
+      v = `ve${k}`;
+      idx++;
+    });
+    parts.push(`[${v}]fade=t=out:st=${Math.max(0, total - 0.45).toFixed(3)}:d=0.45,format=yuv420p[vout]`);
+  }
+
+  const voiceIdx = idx++;
+  const scoreIdx = idx++;
+  const sfxIdx = idx++;
+  args.push('-i', input.voiceFile, '-i', input.scoreFile, '-i', input.sfxFile);
+  parts.push(
+    // The voice: a little weight and presence, held level, and a short dark room behind it
+    `[${voiceIdx}:a]aresample=48000,highpass=f=75,equalizer=f=125:t=q:w=0.9:g=2.5,equalizer=f=3100:t=q:w=1.2:g=1.5,` +
+      `acompressor=threshold=0.1:ratio=3:attack=6:release=140:makeup=2,aformat=sample_fmts=fltp:channel_layouts=stereo,asplit=4[vdry][vkey][vkey2][vsend]`,
+    `[vsend]aecho=0.8:0.7:70|113:0.26|0.17,highpass=f=220,lowpass=f=3600,volume=0.5[vwet]`,
+    `[vdry][vwet]amix=inputs=2:normalize=0:duration=first[voc]`,
+    // The score ducks under the voice and comes back up in the gaps. Measured on the pilot, the voice
+    // stays 9 dB or more over the music at its loudest and about 20 dB over it at its quietest
+    `[${scoreIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.scoreGain.toFixed(3)}[sc0]`,
+    `[sc0][vkey]sidechaincompress=threshold=0.012:ratio=8:attack=15:release=600[scd]`,
+    // The effects give way too, more gently: a hit between two words still lands, its tail does not cover the next one
+    `[${sfxIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.sfxGain.toFixed(3)}[fx0]`,
+    `[fx0][vkey2]sidechaincompress=threshold=0.03:ratio=3:attack=10:release=250[fx]`
+  );
+  const mixIn = natLabel ? `[voc][scd][fx]${natLabel}` : `[voc][scd][fx]`;
+  parts.push(
+    `${mixIn}amix=inputs=${natLabel ? 4 : 3}:normalize=0:duration=longest,volume=${input.mixGainDb.toFixed(2)}dB,` +
+      `alimiter=limit=0.794:attack=3:release=120:level=disabled,atrim=0:${total.toFixed(4)},` +
+      `afade=t=out:st=${Math.max(0, total - 0.45).toFixed(3)}:d=0.45[aout]`
+  );
+  return { args, graph: parts.join(';'), maps: audioOnly ? ['[aout]'] : ['[vout]', '[aout]'] };
+}

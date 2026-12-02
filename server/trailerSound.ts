@@ -1,0 +1,618 @@
+import fs from 'fs';
+
+// Sound of a documentary trailer, made here from nothing (no samples): the cinema effects (booms, impacts,
+// risers, whooshes, braams, sub drops) and a provisional score (drone, pulse, pad, drums) on the trailer's
+// beat grid. Everything is laid on the trailer's own timeline: one stereo WAV for the effects and one for the
+// score, which the exporter mixes under the voice.
+
+export const TRAILER_SR = 48000;
+
+export type TrailerSfxKind = 'boom' | 'hit' | 'riser' | 'whoosh' | 'braam' | 'subdrop';
+
+export interface TrailerSfxEvent {
+  kind: TrailerSfxKind;
+  /** Second of the trailer where it starts (a riser ENDS at t + dur) */
+  t: number;
+  dur?: number;
+  gain?: number;
+  /** -1 left … 1 right (a whoosh travels from -pan to pan) */
+  pan?: number;
+  /** Impacts only: ring of struck steel on top of the drum */
+  metal?: boolean;
+}
+
+/**
+ * How much of the score plays in a stretch: 0 silence · 1 drone and heartbeat · 2 + low pulse · 3 + chords and
+ * drums on 1 and 3 · 4 + fast high strings, a drum on every beat · 5 + snare roll that grows to the end.
+ */
+export interface TrailerScoreSection {
+  startSec: number;
+  endSec: number;
+  level: number;
+}
+
+type Stereo = [Float32Array, Float32Array];
+
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return (((t ^ (t >>> 14)) >>> 0) / 4294967296) * 2 - 1;
+  };
+}
+
+/** RBJ biquad; the coefficients can be set again at any sample (sweeps). */
+class Biquad {
+  private b0 = 1;
+  private b1 = 0;
+  private b2 = 0;
+  private a1 = 0;
+  private a2 = 0;
+  private z1 = 0;
+  private z2 = 0;
+  set(type: 'lp' | 'hp' | 'bp', fc: number, q: number) {
+    const f = Math.max(12, Math.min(TRAILER_SR * 0.45, fc));
+    const w = (2 * Math.PI * f) / TRAILER_SR;
+    const cs = Math.cos(w);
+    const al = Math.sin(w) / (2 * Math.max(0.1, q));
+    const a0 = 1 + al;
+    if (type === 'lp') {
+      this.b0 = (1 - cs) / 2 / a0;
+      this.b1 = (1 - cs) / a0;
+      this.b2 = this.b0;
+    } else if (type === 'hp') {
+      this.b0 = (1 + cs) / 2 / a0;
+      this.b1 = -(1 + cs) / a0;
+      this.b2 = this.b0;
+    } else {
+      // Band-pass with 0 dB at the centre
+      this.b0 = al / a0;
+      this.b1 = 0;
+      this.b2 = -al / a0;
+    }
+    this.a1 = (-2 * cs) / a0;
+    this.a2 = (1 - al) / a0;
+    return this;
+  }
+  run(x: number): number {
+    const y = this.b0 * x + this.z1;
+    this.z1 = this.b1 * x - this.a1 * y + this.z2;
+    this.z2 = this.b2 * x - this.a2 * y;
+    return y;
+  }
+}
+
+/** White noise in [-1, 1] has an RMS of 0.577; through a filter `bw` Hz wide it keeps about this share. */
+const noiseMakeup = (bw: number) => 1 / (0.577 * Math.sqrt(Math.max(20, bw) / (TRAILER_SR / 2)));
+
+const panGains = (pan: number): [number, number] => {
+  const p = (Math.max(-1, Math.min(1, pan)) + 1) * 0.25 * Math.PI;
+  return [Math.cos(p) * Math.SQRT2, Math.sin(p) * Math.SQRT2];
+};
+
+const saw = (phase: number) => 2 * (phase - Math.floor(phase)) - 1;
+const smooth01 = (x: number, a: number, b: number) => {
+  const p = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return p * p * (3 - 2 * p);
+};
+
+// ---------------------------------------------------------------------------------------------------
+// Effects
+// ---------------------------------------------------------------------------------------------------
+
+/** Deep cinema boom: a sub that drops, the thump of the air and a long dark tail. */
+function addBoom(out: Stereo, t: number, gain: number, rnd: () => number) {
+  const start = Math.round(t * TRAILER_SR);
+  const len = Math.round(4.2 * TRAILER_SR);
+  const thumpLp = new Biquad().set('lp', 170, 0.7);
+  const airBp = new Biquad().set('bp', 2400, 0.8);
+  const tailL = [new Biquad().set('lp', 420, 0.6), new Biquad().set('lp', 420, 0.6)];
+  const tailR = [new Biquad().set('lp', 420, 0.6), new Biquad().set('lp', 420, 0.6)];
+  const thumpMk = noiseMakeup(170);
+  const airMk = noiseMakeup(2400 / 0.8);
+  const tailMk = noiseMakeup(420);
+  let phase = 0;
+  let knockPhase = 0;
+  for (let n = 0; n < len; n++) {
+    const i = start + n;
+    if (i < 0) continue;
+    if (i >= out[0].length) break;
+    const tt = n / TRAILER_SR;
+    const f = 29 + 60 * Math.exp(-tt / 0.065);
+    phase += f / TRAILER_SR;
+    const sub = Math.sin(2 * Math.PI * phase) * (1 - Math.exp(-tt / 0.003)) * Math.exp(-tt / 1.05);
+    // The knock (75–185 Hz) is the part of a boom a phone speaker can play
+    knockPhase += (75 + 110 * Math.exp(-tt / 0.02)) / TRAILER_SR;
+    const knock = Math.sin(2 * Math.PI * knockPhase) * (1 - Math.exp(-tt / 0.002)) * Math.exp(-tt / 0.17) * 0.5;
+    const thump = thumpLp.run(rnd()) * thumpMk * 0.55 * Math.exp(-tt / 0.11);
+    const air = airBp.run(rnd()) * airMk * 0.16 * Math.exp(-tt / 0.03);
+    const mono = Math.tanh(1.6 * (0.9 * sub + knock + thump + air)) * 0.74;
+    const tEnv = Math.exp(-tt / 1.25) * (1 - Math.exp(-tt / 0.02)) * 0.2 * tailMk;
+    const tl = tailL[1].run(tailL[0].run(rnd())) * tEnv;
+    const tr = tailR[1].run(tailR[0].run(rnd())) * tEnv;
+    out[0][i] += gain * (mono + tl);
+    out[1][i] += gain * (mono + tr);
+  }
+}
+
+/** Impact: a big drum, optionally with the ring of struck steel. */
+function addHit(out: Stereo, t: number, gain: number, pan: number, metal: boolean, rnd: () => number) {
+  const start = Math.round(t * TRAILER_SR);
+  const len = Math.round(1.5 * TRAILER_SR);
+  const skin = new Biquad().set('bp', 620, 0.8);
+  const click = new Biquad().set('hp', 3600, 0.7);
+  const skinMk = noiseMakeup(620 / 0.8);
+  const partials = [311, 547, 1113, 1780, 2637, 3729].map((f, k) => ({
+    f: f * (1 + rnd() * 0.012),
+    d: [0.62, 0.46, 0.3, 0.22, 0.15, 0.1][k],
+    a: [0.085, 0.07, 0.055, 0.04, 0.03, 0.022][k],
+    ph: rnd() * Math.PI,
+  }));
+  const [gl, gr] = panGains(pan);
+  let phase = 0;
+  for (let n = 0; n < len; n++) {
+    const i = start + n;
+    if (i < 0) continue;
+    if (i >= out[0].length) break;
+    const tt = n / TRAILER_SR;
+    const f = 50 + 96 * Math.exp(-tt / 0.03);
+    phase += f / TRAILER_SR;
+    const body = Math.sin(2 * Math.PI * phase) * (1 - Math.exp(-tt / 0.002)) * Math.exp(-tt / 0.3);
+    const sk = skin.run(rnd()) * skinMk * 0.32 * Math.exp(-tt / 0.05);
+    const ck = click.run(rnd()) * 0.22 * Math.exp(-tt / 0.006);
+    let v = Math.tanh(1.25 * (body + sk + ck)) * 0.7;
+    if (metal) {
+      for (const p of partials) v += p.a * Math.sin(2 * Math.PI * p.f * tt + p.ph) * Math.exp(-tt / p.d);
+    }
+    out[0][i] += gain * gl * v;
+    out[1][i] += gain * gr * v;
+  }
+}
+
+/** Riser: air and a climbing tone that grow until they stop dead at `t + dur`. */
+function addRiser(out: Stereo, t: number, dur: number, gain: number, rnd: () => number) {
+  const start = Math.round(t * TRAILER_SR);
+  const len = Math.round(dur * TRAILER_SR);
+  const bpL = new Biquad();
+  const bpR = new Biquad();
+  const toneLp = new Biquad().set('lp', 3800, 0.7);
+  const detune = [0.994, 1, 1.007];
+  const phases = [rnd() * 0.5 + 0.5, rnd() * 0.5 + 0.5, rnd() * 0.5 + 0.5];
+  let tremPhase = 0;
+  let mk = 1;
+  const fade = Math.round(0.008 * TRAILER_SR);
+  for (let n = 0; n < len; n++) {
+    const i = start + n;
+    if (i >= out[0].length) break;
+    const p = n / len;
+    if (n % 32 === 0) {
+      const fc = 300 * Math.pow(9000 / 300, Math.pow(p, 1.4));
+      bpL.set('bp', fc, 1.4);
+      bpR.set('bp', fc * 1.03, 1.4);
+      mk = noiseMakeup(fc / 1.4);
+    }
+    const amp = Math.pow(p, 2.4) * (n > len - fade ? (len - n) / fade : 1);
+    const f0 = 73.42 * Math.pow(2, 2 * p);
+    let tone = 0;
+    for (let k = 0; k < 3; k++) {
+      phases[k] += (f0 * detune[k]) / TRAILER_SR;
+      tone += saw(phases[k]);
+    }
+    tremPhase += (5 + 13 * p) / TRAILER_SR;
+    const trem = 0.62 + 0.38 * Math.sin(2 * Math.PI * tremPhase);
+    const tn = toneLp.run(tone / 3) * 0.2 * trem;
+    if (i < 0) continue;
+    out[0][i] += gain * amp * (bpL.run(rnd()) * mk * 0.17 + tn);
+    out[1][i] += gain * amp * (bpR.run(rnd()) * mk * 0.17 + tn);
+  }
+}
+
+/** Whoosh: a breath of air that crosses the picture on a cut. */
+function addWhoosh(out: Stereo, t: number, gain: number, pan: number, rnd: () => number) {
+  const dur = 0.5;
+  // Its loudest point (the middle) falls on the cut
+  const start = Math.round((t - dur * 0.5) * TRAILER_SR);
+  const len = Math.round(dur * TRAILER_SR);
+  const bp = new Biquad();
+  let mk = 1;
+  for (let n = 0; n < len; n++) {
+    const i = start + n;
+    if (i >= out[0].length) break;
+    const p = n / len;
+    if (n % 32 === 0) {
+      const fc = 500 + 3800 * Math.pow(Math.sin(Math.PI * p), 2);
+      bp.set('bp', fc, 0.9);
+      mk = noiseMakeup(fc / 0.9);
+    }
+    const v = bp.run(rnd()) * mk * 0.16 * Math.pow(Math.sin(Math.PI * p), 1.6);
+    if (i < 0) continue;
+    const [gl, gr] = panGains(pan * (2 * p - 1) * 0.85);
+    out[0][i] += gain * gl * v;
+    out[1][i] += gain * gr * v;
+  }
+}
+
+/** Braam: the low brass blast of a trailer (stacked, driven saws that open and close). */
+function addBraam(out: Stereo, t: number, dur: number, gain: number, rnd: () => number) {
+  const start = Math.round(t * TRAILER_SR);
+  const len = Math.round((dur + 0.4) * TRAILER_SR);
+  const notes = [36.71, 73.42, 110.0, 146.83];
+  const weights = [1, 0.8, 0.6, 0.35];
+  const det = [
+    [0.994, 1.0, 1.005],
+    [0.996, 1.002, 1.007],
+  ];
+  const ph = [0, 1].map(() => notes.map(() => [rnd() * 0.5 + 0.5, rnd() * 0.5 + 0.5, rnd() * 0.5 + 0.5]));
+  const lp1 = [new Biquad(), new Biquad()];
+  const lp2 = [new Biquad().set('lp', 2600, 0.7), new Biquad().set('lp', 2600, 0.7)];
+  let subPhase = 0;
+  for (let n = 0; n < len; n++) {
+    const i = start + n;
+    if (i >= out[0].length) break;
+    const tt = n / TRAILER_SR;
+    if (n % 32 === 0) {
+      const fc = 180 + 1500 * (1 - Math.exp(-tt / 0.05)) * Math.exp(-tt / (dur * 0.45));
+      lp1[0].set('lp', fc, 1.1);
+      lp1[1].set('lp', fc, 1.1);
+    }
+    const hold = dur * 0.35;
+    const amp = (1 - Math.exp(-tt / 0.035)) * (tt < hold ? 1 : Math.exp(-(tt - hold) / (dur * 0.28)));
+    subPhase += 36.71 / TRAILER_SR;
+    const sub = Math.sin(2 * Math.PI * subPhase) * 0.3;
+    for (let ch = 0; ch < 2; ch++) {
+      let sum = 0;
+      for (let k = 0; k < notes.length; k++) {
+        for (let d = 0; d < 3; d++) {
+          ph[ch][k][d] += (notes[k] * det[ch][d]) / TRAILER_SR;
+          sum += saw(ph[ch][k][d]) * weights[k];
+        }
+      }
+      const y = lp2[ch].run(Math.tanh(3.2 * lp1[ch].run(sum * 0.11))) * 0.42;
+      if (i >= 0) out[ch][i] += gain * amp * (y + sub);
+    }
+  }
+}
+
+/** Sub drop: the floor falls away. */
+function addSubDrop(out: Stereo, t: number, dur: number, gain: number) {
+  const start = Math.round(t * TRAILER_SR);
+  const len = Math.round(dur * TRAILER_SR);
+  let phase = 0;
+  for (let n = 0; n < len; n++) {
+    const i = start + n;
+    if (i < 0) continue;
+    if (i >= out[0].length) break;
+    const tt = n / TRAILER_SR;
+    const f = 24 + 70 * Math.exp(-tt / (dur * 0.32));
+    phase += f / TRAILER_SR;
+    const env = (1 - Math.exp(-tt / 0.012)) * Math.exp(-tt / (dur * 0.42)) * Math.min(1, (len - n) / (0.05 * TRAILER_SR));
+    const v = Math.tanh(2.2 * Math.sin(2 * Math.PI * phase) * env) * 0.6;
+    out[0][i] += gain * v;
+    out[1][i] += gain * v;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Score
+// ---------------------------------------------------------------------------------------------------
+
+// One chord per bar, D minor: i · i · VI · VII. Roots in their lowest octave, thirds as ratios.
+const SCORE_BARS = [
+  { root: 36.71, third: 1.1892 },
+  { root: 36.71, third: 1.1892 },
+  { root: 29.14, third: 1.2599 },
+  { root: 32.7, third: 1.2599 },
+];
+const FIFTH = 1.4983;
+
+function renderScore(out: Stereo, durationSec: number, bpm: number, sections: TrailerScoreSection[], rnd: () => number) {
+  const total = out[0].length;
+  const beat = 60 / bpm;
+  const bar = beat * 4;
+  const levelAt = (t: number) => {
+    for (const s of sections) if (t >= s.startSec - 1e-6 && t < s.endSec - 1e-6) return s.level;
+    return 0;
+  };
+  const sectionOf = (t: number) => sections.find((s) => t >= s.startSec - 1e-6 && t < s.endSec - 1e-6) || null;
+  const barOf = (t: number) => SCORE_BARS[((Math.floor((t + 1e-6) / bar) % 4) + 4) % 4];
+
+  // --- Drone and pad: continuous voices that follow the level smoothly ---
+  const dronePh = [0, 0, 0];
+  const droneSawPh = [0.3, 0.7];
+  const droneLp = new Biquad().set('lp', 380, 0.7);
+  const padVoices = [0, 1].map(() => [0, 1, 2].map(() => [rnd() * 0.5 + 0.5, rnd() * 0.5 + 0.5]));
+  const padLp = [new Biquad().set('lp', 1150, 0.7), new Biquad().set('lp', 1150, 0.7)];
+  const padDet = [
+    [0.9965, 1.003],
+    [0.998, 1.0045],
+  ];
+  let droneG = 0;
+  let padG = 0;
+  const kSmooth = 1 - Math.exp(-1 / (0.18 * TRAILER_SR));
+  let lfo = 0;
+  let padF = [146.83, 174.61, 220];
+  for (let i = 0; i < total; i++) {
+    const t = i / TRAILER_SR;
+    if (i % 64 === 0) {
+      const b = barOf(t);
+      padF = [b.root * 4, b.root * 4 * b.third, b.root * 4 * FIFTH];
+    }
+    const lv = levelAt(t);
+    droneG += (Math.min(1, lv) - droneG) * kSmooth;
+    padG += (smooth01(lv, 2.4, 3.2) - padG) * kSmooth;
+    lfo += 0.09 / TRAILER_SR;
+    const breath = 0.8 + 0.2 * Math.sin(2 * Math.PI * lfo);
+    dronePh[0] += 36.71 / TRAILER_SR;
+    dronePh[1] += 73.42 / TRAILER_SR;
+    dronePh[2] += 110.2 / TRAILER_SR;
+    // The sines are felt on big speakers; the filtered saws (their harmonics up to ~400 Hz) are what a phone plays
+    droneSawPh[0] += 73.42 / TRAILER_SR;
+    droneSawPh[1] += 110.0 / TRAILER_SR;
+    const drone =
+      (Math.sin(2 * Math.PI * dronePh[0]) * 0.17 +
+        Math.sin(2 * Math.PI * dronePh[1]) * 0.09 +
+        Math.sin(2 * Math.PI * dronePh[2]) * 0.035 +
+        droneLp.run(saw(droneSawPh[0]) * 0.6 + saw(droneSawPh[1]) * 0.4) * 0.085) *
+      breath *
+      droneG;
+    for (let ch = 0; ch < 2; ch++) {
+      let pad = 0;
+      if (padG > 0.0005) {
+        for (let k = 0; k < 3; k++) {
+          for (let d = 0; d < 2; d++) {
+            padVoices[ch][k][d] += (padF[k] * padDet[ch][d]) / TRAILER_SR;
+            pad += saw(padVoices[ch][k][d]);
+          }
+        }
+        pad = padLp[ch].run(pad / 6) * 0.17 * padG * (0.85 + 0.15 * Math.sin(2 * Math.PI * lfo * 3 + ch));
+      }
+      out[ch][i] += drone + pad;
+    }
+  }
+
+  // --- Notes on the sixteenth-note grid ---
+  const step = beat / 4;
+  const steps = Math.ceil(durationSec / step);
+  const pluck = (t: number, freq: number, cutoff: number, decay: number, gain: number, pan: number) => {
+    const start = Math.round(t * TRAILER_SR);
+    const len = Math.round(Math.min(0.5, decay * 5) * TRAILER_SR);
+    const lp = new Biquad().set('lp', cutoff, 0.9);
+    const [gl, gr] = panGains(pan);
+    let p1 = rnd() * 0.5 + 0.5;
+    let p2 = rnd() * 0.5 + 0.5;
+    for (let n = 0; n < len; n++) {
+      const i = start + n;
+      if (i >= total) break;
+      const tt = n / TRAILER_SR;
+      p1 += (freq * 0.997) / TRAILER_SR;
+      p2 += (freq * 1.004) / TRAILER_SR;
+      const v = lp.run((saw(p1) + saw(p2)) * 0.5) * (1 - Math.exp(-tt / 0.003)) * Math.exp(-tt / decay) * gain;
+      out[0][i] += gl * v;
+      out[1][i] += gr * v;
+    }
+  };
+  const drum = (t: number, gain: number, low: boolean) => {
+    const start = Math.round(t * TRAILER_SR);
+    const len = Math.round(0.9 * TRAILER_SR);
+    const lp = new Biquad().set('lp', low ? 300 : 480, 0.7);
+    const mk = noiseMakeup(low ? 300 : 480);
+    let phase = 0;
+    for (let n = 0; n < len; n++) {
+      const i = start + n;
+      if (i >= total) break;
+      const tt = n / TRAILER_SR;
+      const f = (low ? 46 : 68) + (low ? 14 : 52) * Math.exp(-tt / 0.022);
+      phase += f / TRAILER_SR;
+      const v =
+        Math.tanh(
+          1.2 * (Math.sin(2 * Math.PI * phase) * (1 - Math.exp(-tt / 0.002)) * Math.exp(-tt / (low ? 0.13 : 0.22)) +
+            lp.run(rnd()) * mk * 0.22 * Math.exp(-tt / 0.04))
+        ) *
+        0.5 *
+        gain;
+      out[0][i] += v;
+      out[1][i] += v;
+    }
+  };
+  const snare = (t: number, gain: number, pan: number) => {
+    const start = Math.round(t * TRAILER_SR);
+    const len = Math.round(0.2 * TRAILER_SR);
+    const bp = new Biquad().set('bp', 1850, 0.7);
+    const mk = noiseMakeup(1850 / 0.7);
+    const [gl, gr] = panGains(pan);
+    for (let n = 0; n < len; n++) {
+      const i = start + n;
+      if (i >= total) break;
+      const tt = n / TRAILER_SR;
+      const v = bp.run(rnd()) * mk * 0.1 * Math.exp(-tt / 0.042) * gain;
+      out[0][i] += gl * v;
+      out[1][i] += gr * v;
+    }
+  };
+  const arp = [0, 2, 1, 2];
+  for (let s = 0; s < steps; s++) {
+    const t = s * step;
+    const lv = levelAt(t);
+    if (lv <= 0) continue;
+    const b = barOf(t);
+    const inBeat = s % 4;
+    const beatInBar = Math.floor(s / 4) % 4;
+    // Heartbeat while the score is almost bare
+    if (lv < 2.5 && beatInBar === 0 && inBeat === 0) {
+      drum(t, 0.62, true);
+      drum(t + 0.27, 0.42, true);
+    }
+    // Low pulse on eighth notes (sixteenths at the top)
+    if (lv >= 2 && (inBeat % 2 === 0 || lv >= 4.5)) {
+      const accent = inBeat === 0 ? 1 : inBeat === 2 ? 0.62 : 0.4;
+      const g = (lv >= 3 ? 0.3 : 0.2) * accent;
+      pluck(t, b.root * 2, lv >= 3 ? 1350 : 850, 0.085, g, 0);
+      if (lv >= 3 && inBeat === 0) pluck(t, b.root * 4, 1500, 0.07, g * 0.5, 0);
+    }
+    // Drums
+    if (lv >= 3 && inBeat === 0 && (lv >= 4 || beatInBar % 2 === 0)) drum(t, beatInBar === 0 ? 0.95 : 0.72, false);
+    if (lv >= 5 && inBeat === 2) drum(t, 0.5, false);
+    // Fast high strings
+    if (lv >= 4) {
+      const tones = [b.root * 8, b.root * 8 * b.third, b.root * 8 * FIFTH];
+      pluck(t, tones[arp[inBeat]], 2900, 0.055, 0.105 * (inBeat === 0 ? 1.25 : 1), s % 2 === 0 ? -0.35 : 0.35);
+    }
+    // Snare roll that grows to the end of its stretch
+    if (lv >= 5) {
+      const sec = sectionOf(t);
+      const p = sec ? (t - sec.startSec) / Math.max(0.1, sec.endSec - sec.startSec) : 1;
+      snare(t, 0.35 + 1.25 * p, s % 2 === 0 ? -0.2 : 0.2);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Room (Freeverb-style) and file output
+// ---------------------------------------------------------------------------------------------------
+
+function addReverb(buf: Stereo, wet: number, room = 0.84, damp = 0.22) {
+  const scale = TRAILER_SR / 44100;
+  const combLens = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
+  const apLens = [556, 441, 341, 225];
+  for (let ch = 0; ch < 2; ch++) {
+    const spread = ch === 0 ? 0 : 23;
+    const combs = combLens.map((l) => ({ buf: new Float32Array(Math.round((l + spread) * scale)), idx: 0, store: 0 }));
+    const aps = apLens.map((l) => ({ buf: new Float32Array(Math.round((l + spread) * scale)), idx: 0 }));
+    const src = buf[ch];
+    const outCh = new Float32Array(src.length);
+    for (let i = 0; i < src.length; i++) {
+      const x = src[i] * 0.015;
+      let acc = 0;
+      for (const c of combs) {
+        const y = c.buf[c.idx];
+        c.store = y * (1 - damp) + c.store * damp;
+        c.buf[c.idx] = x + c.store * room;
+        c.idx = c.idx + 1 === c.buf.length ? 0 : c.idx + 1;
+        acc += y;
+      }
+      for (const a of aps) {
+        const bufOut = a.buf[a.idx];
+        const y = -acc + bufOut;
+        a.buf[a.idx] = acc + bufOut * 0.5;
+        a.idx = a.idx + 1 === a.buf.length ? 0 : a.idx + 1;
+        acc = y;
+      }
+      outCh[i] = acc;
+    }
+    for (let i = 0; i < src.length; i++) src[i] += outCh[i] * wet;
+  }
+}
+
+function peakOf(buf: Stereo): number {
+  let p = 0;
+  for (const ch of buf) for (let i = 0; i < ch.length; i++) if (Math.abs(ch[i]) > p) p = Math.abs(ch[i]);
+  return p;
+}
+
+export function writeStereoWav(file: string, buf: Stereo) {
+  const n = buf[0].length;
+  const data = Buffer.alloc(44 + n * 4);
+  data.write('RIFF', 0);
+  data.writeUInt32LE(36 + n * 4, 4);
+  data.write('WAVEfmt ', 8);
+  data.writeUInt32LE(16, 16);
+  data.writeUInt16LE(1, 20);
+  data.writeUInt16LE(2, 22);
+  data.writeUInt32LE(TRAILER_SR, 24);
+  data.writeUInt32LE(TRAILER_SR * 4, 28);
+  data.writeUInt16LE(4, 32);
+  data.writeUInt16LE(16, 34);
+  data.write('data', 36);
+  data.writeUInt32LE(n * 4, 40);
+  for (let i = 0; i < n; i++) {
+    data.writeInt16LE(Math.round(Math.max(-1, Math.min(1, buf[0][i])) * 32767), 44 + i * 4);
+    data.writeInt16LE(Math.round(Math.max(-1, Math.min(1, buf[1][i])) * 32767), 46 + i * 4);
+  }
+  fs.writeFileSync(file, data);
+}
+
+export interface TrailerSoundResult {
+  sfxPeak: number;
+  scorePeak: number;
+}
+
+/** How loud the score plays at each level, so the music grows towards the burst instead of starting full */
+const SCORE_LEVEL_GAIN = [1, 0.7, 0.76, 0.85, 0.94, 1];
+
+/** Applies the level's gain to the finished score, gliding from one section to the next (about half a second). */
+function shapeScoreArc(buf: Stereo, sections: TrailerScoreSection[]) {
+  const total = buf[0].length;
+  const k = 1 - Math.exp(-1 / (0.16 * TRAILER_SR));
+  const sorted = [...sections].sort((a, b) => a.startSec - b.startSec);
+  let si = 0;
+  let g = SCORE_LEVEL_GAIN[Math.max(0, Math.min(5, sorted[0]?.level ?? 1))] ?? 1;
+  let target = g;
+  for (let i = 0; i < total; i++) {
+    if (i % 256 === 0) {
+      const t = i / TRAILER_SR;
+      while (si < sorted.length - 1 && t >= sorted[si].endSec - 1e-6) si++;
+      const s = sorted[si];
+      // Silence keeps the gain of what came before it: only its reverb tail is left there
+      if (s && s.level > 0 && t >= s.startSec - 1e-6) target = SCORE_LEVEL_GAIN[Math.max(0, Math.min(5, s.level))] ?? 1;
+    }
+    g += (target - g) * k;
+    buf[0][i] *= g;
+    buf[1][i] *= g;
+  }
+}
+
+/**
+ * Writes the two stems of a trailer's sound. Both are as long as the trailer; anything still ringing at the
+ * end is faded over the last 60 ms.
+ */
+export function renderTrailerSound(opts: {
+  durationSec: number;
+  bpm: number;
+  events: TrailerSfxEvent[];
+  sections: TrailerScoreSection[];
+  sfxFile: string;
+  /** Left out (no score stem is written) when the trailer has a real music track */
+  scoreFile?: string;
+  seed?: number;
+}): TrailerSoundResult {
+  const total = Math.ceil(opts.durationSec * TRAILER_SR);
+  const rnd = mulberry32(opts.seed ?? 31);
+  const sfx: Stereo = [new Float32Array(total), new Float32Array(total)];
+  for (const e of [...opts.events].sort((a, b) => a.t - b.t)) {
+    const g = e.gain ?? 1;
+    // Nothing strikes on the file's very first samples: the AAC encoder overshoots there (measured
+    // +3.4 dB over the limiter's ceiling); 50 ms of air in front is enough and cannot be seen
+    const t = Math.max(0.05, e.t);
+    if (e.kind === 'boom') addBoom(sfx, t, g, rnd);
+    else if (e.kind === 'hit') addHit(sfx, t, g, e.pan ?? 0, Boolean(e.metal), rnd);
+    else if (e.kind === 'riser') addRiser(sfx, t, Math.max(0.3, e.dur ?? 1.8), g, rnd);
+    else if (e.kind === 'whoosh') addWhoosh(sfx, t, g, e.pan ?? 1, rnd);
+    else if (e.kind === 'braam') addBraam(sfx, t, Math.max(0.8, e.dur ?? 2.8), g, rnd);
+    else if (e.kind === 'subdrop') addSubDrop(sfx, t, Math.max(0.5, e.dur ?? 1.6), g);
+  }
+  addReverb(sfx, 0.5);
+  const finish = (buf: Stereo, ceiling: number) => {
+    const peak = peakOf(buf);
+    const k = peak > ceiling ? ceiling / peak : 1;
+    const fade = Math.round(0.06 * TRAILER_SR);
+    for (const ch of buf) {
+      for (let i = 0; i < ch.length; i++) ch[i] *= k * (i > ch.length - fade ? (ch.length - i) / fade : 1);
+    }
+    return peak;
+  };
+  const sfxPeak = finish(sfx, 0.92);
+  writeStereoWav(opts.sfxFile, sfx);
+  let scorePeak = 0;
+  if (opts.scoreFile) {
+    const score: Stereo = [new Float32Array(total), new Float32Array(total)];
+    renderScore(score, opts.durationSec, opts.bpm, opts.sections, rnd);
+    addReverb(score, 0.4);
+    shapeScoreArc(score, opts.sections);
+    scorePeak = finish(score, 0.85);
+    writeStereoWav(opts.scoreFile, score);
+  }
+  return { sfxPeak, scorePeak };
+}

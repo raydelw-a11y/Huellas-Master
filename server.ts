@@ -88,6 +88,22 @@ import {
   type ViralTitleWordsArt,
 } from './server/viralTitleArt';
 import {
+  TRAILER_FPS,
+  buildTrailerFfmpeg,
+  mapDisplayWords,
+  mergeAssParts,
+  pickTrailerShotWindow,
+  planTrailerTimeline,
+  spreadWordsEvenly,
+  trailerCardAss,
+  trailerTitleLines,
+  type TrailerRecipe,
+  type TrailerShotSource,
+  type TrailerVoiceLine,
+  type TrailerWord,
+} from './server/viralTrailer';
+import { renderTrailerSound } from './server/trailerSound';
+import {
   VIRAL_FONT_FILES,
   VIRAL_PLAIN_STYLE,
   VIRAL_CAPTION_BOX_PAD_CAPS,
@@ -27554,6 +27570,556 @@ app.get('/api/viral-clips/render-jobs', (req, res) => {
     .slice(0, 30)
     .map(publicViralRenderJob);
   res.json({ ok: true, jobs });
+});
+
+// ============================================================================
+// VIRAL CLIPS — TRÁILER DEL DOCUMENTAL
+// Its own narration (same voice as the channel, trailer delivery), fast cuts of the documentary's scenes taken
+// clean from their own files, black cards, a burst, a question and an end card. The plan and the ffmpeg graph
+// are in server/viralTrailer.ts; the effects and the provisional score in server/trailerSound.ts.
+// ============================================================================
+const VIRAL_TRAILERS_DIR = path.join(VIRAL_CLIPS_DIR, 'trailers');
+const viralTrailerDirName = (docId: string) => docId.replace(/[^a-zA-Z0-9_-]/g, '_');
+const viralTrailerDirFor = (docId: string) => path.join(VIRAL_TRAILERS_DIR, viralTrailerDirName(docId));
+
+interface ViralTrailerJob {
+  docId: string;
+  status: 'running' | 'done' | 'error';
+  step: string;
+  pct: number;
+  startedAt: number;
+  finishedAt?: number;
+  error?: string;
+}
+const viralTrailerJobs = new Map<string, ViralTrailerJob>();
+
+const VIRAL_TRAILER_VOICE_STYLE =
+  'Speak as the narrator of an epic cinema trailer: a very deep, grave, slow voice with weight on every phrase, ' +
+  'restrained intensity and suspense. Land each sentence firmly and leave a short dramatic beat between sentences. ' +
+  'Never cheerful, never casual, never rushed.';
+
+/** A narration line as it comes from the voice: silence cut at both ends and every line at the same level. */
+function trimAndLevelTrailerVoice(pcm: Buffer): Buffer {
+  const n = pcm.length >> 1;
+  if (n < 2400) return pcm;
+  const win = 240;
+  const gate = 260;
+  let first = -1;
+  let last = -1;
+  for (let i = 0; i + win <= n; i += win) {
+    let peak = 0;
+    for (let k = 0; k < win; k++) {
+      const v = Math.abs(pcm.readInt16LE((i + k) * 2));
+      if (v > peak) peak = v;
+    }
+    if (peak > gate) {
+      if (first < 0) first = i;
+      last = i + win;
+    }
+  }
+  if (first < 0) return pcm;
+  const a = Math.max(0, first - Math.round(0.03 * 24000));
+  const b = Math.min(n, last + Math.round(0.09 * 24000));
+  let sumSq = 0;
+  let count = 0;
+  let peak = 1;
+  for (let i = a; i < b; i++) {
+    const v = pcm.readInt16LE(i * 2);
+    const av = Math.abs(v);
+    if (av > peak) peak = av;
+    if (av > 200) {
+      sumSq += v * v;
+      count++;
+    }
+  }
+  const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
+  let gain = rms > 0 ? Math.max(0.5, Math.min(3, 2900 / rms)) : 1;
+  if (peak * gain > 30400) gain = 30400 / peak;
+  const out = Buffer.alloc((b - a) * 2);
+  const fade = 120;
+  for (let i = a; i < b; i++) {
+    const k = i - a;
+    const edge = Math.min(1, k / fade, (b - a - 1 - k) / fade);
+    out.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(pcm.readInt16LE(i * 2) * gain * Math.max(0, edge)))), k * 2);
+  }
+  return out;
+}
+
+/** When each word of a narration line is spoken (the page's own aligner; shared out evenly if it fails). */
+async function alignViralTrailerLine(wavPath: string, text: string, durSec: number): Promise<TrailerWord[]> {
+  const scriptWords = text.split(/\s+/).filter(Boolean);
+  const stamp = `${process.pid}_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+  const tmpScript = path.join(os.tmpdir(), `huellas_trailer_script_${stamp}.txt`);
+  const tmpOut = path.join(os.tmpdir(), `huellas_trailer_align_${stamp}.json`);
+  try {
+    const alignScriptPy = path.join(process.cwd(), 'scripts', 'align_voiceover_vosk.py');
+    const { pythonBin, modelDir } = await ensureVoskAlignerRuntime();
+    fs.writeFileSync(tmpScript, text, 'utf8');
+    await runExecFileAsync(
+      pythonBin,
+      [alignScriptPy, '--audio', wavPath, '--script-file', tmpScript, '--model-dir', modelDir, '--output', tmpOut],
+      { timeout: 180000, maxBuffer: 16 * 1024 * 1024 }
+    );
+    const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf8'));
+    const rows: any[] = Array.isArray(parsed?.words) ? parsed.words : [];
+    const words: TrailerWord[] = rows
+      .map((r) => ({ word: String(r?.[0] ?? ''), start: Number(r?.[1]), end: Number(r?.[2]) }))
+      .filter((w) => w.word && Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start - 0.001)
+      .map((w) => ({
+        word: w.word,
+        start: Number(Math.max(0, Math.min(durSec, w.start)).toFixed(3)),
+        end: Number(Math.max(0, Math.min(durSec, w.end)).toFixed(3)),
+      }));
+    if (words.length === scriptWords.length) return words.map((w, i) => ({ ...w, word: scriptWords[i] }));
+    if (words.length >= Math.max(2, Math.round(scriptWords.length * 0.7))) return words;
+  } catch (e: any) {
+    console.warn('[Tráiler] No se pudieron alinear las palabras de una línea:', String(e?.message || e).slice(0, 200));
+  } finally {
+    for (const f of [tmpScript, tmpOut]) {
+      try {
+        fs.unlinkSync(f);
+      } catch {}
+    }
+  }
+  return spreadWordsEvenly(text, durSec);
+}
+
+/** One narration line of the trailer, spoken once and kept (a new render with the same text costs no voice). */
+async function ensureViralTrailerVoiceLine(
+  dir: string,
+  text: string,
+  cfg: { voice: string; language: string }
+): Promise<TrailerVoiceLine & { file: string; fresh: boolean }> {
+  const voiceDir = path.join(dir, 'voz');
+  fs.mkdirSync(voiceDir, { recursive: true });
+  const key = sha1Of(`v1|${cfg.voice}|${cfg.language}|${VIRAL_TRAILER_VOICE_STYLE}|${text}`).slice(0, 16);
+  const wav = path.join(voiceDir, `${key}.wav`);
+  const metaFile = path.join(voiceDir, `${key}.json`);
+  if (fs.existsSync(wav) && fs.existsSync(metaFile)) {
+    const meta = readJsonSafe(metaFile);
+    if (meta && Number(meta.durSec) > 0 && Array.isArray(meta.words) && meta.words.length > 0) {
+      return { file: wav, durSec: Number(meta.durSec), words: meta.words, fresh: false };
+    }
+  }
+  const result = await synthesizeSpeechCore({
+    text,
+    voice: cfg.voice,
+    style: 'dramatic',
+    speed: 'slow',
+    language: cfg.language,
+    consistencyMode: true,
+    customStyleDescription: VIRAL_TRAILER_VOICE_STYLE,
+  });
+  const pcm = trimAndLevelTrailerVoice(applyMicroFade(extractPcmFromWav(result.buffer), 288));
+  const durSec = Number((pcm.length / 48000).toFixed(3));
+  if (!(durSec > 0.3)) throw new Error('La voz devolvió una línea vacía.');
+  fs.writeFileSync(wav, pcmToWav(pcm, 24000));
+  const words = await alignViralTrailerLine(wav, text, durSec);
+  writeFileAtomicUtf8(metaFile, JSON.stringify({ text, durSec, words, provider: result.providerUsed, at: Date.now() }));
+  return { file: wav, durSec, words, fresh: true };
+}
+
+/** Length and sound of a scene's file (one quick look at its header). */
+function probeViralTrailerClip(file: string): Promise<{ dur: number; hasAudio: boolean }> {
+  return new Promise((resolve) => {
+    execFile(getFfmpegPath(), ['-hide_banner', '-i', file], { timeout: 30000 }, (_err, _stdout, stderr) => {
+      const text = String(stderr || '');
+      const m = text.match(/Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/);
+      resolve({
+        dur: m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0,
+        hasAudio: /Stream #\d+:\d+.*Audio:/.test(text),
+      });
+    });
+  });
+}
+
+function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean): TrailerRecipe {
+  const keep = (list: any): number[] =>
+    (Array.isArray(list) ? list : []).map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n) && hasClip(n));
+  const lines = (Array.isArray(raw?.lines) ? raw.lines : [])
+    .map((l: any) => ({
+      text: String(l?.text || '').replace(/\s+/g, ' ').trim(),
+      display: String(l?.display || '').replace(/\s+/g, ' ').trim() || undefined,
+      clips: keep(l?.clips),
+    }))
+    .filter((l: any) => l.text);
+  return {
+    title: String(raw?.title || '').replace(/\s+/g, ' ').trim().slice(0, 80),
+    lines,
+    cards: (Array.isArray(raw?.cards) ? raw.cards : [])
+      .map((c: any) => ({ afterLine: Number(c?.afterLine) || 0, text: String(c?.text || '').replace(/\s+/g, ' ').trim().slice(0, 28) }))
+      .filter((c: any) => c.afterLine > 0 && c.text),
+    burst: keep(raw?.burst),
+    hero: keep(raw?.hero),
+    bpm: Number(raw?.bpm) || 100,
+    notice: String(raw?.notice || '').trim() || undefined,
+    musicPrompt: String(raw?.musicPrompt || '').trim() || undefined,
+  };
+}
+
+async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrailerJob) {
+  const setStep = (step: string, pct: number) => {
+    job.step = step;
+    job.pct = pct;
+  };
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  if (!doc) throw new Error('No se encontró el documental.');
+  const clipsDir = path.join(String(doc.downloadFolderPath || ''), '05_Clips_Video');
+  // The documentary's scenes that are on this Mac (a file that lives only in iCloud is never read)
+  const fileOf = new Map<number, string>();
+  for (const c of Array.isArray(doc.clips) ? doc.clips : []) {
+    const name = String(c?.videoSavedFileName || '');
+    if (!name) continue;
+    const f = path.join(clipsDir, name);
+    try {
+      const st = fs.statSync(f);
+      if (st.isFile() && st.size > 0 && st.blocks > 0) fileOf.set(Number(c.clipNumber), f);
+    } catch {}
+  }
+  if (fileOf.size === 0) throw new Error('Las escenas del documental no están en esta Mac.');
+  const recipe = normalizeViralTrailerRecipe(rawRecipe, (n) => fileOf.has(n));
+  if (!recipe.title) throw new Error('El tráiler no tiene título.');
+  const dir = viralTrailerDirFor(docId);
+  const workDir = path.join(dir, 'trabajo');
+  fs.mkdirSync(workDir, { recursive: true });
+  const stamp = Date.now();
+  const ffmpegBin = getFfmpegPath();
+  const fontsDir = path.join(process.cwd(), 'data', 'fonts');
+
+  // 1. Voice: one line at a time (the voice service allows 10 a minute)
+  const voiceCfg = { voice: String(doc.selectedVoice || 'Charon'), language: String(doc.selectedLanguage || 'es-la') };
+  const voice: Array<TrailerVoiceLine & { file: string }> = [];
+  for (let i = 0; i < recipe.lines.length; i++) {
+    setStep(`Voz del tráiler: línea ${i + 1} de ${recipe.lines.length}`, Math.round((i / recipe.lines.length) * 30));
+    const line = await ensureViralTrailerVoiceLine(dir, recipe.lines[i].text, voiceCfg);
+    voice.push(line);
+    if (line.fresh && i < recipe.lines.length - 1) await new Promise((r) => setTimeout(r, 6500));
+  }
+
+  // 2. The plan
+  setStep('Montaje del tráiler', 32);
+  const timeline = planTrailerTimeline(recipe, voice);
+  const outW = 1440;
+  const outH = 2560;
+  const look916 = getViral916Look(docId);
+  const docStyle = viralSavedDocStyle(docId);
+
+  // 3. Where each shot is taken from its scene's file
+  const editorClips = new Map<number, any>();
+  for (const c of readJsonSafe(viralMasterFiles(docId).recipe)?.body?.clips || []) {
+    if (c && Number(c.clipNumber) > 0 && Number(c.clipNumber) < 999) editorClips.set(Number(c.clipNumber), c);
+  }
+  const reframe = new Map<number, any>();
+  try {
+    const cached = readJsonSafe(path.join(clipsDir, '.reframe_9x16_cache.json')) || {};
+    for (const v of Object.values(cached) as any[]) if (v && typeof v.clipNumber === 'number') reframe.set(v.clipNumber, v);
+  } catch {}
+  const probes = new Map<number, { dur: number; hasAudio: boolean; lead: number; tail: number }>();
+  const sources: TrailerShotSource[] = [];
+  for (const seg of timeline.segments) {
+    if (seg.type !== 'shot') continue;
+    const file = fileOf.get(seg.clip)!;
+    let info = probes.get(seg.clip);
+    if (!info) {
+      const head = await probeViralTrailerClip(file);
+      const key = viralFlashFileKey(file);
+      const scan = (key && viralFlashScans.get(key)) || (await scanViralFlashFile(file).catch(() => null));
+      info = { dur: head.dur || scan?.dur || 0, hasAudio: head.hasAudio, lead: scan?.lead || 0, tail: scan?.tail || 0 };
+      probes.set(seg.clip, info);
+    }
+    if (!(info.dur > 1)) throw new Error(`No se pudo leer la escena ${seg.clip} del documental.`);
+    const win = pickTrailerShotWindow({ fileDurSec: info.dur, leadSec: info.lead, tailSec: info.tail, shotDurSec: seg.durSec, role: seg.role });
+    const ed = editorClips.get(seg.clip);
+    const rf = reframe.get(seg.clip);
+    const num = (v: any, fb: number) => (Number.isFinite(Number(v)) ? Number(v) : fb);
+    const fx0 = num(rf?.focusXStart, num(ed?.reframeFocusXStart, 50));
+    const fx1 = num(rf?.focusXEnd, num(ed?.reframeFocusXEnd, fx0));
+    // The scene's own sound, as loud as the editor has it (silent if muted there), kept well under the voice
+    const natGain = ed?.audioMuted ? 0 : Math.max(0, Math.min(0.5, num(ed?.foleyVolume, 0.2))) * (seg.role === 'burst' ? 0.6 : 0.9);
+    sources.push({
+      file,
+      fromSec: win.fromSec,
+      srcDurSec: win.srcDurSec,
+      hasAudio: info.hasAudio,
+      natGain: seg.role === 'end' ? 0 : natGain,
+      focusX: (fx0 + fx1) / 200,
+      focusY: num(rf?.focusY, num(ed?.reframeFocusY, 50)) / 100,
+    });
+  }
+
+  // 4. Sound: effects, score (or the trailer's own music track when it has one) and the voice on its timeline
+  setStep('Sonido del tráiler', 38);
+  const sfxFile = path.join(workDir, 'efectos.wav');
+  const musicFile = ['musica.mp3', 'musica.wav', 'musica.m4a'].map((n) => path.join(dir, n)).find((f) => fs.existsSync(f)) || '';
+  const scoreFile = musicFile || path.join(workDir, 'base.wav');
+  renderTrailerSound({
+    durationSec: timeline.totalSec,
+    bpm: timeline.bpm,
+    events: timeline.sfx,
+    sections: timeline.sections,
+    sfxFile,
+    scoreFile: musicFile ? undefined : scoreFile,
+    seed: 31,
+  });
+  const voiceTrack = Buffer.alloc(Math.ceil(timeline.totalSec * 24000) * 2);
+  for (const v of timeline.voice) {
+    const pcm = fs.readFileSync(voice[v.line].file).subarray(44);
+    pcm.copy(voiceTrack, Math.round(v.startSec * 24000) * 2, 0, Math.min(pcm.length, voiceTrack.length - Math.round(v.startSec * 24000) * 2));
+  }
+  const voiceFile = path.join(workDir, 'voz.wav');
+  fs.writeFileSync(voiceFile, pcmToWav(voiceTrack, 24000));
+
+  // 5. Captions (every line but the closing one, which the end card already shows) and the black cards' text
+  const closing = recipe.lines.length - 1;
+  const words: WordTimestamp[] = [];
+  const chunkBreaks: number[] = [];
+  for (const v of timeline.voice) {
+    if (v.line === closing) continue;
+    const line = recipe.lines[v.line];
+    const own = line.display ? mapDisplayWords(voice[v.line].words, line.display) : voice[v.line].words;
+    if (words.length > 0) chunkBreaks.push(Number((v.startSec - 0.01).toFixed(3)));
+    for (const w of own) words.push({ word: w.word, start: Number((v.startSec + w.start).toFixed(3)), end: Number((v.startSec + w.end).toFixed(3)) });
+  }
+  const captionYPercent = Math.max(20, Math.min(95, 100 - look916.captionBottomPct));
+  const cards = trailerCardAss({
+    outW,
+    outH,
+    cards: timeline.segments.filter((s) => s.type === 'black').map((s: any) => ({ startSec: s.startSec, durSec: s.durSec, text: s.text })),
+  });
+  const assFile = path.join(workDir, 'textos.ass');
+  fs.writeFileSync(
+    assFile,
+    mergeAssParts(
+      buildOpusClipAssSubtitles({
+        outW,
+        outH,
+        words,
+        captionStyle: 'yellow_white',
+        wordsPerLine: 3,
+        fontSizeScale: 1.3,
+        captionYPercent,
+        captionEmOfHeight: look916.captionEmOfHeight,
+        showHookBanner: false,
+        totalClipDurSec: timeline.totalSec,
+        chunkBreaks,
+        hookBannerTopPct: look916.hookBannerTopPct,
+        docStyle,
+      }),
+      cards.style,
+      cards.events
+    ),
+    'utf8'
+  );
+
+  // 6. End card: the title and the notice as images, in the documentary's own design
+  setStep('Pantalla final', 42);
+  const titleLook = docStyle ? viralTitleDrawLookFor(docStyle) : undefined;
+  const titleFontDef = docStyle ? viralFontById(docStyle.titleFont) : null;
+  const drawArt = (name: string, lines: string[], maxTextWidthPx: number, maxFontSize: number) =>
+    renderViralTitleArt({ ffmpegBin, fontsDir, lines, frameW: outW, maxTextWidthPx, maxFontSize, outPath: path.join(workDir, `${name}.png`), look: titleLook });
+  const L = VIRAL_TITLE_LOOK;
+  const titleArt = drawArt(
+    'titulo',
+    trailerTitleLines(recipe.title, (text) => splitViralTitleLines(text, titleFontDef ? titleFontDef.widthFactor : 1)),
+    outW * L.bigTextWFrac,
+    outH * L.bigFontHFrac
+  );
+  const noticeArt = drawArt('aviso', [recipe.notice || 'DOCUMENTAL COMPLETO|EN YOUTUBE'], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
+  const endArt: Array<{ file: string; x: number; y: number; atSec: number }> = [];
+  {
+    const titleH = titleArt ? titleArt.height - 2 * titleArt.padTop : 0;
+    const noticeH = noticeArt ? noticeArt.height - 2 * noticeArt.padTop : 0;
+    const gap = titleArt && noticeArt ? Math.round(outH * 0.022) : 0;
+    let y = Math.round(outH * 0.6 - (titleH + gap + noticeH) / 2);
+    if (titleArt) {
+      endArt.push({ file: titleArt.path, x: titleArt.x, y: y - titleArt.padTop, atSec: timeline.endCard.titleAtSec });
+      y += titleH + gap;
+    }
+    if (noticeArt) endArt.push({ file: noticeArt.path, x: noticeArt.x, y: y - noticeArt.padTop, atSec: timeline.endCard.noticeAtSec });
+  }
+  let logo: { file: string; xPct: number; yPct: number; wPct: number; opacity: number } | null = null;
+  try {
+    const dataUrl = resolveOfficialLogoPayloadServer().logoDataUrl || '';
+    const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
+    if (m) {
+      const logoFile = path.join(workDir, `logo.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
+      fs.writeFileSync(logoFile, Buffer.from(m[2], 'base64'));
+      logo = { file: logoFile, xPct: look916.logoXPct, yPct: look916.logoYPct, wPct: look916.logoWPct, opacity: look916.logoOpacity };
+    }
+  } catch {}
+
+  // 7. Loudness: a first pass of the sound alone, so every trailer comes out as loud
+  const graphInput = {
+    outW,
+    outH,
+    timeline,
+    sources,
+    assFile,
+    fontsDir,
+    logo,
+    endArt,
+    voiceFile,
+    sfxFile,
+    scoreFile,
+    scoreGain: musicFile ? 0.5 : 0.62,
+    sfxGain: 0.9,
+    mixGainDb: 0,
+  };
+  setStep('Mezcla de sonido', 45);
+  let integrated = NaN;
+  {
+    const pass = buildTrailerFfmpeg(graphInput, true);
+    const measured = await new Promise<string>((resolve) => {
+      execFile(
+        ffmpegBin,
+        ['-hide_banner', '-nostats', ...pass.args, '-filter_complex', `${pass.graph};[aout]ebur128[m]`, '-map', '[m]', '-f', 'null', '-'],
+        { timeout: 300000, maxBuffer: 64 * 1024 * 1024 },
+        (_err, _stdout, stderr) => resolve(String(stderr || ''))
+      );
+    });
+    const m = measured.slice(measured.lastIndexOf('Summary:')).match(/I:\s*(-?\d+(?:\.\d+)?) LUFS/);
+    if (m) integrated = Number(m[1]);
+  }
+  graphInput.mixGainDb = Number.isFinite(integrated) ? Math.max(-8, Math.min(9, -14 - integrated)) : 0;
+
+  // 8. The trailer
+  setStep('Exportando el tráiler', 48);
+  const built = buildTrailerFfmpeg(graphInput, false);
+  const tmpOut = path.join(dir, `trailer_${stamp}.encoding.mp4`);
+  const graphFile = path.join(workDir, 'grafo.txt');
+  fs.writeFileSync(graphFile, built.graph, 'utf8');
+  const exportArgs = [
+    '-hide_banner',
+    '-nostats',
+    '-y',
+    '-progress',
+    'pipe:1',
+    ...built.args,
+    '-filter_complex_script',
+    graphFile,
+    '-map',
+    '[vout]',
+    '-map',
+    '[aout]',
+    '-r',
+    String(TRAILER_FPS),
+    '-c:v',
+    'libx264',
+    '-preset',
+    'veryfast',
+    '-crf',
+    '18',
+    '-pix_fmt',
+    'yuv420p',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '192k',
+    '-movflags',
+    '+faststart',
+    '-t',
+    timeline.totalSec.toFixed(3),
+    tmpOut,
+  ];
+  // The exact command and what ffmpeg said stay next to the work files, so a failed export can be read and repeated by hand
+  const exportLog = path.join(workDir, 'ffmpeg.log');
+  try {
+    fs.writeFileSync(path.join(workDir, 'orden.json'), JSON.stringify(exportArgs), 'utf8');
+    fs.writeFileSync(exportLog, '', 'utf8');
+  } catch {}
+  await new Promise<void>((resolve, reject) => {
+    const proc = spawn(ffmpegBin, exportArgs);
+    let stderrTail = '';
+    const killTimer = setTimeout(() => {
+      try {
+        proc.kill('SIGKILL');
+      } catch {}
+    }, 1800000);
+    proc.stdout.on('data', (chunk: Buffer) => {
+      const m = String(chunk).match(/out_time_(?:us|ms)=(\d+)/g);
+      if (!m) return;
+      const us = Number(m[m.length - 1].split('=')[1]);
+      job.pct = Math.max(48, Math.min(99, 48 + Math.floor((us / 1e6 / Math.max(1, timeline.totalSec)) * 51)));
+    });
+    proc.stderr.on('data', (chunk: Buffer) => {
+      stderrTail = (stderrTail + String(chunk)).slice(-3000);
+      try {
+        fs.appendFileSync(exportLog, chunk);
+      } catch {}
+    });
+    proc.on('error', (e) => {
+      clearTimeout(killTimer);
+      reject(e);
+    });
+    proc.on('close', (code, signal) => {
+      clearTimeout(killTimer);
+      if (code === 0 && fs.existsSync(tmpOut)) resolve();
+      else reject(new Error(`ffmpeg no pudo exportar el tráiler (salida ${code ?? signal}): ${stderrTail.slice(-600)}`));
+    });
+  });
+  // Older exports of this trailer are removed; the new one is served under a name of its own
+  const fileName = `trailer_${stamp}.mp4`;
+  for (const f of fs.readdirSync(dir)) {
+    if (/^trailer_\d+\.mp4$/.test(f) || (/\.encoding\.mp4$/.test(f) && f !== path.basename(tmpOut))) {
+      try {
+        fs.unlinkSync(path.join(dir, f));
+      } catch {}
+    }
+  }
+  fs.renameSync(tmpOut, path.join(dir, fileName));
+  const state = {
+    docId,
+    fileName,
+    url: `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/${fileName}`,
+    durationSec: Number(timeline.totalSec.toFixed(3)),
+    builtAt: stamp,
+    loudnessLufs: Number.isFinite(integrated) ? Number((integrated + graphInput.mixGainDb).toFixed(1)) : null,
+    music: musicFile ? path.basename(musicFile) : 'provisional',
+    recipe,
+    timeline: { bpm: timeline.bpm, segments: timeline.segments, voice: timeline.voice, endCard: timeline.endCard },
+  };
+  writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(state));
+  console.log(
+    `[Tráiler] ${docId}: ${timeline.totalSec.toFixed(1)} s, ${sources.length} planos, ${timeline.sfx.length} efectos, mezcla ${
+      Number.isFinite(integrated) ? `${integrated.toFixed(1)} → ${(integrated + graphInput.mixGainDb).toFixed(1)} LUFS` : 'sin medir'
+    }`
+  );
+  return state;
+}
+
+app.get('/api/viral-clips/trailer', (req, res) => {
+  const docId = String(req.query.docId || '');
+  if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+  const state = readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'));
+  const file = state?.fileName ? path.join(viralTrailerDirFor(docId), String(state.fileName)) : '';
+  res.json({ ok: true, trailer: file && fs.existsSync(file) ? state : null, job: viralTrailerJobs.get(docId) || null });
+});
+
+// Builds (or builds again) a documentary's trailer from its recipe. A background job: voice, sound and export
+// take a few minutes; its progress is read with GET /api/viral-clips/trailer.
+app.post('/api/viral-clips/trailer/render', (req, res) => {
+  const docId = String(req.body?.docId || '');
+  if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+  const running = viralTrailerJobs.get(docId);
+  if (running && running.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
+  const recipe = req.body?.recipe || readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'))?.recipe;
+  if (!recipe) return res.status(400).json({ ok: false, error: 'Este documental todavía no tiene guion de tráiler.' });
+  const job: ViralTrailerJob = { docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
+  viralTrailerJobs.set(docId, job);
+  renderViralTrailer(docId, recipe, job)
+    .then(() => {
+      job.status = 'done';
+      job.step = 'Listo';
+      job.pct = 100;
+      job.finishedAt = Date.now();
+    })
+    .catch((err: any) => {
+      job.status = 'error';
+      job.error = String(err?.message || err).slice(0, 900);
+      job.finishedAt = Date.now();
+      console.error('[Tráiler] Falló:', job.error);
+    });
+  res.json({ ok: true, started: true, job });
 });
 
 // ============================================================================
