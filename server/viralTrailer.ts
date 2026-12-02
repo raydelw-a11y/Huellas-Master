@@ -33,6 +33,10 @@ export interface TrailerRecipe {
   notice?: string;
   /** Prompt for the trailer's own music track (kept with the recipe) */
   musicPrompt?: string;
+  /** Publication texts, as every viral clip has them: description, its 5 hashtags and the comment to pin */
+  socialCaption?: string;
+  hashtags?: string;
+  pinnedComment?: string;
 }
 
 export interface TrailerWord {

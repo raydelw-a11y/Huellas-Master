@@ -27690,10 +27690,91 @@ function saveViralTrailerDraft(docId: string, raw: any, source: 'gemini' | 'manu
     (n) => stills.has(n)
   );
   if (!recipe.title || recipe.lines.length < 4) throw new Error('El guion del tráiler llegó incompleto.');
+  // The publication texts are saved on their own (POST …/trailer/texts): a script edited on the page, or one
+  // that came without them, keeps the ones the documentary already has
+  const kept = viralTrailerTexts(docId);
+  if (source === 'manual' || !recipe.socialCaption) Object.assign(recipe, { socialCaption: kept.socialCaption || undefined, hashtags: kept.hashtags || undefined, pinnedComment: kept.pinnedComment || undefined });
   const at = Date.now();
   fs.mkdirSync(viralTrailerDirFor(docId), { recursive: true });
   writeFileAtomicUtf8(viralTrailerDraftFile(docId), JSON.stringify({ recipe, at, source }));
+  scheduleViralTrailerPublicCopy(docId);
   return at;
+}
+
+/** The trailer's publication texts as they arrive (from Gemini or from the page), cleaned. */
+function normalizeViralTrailerTexts(raw: any): { socialCaption?: string; hashtags?: string; pinnedComment?: string } {
+  const tidy = (t: any, max: number) => sanitizeBrandSafeEditorialText(String(t || '').replace(/[ \t]+/g, ' ').trim()).slice(0, max);
+  return {
+    socialCaption: tidy(raw?.socialCaption, 900) || undefined,
+    hashtags: String(raw?.hashtags || '').replace(/\s+/g, ' ').trim().slice(0, 200) || undefined,
+    pinnedComment: tidy(raw?.pinnedComment, 500) || undefined,
+  };
+}
+/** The trailer's title and publication texts now: the script under review's when it has them, else the finished trailer's. */
+function viralTrailerTexts(docId: string): { title: string; socialCaption: string; hashtags: string; pinnedComment: string; durationSec: number } {
+  const state = readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'));
+  const draft = readJsonSafe(viralTrailerDraftFile(docId));
+  const from = draft?.recipe?.socialCaption || draft?.recipe?.pinnedComment ? draft.recipe : state?.recipe || draft?.recipe || {};
+  return {
+    title: String(draft?.recipe?.title || state?.recipe?.title || ''),
+    socialCaption: String(from.socialCaption || ''),
+    hashtags: String(from.hashtags || ''),
+    pinnedComment: String(from.pinnedComment || ''),
+    durationSec: Number(state?.durationSec) || 0,
+  };
+}
+// Copy of the trailer's texts on GitHub Pages (docs/data/viral_trailer_<docId>.json): with the Mac off, the
+// phone still shows the description and the comment with their copy buttons, as with every viral clip.
+const viralTrailerPublicCopyTimers = new Map<string, NodeJS.Timeout>();
+async function pushViralTrailerPublicCopy(docId: string): Promise<void> {
+  try {
+    const texts = viralTrailerTexts(docId);
+    if (!texts.socialCaption && !texts.pinnedComment) return;
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    const copy = { docId, ...texts, youtubeUrl: String(readJsonSafe(viralSavedFileFor(docId))?.youtubeUrl || doc?.youtubeUrl || '') };
+    const fileName = `viral_trailer_${docId.replace(/[^a-zA-Z0-9_-]+/g, '_')}.json`;
+    const body = JSON.stringify(copy, null, 2);
+    writePublicDataCopy(fileName, copy);
+    const token = getLocalGitHubToken();
+    if (!token) return;
+    const headers = {
+      Accept: 'application/vnd.github+json',
+      Authorization: `token ${token}`,
+      'Content-Type': 'application/json',
+      'User-Agent': 'HuellasMaster-Studio',
+    };
+    const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/docs/data/${fileName}`;
+    let sha: string | undefined;
+    const getRes = await fetch(`${apiUrl}?ref=${GITHUB_BRANCH}&t=${Date.now()}`, { headers });
+    if (getRes.ok) {
+      const info: any = await getRes.json();
+      if (info && typeof info.sha === 'string') sha = info.sha;
+      try {
+        const remote = Buffer.from(String(info?.content || ''), 'base64').toString('utf8');
+        if (remote && JSON.stringify(JSON.parse(remote)) === JSON.stringify(copy)) return;
+      } catch {}
+    }
+    const putRes = await fetch(apiUrl, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ message: 'Sync textos del tráiler', content: Buffer.from(body, 'utf8').toString('base64'), branch: GITHUB_BRANCH, ...(sha ? { sha } : {}) }),
+    });
+    if (!putRes.ok) console.warn('[Tráiler] No se pudo subir la copia de textos a GitHub:', putRes.status);
+  } catch (e: any) {
+    console.warn('[Tráiler] Copia de textos en GitHub:', e?.message || e);
+  }
+}
+function scheduleViralTrailerPublicCopy(docId: string, delayMs = 20000): void {
+  if (!docId) return;
+  const prev = viralTrailerPublicCopyTimers.get(docId);
+  if (prev) clearTimeout(prev);
+  viralTrailerPublicCopyTimers.set(
+    docId,
+    setTimeout(() => {
+      viralTrailerPublicCopyTimers.delete(docId);
+      void pushViralTrailerPublicCopy(docId);
+    }, delayMs)
+  );
 }
 function noteViralTrailerDraftError(docId: string, error: string): number {
   const at = Date.now();
@@ -27744,8 +27825,9 @@ function buildViralTrailerOrder(doc: any): string {
     `BLACK CARDS: "cards" has exactly 3 texts in capitals of at most 18 characters, each shown alone on a black screen: one after line 1 with place and year ("NUEVA YORK · 1930"), one after a middle line echoing its last words, and one after the last line before the question with a figure. "afterLine" is the number of the line it follows (1-based).`,
     `TITLE: "title" in capitals, at most 36 characters, as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
     `MUSIC: "musicPrompt" is an order in English for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place, that starts sparse and tense, rises without rest to a huge climax in its last third and ends on one massive final hit.`,
+    `PUBLICATION TEXTS (neutral Spanish, for a cold viewer who has never seen the channel): "socialCaption" is 2 or 3 short sentences: where, when and who; the strongest fact of the trailer; and an open question that makes people want the full documentary. No links and no invitations like "mira el video completo" (a fixed closing paragraph is added automatically). "hashtags" holds EXACTLY 5 hashtags about this documentary, each made of EXACTLY TWO Spanish words joined in CamelCase without accents (#NuevaYork #HistoriaReal), and no word repeated between hashtags. "pinnedComment" is 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the topic that people want to answer; it must not mention YouTube, the channel, the documentary or any link.`,
     clean(BRAND_SAFETY_LEXICAL_RULE_EN),
-    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"title":"...","lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"burst":[...],"hero":[...],"musicPrompt":"..."}}`,
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"title":"...","lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}}`,
     `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
   ];
   return rules.join('   |   ');
@@ -27937,6 +28019,7 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
     bpm: Number(raw?.bpm) || 100,
     notice: String(raw?.notice || '').trim() || undefined,
     musicPrompt: String(raw?.musicPrompt || '').trim() || undefined,
+    ...normalizeViralTrailerTexts(raw),
   };
 }
 
@@ -28433,6 +28516,7 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     timeline: { bpm: timeline.bpm, segments: timeline.segments, voice: timeline.voice, endCard: timeline.endCard },
   };
   writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(state));
+  scheduleViralTrailerPublicCopy(docId);
   console.log(
     `[Tráiler] ${docId}: ${timeline.totalSec.toFixed(1)} s, ${sources.length} planos, ${timeline.sfx.length} efectos, mezcla ${
       Number.isFinite(integrated) ? `${integrated.toFixed(1)} → ${(integrated + graphInput.mixGainDb).toFixed(1)} LUFS` : 'sin medir'
@@ -28455,7 +28539,31 @@ app.get('/api/viral-clips/trailer', (req, res) => {
     // The script being reviewed (Gemini's or the edited one); the finished trailer keeps the one it was built from
     draft: readJsonSafe(viralTrailerDraftFile(docId)) || null,
     song: song ? path.basename(song) : '',
+    texts: viralTrailerTexts(docId),
   });
+});
+
+// The trailer's publication texts (description, hashtags, pinned comment) as edited on the page. They are not
+// part of the montage: saving them never asks for a new one.
+app.post('/api/viral-clips/trailer/texts', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    const texts = normalizeViralTrailerTexts(req.body);
+    let saved = false;
+    for (const file of [path.join(viralTrailerDirFor(docId), 'trailer.json'), viralTrailerDraftFile(docId)]) {
+      const data = readJsonSafe(file);
+      if (!data?.recipe) continue;
+      Object.assign(data.recipe, { socialCaption: texts.socialCaption, hashtags: texts.hashtags, pinnedComment: texts.pinnedComment });
+      writeFileAtomicUtf8(file, JSON.stringify(data));
+      saved = true;
+    }
+    if (!saved) return res.status(400).json({ ok: false, error: 'Este documental aún no tiene guion de tráiler.' });
+    scheduleViralTrailerPublicCopy(docId, 3000);
+    res.json({ ok: true, texts: viralTrailerTexts(docId) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudieron guardar los textos.') });
+  }
 });
 
 // The order for Gemini that writes a documentary's trailer script (the page sends it through the extension)

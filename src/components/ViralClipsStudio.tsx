@@ -3630,6 +3630,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
               dispatchViralGeminiOrder(buildGeminiViralPayload(prompt, documentaries.find((d) => d.id === selectedDocId) || null))
             }
             notify={setActionToast}
+            linkPlace={linkPlace}
+            onLinkPlace={setLinkPlace}
+            describe={(caption, hashtags) => buildViralDescription(caption, hashtags, linkPlace)}
+            pinned={(comment) => buildViralPinnedComment(comment, linkPlace, docYoutubeUrl)}
+            CopyButton={ViralCopyButton}
           />
         )}
 

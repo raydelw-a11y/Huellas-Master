@@ -31,6 +31,19 @@ interface TrailerInfo {
   draft: { recipe?: TrailerRecipe; at?: number; source?: string; error?: string; errorAt?: number } | null;
   song: string;
 }
+/** Publication texts of the trailer, as every viral clip has them */
+interface TrailerTexts {
+  title: string;
+  socialCaption: string;
+  hashtags: string;
+  pinnedComment: string;
+}
+const textsOf = (raw: any): TrailerTexts => ({
+  title: String(raw?.title || ''),
+  socialCaption: String(raw?.socialCaption || ''),
+  hashtags: String(raw?.hashtags || ''),
+  pinnedComment: String(raw?.pinnedComment || ''),
+});
 
 /** The track number that marks a Suno order as the trailer's song (no documentary has that many songs). */
 const TRAILER_SONG_TRACK = 971;
@@ -61,6 +74,13 @@ export function ViralTrailerPanel(props: {
   /** Sends an order to Gemini Web (straight to the extension on the Mac, through the Mac from any other device) */
   onAskGemini: (prompt: string) => void;
   notify: (text: string) => void;
+  /** Network being posted to (shared with the clips' texts): it decides where the text says the link is */
+  linkPlace: 'bio' | 'comments';
+  onLinkPlace: (place: 'bio' | 'comments') => void;
+  /** Description and pinned comment exactly as they are copied, built as for every viral clip */
+  describe: (caption: string, hashtags: string) => string;
+  pinned: (comment: string) => string;
+  CopyButton: React.ComponentType<{ getText: () => string; label: string; disabled?: boolean }>;
 }) {
   const { docId, api, media, notify } = props;
   const [info, setInfo] = useState<TrailerInfo | null>(null);
@@ -71,6 +91,12 @@ export function ViralTrailerPanel(props: {
   const [phase, setPhase] = useState<'' | 'song' | 'render'>('');
   const [songNote, setSongNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [texts, setTexts] = useState<TrailerTexts | null>(null);
+  const [textsDirty, setTextsDirty] = useState(false);
+  const [editTexts, setEditTexts] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const textsDirtyRef = useRef(false);
+  textsDirtyRef.current = textsDirty;
   const loadedDraftAtRef = useRef(0);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
@@ -80,7 +106,9 @@ export function ViralTrailerPanel(props: {
     try {
       const resp = await fetch(api(`/api/viral-clips/trailer?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' });
       const data = resp.ok ? await resp.json() : null;
-      if (!data?.ok) return null;
+      if (!data?.ok) throw new Error('not ready');
+      setOffline(false);
+      if (!textsDirtyRef.current) setTexts(textsOf(data.texts));
       const next: TrailerInfo = { trailer: data.trailer || null, job: data.job || null, draft: data.draft || null, song: String(data.song || '') };
       setInfo(next);
       // The script on screen follows the saved one unless it is being edited
@@ -92,9 +120,25 @@ export function ViralTrailerPanel(props: {
       }
       return next;
     } catch {
+      // The Mac does not answer: the copy of the texts kept on GitHub is shown meanwhile
+      if (!infoRef.current) {
+        try {
+          const safeId = docId.replace(/[^a-zA-Z0-9_-]+/g, '_');
+          const resp = await fetch(`${import.meta.env.BASE_URL}data/viral_trailer_${safeId}.json?t=${Date.now()}`, { cache: 'no-store' });
+          const copy = resp.ok ? await resp.json() : null;
+          if (copy && String(copy.docId || '') === docIdRef.current && (copy.socialCaption || copy.pinnedComment)) {
+            if (!textsDirtyRef.current) setTexts(textsOf(copy));
+            setOffline(true);
+          }
+        } catch {}
+      }
       return null;
     }
   };
+  const infoRef = useRef<TrailerInfo | null>(null);
+  infoRef.current = info;
+  const docIdRef = useRef(docId);
+  docIdRef.current = docId;
 
   useEffect(() => {
     setInfo(null);
@@ -103,6 +147,10 @@ export function ViralTrailerPanel(props: {
     setWaitingScriptSince(0);
     setPhase('');
     setSongNote('');
+    setTexts(null);
+    setTextsDirty(false);
+    setEditTexts(false);
+    setOffline(false);
     loadedDraftAtRef.current = 0;
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,6 +164,38 @@ export function ViralTrailerPanel(props: {
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waitingScriptSince, jobRunning, phase, docId]);
+
+  // With the Mac off it keeps being asked, slowly: when it comes back the whole panel returns by itself
+  useEffect(() => {
+    if (info) return;
+    const timer = window.setInterval(() => void load(), 20000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info, docId]);
+
+  const saveTexts = async () => {
+    if (!texts || busy) return;
+    setBusy(true);
+    try {
+      const resp = await fetch(api('/api/viral-clips/trailer/texts'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, ...texts }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        notify(`⚠️ ${data.error || 'No se pudieron guardar los textos.'}`);
+        return;
+      }
+      setTextsDirty(false);
+      setTexts(textsOf(data.texts));
+      notify('💾 Textos del tráiler guardados.');
+    } catch {
+      notify('⚠️ No se pudo conectar con la Mac para guardar los textos.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // Gemini's script has arrived (or failed)
   useEffect(() => {
@@ -370,7 +450,97 @@ export function ViralTrailerPanel(props: {
         documental completo. Va en dos pasos: primero el guion, para que lo revises; después se crea todo lo demás.
       </p>
 
-      {/* Step 1 */}
+      {/* Description and comment: what gets copied when posting (also with the Mac off, from the copy on GitHub) */}
+      {texts && (texts.socialCaption || texts.pinnedComment || (info && recipe)) && (
+        <div className="space-y-2.5 border border-slate-800 rounded-xl p-3 bg-black/20">
+          {offline && (
+            <p className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-[11px] text-sky-200">
+              La Mac no responde: ves la copia guardada de los textos del tráiler{texts.title ? ` «${texts.title}»` : ''}. Puedes copiarlos; el
+              video y el guion vuelven solos al encenderla.
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[11px] font-bold text-slate-300">🔗 Red donde lo publicas:</span>
+            <select
+              value={props.linkPlace}
+              onChange={(e) => props.onLinkPlace(e.target.value === 'comments' ? 'comments' : 'bio')}
+              className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold text-amber-100"
+            >
+              <option value="bio">TikTok / Instagram (enlace en la biografía)</option>
+              <option value="comments">Facebook (enlace en los comentarios)</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-300">📝 Descripción:</span>
+              <props.CopyButton label="Copiar descripción" disabled={!texts.socialCaption} getText={() => props.describe(texts.socialCaption, texts.hashtags)} />
+            </div>
+            <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
+              {texts.socialCaption ? props.describe(texts.socialCaption, texts.hashtags) : '— (aún sin descripción: escríbela en «Editar textos»)'}
+            </p>
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-300">📌 Comentario fijado:</span>
+              <props.CopyButton label="Copiar comentario" disabled={!texts.pinnedComment} getText={() => props.pinned(texts.pinnedComment)} />
+            </div>
+            <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
+              {texts.pinnedComment ? props.pinned(texts.pinnedComment) : '—'}
+            </p>
+          </div>
+          {!offline && (
+            <div className="space-y-1.5">
+              <button type="button" onClick={() => setEditTexts((v) => !v)} className="text-[11px] text-amber-300 hover:text-amber-200">
+                {editTexts ? 'Ocultar la edición' : '✏️ Editar textos del tráiler'}
+              </button>
+              {editTexts && (
+                <div className="space-y-1.5">
+                  <textarea
+                    className={`${field} leading-snug text-base sm:text-xs`}
+                    rows={4}
+                    value={texts.socialCaption}
+                    onChange={(e) => {
+                      setTexts({ ...texts, socialCaption: e.target.value });
+                      setTextsDirty(true);
+                    }}
+                    placeholder="Descripción (2 o 3 frases; el párrafo final y los hashtags se añaden solos)"
+                  />
+                  <input
+                    className={`${field} text-base sm:text-xs`}
+                    value={texts.hashtags}
+                    onChange={(e) => {
+                      setTexts({ ...texts, hashtags: e.target.value });
+                      setTextsDirty(true);
+                    }}
+                    placeholder="5 hashtags de dos palabras (#NuevaYork #HistoriaReal …)"
+                  />
+                  <textarea
+                    className={`${field} leading-snug text-base sm:text-xs`}
+                    rows={2}
+                    value={texts.pinnedComment}
+                    onChange={(e) => {
+                      setTexts({ ...texts, pinnedComment: e.target.value });
+                      setTextsDirty(true);
+                    }}
+                    placeholder="Comentario fijado: una pregunta fácil de responder"
+                  />
+                  <button
+                    type="button"
+                    disabled={!textsDirty || busy}
+                    onClick={() => void saveTexts()}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 disabled:opacity-50"
+                  >
+                    💾 Guardar textos
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Step 1 (needs the Mac) */}
+      {!offline && (
       <div className="flex items-center gap-2 flex-wrap">
         <button
           type="button"
@@ -396,6 +566,7 @@ export function ViralTrailerPanel(props: {
           </span>
         )}
       </div>
+      )}
 
       {/* The script, to review and edit */}
       {recipe && open && (
