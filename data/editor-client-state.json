@@ -48,7 +48,7 @@
     "_v10_9x16_captionBottom20": true,
     "_v11_profile_ratio_repair": true
   },
-  "updatedAt": "2026-12-02T03:49:58.578Z",
+  "updatedAt": "2026-12-02T05:05:51.975Z",
   "overlayStyles": {
     "logoScalePct": 12,
     "logoOpacity": 95,
@@ -107,7 +107,23 @@
     "captionAnimOut": "fade",
     "captionAnimDur": 0.25
   },
-  "clipAudioEdits": {},
+  "clipAudioEdits": {
+    "clip-3-1795617462786-3": {
+      "foleyVolume": 20,
+      "audioMuted": true,
+      "customVolumeSet": true
+    },
+    "num_3_full": {
+      "foleyVolume": 20,
+      "audioMuted": true,
+      "customVolumeSet": true
+    },
+    "num_3": {
+      "foleyVolume": 20,
+      "audioMuted": true,
+      "customVolumeSet": true
+    }
+  },
   "timelineClips": [
     {
       "id": "clip-1-1795617462786",
@@ -142,8 +158,8 @@
       "speed": 1,
       "smoothSlowMo": false,
       "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
+      "customVolumeSet": true,
+      "audioMuted": true
     },
     {
       "id": "clip-4-1795617462786-4",
