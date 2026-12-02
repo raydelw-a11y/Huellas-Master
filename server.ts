@@ -23990,6 +23990,21 @@ app.post('/api/viral-clips/published-mark', (req, res) => {
     const clipId = String(req.body?.clipId || '').trim();
     const at = Number(req.body?.at) || Date.now();
     if (!docId || !clipId) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+    // The documentary's trailer is marked like a clip, under a reserved id (it is not in the clip list)
+    if (clipId === VIRAL_TRAILER_MARK_ID) {
+      const prev = viralTrailerPublished(docId);
+      if (at > prev.publishedChangedAt) {
+        const published = Boolean(req.body?.published);
+        const publishedAt = String(req.body?.publishedAt || '').slice(0, 40);
+        fs.mkdirSync(viralTrailerDirFor(docId), { recursive: true });
+        writeFileAtomicUtf8(
+          viralTrailerPublishedFile(docId),
+          JSON.stringify({ published, publishedAt: published ? publishedAt : '', publishedChangedAt: at })
+        );
+        scheduleViralTrailerPublicCopy(docId, 3000);
+      }
+      return res.json({ ok: true, ...viralTrailerPublished(docId) });
+    }
     const f = viralSavedFileFor(docId);
     const data = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
     const clip = (Array.isArray(data?.clips) ? data.clips : []).find((c: any) => String(c?.id || '') === clipId);
@@ -27725,6 +27740,21 @@ function viralTrailerTexts(docId: string): { title: string; socialCaption: strin
     durationSec: Number(state?.durationSec) || 0,
   };
 }
+// "Published" mark of the trailer (set by hand, with its date), kept apart from the montage so a new one never
+// loses it. It travels as a clip's mark does, under this reserved id.
+const VIRAL_TRAILER_MARK_ID = '__trailer__';
+function viralTrailerPublishedFile(docId: string): string {
+  return path.join(viralTrailerDirFor(docId), 'publicado.json');
+}
+function viralTrailerPublished(docId: string): { published: boolean; publishedAt: string; publishedChangedAt: number } {
+  const raw = readJsonSafe(viralTrailerPublishedFile(docId));
+  const published = Boolean(raw?.published);
+  return {
+    published,
+    publishedAt: published ? String(raw?.publishedAt || '') : '',
+    publishedChangedAt: Number(raw?.publishedChangedAt) || 0,
+  };
+}
 // Copy of the trailer's texts on GitHub Pages (docs/data/viral_trailer_<docId>.json): with the Mac off, the
 // phone still shows the description and the comment with their copy buttons, as with every viral clip.
 const viralTrailerPublicCopyTimers = new Map<string, NodeJS.Timeout>();
@@ -27733,7 +27763,7 @@ async function pushViralTrailerPublicCopy(docId: string): Promise<void> {
     const texts = viralTrailerTexts(docId);
     if (!texts.socialCaption && !texts.pinnedComment) return;
     const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
-    const copy = { docId, ...texts, youtubeUrl: String(readJsonSafe(viralSavedFileFor(docId))?.youtubeUrl || doc?.youtubeUrl || '') };
+    const copy = { docId, ...texts, youtubeUrl: String(readJsonSafe(viralSavedFileFor(docId))?.youtubeUrl || doc?.youtubeUrl || ''), ...viralTrailerPublished(docId) };
     const fileName = `viral_trailer_${docId.replace(/[^a-zA-Z0-9_-]+/g, '_')}.json`;
     const body = JSON.stringify(copy, null, 2);
     writePublicDataCopy(fileName, copy);
@@ -28542,6 +28572,7 @@ app.get('/api/viral-clips/trailer', (req, res) => {
     draft: readJsonSafe(viralTrailerDraftFile(docId)) || null,
     song: song ? path.basename(song) : '',
     texts: viralTrailerTexts(docId),
+    published: viralTrailerPublished(docId),
   });
 });
 

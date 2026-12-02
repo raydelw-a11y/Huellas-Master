@@ -89,7 +89,7 @@ import {
 } from '../utils/viralStyle';
 import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetrics } from '../utils/viralFonts';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
-import { ViralTrailerPanel } from './ViralTrailerPanel';
+import { ViralTrailerPanel, type TrailerPublishedMark } from './ViralTrailerPanel';
 import { getBrowserGitHubToken, GITHUB_OWNER, GITHUB_REPO, GITHUB_BRANCH } from '../utils/cloudSync';
 import {
   getMediaBridgeSnapshot,
@@ -216,6 +216,8 @@ const VIRAL_WEBSITE_COMMENT =
 // back. If GitHub cannot be reached at that moment, the mark waits on this device and is sent later.
 // A mark only replaces what a clip has when it is newer than the clip's own last change (`publishedChangedAt`).
 const VIRAL_PUBLISHED_QUEUE_KEY = 'huellas_viral_published_queue_v1';
+/** Reserved clip id under which the documentary's trailer is marked (it is not in the clip list). */
+const VIRAL_TRAILER_MARK_ID = '__trailer__';
 interface ViralPublishedMark {
   published: boolean;
   publishedAt?: string;
@@ -1180,6 +1182,31 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // The Mac cannot be reached: the list on screen is the copy of the texts kept on GitHub (read and copy
   // only; "published" marks wait on this device until the Mac is back)
   const [viralOffline, setViralOffline] = useState<boolean>(false);
+  // "Published" mark of the trailer kept on GitHub (made from any device while the Mac was off)
+  const [trailerRemoteMark, setTrailerRemoteMark] = useState<{ docId: string; mark: TrailerPublishedMark } | null>(null);
+  useEffect(() => {
+    if (!selectedDocId) return;
+    let cancelled = false;
+    const docId = selectedDocId;
+    // A mark made here that the Mac never got is sent again
+    const waiting = readViralPublishedQueue()[docId]?.[VIRAL_TRAILER_MARK_ID];
+    if (waiting) {
+      void sendViralPublishedMarkToMac(docId, VIRAL_TRAILER_MARK_ID, waiting).then((ok) => {
+        if (ok) dropViralPublishedFromQueue(docId, VIRAL_TRAILER_MARK_ID, Number(waiting.at) || 0);
+      });
+    }
+    void fetchViralPublishedMarksFromGitHub(docId).then((remote) => {
+      const m = remote?.marks?.[VIRAL_TRAILER_MARK_ID];
+      if (cancelled || !m) return;
+      const mark: TrailerPublishedMark = { published: Boolean(m.published), publishedAt: m.published ? m.publishedAt : undefined, at: Number(m.at) || 0 };
+      setTrailerRemoteMark({ docId, mark });
+      // The Mac learns it too (it keeps the mark only if it is newer than its own)
+      void sendViralPublishedMarkToMac(docId, VIRAL_TRAILER_MARK_ID, mark);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDocId]);
   useEffect(() => {
     if (sourceMode !== 'doc' || !selectedDocId) return;
     let cancelled = false;
@@ -3640,6 +3667,27 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             websiteComment={VIRAL_WEBSITE_COMMENT}
             tapHereText={tapHereText}
             onOtherTapHere={() => setTapHereIdx(pickViralTapHereIndex())}
+            publishedMark={(() => {
+              const waiting = readViralPublishedQueue()[selectedDocId]?.[VIRAL_TRAILER_MARK_ID];
+              const remote = trailerRemoteMark?.docId === selectedDocId ? trailerRemoteMark.mark : null;
+              const mine: TrailerPublishedMark | null = waiting
+                ? { published: Boolean(waiting.published), publishedAt: waiting.published ? waiting.publishedAt : undefined, at: Number(waiting.at) || 0 }
+                : null;
+              return mine && remote ? (mine.at >= remote.at ? mine : remote) : mine || remote;
+            })()}
+            onPublished={(mark) => {
+              // As with a clip: the mark waits on this device until the Mac has it, or GitHub with the Mac off
+              const docId = selectedDocId;
+              const q = readViralPublishedQueue();
+              q[docId] = { ...(q[docId] || {}), [VIRAL_TRAILER_MARK_ID]: mark };
+              writeViralPublishedQueue(q);
+              void sendViralPublishedMarkToMac(docId, VIRAL_TRAILER_MARK_ID, mark).then((ok) => {
+                if (ok) return dropViralPublishedFromQueue(docId, VIRAL_TRAILER_MARK_ID, mark.at);
+                void pushViralPublishedMarksToGitHub(docId, { [VIRAL_TRAILER_MARK_ID]: mark }).then((pushed) => {
+                  if (pushed) dropViralPublishedFromQueue(docId, VIRAL_TRAILER_MARK_ID, mark.at);
+                });
+              });
+            }}
           />
         )}
 

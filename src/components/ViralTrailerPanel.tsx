@@ -38,6 +38,17 @@ interface TrailerTexts {
   hashtags: string;
   pinnedComment: string;
 }
+/** "Published" mark of the trailer, set by hand as on every viral clip (`at`: when it was last changed, ms) */
+export interface TrailerPublishedMark {
+  published: boolean;
+  publishedAt?: string;
+  at: number;
+}
+const markOf = (raw: any): TrailerPublishedMark => ({
+  published: Boolean(raw?.published),
+  publishedAt: raw?.published && raw?.publishedAt ? String(raw.publishedAt) : undefined,
+  at: Number(raw?.publishedChangedAt ?? raw?.at) || 0,
+});
 const textsOf = (raw: any): TrailerTexts => ({
   title: String(raw?.title || ''),
   socialCaption: String(raw?.socialCaption || ''),
@@ -89,6 +100,10 @@ export function ViralTrailerPanel(props: {
   /** Call to tap the link (for the story's link sticker): the text shown now and a way to pick another */
   tapHereText: string;
   onOtherTapHere: () => void;
+  /** Newest "published" mark known outside the Mac (waiting on this device, or made on another with the Mac off) */
+  publishedMark?: TrailerPublishedMark | null;
+  /** Keeps a new "published" mark (the Mac, or GitHub while it is off) */
+  onPublished: (mark: TrailerPublishedMark) => void;
 }) {
   const { docId, api, media, notify } = props;
   const [info, setInfo] = useState<TrailerInfo | null>(null);
@@ -103,6 +118,9 @@ export function ViralTrailerPanel(props: {
   const [textsDirty, setTextsDirty] = useState(false);
   const [editTexts, setEditTexts] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [pub, setPub] = useState<TrailerPublishedMark>({ published: false, at: 0 });
+  // The newest mark wins, wherever it comes from
+  const takeMark = (m: TrailerPublishedMark) => setPub((prev) => (m.at > prev.at ? m : prev));
   const textsDirtyRef = useRef(false);
   textsDirtyRef.current = textsDirty;
   const loadedDraftAtRef = useRef(0);
@@ -117,6 +135,7 @@ export function ViralTrailerPanel(props: {
       if (!data?.ok) throw new Error('not ready');
       setOffline(false);
       if (!textsDirtyRef.current) setTexts(textsOf(data.texts));
+      takeMark(markOf(data.published));
       const next: TrailerInfo = { trailer: data.trailer || null, job: data.job || null, draft: data.draft || null, song: String(data.song || '') };
       setInfo(next);
       // The script on screen follows the saved one unless it is being edited
@@ -136,6 +155,7 @@ export function ViralTrailerPanel(props: {
           const copy = resp.ok ? await resp.json() : null;
           if (copy && String(copy.docId || '') === docIdRef.current && (copy.socialCaption || copy.pinnedComment)) {
             if (!textsDirtyRef.current) setTexts(textsOf(copy));
+            takeMark(markOf(copy));
             // The link saved with the documentary, when this screen has none (its clip list did not bring one)
             if (copy.youtubeUrl && !youtubeUrlRef.current.trim()) props.onYoutubeUrl(String(copy.youtubeUrl));
             setOffline(true);
@@ -163,10 +183,18 @@ export function ViralTrailerPanel(props: {
     setTextsDirty(false);
     setEditTexts(false);
     setOffline(false);
+    setPub({ published: false, at: 0 });
     loadedDraftAtRef.current = 0;
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
+
+  // A mark made elsewhere (waiting on this device, or on GitHub from another one) that is newer than the shown one
+  const outsideMark = props.publishedMark || null;
+  useEffect(() => {
+    if (outsideMark && outsideMark.at > pub.at) setPub(outsideMark);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outsideMark?.at, pub.at]);
 
   // While something is on its way (Gemini's script, the montage) the Mac is asked every few seconds
   const jobRunning = info?.job?.status === 'running';
@@ -548,6 +576,55 @@ export function ViralTrailerPanel(props: {
               </p>
             </div>
           )}
+          {/* Posted or not: marked by hand after publishing the trailer; the date can be corrected */}
+          {(() => {
+            const setPublished = (published: boolean, publishedAt: string | undefined) => {
+              const mark: TrailerPublishedMark = { published, publishedAt, at: Date.now() };
+              setPub(mark);
+              props.onPublished(mark);
+            };
+            // The date field works in the device's own day (YYYY-MM-DD)
+            const d = pub.publishedAt ? new Date(pub.publishedAt) : null;
+            const dayValue =
+              !d || Number.isNaN(d.getTime())
+                ? ''
+                : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            return (
+              <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                <span className="text-[11px] font-bold text-slate-300">📣 Estado del tráiler:</span>
+                <div className="flex items-center gap-2">
+                  {pub.published && (
+                    <input
+                      type="date"
+                      value={dayValue}
+                      onChange={(e) => {
+                        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e.target.value);
+                        if (!m) return;
+                        // Midday of that day here, so the day never slips with the time zone
+                        setPublished(true, new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0).toISOString());
+                      }}
+                      className="bg-slate-950 border border-emerald-500/50 rounded-lg px-1.5 py-1 text-[11px] text-emerald-300 font-mono"
+                      title="Fecha de publicación (se puede corregir)"
+                    />
+                  )}
+                  <select
+                    value={pub.published ? 'published' : 'pending'}
+                    onChange={(e) => {
+                      const published = e.target.value === 'published';
+                      setPublished(published, published ? pub.publishedAt || new Date().toISOString() : undefined);
+                    }}
+                    className={`rounded-lg px-2 py-1 text-[11px] font-bold border outline-none ${
+                      pub.published ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-300' : 'bg-slate-950 border-slate-700 text-slate-200'
+                    }`}
+                    title="Marca el tráiler como publicado"
+                  >
+                    <option value="pending">Sin publicar</option>
+                    <option value="published">✓ Publicado</option>
+                  </select>
+                </div>
+              </div>
+            );
+          })()}
           {!offline && (
             <div className="space-y-1.5">
               <button type="button" onClick={() => setEditTexts((v) => !v)} className="text-[11px] text-amber-300 hover:text-amber-200">
