@@ -45,6 +45,7 @@ func sharpnessAndLuma(_ img: CGImage) -> (Double, Double) {
 var out: [[String: Any]] = []
 for path in CommandLine.arguments.dropFirst() {
   var faces: [[String: Double]] = []
+  var people: [[String: Double]] = []
   var sharp = 0.0, luma = 0.0
   let url = URL(fileURLWithPath: path)
   if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -60,9 +61,21 @@ for path in CommandLine.arguments.dropFirst() {
         "c": Double(f.confidence),
       ])
     }
+    // Whole people too (a worker seen from behind has no face to find)
+    let bodyReq = VNDetectHumanRectanglesRequest()
+    if #available(macOS 12.0, *) { bodyReq.upperBodyOnly = false }
+    try? VNImageRequestHandler(cgImage: img, options: [:]).perform([bodyReq])
+    for p in (bodyReq.results ?? []) {
+      let b = p.boundingBox
+      people.append([
+        "x": Double(b.minX), "y": Double(1 - b.maxY),
+        "w": Double(b.width), "h": Double(b.height),
+        "c": Double(p.confidence),
+      ])
+    }
     (sharp, luma) = sharpnessAndLuma(img)
   }
-  out.append(["path": path, "faces": faces, "sharp": sharp, "luma": luma])
+  out.append(["path": path, "faces": faces, "people": people, "sharp": sharp, "luma": luma])
 }
 if let data = try? JSONSerialization.data(withJSONObject: out),
    let text = String(data: data, encoding: .utf8) {
@@ -133,6 +146,8 @@ export function ensureViralFaceDetector(binDir: string): Promise<string | null> 
 
 export interface ViralFrameInfo {
   faces: ViralFaceBox[];
+  /** Whole people in the frame (same units as the faces) */
+  people?: ViralFaceBox[];
   /** Edge variance of the frame: higher is sharper (only comparable between frames of the same clip) */
   sharp: number;
   /** Average brightness, 0 (black) to 1 (white) */
@@ -197,8 +212,14 @@ export async function analyzeViralFrames(opts: {
           });
         }
       }
+      const people: ViralFaceBox[] = [];
+      for (const f of Array.isArray(item.people) ? item.people : []) {
+        const box = { x: Number(f.x), y: Number(f.y), w: Number(f.w), h: Number(f.h) };
+        if ([box.x, box.y, box.w, box.h].every((n) => Number.isFinite(n)) && Number(f.c) >= 0.4 && box.w > 0 && box.h > 0) people.push(box);
+      }
       const info: ViralFrameInfo = {
         faces,
+        people,
         sharp: Number(item.sharp) || 0,
         luma: Number(item.luma) || 0,
       };

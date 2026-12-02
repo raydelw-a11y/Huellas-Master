@@ -92,6 +92,7 @@ import {
   buildTrailerFfmpeg,
   mapDisplayWords,
   mergeAssParts,
+  pickTrailerFocusX,
   pickTrailerShotWindow,
   planTrailerTimeline,
   spreadWordsEvenly,
@@ -27863,6 +27864,7 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   } catch {}
   const probes = new Map<number, { dur: number; hasAudio: boolean; lead: number; tail: number }>();
   const sources: TrailerShotSource[] = [];
+  const focusNotes: string[] = [];
   for (const seg of timeline.segments) {
     if (seg.type !== 'shot') continue;
     const file = fileOf.get(seg.clip)!;
@@ -27881,6 +27883,23 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     const num = (v: any, fb: number) => (Number.isFinite(Number(v)) ? Number(v) : fb);
     const fx0 = num(rf?.focusXStart, num(ed?.reframeFocusXStart, 50));
     const fx1 = num(rf?.focusXEnd, num(ed?.reframeFocusXEnd, fx0));
+    // Framing by who is in the shot: two frames of the stretch that is used are looked at, and the vertical
+    // crop goes to the person (one) or to the window that holds the most of them (several)
+    let focusX = (fx0 + fx1) / 200;
+    try {
+      const looks = await analyzeViralFrames({
+        ffmpegBin,
+        binDir: VIRAL_FACE_BIN_DIR,
+        sourceVideoPath: file,
+        samples: [0.2, 0.8].map((f) => ({ sourceSec: win.fromSec + win.srcDurSec * f, vf: 'scale=640:360' })),
+      });
+      const people = looks.flatMap((l) => l?.people || []);
+      // A face without a body found around it still says where the person is
+      const fromFaces = looks.flatMap((l) => l?.faces || []).map((f) => ({ x: f.x - f.w, w: f.w * 3, h: Math.min(1, f.h * 4) }));
+      const picked = pickTrailerFocusX(people.length ? people : fromFaces, 9 / 16 / (16 / 9) / Math.max(1, seg.zoom));
+      if (picked !== null) focusX = picked;
+      focusNotes.push(`${seg.clip}:${people.length ? `${people.length}p` : fromFaces.length ? `${fromFaces.length}c` : '-'}→${Math.round(focusX * 100)}`);
+    } catch {}
     // The scene's own sound, as loud as the editor has it (silent if muted there), kept well under the voice
     const natGain = ed?.audioMuted ? 0 : Math.max(0, Math.min(0.5, num(ed?.foleyVolume, 0.2))) * (seg.role === 'burst' ? 0.6 : 0.9);
     sources.push({
@@ -27889,10 +27908,11 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
       srcDurSec: win.srcDurSec,
       hasAudio: info.hasAudio,
       natGain: seg.role === 'end' ? 0 : natGain,
-      focusX: (fx0 + fx1) / 200,
+      focusX,
       focusY: num(rf?.focusY, num(ed?.reframeFocusY, 50)) / 100,
     });
   }
+  console.log(`[Tráiler] Encuadre (escena:personas→posición): ${focusNotes.join(' ')}`);
 
   // 4. Sound: effects, score (or the trailer's own music track when it has one) and the voice on its timeline
   setStep('Sonido del tráiler', 38);
@@ -28017,7 +28037,8 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     const titleH = titleArt ? titleArt.height - 2 * titleArt.padTop : 0;
     const noticeH = noticeArt ? noticeArt.height - 2 * noticeArt.padTop : 0;
     const gap = titleArt && noticeArt ? Math.round(outH * 0.022) : 0;
-    let y = Math.round(outH * 0.6 - (titleH + gap + noticeH) / 2);
+    // The title sits where the big title of every other viral clip sits: under the logo
+    let y = Math.round((outH * (look916.hookBannerTopPct ?? 13.5)) / 100);
     if (titleArt) {
       endArt.push({ file: titleArt.path, x: titleArt.x, y: y - titleArt.padTop, atSec: timeline.endCard.titleAtSec });
       y += titleH + gap;

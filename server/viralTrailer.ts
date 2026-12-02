@@ -178,23 +178,23 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
     }
   }
 
-  // The burst: very short shots, faster in its second half. The blows mark every second beat, not every
-  // cut: the riser and the music carry the rest
+  // The burst: very short shots, faster in its second half, each one coming in with its own blow
   const burst = uniqueClips(recipe.burst, used);
   if (burst.length >= 4) {
     const burstStart = t;
     const nLong = Math.max(1, Math.min(4, Math.floor(burst.length / 3)));
     const beatsList = burst.map((_, k) => (k < nLong ? 1 : 0.5));
-    const burstBeats = beatsList.reduce((a, b) => a + b, 0);
-    for (let b = 0; b < burstBeats - 0.01; b += 2) {
+    let cutT = burstStart;
+    burst.forEach((_, k) => {
       sfx.push({
         kind: 'hit',
-        t: burstStart + b * beat,
-        gain: 0.55 + 0.4 * (b / Math.max(1, burstBeats - 2)),
-        metal: (b / 2) % 2 === 0,
-        pan: (b / 2) % 2 === 0 ? -0.35 : 0.35,
+        t: cutT,
+        gain: 0.5 + 0.5 * (k / Math.max(1, burst.length - 1)),
+        metal: k % 2 === 0,
+        pan: k % 2 === 0 ? -0.4 : 0.4,
       });
-    }
+      cutT += beatsList[k] * beat;
+    });
     pushShots(burst, beatsList, 'burst', (k) => (k % 2 === 1 ? 1.12 : 1));
     sfx.push({ kind: 'riser', t: burstStart, dur: t - burstStart, gain: 1 });
     sections.push({ startSec: burstStart, endSec: t, level: 5 });
@@ -599,4 +599,41 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
       `afade=t=out:st=${Math.max(0, total - 0.45).toFixed(3)}:d=0.45[aout]`
   );
   return { args, graph: parts.join(';'), maps: audioOnly ? ['[aout]'] : ['[vout]', '[aout]'] };
+}
+
+/**
+ * Where a 16:9 scene is cropped for the vertical picture, from the people seen in it. `subjects` are
+ * boxes in fractions of the frame (people, or faces when no whole person was found), from one or more
+ * frames of the shot; `cropW` is the crop's width as a fraction of the frame's. With one person the
+ * crop centres on them; with several it takes the window that holds the most of them (by area, whole
+ * people before cut ones), and between equal windows the one nearest the middle. Returns the crop's
+ * position from 0 (left) to 1 (right), or null when there is nobody to frame.
+ */
+export function pickTrailerFocusX(subjects: Array<{ x: number; w: number; h: number }>, cropW: number): number | null {
+  const list = subjects.filter((b) => b.w > 0.015 && b.h > 0.04);
+  if (list.length === 0 || cropW >= 0.999) return null;
+  const span = 1 - cropW;
+  const clampLeft = (centre: number) => Math.max(0, Math.min(span, centre - cropW / 2));
+  const centres = list.map((b) => b.x + b.w / 2);
+  const candidates = new Set<number>([clampLeft(0.5)]);
+  for (let i = 0; i < list.length; i++) {
+    candidates.add(clampLeft(centres[i]));
+    for (let j = i + 1; j < list.length; j++) candidates.add(clampLeft((centres[i] + centres[j]) / 2));
+  }
+  let best = clampLeft(0.5);
+  let bestScore = -1;
+  for (const left of candidates) {
+    let score = 0;
+    for (const b of list) {
+      const inside = Math.max(0, Math.min(b.x + b.w, left + cropW) - Math.max(b.x, left)) / b.w;
+      // A person cut by the edge counts for little: half a body in frame is worse than none
+      score += b.w * b.h * (inside >= 0.98 ? 1 : inside * inside * 0.5);
+    }
+    score -= Math.abs(left + cropW / 2 - 0.5) * 0.002;
+    if (score > bestScore) {
+      bestScore = score;
+      best = left;
+    }
+  }
+  return Number((best / span).toFixed(4));
 }
