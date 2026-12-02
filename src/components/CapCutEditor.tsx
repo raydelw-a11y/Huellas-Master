@@ -69,6 +69,7 @@ import {
   verifyMediaBridgeHealthOrRefresh,
   toCanonicalMediaBridgePath,
   isLocalMediaRuntimeOrigin,
+  getLocalDesktopBridgeOriginForLastResort,
 } from '../utils/mediaBridge';
 import { callLocalApiViaExtension, isHuellasExtensionDetected } from '../utils/webStudioBridge';
 import { useNoticeStack } from '../utils/noticeStack';
@@ -148,6 +149,29 @@ function getEditorPrimaryServerOrigin(): string {
   if (snap.activeOrigin) return snap.activeOrigin;
   const bases = getOrderedMediaBridgeBases();
   return bases[0] || '';
+}
+
+/**
+ * Reads the export status from the Mac. The address is resolved on every call (the tunnel address changes and a
+ * remembered one may be dead), and on a computer the Mac's own local address is tried last.
+ */
+async function fetchEditorRenderStatus(): Promise<any | null> {
+  const origins: string[] = [];
+  for (const o of [getEditorPrimaryServerOrigin(), getLocalDesktopBridgeOriginForLastResort()]) {
+    if (!origins.includes(o)) origins.push(o);
+  }
+  for (const origin of origins) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+      const r = await fetch(`${origin}/api/editor/render-status`, { cache: 'no-store', signal: ctrl.signal });
+      if (r.ok && (r.headers.get('content-type') || '').includes('application/json')) return await r.json();
+    } catch {
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
 }
 
 /**
@@ -2021,14 +2045,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   // Sync with any active server-side FFmpeg render job (e.g. if page reloaded during render)
   useEffect(() => {
-    const serverOrigin = getEditorPrimaryServerOrigin();
     let timer: number | null = null;
 
     const checkServerRenderStatus = async () => {
       try {
-        const r = await fetch(`${serverOrigin}/api/editor/render-status`);
-        if (!r.ok) return;
-        const st = await r.json();
+        const st = await fetchEditorRenderStatus();
         if (st && st.running) {
           setIsRenderingVideo(true);
           if (typeof st.progressPct === 'number' && st.progressPct > 0) {
@@ -16920,9 +16941,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           // Poll live render progress from server & calibrate remaining time
           pollTimer = window.setInterval(async () => {
             try {
-              const stResp = await fetch(`${serverOrigin}/api/editor/render-status`);
-              if (stResp.ok) {
-                const stData = await stResp.json();
+              {
+                const stData = await fetchEditorRenderStatus();
                 if (stData && stData.running) {
                   if (typeof stData.startedAt === 'number' && stData.startedAt > 0) {
                     effectiveStartMs = stData.startedAt;
@@ -17125,15 +17145,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             let outcome: any = null;
             for (let tries = 0; tries < 4800; tries++) {
               await new Promise((r) => window.setTimeout(r, 3000));
-              let st: any = null;
-              try {
-                const stResp = await fetch(`${getEditorPrimaryServerOrigin()}/api/editor/render-status`, {
-                  cache: 'no-store',
-                });
-                st = stResp.ok ? await stResp.json() : null;
-              } catch {
-                st = null;
-              }
+              const st: any = await fetchEditorRenderStatus();
               if (!st) {
                 if (!unreachableSince) unreachableSince = Date.now();
                 // Server really gone for two minutes: give up with the original error
