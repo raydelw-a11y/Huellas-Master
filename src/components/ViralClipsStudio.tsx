@@ -1046,7 +1046,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           setSourceLocalPath(data.masterVideoPath || data.masterVideo9x16Path || '');
           setDocRootFolder(data.rootFolder || '');
           setSourceDurationSec(Number(data.durationSec) || 180);
-          setTranscriptEstimated(!String(data.transcriptSource || '').startsWith('srt_video_final'));
+          // Real word times: the final video's subtitles, or the voice's alignment on the editor's timeline
+          setTranscriptEstimated(!/^(srt_video_final|voice_timeline_aligned)/.test(String(data.transcriptSource || '')));
           setTranscriptSegments(
             Array.isArray(data.transcriptSegments) ? data.transcriptSegments : []
           );

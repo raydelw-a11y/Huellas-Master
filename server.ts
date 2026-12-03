@@ -24460,6 +24460,59 @@ async function readViralSrtTranscript(
   return out;
 }
 
+/**
+ * The narration with real word times for a documentary that has no final video yet (so no Subtitulos.srt):
+ * the voice's alignment placed on the editor's timeline exactly as the exporter lays the voice (it starts at
+ * `voiceoverStartSec` and waits out an Intro placed in the middle). Without it the page only had the script's
+ * 10-second blocks, seconds away from the voice: clips opened mid-sentence and their captions did not match.
+ * Empty when the editor has not saved its timeline yet or the voice has no alignment.
+ */
+function buildViralVoiceTimelineTranscript(doc: any, docId: string): TranscriptSegmentItem[] {
+  try {
+    const info = viralRecipeInfoFor(docId);
+    const alignWords = readVoiceAlignWordsForDoc(doc);
+    if (!info || alignWords.length === 0) return [];
+    const body: any = info.recipe.body || {};
+    const voStart = Math.max(0, Number(body.voiceoverStartSec || 0));
+    let introStart = -1;
+    let introDur = 0;
+    (Array.isArray(body.clips) ? body.clips : []).forEach((c: any, i: number) => {
+      const slot = info.slots[i];
+      const isIntro =
+        Number(c?.clipNumber) === 0 || c?.id === 'fixed-doc-intro' || /intro_huellas/i.test(String(c?.fileName || ''));
+      if (isIntro && i > 0 && slot && slot.dur > 0.05 && slot.start > voStart + 0.08) {
+        introStart = slot.start;
+        introDur = slot.dur;
+      }
+    });
+    const splitAudioSec = introStart >= 0 ? introStart - voStart : Infinity;
+    const onTimeline = (audioSec: number) => voStart + audioSec + (audioSec >= splitAudioSec - 0.001 ? introDur : 0);
+    const out: TranscriptSegmentItem[] = [];
+    let cur: WordTimestamp[] = [];
+    const flush = () => {
+      if (cur.length === 0) return;
+      out.push({ start: cur[0].start, end: cur[cur.length - 1].end, text: cur.map((w) => w.word).join(' '), words: cur });
+      cur = [];
+    };
+    for (const w of alignWords) {
+      const word = String(w?.[0] || '').trim();
+      const a = Number(w?.[1]);
+      const b = Number(w?.[2]);
+      if (!word || !Number.isFinite(a) || !Number.isFinite(b)) continue;
+      // A sentence never runs across the Intro
+      if (cur.length > 0 && a >= splitAudioSec - 0.001 && cur[cur.length - 1].end <= introStart + 0.001) flush();
+      const start = Number(onTimeline(a).toFixed(3));
+      cur.push({ word, start, end: Number(Math.max(start + 0.05, onTimeline(b)).toFixed(3)) });
+      if (/[.?!…]["'»”)]*$/.test(word)) flush();
+    }
+    flush();
+    return out;
+  } catch (e) {
+    console.warn('[ViralClips] No se pudo armar la narración con los tiempos de la voz:', e);
+    return [];
+  }
+}
+
 // The words a clip is saved with are the Mac's own, read again from the final video's subtitles: the page's
 // copy can be an estimate (it spreads each sentence by length when it could not reach the Mac while the
 // documentary loaded), and a clip saved with it had its captions up to a second ahead of the voice.
@@ -24593,8 +24646,16 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
         transcriptSource = real.source;
       }
     }
+    if (transcriptSegments.length === 0) {
+      // No final video (or no subtitles of it): the voice's own word times, on the editor's timeline
+      const fromVoice = buildViralVoiceTimelineTranscript(doc, String(doc.id || ''));
+      if (fromVoice.length > 0) {
+        transcriptSegments.push(...fromVoice);
+        transcriptSource = 'voice_timeline_aligned';
+      }
+    }
     if (transcriptSegments.length > 0) {
-      // ya resuelto desde el SRT del video final
+      // ya resuelto desde el SRT del video final o desde la voz alineada
     } else if (Array.isArray(doc.timelineSentences) && doc.timelineSentences.length > 0) {
       for (const s of doc.timelineSentences) {
         const start = Math.max(0, Number(s.start) || 0);
