@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 25) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 25;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 26) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 26;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -1659,6 +1659,92 @@
       meta
     );
 
+    // "Unpainted answer" (v2.9.41): Gemini answers on its server but this page never shows it — its "Stop"
+    // button stays on with no reply turn at all (seen with the tab hidden: over 3 minutes like that, and the
+    // full answer was there as soon as the chat was reloaded). The way out is to reload the chat WITHOUT
+    // sending the order again and to pick the answer up in the fresh page (resumeUnpaintedWatchIfAny).
+    // Once per order, only in a saved chat (/app/<id>), never for Deep Research or image orders.
+    const unpaintedReloadsDone = Number(meta && meta.__unpaintedReloads) || 0;
+    // Even in a hidden page the reply turn appears within ~15 s (first as a thought title) and its text then
+    // grows as it is written, so 3 minutes of "Stop" with no reply turn is a stuck page, not a slow answer.
+    // Thinking High orders are given their whole time limit before the chat is reloaded.
+    const unpaintedStuckAfterMs =
+      (meta && meta.enableHighModel) || stageNumInit === 10 || stageNumInit === 975
+        ? maxTimeoutMs
+        : Math.min(maxTimeoutMs, 180000);
+    let unpaintedReloadRequested = false;
+    const canReloadForUnpainted = () =>
+      !unpaintedReloadRequested &&
+      unpaintedReloadsDone < 1 &&
+      !isDeepResearch &&
+      !isImageOrder &&
+      Boolean(meta && meta.originalOrder) &&
+      /^https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?app\/[a-zA-Z0-9_-]{6,}/.test(window.location.href);
+    const reloadChatWithoutResending = (trigger, sentTurnText, snapshot) => {
+      unpaintedReloadRequested = true;
+      clearInterval(activeWatchTimer);
+      activeWatchTimer = null;
+      window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = null;
+      // isBusyWithOrder stays true: the order is still running, so a queued one is not typed into this page
+      const token = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      let metaToKeep = null;
+      try {
+        metaToKeep = JSON.parse(JSON.stringify({ ...meta, __unpaintedReloads: unpaintedReloadsDone + 1 }));
+      } catch {
+        metaToKeep = null;
+      }
+      try {
+        chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:unpainted-reload', data: { stage: meta && meta.stageNumber, trigger, hidden: document.hidden, ...(snapshot || {}) } }).catch(() => {});
+      } catch {}
+      reportStatus(
+        'GENERATING',
+        '🔄 Gemini sigue en «Stop» sin mostrar la respuesta; recargando el chat (sin reenviar la orden) para recogerla...',
+        meta
+      );
+      (async () => {
+        let ok = false;
+        let error = '';
+        try {
+          if (!metaToKeep) throw new Error('los datos de la orden no se pudieron guardar');
+          sessionStorage.setItem('huellasUnpaintedWatchToken', token);
+          await chrome.storage.local.set({
+            huellasGeminiUnpaintedWatch: {
+              token,
+              chatPath: window.location.pathname,
+              until: Date.now() + 180000,
+              trigger,
+              sentTurnText: String(sentTurnText || '').slice(0, 300),
+              promptFingerprint,
+              modelWarning: currentOrderModelWarning,
+              meta: metaToKeep,
+            },
+          });
+          const res = await chrome.runtime.sendMessage({ type: 'GEMINI_RELOAD_TAB_KEEP_ORDER', reason: `unpainted:${trigger}` });
+          ok = Boolean(res && res.ok);
+          error = String((res && res.error) || '');
+        } catch (err) {
+          error = String((err && err.message) || err);
+        }
+        if (ok) return; // this page is about to be replaced; the fresh one resumes the wait
+        try {
+          sessionStorage.removeItem('huellasUnpaintedWatchToken');
+        } catch {}
+        try {
+          chrome.storage.local.remove(['huellasGeminiUnpaintedWatch', 'huellasActiveGeminiStageOrder']).catch(() => {});
+        } catch {}
+        try {
+          chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:unpainted-reload-failed', data: { stage: meta && meta.stageNumber, trigger, error } }).catch(() => {});
+        } catch {}
+        isBusyWithOrder = false;
+        reportStatus(
+          'ERROR',
+          '⚠️ Gemini no llegó a responder a esta orden. No se guardó nada; vuelve a enviarla.',
+          meta
+        );
+        processNextQueuedPrompt();
+      })();
+    };
+
     let lastUnattendedFocusAskAt = 0;
     // Real clock, not a tick count: in a hidden tab the ticks can slow to one a minute and the time limits
     // below would then take hours.
@@ -1805,6 +1891,24 @@
             order: retryOrder,
           })
           .catch(() => {});
+        return;
+      }
+
+      // Unpainted answer: the order is shown as sent, "Stop" is on, and not even a reply turn has appeared
+      // after 3 minutes. Reload the chat without resending and look for the answer there.
+      if (
+        canReloadForUnpainted() &&
+        stillStreamingRaw &&
+        hasSubmittedNewUserTurn &&
+        elapsedMs >= unpaintedStuckAfterMs &&
+        currentCount <= initialCount &&
+        !(latest.text && latest.text !== initialLastText)
+      ) {
+        reloadChatWithoutResending('stop-without-reply', lastUserQueryText, {
+          elapsedMs,
+          responses: currentCount,
+          userQueries: currentUserQueryCount,
+        });
         return;
       }
 
@@ -2154,7 +2258,9 @@
             // instead of handing the refusal to Huellas Master as if it were the result.
             const looksLikeGeminiRefusal =
               String(resolvedText || '').trim().length < 400 &&
-              /no me han programado|no puedo ayudarte con eso|no puedo ayudar con eso|soy (?:solo )?un modelo de lenguaje|I'm not able to help|I can(?:'|no)t help with that|I'm just a language model|I'm not programmed/i.test(
+              // "…parece que no tengo acceso a ese contenido. Puedes volver a intentarlo…" is the reply Gemini
+              // leaves in the chat when a generation fails on its side (seen twice on 12/03/2026 with plain orders)
+              /no me han programado|no puedo ayudarte con eso|no puedo ayudar con eso|soy (?:solo )?un modelo de lenguaje|I'm not able to help|I can(?:'|no)t help with that|I'm just a language model|I'm not programmed|parece que no tengo acceso a ese contenido|don(?:'|’)t seem to have access to that content/i.test(
                 String(resolvedText || '')
               );
             if (
@@ -2247,6 +2353,22 @@
         // nothing. Keep waiting up to the 40 min ceiling.
         !(stillStreaming && isThinkingOnlyText(latest.text) && elapsedMs < 2400000)
       ) {
+        // Nothing to hand over at the time limit (no answer, or only Gemini's thinking label): before giving
+        // up, reload the chat once without resending — the answer may be on Gemini's server and simply never
+        // reached this page.
+        if (
+          canReloadForUnpainted() &&
+          !(latest.text && latest.text !== initialLastText && !isThinkingOnlyText(latest.text))
+        ) {
+          reloadChatWithoutResending('time-limit', hasSubmittedNewUserTurn ? lastUserQueryText : '', {
+            elapsedMs,
+            responses: currentCount,
+            userQueries: currentUserQueryCount,
+            stop: stillStreamingRaw,
+            thinkingOnly: isThinkingOnlyText(latest.text),
+          });
+          return;
+        }
         clearInterval(activeWatchTimer);
         activeWatchTimer = null;
         window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = null;
@@ -6154,6 +6276,135 @@
       }
     } catch {}
   }, 350);
+
+  // Resume the wait of an order whose chat was reloaded WITHOUT resending it because Gemini's answer never
+  // reached the page (reloadChatWithoutResending). The token in sessionStorage ties the record to this tab.
+  // No timer before the first step: a page loaded in a hidden tab may run its timers only once a minute.
+  (async () => {
+    let token = '';
+    try {
+      token = sessionStorage.getItem('huellasUnpaintedWatchToken') || '';
+    } catch {}
+    if (!token) return;
+    try {
+      sessionStorage.removeItem('huellasUnpaintedWatchToken');
+    } catch {}
+    const logResume = (data) => {
+      try {
+        chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:unpainted-resume', data }).catch(() => {});
+      } catch {}
+    };
+    let rec = null;
+    try {
+      const st = await chrome.storage.local.get('huellasGeminiUnpaintedWatch');
+      rec = st && st.huellasGeminiUnpaintedWatch;
+    } catch {}
+    if (!rec || rec.token !== token) return;
+    try {
+      await chrome.storage.local.remove('huellasGeminiUnpaintedWatch');
+    } catch {}
+    const meta = rec.meta || {};
+    const startedAt = Date.now();
+    const giveUp = (why, extra) => {
+      logResume({ stage: meta.stageNumber, matched: false, why, ...(extra || {}) });
+      isBusyWithOrder = false;
+      try {
+        chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
+      } catch {}
+      reportStatus(
+        'ERROR',
+        '⚠️ Gemini no llegó a responder a esta orden (tampoco apareció al recargar el chat). No se guardó nada; vuelve a enviarla.',
+        meta
+      );
+      processNextQueuedPrompt();
+    };
+    if (activeWatchTimer || isBusyWithOrder) {
+      logResume({ stage: meta.stageNumber, matched: false, why: 'another-order-running' });
+      return;
+    }
+    isBusyWithOrder = true;
+    currentOrderModelWarning = String(rec.modelWarning || '');
+    if (!(Number(rec.until) > Date.now()) || rec.chatPath !== window.location.pathname) {
+      giveUp(rec.chatPath !== window.location.pathname ? 'other-chat' : 'expired');
+      return;
+    }
+    reportStatus('GENERATING', '🔄 Chat recargado sin reenviar la orden; buscando la respuesta de Gemini...', meta);
+    // A page loaded in a hidden tab is not drawn: wake it up (and get the timer ticks back) before reading it
+    let awake = null;
+    try {
+      awake = await chrome.runtime.sendMessage({
+        type: 'GEMINI_ENSURE_AWAKE',
+        stage: meta.stageNumber,
+        reason: 'unpainted-resume',
+        requirePicker: false,
+        keepTicks: true,
+        maxWaitMs: 20000,
+      });
+    } catch {}
+    const fingerprint = String(rec.promptFingerprint || '').slice(0, 40);
+    const sentTurn = String(rec.sentTurnText || '').slice(0, 80);
+    const readTurns = () => {
+      const userTurns = Array.from(document.querySelectorAll('user-query, [data-message-author-role="user"]'));
+      const lastUserTurn = userTurns[userTurns.length - 1] || null;
+      const lastUserText = lastUserTurn
+        ? normalizeCompareText((lastUserTurn.innerText || lastUserTurn.textContent || '').slice(0, 300))
+        : '';
+      const isOurs = Boolean(
+        lastUserText &&
+          ((fingerprint && lastUserText.includes(fingerprint)) ||
+            (sentTurn.length >= 12 && lastUserText.slice(0, 80) === sentTurn))
+      );
+      return { userTurns, lastUserTurn, lastUserText, isOurs };
+    };
+    let turns = readTurns();
+    const findDeadline = Date.now() + 45000;
+    while (!turns.isOurs && Date.now() < findDeadline) {
+      await sleep(700);
+      turns = readTurns();
+    }
+    if (!turns.isOurs) {
+      giveUp('order-not-in-chat', {
+        userQueries: turns.userTurns.length,
+        lastUserTurn: turns.lastUserText.slice(0, 60),
+        awake: awake && awake.method,
+        ms: Date.now() - startedAt,
+      });
+      return;
+    }
+    // Give the reply of that turn a moment to be drawn next to it
+    await sleep(1500);
+    turns = readTurns();
+    const responsesNow = getModelResponseElements();
+    const lastResponse = responsesNow[responsesNow.length - 1] || null;
+    const answered = Boolean(
+      lastResponse &&
+        turns.lastUserTurn &&
+        turns.lastUserTurn.compareDocumentPosition(lastResponse) & Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    const answerNow = answered ? extractLatestGeminiResponse().text || '' : '';
+    logResume({
+      stage: meta.stageNumber,
+      matched: true,
+      answered,
+      answerLen: answerNow.length,
+      stop: isGeminiStillGenerating(),
+      responses: responsesNow.length,
+      userQueries: turns.userTurns.length,
+      awake: awake && awake.method,
+      ms: Date.now() - startedAt,
+    });
+    try {
+      chrome.runtime.sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: 'unpainted-resume', delayMs: 15000 }).catch(() => {});
+    } catch {}
+    // From here the usual watcher finishes the job: it hands the answer over when it is complete, keeps
+    // waiting if Gemini is still writing, and resends the order if the chat has no reply for it at all.
+    const previousTurn = answered ? { text: '', images: [] } : extractLatestGeminiResponse();
+    watchForNewResponse(answered ? responsesNow.length - 1 : responsesNow.length, previousTurn.text, {
+      ...meta,
+      initialUserQueries: Math.max(0, turns.userTurns.length - 1),
+      initialLastImageUrl: previousTurn.images.length > 0 ? previousTurn.images[previousTurn.images.length - 1] : '',
+    });
+  })().catch(() => {});
 
   // Resume a Deep Research watcher that was interrupted by a reload/re-injection of this tab
   setTimeout(async () => {

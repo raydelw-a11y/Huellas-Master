@@ -4433,6 +4433,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         // A pending resume would resend an order after the load: drop it so nothing is sent again
         await chrome.storage.session.remove(huellasGeminiResumeKey(reloadTabId)).catch(() => {});
+        huellasDebugLog('bg:reload-keep-order', { tabId: reloadTabId, reason: String(message.reason || '') });
         sendResponse({ ok: true });
         await chrome.tabs.reload(reloadTabId);
       } catch (err) {
@@ -7188,6 +7189,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // The Gemini content script asks for its (hidden) tab to be drawn before it reads the model picker and
   // sends the order, and ends the hold once Gemini shows the order as sent.
   if (message.type === 'GEMINI_ENSURE_AWAKE' && sender?.tab?.id) {
+    // A page that was just reloaded lost its timer ticks (the reload drops the tab from the tick list)
+    if (message.keepTicks) huellasStartGeminiTicks(sender.tab.id);
     huellasEnsureGeminiTabAwake(sender.tab.id, {
       stage: message.stage,
       reason: String(message.reason || 'content-script'),
