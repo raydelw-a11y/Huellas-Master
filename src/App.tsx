@@ -102,6 +102,7 @@ import {
   generateSRT,
   triggerFileDownload,
 } from './utils/exporters';
+import { INTRO_PLACEMENT_HOOK, isHookIntroPlacement } from './utils/hookBlock';
 import {
   getStage1ClipDurations,
   parseClipsFromRawText,
@@ -258,7 +259,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '01:07 PM - 12/03/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '01:10 PM - 12/03/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -1769,7 +1770,9 @@ function computeStage1RecommendedDuration(
     }) en ${locText.split('(')[0]?.trim() || 'múltiples escenarios'}.`,
     // Opción B of the Intro: the video opens with the Hook and the 8s Intro plays after the opening Slogan
     partesYActos:
-      doc.promptConfig?.UBICACION_INTRO_MARCA === 'INTRO_POST_SLOGAN'
+      isHookIntroPlacement(doc)
+        ? `Estructura dividida en Gancho de apertura (tráiler aparte, fuera de la duración) + Intro (8s) + ${detectedActsCount} bloques/actos narrativos (la voz entra justo tras el Intro) + Outro (8s) (~${estimatedClipsCount} clips de ${standardClipSec}s).`
+        : doc.promptConfig?.UBICACION_INTRO_MARCA === 'INTRO_POST_SLOGAN'
         ? `Estructura dividida en Hook (abre el video en 00:00) + Eslogan + Intro (8s, tras el eslogan) + ${detectedActsCount} bloques/actos narrativos + Outro (8s) (~${estimatedClipsCount} clips de ${standardClipSec}s).`
         : `Estructura dividida en Intro (8s) + Hook + ${detectedActsCount} bloques/actos narrativos + Outro (8s) (~${estimatedClipsCount} clips de ${standardClipSec}s).`,
     tramaYGiros: hasMultipleTurningPoints
@@ -16438,8 +16441,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     // the row says both, so nobody reads it as "Clip 1 of 8 seconds"
     const leadInClip1Sec =
       doc.clip1SyncMode === 'RALENTIZAR_CAPCUT' ? voiceEntrySec : Math.min(voiceEntrySec, getStage1ClipDurations(doc).clip1Sec);
-    const clip1LeadInLabel =
-      voiceEntrySec > leadInClip1Sec
+    // Opción C: Clip 1 is the opening scene of the gancho, in front of the Intro; it takes no time of the
+    // documentary's clock (its row has no length) and the voice enters right after the Intro
+    const clip1LeadInLabel = isHookIntroPlacement(doc)
+      ? `[SIN VOZ NARRATIVA — Clip 1: Escena de apertura del Gancho (${getStage1ClipDurations(doc).clip1Sec}s, va delante del Intro y fuera del reloj del documental)]`
+      : voiceEntrySec > leadInClip1Sec
         ? `[SIN VOZ NARRATIVA — Clip 1: Hook Visual Inicial y Texto en Pantalla (${leadInClip1Sec}s) + ${voiceEntrySec - leadInClip1Sec}s iniciales del Clip 2 sin voz]`
         : `[SIN VOZ NARRATIVA — Clip 1: Hook Visual Inicial y Texto en Pantalla (${voiceEntrySec}s)]`;
     const introPlacement = doc.promptConfig?.UBICACION_INTRO_MARCA || 'INTRO_INICIO_00';
@@ -19854,7 +19860,16 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           <option value="INTRO_POST_SLOGAN">
                             Opción B (Intro 8s Post-Slogan tras "Aquí seguimos sus rastros."): Abre con el Hook en 00:00 y el mismo Intro 8s (Intro.mp4) entra exactamente después del Slogan Completo sin cortar ningún clip
                           </option>
+                          <option value={INTRO_PLACEMENT_HOOK}>
+                            Opción C (Gancho de apertura → Intro 8s → documental): Abre con un gancho tipo tráiler (~25s, se arma en el editor con clips del propio documental), luego el Intro 8s y la voz entra justo después, sin Clip 1 mudo ni texto
+                          </option>
                         </select>
+                        {isHookIntroPlacement(activeDoc) && (
+                          <p className="mt-1.5 text-[11px] text-amber-200/90 leading-snug">
+                            El gancho se crea en el Editor de Video («🎣 Gancho de apertura») cuando el documental ya tiene
+                            sus clips. Sus segundos van aparte de la duración del documental.
+                          </p>
+                        )}
                       </div>
                     </div>
 

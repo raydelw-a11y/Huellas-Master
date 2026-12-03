@@ -1,5 +1,6 @@
 import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START } from './docGraphics';
 import { buildShotDirectionClause } from './shotCatalogue';
+import { isHookIntroPlacement } from './hookBlock';
 import {
   DocumentaryProject,
   DEFAULT_OPERATIONAL_HEADER,
@@ -3417,7 +3418,12 @@ export function buildStagePromptText(
   const fixedIntroSec = 8;
   const fixedOutroSec = 8;
   const clip1TimelineSec = doc.clip1SyncMode === 'RALENTIZAR_CAPCUT' ? c1Dur + 2 : Math.max(8, c1Dur);
-  const fullEntrySec = fixedIntroSec + clip1TimelineSec;
+  // Opción C (gancho de apertura): the video opens with a hook trailer built apart in the editor, then the 8s
+  // Intro, and the narration enters right after it with Clip 2. Clip 1 is the trailer's opening shot: it takes
+  // no time of the documentary's clock, and the trailer's seconds are not part of the documentary's duration.
+  const introIsHook = isHookIntroPlacement(doc);
+  const hookTrailerSec = introIsHook ? Math.max(0, Math.round(Number(doc.promptConfig?.GANCHO_DURACION_SEG) || 0)) : 0;
+  const fullEntrySec = introIsHook ? fixedIntroSec : fixedIntroSec + clip1TimelineSec;
   const totalTargetSec = doc.targetDurationSeconds || 120;
   const effectiveNarratedSec = Math.max(20, totalTargetSec - fullEntrySec - fixedOutroSec);
   // Where the 8s Official Brand Intro goes: Option A opens the video with it (00:00 - 00:08);
@@ -3432,6 +3438,13 @@ export function buildStagePromptText(
   const clip1OnTimelineSec = clip2StartSec;
   const silentClip2Sec = Math.max(0, clip1TimelineSec - clip1OnTimelineSec);
   const buildIntroCalibrationLines = (clip1Label: string, introNote: string, narrationLabel = '') => {
+    if (introIsHook) {
+      return `  • OPENING HOOK TRAILER ("Gancho de apertura", ~25s): the published video opens with a fast trailer built APART in the editor from this documentary's own clips, with its own short lines. It is NOT part of this script and is NOT counted in the duration or in any timestamp below
+  • Official Brand Intro: 00:00 - 00:08 (${fixedIntroSec}s fixed${introNote}), right after that trailer; every timestamp of this documentary is counted from the start of this Intro
+  • Clip 1 (${clip1Label}): a ${c1Dur}s scene WITHOUT voiceover and WITHOUT on-screen text, used as the OPENING SHOT OF THE TRAILER (before the Intro); it takes no time of the documentary's clock
+  • Narrative Voiceover Entry: Second ${fixedIntroSec} (${fmtCalibClock(fixedIntroSec)}), together with Clip 2, immediately after the Intro: there is NO silent opening. The trailer already hooked the viewer, so the narration starts directly inside the story
+  • Body Clips (${clipDurationLabel} each) carry ${narrationLabel || `~${effectiveNarratedSec}s of effective narration`}`;
+    }
     const hookStartSec = introIsPostSlogan ? 0 : fixedIntroSec;
     const clip1EndSec = hookStartSec + clip1OnTimelineSec;
     const voiceAtSec = hookStartSec + clip1TimelineSec;
@@ -3828,7 +3841,11 @@ ${dossier || '(The research of Step 2 is empty: say so in one line and design no
 RULES (mandatory):
 - FACTS ONLY FROM THE DOSSIER: every date, figure, name, event or quote in a hook, act or climax must come from the dossier above, followed by its reference number [n]. Never add facts that are not in the dossier. Never tell as certain what the dossier marks "(incierto)" or lists under "CIFRAS EN CONFLICTO": use its recommended wording or a hedge.
 - Build the strongest moments with the dossier's "MICRO-HISTORIAS" and "CITAS PARA PANTALLA", and use its "HUECOS Y PREGUNTAS ABIERTAS" and "ERRORES DE OTROS VIDEOS CORREGIDOS" as revelations our documentary can offer.
-- The 3 hooks differ in the opening image and first sentence (not in the subject). Each hook works with each of the 2 outlines and leads to the same climax: check the six combinations before writing them. Clip 1 runs ${hookStartClock}–${clip1EndClock} without voiceover and the voiceover enters at ${voiceEntryClock}: use exactly those times.
+- The 3 hooks differ in the opening image and first sentence (not in the subject). Each hook works with each of the 2 outlines and leads to the same climax: check the six combinations before writing them. ${
+      introIsHook
+        ? `The video opens with a ~25s hook trailer built apart in the editor (it is not in the script); Clip 1 is that trailer's opening shot (no voiceover, no on-screen text, outside the documentary's clock) and the voiceover enters at ${fmtCalibClock(fixedIntroSec)}, right after the 8s Intro, directly inside the story: use exactly those times.`
+        : `Clip 1 runs ${hookStartClock}–${clip1EndClock} without voiceover and the voiceover enters at ${voiceEntryClock}: use exactly those times.`
+    }
 - The 2 outlines differ in structure (for example chronological vs. starting in the middle of the action, or one axis vs. two) telling the same story towards the same climax, with the 8s Intro${
       introIsPostSlogan ? ' placed right after the opening Slogan (NOT at 00:00)' : ' at 00:00'
     } and the 8s Outro.
@@ -3931,9 +3948,10 @@ Deliver exactly these 5 sections, with these exact headers:
     const FIXED_OUTRO_SEC = 8;
     // The 8s Intro takes its time in both options (at 00:00, or right after the opening Slogan while the
     // editor pauses the narration), so the word budget always reserves the hook plus those 8 seconds.
-    const effectiveVoiceEntrySec = voiceEntrySec + FIXED_INTRO_SEC;
-    const nonSpokenOpeningLabel =
-      introPlacement === 'INTRO_POST_SLOGAN'
+    const effectiveVoiceEntrySec = introIsHook ? FIXED_INTRO_SEC : voiceEntrySec + FIXED_INTRO_SEC;
+    const nonSpokenOpeningLabel = introIsHook
+      ? `${effectiveVoiceEntrySec}s without narration (only the ${FIXED_INTRO_SEC}s Official Brand Intro: in this documentary the narration starts right after it)`
+      : introPlacement === 'INTRO_POST_SLOGAN'
         ? `${effectiveVoiceEntrySec}s without narration (the ${voiceEntrySec}s silent opening — Clip 1 and, when the voice starts inside Clip 2, its first seconds — plus the ${FIXED_INTRO_SEC}s Official Brand Intro that the editor inserts right after the opening Slogan)`
         : `${effectiveVoiceEntrySec}s of initial non-spoken intro`;
     const budget = computeCalibratedVoiceoverBudget(
@@ -4033,7 +4051,11 @@ Write the complete VOICEOVER SCRIPT 100% in Neutral Latin American Documentary S
         introPlacement === 'INTRO_POST_SLOGAN'
           ? ' and IMMEDIATELY at the end of Paragraph 2 place the mandatory tag [pausa: 2s]: the editor inserts the 8-second Official Brand Intro (Intro.mp4) exactly there and pauses the narration by itself, so NEVER write an 8-second pause for it, and start Paragraph 3 as a clean new beginning (Chapter 1) that does not depend on the previous sentence'
           : ''
-      }.
+      }.${
+        introIsHook
+          ? `\n- HOOK TRAILER BEFORE YOUR FIRST WORD (this documentary uses the "Gancho de apertura"): before the narration starts, the viewer has already seen a ~25-second hook trailer (built apart from this script, with its own lines) and the 8-second Official Brand Intro. So the narration enters directly inside the story: Paragraph 1 opens on the first scene itself, with no silent opening before it; never tease, summarize or re-sell what is coming beyond the mandatory Paragraph 2, and never refer to the trailer.`
+          : ''
+      }
 - Close in a standalone final paragraph starting with "Déjanos saber en los comentarios..." and ending with the exact slogan: "Cada historia deja una huella. Aquí seguimos sus rastros."`;
     }
   } else if (stageNumber === 5) {
@@ -4250,7 +4272,11 @@ UNBREAKABLE STAGE 7 RULES:
           (s.text || '').trim()
         )
     );
-    const c1RangeLabel = clip1Marker
+    // Opción C: Clip 1 is the opening shot of the hook trailer, in front of the Intro. Its range is counted
+    // inside that trailer (the documentary's clock gives it no time), so the format keeps a real time range.
+    const c1RangeLabel = introIsHook
+      ? `00:00 - ${fmtMmSs(c1Dur)}`
+      : clip1Marker
       ? `${fmtMmSs(clip1Marker.start)} - ${fmtMmSs(clip1Marker.end)}`
       : `00:00 - ${fmtMmSs(clip2StartSec)}`;
     const c2StartLabel = clip1Marker
@@ -4294,7 +4320,11 @@ UNBREAKABLE STAGE 7 RULES:
     const preNumberedTimelineRows =
       tlSentences.length > 0
         ? [
-            `Clip 01 (${c1RangeLabel}) [Stage 1 Flow Duration: ${c1Dur}s — Silent Visual Hook]: ${
+            `Clip 01 (${c1RangeLabel}) [Stage 1 Flow Duration: ${c1Dur}s — Silent Visual Hook${
+              introIsHook
+                ? ' — OPENING SHOT OF THE HOOK TRAILER that plays before the Intro: its time range is counted inside that trailer, not in the documentary; no on-screen text'
+                : ''
+            }]: ${
               cleanHookProposal || 'Silent atmospheric historical opening visual hook establishing the central tension'
             }`,
             ...tlSentences.map((s, idx) => {
@@ -4533,7 +4563,7 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
         : 0;
     const confirmedSec11 = parseMmSsToSec11(doc.confirmedFinalDuration);
     // The duration confirmed from the real exported video wins over planned clip ranges / target duration
-    const totalDocSec11 = confirmedSec11 > 125 ? confirmedSec11 : Math.max(
+    const totalDocSec11 = confirmedSec11 > 125 ? confirmedSec11 : hookTrailerSec + Math.max(
       lastClipEndSec11,
       voiceDurSec11,
       confirmedSec11 > 125 ? confirmedSec11 : 0,
@@ -4549,7 +4579,7 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
    - HISTORICAL SPECIFICITY + MAGNETIC HOOK FORMULA: Every Spanish title MUST explicitly name the historical protagonist, human group, emblematic place, or concrete event from the Script (years in digits, centuries/monarchs in Roman numerals, zero exclamation marks) paired with the central paradox, sacrifice, or revelation.
    - SMART NON-REPETITION: Do not copy verbatim the Thumbnail Overlay ("${doc.thumbnailTextOverlay || ''}") or Clip 1 Hook ("${doc.clip1Line2Hook || ''}"), while still naming the real historical subject. ${titleSuffixRule11}
    - HARD YOUTUBE LIMIT: every complete title (INCLUDING any " | Documental Completo" suffix) MUST be 100 characters or fewer counting spaces. Count before answering; shorten the hook if needed (aim for 70-95 characters).`;
-    const chaptersTimelineGuide =
+    const chaptersTimelineGuideBase =
       Array.isArray(doc.clips) && doc.clips.length > 0
         ? doc.clips
             .filter(
@@ -4564,6 +4594,15 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
             )
             .join('\n')
         : '';
+    // Opción C: the published video carries the hook trailer in front, so its chapters run that much later
+    const chaptersTimelineGuide =
+      chaptersTimelineGuideBase && introIsHook
+        ? `${chaptersTimelineGuideBase}\nIMPORTANT — OPENING HOOK TRAILER: the published video opens with a hook trailer of ${
+            hookTrailerSec > 0 ? `${hookTrailerSec} seconds` : 'about 25 seconds'
+          } placed BEFORE the 00:00 of this guide. ADD ${
+            hookTrailerSec > 0 ? `${hookTrailerSec} seconds` : 'that length'
+          } to every timestamp above when you write the chapters; the chapter at 00:00 covers the trailer and the opening.`
+        : chaptersTimelineGuideBase;
 
     if (stageNumber === 11) {
       stagePrompt = `[STAGE_11_ALL_METADATA]

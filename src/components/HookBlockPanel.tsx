@@ -1,0 +1,1656 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
+import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntimeOrigin, withTunnelAccessParam } from '../utils/mediaBridge';
+import { ensureViralFont, viralFontCssFamily } from '../utils/viralFonts';
+import { viralFontById } from '../utils/viralStyle';
+import {
+  HOOK_MAX_SEC,
+  HOOK_SFX_KINDS,
+  HOOK_SFX_LABEL,
+  formatHookClock,
+  hookAudioSpan,
+  hookDurationSec,
+  hookFrameSec,
+  hookVideoStarts,
+  newHookId,
+  normalizeHookBlock,
+  type HookAudioPiece,
+  type HookBlock,
+  type HookRecipe,
+  type HookSfxKind,
+  type HookVideoPiece,
+  type HookWordPiece,
+} from '../utils/hookBlock';
+
+// Gancho (Opción C del Intro Oficial): the short trailer that opens the documentary, in front of the Intro.
+// This panel lives in the video editor: a bar that says what the gancho is, and a work screen with its player,
+// its pieces on their lanes (picture, big words, voice, effects, music), the selected piece's settings and the
+// script it is built from. The pieces are kept by the Mac (data/hook-blocks); the sound the player plays is the
+// Mac's own mix, the same one the export carries.
+
+/** Gemini orders that are not a stage travel under this number (the same channel as Viral Clips) */
+const HOOK_GEMINI_STAGE = 970;
+/** Track number of a Suno song that is not one of the documentary's (the Etapa 8 queue ignores it) */
+const HOOK_SONG_TRACK = 971;
+const SONG_WAIT_MS = 10 * 60 * 1000;
+const SCRIPT_WAIT_MS = 6 * 60 * 1000;
+
+function hookServerOrigin(): string {
+  if (typeof window === 'undefined' || isLocalMediaRuntimeOrigin()) return '';
+  const origin = String(getMediaBridgeSnapshot().activeOrigin || getOrderedMediaBridgeBases()[0] || '').replace(/\/+$/, '');
+  return origin && origin !== window.location.origin ? origin : '';
+}
+const hookApi = (pathname: string) => `${hookServerOrigin()}${pathname}`;
+const hookMedia = (url: string | undefined | null) => {
+  const clean = String(url || '');
+  if (!clean || !clean.startsWith('/')) return clean;
+  return withTunnelAccessParam(`${hookServerOrigin()}${clean}`);
+};
+
+interface HookSceneInfo {
+  clip: number;
+  still: boolean;
+  voice: string;
+  image: string;
+  url: string;
+}
+interface HookJob {
+  kind: 'build' | 'render';
+  status: 'running' | 'done' | 'error';
+  step: string;
+  pct: number;
+  error?: string;
+}
+interface HookServerState {
+  hook: HookBlock | null;
+  durationSec: number;
+  draft: { recipe?: HookRecipe; at?: number; source?: string; error?: string; errorAt?: number } | null;
+  job: HookJob | null;
+  song: string;
+  preview: { url: string; builtAt: number; hookUpdatedAt?: number; durationSec?: number; lufs?: number | null; provisionalMusic?: boolean } | null;
+  scenes?: HookSceneInfo[];
+}
+
+type Selection = { lane: 'video' | 'audio' | 'word'; id: string } | null;
+
+const LANE_LABEL: Record<string, string> = {
+  video: '🎬 Imagen',
+  word: '🔠 Palabras',
+  voice: '🎙️ Voz',
+  sfx: '💥 Efectos',
+  music: '🎵 Música',
+};
+const ACT_LABEL: Record<number, string> = { 1: 'Inicio (calma)', 2: 'Subida', 3: 'Clímax' };
+
+const btn = 'px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed';
+const btnDark = `${btn} bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200`;
+const btnAmber = `${btn} bg-amber-500 hover:bg-amber-400 border-amber-300 text-slate-950`;
+const btnRed = `${btn} bg-rose-600/25 hover:bg-rose-600/40 border-rose-500/50 text-rose-200`;
+const field = 'w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[12px] text-slate-100';
+
+const r3 = (v: number) => Number(v.toFixed(3));
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const parseNums = (text: string): number[] =>
+  String(text || '')
+    .split(/[^0-9]+/)
+    .map((x) => parseInt(x, 10))
+    .filter((n) => Number.isFinite(n) && n > 0);
+
+function NumField(props: { label: string; value: number; step?: number; min?: number; max?: number; suffix?: string; onChange: (v: number) => void }) {
+  const [text, setText] = useState<string>(String(props.value));
+  useEffect(() => setText(String(props.value)), [props.value]);
+  const commit = (raw: string) => {
+    const v = Number(String(raw).replace(',', '.'));
+    if (!Number.isFinite(v)) return setText(String(props.value));
+    props.onChange(clamp(v, props.min ?? -1e9, props.max ?? 1e9));
+  };
+  return (
+    <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+      <span>
+        {props.label}
+        {props.suffix ? ` (${props.suffix})` : ''}
+      </span>
+      <input
+        type="number"
+        inputMode="decimal"
+        step={props.step ?? 0.1}
+        min={props.min}
+        max={props.max}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        }}
+        className={field}
+      />
+    </label>
+  );
+}
+
+export function HookBlockPanel(props: {
+  doc: any;
+  notify: (text: string) => void;
+  /** Whole seconds of the gancho kept on the Mac (0 while there is none): the documentary notes them for its chapters */
+  onDuration?: (sec: number) => void;
+  /** The work screen opened or closed (the editor stops its own playback under it) */
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const { doc, notify } = props;
+  const docId = String(doc?.id || '');
+  const [open, setOpen] = useState<boolean>(false);
+  const [tab, setTab] = useState<'pieces' | 'script'>('pieces');
+  const [server, setServer] = useState<HookServerState | null>(null);
+  const [macDown, setMacDown] = useState<boolean>(false);
+  const [hook, setHook] = useState<HookBlock | null>(null);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [sound, setSound] = useState<{ url: string; lufs: number | null; provisionalMusic: boolean; missingVoice: number } | null>(null);
+  const [soundBusy, setSoundBusy] = useState<boolean>(false);
+  const [soundError, setSoundError] = useState<string>('');
+  const [playing, setPlaying] = useState<boolean>(false);
+  const [clock, setClock] = useState<number>(0);
+  const [recipe, setRecipe] = useState<HookRecipe | null>(null);
+  const [recipeDirty, setRecipeDirty] = useState<boolean>(false);
+  const [waitingScriptSince, setWaitingScriptSince] = useState<number>(0);
+  const [busy, setBusy] = useState<string>('');
+  const [songNote, setSongNote] = useState<string>('');
+  const [scenePickerFor, setScenePickerFor] = useState<string>('');
+  const [sceneFilter, setSceneFilter] = useState<string>('');
+  const [, setFontTick] = useState<number>(0);
+
+  const hookRef = useRef<HookBlock | null>(null);
+  hookRef.current = hook;
+  const undoRef = useRef<HookBlock[]>([]);
+  const saveTimerRef = useRef<number | null>(null);
+  const soundSeqRef = useRef<number>(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const deckRefs = useRef<Array<HTMLVideoElement | null>>([null, null, null]);
+  const deckPieceRef = useRef<string[]>(['', '', '']);
+  const clockRef = useRef<number>(0);
+  const playingRef = useRef<boolean>(false);
+  const wallRef = useRef<{ at: number; from: number }>({ at: 0, from: 0 });
+  const lanesRef = useRef<HTMLDivElement | null>(null);
+  const [lanesWidth, setLanesWidth] = useState<number>(900);
+  const songWaitRef = useRef<{ resolve: (dataUrl: string) => void; reject: (why: string) => void } | null>(null);
+  const lastJobStatusRef = useRef<string>('');
+
+  const total = useMemo(() => hookDurationSec(hook), [hook]);
+  const starts = useMemo(() => (hook ? hookVideoStarts(hook.video) : []), [hook]);
+  const scenes = server?.scenes || [];
+  const sceneByClip = useMemo(() => new Map(scenes.map((s) => [s.clip, s])), [scenes]);
+  const wordFont = useMemo(() => viralFontById('league_gothic'), []);
+  // The documentary notes how long its gancho is (its YouTube chapters run that much later)
+  const roundedTotal = Math.round(total);
+  const serverKnown = Boolean(server);
+  const onDurationRef = useRef(props.onDuration);
+  onDurationRef.current = props.onDuration;
+  useEffect(() => {
+    if (!serverKnown) return;
+    const timer = window.setTimeout(() => onDurationRef.current?.(roundedTotal), 1500);
+    return () => window.clearTimeout(timer);
+  }, [roundedTotal, serverKnown, docId]);
+  useEffect(() => {
+    if (open && wordFont) ensureViralFont(wordFont, () => setFontTick((t) => t + 1));
+  }, [open, wordFont]);
+
+  // ---------------------------------------------------------------------------------------------------
+  // The Mac's copy
+  // ---------------------------------------------------------------------------------------------------
+  const load = useCallback(
+    async (withScenes: boolean): Promise<HookServerState | null> => {
+      if (!docId) return null;
+      try {
+        const resp = await fetch(hookApi(`/api/hook-block?docId=${encodeURIComponent(docId)}${withScenes ? '&scenes=1' : ''}`), { cache: 'no-store' });
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok || !data?.ok) throw new Error(data?.error || 'sin respuesta');
+        setMacDown(false);
+        setServer((prev) => ({ ...(data as HookServerState), scenes: data.scenes || prev?.scenes }));
+        return data as HookServerState;
+      } catch {
+        setMacDown(true);
+        return null;
+      }
+    },
+    [docId]
+  );
+
+  useEffect(() => {
+    setServer(null);
+    setHook(null);
+    setRecipe(null);
+    setRecipeDirty(false);
+    setSelection(null);
+    setSound(null);
+    undoRef.current = [];
+    void load(false).then((data) => {
+      if (data?.hook) setHook(normalizeHookBlock(data.hook));
+      if (data?.draft?.recipe || data?.hook?.recipe) setRecipe((data.draft?.recipe || data.hook?.recipe) as HookRecipe);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docId]);
+
+  useEffect(() => {
+    if (open && docId && !server?.scenes) void load(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, docId]);
+
+  // While a job runs on the Mac, or a script is awaited from Gemini, the Mac is asked every few seconds
+  const jobRunning = server?.job?.status === 'running';
+  useEffect(() => {
+    if (!docId || (!jobRunning && !waitingScriptSince)) return;
+    const timer = window.setInterval(() => void load(false), jobRunning ? 2000 : 4000);
+    return () => window.clearInterval(timer);
+  }, [docId, jobRunning, waitingScriptSince, load]);
+
+  // A finished job: its result is taken in
+  useEffect(() => {
+    const job = server?.job;
+    const key = job ? `${job.kind}:${job.status}` : '';
+    if (key === lastJobStatusRef.current) return;
+    const was = lastJobStatusRef.current;
+    lastJobStatusRef.current = key;
+    if (!job || !was.endsWith(':running')) return;
+    if (job.status === 'error') {
+      notify(`⚠️ Gancho: ${job.error || 'no se pudo terminar.'}`);
+    } else if (job.status === 'done' && job.kind === 'build' && server?.hook) {
+      undoRef.current = [];
+      setHook(normalizeHookBlock(server.hook));
+      setSelection(null);
+      setTab('pieces');
+      notify('✅ Gancho montado. Revísalo en «Piezas».');
+    } else if (job.status === 'done' && job.kind === 'render') {
+      notify('✅ Video del gancho listo.');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server?.job?.status, server?.job?.kind]);
+
+  // The script Gemini wrote arrives as the documentary's draft
+  useEffect(() => {
+    if (!waitingScriptSince) return;
+    const draft = server?.draft;
+    if (draft?.recipe && Number(draft.at) > waitingScriptSince) {
+      setRecipe(draft.recipe);
+      setRecipeDirty(false);
+      setWaitingScriptSince(0);
+      notify('✅ Gemini escribió el guion del gancho. Revísalo y pulsa «Crear las piezas».');
+    } else if (draft?.error && Number(draft.errorAt) > waitingScriptSince) {
+      setWaitingScriptSince(0);
+      notify(`⚠️ El guion del gancho no se pudo leer: ${draft.error}`);
+    } else if (Date.now() - waitingScriptSince > SCRIPT_WAIT_MS) {
+      setWaitingScriptSince(0);
+      notify('⚠️ Gemini no respondió con el guion del gancho. Vuelve a pedirlo.');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server?.draft?.at, server?.draft?.errorAt, waitingScriptSince, server]);
+
+  // ---------------------------------------------------------------------------------------------------
+  // Sound: the Mac mixes it; the player plays that file
+  // ---------------------------------------------------------------------------------------------------
+  const refreshSound = useCallback(async () => {
+    if (!docId) return;
+    const seq = ++soundSeqRef.current;
+    setSoundBusy(true);
+    setSoundError('');
+    try {
+      const resp = await fetch(hookApi('/api/hook-block/sound'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (seq !== soundSeqRef.current) return;
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'La Mac no pudo mezclar el sonido.');
+      setSound({ url: String(data.url), lufs: data.lufs ?? null, provisionalMusic: Boolean(data.provisionalMusic), missingVoice: Number(data.missingVoice) || 0 });
+    } catch (e: any) {
+      if (seq === soundSeqRef.current) setSoundError(String(e?.message || e));
+    } finally {
+      if (seq === soundSeqRef.current) setSoundBusy(false);
+    }
+  }, [docId]);
+
+  useEffect(() => {
+    if (open && hook && hook.video.length > 0 && !sound && !soundBusy) void refreshSound();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, Boolean(hook)]);
+
+  // ---------------------------------------------------------------------------------------------------
+  // Changing the pieces (kept on the Mac a moment after each change)
+  // ---------------------------------------------------------------------------------------------------
+  const scheduleSave = useCallback(() => {
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(async () => {
+      saveTimerRef.current = null;
+      const current = hookRef.current;
+      if (!current || !docId) return;
+      setSaving(true);
+      try {
+        const resp = await fetch(hookApi('/api/hook-block/save'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ docId, hook: { ...current, editedByHand: true } }),
+        });
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok || !data?.ok) throw new Error(data?.error || 'sin respuesta');
+        void refreshSound();
+      } catch (e: any) {
+        notify(`⚠️ El gancho no se guardó en la Mac: ${String(e?.message || e)}`);
+      } finally {
+        setSaving(false);
+      }
+    }, 600);
+  }, [docId, notify, refreshSound]);
+
+  const change = useCallback(
+    (fn: (draft: HookBlock) => void) => {
+      const prev = hookRef.current;
+      if (!prev) return;
+      const draft: HookBlock = JSON.parse(JSON.stringify(prev));
+      fn(draft);
+      const next = normalizeHookBlock({ ...draft, editedByHand: true, updatedAt: Date.now() });
+      if (hookDurationSec(next) > HOOK_MAX_SEC) {
+        notify(`⚠️ El gancho no puede pasar de ${HOOK_MAX_SEC} segundos.`);
+        return;
+      }
+      undoRef.current = [...undoRef.current.slice(-29), prev];
+      setHook(next);
+      scheduleSave();
+    },
+    [notify, scheduleSave]
+  );
+  const undo = () => {
+    const prev = undoRef.current.pop();
+    if (!prev) return;
+    setHook(prev);
+    scheduleSave();
+  };
+
+  /** Moves every sound and word that starts at or after `fromSec` by `delta` (keeps them on their picture). */
+  const ripple = (draft: HookBlock, fromSec: number, delta: number) => {
+    if (Math.abs(delta) < 0.0005) return;
+    for (const a of draft.audio) {
+      if (a.kind === 'music') {
+        if (a.startSec >= fromSec - 0.001) a.startSec = Math.max(0, a.startSec + delta);
+        else if (a.startSec + (a.durSec || 0) >= fromSec - 0.001) a.durSec = Math.max(0.5, (a.durSec || 0) + delta);
+      } else if (a.startSec >= fromSec - 0.001) a.startSec = Math.max(0, a.startSec + delta);
+    }
+    for (const w of draft.words) if (w.startSec >= fromSec - 0.001) w.startSec = Math.max(0, w.startSec + delta);
+  };
+
+  const selectedVideo = selection?.lane === 'video' ? hook?.video.find((p) => p.id === selection.id) || null : null;
+  const selectedAudio = selection?.lane === 'audio' ? hook?.audio.find((p) => p.id === selection.id) || null : null;
+  const selectedWord = selection?.lane === 'word' ? hook?.words.find((p) => p.id === selection.id) || null : null;
+
+  const setVideoDuration = (id: string, durSec: number) =>
+    change((d) => {
+      const i = d.video.findIndex((p) => p.id === id);
+      if (i < 0) return;
+      const next = hookFrameSec(clamp(durSec, 0.1, 20));
+      const end = hookVideoStarts(d.video)[i] + d.video[i].durSec;
+      ripple(d, end, next - d.video[i].durSec);
+      d.video[i].durSec = next;
+    });
+  const removeVideo = (id: string) =>
+    change((d) => {
+      const i = d.video.findIndex((p) => p.id === id);
+      if (i < 0) return;
+      const start = hookVideoStarts(d.video)[i];
+      const dur = d.video[i].durSec;
+      // What sounded inside the piece goes with it only if it is an effect on its cut; the rest moves up
+      ripple(d, start + dur, -dur);
+      d.video.splice(i, 1);
+    });
+  const insertVideoAfter = (id: string, piece: HookVideoPiece) =>
+    change((d) => {
+      const i = d.video.findIndex((p) => p.id === id);
+      const at = i < 0 ? d.video.length : i + 1;
+      const startOfNew = i < 0 ? hookDurationSec(d) : hookVideoStarts(d.video)[i] + d.video[i].durSec;
+      ripple(d, startOfNew, piece.durSec);
+      d.video.splice(at, 0, piece);
+    });
+  const moveVideo = (id: string, dir: -1 | 1) =>
+    change((d) => {
+      const i = d.video.findIndex((p) => p.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= d.video.length) return;
+      const tmp = d.video[i];
+      d.video[i] = d.video[j];
+      d.video[j] = tmp;
+    });
+
+  // ---------------------------------------------------------------------------------------------------
+  // Player: the Mac's mix is the clock; three video decks take turns (the one showing and the next two, ready)
+  // ---------------------------------------------------------------------------------------------------
+  const pieceIndexAt = (t: number): number => {
+    const h = hookRef.current;
+    if (!h) return -1;
+    const st = hookVideoStarts(h.video);
+    for (let i = h.video.length - 1; i >= 0; i--) if (t >= st[i] - 0.0005) return i;
+    return -1;
+  };
+
+  const syncDecks = useCallback((t: number, isPlaying: boolean) => {
+    const h = hookRef.current;
+    if (!h) return;
+    const st = hookVideoStarts(h.video);
+    const cur = pieceIndexAt(t);
+    for (let k = 0; k < 3; k++) {
+      const idx = cur + k;
+      const piece = idx >= 0 ? h.video[idx] : undefined;
+      // Each piece always uses the same deck (its position modulo 3), so the two after it are loading in the others
+      const deckNo = ((idx % 3) + 3) % 3;
+      const el = deckRefs.current[deckNo];
+      if (!el) continue;
+      if (!piece || piece.type !== 'clip' || !piece.clip) {
+        if (k === 0) el.style.opacity = '0';
+        continue;
+      }
+      const scene = sceneByClipRef.current.get(piece.clip);
+      const key = `${piece.id}|${piece.clip}`;
+      if (scene && deckPieceRef.current[deckNo] !== key) {
+        deckPieceRef.current[deckNo] = key;
+        const src = hookMedia(scene.url);
+        if (el.getAttribute('data-src') !== src) {
+          el.setAttribute('data-src', src);
+          el.src = src;
+        }
+        try {
+          el.currentTime = Math.max(0, Number(piece.fromSec) || 0);
+        } catch {}
+      }
+      const speed = Number(piece.speed) || 1;
+      if (k === 0) {
+        const local = (Number(piece.fromSec) || 0) + Math.max(0, t - st[idx]) * speed;
+        el.playbackRate = speed;
+        if (Math.abs(el.currentTime - local) > (isPlaying ? 0.18 : 0.04)) {
+          try {
+            el.currentTime = local;
+          } catch {}
+        }
+        if (isPlaying && el.paused) void el.play().catch(() => {});
+        if (!isPlaying && !el.paused) el.pause();
+        // Fades to and from black are the piece's own
+        const into = t - st[idx];
+        const left = st[idx] + piece.durSec - t;
+        let op = 1;
+        if ((piece.fadeInSec || 0) > 0.02 && into < (piece.fadeInSec || 0)) op = Math.max(0, into / (piece.fadeInSec || 1));
+        if ((piece.fadeOutSec || 0) > 0.02 && left < (piece.fadeOutSec || 0)) op = Math.min(op, Math.max(0, left / (piece.fadeOutSec || 1)));
+        el.style.opacity = String(op);
+        el.style.zIndex = '2';
+      } else {
+        if (!el.paused) el.pause();
+        el.style.opacity = '0';
+        el.style.zIndex = '1';
+      }
+    }
+    // The deck no piece is using right now stays hidden
+    if (cur >= 0 && h.video[cur]?.type === 'black') for (const el of deckRefs.current) if (el) el.style.opacity = '0';
+  }, []);
+  const sceneByClipRef = useRef(sceneByClip);
+  sceneByClipRef.current = sceneByClip;
+
+  const readClock = (): number => {
+    const a = audioRef.current;
+    if (a && a.src && !a.paused && a.readyState >= 2) return a.currentTime;
+    if (playingRef.current) return wallRef.current.from + (performance.now() - wallRef.current.at) / 1000;
+    return clockRef.current;
+  };
+
+  const seek = useCallback(
+    (t: number) => {
+      const max = hookDurationSec(hookRef.current);
+      const next = clamp(t, 0, Math.max(0, max - 0.01));
+      clockRef.current = next;
+      wallRef.current = { at: performance.now(), from: next };
+      const a = audioRef.current;
+      if (a && a.src) {
+        try {
+          a.currentTime = next;
+        } catch {}
+      }
+      setClock(next);
+      syncDecks(next, playingRef.current);
+    },
+    [syncDecks]
+  );
+
+  const pause = useCallback(() => {
+    playingRef.current = false;
+    setPlaying(false);
+    audioRef.current?.pause();
+    for (const el of deckRefs.current) if (el && !el.paused) el.pause();
+  }, []);
+
+  const play = useCallback(() => {
+    const max = hookDurationSec(hookRef.current);
+    if (!(max > 0)) return;
+    if (clockRef.current >= max - 0.05) seek(0);
+    wallRef.current = { at: performance.now(), from: clockRef.current };
+    playingRef.current = true;
+    setPlaying(true);
+    const a = audioRef.current;
+    if (a && a.src) {
+      try {
+        a.currentTime = clockRef.current;
+      } catch {}
+      void a.play().catch(() => {});
+    }
+  }, [seek]);
+
+  useEffect(() => {
+    if (!open) return;
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      if (!playingRef.current) return;
+      const max = hookDurationSec(hookRef.current);
+      const t = readClock();
+      if (t >= max - 0.02) {
+        clockRef.current = max;
+        setClock(max);
+        pause();
+        return;
+      }
+      clockRef.current = t;
+      setClock(t);
+      syncDecks(t, true);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, pause, syncDecks]);
+
+  // The picture follows the pieces when they change or the screen opens
+  useEffect(() => {
+    if (!open) return;
+    deckPieceRef.current = ['', '', ''];
+    syncDecks(clockRef.current, playingRef.current);
+  }, [open, hook, sceneByClip, syncDecks]);
+
+  // A new mix: the player keeps its place
+  useEffect(() => {
+    const a = audioRef.current;
+    if (!a || !sound?.url) return;
+    const src = hookMedia(sound.url);
+    if (a.getAttribute('data-src') === src) return;
+    const wasPlaying = playingRef.current;
+    a.setAttribute('data-src', src);
+    a.src = src;
+    a.load();
+    const onReady = () => {
+      try {
+        a.currentTime = clockRef.current;
+      } catch {}
+      if (wasPlaying && playingRef.current) void a.play().catch(() => {});
+    };
+    a.addEventListener('loadedmetadata', onReady, { once: true });
+  }, [sound?.url]);
+
+  useEffect(() => {
+    if (!open) pause();
+  }, [open, pause]);
+
+  const onOpenChangeRef = useRef(props.onOpenChange);
+  onOpenChangeRef.current = props.onOpenChange;
+  useEffect(() => {
+    onOpenChangeRef.current?.(open);
+  }, [open]);
+
+  // While the work screen is open the space bar plays and pauses the gancho (the editor leaves the keyboard alone)
+  const playRef = useRef(play);
+  playRef.current = play;
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code !== 'Space' && e.key !== ' ') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName || '';
+      if (tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'INPUT' || tag === 'BUTTON' || tag === 'A' || target?.isContentEditable) return;
+      if (tabRef.current !== 'pieces') return;
+      e.preventDefault();
+      if (playingRef.current) pause();
+      else playRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, pause]);
+
+  // The scenes' small copies are asked for ahead, so the first play does not wait on them
+  useEffect(() => {
+    if (!open || !hook || scenes.length === 0) return;
+    let stopped = false;
+    const wanted = Array.from(new Set(hook.video.filter((p) => p.type === 'clip' && p.clip).map((p) => p.clip as number)));
+    void (async () => {
+      for (const clip of wanted) {
+        if (stopped) return;
+        const scene = sceneByClip.get(clip);
+        if (!scene) continue;
+        try {
+          await fetch(hookMedia(scene.url), { headers: { Range: 'bytes=0-1' } });
+        } catch {}
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, scenes.length, hook?.video.map((p) => p.clip).join(',')]);
+
+  useEffect(() => {
+    const el = lanesRef.current;
+    if (!el || !open) return;
+    const measure = () => setLanesWidth(Math.max(320, el.clientWidth));
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [open, tab]);
+
+  // ---------------------------------------------------------------------------------------------------
+  // Script: Gemini writes it, the page shows it to be reviewed, the Mac turns it into pieces
+  // ---------------------------------------------------------------------------------------------------
+  const askGemini = async () => {
+    if (!docId || busy) return;
+    setBusy('script');
+    try {
+      const resp = await fetch(hookApi(`/api/hook-block/order?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok || !data.prompt) throw new Error(data?.error || 'La Mac no pudo preparar el pedido.');
+      const docChatUrl = String(doc?.geminiChatUrl || doc?.promptConfig?.GEMINI_CHAT_URL || '').trim();
+      const useDocChat = Boolean(docChatUrl);
+      const payload: any = {
+        action: 'SEND_PROMPT',
+        prompt: String(data.prompt),
+        stageNumber: HOOK_GEMINI_STAGE,
+        taskType: 'VIRAL_CLIPS',
+        docId,
+        videoName: useDocChat ? String(doc?.geminiChatTitle || doc?.title || '') : '',
+        deepResearchVideoName: '',
+        geminiChatUrl: useDocChat ? docChatUrl : '',
+        geminiDeepResearchChatUrl: '',
+        notebookName: useDocChat ? 'Huellas de la Humanidad' : '',
+        standaloneNewChat: !useDocChat,
+        noNotebook: !useDocChat,
+        enableHighModel: false,
+        enableArgonLow: true,
+        enableCarbonLow: true,
+        preferredModel: 'CARBON_4_LOW',
+        thinkingLevel: 'LOW',
+        enableDeepResearch: false,
+        enableCreateImage: false,
+        autoSubmit: true,
+        focusTab: false,
+      };
+      const since = Date.now();
+      if (isHuellasExtensionDetected()) {
+        sendCommandToWebBridge('GEMINI', payload);
+        notify('✍️ Pedido a Gemini: el guion del gancho. Cuando responda, aparecerá aquí para revisarlo.');
+      } else {
+        const sent = await fetch(hookApi('/api/viral-clips/gemini-order'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ docId, payload }),
+        });
+        const ok = await sent.json().catch(() => null);
+        if (!sent.ok || !ok?.ok) throw new Error(ok?.error || 'La Mac no responde: desde este dispositivo Gemini se pide a través de la Mac.');
+        notify('📡 Pedido entregado a la Mac: su Chrome se lo pasa a Gemini. El guion llegará aquí solo.');
+      }
+      setWaitingScriptSince(since);
+    } catch (e: any) {
+      notify(`⚠️ ${String(e?.message || e)}`);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const saveRecipe = async (): Promise<boolean> => {
+    if (!recipe) return false;
+    try {
+      const resp = await fetch(hookApi('/api/hook-block/recipe'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, recipe }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'sin respuesta');
+      if (data.draft?.recipe) setRecipe(data.draft.recipe);
+      setRecipeDirty(false);
+      return true;
+    } catch (e: any) {
+      notify(`⚠️ El guion no se guardó: ${String(e?.message || e)}`);
+      return false;
+    }
+  };
+
+  const buildPieces = async () => {
+    if (!recipe || busy || jobRunning) return;
+    if (hook?.editedByHand && !window.confirm('Este gancho tiene cambios hechos a mano.\n\nSi lo creas de nuevo desde el guion, esos cambios se pierden. ¿Continuar?')) return;
+    setBusy('build');
+    try {
+      if (recipeDirty && !(await saveRecipe())) return;
+      const resp = await fetch(hookApi('/api/hook-block/build'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'La Mac no pudo empezar.');
+      setSound(null);
+      await load(false);
+    } catch (e: any) {
+      notify(`⚠️ ${String(e?.message || e)}`);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const renderVideo = async () => {
+    if (busy || jobRunning || !hook) return;
+    setBusy('render');
+    try {
+      const resp = await fetch(hookApi('/api/hook-block/render'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'La Mac no pudo empezar.');
+      await load(false);
+    } catch (e: any) {
+      notify(`⚠️ ${String(e?.message || e)}`);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  // The song comes back from Suno through the extension, as a message to this page
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const msg = event.data;
+      if (!msg || msg.source !== 'HUELLAS_EXTENSION' || !songWaitRef.current) return;
+      const mine = Number(msg.trackNumber) === HOOK_SONG_TRACK;
+      if (msg.type === 'SUNO_AUDIO_CAPTURED') {
+        if (!mine || msg.fromPassiveScan) return;
+        const dataUrl = String(msg.audioDataUrl || '');
+        if (/^data:audio\//i.test(dataUrl)) songWaitRef.current?.resolve(dataUrl);
+        else songWaitRef.current?.reject('Suno creó la canción, pero su audio llegó vacío.');
+      } else if (msg.type === 'BRIDGE_STATUS' && msg.service === 'SUNO') {
+        const untagged = msg.trackNumber === undefined || msg.trackNumber === null;
+        if (msg.status === 'ERROR' && (mine || untagged)) songWaitRef.current?.reject(String(msg.message || 'Suno no pudo crear la canción.'));
+        else if (mine && msg.message) setSongNote(String(msg.message));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  const makeSong = async () => {
+    if (busy) return;
+    if (!isHuellasExtensionDetected()) {
+      notify('⚠️ La canción la crea Suno desde Chrome de la Mac, con la extensión de Huellas. Abre esta página allí.');
+      return;
+    }
+    if ((window as any).__HUELLAS_SUNO_TRACK_BUSY__) {
+      notify('⚠️ Suno está creando ahora una canción del documental (Etapa 8). Cuando termine, vuelve a pedir la del gancho.');
+      return;
+    }
+    if (!window.confirm('Se pedirá a Suno una canción para este gancho (gasta créditos de tu plan de Suno).\n\n¿Continuar?')) return;
+    const styles =
+      String(recipe?.musicPrompt || hook?.recipe?.musicPrompt || '').trim() ||
+      'Cinematic teaser score, instrumental, no vocals: starts almost silent on a low drone, adds a slow pulse, rises without rest and ends on one massive final hit';
+    setBusy('song');
+    setSongNote('Pidiendo la canción a Suno…');
+    const safeName = String(doc?.title || 'Documental')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40);
+    const wait = new Promise<string>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject('Suno no entregó la canción en 10 minutos.'), SONG_WAIT_MS);
+      songWaitRef.current = {
+        resolve: (d) => {
+          window.clearTimeout(timer);
+          resolve(d);
+        },
+        reject: (why) => {
+          window.clearTimeout(timer);
+          reject(why);
+        },
+      };
+    });
+    sendCommandToWebBridge('SUNO', {
+      action: 'SEND_PROMPT',
+      engine: 'SUNO',
+      prompt: styles,
+      stylePrompt: /no vocals/i.test(styles) ? styles : `${styles}, 100% instrumental, no vocals`,
+      lyricsPrompt: '',
+      durationLabel: '1:00',
+      songTitle: `Gancho_${safeName}_${String(Date.now()).slice(-6)}`,
+      reuseExistingTitleMatch: false,
+      trackNumber: HOOK_SONG_TRACK,
+      trackTitle: 'Gancho',
+      autoSubmit: true,
+      focusTab: false,
+    } as any);
+    try {
+      const dataUrl = await wait;
+      setSongNote('Canción recibida; guardándola en la Mac…');
+      const resp = await fetch(hookApi('/api/hook-block/music'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, audioDataUrl: dataUrl }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) throw String(data?.error || 'La Mac no pudo guardar la canción.');
+      const fresh = await load(false);
+      if (fresh?.hook) setHook(normalizeHookBlock(fresh.hook));
+      setSound(null);
+      void refreshSound();
+      notify('✅ Canción del gancho guardada.');
+    } catch (why) {
+      notify(`⚠️ ${String(why)}`);
+    } finally {
+      songWaitRef.current = null;
+      setSongNote('');
+      setBusy('');
+    }
+  };
+
+  const removeSong = async () => {
+    if (busy || !window.confirm('¿Quitar la canción del gancho y volver a la música provisional?')) return;
+    setBusy('song');
+    try {
+      await fetch(hookApi('/api/hook-block/music'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, remove: true }),
+      });
+      await load(false);
+      setSound(null);
+      void refreshSound();
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const speakLine = async (piece: HookAudioPiece, text: string) => {
+    if (busy || !hook) return;
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (clean.length < 2) return;
+    setBusy('voice');
+    try {
+      const voices = hook.audio.filter((p) => p.kind === 'voice').sort((a, b) => a.startSec - b.startSec);
+      const first = voices[0]?.id === piece.id;
+      const resp = await fetch(hookApi('/api/hook-block/voice'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, text: clean, mood: first ? 'calm' : 'drive' }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'La voz no respondió.');
+      change((d) => {
+        const p = d.audio.find((a) => a.id === piece.id);
+        if (!p) return;
+        p.text = String(data.text || clean);
+        p.voiceKey = String(data.voiceKey);
+        p.durSec = Number(data.durSec) || p.durSec;
+      });
+      notify('✅ Frase grabada.');
+    } catch (e: any) {
+      notify(`⚠️ ${String(e?.message || e)}`);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  // ---------------------------------------------------------------------------------------------------
+  // Lanes
+  // ---------------------------------------------------------------------------------------------------
+  const scale = total > 0 ? lanesWidth / total : 30;
+  const dragRef = useRef<{ lane: 'audio' | 'word'; id: string; startX: number; orig: number; moved: boolean } | null>(null);
+  const onPieceDown = (e: React.PointerEvent, lane: 'audio' | 'word', id: string, orig: number) => {
+    e.stopPropagation();
+    setSelection({ lane, id });
+    dragRef.current = { lane, id, startX: e.clientX, orig, moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const onPieceMove = (e: React.PointerEvent) => {
+    const drag = dragRef.current;
+    if (!drag || !hookRef.current) return;
+    const dx = e.clientX - drag.startX;
+    if (!drag.moved && Math.abs(dx) < 3) return;
+    drag.moved = true;
+    const next = hookFrameSec(clamp(drag.orig + dx / scale, 0, Math.max(0, total - 0.05)));
+    // Shown while dragging; kept when the finger lifts
+    setHook((prev) => {
+      if (!prev) return prev;
+      const copy: HookBlock = { ...prev, audio: prev.audio.map((a) => ({ ...a })), words: prev.words.map((w) => ({ ...w })) };
+      const list: Array<{ id: string; startSec: number }> = drag.lane === 'audio' ? copy.audio : copy.words;
+      const p = list.find((x) => x.id === drag.id);
+      if (p) p.startSec = next;
+      return copy;
+    });
+  };
+  const onPieceUp = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (!drag?.moved) return;
+    const moved = hookRef.current;
+    if (!moved) return;
+    const list: Array<{ id: string; startSec: number }> = drag.lane === 'audio' ? moved.audio : moved.words;
+    const at = list.find((x) => x.id === drag.id)?.startSec ?? drag.orig;
+    // Put back, then changed through `change` so the move can be undone
+    setHook((prev) => {
+      if (!prev) return prev;
+      const copy: HookBlock = { ...prev, audio: prev.audio.map((a) => ({ ...a })), words: prev.words.map((w) => ({ ...w })) };
+      const back: Array<{ id: string; startSec: number }> = drag.lane === 'audio' ? copy.audio : copy.words;
+      const p = back.find((x) => x.id === drag.id);
+      if (p) p.startSec = drag.orig;
+      hookRef.current = copy;
+      return copy;
+    });
+    window.setTimeout(
+      () =>
+        change((d) => {
+          const target: Array<{ id: string; startSec: number }> = drag.lane === 'audio' ? d.audio : d.words;
+          const p = target.find((x) => x.id === drag.id);
+          if (p) p.startSec = at;
+        }),
+      0
+    );
+  };
+
+  const onLaneClick = (e: React.MouseEvent) => {
+    const el = lanesRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    seek((e.clientX - rect.left) / scale);
+  };
+
+  const activeWords = hook ? hook.words.filter((w) => clock >= w.startSec && clock < w.startSec + w.durSec) : [];
+  const curIdx = pieceIndexAt(clock);
+
+  const addSfx = (kind: HookSfxKind) =>
+    change((d) => {
+      const id = newHookId('a');
+      d.audio.push({ id, kind: 'sfx', sfx: kind, startSec: r3(clockRef.current), volume: 0.8, pan: 0 });
+      setSelection({ lane: 'audio', id });
+    });
+  const addWord = () =>
+    change((d) => {
+      const id = newHookId('w');
+      d.words.push({ id, text: 'PALABRA', startSec: r3(clockRef.current), durSec: 0.8 });
+      setSelection({ lane: 'word', id });
+    });
+  const addVoice = () =>
+    change((d) => {
+      const id = newHookId('a');
+      d.audio.push({ id, kind: 'voice', startSec: r3(clockRef.current), volume: 1, text: 'Escribe aquí la frase', durSec: 2 });
+      setSelection({ lane: 'audio', id });
+    });
+
+  // ---------------------------------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------------------------------
+  if (!docId) return null;
+  const hasHook = Boolean(hook && hook.video.length > 0);
+  const job = server?.job?.status === 'running' ? server.job : null;
+
+  const bar = (
+    <div className="w-full shrink-0 px-2 py-1 bg-[#15100a] border-t border-amber-500/30 flex items-center gap-2 text-[11px] text-amber-100 overflow-x-auto whitespace-nowrap">
+      <span className="font-black uppercase tracking-wider text-amber-300">🎣 Gancho de apertura</span>
+      {macDown ? (
+        <span className="text-rose-300">La Mac no responde: el gancho se edita con la Mac encendida.</span>
+      ) : hasHook ? (
+        <span className="text-slate-300">
+          {formatHookClock(total)} · {hook!.video.length} planos · va delante del Intro; el documental empieza después
+        </span>
+      ) : (
+        <span className="text-slate-300">Opción C: este documental abre con un gancho y todavía no lo tiene.</span>
+      )}
+      {job && (
+        <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 font-mono">
+          {job.step} · {job.pct}%
+        </span>
+      )}
+      <button type="button" className={btnAmber} onClick={() => { setOpen(true); if (!hasHook) setTab('script'); }}>
+        {hasHook ? '✏️ Abrir el gancho' : '➕ Crear el gancho'}
+      </button>
+    </div>
+  );
+
+  if (!open) return bar;
+
+  const pickerPiece = scenePickerFor ? hook?.video.find((p) => p.id === scenePickerFor) : null;
+  const filteredScenes = scenes.filter((s) => {
+    const q = sceneFilter.trim().toLowerCase();
+    if (!q) return true;
+    return String(s.clip) === q || `${s.image} ${s.voice}`.toLowerCase().includes(q);
+  });
+
+  const laneRow = (key: string, height: number, children: React.ReactNode) => (
+    <div className="flex items-stretch gap-1" key={key}>
+      <div className="w-20 shrink-0 text-[10px] font-bold text-slate-400 flex items-center">{LANE_LABEL[key]}</div>
+      <div className="relative flex-1 bg-[#090806] border border-slate-800 rounded overflow-hidden" style={{ height }}>
+        {children}
+      </div>
+    </div>
+  );
+
+  const audioLane = (kind: 'voice' | 'sfx' | 'music', height: number) =>
+    laneRow(
+      kind,
+      height,
+      (hook?.audio || [])
+        .filter((p) => p.kind === kind)
+        .map((p) => {
+          const span = hookAudioSpan(p);
+          const sel = selection?.lane === 'audio' && selection.id === p.id;
+          const color = kind === 'voice' ? 'bg-sky-600/70 border-sky-300' : kind === 'sfx' ? 'bg-rose-600/60 border-rose-300' : 'bg-emerald-700/60 border-emerald-300';
+          return (
+            <div
+              key={p.id}
+              onPointerDown={(e) => onPieceDown(e, 'audio', p.id, p.startSec)}
+              onPointerMove={onPieceMove}
+              onPointerUp={onPieceUp}
+              onPointerCancel={onPieceUp}
+              onClick={(e) => e.stopPropagation()}
+              title={kind === 'voice' ? p.text : kind === 'sfx' ? HOOK_SFX_LABEL[p.sfx as HookSfxKind] : 'Música del gancho'}
+              style={{ left: Math.max(0, span.startSec * scale), width: Math.max(8, span.durSec * scale), touchAction: 'none' }}
+              className={`absolute top-0.5 bottom-0.5 rounded border px-1 text-[9px] leading-tight text-white overflow-hidden cursor-grab select-none ${color} ${sel ? 'ring-2 ring-amber-300 z-10' : ''}`}
+            >
+              {kind === 'voice' ? p.text : kind === 'sfx' ? HOOK_SFX_LABEL[p.sfx as HookSfxKind] : server?.song ? '🎵 Canción del gancho' : '🎵 Música provisional'}
+            </div>
+          );
+        })
+    );
+
+  return (
+    <>
+      {bar}
+      <div className="fixed inset-0 z-[80] bg-black/85 flex items-stretch justify-center p-1 sm:p-3" data-keep-clip-selection="true" data-editor-keys-off="true">
+        <div className="w-full max-w-[1500px] bg-[#0e0c09] border border-amber-500/40 rounded-xl flex flex-col overflow-hidden text-slate-200">
+          {/* Header */}
+          <div className="px-3 py-2 bg-[#15100a] border-b border-slate-800 flex items-center gap-2 flex-wrap">
+            <span className="text-sm font-black text-amber-300">🎣 Gancho de apertura</span>
+            <span className="text-[11px] text-slate-400">
+              {hasHook ? `${formatHookClock(total)} · empieza despacio y sube hasta el golpe final; después entra el Intro` : 'todavía sin piezas'}
+            </span>
+            <div className="ml-auto flex items-center gap-1.5 flex-wrap">
+              <button type="button" className={tab === 'pieces' ? btnAmber : btnDark} onClick={() => setTab('pieces')} disabled={!hasHook}>
+                🎞️ Piezas
+              </button>
+              <button type="button" className={tab === 'script' ? btnAmber : btnDark} onClick={() => setTab('script')}>
+                ✍️ Guion
+              </button>
+              <button type="button" className={btnDark} onClick={() => setOpen(false)}>
+                ✖ Cerrar
+              </button>
+            </div>
+          </div>
+          {job && (
+            <div className="px-3 py-1 bg-amber-500/10 border-b border-amber-500/30 text-[11px] text-amber-100 flex items-center gap-2">
+              <div className="flex-1 h-1.5 rounded bg-slate-800 overflow-hidden">
+                <div className="h-full bg-amber-400" style={{ width: `${job.pct}%` }} />
+              </div>
+              <span className="font-mono">
+                {job.step} · {job.pct}%
+              </span>
+            </div>
+          )}
+
+          {tab === 'script' && (
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 text-[12px]">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button type="button" className={btnAmber} onClick={askGemini} disabled={Boolean(busy) || Boolean(waitingScriptSince)}>
+                  {waitingScriptSince ? '⏳ Esperando a Gemini…' : recipe ? '🔄 Pedir otro guion a Gemini' : '✍️ Pedir el guion a Gemini'}
+                </button>
+                <button type="button" className={btnAmber} onClick={buildPieces} disabled={!recipe || Boolean(busy) || Boolean(job)}>
+                  {hasHook ? '🎬 Crear las piezas de nuevo' : '🎬 Crear las piezas'}
+                </button>
+                {recipeDirty && (
+                  <button type="button" className={btnDark} onClick={() => void saveRecipe()}>
+                    💾 Guardar cambios del guion
+                  </button>
+                )}
+                <span className="text-[11px] text-slate-400">Paso 1: Gemini escribe el guion y lo revisas. Paso 2: la Mac graba la voz y coloca las piezas.</span>
+              </div>
+              {!recipe && <p className="text-slate-400">Todavía no hay guion. Pídeselo a Gemini: usa las escenas de este documental que están en la Mac.</p>}
+              {recipe && (
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-black text-amber-300 uppercase">Frases (la primera, tranquila; la última, una pregunta abierta)</div>
+                    {recipe.lines.map((line, i) => (
+                      <div key={i} className="grid grid-cols-1 md:grid-cols-[1fr_220px] gap-2 bg-slate-950/60 border border-slate-800 rounded p-2">
+                        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                          Frase {i + 1}
+                          <textarea
+                            rows={2}
+                            value={line.text}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setRecipe((r) => (r ? { ...r, lines: r.lines.map((l, k) => (k === i ? { ...l, text: v } : l)) } : r));
+                              setRecipeDirty(true);
+                            }}
+                            className={field}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                          Escenas (números)
+                          <input
+                            value={line.clips.join(', ')}
+                            onChange={(e) => {
+                              const v = parseNums(e.target.value);
+                              setRecipe((r) => (r ? { ...r, lines: r.lines.map((l, k) => (k === i ? { ...l, clips: v } : l)) } : r));
+                              setRecipeDirty(true);
+                            }}
+                            className={field}
+                          />
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                      Escenas de la apertura lenta (2 o 3)
+                      <input
+                        value={recipe.opening.join(', ')}
+                        onChange={(e) => {
+                          const v = parseNums(e.target.value);
+                          setRecipe((r) => (r ? { ...r, opening: v } : r));
+                          setRecipeDirty(true);
+                        }}
+                        className={field}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                      Escenas de la ráfaga final (8 a 10)
+                      <input
+                        value={recipe.burst.join(', ')}
+                        onChange={(e) => {
+                          const v = parseNums(e.target.value);
+                          setRecipe((r) => (r ? { ...r, burst: v } : r));
+                          setRecipeDirty(true);
+                        }}
+                        className={field}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                      Palabras grandes del clímax (separadas por coma)
+                      <input
+                        value={recipe.words.join(', ')}
+                        onChange={(e) => {
+                          const v = e.target.value
+                            .split(',')
+                            .map((w) => w.trim().toUpperCase())
+                            .filter(Boolean);
+                          setRecipe((r) => (r ? { ...r, words: v } : r));
+                          setRecipeDirty(true);
+                        }}
+                        className={field}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                      Pedido de la canción (en inglés, para Suno)
+                      <textarea
+                        rows={2}
+                        value={recipe.musicPrompt || ''}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setRecipe((r) => (r ? { ...r, musicPrompt: v } : r));
+                          setRecipeDirty(true);
+                        }}
+                        className={field}
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
+              <div className="flex items-center gap-2 flex-wrap border-t border-slate-800 pt-2">
+                <span className="text-[11px] font-black text-amber-300 uppercase">Canción</span>
+                <span className="text-[11px] text-slate-300">{server?.song ? 'Este gancho tiene su propia canción.' : 'Suena la música provisional (hecha por la app).'}</span>
+                <button type="button" className={btnDark} onClick={() => void makeSong()} disabled={Boolean(busy)}>
+                  {server?.song ? '🔄 Otra canción en Suno' : '🎵 Crear la canción en Suno'}
+                </button>
+                {server?.song && (
+                  <button type="button" className={btnRed} onClick={() => void removeSong()} disabled={Boolean(busy)}>
+                    Quitar canción
+                  </button>
+                )}
+                {songNote && <span className="text-[11px] text-amber-200">{songNote}</span>}
+              </div>
+            </div>
+          )}
+
+          {tab === 'pieces' && hasHook && hook && (
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+                {/* Player */}
+                <div className="lg:flex-1 min-h-0 p-2 flex flex-col gap-1.5 items-center justify-start">
+                  <div className="relative w-full max-w-[860px] bg-black rounded-lg overflow-hidden border border-slate-800" style={{ aspectRatio: '16 / 9' }}>
+                    {[0, 1, 2].map((k) => (
+                      <video
+                        key={k}
+                        ref={(el) => {
+                          deckRefs.current[k] = el;
+                        }}
+                        muted
+                        playsInline
+                        preload="auto"
+                        className="absolute inset-0 w-full h-full object-cover"
+                        style={{ opacity: 0 }}
+                      />
+                    ))}
+                    {activeWords.map((w) => (
+                      <div key={w.id} className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none px-4">
+                        <span
+                          style={{
+                            fontFamily: wordFont ? viralFontCssFamily(wordFont) : 'Impact, sans-serif',
+                            fontSize: `min(${Math.max(8, Math.min(22, 150 / Math.max(4, w.text.length)))}cqw, 34cqh)`,
+                            letterSpacing: '0.06em',
+                            lineHeight: 1,
+                            color: '#faf8f4',
+                            textShadow: '0 0.04em 0.12em rgba(0,0,0,0.85), 0 0 0.02em #101010',
+                          }}
+                        >
+                          {w.text}
+                        </span>
+                      </div>
+                    ))}
+                    <audio ref={audioRef} preload="auto" />
+                  </div>
+                  <div className="w-full max-w-[860px] flex items-center gap-2 flex-wrap text-[11px]">
+                    <button type="button" className={btnAmber} onClick={() => (playing ? pause() : play())}>
+                      {playing ? '⏸ Pausa' : '▶ Reproducir'}
+                    </button>
+                    <button type="button" className={btnDark} onClick={() => seek(0)}>
+                      ⏮ Inicio
+                    </button>
+                    <span className="font-mono text-amber-200">
+                      {formatHookClock(clock)} / {formatHookClock(total)}
+                    </span>
+                    <span className="text-slate-400">
+                      {soundBusy
+                        ? '🔊 Actualizando el sonido…'
+                        : soundError
+                        ? `⚠️ ${soundError}`
+                        : sound
+                        ? `🔊 Mezcla de la Mac${sound.lufs !== null ? ` · ${sound.lufs} LUFS` : ''}${sound.provisionalMusic ? ' · música provisional' : ''}${
+                            sound.missingVoice ? ` · ${sound.missingVoice} frase(s) sin grabar` : ''
+                          }`
+                        : ''}
+                    </span>
+                    {saving && <span className="text-slate-500">guardando…</span>}
+                    <button type="button" className={`${btnDark} ml-auto`} onClick={undo} disabled={undoRef.current.length === 0}>
+                      ↩️ Deshacer
+                    </button>
+                    <button type="button" className={btnDark} onClick={() => void renderVideo()} disabled={Boolean(busy) || Boolean(job)}>
+                      🎞️ Montar video del gancho
+                    </button>
+                    {server?.preview?.url && (
+                      <a className={btnDark} href={hookMedia(server.preview.url)} target="_blank" rel="noreferrer">
+                        ▶ Ver video montado
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                {/* Inspector */}
+                <div className="lg:w-[340px] shrink-0 border-t lg:border-t-0 lg:border-l border-slate-800 p-2 overflow-y-auto space-y-2 max-h-[38vh] lg:max-h-none">
+                  <div className="flex items-center gap-1 flex-wrap">
+                    <span className="text-[10px] font-black text-amber-300 uppercase">Añadir</span>
+                    <button type="button" className={btnDark} onClick={addVoice}>
+                      🎙️ Frase
+                    </button>
+                    <button type="button" className={btnDark} onClick={addWord}>
+                      🔠 Palabra
+                    </button>
+                    <select
+                      className="bg-slate-900 border border-slate-700 rounded px-1 py-1 text-[11px] text-slate-200"
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) addSfx(e.target.value as HookSfxKind);
+                      }}
+                    >
+                      <option value="">💥 Efecto…</option>
+                      {HOOK_SFX_KINDS.map((k) => (
+                        <option key={k} value={k}>
+                          {HOOK_SFX_LABEL[k]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {!selection && <p className="text-[11px] text-slate-400">Toca una pieza de las pistas de abajo para cambiarla. Las de voz, efectos, música y palabras se arrastran.</p>}
+
+                  {selectedVideo && (
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-black text-slate-100">
+                        {selectedVideo.type === 'black' ? '⬛ Pantalla negra' : `🎬 Escena ${selectedVideo.clip}`}
+                        <span className="ml-1 font-normal text-slate-400">· plano {hook.video.findIndex((p) => p.id === selectedVideo.id) + 1} de {hook.video.length}</span>
+                      </div>
+                      {selectedVideo.type === 'clip' && (
+                        <>
+                          <p className="text-[10px] text-slate-400 leading-snug">{sceneByClip.get(selectedVideo.clip || 0)?.image || ''}</p>
+                          <button type="button" className={btnDark} onClick={() => { setScenePickerFor(selectedVideo.id); setSceneFilter(''); }}>
+                            🔁 Cambiar de escena
+                          </button>
+                        </>
+                      )}
+                      <div className="grid grid-cols-2 gap-2">
+                        <NumField label="Duración" suffix="s" value={selectedVideo.durSec} min={0.1} max={20} onChange={(v) => setVideoDuration(selectedVideo.id, v)} />
+                        {selectedVideo.type === 'clip' && (
+                          <NumField
+                            label="Empieza en el segundo"
+                            suffix="de la escena"
+                            value={selectedVideo.fromSec || 0}
+                            min={0}
+                            max={60}
+                            onChange={(v) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.fromSec = v; })}
+                          />
+                        )}
+                        {selectedVideo.type === 'clip' && (
+                          <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                            Velocidad
+                            <select
+                              className={field}
+                              value={String(selectedVideo.speed || 1)}
+                              onChange={(e) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.speed = Number(e.target.value); })}
+                            >
+                              <option value="1">Normal</option>
+                              <option value="0.75">Lenta (75%)</option>
+                              <option value="0.5">Muy lenta (50%)</option>
+                            </select>
+                          </label>
+                        )}
+                        {selectedVideo.type === 'clip' && (
+                          <NumField
+                            label="Sonido propio de la escena"
+                            suffix="%"
+                            step={5}
+                            value={Math.round((selectedVideo.volume || 0) * 100)}
+                            min={0}
+                            max={100}
+                            onChange={(v) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.volume = v / 100; })}
+                          />
+                        )}
+                        <NumField label="Entra desde negro" suffix="s" value={selectedVideo.fadeInSec || 0} min={0} max={3} onChange={(v) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.fadeInSec = v; })} />
+                        <NumField label="Se va a negro" suffix="s" value={selectedVideo.fadeOutSec || 0} min={0} max={3} onChange={(v) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.fadeOutSec = v; })} />
+                        <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold col-span-2">
+                          Tramo (decide cuánta música provisional suena)
+                          <select
+                            className={field}
+                            value={String(selectedVideo.act || 2)}
+                            onChange={(e) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.act = Number(e.target.value) as 1 | 2 | 3; })}
+                          >
+                            {[1, 2, 3].map((a) => (
+                              <option key={a} value={a}>
+                                {ACT_LABEL[a]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <div className="flex items-center gap-1 flex-wrap">
+                        <button type="button" className={btnDark} onClick={() => moveVideo(selectedVideo.id, -1)}>
+                          ◀ Antes
+                        </button>
+                        <button type="button" className={btnDark} onClick={() => moveVideo(selectedVideo.id, 1)}>
+                          Después ▶
+                        </button>
+                        <button
+                          type="button"
+                          className={btnDark}
+                          onClick={() => insertVideoAfter(selectedVideo.id, { id: newHookId('v'), type: 'black', durSec: 0.4, act: selectedVideo.act || 2 })}
+                        >
+                          ➕ Negro después
+                        </button>
+                        <button
+                          type="button"
+                          className={btnDark}
+                          onClick={() => {
+                            const id = newHookId('v');
+                            insertVideoAfter(selectedVideo.id, { id, type: 'clip', clip: selectedVideo.clip || scenes[0]?.clip || 1, fromSec: 1, durSec: 1.5, speed: 1, volume: 0, act: selectedVideo.act || 2 });
+                            setSelection({ lane: 'video', id });
+                            setScenePickerFor(id);
+                            setSceneFilter('');
+                          }}
+                        >
+                          ➕ Escena después
+                        </button>
+                        <button type="button" className={btnRed} onClick={() => { removeVideo(selectedVideo.id); setSelection(null); }}>
+                          🗑 Quitar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedAudio && (
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-black text-slate-100">
+                        {selectedAudio.kind === 'voice' ? '🎙️ Frase de voz' : selectedAudio.kind === 'sfx' ? `💥 ${HOOK_SFX_LABEL[selectedAudio.sfx as HookSfxKind]}` : '🎵 Música'}
+                      </div>
+                      {selectedAudio.kind === 'voice' && <VoiceEditor key={selectedAudio.id} piece={selectedAudio} busy={busy === 'voice'} onSpeak={(text) => void speakLine(selectedAudio, text)} />}
+                      <div className="grid grid-cols-2 gap-2">
+                        <NumField
+                          label={selectedAudio.kind === 'sfx' ? 'Golpea en el segundo' : 'Empieza en el segundo'}
+                          value={selectedAudio.startSec}
+                          step={0.05}
+                          min={0}
+                          max={Math.max(0, total)}
+                          onChange={(v) => change((d) => { const p = d.audio.find((x) => x.id === selectedAudio.id); if (p) p.startSec = v; })}
+                        />
+                        <NumField
+                          label="Volumen"
+                          suffix="%"
+                          step={5}
+                          value={Math.round(selectedAudio.volume * 100)}
+                          min={0}
+                          max={150}
+                          onChange={(v) => change((d) => { const p = d.audio.find((x) => x.id === selectedAudio.id); if (p) p.volume = v / 100; })}
+                        />
+                        {selectedAudio.kind === 'sfx' && (
+                          <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                            Efecto
+                            <select
+                              className={field}
+                              value={selectedAudio.sfx}
+                              onChange={(e) => change((d) => { const p = d.audio.find((x) => x.id === selectedAudio.id); if (p) p.sfx = e.target.value as HookSfxKind; })}
+                            >
+                              {HOOK_SFX_KINDS.map((k) => (
+                                <option key={k} value={k}>
+                                  {HOOK_SFX_LABEL[k]}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        {selectedAudio.kind === 'sfx' && (selectedAudio.sfx === 'riser' || selectedAudio.sfx === 'braam' || selectedAudio.sfx === 'subdrop') && (
+                          <NumField label="Dura" suffix="s" value={selectedAudio.sfxDurSec || 2} min={0.3} max={8} onChange={(v) => change((d) => { const p = d.audio.find((x) => x.id === selectedAudio.id); if (p) p.sfxDurSec = v; })} />
+                        )}
+                        {selectedAudio.kind === 'sfx' && selectedAudio.sfx === 'hit' && (
+                          <label className="flex items-center gap-1.5 text-[11px] text-slate-300 col-span-2">
+                            <input type="checkbox" checked={Boolean(selectedAudio.metal)} onChange={(e) => change((d) => { const p = d.audio.find((x) => x.id === selectedAudio.id); if (p) p.metal = e.target.checked; })} />
+                            Con timbre de metal golpeado
+                          </label>
+                        )}
+                        {selectedAudio.kind === 'music' && (
+                          <>
+                            <NumField label="Suena durante" suffix="s" value={selectedAudio.durSec || total} min={0.5} max={HOOK_MAX_SEC} onChange={(v) => change((d) => { const p = d.audio.find((x) => x.id === selectedAudio.id); if (p) p.durSec = v; })} />
+                            <NumField label="Desde el segundo de la canción" value={selectedAudio.fromSec || 0} min={0} max={600} step={0.5} onChange={(v) => change((d) => { const p = d.audio.find((x) => x.id === selectedAudio.id); if (p) p.fromSec = v; })} />
+                            <NumField label="Entrada suave" suffix="s" value={selectedAudio.fadeInSec || 0} min={0} max={10} onChange={(v) => change((d) => { const p = d.audio.find((x) => x.id === selectedAudio.id); if (p) p.fadeInSec = v; })} />
+                            <NumField label="Salida suave" suffix="s" value={selectedAudio.fadeOutSec || 0} min={0} max={10} onChange={(v) => change((d) => { const p = d.audio.find((x) => x.id === selectedAudio.id); if (p) p.fadeOutSec = v; })} />
+                          </>
+                        )}
+                      </div>
+                      {selectedAudio.kind !== 'music' && (
+                        <button type="button" className={btnRed} onClick={() => { change((d) => { d.audio = d.audio.filter((x) => x.id !== selectedAudio.id); }); setSelection(null); }}>
+                          🗑 Quitar
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {selectedWord && (
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-black text-slate-100">🔠 Palabra en pantalla</div>
+                      <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                        Texto
+                        <input
+                          className={field}
+                          defaultValue={selectedWord.text}
+                          key={selectedWord.id}
+                          onBlur={(e) => {
+                            const v = e.target.value.trim().toUpperCase();
+                            if (v && v !== selectedWord.text) change((d) => { const p = d.words.find((x) => x.id === selectedWord.id); if (p) p.text = v; });
+                          }}
+                        />
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <NumField label="Aparece en el segundo" value={selectedWord.startSec} step={0.05} min={0} max={Math.max(0, total)} onChange={(v) => change((d) => { const p = d.words.find((x) => x.id === selectedWord.id); if (p) p.startSec = v; })} />
+                        <NumField label="Dura" suffix="s" value={selectedWord.durSec} min={0.1} max={10} onChange={(v) => change((d) => { const p = d.words.find((x) => x.id === selectedWord.id); if (p) p.durSec = v; })} />
+                      </div>
+                      <button type="button" className={btnRed} onClick={() => { change((d) => { d.words = d.words.filter((x) => x.id !== selectedWord.id); }); setSelection(null); }}>
+                        🗑 Quitar
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Lanes */}
+              <div className="shrink-0 border-t border-slate-800 bg-[#0b0907] p-2 space-y-1 overflow-x-hidden">
+                <div className="flex items-stretch gap-1">
+                  <div className="w-20 shrink-0 text-[10px] font-bold text-slate-500 flex items-center">⏱️ Segundos</div>
+                  <div ref={lanesRef} className="relative flex-1 h-5 bg-[#090806] border border-slate-800 rounded cursor-pointer overflow-hidden" onClick={onLaneClick}>
+                    {Array.from({ length: Math.floor(total) + 1 }, (_, s) => (
+                      <div key={s} className="absolute top-0 bottom-0 border-l border-slate-700/70 text-[8px] text-slate-500 pl-0.5" style={{ left: s * scale }}>
+                        {s % (scale < 22 ? 5 : scale < 40 ? 2 : 1) === 0 ? s : ''}
+                      </div>
+                    ))}
+                    <div className="absolute top-0 bottom-0 w-[2px] bg-rose-500 z-20" style={{ left: clock * scale }} />
+                  </div>
+                </div>
+                {laneRow(
+                  'video',
+                  44,
+                  <>
+                    {hook.video.map((p, i) => {
+                      const sel = selection?.lane === 'video' && selection.id === p.id;
+                      return (
+                        <div
+                          key={p.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelection({ lane: 'video', id: p.id });
+                            if (!playingRef.current) seek(starts[i] + 0.001);
+                          }}
+                          title={p.type === 'black' ? 'Pantalla negra' : `Escena ${p.clip}: ${sceneByClip.get(p.clip || 0)?.image || ''}`}
+                          style={{ left: starts[i] * scale, width: Math.max(4, p.durSec * scale - 1) }}
+                          className={`absolute top-0.5 bottom-0.5 rounded border text-[9px] leading-tight overflow-hidden cursor-pointer select-none px-0.5 ${
+                            p.type === 'black' ? 'bg-black border-slate-600 text-slate-500' : p.act === 1 ? 'bg-indigo-800/70 border-indigo-300 text-white' : p.act === 3 ? 'bg-amber-700/80 border-amber-300 text-white' : 'bg-violet-800/70 border-violet-300 text-white'
+                          } ${sel ? 'ring-2 ring-amber-300 z-10' : ''} ${i === curIdx ? 'brightness-125' : ''}`}
+                        >
+                          {p.type === 'black' ? '' : `#${p.clip}`}
+                          <div className="text-[8px] opacity-80">{p.durSec.toFixed(1)}s</div>
+                        </div>
+                      );
+                    })}
+                    <div className="absolute top-0 bottom-0 w-[2px] bg-rose-500 z-20 pointer-events-none" style={{ left: clock * scale }} />
+                  </>
+                )}
+                {laneRow(
+                  'word',
+                  22,
+                  hook.words.map((w) => {
+                    const sel = selection?.lane === 'word' && selection.id === w.id;
+                    return (
+                      <div
+                        key={w.id}
+                        onPointerDown={(e) => onPieceDown(e, 'word', w.id, w.startSec)}
+                        onPointerMove={onPieceMove}
+                        onPointerUp={onPieceUp}
+                        onPointerCancel={onPieceUp}
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ left: w.startSec * scale, width: Math.max(8, w.durSec * scale), touchAction: 'none' }}
+                        className={`absolute top-0.5 bottom-0.5 rounded border bg-amber-500/70 border-amber-200 px-1 text-[9px] font-black text-slate-950 overflow-hidden cursor-grab select-none ${sel ? 'ring-2 ring-white z-10' : ''}`}
+                      >
+                        {w.text}
+                      </div>
+                    );
+                  })
+                )}
+                {audioLane('voice', 24)}
+                {audioLane('sfx', 22)}
+                {audioLane('music', 20)}
+              </div>
+            </div>
+          )}
+          {tab === 'pieces' && !hasHook && <div className="flex-1 p-4 text-[12px] text-slate-400">Este documental todavía no tiene gancho. Ve a «Guion» para crearlo.</div>}
+        </div>
+
+        {/* Scene picker */}
+        {pickerPiece && (
+          <div className="fixed inset-0 z-[90] bg-black/70 flex items-center justify-center p-3" onClick={() => setScenePickerFor('')}>
+            <div className="w-full max-w-2xl max-h-[80vh] bg-[#120f0c] border border-slate-700 rounded-xl flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+              <div className="p-2 border-b border-slate-800 flex items-center gap-2">
+                <span className="text-[12px] font-black text-amber-300">Elegir escena</span>
+                <input autoFocus placeholder="Número o palabra…" value={sceneFilter} onChange={(e) => setSceneFilter(e.target.value)} className={field} />
+                <button type="button" className={btnDark} onClick={() => setScenePickerFor('')}>
+                  ✖
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto divide-y divide-slate-800">
+                {filteredScenes.slice(0, 300).map((s) => (
+                  <button
+                    key={s.clip}
+                    type="button"
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-800/70 text-[11px] text-slate-200 flex gap-2"
+                    onClick={() => {
+                      change((d) => {
+                        const p = d.video.find((x) => x.id === pickerPiece.id);
+                        if (p) {
+                          p.type = 'clip';
+                          p.clip = s.clip;
+                        }
+                      });
+                      setScenePickerFor('');
+                    }}
+                  >
+                    <span className="w-10 shrink-0 font-mono font-black text-amber-300">#{s.clip}</span>
+                    <span className="flex-1">
+                      {s.still && <span className="text-rose-300 font-bold">[imagen fija] </span>}
+                      {s.image}
+                      {s.voice && <span className="block text-slate-500">«{s.voice.slice(0, 110)}»</span>}
+                    </span>
+                  </button>
+                ))}
+                {filteredScenes.length === 0 && <p className="p-3 text-[11px] text-slate-400">Ninguna escena coincide.</p>}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function VoiceEditor(props: { piece: HookAudioPiece; busy: boolean; onSpeak: (text: string) => void }) {
+  const [text, setText] = useState<string>(props.piece.text || '');
+  const changed = text.replace(/\s+/g, ' ').trim() !== String(props.piece.text || '').trim();
+  return (
+    <div className="space-y-1">
+      <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} className={field} />
+      <div className="flex items-center gap-2 flex-wrap">
+        <button type="button" className={btnAmber} disabled={props.busy || (!changed && Boolean(props.piece.voiceKey))} onClick={() => props.onSpeak(text)}>
+          {props.busy ? '⏳ Grabando…' : props.piece.voiceKey ? '🎙️ Grabar de nuevo con este texto' : '🎙️ Grabar la frase'}
+        </button>
+        {!props.piece.voiceKey && <span className="text-[10px] text-rose-300">Sin grabar: todavía no suena.</span>}
+        {props.piece.voiceKey && <span className="text-[10px] text-slate-500">{(props.piece.durSec || 0).toFixed(1)} s · cada grabación usa una petición de voz</span>}
+      </div>
+    </div>
+  );
+}

@@ -2750,7 +2750,11 @@ export function getStage1ClipDurations(doc?: any): {
     standardClipSec = 10;
   }
 
-  const voiceEntrySec = clip1Sec <= 6 ? clip1Sec + 2 : clip1Sec;
+  // Opción C (gancho de apertura): the narration enters right after the 8s Intro, with Clip 2. The silent Clip 1
+  // is the opening scene of the gancho, in front of the Intro and outside the documentary's clock, so it keeps
+  // no seconds of the documentary.
+  const isHookPlacement = String(doc?.promptConfig?.UBICACION_INTRO_MARCA || '') === 'INTRO_POST_GANCHO';
+  const voiceEntrySec = isHookPlacement ? 0 : clip1Sec <= 6 ? clip1Sec + 2 : clip1Sec;
   // Seconds of the video WITHOUT narration besides the Outro: the Clip 1 hook plus the 8s Official Brand Intro.
   // The Intro takes its 8 seconds in both options — at 00:00 (Opción A) or right after the opening Slogan
   // (Opción B, where the editor pauses the voice for it) — so the word budget must reserve them either way.

@@ -606,6 +606,13 @@ Una vez que el usuario elija su preferencia, la IA generará y entregará los pr
     - Clip de Video (Veo 3.1 - Lite [Lower Priority]):
       Clip Intro (8s Post-Slogan): Create a video 16:9 horizontal cinematic documentary sequence, 8 seconds, single continuous shot, in pitch-black darkness, a warm volumetric torchlight beam sweeps slowly across a damp ancient limestone wall, revealing the carved 3D aged gold logo 'HUELLAS DE LA HUMANIDAD' gleaming subtly in the center frame before the light fades to absolute black at the final second, synchronized foley of a low atmospheric sub-bass drone, crackling torch fire movement, and a deep resonant stone and metallic sub-bass slam echoing into complete dead silence, strictly no music, strictly no speech, cinematic documentary realism, safe framing for 2.35:1, no modern objects, no CGI look except the carved logo reveal, no speech, no music.
 [/?UBICACION_INTRO_MARCA]
+[?UBICACION_INTRO_MARCA=INTRO_POST_GANCHO]
+- Regla Inquebrantable del Intro Oficial de Marca (Opción C: Gancho de apertura → Intro 8s → documental — Intro.mp4):
+  * El video publicado abre con un Gancho de apertura tipo tráiler (~25 segundos) que se arma aparte en el editor con clips del propio documental y sus propias frases. Ese gancho NO forma parte de este guion ni cuenta en la duración ni en los timestamps.
+  * Justo después del gancho entra el Intro Oficial de Marca de 8 segundos (00:00 - 00:08 del reloj del documental, Intro.mp4).
+  * La voz narrativa entra en 00:08, junto con el Clip 2, inmediatamente después del Intro: NO hay apertura muda ni texto en pantalla, y la narración empieza directamente dentro de la historia (el gancho ya atrapó al espectador).
+  * El Clip 1 (escena sin voz y sin texto) se usa como plano de apertura del gancho, delante del Intro; no ocupa tiempo en el reloj del documental.
+[/?UBICACION_INTRO_MARCA]
 [?UBICACION_INTRO_MARCA=SIN_INTRO]
 - Nota de Intro de Marca: Este episodio se produce sin insertar el clip del Intro de Marca, manteniendo los timestamps directos estándar.
 [/?UBICACION_INTRO_MARCA]
@@ -1840,7 +1847,7 @@ const PromptGenerator = ({
           return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
         });
       } else if (k === 'UBICACION_INTRO_MARCA') {
-        const order = ['INTRO_INICIO_00', 'INTRO_POST_SLOGAN', 'SIN_INTRO'];
+        const order = ['INTRO_INICIO_00', 'INTRO_POST_SLOGAN', 'INTRO_POST_GANCHO', 'SIN_INTRO'];
         arr.sort((a, b) => {
           const idxA = order.indexOf(a);
           const idxB = order.indexOf(b);
@@ -3587,6 +3594,7 @@ const PromptGenerator = ({
                           else if (val === 'EXCLUIR') labelText = 'Excluir texto de la voz narrativa de los prompts de los clips (prompts limpios cerrando solo con el sufijo "no text, no speech, no music")';
                           else if (val === 'INTRO_INICIO_00') labelText = 'Opción A (Por defecto — Intro 8s Inicial en 00:00 - 00:08 [Intro.mp4]): El documental abre en 00:00 - 00:08 con el Intro Oficial de 8s; luego entra el Clip 1 del Hook Sensorial sin voz (desplazando todos los timestamps +8s en el timeline)';
                           else if (val === 'INTRO_POST_SLOGAN') labelText = 'Opción B (Intro 8s Post-Promesa / Slogan [~00:25 - 00:35]): El mismo Intro Oficial de 8s (Intro.mp4) entra exactamente después del Párrafo 2 (Slogan Completo "...Aquí seguimos sus rastros."), con la voz en pausa durante esos 8s (la pausa la pone el editor) y sumando +8s al conteo de clips desde el Capítulo 1 (Párrafo 3)';
+                          else if (val === 'INTRO_POST_GANCHO') labelText = 'Opción C (Gancho de apertura → Intro 8s → documental): El video abre con un gancho tipo tráiler (~25s, se arma en el editor con clips del propio documental); luego el Intro Oficial de 8s y la voz entra justo después, sin Clip 1 mudo ni texto en pantalla';
                           else if (val === 'SIN_INTRO') labelText = 'Sin Intro de Marca (Omitir el Intro en este episodio)';
 
                           return (

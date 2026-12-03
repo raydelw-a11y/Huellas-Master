@@ -10,6 +10,7 @@ data/flow_pc_*.local.json
 .DS_Store
 *.log
 data/viral-clips/
+data/hook-blocks/
 data/viral_clips_store.json
 data/editor-montages/
 data/orden-carpetas/

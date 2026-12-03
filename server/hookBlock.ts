@@ -1,0 +1,339 @@
+import fs from 'fs';
+import path from 'path';
+import { hookDurationSec, hookScoreSections, hookVideoStarts, type HookAudioPiece, type HookBlock } from '../src/utils/hookBlock';
+import { renderTrailerSound, writeStereoWav, writeTrailerMusicStem, TRAILER_SR, type TrailerSfxEvent } from './trailerSound';
+
+// Gancho (Opción C del Intro): the sound and the ffmpeg graph of the short trailer that opens a documentary.
+// The pieces and their plan are in src/utils/hookBlock.ts; the voice, the files and the routes live in
+// server.ts. The sound is built as three stems on the gancho's own clock (voice, effects, music) and mixed
+// with the same chain as the Viral Clips trailer, so what the page plays is what the export carries.
+
+type Stereo = [Float32Array, Float32Array];
+
+/** The gancho's effects as events of the trailer's sound engine. */
+export function hookSfxEvents(hook: HookBlock): TrailerSfxEvent[] {
+  const out: TrailerSfxEvent[] = [];
+  for (const p of hook.audio) {
+    if (p.kind !== 'sfx' || !p.sfx || !(p.volume > 0.001)) continue;
+    out.push({
+      kind: p.sfx,
+      t: Math.max(0, p.startSec),
+      gain: p.volume,
+      ...(p.sfxDurSec ? { dur: p.sfxDurSec } : {}),
+      // A whoosh always crosses the picture; its `pan` only says which way
+      pan: p.sfx === 'whoosh' ? (Number(p.pan) < 0 ? -1 : 1) : Number(p.pan) || 0,
+      ...(p.metal ? { metal: true } : {}),
+    });
+  }
+  return out;
+}
+
+function readStereoWav16(file: string): Stereo {
+  const data = fs.readFileSync(file);
+  const n = Math.max(0, Math.floor((data.length - 44) / 4));
+  const left = new Float32Array(n);
+  const right = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    left[i] = data.readInt16LE(44 + i * 4) / 32767;
+    right[i] = data.readInt16LE(46 + i * 4) / 32767;
+  }
+  return [left, right];
+}
+
+/** Gain of a music piece at a second of the gancho (its volume and its two fades; 0 outside it). */
+function musicPieceGain(p: HookAudioPiece, t: number): number {
+  const start = p.startSec;
+  const dur = Math.max(0.05, Number(p.durSec) || 0);
+  if (t < start || t >= start + dur) return 0;
+  const fi = Math.max(0, Number(p.fadeInSec) || 0);
+  const fo = Math.max(0, Number(p.fadeOutSec) || 0);
+  let g = p.volume;
+  if (fi > 0 && t - start < fi) g *= (t - start) / fi;
+  if (fo > 0 && start + dur - t < fo) g *= (start + dur - t) / fo;
+  return g;
+}
+
+/**
+ * Writes the three stems of a gancho, each as long as the gancho.
+ *  - voice: 24 kHz mono, every spoken line at its second (`voiceFileOf` gives the line's WAV, '' if missing)
+ *  - effects: 48 kHz stereo, from the trailer's sound engine
+ *  - music: 48 kHz stereo. With a song of its own (`decodeSong`) each music piece plays the stretch of the
+ *    song it asks for, brought to the gancho's arc; without one, the provisional score plays where the
+ *    music pieces are.
+ */
+export async function buildHookSoundStems(opts: {
+  hook: HookBlock;
+  workDir: string;
+  voiceFileOf: (key: string) => string;
+  /** Interleaved stereo at 48 kHz of a stretch of the gancho's song; absent = provisional score */
+  decodeSong?: (fromSec: number, durSec: number) => Promise<Float32Array>;
+  seed?: number;
+}): Promise<{ voiceFile: string; sfxFile: string; musicFile: string; totalSec: number; missingVoice: number }> {
+  const { hook, workDir } = opts;
+  fs.mkdirSync(workDir, { recursive: true });
+  const totalSec = Math.max(0.5, hookDurationSec(hook));
+  const sections = hookScoreSections(hook);
+
+  // Voice
+  const voiceTrack = Buffer.alloc(Math.ceil(totalSec * 24000) * 2);
+  let missingVoice = 0;
+  for (const p of hook.audio) {
+    if (p.kind !== 'voice' || !(p.volume > 0.001)) continue;
+    const file = p.voiceKey ? opts.voiceFileOf(p.voiceKey) : '';
+    if (!file || !fs.existsSync(file)) {
+      missingVoice += 1;
+      continue;
+    }
+    const pcm = fs.readFileSync(file).subarray(44);
+    const at = Math.round(Math.max(0, p.startSec) * 24000) * 2;
+    const len = Math.min(pcm.length - (pcm.length % 2), voiceTrack.length - at);
+    for (let i = 0; i + 1 < len; i += 2) {
+      const v = pcm.readInt16LE(i) * p.volume + voiceTrack.readInt16LE(at + i);
+      voiceTrack.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(v))), at + i);
+    }
+  }
+  const voiceFile = path.join(workDir, 'voz.wav');
+  {
+    const header = Buffer.alloc(44);
+    header.write('RIFF', 0);
+    header.writeUInt32LE(36 + voiceTrack.length, 4);
+    header.write('WAVEfmt ', 8);
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20);
+    header.writeUInt16LE(1, 22);
+    header.writeUInt32LE(24000, 24);
+    header.writeUInt32LE(48000, 28);
+    header.writeUInt16LE(2, 32);
+    header.writeUInt16LE(16, 34);
+    header.write('data', 36);
+    header.writeUInt32LE(voiceTrack.length, 40);
+    fs.writeFileSync(voiceFile, Buffer.concat([header, voiceTrack]));
+  }
+
+  // Effects (and the provisional score, when there is no song)
+  const sfxFile = path.join(workDir, 'efectos.wav');
+  const musicFile = path.join(workDir, 'musica.wav');
+  const musicPieces = hook.audio.filter((p) => p.kind === 'music' && p.volume > 0.001);
+  const provisional = !opts.decodeSong;
+  renderTrailerSound({
+    durationSec: totalSec,
+    bpm: 100,
+    events: hookSfxEvents(hook),
+    sections,
+    sfxFile,
+    scoreFile: provisional && musicPieces.length > 0 ? musicFile : undefined,
+    seed: opts.seed ?? 33,
+  });
+
+  // Music
+  const total = Math.ceil(totalSec * TRAILER_SR);
+  const music: Stereo = [new Float32Array(total), new Float32Array(total)];
+  if (musicPieces.length > 0 && provisional) {
+    const [l, r] = readStereoWav16(musicFile);
+    let g = 0;
+    for (let i = 0; i < total && i < l.length; i++) {
+      // The gain is read every 64 samples: a fade of tenths of a second does not need more
+      if (i % 64 === 0) {
+        const t = i / TRAILER_SR;
+        g = 0;
+        for (const p of musicPieces) g = Math.max(g, musicPieceGain(p, t));
+      }
+      music[0][i] = l[i] * g;
+      music[1][i] = r[i] * g;
+    }
+  } else if (musicPieces.length > 0 && opts.decodeSong) {
+    for (const [k, p] of musicPieces.entries()) {
+      const dur = Math.min(Math.max(0.5, Number(p.durSec) || totalSec), totalSec - p.startSec);
+      if (!(dur > 0.2)) continue;
+      const pcm = await opts.decodeSong(Math.max(0, Number(p.fromSec) || 0), dur + 0.5);
+      const frames = pcm.length >> 1;
+      const left = new Float32Array(frames);
+      const right = new Float32Array(frames);
+      for (let i = 0; i < frames; i++) {
+        left[i] = pcm[2 * i];
+        right[i] = pcm[2 * i + 1];
+      }
+      // The stretch follows the gancho's arc (quiet opening, full climax), whatever the song does there
+      const stemFile = path.join(workDir, `musica_tramo_${k}.wav`);
+      writeTrailerMusicStem({
+        left,
+        right,
+        durationSec: dur,
+        sections: sections
+          .map((s) => ({ startSec: Math.max(0, s.startSec - p.startSec), endSec: Math.min(dur, s.endSec - p.startSec), level: s.level }))
+          .filter((s) => s.endSec > s.startSec + 0.01),
+        file: stemFile,
+      });
+      const [l, r] = readStereoWav16(stemFile);
+      const at = Math.round(p.startSec * TRAILER_SR);
+      for (let i = 0; i < l.length && at + i < total; i++) {
+        const g = musicPieceGain(p, (at + i) / TRAILER_SR);
+        music[0][at + i] += l[i] * g;
+        music[1][at + i] += r[i] * g;
+      }
+      try {
+        fs.unlinkSync(stemFile);
+      } catch {}
+    }
+  }
+  writeStereoWav(musicFile, music);
+  return { voiceFile, sfxFile, musicFile, totalSec, missingVoice };
+}
+
+const esc = (p: string) => p.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");
+
+const assTime = (sec: number) => {
+  const c = Math.max(0, Math.round(sec * 100));
+  const h = Math.floor(c / 360000);
+  const m = Math.floor((c % 360000) / 6000);
+  const s = Math.floor((c % 6000) / 100);
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`;
+};
+
+/** The big words of the climax as an ASS file: one at a time, centred, in tall condensed capitals. */
+export function hookWordsAss(opts: { outW: number; outH: number; words: Array<{ text: string; startSec: number; durSec: number }> }): string {
+  const { outW, outH } = opts;
+  const spacingEm = 0.06;
+  const events: string[] = [];
+  for (const w of opts.words) {
+    const text = String(w.text || '').replace(/[{}\\]/g, '').trim();
+    if (!text) continue;
+    // League Gothic capitals measure about 0.24 em; 0.28 leaves room for wide letters
+    const size = Math.round(Math.min(outH * 0.36, (outW * 0.86) / (text.length * 0.28 + Math.max(0, text.length - 1) * spacingEm)));
+    events.push(
+      `Dialogue: 6,${assTime(w.startSec)},${assTime(w.startSec + w.durSec)},GanchoWord,,0,0,0,,` +
+        `{\\an5\\pos(${Math.round(outW / 2)},${Math.round(outH * 0.5)})\\fs${size}\\fsp${Math.round(size * spacingEm)}` +
+        `\\fad(30,50)\\blur0.6\\fscx112\\fscy112\\t(0,140,\\fscx100\\fscy100)}${text}`
+    );
+  }
+  return [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    `PlayResX: ${outW}`,
+    `PlayResY: ${outH}`,
+    'WrapStyle: 2',
+    'ScaledBorderAndShadow: yes',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: GanchoWord,League Gothic,120,&H00F4F8FA,&H00F4F8FA,&H00101010,&H96000000,0,0,0,0,100,100,6,0,1,${Math.max(2, Math.round(outH / 360))},${Math.max(2, Math.round(outH / 270))},5,40,40,40,1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    ...events,
+    '',
+  ].join('\n');
+}
+
+export interface HookShotSource {
+  file: string;
+  hasAudio: boolean;
+  /** Where a vertical frame looks, 0–1 across and down the scene (0.5 = centre) */
+  focusX: number;
+  focusY: number;
+}
+
+export interface HookGraphInput {
+  hook: HookBlock;
+  outW: number;
+  outH: number;
+  fps: number;
+  sourceOf: (clip: number) => HookShotSource | null;
+  voiceFile: string;
+  musicFile: string;
+  sfxFile: string;
+  /** Big words (left out = no text) */
+  assFile?: string;
+  fontsDir?: string;
+  musicGain: number;
+  sfxGain: number;
+  mixGainDb: number;
+}
+
+/**
+ * The ffmpeg inputs and graph of a gancho: every picture piece cut from its scene's file (or black), joined,
+ * with the big words over it; and the sound: the scenes' own sound where a piece asks for it, the voice with
+ * a little weight and room, the music ducking under the voice, the effects giving way more gently, and a
+ * limiter at -2 dBFS. `audioOnly` builds only the sound (the page's preview and the loudness pass).
+ */
+export function buildHookFfmpeg(input: HookGraphInput, audioOnly: boolean): { args: string[]; graph: string; maps: string[]; totalSec: number; totalFrames: number } {
+  const { hook, outW, outH, fps } = input;
+  const starts = hookVideoStarts(hook.video);
+  const args: string[] = [];
+  const parts: string[] = [];
+  let idx = 0;
+  const pieceLabels: string[] = [];
+  const natLabels: string[] = [];
+  let frameCursor = 0;
+  hook.video.forEach((p, k) => {
+    // Frames from the piece's own start and end, so rounding never piles up along the gancho
+    const endFrame = Math.round((starts[k] + p.durSec) * fps);
+    const frames = Math.max(1, endFrame - frameCursor);
+    const startSec = frameCursor / fps;
+    frameCursor += frames;
+    const d = frames / fps;
+    const src = p.type === 'clip' && p.clip ? input.sourceOf(p.clip) : null;
+    const speed = Math.max(0.25, Math.min(2, Number(p.speed) || 1));
+    const fi = Math.min(d, Math.max(0, Number(p.fadeInSec) || 0));
+    const fo = Math.min(d, Math.max(0, Number(p.fadeOutSec) || 0));
+    const natural = Boolean(src && src.hasAudio && (Number(p.volume) || 0) > 0.001 && Math.abs(speed - 1) < 0.011);
+    if (!src) {
+      if (!audioOnly) parts.push(`color=c=black:s=${outW}x${outH}:r=${fps},trim=end_frame=${frames},format=yuv420p,setsar=1[v${k}]`);
+    } else if (!audioOnly || natural) {
+      args.push('-ss', Math.max(0, Number(p.fromSec) || 0).toFixed(3), '-t', (d * speed + 0.3).toFixed(3), ...(audioOnly ? ['-vn'] : []), '-i', src.file);
+      if (!audioOnly) {
+        const fx = Math.max(0, Math.min(1, src.focusX)).toFixed(4);
+        const fy = Math.max(0, Math.min(1, src.focusY)).toFixed(4);
+        parts.push(
+          `[${idx}:v]setpts=${Math.abs(speed - 1) > 0.011 ? `${(1 / speed).toFixed(4)}*` : ''}(PTS-STARTPTS),fps=${fps},` +
+            `scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,` +
+            `crop=${outW}:${outH}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',tpad=stop_mode=clone:stop_duration=1,` +
+            `trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p` +
+            `${fi > 0.02 ? `,fade=t=in:st=0:d=${fi.toFixed(3)}` : ''}` +
+            `${fo > 0.02 ? `,fade=t=out:st=${Math.max(0, d - fo).toFixed(3)}:d=${fo.toFixed(3)}` : ''},setsar=1[v${k}]`
+        );
+      }
+      if (natural) {
+        const delayMs = Math.round(startSec * 1000);
+        parts.push(
+          `[${idx}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
+            `volume=${Math.min(1, Number(p.volume)).toFixed(3)},atrim=0:${d.toFixed(4)},` +
+            `afade=t=in:st=0:d=${Math.max(0.03, fi).toFixed(3)},afade=t=out:st=${Math.max(0, d - Math.max(0.06, fo)).toFixed(3)}:d=${Math.max(0.06, fo).toFixed(3)},` +
+            `adelay=${delayMs}|${delayMs}[n${k}]`
+        );
+        natLabels.push(`[n${k}]`);
+      }
+      idx++;
+    }
+    if (!audioOnly) pieceLabels.push(`[v${k}]`);
+  });
+  const totalFrames = Math.max(1, frameCursor);
+  const total = totalFrames / fps;
+  if (!audioOnly) {
+    parts.push(`${pieceLabels.join('')}concat=n=${pieceLabels.length}:v=1:a=0[vcat]`);
+    if (input.assFile && input.fontsDir) parts.push(`[vcat]ass='${esc(input.assFile)}':fontsdir='${esc(input.fontsDir)}',format=yuv420p[vout]`);
+    else parts.push(`[vcat]format=yuv420p[vout]`);
+  }
+
+  const voiceIdx = idx++;
+  const musicIdx = idx++;
+  const sfxIdx = idx++;
+  args.push('-i', input.voiceFile, '-i', input.musicFile, '-i', input.sfxFile);
+  parts.push(
+    `[${voiceIdx}:a]aresample=48000,highpass=f=75,equalizer=f=125:t=q:w=0.9:g=2.5,equalizer=f=3100:t=q:w=1.2:g=1.5,` +
+      `acompressor=threshold=0.1:ratio=3:attack=6:release=140:makeup=2,aformat=sample_fmts=fltp:channel_layouts=stereo,asplit=4[vdry][vkey][vkey2][vsend]`,
+    `[vsend]aecho=0.8:0.7:70|113:0.26|0.17,highpass=f=220,lowpass=f=3600,volume=0.5[vwet]`,
+    `[vdry][vwet]amix=inputs=2:normalize=0:duration=first[voc]`,
+    `[${musicIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.musicGain.toFixed(3)}[sc0]`,
+    `[sc0][vkey]sidechaincompress=threshold=0.012:ratio=8:attack=15:release=600:mix=0.9[scd]`,
+    `[${sfxIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.sfxGain.toFixed(3)}[fx0]`,
+    `[fx0][vkey2]sidechaincompress=threshold=0.03:ratio=3:attack=10:release=250[fx]`
+  );
+  const mixIn = `[voc][scd][fx]${natLabels.join('')}`;
+  parts.push(
+    `${mixIn}amix=inputs=${3 + natLabels.length}:normalize=0:duration=longest,volume=${input.mixGainDb.toFixed(2)}dB,` +
+      `alimiter=limit=0.794:attack=3:release=120:level=disabled,apad,atrim=0:${total.toFixed(4)},` +
+      `afade=t=out:st=${Math.max(0, total - 0.25).toFixed(3)}:d=0.25,asetpts=N/SR/TB[aout]`
+  );
+  return { args, graph: parts.join(';'), maps: audioOnly ? ['[aout]'] : ['[vout]', '[aout]'], totalSec: total, totalFrames };
+}

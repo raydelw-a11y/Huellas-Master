@@ -27,6 +27,8 @@ import {
   RotateCw,
   Scissors,
 } from 'lucide-react';
+import { INTRO_PLACEMENT_HOOK, isHookIntroPlacement } from '../utils/hookBlock';
+import { HookBlockPanel } from './HookBlockPanel';
 import {
   DocumentaryProject,
   DocumentaryClip,
@@ -862,6 +864,16 @@ export interface TimelineSeparatedVocalItem {
 }
 
 export const CAPTIONS_ALIGN_VERSION = 4;
+
+/**
+ * Stage 1 durations as the EDITOR lays them out. In Opción C (gancho de apertura) the documentary's own clock
+ * starts at the Intro and the voice enters right after it: the silent Clip 1 of the script is not on the main
+ * track (the gancho opens the video in its place), so no seconds are kept for it.
+ */
+function getEditorStage1Durations(doc: any): ReturnType<typeof getStage1ClipDurations> {
+  const base = getStage1ClipDurations(doc);
+  return isHookIntroPlacement(doc) ? { ...base, voiceEntrySec: 0, effectiveVoiceEntrySec: 8 } : base;
+}
 
 /**
  * 16:9 caption line length of a documentary: "original" (complete sentences) unless the user chose another one
@@ -2287,6 +2299,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       ? 'INTRO_POST_SLOGAN'
       : 'INTRO_INICIO_00';
   });
+  // Opción C (gancho de apertura): the main track is laid out as in Opción A (Intro at 00:00) but WITHOUT the
+  // silent Clip 1 and its text, and the voice enters right after the Intro. The gancho itself is a block of its
+  // own in front of the documentary (HookBlockPanel), outside the documentary's clock.
+  const isHookDoc = isHookIntroPlacement(activeDoc);
 
   // 3. Clip 1 Hook Overlay Text (00:08 - 00:16, right after the 8s Intro) + Typography, Size, Shadow, Background, Position & Animations
   const [clip1Line1, setClip1Line1] = useState<string>(() => {
@@ -2888,7 +2904,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       activeDoc?.promptConfig?.UBICACION_INTRO_MARCA === 'INTRO_POST_SLOGAN'
         ? 'INTRO_POST_SLOGAN'
         : 'INTRO_INICIO_00';
-    const { voiceEntrySec } = getStage1ClipDurations(activeDoc);
+    const { voiceEntrySec } = getEditorStage1Durations(activeDoc);
     const clip1HookDur = voiceEntrySec;
     return mode === 'INTRO_POST_SLOGAN' ? clip1HookDur : 8 + clip1HookDur;
   });
@@ -2946,7 +2962,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         activeDoc?.promptConfig?.UBICACION_INTRO_MARCA === 'INTRO_POST_SLOGAN'
           ? 'INTRO_POST_SLOGAN'
           : 'INTRO_INICIO_00';
-      const { voiceEntrySec } = getStage1ClipDurations(activeDoc);
+      const { voiceEntrySec } = getEditorStage1Durations(activeDoc);
       const clip1HookDur = voiceEntrySec;
       const initVoStart = mode === 'INTRO_POST_SLOGAN' ? clip1HookDur : 8 + clip1HookDur;
       return projectAudioCaptionsToTimeline(initialDocOverlays.captions, {
@@ -3208,7 +3224,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const montageAgainRef = useRef<string>('');
   const montagePushTimerRef = useRef<number | null>(null);
   const lastSyncedIntroPlacementRef = useRef<string>(
-    activeDoc?.promptConfig?.UBICACION_INTRO_MARCA === 'INTRO_POST_SLOGAN'
+    isHookIntroPlacement(activeDoc)
+      ? INTRO_PLACEMENT_HOOK
+      : activeDoc?.promptConfig?.UBICACION_INTRO_MARCA === 'INTRO_POST_SLOGAN'
       ? 'INTRO_POST_SLOGAN'
       : 'INTRO_INICIO_00'
   );
@@ -6995,6 +7013,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             sc &&
             typeof sc.clipNumber === 'number' &&
             sc.clipNumber > 0 &&
+            // Opción C: the silent Clip 1 is not on the main track
+            !(isHookDoc && sc.clipNumber === 1) &&
             !(
               idx === allScriptClips.length - 1 &&
               !sc.videoReady &&
@@ -7017,6 +7037,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         c.clipNumber === 999 ||
         c.id.endsWith('-slogan-partB')
       ) {
+        continue;
+      }
+      if (isHookDoc && c.clipNumber === 1) {
         continue;
       }
       if (
@@ -7063,7 +7086,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       clip1Sec: c1Base,
       standardClipSec: stdDur,
       voiceEntrySec,
-    } = getStage1ClipDurations(activeDoc);
+    } = getEditorStage1Durations(activeDoc);
     const targetHookSec = !c1Base || c1Base <= 0 ? 6 : c1Base;
     const hasClip1 = cleanBody.some((c) => c.clipNumber === 1);
     let firstNarratedIdx = hasClip1 ? cleanBody.findIndex((c) => c.clipNumber > 1) : 0;
@@ -7393,9 +7416,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     mode: 'INTRO_POST_SLOGAN' | 'INTRO_INICIO_00' = introPlacementMode
   ) => {
     const docId = activeDoc?.id || 'default';
+    // Opción C keeps its own value in the documentary: its main track is always laid out as Opción A
+    if (isHookDoc) mode = 'INTRO_INICIO_00';
     setIntroPlacementMode(mode);
-    lastSyncedIntroPlacementRef.current = mode;
-    if (activeDoc && activeDoc.promptConfig?.UBICACION_INTRO_MARCA !== mode) {
+    lastSyncedIntroPlacementRef.current = isHookDoc ? INTRO_PLACEMENT_HOOK : mode;
+    if (activeDoc && !isHookDoc && activeDoc.promptConfig?.UBICACION_INTRO_MARCA !== mode) {
       updateActiveDoc({
         promptConfig: {
           ...(activeDoc.promptConfig || {}),
@@ -7472,7 +7497,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       return nextClips;
     });
 
-    const { clip1Sec, voiceEntrySec } = getStage1ClipDurations(activeDoc);
+    const { clip1Sec, voiceEntrySec } = getEditorStage1Durations(activeDoc);
     const clip1VisualDur = !clip1Sec || clip1Sec <= 0 ? 6 : clip1Sec;
     const baseHookSec = voiceEntrySec;
     const nextVoiceOffset = mode === 'INTRO_INICIO_00' ? baseHookSec + 8 : baseHookSec;
@@ -7483,7 +7508,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       setHookLine2StartSec(10);
       setClip1OverlayEndSec(defaultHookEndSec(activeDoc, false));
       setStatusMessage(
-        '✅ Intro Oficial (8s — Intro.mp4) ubicado en 00:00 - 00:08 (Opción A) y subtítulos sincronizados al 100% desde 00:16.'
+        isHookDoc
+          ? '✅ Opción C: Intro Oficial en 00:00 - 00:08 y la voz entra justo después. El gancho de apertura va delante, en su propio bloque.'
+          : '✅ Intro Oficial (8s — Intro.mp4) ubicado en 00:00 - 00:08 (Opción A) y subtítulos sincronizados al 100% desde 00:16.'
       );
     } else {
       setHookLine1StartSec(0);
@@ -7537,10 +7564,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       activeDoc.promptConfig?.UBICACION_INTRO_MARCA === 'INTRO_POST_SLOGAN'
         ? 'INTRO_POST_SLOGAN'
         : 'INTRO_INICIO_00';
-    const isIntroPlacementSwitch = lastSyncedIntroPlacementRef.current !== docIntroPlacement;
-    lastSyncedIntroPlacementRef.current = docIntroPlacement;
+    // Opción C is laid out as Opción A, but going to or from it is a change of placement (voice entry, Clip 1)
+    const docIntroPlacementKey = isHookDoc ? INTRO_PLACEMENT_HOOK : docIntroPlacement;
+    const isIntroPlacementSwitch = lastSyncedIntroPlacementRef.current !== docIntroPlacementKey;
+    lastSyncedIntroPlacementRef.current = docIntroPlacementKey;
 
-    const { clip1Sec: c1BaseDur, standardClipSec: standardDur, voiceEntrySec } = getStage1ClipDurations(activeDoc);
+    const { clip1Sec: c1BaseDur, standardClipSec: standardDur, voiceEntrySec } = getEditorStage1Durations(activeDoc);
     const clip1VisualDur = !c1BaseDur || c1BaseDur <= 0 ? 6 : c1BaseDur;
     const clip1HookDur = voiceEntrySec;
     // Opción A (default INTRO_INICIO_00): Fixed 8s Intro (00:00 - 00:08) -> Clip 1 Hook (00:08 - 00:14) -> Voiceover at 16s
@@ -7652,6 +7681,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         sc &&
         typeof sc.clipNumber === 'number' &&
         sc.clipNumber > 0 &&
+        // Opción C: the silent Clip 1 is not on the main track (the gancho opens the video)
+        !(isHookDoc && sc.clipNumber === 1) &&
         !(
           idx === rawAllDocClips.length - 1 &&
           !sc.videoReady &&
@@ -7940,10 +7971,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     ) {
       const sortedNums = Object.keys(combinedClipVideosMap)
         .map((n) => parseInt(n, 10))
-        .filter((n) => n > 0)
+        .filter((n) => n > 0 && !(isHookDoc && n === 1))
         .sort((a, b) => a - b);
       sortedNums.forEach((num, idx) => {
-        const isClip1 = num === 1 || idx === 0;
+        const isClip1 = !isHookDoc && (num === 1 || idx === 0);
         const srcDur = isClip1 ? clip1HookDur : standardDur;
         const rawVidUrl = rewriteMediaBridgeUrl(combinedClipVideosMap[num] || '');
         let extractedFileName = `${String(num).padStart(2, '0')}_Clip_Documental.mp4`;
@@ -9564,7 +9595,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       introPlacementMode === 'INTRO_POST_SLOGAN'
         ? 'INTRO_POST_SLOGAN'
         : 'INTRO_INICIO_00';
-    const { voiceEntrySec: baseHookForCap } = getStage1ClipDurations(activeDoc);
+    const { voiceEntrySec: baseHookForCap } = getEditorStage1Durations(activeDoc);
 
     if (isVideo76 && prealignedVideo76SrtRef.current) {
       const parsed76 = reformatCaptionItems(
@@ -10263,7 +10294,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       introPlacementMode === 'INTRO_POST_SLOGAN'
         ? 'INTRO_POST_SLOGAN'
         : 'INTRO_INICIO_00';
-    const { voiceEntrySec: baseHook76 } = getStage1ClipDurations(activeDoc);
+    const { voiceEntrySec: baseHook76 } = getEditorStage1Durations(activeDoc);
     const activeWordsLimit =
       aspectRatio === '9:16' ? captionWordsPerLine9x16 : captionWordsPerLine16x9;
 
@@ -10547,7 +10578,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   );
 
   const isEditorFullScheduleReviewed = useMemo(() => {
-    const allScriptLen = activeDoc?.clips?.length || 0;
+    const allScriptLen = isHookDoc
+      ? (activeDoc?.clips || []).filter((c) => c && c.clipNumber !== 1).length
+      : activeDoc?.clips?.length || 0;
     if (allScriptLen === 0) return true;
     const uniqueBodyCount = new Set(
       clipsWithTimelineBounds
@@ -10561,7 +10594,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         .map((c) => c.clipNumber)
     ).size;
     return uniqueBodyCount >= allScriptLen;
-  }, [activeDoc?.clips?.length, clipsWithTimelineBounds]);
+  }, [activeDoc?.clips?.length, clipsWithTimelineBounds, isHookDoc]);
 
   // Keep the last song anchored to the exact end of Clip 82 (right before fixed-doc-outro) whenever timeline clip bounds change
   const outroClipStartSec = useMemo(() => {
@@ -10724,7 +10757,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     if (isVideo76Doc && prealignedVideo76SrtRef.current) return;
 
     const effectiveMode = effectiveIntroModeForCaptions;
-    const { voiceEntrySec: baseHookSec } = getStage1ClipDurations(activeDoc);
+    const { voiceEntrySec: baseHookSec } = getEditorStage1Durations(activeDoc);
     const projOpts = {
       introPlacement: effectiveMode,
       voiceStartOffsetSec,
@@ -10879,7 +10912,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         ? voiceStartOffsetSec + effectiveVoiceDurationSec + postSloganExtraSec + 8
         : 0;
     const { clip1Sec, standardClipSec } = getStage1ClipDurations(activeDoc);
-    const clip1VisualDur = !clip1Sec || clip1Sec <= 0 ? 6 : clip1Sec;
+    const clip1VisualDur = isHookDoc ? 0 : !clip1Sec || clip1Sec <= 0 ? 6 : clip1Sec;
     const allScriptClipsEnd =
       activeDoc?.clips && activeDoc.clips.length > 0
         ? 8 + clip1VisualDur + Math.max(0, activeDoc.clips.length - 1) * standardClipSec + 8
@@ -10904,6 +10937,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     postSloganIntroBounds,
     activeDoc?.clips?.length,
     activeDoc?.clipDurationMode,
+    isHookDoc,
   ]);
 
   const activeClipAtPlayhead = useMemo(() => {
@@ -12605,6 +12639,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (!isEditorActiveRef.current) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // A work screen opened over the editor (the gancho de apertura) has the keyboard to itself
+      if (document.querySelector('[data-editor-keys-off="true"]')) return;
 
       const isFsActive =
         isViewerFullscreenRef.current ||
@@ -15028,7 +15064,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           (c) => c.id === 'fixed-doc-outro' || c.clipNumber === 999
         );
         if (outroIdx > 0) {
-          const { voiceEntrySec: hookSec } = getStage1ClipDurations(activeDoc);
+          const { voiceEntrySec: hookSec } = getEditorStage1Durations(activeDoc);
           const requiredBeforeOutroSec = Number(
             (8 + hookSec + effectiveVoiceDurationSec + 1.2).toFixed(2)
           );
@@ -16346,7 +16382,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const inTimeline = new Set(bodyClips.map((c) => c.clipNumber));
     const scriptNums = (activeDoc?.clips || [])
       .map((c) => Number(c.clipNumber))
-      .filter((n) => Number.isFinite(n) && n > 0 && n < 999);
+      // Opción C: the silent Clip 1 is not on the main track (the gancho opens the video)
+      .filter((n) => Number.isFinite(n) && n > 0 && n < 999 && !(isHookDoc && n === 1));
     const notInTimeline = scriptNums.filter((n) => !inTimeline.has(n));
     if (notInTimeline.length > 0) {
       missing.push(
@@ -16375,7 +16412,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     if (!officialLogoUrl || !officialLogoUrl.trim()) {
       missing.push('🏷️ Logo: falta el Logo Oficial (pestaña «Logo y Textos» o Etapa 5).');
     }
-    if (burnInHook && !String(clip1Line1 || '').trim() && !String(clip1Line2 || '').trim()) {
+    if (burnInHook && !isHookDoc && !String(clip1Line1 || '').trim() && !String(clip1Line2 || '').trim()) {
       missing.push('🔤 Texto del Clip 1: está activado pero sus dos líneas están vacías.');
     }
     return missing;
@@ -16747,7 +16784,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             return hCanvas.toDataURL('image/png');
           };
 
-          if (burnInHook && (clip1Line1 || clip1Line2)) {
+          if (burnInHook && !isHookDoc && (clip1Line1 || clip1Line2)) {
             const s1 = Math.max(0, Number(hookLine1StartSec || 8));
             const s2 = Math.max(s1, Number(hookLine2StartSec || 10));
             const endHook = Math.max(s2 + 0.5, Number(clip1OverlayEndSec || 16));
@@ -17010,6 +17047,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               skipRanges916: aspectRatio === '9:16' ? hiddenIntroOutroRanges916 : [],
               srtContent: srtText,
               srtCoordinateSpace: 'timeline',
+              // Opción C: the Mac puts the gancho de apertura in front of the finished documentary
+              includeHookBlock: isHookDoc,
               overlays: {
                 // Exact viewer parity: server/exportOverlayAss.ts reproduces this viewer's geometry & timing
                 parityV2: true,
@@ -17034,7 +17073,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   animOut: logoAnimOut,
                   animOutDur: logoAnimOutDur,
                 },
-                burnInHook,
+                // Opción C has no Clip 1 text: the gancho opens the video
+                burnInHook: burnInHook && !isHookDoc,
                 hookSegments: [],
                 hookText: {
                   line1: clip1Line1,
@@ -17113,11 +17153,16 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               setRenderProgressPct(100);
               setRenderRemainingSec(0);
               setLastExportedOutputPath(data.outputPath || '');
+              const hookNote = data.hookBlock?.error
+                ? ` ⚠️ El gancho de apertura NO se añadió: ${data.hookBlock.error}`
+                : data.hookBlock?.note
+                ? ` 🎣 ${data.hookBlock.note}`
+                : '';
               setRenderStageLabel(
-                `✅ ¡Exportado en ${data.elapsedSec}s! Archivo: ${data.fileName}`
+                `✅ ¡Exportado en ${data.elapsedSec}s! Archivo: ${data.fileName}${data.hookBlock?.error ? ' (sin gancho)' : ''}`
               );
               setStatusMessage(
-                `✅ ¡Video renderizado y exportado en ${data.elapsedSec}s! Guardado en: ${data.outputPath}`
+                `✅ ¡Video renderizado y exportado en ${data.elapsedSec}s! Guardado en: ${data.outputPath}${hookNote}`
               );
               setIsRenderingVideo(false);
               return;
@@ -17409,6 +17454,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
         // 4. Clip 1 Hook Text (00:08 - clip1OverlayEndSec) — 100% identical to Canonical Visor
         if (
+          !isHookDoc &&
           simTime >= Math.min(hookLine1StartSec, hookLine2StartSec) &&
           simTime <= clip1OverlayEndSec &&
           (clip1Line1 || clip1Line2)
@@ -20327,7 +20373,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               )}
 
               {/* Layer 3: Clip 1 Hook Text Overlay (00:08 - 00:16 in Opción A, or 00:00 - 00:08 in Opción B — 100% Real-Time WYSIWYG; non-selectable in fullscreen) */}
-              {((currentTime >= Math.min(hookLine1StartSec, hookLine2StartSec) &&
+              {!isHookDoc &&
+                ((currentTime >= Math.min(hookLine1StartSec, hookLine2StartSec) &&
                 currentTime <= clip1OverlayEndSec) ||
                 (!isViewerFullscreen && selectedCanvasObject === 'hook_text')) &&
                 (clip1Line1 ||
@@ -22422,6 +22469,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap">
+                    {isHookDoc ? (
+                      <div className="flex-1 bg-slate-950 border border-amber-500/40 rounded px-2 py-1 text-[11px] text-amber-100 font-semibold">
+                        Opción C: Gancho de apertura → Intro 8s → documental. La voz entra justo después del Intro
+                        (se cambia en la Etapa 1).
+                      </div>
+                    ) : (
                     <select
                       value={introPlacementMode}
                       onChange={(e) => {
@@ -22440,6 +22493,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                         Opción B: Intro 8s Post-Slogan (Tras Slogan Completo "Aquí seguimos sus rastros." • Intro.mp4)
                       </option>
                     </select>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleInsertOfficialIntroInTimeline(introPlacementMode)}
@@ -22639,6 +22693,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-bold text-amber-300">
                     🔤 Texto Gancho en Pantalla ({hookLine1StartSec}s - {clip1OverlayEndSec}s)
+                    {isHookDoc && (
+                      <span className="block text-[10px] font-semibold text-slate-400">
+                        No se usa en la Opción C: el video abre con el gancho y no lleva el Clip 1 mudo.
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] text-emerald-400 font-semibold">
@@ -23637,6 +23696,24 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         </div>
       </div>
 
+      {/* Opción C: the gancho de apertura is its own block in front of the documentary (pieces kept on the Mac) */}
+      {isHookDoc && activeDoc && (
+        <HookBlockPanel
+          doc={activeDoc}
+          notify={setStatusMessage}
+          onOpenChange={(isOpen) => {
+            // The documentary stops playing under the gancho's own player
+            if (isOpen && isPlayingRef.current) handleTogglePlayRef.current();
+          }}
+          onDuration={(sec) => {
+            const current = String(activeDoc.promptConfig?.GANCHO_DURACION_SEG || '');
+            const next = sec > 0 ? String(sec) : '';
+            if (current === next) return;
+            updateActiveDoc({ promptConfig: { ...(activeDoc.promptConfig || {}), GANCHO_DURACION_SEG: next } });
+          }}
+        />
+      )}
+
       {/* =====================================================================
           LOWER WORKSPACE: FULL-WIDTH MULTI-TRACK TIMELINE DOCK (LEFT TO RIGHT)
       ===================================================================== */}
@@ -24083,6 +24160,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     >
                       🎬 Intro 8K (00:00 - 00:08)
                     </button>
+                    {!isHookDoc && (
                     <button
                       type="button"
                       onClick={() => {
@@ -24101,6 +24179,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     >
                       🔤 Texto Gancho Clip 1 ({hookLine1StartSec}s - {clip1OverlayEndSec}s)
                     </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -24111,13 +24190,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                         isFitEntireProject
                           ? {
                               width: `${
-                                (Math.max(0, totalDurationSec - clip1OverlayEndSec) /
+                                (Math.max(0, totalDurationSec - (isHookDoc ? 8 : clip1OverlayEndSec)) /
                                   Math.max(1, totalDurationSec)) *
                                 100
                               }%`,
                             }
                           : {
-                              width: `${Math.max(0, totalDurationSec - clip1OverlayEndSec) * timelineZoom}px`,
+                              width: `${Math.max(0, totalDurationSec - (isHookDoc ? 8 : clip1OverlayEndSec)) * timelineZoom}px`,
                             }
                       }
                       className="px-2.5 py-0.5 rounded-r bg-emerald-500/15 hover:bg-emerald-500/25 text-[10px] text-emerald-300 font-semibold truncate cursor-pointer shrink-0 text-left"

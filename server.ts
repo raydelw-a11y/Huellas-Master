@@ -106,6 +106,17 @@ import {
   type TrailerWord,
 } from './server/viralTrailer';
 import { analyzeTrailerMusic, renderTrailerSound, writeTrailerMusicStem, type TrailerMusicAnalysis } from './server/trailerSound';
+import { buildHookFfmpeg, buildHookSoundStems, hookWordsAss, type HookShotSource } from './server/hookBlock';
+import {
+  HOOK_FPS,
+  hookDurationSec,
+  hookVideoStarts,
+  isHookIntroPlacement,
+  normalizeHookBlock,
+  normalizeHookRecipe,
+  planHookBlock,
+  type HookBlock,
+} from './src/utils/hookBlock';
 import {
   VIRAL_FONT_FILES,
   VIRAL_PLAIN_STYLE,
@@ -9853,6 +9864,57 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       }
     }
 
+    // Opción C: the documentary's gancho goes in front of the finished video (never in a viral clip's stretch).
+    // If it cannot be built the export is kept as it is and the answer says so.
+    let hookBlockInfo: { sec: number; note: string } | { error: string } | null = null;
+    if (
+      req.body?.includeHookBlock === true &&
+      docId &&
+      !isBackgroundMaster &&
+      !renderWindowMode &&
+      fs.existsSync(finalOutputPath) &&
+      isHookIntroPlacement((readDocumentaries() || []).find((d: any) => d && d.id === docId))
+    ) {
+      try {
+        const hookResult = await prependHookBlockToExport({
+          docId: String(docId),
+          finalPath: finalOutputPath,
+          workDir,
+          outW,
+          outH,
+          fps: safeFps,
+          bitrateMbps: safeBitrateMbps,
+          is8K,
+          videoTagArgs: copyVideoTagArgs,
+          onStage: (label) => {
+            activeRenderJobState = { ...activeRenderJobState, progressPct: 99, stageLabel: label };
+          },
+          onChild: (proc) => {
+            renderChildProcs.add(proc);
+            proc.on?.('close', () => renderChildProcs.delete(proc));
+          },
+          isCancelled: () => renderCancelRequested,
+        });
+        if (hookResult.hookSec > 0) {
+          hookBlockInfo = { sec: hookResult.hookSec, note: hookResult.note };
+          console.log(`[render-ffmpeg] Gancho delante del documental: ${hookResult.note}`);
+          // Subtitulos.srt keeps the documentary's own clock (Viral Clips read it); the file to upload with
+          // this video carries the gancho's seconds in front
+          if (srtContent) {
+            try {
+              const seoDir = path.join(targetRoot, '01_Guion_y_SEO');
+              const shiftedName = aspectRatio === '9:16' ? 'Subtitulos_9x16_con_gancho.srt' : 'Subtitulos_con_gancho.srt';
+              fs.writeFileSync(path.join(fs.existsSync(seoDir) ? seoDir : targetRoot, shiftedName), shiftSrtText(String(srtContent), hookResult.hookSec), 'utf8');
+            } catch {}
+          }
+        }
+      } catch (hookErr: any) {
+        if (renderCancelRequested) throw hookErr;
+        hookBlockInfo = { error: String(hookErr?.message || hookErr).slice(0, 400) };
+        console.error('[render-ffmpeg] El gancho no se pudo poner delante del documental:', hookErr?.message || hookErr);
+      }
+    }
+
     try {
       execSync(`xattr -c "${finalOutputPath.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
       execSync(`chflags nohidden "${finalOutputPath.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
@@ -9897,6 +9959,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       fileName: finalFileName,
       clipsRendered: normalizedClipPaths.length,
       elapsedSec: elapsedTotalSec,
+      ...(hookBlockInfo ? { hookBlock: hookBlockInfo } : {}),
       ...(renderWindowMode ? { renderedRanges, renderedSources } : {}),
     });
   } catch (err: any) {
@@ -24108,6 +24171,17 @@ app.get('/api/viral-clips/look-916', (req, res) => {
 // Gemini Web's answer to a Viral Clips order. The page stores it here as soon as it arrives (whatever screen
 // is open), and the Viral Clips studio turns it into the clip list when it is (or next gets) opened.
 function storeViralGeminiAnswer(docId: string, text: string): number {
+  // A gancho script ({"gancho":{...}}) is not a clip list either: it becomes the gancho's draft
+  if (/"gancho"\s*:/.test(text)) {
+    try {
+      const a = text.indexOf('{');
+      const b = text.lastIndexOf('}');
+      const parsed = a >= 0 && b > a ? JSON.parse(text.slice(a, b + 1)) : null;
+      if (parsed?.gancho && typeof parsed.gancho === 'object') return saveHookBlockDraft(docId, parsed.gancho, 'gemini');
+    } catch (e: any) {
+      return noteHookBlockDraftError(docId, String(e?.message || 'Gemini devolvió un guion de gancho que no se pudo leer.'));
+    }
+  }
   // A trailer script ({"trailer":{...}}) is not a clip list: it becomes the trailer's draft
   if (/"trailer"\s*:/.test(text)) {
     try {
@@ -29278,6 +29352,948 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
       console.error('[Tráiler] Falló:', job.error);
     });
   res.json({ ok: true, started: true, job });
+});
+
+// ============================================================================
+// GANCHO — OPCIÓN C DEL INTRO OFICIAL
+// A short trailer in front of the brand Intro, built from loose pieces (shots of the documentary's scenes,
+// black screens, spoken lines, cinema effects, music and a few big words) that the editor shows and changes
+// one by one. The pieces and their plan are in src/utils/hookBlock.ts; the sound stems and the ffmpeg graph in
+// server/hookBlock.ts. Its files live in data/hook-blocks/<documentary>/ (never in the documentary's 02_Audio:
+// any audio there is offered to the editor as a narration). The documentary's own clock (voice, captions,
+// songs, chapters) does not count the gancho: an export puts it in front of the finished video.
+// ============================================================================
+const HOOK_BLOCKS_DIR = path.join(DATA_DIR, 'hook-blocks');
+const hookBlockDirFor = (docId: string) => path.join(HOOK_BLOCKS_DIR, viralTrailerDirName(docId));
+const hookBlockFile = (docId: string) => path.join(hookBlockDirFor(docId), 'gancho.json');
+const hookBlockDraftFile = (docId: string) => path.join(hookBlockDirFor(docId), 'receta.json');
+const hookBlockFileUrl = (docId: string, name: string, v?: number) =>
+  `/api/hook-block/file/${viralTrailerDirName(docId)}/${encodeURIComponent(name)}${v ? `?v=${v}` : ''}`;
+
+interface HookBlockJob {
+  docId: string;
+  kind: 'build' | 'render';
+  status: 'running' | 'done' | 'error';
+  step: string;
+  pct: number;
+  startedAt: number;
+  finishedAt?: number;
+  error?: string;
+}
+const hookBlockJobs = new Map<string, HookBlockJob>();
+
+function readHookBlock(docId: string): HookBlock | null {
+  const raw = readJsonSafe(hookBlockFile(docId));
+  return raw && Array.isArray(raw.video) ? normalizeHookBlock(raw) : null;
+}
+function writeHookBlock(docId: string, hook: any): HookBlock {
+  fs.mkdirSync(hookBlockDirFor(docId), { recursive: true });
+  const clean = normalizeHookBlock({ ...hook, updatedAt: Date.now() });
+  writeFileAtomicUtf8(hookBlockFile(docId), JSON.stringify(clean));
+  return clean;
+}
+
+/** The documentary whose scenes a gancho is cut from: its own, unless the gancho names another one. */
+function hookScenesDoc(docId: string, scenesFrom?: string): any {
+  const docs = readDocumentaries() || [];
+  const own = docs.find((d: any) => d && d.id === docId);
+  const other = scenesFrom ? docs.find((d: any) => d && d.id === scenesFrom) : null;
+  return other || own || null;
+}
+
+interface HookScene {
+  clip: number;
+  file: string;
+  still: boolean;
+  voice: string;
+  image: string;
+}
+/** A documentary's scenes whose video is on this Mac, with what each shows and what is said over it. */
+function hookSceneCatalog(doc: any): HookScene[] {
+  const clipsDir = path.join(String(doc?.downloadFolderPath || ''), '05_Clips_Video');
+  const clean = (t: any) => String(t || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
+  const out: HookScene[] = [];
+  for (const c of Array.isArray(doc?.clips) ? doc.clips : []) {
+    const n = Number(c?.clipNumber);
+    const name = String(c?.videoSavedFileName || '');
+    if (!(n > 0) || !name) continue;
+    const file = path.join(clipsDir, name);
+    if (!viralTrailerFileHere(file)) continue;
+    out.push({
+      clip: n,
+      file,
+      still: Boolean(c?.isStaticBroll),
+      image: clean(c.imagePrompt || c.videoPrompt)
+        .replace(/^image\s*\d+\s*:\s*/i, '')
+        .replace(/^create an image\s*(in 16[-:]9 horizontal aspect ratio|of)?\s*/i, '')
+        .replace(/^structured as a completely still archival documentary B-roll plate showing\s*/i, '')
+        .slice(0, 140),
+      voice: clean(c.narrationSegment)
+        .replace(/\[pausa:[^\]]*\]/gi, '')
+        .replace(/^\(\d[^)]*sin voz[^)]*\)\s*/i, '')
+        .slice(0, 230),
+    });
+  }
+  return out;
+}
+
+const hookSceneProbes = new Map<string, { dur: number; hasAudio: boolean; lead: number; tail: number }>();
+/** Length, sound and stray first/last shots of a scene's file (looked at once). */
+async function probeHookScene(file: string): Promise<{ dur: number; hasAudio: boolean; lead: number; tail: number }> {
+  let stamp = '';
+  try {
+    const st = fs.statSync(file);
+    stamp = `${file}|${Math.round(st.mtimeMs)}|${st.size}`;
+  } catch {}
+  const cached = stamp ? hookSceneProbes.get(stamp) : undefined;
+  if (cached) return cached;
+  const head = await probeViralTrailerClip(file);
+  const key = viralFlashFileKey(file);
+  const scan = (key && viralFlashScans.get(key)) || (await scanViralFlashFile(file).catch(() => null));
+  const info = { dur: head.dur || scan?.dur || 0, hasAudio: head.hasAudio, lead: scan?.lead || 0, tail: scan?.tail || 0 };
+  if (stamp && info.dur > 0) hookSceneProbes.set(stamp, info);
+  return info;
+}
+
+const HOOK_PROXY_DIR = path.join(HOOK_BLOCKS_DIR, '_proxy');
+const hookProxyJobs = new Map<string, Promise<string>>();
+/** A small, quick-to-seek copy of a scene for the page's preview (the export always reads the real file). */
+function ensureHookSceneProxy(file: string): Promise<string> {
+  const st = fs.statSync(file);
+  const key = sha1Of(`${file}|${Math.round(st.mtimeMs)}|${st.size}`).slice(0, 20);
+  const out = path.join(HOOK_PROXY_DIR, `${key}.mp4`);
+  try {
+    if (fs.statSync(out).size > 1000) return Promise.resolve(out);
+  } catch {}
+  let job = hookProxyJobs.get(key);
+  if (!job) {
+    fs.mkdirSync(HOOK_PROXY_DIR, { recursive: true });
+    const tmp = path.join(HOOK_PROXY_DIR, `${key}.haciendo.mp4`);
+    job = new Promise<string>((resolve, reject) => {
+      execFile(
+        getFfmpegPath(),
+        ['-hide_banner', '-v', 'error', '-y', '-i', file, '-an', '-vf', 'scale=960:-2:flags=bilinear,fps=30', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-g', '10', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp],
+        { timeout: 180000 },
+        (err) => {
+          if (err || !fs.existsSync(tmp)) return reject(new Error('No se pudo preparar la escena para la vista previa.'));
+          fs.renameSync(tmp, out);
+          resolve(out);
+        }
+      );
+    }).finally(() => hookProxyJobs.delete(key));
+    hookProxyJobs.set(key, job);
+  }
+  return job;
+}
+
+const HOOK_SONG_NAMES = ['musica.mp3', 'musica.m4a', 'musica.wav'];
+const findHookSong = (docId: string) => HOOK_SONG_NAMES.map((n) => path.join(hookBlockDirFor(docId), n)).find((f) => fs.existsSync(f)) || '';
+
+// The gancho starts quiet and ends at full drive: the first line is spoken without hurry, the rest like a trailer
+const HOOK_VOICE_STYLE_CALM =
+  'Speak as the narrator of a cinema trailer in its quiet opening: a deep, grave, intimate voice, unhurried, with weight on ' +
+  'every word, as if sharing a secret before the storm. Tense and serious. Never cheerful, never casual, never rushed.';
+
+/** One spoken line of a gancho, spoken once and kept (the same text costs no voice again). */
+async function ensureHookVoiceLine(
+  docId: string,
+  text: string,
+  cfg: { voice: string; language: string },
+  mood: 'calm' | 'drive'
+): Promise<{ key: string; file: string; durSec: number; fresh: boolean }> {
+  const voiceDir = path.join(hookBlockDirFor(docId), 'voz');
+  fs.mkdirSync(voiceDir, { recursive: true });
+  const style = mood === 'calm' ? HOOK_VOICE_STYLE_CALM : VIRAL_TRAILER_VOICE_STYLE;
+  const key = sha1Of(`g1|${mood}|${cfg.voice}|${cfg.language}|${style}|${text}`).slice(0, 16);
+  const wav = path.join(voiceDir, `${key}.wav`);
+  const metaFile = path.join(voiceDir, `${key}.json`);
+  if (fs.existsSync(wav) && fs.existsSync(metaFile)) {
+    const meta = readJsonSafe(metaFile);
+    if (meta && Number(meta.durSec) > 0) return { key, file: wav, durSec: Number(meta.durSec), fresh: false };
+  }
+  const result = await synthesizeSpeechCore({
+    text,
+    voice: cfg.voice,
+    style: 'dramatic',
+    speed: mood === 'calm' ? 'medium' : 'fast',
+    language: cfg.language,
+    consistencyMode: true,
+    customStyleDescription: style,
+  });
+  const pcm = trimAndLevelTrailerVoice(applyMicroFade(extractPcmFromWav(result.buffer), 288));
+  const durSec = Number((pcm.length / 48000).toFixed(3));
+  if (!(durSec > 0.3)) throw new Error('La voz devolvió una línea vacía.');
+  fs.writeFileSync(wav, pcmToWav(pcm, 24000));
+  writeFileAtomicUtf8(metaFile, JSON.stringify({ text, mood, durSec, provider: result.providerUsed, at: Date.now() }));
+  return { key, file: wav, durSec, fresh: true };
+}
+const hookVoiceFileOf = (docId: string) => (key: string) => path.join(hookBlockDirFor(docId), 'voz', `${String(key).replace(/[^a-zA-Z0-9_-]/g, '')}.wav`);
+
+/**
+ * The order that asks Gemini for a documentary's gancho: three or four lines that go from calm to urgent, the
+ * scenes of the slow opening, of each line and of the fast run, the big words and the song's order.
+ * One line (a line break in Gemini's box would send the order half written).
+ */
+function buildHookBlockOrder(doc: any, scenesDoc: any): string {
+  const clean = (t: any) => String(t || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
+  const scenes = hookSceneCatalog(scenesDoc).map((s) => `#${s.clip}${s.still ? ' [STILL]' : ''} IMAGE: ${s.image} // VOICE: ${s.voice || '(none)'}`);
+  if (scenes.length < 20) throw new Error('Las escenas de este documental no están en esta Mac: no hay con qué montar el gancho.');
+  const title = clean(scenesDoc.publishTitle || scenesDoc.title || doc.title).replace(/^video\s*\d+\s*[—–:-]?\s*/i, '');
+  // The documentary's Viral Clips trailer has its own script: the gancho must not repeat it
+  const trailerLines: string[] = (
+    readJsonSafe(viralTrailerDraftFile(String(scenesDoc.id)))?.recipe?.lines ||
+    readJsonSafe(path.join(viralTrailerDirFor(String(scenesDoc.id)), 'trailer.json'))?.recipe?.lines ||
+    []
+  )
+    .map((l: any) => clean(l?.text))
+    .filter(Boolean)
+    .slice(0, 10);
+  const rules = [
+    `Act as the editor of a cinema teaser. Write the COLD OPEN (we call it "gancho") that plays at the very start of the documentary "${title}", BEFORE the channel's brand intro, in neutral Latin American Spanish: about 25 seconds, built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it).`,
+    `GOAL: the viewer has just clicked. Make them stay and want to watch the documentary to the end. It is NOT a summary and NOT the trailer: show the danger, the scale and the mystery, never how it ends.`,
+    `SHAPE: it starts slow and quiet and grows without rest. (1) A calm opening: two or three long shots and one grave line. (2) A rise: shorter and shorter shots with one or two lines that raise the stakes. (3) A rapid-fire run of very short shots with a few huge words on screen, ending on one hit and black.`,
+    `LINES: 3 or 4 spoken lines in all, 6 to 11 words each, 28 to 40 words in total. LINE 1 is spoken slowly over the opening: a person or a place under threat, or a contradiction that hurts — never a technical fact, never a greeting, never "en este video" or "hoy veremos". Each following line raises the stakes. The LAST line is an open question or an unfinished promise that only the documentary answers. Write its OWN sentences: never copy the documentary's narration.`,
+    trailerLines.length ? `DO NOT REUSE these lines of the documentary's trailer, nor their wording: ${trailerLines.map((l) => `"${l}"`).join(' ')}` : '',
+    `FACTS: only facts, figures and names that appear in the VOICE texts below. Never invent.`,
+    `NUMBERS: in "text" write every number in words as it is spoken ("mil novecientos treinta"); when a line has numbers add "display" with the same sentence using digits ("1930"), without thousands separators. No "display" when the line has no numbers.`,
+    `SCENES: "opening" is a list of 3 scenes WITH MOVEMENT for the slow start, the first one showing a person or the place at its most imposing. Give each line 2 to 4 scene numbers ("clips") whose IMAGE shows what the line says, most striking first. "burst" is a list of 10 to 12 other scenes, the most visually violent or beautiful (sparks, heights, faces, machines, crowds, fire, water), for the rapid-fire run. Avoid scenes marked [STILL]: use one only when nothing else shows it. Never use a scene twice in the whole gancho.`,
+    `WORDS: "words" has 3 to 5 words or very short phrases in capitals (at most 14 characters each) that flash one at a time over the rapid-fire run and together read as a promise of what the documentary holds (a place, a figure, a danger, a year). No verbs such as "mira" or "descubre", no questions.`,
+    `MUSIC: "musicPrompt" is an order in English for an instrumental cinematic piece (no vocals) of about 40 seconds, with instruments of the documentary's time and place: it starts almost silent on a low drone, adds a slow pulse, rises without rest and ends on one massive final hit followed by silence.`,
+    clean(BRAND_SAFETY_LEXICAL_RULE_EN),
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"gancho":{"lines":[{"text":"...","display":"...","clips":[1,2,3]}],"opening":[1,2,3],"burst":[...],"words":["...","..."],"musicPrompt":"..."}}`,
+    `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
+  ].filter(Boolean);
+  return rules.join('   |   ');
+}
+
+/** Saves a gancho's script as the documentary's draft (Gemini's, or the one edited on the page). Returns its instant. */
+function saveHookBlockDraft(docId: string, raw: any, source: 'gemini' | 'manual'): number {
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  if (!doc) throw new Error('No se encontró el documental.');
+  const scenesFrom = String(readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || readHookBlock(docId)?.scenesFrom || '');
+  const scenes = new Set(hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).map((s) => s.clip));
+  const recipe = normalizeHookRecipe(raw, (n) => scenes.has(n), sanitizeBrandSafeEditorialText);
+  if (recipe.lines.length < 2 || recipe.burst.length < 4) throw new Error('El guion del gancho llegó incompleto.');
+  const at = Date.now();
+  fs.mkdirSync(hookBlockDirFor(docId), { recursive: true });
+  writeFileAtomicUtf8(hookBlockDraftFile(docId), JSON.stringify({ recipe, at, source, ...(scenesFrom ? { scenesFrom } : {}) }));
+  return at;
+}
+function noteHookBlockDraftError(docId: string, error: string): number {
+  const at = Date.now();
+  try {
+    fs.mkdirSync(hookBlockDirFor(docId), { recursive: true });
+    const prev = readJsonSafe(hookBlockDraftFile(docId)) || {};
+    writeFileAtomicUtf8(hookBlockDraftFile(docId), JSON.stringify({ ...prev, error: error.slice(0, 300), errorAt: at }));
+  } catch {}
+  return at;
+}
+
+/** Where the gancho's song starts so its loudest stretch lands on the fast run. */
+async function placeHookSong(docId: string, hook: HookBlock): Promise<HookBlock> {
+  const song = findHookSong(docId);
+  if (!song) return hook;
+  const music = hook.audio.find((p) => p.kind === 'music');
+  if (!music) return hook;
+  try {
+    const mono = await decodeViralTrailerAudio(getFfmpegPath(), ['-i', song, '-ac', '1', '-ar', '11025']);
+    if (mono.length < 11025 * 8) return hook;
+    const analysis = analyzeTrailerMusic(mono, 11025);
+    const starts = hookVideoStarts(hook.video);
+    const burstIdx = hook.video.findIndex((p) => p.type === 'clip' && p.act === 3);
+    const burstAt = burstIdx >= 0 ? starts[burstIdx] : hookDurationSec(hook) * 0.7;
+    const playSec = Number(music.durSec) || hookDurationSec(hook);
+    const maxFrom = Math.max(0, analysis.durationSec - playSec - 0.3);
+    music.fromSec = Number(Math.max(0, Math.min(maxFrom, analysis.climaxSec - (burstAt - music.startSec - 1.5))).toFixed(3));
+  } catch (e: any) {
+    console.warn('[Gancho] No se pudo analizar la canción:', String(e?.message || e).slice(0, 200));
+  }
+  return hook;
+}
+
+/** Builds a documentary's gancho from its script: the voice, where each shot is cut, and the pieces. */
+async function buildHookBlockFromRecipe(docId: string, rawRecipe: any, scenesFromIn: string, job: HookBlockJob): Promise<HookBlock> {
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  if (!doc) throw new Error('No se encontró el documental.');
+  const scenesFrom = scenesFromIn && scenesFromIn !== docId ? scenesFromIn : '';
+  const scenesDoc = hookScenesDoc(docId, scenesFrom);
+  const catalog = new Map(hookSceneCatalog(scenesDoc).map((s) => [s.clip, s]));
+  if (catalog.size === 0) throw new Error('Las escenas del documental no están en esta Mac.');
+  const moving = (list: number[]) => [...list.filter((n) => !catalog.get(n)?.still), ...list.filter((n) => catalog.get(n)?.still)];
+  const recipe = normalizeHookRecipe(rawRecipe, (n) => catalog.has(n), sanitizeBrandSafeEditorialText);
+  recipe.opening = moving(recipe.opening);
+  recipe.burst = moving(recipe.burst);
+  recipe.lines.forEach((l) => (l.clips = moving(l.clips)));
+  if (recipe.lines.length < 2) throw new Error('El gancho necesita al menos dos frases.');
+  const openFirst = recipe.opening[0] ?? recipe.lines[0]?.clips[0];
+  if (!openFirst) throw new Error('El gancho no tiene escenas para abrir.');
+  if (catalog.get(openFirst)?.still) throw new Error('El gancho tiene que abrir con una escena con movimiento, no con una imagen fija.');
+
+  // 1. Voice, one line at a time (the voice service allows 10 a minute)
+  const voiceCfg = { voice: String(doc.selectedVoice || scenesDoc.selectedVoice || 'Charon'), language: String(doc.selectedLanguage || scenesDoc.selectedLanguage || 'es-la') };
+  const voice: Array<{ key: string; durSec: number }> = [];
+  for (let i = 0; i < recipe.lines.length; i++) {
+    job.step = `Voz del gancho: frase ${i + 1} de ${recipe.lines.length}`;
+    job.pct = Math.round((i / recipe.lines.length) * 70);
+    const line = await ensureHookVoiceLine(docId, recipe.lines[i].text, voiceCfg, i === 0 ? 'calm' : 'drive');
+    voice.push({ key: line.key, durSec: line.durSec });
+    if (line.fresh && i < recipe.lines.length - 1) await new Promise((r) => setTimeout(r, 6500));
+  }
+
+  // 2. Every scene the script names is looked at once, then the pieces are laid out
+  job.step = 'Montaje del gancho';
+  job.pct = 75;
+  const named = new Set<number>([...recipe.opening, ...recipe.burst, ...recipe.lines.flatMap((l) => l.clips)]);
+  const probes = new Map<number, { dur: number; hasAudio: boolean; lead: number; tail: number }>();
+  for (const n of named) {
+    const scene = catalog.get(n);
+    if (scene) probes.set(n, await probeHookScene(scene.file));
+  }
+  let hook = planHookBlock(
+    recipe,
+    voice,
+    (clip, shotSec, role) => {
+      const info = probes.get(clip);
+      if (!info || !(info.dur > 1)) return { fromSec: 0, srcDurSec: shotSec };
+      return pickTrailerShotWindow({ fileDurSec: info.dur, leadSec: info.lead, tailSec: info.tail, shotDurSec: shotSec, role });
+    },
+    { scenesFrom }
+  );
+  hook = await placeHookSong(docId, hook);
+  job.pct = 95;
+  return writeHookBlock(docId, hook);
+}
+
+const hookSoundChains = new Map<string, Promise<any>>();
+interface HookSoundResult {
+  url: string;
+  file: string;
+  totalSec: number;
+  lufs: number | null;
+  provisionalMusic: boolean;
+  missingVoice: number;
+  stems: { voiceFile: string; sfxFile: string; musicFile: string };
+  mixGainDb: number;
+}
+
+/** Where each scene of a gancho comes from, for the graph (focus = where a vertical frame looks). */
+function hookSourceResolver(docId: string, hook: HookBlock, probes: Map<number, { hasAudio: boolean }>) {
+  const scenesDoc = hookScenesDoc(docId, hook.scenesFrom);
+  const catalog = new Map(hookSceneCatalog(scenesDoc).map((s) => [s.clip, s]));
+  const reframe = new Map<number, any>();
+  try {
+    const cached = readJsonSafe(path.join(String(scenesDoc?.downloadFolderPath || ''), '05_Clips_Video', '.reframe_9x16_cache.json')) || {};
+    for (const v of Object.values(cached) as any[]) if (v && typeof v.clipNumber === 'number') reframe.set(v.clipNumber, v);
+  } catch {}
+  const num = (v: any, fb: number) => (Number.isFinite(Number(v)) ? Number(v) : fb);
+  return {
+    catalog,
+    sourceOf: (clip: number): HookShotSource | null => {
+      const scene = catalog.get(clip);
+      if (!scene) return null;
+      const rf = reframe.get(clip);
+      const fx0 = num(rf?.focusXStart, 50);
+      return { file: scene.file, hasAudio: Boolean(probes.get(clip)?.hasAudio), focusX: (fx0 + num(rf?.focusXEnd, fx0)) / 200, focusY: num(rf?.focusY, 50) / 100 };
+    },
+  };
+}
+
+/** The stems and the loudness of a gancho's sound (shared by the page's preview mix, the preview video and the export). */
+async function prepareHookSound(docId: string, hook: HookBlock, workDir: string) {
+  const ffmpegBin = getFfmpegPath();
+  const song = findHookSong(docId);
+  const stems = await buildHookSoundStems({
+    hook,
+    workDir,
+    voiceFileOf: hookVoiceFileOf(docId),
+    decodeSong: song
+      ? (fromSec, durSec) => decodeViralTrailerAudio(ffmpegBin, ['-ss', fromSec.toFixed(3), '-t', durSec.toFixed(3), '-i', song, '-ac', '2', '-ar', '48000'])
+      : undefined,
+  });
+  const probes = new Map<number, { hasAudio: boolean }>();
+  const { catalog, sourceOf } = hookSourceResolver(docId, hook, probes);
+  for (const p of hook.video) {
+    if (p.type !== 'clip' || !p.clip || probes.has(p.clip)) continue;
+    const scene = catalog.get(p.clip);
+    if (scene) probes.set(p.clip, await probeHookScene(scene.file));
+  }
+  const graphBase = {
+    hook,
+    sourceOf,
+    voiceFile: stems.voiceFile,
+    musicFile: stems.musicFile,
+    sfxFile: stems.sfxFile,
+    musicGain: 0.62,
+    sfxGain: 0.9,
+  };
+  // Loudness: a first pass of the sound alone, so every gancho comes out as loud (-14 LUFS, like the export)
+  let integrated = NaN;
+  {
+    const pass = buildHookFfmpeg({ ...graphBase, outW: 1280, outH: 720, fps: HOOK_FPS, mixGainDb: 0 }, true);
+    const measured = await new Promise<string>((resolve) => {
+      execFile(
+        ffmpegBin,
+        ['-hide_banner', '-nostats', ...pass.args, '-filter_complex', `${pass.graph};[aout]ebur128[m]`, '-map', '[m]', '-f', 'null', '-'],
+        { timeout: 300000, maxBuffer: 64 * 1024 * 1024 },
+        (_err, _stdout, stderr) => resolve(String(stderr || ''))
+      );
+    });
+    const m = measured.slice(measured.lastIndexOf('Summary:')).match(/I:\s*(-?\d+(?:\.\d+)?) LUFS/);
+    if (m) integrated = Number(m[1]);
+  }
+  const mixGainDb = Number.isFinite(integrated) ? Math.max(-8, Math.min(9, -14 - integrated)) : 0;
+  return { stems, graphBase, mixGainDb, integrated, provisionalMusic: !song, missingScenes: hook.video.filter((p) => p.type === 'clip' && p.clip && !catalog.has(p.clip)).map((p) => p.clip as number) };
+}
+
+/** The gancho's finished sound as one file for the page to play (kept by what the gancho holds: asked twice, built once). */
+function buildHookSoundMix(docId: string): Promise<HookSoundResult> {
+  const run = async (): Promise<HookSoundResult> => {
+    const hook = readHookBlock(docId);
+    if (!hook || hook.video.length === 0) throw new Error('Este documental todavía no tiene gancho.');
+    const dir = hookBlockDirFor(docId);
+    const song = findHookSong(docId);
+    let songStamp = '';
+    try {
+      if (song) songStamp = `${path.basename(song)}|${Math.round(fs.statSync(song).mtimeMs)}`;
+    } catch {}
+    const hash = sha1Of(
+      JSON.stringify([
+        hook.video.map((p) => [p.type, p.clip, p.fromSec, p.durSec, p.speed, p.volume, p.fadeInSec, p.fadeOutSec, p.act]),
+        hook.audio.map((p) => [p.kind, p.startSec, p.volume, p.voiceKey, p.sfx, p.sfxDurSec, p.pan, p.metal, p.durSec, p.fromSec, p.fadeInSec, p.fadeOutSec]),
+        hook.scenesFrom || '',
+        songStamp,
+      ])
+    ).slice(0, 14);
+    const name = `mezcla_${hash}.m4a`;
+    const file = path.join(dir, name);
+    const metaFile = path.join(dir, `mezcla_${hash}.json`);
+    const cached = fs.existsSync(file) ? readJsonSafe(metaFile) : null;
+    if (cached && Number(cached.totalSec) > 0) return { ...cached, url: hookBlockFileUrl(docId, name), file };
+    const workDir = path.join(dir, 'trabajo');
+    const prep = await prepareHookSound(docId, hook, workDir);
+    const built = buildHookFfmpeg({ ...prep.graphBase, outW: 1280, outH: 720, fps: HOOK_FPS, mixGainDb: prep.mixGainDb }, true);
+    const tmp = path.join(dir, `mezcla_${hash}.haciendo.m4a`);
+    await new Promise<void>((resolve, reject) => {
+      execFile(
+        getFfmpegPath(),
+        ['-hide_banner', '-v', 'error', '-y', ...built.args, '-filter_complex', built.graph, '-map', '[aout]', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmp],
+        { timeout: 300000, maxBuffer: 16 * 1024 * 1024 },
+        (err, _so, se) => (err || !fs.existsSync(tmp) ? reject(new Error(`No se pudo mezclar el sonido del gancho: ${String(se || err?.message || '').slice(-300)}`)) : resolve())
+      );
+    });
+    fs.renameSync(tmp, file);
+    const meta = {
+      totalSec: built.totalSec,
+      lufs: Number.isFinite(prep.integrated) ? Number((prep.integrated + prep.mixGainDb).toFixed(1)) : null,
+      provisionalMusic: prep.provisionalMusic,
+      missingVoice: prep.stems.missingVoice,
+      mixGainDb: prep.mixGainDb,
+      at: Date.now(),
+    };
+    writeFileAtomicUtf8(metaFile, JSON.stringify(meta));
+    // Older mixes of this gancho are removed (the last three are kept: an undo finds its sound ready)
+    try {
+      const old = fs
+        .readdirSync(dir)
+        .filter((n) => /^mezcla_[a-f0-9]+\.m4a$/.test(n))
+        .map((n) => ({ n, t: fs.statSync(path.join(dir, n)).mtimeMs }))
+        .sort((a, b) => b.t - a.t)
+        .slice(3);
+      for (const o of old) {
+        fs.unlinkSync(path.join(dir, o.n));
+        try {
+          fs.unlinkSync(path.join(dir, o.n.replace(/\.m4a$/, '.json')));
+        } catch {}
+      }
+    } catch {}
+    return { ...meta, url: hookBlockFileUrl(docId, name), file, stems: prep.stems } as HookSoundResult;
+  };
+  // One at a time per documentary: two requests in a row share the work files
+  const prev = hookSoundChains.get(docId) || Promise.resolve();
+  const next = prev.catch(() => {}).then(run);
+  hookSoundChains.set(docId, next.catch(() => {}));
+  return next;
+}
+
+/**
+ * Renders a gancho to a video file. `videoArgs`/`audioArgs` decide how it is encoded (the preview uses a light
+ * H.264; an export uses the same encoder, size and rate as the documentary so both can be joined untouched).
+ */
+async function renderHookBlockVideo(opts: {
+  docId: string;
+  hook: HookBlock;
+  outW: number;
+  outH: number;
+  fps: number;
+  videoArgs: string[];
+  audioArgs: string[];
+  formatArgs: string[];
+  outFile: string;
+  onProgress?: (fraction: number) => void;
+  onChild?: (proc: any) => void;
+}): Promise<{ totalSec: number; lufs: number | null; provisionalMusic: boolean; missingScenes: number[]; missingVoice: number }> {
+  const { docId, hook } = opts;
+  const dir = hookBlockDirFor(docId);
+  const workDir = path.join(dir, `trabajo_video_${Date.now()}`);
+  fs.mkdirSync(workDir, { recursive: true });
+  try {
+    const prep = await prepareHookSound(docId, hook, workDir);
+    if (prep.missingScenes.length > 0) {
+      throw new Error(`El gancho usa escenas que no están en esta Mac: ${prep.missingScenes.slice(0, 8).join(', ')}.`);
+    }
+    const assFile = path.join(workDir, 'palabras.ass');
+    const hasWords = hook.words.length > 0;
+    if (hasWords) fs.writeFileSync(assFile, hookWordsAss({ outW: opts.outW, outH: opts.outH, words: hook.words }), 'utf8');
+    const built = buildHookFfmpeg(
+      {
+        ...prep.graphBase,
+        outW: opts.outW,
+        outH: opts.outH,
+        fps: opts.fps,
+        mixGainDb: prep.mixGainDb,
+        ...(hasWords ? { assFile, fontsDir: path.join(process.cwd(), 'data', 'fonts') } : {}),
+      },
+      false
+    );
+    const graphFile = path.join(workDir, 'grafo.txt');
+    fs.writeFileSync(graphFile, built.graph, 'utf8');
+    const args = [
+      '-hide_banner',
+      '-nostats',
+      '-y',
+      '-progress',
+      'pipe:1',
+      ...built.args,
+      '-filter_complex_script',
+      graphFile,
+      '-map',
+      '[vout]',
+      '-map',
+      '[aout]',
+      '-r',
+      String(opts.fps),
+      ...opts.videoArgs,
+      ...opts.audioArgs,
+      '-t',
+      built.totalSec.toFixed(4),
+      ...opts.formatArgs,
+      opts.outFile,
+    ];
+    await new Promise<void>((resolve, reject) => {
+      const proc = spawn(getFfmpegPath(), args);
+      opts.onChild?.(proc);
+      let stderrTail = '';
+      const killTimer = setTimeout(() => {
+        try {
+          proc.kill('SIGKILL');
+        } catch {}
+      }, 1200000);
+      proc.stdout.on('data', (chunk: Buffer) => {
+        const m = String(chunk).match(/out_time_(?:us|ms)=(\d+)/g);
+        if (m && opts.onProgress) opts.onProgress(Math.max(0, Math.min(1, Number(m[m.length - 1].split('=')[1]) / 1e6 / Math.max(1, built.totalSec))));
+      });
+      proc.stderr.on('data', (chunk: Buffer) => {
+        stderrTail = (stderrTail + String(chunk)).slice(-3000);
+      });
+      proc.on('error', (e) => {
+        clearTimeout(killTimer);
+        reject(e);
+      });
+      proc.on('close', (code, signal) => {
+        clearTimeout(killTimer);
+        if (code === 0 && fs.existsSync(opts.outFile)) resolve();
+        else reject(new Error(`ffmpeg no pudo montar el gancho (salida ${code ?? signal}): ${stderrTail.slice(-600)}`));
+      });
+    });
+    return {
+      totalSec: built.totalSec,
+      lufs: Number.isFinite(prep.integrated) ? Number((prep.integrated + prep.mixGainDb).toFixed(1)) : null,
+      provisionalMusic: prep.provisionalMusic,
+      missingScenes: prep.missingScenes,
+      missingVoice: prep.stems.missingVoice,
+    };
+  } finally {
+    try {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+/** Shifts every time of an SRT text by `offsetSec`. */
+function shiftSrtText(srt: string, offsetSec: number): string {
+  const fmt = (ms: number) => {
+    const t = Math.max(0, Math.round(ms));
+    const h = Math.floor(t / 3600000);
+    const m = Math.floor((t % 3600000) / 60000);
+    const s = Math.floor((t % 60000) / 1000);
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(t % 1000).padStart(3, '0')}`;
+  };
+  return String(srt || '').replace(/(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})/g, (_m, h, mi, s, ms) =>
+    fmt((Number(h) * 3600 + Number(mi) * 60 + Number(s)) * 1000 + Number(ms) + offsetSec * 1000)
+  );
+}
+
+/**
+ * Puts a documentary's gancho in front of its finished export. The gancho is encoded like the documentary's
+ * own segments (same encoder, size, rate and sound format) and both are joined without touching a frame of
+ * the documentary. Returns the gancho's length, or 0 when the documentary has none (the export is left as is).
+ */
+async function prependHookBlockToExport(opts: {
+  docId: string;
+  finalPath: string;
+  workDir: string;
+  outW: number;
+  outH: number;
+  fps: number;
+  bitrateMbps: number;
+  is8K: boolean;
+  videoTagArgs: string[];
+  onStage: (label: string) => void;
+  onChild: (proc: any) => void;
+  isCancelled: () => boolean;
+}): Promise<{ hookSec: number; note: string }> {
+  const hook = readHookBlock(opts.docId);
+  if (!hook || hook.video.length === 0) return { hookSec: 0, note: 'sin gancho' };
+  const ffmpegBin = getFfmpegPath();
+  opts.onStage('Montando el gancho de apertura…');
+  // The documentary's own sound format decides the gancho's (they are joined without re-encoding)
+  const probeText = await new Promise<string>((resolve) => {
+    execFile(ffmpegBin, ['-hide_banner', '-i', opts.finalPath], { timeout: 60000 }, (_e, _so, se) => resolve(String(se || '')));
+  });
+  const rateM = probeText.match(/Audio: aac[^\n]*?(\d{4,6}) Hz/);
+  const audioRate = rateM ? Number(rateM[1]) : 44100;
+  const hookTs = path.join(opts.workDir, 'gancho.ts');
+  const hw = opts.is8K
+    ? ['-c:v', 'hevc_videotoolbox', '-realtime', 'true', '-b:v', `${opts.bitrateMbps}M`, '-tag:v', 'hvc1']
+    : ['-c:v', 'h264_videotoolbox', '-realtime', 'true', '-b:v', `${opts.bitrateMbps}M`, '-profile:v', 'high'];
+  const sw = opts.is8K
+    ? ['-c:v', 'libx265', '-preset', 'ultrafast', '-b:v', `${opts.bitrateMbps}M`, '-tag:v', 'hvc1']
+    : ['-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', `${opts.bitrateMbps}M`, '-maxrate', `${Math.round(opts.bitrateMbps * 1.25)}M`, '-bufsize', `${Math.round(opts.bitrateMbps * 2)}M`];
+  const renderWith = (videoArgs: string[]) =>
+    renderHookBlockVideo({
+      docId: opts.docId,
+      hook,
+      outW: opts.outW,
+      outH: opts.outH,
+      fps: opts.fps,
+      videoArgs: [...videoArgs, '-pix_fmt', 'yuv420p'],
+      audioArgs: ['-c:a', 'aac', '-b:a', '256k', '-ar', String(audioRate), '-ac', '2'],
+      formatArgs: ['-muxpreload', '0', '-muxdelay', '0', '-f', 'mpegts'],
+      outFile: hookTs,
+      onChild: opts.onChild,
+    });
+  let info;
+  try {
+    info = await renderWith(hw);
+  } catch (hwErr) {
+    if (opts.isCancelled() || opts.is8K) throw hwErr;
+    info = await renderWith(sw);
+  }
+  if (opts.isCancelled()) throw new Error(RENDER_CANCELLED_MESSAGE);
+  opts.onStage('Uniendo el gancho con el documental…');
+  // The documentary goes through a pipe as a transport stream, so the join never needs a second copy of it on disk
+  const docFifo = path.join(opts.workDir, 'documental.ts');
+  execSync(`mkfifo "${docFifo.replace(/"/g, '\\"')}"`);
+  const listFile = path.join(opts.workDir, 'gancho_union.txt');
+  const q = (p: string) => p.replace(/'/g, "'\\''");
+  fs.writeFileSync(listFile, `file '${q(hookTs)}'\nfile '${q(docFifo)}'\n`, 'utf8');
+  const joined = opts.finalPath.replace(/\.mp4$/i, '') + '.__gancho.mp4';
+  const run = (args: string[], label: string) =>
+    new Promise<void>((resolve, reject) => {
+      const proc = spawn(ffmpegBin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+      opts.onChild(proc);
+      let tail = '';
+      proc.stderr?.on('data', (d) => {
+        tail = (tail + d.toString()).slice(-2000);
+      });
+      proc.on('error', reject);
+      proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${label} (salida ${code}): ${tail.slice(-500)}`))));
+    });
+  const feeder = run(
+    ['-hide_banner', '-v', 'error', '-y', '-i', opts.finalPath, '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy', '-bsf:v', opts.is8K ? 'hevc_mp4toannexb' : 'h264_mp4toannexb', '-muxpreload', '0', '-muxdelay', '0', '-f', 'mpegts', docFifo],
+    'No se pudo leer el documental para unirlo al gancho'
+  );
+  feeder.catch(() => {});
+  const joiner = run(
+    ['-hide_banner', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy', '-bsf:a', 'aac_adtstoasc', ...opts.videoTagArgs, '-movflags', '+faststart', joined],
+    'No se pudo unir el gancho con el documental'
+  );
+  try {
+    await Promise.all([feeder, joiner]);
+  } catch (e) {
+    try {
+      fs.unlinkSync(joined);
+    } catch {}
+    throw e;
+  }
+  if (opts.isCancelled()) {
+    try {
+      fs.unlinkSync(joined);
+    } catch {}
+    throw new Error(RENDER_CANCELLED_MESSAGE);
+  }
+  fs.unlinkSync(opts.finalPath);
+  fs.renameSync(joined, opts.finalPath);
+  return {
+    hookSec: info.totalSec,
+    note: `${info.totalSec.toFixed(1)} s, ${info.lufs ?? '?'} LUFS${info.provisionalMusic ? ', música provisional' : ''}${info.missingVoice ? `, ${info.missingVoice} frase(s) sin voz` : ''}`,
+  };
+}
+
+app.get('/api/hook-block', (req, res) => {
+  try {
+    const docId = String(req.query.docId || '');
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    const hook = readHookBlock(docId);
+    const draft = readJsonSafe(hookBlockDraftFile(docId)) || null;
+    const song = findHookSong(docId);
+    const preview = readJsonSafe(path.join(hookBlockDirFor(docId), 'vista.json'));
+    const previewOk = preview?.fileName && fs.existsSync(path.join(hookBlockDirFor(docId), String(preview.fileName)));
+    const scenesFrom = String(hook?.scenesFrom || draft?.scenesFrom || '');
+    const scenes =
+      String(req.query.scenes || '') === '1'
+        ? hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).map((s) => ({
+            clip: s.clip,
+            still: s.still,
+            voice: s.voice,
+            image: s.image,
+            url: `/api/hook-block/scene?docId=${encodeURIComponent(docId)}&clip=${s.clip}`,
+          }))
+        : undefined;
+    res.json({
+      ok: true,
+      hook,
+      durationSec: hookDurationSec(hook),
+      draft,
+      job: hookBlockJobs.get(docId) || null,
+      song: song ? path.basename(song) : '',
+      preview: previewOk ? { ...preview, url: hookBlockFileUrl(docId, String(preview.fileName), Number(preview.builtAt) || 0) } : null,
+      scenesFrom,
+      ...(scenes ? { scenes } : {}),
+    });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo leer el gancho.') });
+  }
+});
+
+// The pieces as changed on the page
+app.post('/api/hook-block/save', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc || !req.body?.hook) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+    const prev = readHookBlock(docId);
+    const hook = writeHookBlock(docId, { ...req.body.hook, recipe: req.body.hook.recipe || prev?.recipe, scenesFrom: req.body.hook.scenesFrom ?? prev?.scenesFrom });
+    res.json({ ok: true, hook, durationSec: hookDurationSec(hook) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar el gancho.') });
+  }
+});
+
+// The order for Gemini that writes the gancho's script (the page sends it through the extension)
+app.get('/api/hook-block/order', (req, res) => {
+  try {
+    const docId = String(req.query.docId || '');
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    const scenesFrom = String(req.query.scenesFrom || readHookBlock(docId)?.scenesFrom || readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || '');
+    res.json({ ok: true, prompt: buildHookBlockOrder(doc, hookScenesDoc(docId, scenesFrom)) });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo preparar el pedido del gancho.') });
+  }
+});
+
+// The script as edited on the page
+app.post('/api/hook-block/recipe', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    if (!docId || !req.body?.recipe) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+    if (req.body.scenesFrom !== undefined) {
+      fs.mkdirSync(hookBlockDirFor(docId), { recursive: true });
+      const prev = readJsonSafe(hookBlockDraftFile(docId)) || {};
+      writeFileAtomicUtf8(hookBlockDraftFile(docId), JSON.stringify({ ...prev, scenesFrom: String(req.body.scenesFrom || '') }));
+    }
+    const at = saveHookBlockDraft(docId, req.body.recipe, 'manual');
+    res.json({ ok: true, at, draft: readJsonSafe(hookBlockDraftFile(docId)) });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo guardar el guion del gancho.') });
+  }
+});
+
+// Builds (or builds again) the gancho's pieces from its script. A background job (the voice takes a while);
+// its progress is read with GET /api/hook-block.
+app.post('/api/hook-block/build', (req, res) => {
+  const docId = String(req.body?.docId || '');
+  if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+  const running = hookBlockJobs.get(docId);
+  if (running && running.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
+  const draft = readJsonSafe(hookBlockDraftFile(docId));
+  const recipe = req.body?.recipe || draft?.recipe || readHookBlock(docId)?.recipe;
+  if (!recipe) return res.status(400).json({ ok: false, error: 'Este documental todavía no tiene guion de gancho.' });
+  const scenesFrom = String(req.body?.scenesFrom ?? draft?.scenesFrom ?? readHookBlock(docId)?.scenesFrom ?? '');
+  const job: HookBlockJob = { docId, kind: 'build', status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
+  hookBlockJobs.set(docId, job);
+  buildHookBlockFromRecipe(docId, recipe, scenesFrom, job)
+    .then(() => {
+      job.status = 'done';
+      job.step = 'Listo';
+      job.pct = 100;
+      job.finishedAt = Date.now();
+    })
+    .catch((err: any) => {
+      job.status = 'error';
+      job.error = String(err?.message || err).slice(0, 900);
+      job.finishedAt = Date.now();
+      console.error('[Gancho] Falló:', job.error);
+    });
+  res.json({ ok: true, started: true, job });
+});
+
+// One spoken line (a line added or rewritten on the page)
+app.post('/api/hook-block/voice', async (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    const text = sanitizeBrandSafeEditorialText(String(req.body?.text || '').replace(/\s+/g, ' ').trim());
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc || text.length < 2) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+    const line = await ensureHookVoiceLine(
+      docId,
+      text,
+      { voice: String(doc.selectedVoice || 'Charon'), language: String(doc.selectedLanguage || 'es-la') },
+      req.body?.mood === 'calm' ? 'calm' : 'drive'
+    );
+    res.json({ ok: true, voiceKey: line.key, durSec: line.durSec, text });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo crear la voz.') });
+  }
+});
+
+// The gancho's sound, mixed, for the page to play
+app.post('/api/hook-block/sound', async (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    const mix = await buildHookSoundMix(docId);
+    res.json({ ok: true, url: mix.url, totalSec: mix.totalSec, lufs: mix.lufs, provisionalMusic: mix.provisionalMusic, missingVoice: mix.missingVoice });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo mezclar el sonido del gancho.') });
+  }
+});
+
+// The gancho's song, as the extension hands it over from Suno (a data URL); `remove` goes back to the provisional music
+app.post('/api/hook-block/music', async (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc) return res.status(400).json({ ok: false, error: 'No se encontró el documental.' });
+    const dir = hookBlockDirFor(docId);
+    fs.mkdirSync(dir, { recursive: true });
+    if (req.body?.remove) {
+      for (const n of HOOK_SONG_NAMES) if (fs.existsSync(path.join(dir, n))) fs.unlinkSync(path.join(dir, n));
+      return res.json({ ok: true, song: '' });
+    }
+    const m = String(req.body?.audioDataUrl || '').match(/^data:([^;,]+)[^,]*;base64,(.+)$/s);
+    if (!m) return res.status(400).json({ ok: false, error: 'Faltan datos de la canción.' });
+    const mime = m[1].toLowerCase();
+    const ext = /mpeg|mp3/.test(mime) ? 'mp3' : /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : '';
+    const data = Buffer.from(m[2], 'base64');
+    if (!ext || data.length < 50000) return res.status(400).json({ ok: false, error: 'La canción llegó vacía o en un formato que no se puede usar.' });
+    const tmp = path.join(dir, `musica.nueva.${ext}`);
+    fs.writeFileSync(tmp, data);
+    for (const n of HOOK_SONG_NAMES) if (fs.existsSync(path.join(dir, n))) fs.unlinkSync(path.join(dir, n));
+    fs.renameSync(tmp, path.join(dir, `musica.${ext}`));
+    const hook = readHookBlock(docId);
+    if (hook) writeHookBlock(docId, await placeHookSong(docId, hook));
+    res.json({ ok: true, song: `musica.${ext}` });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar la canción.') });
+  }
+});
+
+// The gancho alone as a video file, to look at it outside the editor. A background job.
+app.post('/api/hook-block/render', (req, res) => {
+  const docId = String(req.body?.docId || '');
+  const hook = docId ? readHookBlock(docId) : null;
+  if (!hook || hook.video.length === 0) return res.status(400).json({ ok: false, error: 'Este documental todavía no tiene gancho.' });
+  const running = hookBlockJobs.get(docId);
+  if (running && running.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
+  const job: HookBlockJob = { docId, kind: 'render', status: 'running', step: 'Montando el gancho', pct: 0, startedAt: Date.now() };
+  hookBlockJobs.set(docId, job);
+  const dir = hookBlockDirFor(docId);
+  const stamp = Date.now();
+  const vertical = req.body?.aspectRatio === '9:16';
+  const fileName = `gancho_${stamp}.mp4`;
+  const tmp = path.join(dir, `gancho_${stamp}.haciendo.mp4`);
+  renderHookBlockVideo({
+    docId,
+    hook,
+    outW: vertical ? 1080 : 1920,
+    outH: vertical ? 1920 : 1080,
+    fps: HOOK_FPS,
+    videoArgs: ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p'],
+    audioArgs: ['-c:a', 'aac', '-b:a', '192k'],
+    formatArgs: ['-movflags', '+faststart'],
+    outFile: tmp,
+    onProgress: (f) => {
+      job.pct = Math.max(job.pct, Math.round(5 + f * 93));
+    },
+  })
+    .then((info) => {
+      for (const f of fs.readdirSync(dir)) {
+        if (/^gancho_\d+\.mp4$/.test(f) || (/\.haciendo\.mp4$/.test(f) && f !== path.basename(tmp))) {
+          try {
+            fs.unlinkSync(path.join(dir, f));
+          } catch {}
+        }
+      }
+      fs.renameSync(tmp, path.join(dir, fileName));
+      writeFileAtomicUtf8(path.join(dir, 'vista.json'), JSON.stringify({ fileName, builtAt: stamp, hookUpdatedAt: hook.updatedAt, durationSec: info.totalSec, lufs: info.lufs, provisionalMusic: info.provisionalMusic, missingVoice: info.missingVoice }));
+      job.status = 'done';
+      job.step = 'Listo';
+      job.pct = 100;
+      job.finishedAt = Date.now();
+      console.log(`[Gancho] ${docId}: ${info.totalSec.toFixed(1)} s, ${hook.video.length} piezas de imagen, ${hook.audio.length} de sonido, mezcla ${info.lufs ?? '?'} LUFS`);
+    })
+    .catch((err: any) => {
+      try {
+        fs.unlinkSync(tmp);
+      } catch {}
+      job.status = 'error';
+      job.error = String(err?.message || err).slice(0, 900);
+      job.finishedAt = Date.now();
+      console.error('[Gancho] Falló el montaje:', job.error);
+    });
+  res.json({ ok: true, started: true, job });
+});
+
+// A scene of the documentary as a small video for the page's preview
+app.get('/api/hook-block/scene', async (req, res) => {
+  try {
+    const docId = String(req.query.docId || '');
+    const clip = Number(req.query.clip);
+    const hook = readHookBlock(docId);
+    const scenesFrom = String(hook?.scenesFrom || readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || '');
+    const scene = hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).find((s) => s.clip === clip);
+    if (!scene) return res.status(404).json({ ok: false, error: 'Esa escena no está en esta Mac.' });
+    const proxy = await ensureHookSceneProxy(scene.file);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.sendFile(proxy);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo preparar la escena.') });
+  }
+});
+
+// A gancho's own files (its mixed sound, its preview video)
+app.get('/api/hook-block/file/:dir/:name', (req, res) => {
+  const dirName = String(req.params.dir || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const name = String(req.params.name || '');
+  if (!dirName || !/^[a-zA-Z0-9_.-]+\.(m4a|mp4|wav)$/.test(name) || name.includes('..')) return res.status(400).end();
+  const file = path.join(HOOK_BLOCKS_DIR, dirName, name);
+  if (!fs.existsSync(file)) return res.status(404).end();
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.sendFile(file);
 });
 
 // ============================================================================
