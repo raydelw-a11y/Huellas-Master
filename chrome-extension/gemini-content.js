@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 26) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 26;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 27) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 27;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -1588,6 +1588,58 @@
     return result;
   }
 
+  // The order already left but its text is still in the box: empty it so it is not sent again by accident.
+  // Seen right after sending (long prompts go out as a "pasted text" chip and the text stays, once doubled) and
+  // also seconds later, when a chat created from the Notebook page moves to its own /app/<id> address and Gemini
+  // puts the text back (Video 33, 12/03/2026) — so the watcher calls this too. Returns the length removed.
+  function clearLeftoverSentPrompt(rawPrompt, initialUserQueries, stageNumber, where) {
+    try {
+      const promptText = String(rawPrompt || '');
+      if (promptText.length < 200) return 0;
+      const sentAlready =
+        isGeminiStillGenerating() ||
+        document.querySelectorAll('user-query, [data-message-author-role="user"]').length >
+          (Number(initialUserQueries) || 0);
+      if (!sentAlready) return 0;
+      const leftEl = findPromptInput();
+      if (!leftEl) return 0;
+      const isField = leftEl.tagName === 'TEXTAREA' || leftEl.tagName === 'INPUT';
+      // A page that is not drawn (hidden tab) can give an empty innerText while the text is there
+      const shownText = String((isField ? leftEl.value : leftEl.innerText) || '').trim();
+      const domText = isField ? '' : String(leftEl.textContent || '').trim();
+      const leftText = domText.length > shownText.length ? domText : shownText;
+      if (leftText.length <= 200) return 0;
+      const squashLeft = (x) => String(x || '').replace(/\s+/g, ' ').toLowerCase();
+      const promptProbe = squashLeft(promptText.slice(0, 80));
+      if (promptProbe.length <= 20 || !squashLeft(leftText.slice(0, 400)).includes(promptProbe.slice(0, 60))) return 0;
+      leftEl.focus();
+      if (isField) {
+        leftEl.value = '';
+      } else {
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(leftEl);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        try {
+          document.execCommand('delete', false);
+        } catch {}
+        if (String(leftEl.textContent || '').trim().length > 0) leftEl.innerHTML = '<p><br></p>';
+      }
+      leftEl.dispatchEvent(new Event('input', { bubbles: true }));
+      chrome.runtime
+        .sendMessage({
+          type: 'HUELLAS_DEBUG_LOG',
+          event: 'gemini:cleared-leftover-prompt',
+          data: { stage: stageNumber, leftLen: leftText.length, where: where || '', path: window.location.pathname },
+        })
+        .catch(() => {});
+      return leftText.length;
+    } catch {
+      return 0;
+    }
+  }
+
   function watchForNewResponse(initialCount, initialLastText, meta) {
     if (activeWatchTimer) clearInterval(activeWatchTimer);
     if (meta && meta.enableDeepResearch) {
@@ -1616,6 +1668,28 @@
     // While Gemini is still thinking, the reply holds only the title of its current thought followed by the
     // "Gemini said" label, with no answer under it. That is never a result: with Thinking High it can last
     // several minutes (Etapa 1 · Paso 1 was once saved as "Optimizando la extensión… / Gemini said").
+    // Gemini's own failure notice ("An error occurred · Try again") in place of the answer. It reads as
+    // "An error occurred / Gemini said", i.e. like a thought title, so the watcher kept waiting for an answer
+    // that was never coming (Video 33, Etapa 1 · Paso 3, 12/03/2026: six minutes thinking, then this).
+    // Gemini draws it in its own <response-failure-notice> element, whatever the language.
+    const isGeminiFailureTurn = (t) => {
+      const probe = String(t || '').replace(/\s+/g, ' ').trim();
+      if (probe.length >= 160) return false;
+      if (
+        /^(?:gemini said\s*)?(?:an error occurred|something went wrong|se ha producido un error|se produjo un error|ha ocurrido un error|ocurri[oó] un error|algo sali[oó] mal)\b/i.test(
+          probe
+        )
+      ) {
+        return true;
+      }
+      try {
+        const turnEls = getModelResponseElements();
+        const noticeEl = turnEls.length ? turnEls[turnEls.length - 1].querySelector('response-failure-notice') : null;
+        return Boolean(noticeEl && String(noticeEl.textContent || '').trim().length > 0);
+      } catch {
+        return false;
+      }
+    };
     const isThinkingOnlyText = (t) => {
       const text = String(t || '').trim();
       return text.length < 400 && /(?:^|\n)\s*(?:gemini said|gemini dijo|dijo gemini)[.…:]*\s*$/i.test(text);
@@ -1749,8 +1823,18 @@
     // Real clock, not a tick count: in a hidden tab the ticks can slow to one a minute and the time limits
     // below would then take hours.
     const watchStartedAtReal = Date.now();
+    let lastLeftoverPromptCheckAt = Date.now();
+    let leftoverPromptClears = 0;
     activeWatchTimer = setInterval(() => {
       elapsedMs = Date.now() - watchStartedAtReal;
+
+      // The sent text can come back to the box after the first clean-up (see clearLeftoverSentPrompt)
+      if (meta && meta.rawPrompt && leftoverPromptClears < 5 && Date.now() - lastLeftoverPromptCheckAt > 4000) {
+        lastLeftoverPromptCheckAt = Date.now();
+        if (clearLeftoverSentPrompt(meta.rawPrompt, meta.initialUserQueries, meta.stageNumber, 'watching') > 0) {
+          leftoverPromptClears++;
+        }
+      }
 
       // Hidden page while an order runs: ask to be put in front (granted only if nobody is at the Mac)
       if (document.hidden && Date.now() - lastUnattendedFocusAskAt > 30000) {
@@ -1994,14 +2078,17 @@
 
         // While Gemini watches a YouTube video it only shows its own status lines ("Analyzing video content",
         // "Gemini said"): that is not the answer yet, keep waiting
+        // ...unless what it shows is its failure notice with nothing running: that turn is over
+        const geminiFailedNow = !stillStreaming && !isImageOrder && isGeminiFailureTurn(latest.text);
         if (
+          !geminiFailedNow &&
           latest.text.length < 400 &&
           /analy[sz]ing (the )?video|analizando (el )?(contenido del )?v[ií]deo|buscando en la web|searching the web|^\s*(gemini said|gemini dijo|pensando|thinking)[.…]*\s*$/im.test(latest.text) &&
           elapsedMs < 15 * 60 * 1000
         ) {
           stableTicks = 0;
         }
-        if (isThinkingOnlyText(latest.text) && elapsedMs < 40 * 60 * 1000) {
+        if (!geminiFailedNow && isThinkingOnlyText(latest.text) && elapsedMs < 40 * 60 * 1000) {
           stableTicks = 0;
         }
 
@@ -2263,11 +2350,32 @@
               /no me han programado|no puedo ayudarte con eso|no puedo ayudar con eso|soy (?:solo )?un modelo de lenguaje|I'm not able to help|I can(?:'|no)t help with that|I'm just a language model|I'm not programmed|parece que no tengo acceso a ese contenido|don(?:'|’)t seem to have access to that content/i.test(
                 String(resolvedText || '')
               );
+            // Gemini's own failure notice ("An error occurred · Try again") is not an answer either: after six
+            // minutes thinking, Video 33's Stage 1 Step 3 ended in it and it was delivered as the result (12/03/2026)
+            const failureProbe = String(rawTurnText || '').replace(/\s+/g, ' ').trim();
+            const looksLikeGeminiFailure = !isImageOrder && isGeminiFailureTurn(rawTurnText);
+            const canRetryThisOrder = Boolean(
+              meta && meta.originalOrder && (Number(meta.originalOrder.__phantomRetries) || 0) < 2
+            );
+            if (looksLikeGeminiFailure && !canRetryThisOrder) {
+              isBusyWithOrder = false;
+              try {
+                chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
+              } catch {}
+              try {
+                chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:failure-gave-up', data: { stage: meta && meta.stageNumber, text: failureProbe.slice(0, 120) } }).catch(() => {});
+              } catch {}
+              reportStatus(
+                'ERROR',
+                `⛔ Gemini dio error al generar la respuesta («${failureProbe.slice(0, 60)}»), también al reenviar la orden. No se guardó nada; vuelve a enviarla más tarde.`,
+                meta
+              );
+              processNextQueuedPrompt();
+              return;
+            }
             if (
-              looksLikeGeminiRefusal &&
-              meta &&
-              meta.originalOrder &&
-              (Number(meta.originalOrder.__phantomRetries) || 0) < 2
+              (looksLikeGeminiRefusal || looksLikeGeminiFailure) &&
+              canRetryThisOrder
             ) {
               isBusyWithOrder = false;
               const retryOrder = {
@@ -2275,9 +2383,15 @@
                 __phantomRetries: (Number(meta.originalOrder.__phantomRetries) || 0) + 1,
               };
               try {
-                chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:refusal-retry', data: { stage: meta.stageNumber, retry: retryOrder.__phantomRetries, text: String(resolvedText).slice(0, 120) } }).catch(() => {});
+                chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:refusal-retry', data: { stage: meta.stageNumber, retry: retryOrder.__phantomRetries, failure: looksLikeGeminiFailure, text: String(looksLikeGeminiFailure ? failureProbe : resolvedText).slice(0, 120) } }).catch(() => {});
               } catch {}
-              reportStatus('WORKING', '🔁 Gemini rechazó la orden sin motivo; reenviándola...', { stageNumber: meta.stageNumber });
+              reportStatus(
+                'WORKING',
+                looksLikeGeminiFailure
+                  ? `🔁 Gemini dio error al generar la respuesta; reenviando la orden (intento ${retryOrder.__phantomRetries + 1} de 3)...`
+                  : '🔁 Gemini rechazó la orden sin motivo; reenviándola...',
+                { stageNumber: meta.stageNumber }
+              );
               chrome.runtime
                 .sendMessage({
                   type: 'GEMINI_NAVIGATE_AND_RESUME',
@@ -5248,41 +5362,7 @@
 
           // Very long prompts are sent by Gemini as an attached "pasted text" chip and the text can stay in the box
           // (once even doubled): when the order already left, empty the box so it is not sent again by accident
-          try {
-            const sentAlready =
-              isGeminiStillGenerating() ||
-              document.querySelectorAll('user-query, [data-message-author-role="user"]').length > initialUserQueries;
-            const leftEl = findPromptInput();
-            const leftText = String((leftEl && (leftEl.value ?? leftEl.innerText ?? leftEl.textContent)) || '').trim();
-            const squashLeft = (x) => String(x || '').replace(/\s+/g, ' ').toLowerCase();
-            const promptProbe = squashLeft(rawPrompt.slice(0, 80));
-            if (
-              sentAlready &&
-              leftEl &&
-              leftText.length > 200 &&
-              promptProbe.length > 20 &&
-              squashLeft(leftText.slice(0, 400)).includes(promptProbe.slice(0, 60))
-            ) {
-              leftEl.focus();
-              if (leftEl.tagName === 'TEXTAREA' || leftEl.tagName === 'INPUT') {
-                leftEl.value = '';
-              } else {
-                const selection = window.getSelection();
-                const range = document.createRange();
-                range.selectNodeContents(leftEl);
-                selection.removeAllRanges();
-                selection.addRange(range);
-                try {
-                  document.execCommand('delete', false);
-                } catch {}
-                if (String(leftEl.innerText || '').trim().length > 0) leftEl.innerHTML = '<p><br></p>';
-              }
-              leftEl.dispatchEvent(new Event('input', { bubbles: true }));
-              chrome.runtime
-                .sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:cleared-leftover-prompt', data: { stage: payload.stageNumber, leftLen: leftText.length } })
-                .catch(() => {});
-            }
-          } catch {}
+          clearLeftoverSentPrompt(rawPrompt, initialUserQueries, payload.stageNumber, 'after-send');
 
           try {
             const dbgInput = findPromptInput();
