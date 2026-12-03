@@ -1,119 +1,12 @@
 [
   {
-    "id": "doc-1796304464154-ixuz",
-    "title": "Video 33 La Flota de Indias",
-    "subtitle": "",
-    "productionType": "DOCUMENTAL_16X9",
-    "status": "planificacion",
-    "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-03T13:31:35.301Z",
-    "promptConfig": {
-      "TIPO_PRODUCCION": "REELS",
-      "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
-      "SUB_OPCION_REELS": "16X9",
-      "SINCRONIZACION_CLIP_1": "VOZ_EN_CLIP_2",
-      "TEXTO_PANTALLA_CLIP_1": "CAPCUT_MANUAL",
-      "DURACION_CLIP_1": "6",
-      "DURACION_CLIPS": "8_SEGUNDOS",
-      "BROLL_ESTATICO_INTERVALO_MIN": "2",
-      "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
-      "UBICACION_INTRO_MARCA": "INTRO_POST_SLOGAN",
-      "TEMA_VIDEO": "La Flota de Indias: cómo España cruzó durante más de dos siglos un océano lleno de piratas con el mayor tesoro del mundo. Paradoja central: las películas muestran piratas asaltando galeones cargados de oro, pero en más de doscientos años casi nunca se capturó una flota entera.\n\nTÍTULO: \"Cómo España cruzó un océano lleno de piratas con el mayor tesoro del mundo (Flota de Indias)\". Alternativa: \"Por qué los piratas casi nunca lograron robar el tesoro español\".\n\nMINIATURA: ilustración estilo caricatura, SIN TEXTO: un galeón español enorme rebosando plata, rodeado de barquitos piratas diminutos con cara de frustración; detalle cómico: un loro con parche en el ojo.\n\nGANCHO (primeros 12 s, con chiste): \"Durante más de doscientos años, el mayor tesoro del planeta cruzó el Atlántico cada año, por la misma ruta y casi en las mismas fechas. Todos los piratas del mundo lo sabían. Y casi nunca consiguieron tocarlo.\"\n\nMETÁFORA CENTRAL (repetir a lo largo del video): \"La caja fuerte que cruzaba el océano.\"\n\nESTRUCTURA (un giro cada 30-45 s, sin relleno):\n1) Potosí y Zacatecas: la montaña de plata y el problema de llevarla hasta España.\n2) Los primeros asaltos de corsarios franceses y la decisión de navegar en convoy.\n3) El sistema: dos flotas al año (Nueva España y Tierra Firme); Sevilla y la Casa de Contratación; Veracruz, Portobelo y Cartagena; La Habana como punto de reunión para el regreso.\n4) El galeón como caja fuerte flotante y los galeones de escolta (Armada de la Guardia).\n5) La ruta: la burocracia que registraba cada moneda, el tren de mulas por el istmo de Panamá y la feria de Portobelo.\n6) GIRO: el verdadero enemigo no eran los piratas, sino los huracanes (flota de 1622 con el Nuestra Señora de Atocha; flota de 1715).\n7) Las pocas veces que falló: Piet Hein en la bahía de Matanzas (1628), Blake (1656-1657), Vigo (1702) y el galeón San José (1708).\n8) Ironía final: la plata que llegaba intacta arruinó a España (inflación, deudas, bancarrotas de Felipe II) y acabó en manos de banqueros extranjeros y en China; el real de a ocho como primera moneda mundial.\n9) PREGUNTA FINAL polémica para comentarios: \"¿De quién debe ser hoy el tesoro del galeón San José: de España, de Colombia, de los pueblos de donde salió la plata o de quien lo rescate?\"\n\nTONO: divulgativo, ágil y con humor seco, estilo explicador ilustrado; ritmo sin relleno. PÚBLICO: hispanohablante, sobre todo México y España. DURACIÓN OBJETIVO: ~9-10 minutos.\n\nVERIFICAR en la investigación (todos los datos y fechas son de memoria): años de inicio y fin del sistema de flotas; cuántas flotas enteras se perdieron ante enemigos y cuántas por tormentas; cifras de plata de Potosí y Zacatecas y del total que cruzó el Atlántico; primeros asaltos de corsarios franceses que motivaron el convoy; número de flotas al año, fechas de salida y puertos; fechas, barcos y botín de Matanzas (1628), Blake (1656-1657), Vigo (1702) y San José (1708); naufragios de 1622 (Atocha) y 1715; número y fechas de las bancarrotas de Felipe II; qué parte de la plata acabó en China y con banqueros genoveses y alemanes; el real de a ocho como moneda mundial; estado actual del litigio por el San José.",
-      "TIEMPO_EPOCA": "Año 1545 - 1790 (Potosí 1545, convoyes obligatorios desde la década de 1560, Matanzas 1628, San José 1708, flota de 1715)",
-      "LUGAR_HISTORICO": "Sevilla y Cádiz (España); Veracruz (México); Portobelo (Panamá); Cartagena de Indias (Colombia); La Habana (Cuba); océano Atlántico",
-      "EXCLUIR_PARTES_ANTERIORES": "Video nuevo (no es secuela). Centrarse en el sistema de flotas y en por qué casi nunca fue capturado: no convertirlo en una historia general de la conquista de América ni en una biografía de piratas famosos.",
-      "DURACION_TOTAL_SEGUNDOS": "600",
-      "DURACION_MANUAL_CONFIRMADA": "SI",
-      "TIPOLOGIA_VIDEO": "1. Un suceso histórico + 8. Una curiosidad",
-      "SELECTED_VIDEO_ANALYSES_IDS": "fRQL6LEjwFg",
-      "SELECTED_VIDEO_ANALYSES_BLOCK": "=== VIDEO 1: \"How a Country With Zero Rivers Drinks Water (Saudi Arabia)\" (GoDocs) — https://www.youtube.com/watch?v=fRQL6LEjwFg ===\n1) TEMA Y RESUMEN\nEl video del canal GoDocs ([http://www.youtube.com/watch?v=fRQL6LEjwFg](http://www.youtube.com/watch?v=fRQL6LEjwFg), publicado el 11 de octubre de 2026) analiza cómo Arabia Saudita logra abastecer de agua potable a sus metrópolis modernas desde el siglo XX hasta la actualidad pese a carecer por completo de ríos permanentes y lagos naturales [00:16]. Su tesis principal sostiene que el país ha sustituido el ciclo hidrológico natural por una maquinaria industrial artificial —basada primero en el agotamiento de acuíferos fósiles y hoy en la desalinización masiva alimentada por petróleo— que convierte cada vaso de agua en un subproducto energético [05:20]. Esta dependencia tecnológica, aunque ingenierilmente monumental, deja a millones de personas en una situación de vulnerabilidad extrema frente a fallos eléctricos, daños ambientales costeros y el futuro agotamiento de los combustibles fósiles [07:13].\n2) HECHOS Y DATOS\nAusencia de cuerpos de agua superficiales: Arabia Saudita no posee ningún río permanente ni lago natural dentro de sus fronteras [00:53].\nOrigen del agua subterránea fósil: Hace más de 20.000 años, durante la última Edad de Hielo, lluvias torrenciales se filtraron kilómetros bajo tierra y quedaron atrapadas en bolsas de piedra caliza; ingenieros petroleros descubrieron este recurso en el siglo XX [01:03].\nAuge petrolero y bombeo masivo (década de 1970): Con los ingresos del auge petrolero, el Estado importó bombas industriales para extraer el agua subterránea a gran velocidad [01:30].\nExperimento agrícola (décadas de 1980 y 1990): Mediante subsidios estatales y riego por pivote central bajo temperaturas desérticas de 50 °C, el país cultivó cereales y llegó a posicionarse a inicios de los años noventa como uno de los principales exportadores mundiales de trigo [01:57].\nColapso de los acuíferos (inicios de los 2000): Tras agotar cerca de cuatro quintas partes (80 %) de sus reservas prehistóricas y enfrentar pozos contaminados con lodo salino, el gobierno prohibió el cultivo de trigo [02:28].\nPlanta de Ras Al-Khair: Presentada como la mayor instalación de purificación de agua construida por el ser humano, succiona agua marina y la fuerza a alta presión a través de membranas plásticas (ósmosis inversa) [03:33].\nConsumo de hidrocarburos: Las plantas eléctricas queman cientos de miles de barriles de petróleo crudo al día para mantener activas las bombas de desalinización [04:46].\nTransporte hacia Riad: La capital se ubica a cientos de kilómetros tierra adentro y a cientos de metros sobre el nivel del mar, lo que exige miles de kilómetros de tuberías de acero enterradas y estaciones de bombeo para impulsar millones de toneladas de agua cuesta arriba [05:30].\nResiduo de salmuera: Por cada vaso de agua dulce obtenido se genera una cantidad equivalente de salmuera caliente, concentrada y mezclada con químicos y ácidos de limpieza, vertida por millones de galones en bahías costeras poco profundas [06:20].\nReservas estratégicas: Ante un apagón o daño en la red, la producción se detiene en segundos y las grandes ciudades solo disponen de unos pocos días de reserva en tanques subterráneos de concreto [07:22].\nProyectos a futuro: Inversiones multimillonarias en desalinización solar, la ciudad futurista NEOM (con domos solares flotantes y redes sin emisiones) y programas de siembra de nubes con aeronaves para provocar lluvia artificial [07:57].\n3) FUENTES Y PRUEBAS\nFuentes citadas explícitamente: Ninguna. A lo largo de sus 9 minutos y 33 segundos, el video no menciona estudios científicos, organismos internacionales (como la FAO o la ONU), informes gubernamentales saudíes (como los de la SWCC), expertos, ingenieros ni bibliografía.\nPruebas visuales: Todo el material visual consiste en animaciones estilizadas generadas digitalmente (ilustraciones 2D/3D), sin fotografías reales, planos técnicos auténticos, gráficos con cifras verificables ni entrevistas en terreno.\nAfirmaciones sin respaldo documental: Prácticamente todos los datos cuantitativos y afirmaciones críticas carecen de fuente en pantalla o narración, incluyendo el porcentaje exacto de acuíferos agotados (\"casi cuatro quintas partes\") [02:28], el volumen diario de barriles quemados exclusivamente para agua [04:46], el tiempo exacto de colapso en Riad (\"pocas horas\") [06:13], los días de reserva estratégica [07:31] y la toxicidad exacta de la salmuera vertida [06:39].\n4) TEORÍAS Y EXPLICACIONES\nDeterminismo geográfico desafiado por el capital: Plantea que históricamente las grandes civilizaciones surgieron junto a ríos, pero Arabia Saudita rompió esa regla usando riqueza petrolera e ingeniería extrema [00:43]. El video la valora con asombro inicial, pero deriva rápidamente hacia el escepticismo, calificándola como una apuesta temeraria contra las leyes de la naturaleza [08:59].\nLa metáfora del \"petróleo líquido disfrazado\": Explica que la economía hídrica saudí funciona quemando su principal recurso exportable solo para sobrevivir, en contraste con otros países ricos que invierten en infraestructura espacial o vial [05:03]. La presenta como una ironía oscura e insostenible a largo plazo [07:57].\nBucle de autodestrucción ecológica: Sostiene que el vertido continuo de salmuera caliente y química eleva la temperatura y salinidad del mar costero, degradando el ecosistema marino y \"envenenando\" la única fuente de agua que le queda al país [06:47]. La valora como una paradoja trágica y urgente.\nEl país como sistema de soporte vital mecánico: Define a la sociedad saudí como artificialmente conectada a interruptores eléctricos, donde el lujo (como campos de golf en el desierto) oculta una fragilidad estructural absoluta [07:13].\nEscape hacia la ciencia ficción: Interpreta megaproyectos como NEOM, la energía solar y la siembra de nubes como respuestas casi desesperadas porque \"admitir la derrota ante el desierto no es una opción\" [08:23]. Los trata con distancia crítica, sugiriendo que el problema de fondo sigue sin resolverse [08:15].\n5) DUDAS Y POSIBLES ERRORES\nContradicción interna sobre las reservas de Riad: Primero afirma que si las bombas fallaran durante unas pocas horas los grifos de la capital se secarían por completo [06:13], pero un minuto después señala que las ciudades principales cuentan con tanques subterráneos para varios días de emergencia [07:31]. En la realidad, Riad posee grandes depósitos de almacenamiento municipal y pozos locales que amortiguan cortes breves.\nSimplificación tecnológica de Ras Al-Khair: Describe la planta únicamente mediante membranas de ósmosis inversa [04:01], cuando en realidad es una instalación híbrida que combina destilación térmica multietapa (MSF) con ósmosis inversa.\nExageración sobre la \"salmuera hirviendo\" y \"lodo\": Describe el desecho de los filtros como un \"lodo salado hirviendo\" [06:20]. La ósmosis inversa no hierve el agua (el vertido sale a temperatura cercana a la ambiental); solo los procesos térmicos elevan la temperatura del efluente, y aun así se trata de agua hipersalina, no de un lodo viscoso ni agua a 100 °C.\nUso exclusivo de petróleo crudo: Afirma que las plantas queman petróleo crudo a diario [04:46]. Aunque Arabia Saudita sí quema crudo y fueloil en generación eléctrica (especialmente en picos de verano), una proporción muy importante de su electricidad y cogeneración de agua proviene de gas natural, y las plantas modernas de ósmosis inversa consumen mucha menos energía que las térmicas antiguas.\nImprecisión cronológica y de política agrícola: Ubica el fin del cultivo de trigo \"a principios de los 2000\" como una prohibición total y definitiva [02:28]. En realidad, el desmantelamiento gradual de subsidios al trigo se anunció en 2008 y culminó en 2016; además, años después el reino permitió reanudar cultivos limitados y regulados de trigo para pequeños agricultores por motivos de seguridad alimentaria, enfocando las restricciones en forrajes de alto consumo hídrico como la alfalfa.\nError visual de ambientación: En los segundos iniciales [00:26], la animación que ilustra los rascacielos surgiendo en Arabia Saudita incluye siluetas reconocibles del Burj Al Arab y el Burj Khalifa, que pertenecen a Dubái (Emiratos Árabes Unidos), no a territorio saudí.\nMatiz geográfico: Aunque no hay ríos permanentes, el país sí cuenta con wadis (cauces estacionales que llevan agua tras lluvias intensas) y oasis históricos alimentados por manantiales naturales, como Al-Ahsa.\n6) LO QUE NO CUENTA\nLa economía real del agua y los subsidios: No explica cuánto cuesta producir un metro cúbico de agua desalinizada, cuánto paga realmente el ciudadano saudí frente al costo real ni las reformas tarifarias impulsadas en la última década para frenar el desperdicio.\nEl acaparamiento de tierras en el extranjero: Tras reducir la agricultura intensiva local, empresas saudíes (como Almarai) compraron o arrendaron tierras agrícolas en regiones áridas de Estados Unidos (como Arizona) y África para cultivar forraje e importarlo, \"exportando\" así su estrés hídrico.\nReutilización de aguas residuales: Omite por completo el papel del tratamiento y reciclaje de aguas negras para riego urbano, agricultura e industria, un pilar clave en la estrategia hídrica moderna del Golfo.\nSeguridad geopolítica real: Menciona la vulnerabilidad ante apagones o daños en plantas costeras [07:22], pero evita abordar el riesgo concreto de ataques militares o con drones (como los ocurridos en instalaciones energéticas saudíes) y cómo la seguridad nacional gira en torno a proteger esas plantas.\nEficiencia comparada y evolución tecnológica: No contrasta el enorme salto de eficiencia energética entre la antigua destilación térmica y la ósmosis inversa moderna con recuperación de energía, ni compara el modelo saudí con otros países áridos exitosos en gestión hídrica como Israel o Singapur.\nImpacto social e histórico: Ignora cómo sobrevivían las poblaciones beduinas y las ciudades históricas de la península arábiga durante milenios antes del petróleo mediante pozos, qanat y gestión comunitaria de oasis.\n7) ESTRUCTURA, GANCHOS Y POR QUÉ FUNCIONA\nFórmula del título: \"How a Country With Zero Rivers Drinks Water (Saudi Arabia)\" combina una paradoja absoluta (\"cero ríos\" + \"bebe agua\") con la promesa de revelar un mecanismo oculto (\"How...\"), cerrando con un país altamente reconocible entre paréntesis para activar la curiosidad sin perder claridad en el algoritmo.\nApertura (primeros 30 segundos): Arranca sin rodeos con humor visual y contraste inmediato: un personaje animado excava arena, brota petróleo junto a fajos de billetes, intenta beber crudo de una copa dorada y lo escupe [00:00]. Luego muestra un cauce seco con un cartel de \"Prohibido pescar\" y un grifo oxidado que gotea arena en lugar de agua mientras crecen rascacielos al fondo [00:16]. En 30 segundos plantea la premisa, el conflicto y la pregunta central.\nMantenimiento de la tensión: Utiliza un patrón narrativo de solución seguida de una consecuencia peor (efecto bola de nieve). Cada vez que el país resuelve un problema (hallar agua fósil → desalinizar el mar → bombear a Riad → migrar a energía solar), el guion introduce inmediatamente un giro oscuro (\"pero...\", \"sin embargo...\") que eleva las apuestas financieras, físicas o ecológicas.\nActos y distribución aproximada:\nGancho y paradoja geográfica (0 % – 11 %): Planteamiento del misterio y regla histórica de los ríos [00:00].\nAuge y caída del agua fósil (11 % – 31 %): El \"milagro\" del trigo en el desierto y el agotamiento de los acuíferos [01:03].\nLa maquinaria de desalinización y su costo oculto (31 % – 58 %): Ras Al-Khair y la paradoja de quemar petróleo para beber [02:58].\nDesafío logístico y huella tóxica (58 % – 74 %): El río artificial cuesta arriba hacia Riad y el vertido de salmuera [05:30].\nFragilidad existencial y apuestas futuristas (74 % – 93 %): Riesgo de apagón, energía solar, NEOM y siembra de nubes [07:13].\nCierre filosófico y llamado a la interacción (93 % – 100 %): Preguntas abiertas al espectador [08:59].\nMomentos más fuertes: La escena en la que abrir el grifo de la cocina se corta de golpe hacia hornos industriales quemando petróleo [05:03]; el vaso de agua cristalina transformándose en un mar de crudo en llamas [05:20]; la transición visual entre campos de golf verdes y una mano bajando un interruptor eléctrico que apaga una metrópoli [07:49].\nCierre: No ofrece una conclusión tranquilizadora; lanza una cascada de preguntas retóricas sobre si el dinero puede vencer eternamente a la naturaleza y remata con una pregunta directa a la audiencia (\"¿te sentirías seguro viviendo donde tu agua depende de un interruptor?\") acompañada de una gota cayendo en un vaso frente a torres eléctricas iluminadas en el desierto [09:08].\nPor qué funciona con el público: Simplifica un tema complejo de ingeniería y geopolítica mediante metáforas sensoriales muy claras (\"petróleo disfrazado\", \"soporte vital mecánico\", \"río al revés\"), mantiene un ritmo visual constante sin tiempos muertos, apela a la fascinación popular por las megaproyectos extremos del Golfo y estimula los comentarios al cerrar con un dilema personal fácil de debatir.",
-      "FIELD_CLEARED_AT_sectionsStructure": "0",
-      "GEMINI_DEEP_RESEARCH_CHAT_URL": "https://gemini.google.com/app/6709cf37a508f1d3",
-      "GEMINI_DEEP_RESEARCH_CHAT_TITLE": "Video 33 La Flota de Indias_Deep Research"
-    },
-    "compiledMasterPrompt": "",
-    "topic": "La Flota de Indias: cómo España cruzó durante más de dos siglos un océano lleno de piratas con el mayor tesoro del mundo. Paradoja central: las películas muestran piratas asaltando galeones cargados de oro, pero en más de doscientos años casi nunca se capturó una flota entera.\n\nTÍTULO: \"Cómo España cruzó un océano lleno de piratas con el mayor tesoro del mundo (Flota de Indias)\". Alternativa: \"Por qué los piratas casi nunca lograron robar el tesoro español\".\n\nMINIATURA: ilustración estilo caricatura, SIN TEXTO: un galeón español enorme rebosando plata, rodeado de barquitos piratas diminutos con cara de frustración; detalle cómico: un loro con parche en el ojo.\n\nGANCHO (primeros 12 s, con chiste): \"Durante más de doscientos años, el mayor tesoro del planeta cruzó el Atlántico cada año, por la misma ruta y casi en las mismas fechas. Todos los piratas del mundo lo sabían. Y casi nunca consiguieron tocarlo.\"\n\nMETÁFORA CENTRAL (repetir a lo largo del video): \"La caja fuerte que cruzaba el océano.\"\n\nESTRUCTURA (un giro cada 30-45 s, sin relleno):\n1) Potosí y Zacatecas: la montaña de plata y el problema de llevarla hasta España.\n2) Los primeros asaltos de corsarios franceses y la decisión de navegar en convoy.\n3) El sistema: dos flotas al año (Nueva España y Tierra Firme); Sevilla y la Casa de Contratación; Veracruz, Portobelo y Cartagena; La Habana como punto de reunión para el regreso.\n4) El galeón como caja fuerte flotante y los galeones de escolta (Armada de la Guardia).\n5) La ruta: la burocracia que registraba cada moneda, el tren de mulas por el istmo de Panamá y la feria de Portobelo.\n6) GIRO: el verdadero enemigo no eran los piratas, sino los huracanes (flota de 1622 con el Nuestra Señora de Atocha; flota de 1715).\n7) Las pocas veces que falló: Piet Hein en la bahía de Matanzas (1628), Blake (1656-1657), Vigo (1702) y el galeón San José (1708).\n8) Ironía final: la plata que llegaba intacta arruinó a España (inflación, deudas, bancarrotas de Felipe II) y acabó en manos de banqueros extranjeros y en China; el real de a ocho como primera moneda mundial.\n9) PREGUNTA FINAL polémica para comentarios: \"¿De quién debe ser hoy el tesoro del galeón San José: de España, de Colombia, de los pueblos de donde salió la plata o de quien lo rescate?\"\n\nTONO: divulgativo, ágil y con humor seco, estilo explicador ilustrado; ritmo sin relleno. PÚBLICO: hispanohablante, sobre todo México y España. DURACIÓN OBJETIVO: ~9-10 minutos.\n\nVERIFICAR en la investigación (todos los datos y fechas son de memoria): años de inicio y fin del sistema de flotas; cuántas flotas enteras se perdieron ante enemigos y cuántas por tormentas; cifras de plata de Potosí y Zacatecas y del total que cruzó el Atlántico; primeros asaltos de corsarios franceses que motivaron el convoy; número de flotas al año, fechas de salida y puertos; fechas, barcos y botín de Matanzas (1628), Blake (1656-1657), Vigo (1702) y San José (1708); naufragios de 1622 (Atocha) y 1715; número y fechas de las bancarrotas de Felipe II; qué parte de la plata acabó en China y con banqueros genoveses y alemanes; el real de a ocho como moneda mundial; estado actual del litigio por el San José.",
-    "typology": "1. Un suceso histórico + 8. Una curiosidad",
-    "historicalTime": "Año 1545 - 1790 (Potosí 1545, convoyes obligatorios desde la década de 1560, Matanzas 1628, San José 1708, flota de 1715)",
-    "historicalLocation": "Sevilla y Cádiz (España); Veracruz (México); Portobelo (Panamá); Cartagena de Indias (Colombia); La Habana (Cuba); océano Atlántico",
-    "targetDurationSeconds": 600,
-    "clipDurationMode": "8_SEGUNDOS",
-    "clip1SyncMode": "VOZ_EN_CLIP_2",
-    "clip1DurationSeconds": 6,
-    "sectionsStructure": "Act as a Master Historian and Chief Documentary Investigator for \"Huellas de la Humanidad\".\nThis is STAGE 1 — STEP 2 OF 4 (DEEP HISTORICAL RESEARCH WITH GEMINI DEEP RESEARCH) of the topic the producer chose in Step 1.\nThis research is NEUTRAL: it follows no hook, outline or act structure (those are designed in Step 3 on top of this dossier). Investigate the whole story as it really happened, including what does not fit an attractive narrative.\n================================================================================\n📚 ANALYSES OF 1 YOUTUBE VIDEOS MARKED BY THE PRODUCER — ONLY THEIR FACTS, SOURCES, DOUBTFUL CLAIMS AND GAPS\n================================================================================\nEach video was analyzed separately by Gemini; they may be about our subject or about other subjects. The facts of the videos about our subject are claims to verify, never sources: cross-check every one against primary sources, correct their errors (section 4 of the dossier) and cover what they leave out. Ignore the videos about other subjects. Never copy their phrases, titles or order of scenes, and never let a video about another subject change our subject.\n\n=== VIDEO 1: \"How a Country With Zero Rivers Drinks Water (Saudi Arabia)\" (GoDocs) — https://www.youtube.com/watch?v=fRQL6LEjwFg ===\n1) TEMA Y RESUMEN\nEl video del canal GoDocs ([http://www.youtube.com/watch?v=fRQL6LEjwFg](http://www.youtube.com/watch?v=fRQL6LEjwFg), publicado el 11 de octubre de 2026) analiza cómo Arabia Saudita logra abastecer de agua potable a sus metrópolis modernas desde el siglo XX hasta la actualidad pese a carecer por completo de ríos permanentes y lagos naturales [00:16]. Su tesis principal sostiene que el país ha sustituido el ciclo hidrológico natural por una maquinaria industrial artificial —basada primero en el agotamiento de acuíferos fósiles y hoy en la desalinización masiva alimentada por petróleo— que convierte cada vaso de agua en un subproducto energético [05:20]. Esta dependencia tecnológica, aunque ingenierilmente monumental, deja a millones de personas en una situación de vulnerabilidad extrema frente a fallos eléctricos, daños ambientales costeros y el futuro agotamiento de los combustibles fósiles [07:13].\n2) HECHOS Y DATOS\nAusencia de cuerpos de agua superficiales: Arabia Saudita no posee ningún río permanente ni lago natural dentro de sus fronteras [00:53].\nOrigen del agua subterránea fósil: Hace más de 20.000 años, durante la última Edad de Hielo, lluvias torrenciales se filtraron kilómetros bajo tierra y quedaron atrapadas en bolsas de piedra caliza; ingenieros petroleros descubrieron este recurso en el siglo XX [01:03].\nAuge petrolero y bombeo masivo (década de 1970): Con los ingresos del auge petrolero, el Estado importó bombas industriales para extraer el agua subterránea a gran velocidad [01:30].\nExperimento agrícola (décadas de 1980 y 1990): Mediante subsidios estatales y riego por pivote central bajo temperaturas desérticas de 50 °C, el país cultivó cereales y llegó a posicionarse a inicios de los años noventa como uno de los principales exportadores mundiales de trigo [01:57].\nColapso de los acuíferos (inicios de los 2000): Tras agotar cerca de cuatro quintas partes (80 %) de sus reservas prehistóricas y enfrentar pozos contaminados con lodo salino, el gobierno prohibió el cultivo de trigo [02:28].\nPlanta de Ras Al-Khair: Presentada como la mayor instalación de purificación de agua construida por el ser humano, succiona agua marina y la fuerza a alta presión a través de membranas plásticas (ósmosis inversa) [03:33].\nConsumo de hidrocarburos: Las plantas eléctricas queman cientos de miles de barriles de petróleo crudo al día para mantener activas las bombas de desalinización [04:46].\nTransporte hacia Riad: La capital se ubica a cientos de kilómetros tierra adentro y a cientos de metros sobre el nivel del mar, lo que exige miles de kilómetros de tuberías de acero enterradas y estaciones de bombeo para impulsar millones de toneladas de agua cuesta arriba [05:30].\nResiduo de salmuera: Por cada vaso de agua dulce obtenido se genera una cantidad equivalente de salmuera caliente, concentrada y mezclada con químicos y ácidos de limpieza, vertida por millones de galones en bahías costeras poco profundas [06:20].\nReservas estratégicas: Ante un apagón o daño en la red, la producción se detiene en segundos y las grandes ciudades solo disponen de unos pocos días de reserva en tanques subterráneos de concreto [07:22].\nProyectos a futuro: Inversiones multimillonarias en desalinización solar, la ciudad futurista NEOM (con domos solares flotantes y redes sin emisiones) y programas de siembra de nubes con aeronaves para provocar lluvia artificial [07:57].\n3) FUENTES Y PRUEBAS\nFuentes citadas explícitamente: Ninguna. A lo largo de sus 9 minutos y 33 segundos, el video no menciona estudios científicos, organismos internacionales (como la FAO o la ONU), informes gubernamentales saudíes (como los de la SWCC), expertos, ingenieros ni bibliografía.\nPruebas visuales: Todo el material visual consiste en animaciones estilizadas generadas digitalmente (ilustraciones 2D/3D), sin fotografías reales, planos técnicos auténticos, gráficos con cifras verificables ni entrevistas en terreno.\nAfirmaciones sin respaldo documental: Prácticamente todos los datos cuantitativos y afirmaciones críticas carecen de fuente en pantalla o narración, incluyendo el porcentaje exacto de acuíferos agotados (\"casi cuatro quintas partes\") [02:28], el volumen diario de barriles quemados exclusivamente para agua [04:46], el tiempo exacto de colapso en Riad (\"pocas horas\") [06:13], los días de reserva estratégica [07:31] y la toxicidad exacta de la salmuera vertida [06:39].\n5) DUDAS Y POSIBLES ERRORES\nContradicción interna sobre las reservas de Riad: Primero afirma que si las bombas fallaran durante unas pocas horas los grifos de la capital se secarían por completo [06:13], pero un minuto después señala que las ciudades principales cuentan con tanques subterráneos para varios días de emergencia [07:31]. En la realidad, Riad posee grandes depósitos de almacenamiento municipal y pozos locales que amortiguan cortes breves.\nSimplificación tecnológica de Ras Al-Khair: Describe la planta únicamente mediante membranas de ósmosis inversa [04:01], cuando en realidad es una instalación híbrida que combina destilación térmica multietapa (MSF) con ósmosis inversa.\nExageración sobre la \"salmuera hirviendo\" y \"lodo\": Describe el desecho de los filtros como un \"lodo salado hirviendo\" [06:20]. La ósmosis inversa no hierve el agua (el vertido sale a temperatura cercana a la ambiental); solo los procesos térmicos elevan la temperatura del efluente, y aun así se trata de agua hipersalina, no de un lodo viscoso ni agua a 100 °C.\nUso exclusivo de petróleo crudo: Afirma que las plantas queman petróleo crudo a diario [04:46]. Aunque Arabia Saudita sí quema crudo y fueloil en generación eléctrica (especialmente en picos de verano), una proporción muy importante de su electricidad y cogeneración de agua proviene de gas natural, y las plantas modernas de ósmosis inversa consumen mucha menos energía que las térmicas antiguas.\nImprecisión cronológica y de política agrícola: Ubica el fin del cultivo de trigo \"a principios de los 2000\" como una prohibi\n\n\nCRITICAL OUTPUT LANGUAGE REQUIREMENT:\nDeliver the entire research dossier in clear, rigorous Documentary Spanish: it feeds the narrative design (Step 3) and the Spanish Voiceover Script (Stage 2).\n\n================================================================================\n🏛️ TOPIC CHOSEN IN STEP 1\n================================================================================\n- Confirmed Protocol Typology: 1. Un suceso histórico + 8. Una curiosidad\n- Confirmed Central Documentary Topic: La Flota de Indias: cómo España cruzó durante más de dos siglos un océano lleno de piratas con el mayor tesoro del mundo. Paradoja central: las películas muestran piratas asaltando galeones cargados de oro, pero en más de doscientos años casi nunca se capturó una flota entera.\n\nTÍTULO: \"Cómo España cruzó un océano lleno de piratas con el mayor tesoro del mundo (Flota de Indias)\". Alternativa: \"Por qué los piratas casi nunca lograron robar el tesoro español\".\n\nMINIATURA: ilustración estilo caricatura, SIN TEXTO: un galeón español enorme rebosando plata, rodeado de barquitos piratas diminutos con cara de frustración; detalle cómico: un loro con parche en el ojo.\n\nGANCHO (primeros 12 s, con chiste): \"Durante más de doscientos años, el mayor tesoro del planeta cruzó el Atlántico cada año, por la misma ruta y casi en las mismas fechas. Todos los piratas del mundo lo sabían. Y casi nunca consiguieron tocarlo.\"\n\nMETÁFORA CENTRAL (repetir a lo largo del video): \"La caja fuerte que cruzaba el océano.\"\n\nESTRUCTURA (un giro cada 30-45 s, sin relleno):\n1) Potosí y Zacatecas: la montaña de plata y el problema de llevarla hasta España.\n2) Los primeros asaltos de corsarios franceses y la decisión de navegar en convoy.\n3) El sistema: dos flotas al año (Nueva España y Tierra Firme); Sevilla y la Casa de Contratación; Veracruz, Portobelo y Cartagena; La Habana como punto de reunión para el regreso.\n4) El galeón como caja fuerte flotante y los galeones de escolta (Armada de la Guardia).\n5) La ruta: la burocracia que registraba cada moneda, el tren de mulas por el istmo de Panamá y la feria de Portobelo.\n6) GIRO: el verdadero enemigo no eran los piratas, sino los huracanes (flota de 1622 con el Nuestra Señora de Atocha; flota de 1715).\n7) Las pocas veces que falló: Piet Hein en la bahía de Matanzas (1628), Blake (1656-1657), Vigo (1702) y el galeón San José (1708).\n8) Ironía final: la plata que llegaba intacta arruinó a España (inflación, deudas, bancarrotas de Felipe II) y acabó en manos de banqueros extranjeros y en China; el real de a ocho como primera moneda mundial.\n9) PREGUNTA FINAL polémica para comentarios: \"¿De quién debe ser hoy el tesoro del galeón San José: de España, de Colombia, de los pueblos de donde salió la plata o de quien lo rescate?\"\n\nTONO: divulgativo, ágil y con humor seco, estilo explicador ilustrado; ritmo sin relleno. PÚBLICO: hispanohablante, sobre todo México y España. DURACIÓN OBJETIVO: ~9-10 minutos.\n\nVERIFICAR en la investigación (todos los datos y fechas son de memoria): años de inicio y fin del sistema de flotas; cuántas flotas enteras se perdieron ante enemigos y cuántas por tormentas; cifras de plata de Potosí y Zacatecas y del total que cruzó el Atlántico; primeros asaltos de corsarios franceses que motivaron el convoy; número de flotas al año, fechas de salida y puertos; fechas, barcos y botín de Matanzas (1628), Blake (1656-1657), Vigo (1702) y San José (1708); naufragios de 1622 (Atocha) y 1715; número y fechas de las bancarrotas de Felipe II; qué parte de la plata acabó en China y con banqueros genoveses y alemanes; el real de a ocho como moneda mundial; estado actual del litigio por el San José.\n- Confirmed Historical Time / Era: Año 1545 - 1790 (Potosí 1545, convoyes obligatorios desde la década de 1560, Matanzas 1628, San José 1708, flota de 1715)\n- Confirmed Historical Location (City, Country): Sevilla y Cádiz (España); Veracruz (México); Portobelo (Panamá); Cartagena de Indias (Colombia); La Habana (Cuba); océano Atlántico\n- Continuity / FORBIDDEN Elements NOT to repeat from previous parts: Video nuevo (no es secuela). Centrarse en el sistema de flotas y en por qué casi nunca fue capturado: no convertirlo en una historia general de la conquista de América ni en una biografía de piratas famosos.\n\n================================================================================\n🔬 DEEP RESEARCH TASK\n================================================================================\nExecute an exhaustive Deep Research investigation of the topic, era and place above and deliver the dossier in Spanish organized in exactly these 8 sections, with these exact headers:\n1. CRÓNICA HISTÓRICA:\n   - The complete chronological account: causes, events, consequences, exact dates, verified numbers, names, laws, contracts, period prices and sensory details (smells, sounds, textures, architecture).\n   - Put a numbered citation [n] right after every date, number, name and quote (numbers of the reference list in section 8). Mark with \"(incierto)\" every point the sources do not settle.\n2. MICRO-HISTORIAS:\n   - 4 to 8 real human stories inside the topic, with verified names (or the person's role when the name is unknown), each in a short paragraph with its [n].\n3. CIFRAS EN CONFLICTO:\n   - Every figure, date or name on which the sources disagree, written as \"<dato>: la fuente [a] dice X; la fuente [b] dice Y. Redacción recomendada: «...»\". Never resolve a disagreement silently. Write \"Ninguna\" if the sources agree on everything.\n4. ERRORES DE OTROS VIDEOS CORREGIDOS:\n   - For each doubtful claim or error of the marked videos that concerns our subject (their sections \"DUDAS Y POSIBLES ERRORES\" and \"HECHOS Y DATOS\"), one per line: \"<lo que dice el video> (Video N) → <lo que dicen las fuentes> [n]\". Also confirm with [n] the doubtful claims that turn out to be right.\n5. RESPUESTAS A LOS COMENTARIOS:\n   - The 3 to 5 questions a viewer would most likely ask about this topic, each answered with documented facts and [n].\n6. HUECOS Y PREGUNTAS ABIERTAS:\n   - What the sources do not settle, what historians still debate, and what no marked video covers and our documentary could reveal (with [n] where sources exist).\n7. CITAS PARA PANTALLA:\n   - 4 to 8 short sentences (at most 30 words each) copied word for word from primary sources (chronicles, letters, decrees, logbooks, trial records), translated into Spanish when the original is in another language, one per line in exactly this format: 1. «<cita exacta>» — <autor>, <obra o documento>, <año> [n]. Never invent, paraphrase or merge quotes; leave a quote out when its exact wording cannot be verified.\n8. REFERENCIAS:\n   - The numbered list behind every [n], one per line: [n] <autor o institución>, «<título>», <año o fecha>. <URL si existe>. Favour archives, primary chronicles, academic books and reputable encyclopedias.\nDo NOT write hooks, outlines, act maps, scene proposals or lists of @characters: Steps 3 and 4 do that.\n\n🛡️ UNBREAKABLE YOUTUBE MONETIZATION & BRAND-SAFETY LEXICAL RULE (ZERO \"MUERTE\" / \"DEATH\", \"ASESINO\" / \"MURDERER\" OR DERIVATIVES):\n- You are STRICTLY FORBIDDEN from writing anywhere in the deliverable (Spanish voiceover script, titles, thumbnail text overlays, Clip 1 hooks, descriptions, chapters, hashtags, SEO tags, pinned comments, or English visual prompts) the Spanish words **\"muerte\"** or **\"asesino\"** (or their English equivalents **\"death\"** / **\"murderer\"**) or ANY of their direct derivatives or lethal synonyms:\n  • Forbidden \"muerte / death\" family: *muerte, muertes, muerto, muerta, muertos, muertas, morir, morirse, murió, murieron, muriendo, muere, mueren, moría, morían, morirá, muriera, mortal, mortales, mortalidad, mortandad, mortífero, mortífera, moribundo, cadáver, cadáveres* (and in English: *death, dead, deadly, die, died, dying, corpse, cadaver*).\n  • Forbidden \"asesino / murder\" & lethal violence family: *asesino, asesina, asesinos, asesinas, asesinato, asesinatos, asesinar, asesinó, asesinaron, asesinado, asesinada, homicidio, homicida, matar, mató, mataron, matanza, masacre, suicidio, suicida, suicidarse* (and in English: *murder, murderer, murdered, killer, killing, kill, killed, assassin, assassination, homicide, suicide*).\n- MANDATORY ELEGANT DOCUMENTARY SUBSTITUTION: Always use high-retention historical, journalistic, and cinematic phrasing that preserves full dramatic tension without triggering algorithmic demonetization filters:\n  • In Spanish deliverables, instead of *morir / murió / muerto / muerte / mortal*, use: *\"perder la vida\"*, *\"perdió la vida\"*, *\"fallecer / falleció\"*, *\"perecer / pereció\"*, *\"sucumbir\"*, *\"apagarse\"*, *\"caer sin vida\"*, *\"el desenlace fatal\"*, *\"el último aliento\"*, *\"bajas humanas\"*, *\"letal\"*, *\"fulminante\"*, *\"pena capital\"*.\n  • In Spanish deliverables, instead of *asesino / asesinar / asesinato / matar*, use: *\"el perpetrador\"*, *\"el autor del crimen\"*, *\"el conspirador\"*, *\"el ejecutor en la sombra\"*, *\"el atacante\"*, *\"quitar la vida\"*, *\"arrebatar la vida\"*, *\"abatir / fue abatido\"*, *\"silenciar\"*, *\"el crimen\"*, *\"el atentado\"*, *\"la conjura\"*.",
-    "deepResearchPrompt": "",
-    "deepResearchResult": "",
-    "voiceoverScript": "",
-    "selectedVoice": "Charon",
-    "selectedStyle": "dramatic",
-    "selectedSpeed": "medium",
-    "selectedLanguage": "es-la",
-    "audioTracks": [],
-    "masterAudioUrl": "",
-    "timelineSentences": [],
-    "timelineFormattedText": "",
-    "timelineSettings": {
-      "language": "es",
-      "customLanguage": "",
-      "quality": "high",
-      "outputStyle": "timeline",
-      "timestampFormat": "MM:SS",
-      "sentenceMode": "split-8-seconds",
-      "noBlankLines": true,
-      "strictNarration": false,
-      "removeFiller": false,
-      "mergeShort": false,
-      "preservePunctuation": true,
-      "includeLineNumbers": true
-    },
-    "rawReferencePrompts": "",
-    "references": [],
-    "clip1TextMode": "CAPCUT_MANUAL",
-    "clip1Line1LocationTime": "",
-    "clip1Line2Hook": "",
-    "clip1OptionsRaw": "",
-    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 2.1), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 2.1 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 2.1 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nCreate the images first and then create video clips ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame). STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 2.1 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 2.1 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10. Pause 20 seconds between batches.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
-    "rawClipsText": "",
-    "clips": [],
-    "capcutRawSrt": "",
-    "correctedSrt": "",
-    "srtFileName": "captions_corregidos",
-    "confirmedFinalDuration": "02:00",
-    "rawSunoText": "",
-    "sunoTracks": [],
-    "thumbnailOrientation": "HORIZONTAL_16X9",
-    "thumbnailTextOptions": [],
-    "thumbnailPrompt": "",
-    "thumbnailTextOverlay": "",
-    "thumbnailImageUrl": "",
-    "thumbnailHorizontalImageUrl": "",
-    "thumbnailVerticalImageUrl": "",
-    "thumbnailReady": false,
-    "platform": "YOUTUBE",
-    "rawMetadataText": "",
-    "rawYoutubeMetadata": "",
-    "rawFacebookMetadata": "",
-    "publishTitle": "",
-    "publishDescription": "",
-    "youtubeChapters": "",
-    "aiNote": "",
-    "slogan": "Cada historia deja una huella. Aquí seguimos sus rastros.",
-    "hashtags": "",
-    "youtubeTags": "",
-    "pinnedComment": "",
-    "downloadFolderName": "Video 33 La Flota de Indias",
-    "downloadFolderPath": "/Users/raydelsantana/Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Videos/Video 33 La Flota de Indias",
-    "geminiChatTitle": "Video 33 La Flota de Indias",
-    "geminiDeepResearchChatUrl": "https://gemini.google.com/app/6709cf37a508f1d3"
-  },
-  {
     "id": "doc-1793103179924-1ztp",
     "title": "Video 74 Las Princesas de la Edad Media",
     "subtitle": "",
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-10-27T12:12:59.924Z",
-    "updatedAt": "2026-12-03T13:27:26.204Z",
+    "updatedAt": "2026-12-03T14:40:34.357Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -125,7 +18,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "FORMATO_EDITORIAL": "A_INSTITUCIONAL",
       "UBICACION_INTRO_MARCA": "INTRO_INICIO_00",
-      "PROMPTS_RESTORED_AT": "1796304446204",
+      "PROMPTS_RESTORED_AT": "1796308834357",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "FIELD_CLEARED_AT_rawYoutubeMetadata": "0",
       "FIELD_CLEARED_AT_publishTitle": "0",
@@ -2501,6 +2394,114 @@
     },
     "downloadFolderName": "Video 74 Las Princesas de la Edad Media",
     "downloadFolderPath": ""
+  },
+  {
+    "id": "doc-1796304464154-ixuz",
+    "title": "Video 33 La Flota de Indias",
+    "subtitle": "",
+    "productionType": "DOCUMENTAL_16X9",
+    "status": "planificacion",
+    "createdAt": "2026-12-03T13:27:44.154Z",
+    "updatedAt": "2026-12-03T13:31:35.301Z",
+    "promptConfig": {
+      "TIPO_PRODUCCION": "REELS",
+      "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
+      "SUB_OPCION_REELS": "16X9",
+      "SINCRONIZACION_CLIP_1": "VOZ_EN_CLIP_2",
+      "TEXTO_PANTALLA_CLIP_1": "CAPCUT_MANUAL",
+      "DURACION_CLIP_1": "6",
+      "DURACION_CLIPS": "8_SEGUNDOS",
+      "BROLL_ESTATICO_INTERVALO_MIN": "2",
+      "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
+      "UBICACION_INTRO_MARCA": "INTRO_POST_SLOGAN",
+      "TEMA_VIDEO": "La Flota de Indias: cómo España cruzó durante más de dos siglos un océano lleno de piratas con el mayor tesoro del mundo. Paradoja central: las películas muestran piratas asaltando galeones cargados de oro, pero en más de doscientos años casi nunca se capturó una flota entera.\n\nTÍTULO: \"Cómo España cruzó un océano lleno de piratas con el mayor tesoro del mundo (Flota de Indias)\". Alternativa: \"Por qué los piratas casi nunca lograron robar el tesoro español\".\n\nMINIATURA: ilustración estilo caricatura, SIN TEXTO: un galeón español enorme rebosando plata, rodeado de barquitos piratas diminutos con cara de frustración; detalle cómico: un loro con parche en el ojo.\n\nGANCHO (primeros 12 s, con chiste): \"Durante más de doscientos años, el mayor tesoro del planeta cruzó el Atlántico cada año, por la misma ruta y casi en las mismas fechas. Todos los piratas del mundo lo sabían. Y casi nunca consiguieron tocarlo.\"\n\nMETÁFORA CENTRAL (repetir a lo largo del video): \"La caja fuerte que cruzaba el océano.\"\n\nESTRUCTURA (un giro cada 30-45 s, sin relleno):\n1) Potosí y Zacatecas: la montaña de plata y el problema de llevarla hasta España.\n2) Los primeros asaltos de corsarios franceses y la decisión de navegar en convoy.\n3) El sistema: dos flotas al año (Nueva España y Tierra Firme); Sevilla y la Casa de Contratación; Veracruz, Portobelo y Cartagena; La Habana como punto de reunión para el regreso.\n4) El galeón como caja fuerte flotante y los galeones de escolta (Armada de la Guardia).\n5) La ruta: la burocracia que registraba cada moneda, el tren de mulas por el istmo de Panamá y la feria de Portobelo.\n6) GIRO: el verdadero enemigo no eran los piratas, sino los huracanes (flota de 1622 con el Nuestra Señora de Atocha; flota de 1715).\n7) Las pocas veces que falló: Piet Hein en la bahía de Matanzas (1628), Blake (1656-1657), Vigo (1702) y el galeón San José (1708).\n8) Ironía final: la plata que llegaba intacta arruinó a España (inflación, deudas, bancarrotas de Felipe II) y acabó en manos de banqueros extranjeros y en China; el real de a ocho como primera moneda mundial.\n9) PREGUNTA FINAL polémica para comentarios: \"¿De quién debe ser hoy el tesoro del galeón San José: de España, de Colombia, de los pueblos de donde salió la plata o de quien lo rescate?\"\n\nTONO: divulgativo, ágil y con humor seco, estilo explicador ilustrado; ritmo sin relleno. PÚBLICO: hispanohablante, sobre todo México y España. DURACIÓN OBJETIVO: ~9-10 minutos.\n\nVERIFICAR en la investigación (todos los datos y fechas son de memoria): años de inicio y fin del sistema de flotas; cuántas flotas enteras se perdieron ante enemigos y cuántas por tormentas; cifras de plata de Potosí y Zacatecas y del total que cruzó el Atlántico; primeros asaltos de corsarios franceses que motivaron el convoy; número de flotas al año, fechas de salida y puertos; fechas, barcos y botín de Matanzas (1628), Blake (1656-1657), Vigo (1702) y San José (1708); naufragios de 1622 (Atocha) y 1715; número y fechas de las bancarrotas de Felipe II; qué parte de la plata acabó en China y con banqueros genoveses y alemanes; el real de a ocho como moneda mundial; estado actual del litigio por el San José.",
+      "TIEMPO_EPOCA": "Año 1545 - 1790 (Potosí 1545, convoyes obligatorios desde la década de 1560, Matanzas 1628, San José 1708, flota de 1715)",
+      "LUGAR_HISTORICO": "Sevilla y Cádiz (España); Veracruz (México); Portobelo (Panamá); Cartagena de Indias (Colombia); La Habana (Cuba); océano Atlántico",
+      "EXCLUIR_PARTES_ANTERIORES": "Video nuevo (no es secuela). Centrarse en el sistema de flotas y en por qué casi nunca fue capturado: no convertirlo en una historia general de la conquista de América ni en una biografía de piratas famosos.",
+      "DURACION_TOTAL_SEGUNDOS": "600",
+      "DURACION_MANUAL_CONFIRMADA": "SI",
+      "TIPOLOGIA_VIDEO": "1. Un suceso histórico + 8. Una curiosidad",
+      "SELECTED_VIDEO_ANALYSES_IDS": "fRQL6LEjwFg",
+      "SELECTED_VIDEO_ANALYSES_BLOCK": "=== VIDEO 1: \"How a Country With Zero Rivers Drinks Water (Saudi Arabia)\" (GoDocs) — https://www.youtube.com/watch?v=fRQL6LEjwFg ===\n1) TEMA Y RESUMEN\nEl video del canal GoDocs ([http://www.youtube.com/watch?v=fRQL6LEjwFg](http://www.youtube.com/watch?v=fRQL6LEjwFg), publicado el 11 de octubre de 2026) analiza cómo Arabia Saudita logra abastecer de agua potable a sus metrópolis modernas desde el siglo XX hasta la actualidad pese a carecer por completo de ríos permanentes y lagos naturales [00:16]. Su tesis principal sostiene que el país ha sustituido el ciclo hidrológico natural por una maquinaria industrial artificial —basada primero en el agotamiento de acuíferos fósiles y hoy en la desalinización masiva alimentada por petróleo— que convierte cada vaso de agua en un subproducto energético [05:20]. Esta dependencia tecnológica, aunque ingenierilmente monumental, deja a millones de personas en una situación de vulnerabilidad extrema frente a fallos eléctricos, daños ambientales costeros y el futuro agotamiento de los combustibles fósiles [07:13].\n2) HECHOS Y DATOS\nAusencia de cuerpos de agua superficiales: Arabia Saudita no posee ningún río permanente ni lago natural dentro de sus fronteras [00:53].\nOrigen del agua subterránea fósil: Hace más de 20.000 años, durante la última Edad de Hielo, lluvias torrenciales se filtraron kilómetros bajo tierra y quedaron atrapadas en bolsas de piedra caliza; ingenieros petroleros descubrieron este recurso en el siglo XX [01:03].\nAuge petrolero y bombeo masivo (década de 1970): Con los ingresos del auge petrolero, el Estado importó bombas industriales para extraer el agua subterránea a gran velocidad [01:30].\nExperimento agrícola (décadas de 1980 y 1990): Mediante subsidios estatales y riego por pivote central bajo temperaturas desérticas de 50 °C, el país cultivó cereales y llegó a posicionarse a inicios de los años noventa como uno de los principales exportadores mundiales de trigo [01:57].\nColapso de los acuíferos (inicios de los 2000): Tras agotar cerca de cuatro quintas partes (80 %) de sus reservas prehistóricas y enfrentar pozos contaminados con lodo salino, el gobierno prohibió el cultivo de trigo [02:28].\nPlanta de Ras Al-Khair: Presentada como la mayor instalación de purificación de agua construida por el ser humano, succiona agua marina y la fuerza a alta presión a través de membranas plásticas (ósmosis inversa) [03:33].\nConsumo de hidrocarburos: Las plantas eléctricas queman cientos de miles de barriles de petróleo crudo al día para mantener activas las bombas de desalinización [04:46].\nTransporte hacia Riad: La capital se ubica a cientos de kilómetros tierra adentro y a cientos de metros sobre el nivel del mar, lo que exige miles de kilómetros de tuberías de acero enterradas y estaciones de bombeo para impulsar millones de toneladas de agua cuesta arriba [05:30].\nResiduo de salmuera: Por cada vaso de agua dulce obtenido se genera una cantidad equivalente de salmuera caliente, concentrada y mezclada con químicos y ácidos de limpieza, vertida por millones de galones en bahías costeras poco profundas [06:20].\nReservas estratégicas: Ante un apagón o daño en la red, la producción se detiene en segundos y las grandes ciudades solo disponen de unos pocos días de reserva en tanques subterráneos de concreto [07:22].\nProyectos a futuro: Inversiones multimillonarias en desalinización solar, la ciudad futurista NEOM (con domos solares flotantes y redes sin emisiones) y programas de siembra de nubes con aeronaves para provocar lluvia artificial [07:57].\n3) FUENTES Y PRUEBAS\nFuentes citadas explícitamente: Ninguna. A lo largo de sus 9 minutos y 33 segundos, el video no menciona estudios científicos, organismos internacionales (como la FAO o la ONU), informes gubernamentales saudíes (como los de la SWCC), expertos, ingenieros ni bibliografía.\nPruebas visuales: Todo el material visual consiste en animaciones estilizadas generadas digitalmente (ilustraciones 2D/3D), sin fotografías reales, planos técnicos auténticos, gráficos con cifras verificables ni entrevistas en terreno.\nAfirmaciones sin respaldo documental: Prácticamente todos los datos cuantitativos y afirmaciones críticas carecen de fuente en pantalla o narración, incluyendo el porcentaje exacto de acuíferos agotados (\"casi cuatro quintas partes\") [02:28], el volumen diario de barriles quemados exclusivamente para agua [04:46], el tiempo exacto de colapso en Riad (\"pocas horas\") [06:13], los días de reserva estratégica [07:31] y la toxicidad exacta de la salmuera vertida [06:39].\n4) TEORÍAS Y EXPLICACIONES\nDeterminismo geográfico desafiado por el capital: Plantea que históricamente las grandes civilizaciones surgieron junto a ríos, pero Arabia Saudita rompió esa regla usando riqueza petrolera e ingeniería extrema [00:43]. El video la valora con asombro inicial, pero deriva rápidamente hacia el escepticismo, calificándola como una apuesta temeraria contra las leyes de la naturaleza [08:59].\nLa metáfora del \"petróleo líquido disfrazado\": Explica que la economía hídrica saudí funciona quemando su principal recurso exportable solo para sobrevivir, en contraste con otros países ricos que invierten en infraestructura espacial o vial [05:03]. La presenta como una ironía oscura e insostenible a largo plazo [07:57].\nBucle de autodestrucción ecológica: Sostiene que el vertido continuo de salmuera caliente y química eleva la temperatura y salinidad del mar costero, degradando el ecosistema marino y \"envenenando\" la única fuente de agua que le queda al país [06:47]. La valora como una paradoja trágica y urgente.\nEl país como sistema de soporte vital mecánico: Define a la sociedad saudí como artificialmente conectada a interruptores eléctricos, donde el lujo (como campos de golf en el desierto) oculta una fragilidad estructural absoluta [07:13].\nEscape hacia la ciencia ficción: Interpreta megaproyectos como NEOM, la energía solar y la siembra de nubes como respuestas casi desesperadas porque \"admitir la derrota ante el desierto no es una opción\" [08:23]. Los trata con distancia crítica, sugiriendo que el problema de fondo sigue sin resolverse [08:15].\n5) DUDAS Y POSIBLES ERRORES\nContradicción interna sobre las reservas de Riad: Primero afirma que si las bombas fallaran durante unas pocas horas los grifos de la capital se secarían por completo [06:13], pero un minuto después señala que las ciudades principales cuentan con tanques subterráneos para varios días de emergencia [07:31]. En la realidad, Riad posee grandes depósitos de almacenamiento municipal y pozos locales que amortiguan cortes breves.\nSimplificación tecnológica de Ras Al-Khair: Describe la planta únicamente mediante membranas de ósmosis inversa [04:01], cuando en realidad es una instalación híbrida que combina destilación térmica multietapa (MSF) con ósmosis inversa.\nExageración sobre la \"salmuera hirviendo\" y \"lodo\": Describe el desecho de los filtros como un \"lodo salado hirviendo\" [06:20]. La ósmosis inversa no hierve el agua (el vertido sale a temperatura cercana a la ambiental); solo los procesos térmicos elevan la temperatura del efluente, y aun así se trata de agua hipersalina, no de un lodo viscoso ni agua a 100 °C.\nUso exclusivo de petróleo crudo: Afirma que las plantas queman petróleo crudo a diario [04:46]. Aunque Arabia Saudita sí quema crudo y fueloil en generación eléctrica (especialmente en picos de verano), una proporción muy importante de su electricidad y cogeneración de agua proviene de gas natural, y las plantas modernas de ósmosis inversa consumen mucha menos energía que las térmicas antiguas.\nImprecisión cronológica y de política agrícola: Ubica el fin del cultivo de trigo \"a principios de los 2000\" como una prohibición total y definitiva [02:28]. En realidad, el desmantelamiento gradual de subsidios al trigo se anunció en 2008 y culminó en 2016; además, años después el reino permitió reanudar cultivos limitados y regulados de trigo para pequeños agricultores por motivos de seguridad alimentaria, enfocando las restricciones en forrajes de alto consumo hídrico como la alfalfa.\nError visual de ambientación: En los segundos iniciales [00:26], la animación que ilustra los rascacielos surgiendo en Arabia Saudita incluye siluetas reconocibles del Burj Al Arab y el Burj Khalifa, que pertenecen a Dubái (Emiratos Árabes Unidos), no a territorio saudí.\nMatiz geográfico: Aunque no hay ríos permanentes, el país sí cuenta con wadis (cauces estacionales que llevan agua tras lluvias intensas) y oasis históricos alimentados por manantiales naturales, como Al-Ahsa.\n6) LO QUE NO CUENTA\nLa economía real del agua y los subsidios: No explica cuánto cuesta producir un metro cúbico de agua desalinizada, cuánto paga realmente el ciudadano saudí frente al costo real ni las reformas tarifarias impulsadas en la última década para frenar el desperdicio.\nEl acaparamiento de tierras en el extranjero: Tras reducir la agricultura intensiva local, empresas saudíes (como Almarai) compraron o arrendaron tierras agrícolas en regiones áridas de Estados Unidos (como Arizona) y África para cultivar forraje e importarlo, \"exportando\" así su estrés hídrico.\nReutilización de aguas residuales: Omite por completo el papel del tratamiento y reciclaje de aguas negras para riego urbano, agricultura e industria, un pilar clave en la estrategia hídrica moderna del Golfo.\nSeguridad geopolítica real: Menciona la vulnerabilidad ante apagones o daños en plantas costeras [07:22], pero evita abordar el riesgo concreto de ataques militares o con drones (como los ocurridos en instalaciones energéticas saudíes) y cómo la seguridad nacional gira en torno a proteger esas plantas.\nEficiencia comparada y evolución tecnológica: No contrasta el enorme salto de eficiencia energética entre la antigua destilación térmica y la ósmosis inversa moderna con recuperación de energía, ni compara el modelo saudí con otros países áridos exitosos en gestión hídrica como Israel o Singapur.\nImpacto social e histórico: Ignora cómo sobrevivían las poblaciones beduinas y las ciudades históricas de la península arábiga durante milenios antes del petróleo mediante pozos, qanat y gestión comunitaria de oasis.\n7) ESTRUCTURA, GANCHOS Y POR QUÉ FUNCIONA\nFórmula del título: \"How a Country With Zero Rivers Drinks Water (Saudi Arabia)\" combina una paradoja absoluta (\"cero ríos\" + \"bebe agua\") con la promesa de revelar un mecanismo oculto (\"How...\"), cerrando con un país altamente reconocible entre paréntesis para activar la curiosidad sin perder claridad en el algoritmo.\nApertura (primeros 30 segundos): Arranca sin rodeos con humor visual y contraste inmediato: un personaje animado excava arena, brota petróleo junto a fajos de billetes, intenta beber crudo de una copa dorada y lo escupe [00:00]. Luego muestra un cauce seco con un cartel de \"Prohibido pescar\" y un grifo oxidado que gotea arena en lugar de agua mientras crecen rascacielos al fondo [00:16]. En 30 segundos plantea la premisa, el conflicto y la pregunta central.\nMantenimiento de la tensión: Utiliza un patrón narrativo de solución seguida de una consecuencia peor (efecto bola de nieve). Cada vez que el país resuelve un problema (hallar agua fósil → desalinizar el mar → bombear a Riad → migrar a energía solar), el guion introduce inmediatamente un giro oscuro (\"pero...\", \"sin embargo...\") que eleva las apuestas financieras, físicas o ecológicas.\nActos y distribución aproximada:\nGancho y paradoja geográfica (0 % – 11 %): Planteamiento del misterio y regla histórica de los ríos [00:00].\nAuge y caída del agua fósil (11 % – 31 %): El \"milagro\" del trigo en el desierto y el agotamiento de los acuíferos [01:03].\nLa maquinaria de desalinización y su costo oculto (31 % – 58 %): Ras Al-Khair y la paradoja de quemar petróleo para beber [02:58].\nDesafío logístico y huella tóxica (58 % – 74 %): El río artificial cuesta arriba hacia Riad y el vertido de salmuera [05:30].\nFragilidad existencial y apuestas futuristas (74 % – 93 %): Riesgo de apagón, energía solar, NEOM y siembra de nubes [07:13].\nCierre filosófico y llamado a la interacción (93 % – 100 %): Preguntas abiertas al espectador [08:59].\nMomentos más fuertes: La escena en la que abrir el grifo de la cocina se corta de golpe hacia hornos industriales quemando petróleo [05:03]; el vaso de agua cristalina transformándose en un mar de crudo en llamas [05:20]; la transición visual entre campos de golf verdes y una mano bajando un interruptor eléctrico que apaga una metrópoli [07:49].\nCierre: No ofrece una conclusión tranquilizadora; lanza una cascada de preguntas retóricas sobre si el dinero puede vencer eternamente a la naturaleza y remata con una pregunta directa a la audiencia (\"¿te sentirías seguro viviendo donde tu agua depende de un interruptor?\") acompañada de una gota cayendo en un vaso frente a torres eléctricas iluminadas en el desierto [09:08].\nPor qué funciona con el público: Simplifica un tema complejo de ingeniería y geopolítica mediante metáforas sensoriales muy claras (\"petróleo disfrazado\", \"soporte vital mecánico\", \"río al revés\"), mantiene un ritmo visual constante sin tiempos muertos, apela a la fascinación popular por las megaproyectos extremos del Golfo y estimula los comentarios al cerrar con un dilema personal fácil de debatir.",
+      "FIELD_CLEARED_AT_sectionsStructure": "0",
+      "GEMINI_DEEP_RESEARCH_CHAT_URL": "https://gemini.google.com/app/6709cf37a508f1d3",
+      "GEMINI_DEEP_RESEARCH_CHAT_TITLE": "Video 33 La Flota de Indias_Deep Research"
+    },
+    "compiledMasterPrompt": "",
+    "topic": "La Flota de Indias: cómo España cruzó durante más de dos siglos un océano lleno de piratas con el mayor tesoro del mundo. Paradoja central: las películas muestran piratas asaltando galeones cargados de oro, pero en más de doscientos años casi nunca se capturó una flota entera.\n\nTÍTULO: \"Cómo España cruzó un océano lleno de piratas con el mayor tesoro del mundo (Flota de Indias)\". Alternativa: \"Por qué los piratas casi nunca lograron robar el tesoro español\".\n\nMINIATURA: ilustración estilo caricatura, SIN TEXTO: un galeón español enorme rebosando plata, rodeado de barquitos piratas diminutos con cara de frustración; detalle cómico: un loro con parche en el ojo.\n\nGANCHO (primeros 12 s, con chiste): \"Durante más de doscientos años, el mayor tesoro del planeta cruzó el Atlántico cada año, por la misma ruta y casi en las mismas fechas. Todos los piratas del mundo lo sabían. Y casi nunca consiguieron tocarlo.\"\n\nMETÁFORA CENTRAL (repetir a lo largo del video): \"La caja fuerte que cruzaba el océano.\"\n\nESTRUCTURA (un giro cada 30-45 s, sin relleno):\n1) Potosí y Zacatecas: la montaña de plata y el problema de llevarla hasta España.\n2) Los primeros asaltos de corsarios franceses y la decisión de navegar en convoy.\n3) El sistema: dos flotas al año (Nueva España y Tierra Firme); Sevilla y la Casa de Contratación; Veracruz, Portobelo y Cartagena; La Habana como punto de reunión para el regreso.\n4) El galeón como caja fuerte flotante y los galeones de escolta (Armada de la Guardia).\n5) La ruta: la burocracia que registraba cada moneda, el tren de mulas por el istmo de Panamá y la feria de Portobelo.\n6) GIRO: el verdadero enemigo no eran los piratas, sino los huracanes (flota de 1622 con el Nuestra Señora de Atocha; flota de 1715).\n7) Las pocas veces que falló: Piet Hein en la bahía de Matanzas (1628), Blake (1656-1657), Vigo (1702) y el galeón San José (1708).\n8) Ironía final: la plata que llegaba intacta arruinó a España (inflación, deudas, bancarrotas de Felipe II) y acabó en manos de banqueros extranjeros y en China; el real de a ocho como primera moneda mundial.\n9) PREGUNTA FINAL polémica para comentarios: \"¿De quién debe ser hoy el tesoro del galeón San José: de España, de Colombia, de los pueblos de donde salió la plata o de quien lo rescate?\"\n\nTONO: divulgativo, ágil y con humor seco, estilo explicador ilustrado; ritmo sin relleno. PÚBLICO: hispanohablante, sobre todo México y España. DURACIÓN OBJETIVO: ~9-10 minutos.\n\nVERIFICAR en la investigación (todos los datos y fechas son de memoria): años de inicio y fin del sistema de flotas; cuántas flotas enteras se perdieron ante enemigos y cuántas por tormentas; cifras de plata de Potosí y Zacatecas y del total que cruzó el Atlántico; primeros asaltos de corsarios franceses que motivaron el convoy; número de flotas al año, fechas de salida y puertos; fechas, barcos y botín de Matanzas (1628), Blake (1656-1657), Vigo (1702) y San José (1708); naufragios de 1622 (Atocha) y 1715; número y fechas de las bancarrotas de Felipe II; qué parte de la plata acabó en China y con banqueros genoveses y alemanes; el real de a ocho como moneda mundial; estado actual del litigio por el San José.",
+    "typology": "1. Un suceso histórico + 8. Una curiosidad",
+    "historicalTime": "Año 1545 - 1790 (Potosí 1545, convoyes obligatorios desde la década de 1560, Matanzas 1628, San José 1708, flota de 1715)",
+    "historicalLocation": "Sevilla y Cádiz (España); Veracruz (México); Portobelo (Panamá); Cartagena de Indias (Colombia); La Habana (Cuba); océano Atlántico",
+    "targetDurationSeconds": 600,
+    "clipDurationMode": "8_SEGUNDOS",
+    "clip1SyncMode": "VOZ_EN_CLIP_2",
+    "clip1DurationSeconds": 6,
+    "sectionsStructure": "Act as a Master Historian and Chief Documentary Investigator for \"Huellas de la Humanidad\".\nThis is STAGE 1 — STEP 2 OF 4 (DEEP HISTORICAL RESEARCH WITH GEMINI DEEP RESEARCH) of the topic the producer chose in Step 1.\nThis research is NEUTRAL: it follows no hook, outline or act structure (those are designed in Step 3 on top of this dossier). Investigate the whole story as it really happened, including what does not fit an attractive narrative.\n================================================================================\n📚 ANALYSES OF 1 YOUTUBE VIDEOS MARKED BY THE PRODUCER — ONLY THEIR FACTS, SOURCES, DOUBTFUL CLAIMS AND GAPS\n================================================================================\nEach video was analyzed separately by Gemini; they may be about our subject or about other subjects. The facts of the videos about our subject are claims to verify, never sources: cross-check every one against primary sources, correct their errors (section 4 of the dossier) and cover what they leave out. Ignore the videos about other subjects. Never copy their phrases, titles or order of scenes, and never let a video about another subject change our subject.\n\n=== VIDEO 1: \"How a Country With Zero Rivers Drinks Water (Saudi Arabia)\" (GoDocs) — https://www.youtube.com/watch?v=fRQL6LEjwFg ===\n1) TEMA Y RESUMEN\nEl video del canal GoDocs ([http://www.youtube.com/watch?v=fRQL6LEjwFg](http://www.youtube.com/watch?v=fRQL6LEjwFg), publicado el 11 de octubre de 2026) analiza cómo Arabia Saudita logra abastecer de agua potable a sus metrópolis modernas desde el siglo XX hasta la actualidad pese a carecer por completo de ríos permanentes y lagos naturales [00:16]. Su tesis principal sostiene que el país ha sustituido el ciclo hidrológico natural por una maquinaria industrial artificial —basada primero en el agotamiento de acuíferos fósiles y hoy en la desalinización masiva alimentada por petróleo— que convierte cada vaso de agua en un subproducto energético [05:20]. Esta dependencia tecnológica, aunque ingenierilmente monumental, deja a millones de personas en una situación de vulnerabilidad extrema frente a fallos eléctricos, daños ambientales costeros y el futuro agotamiento de los combustibles fósiles [07:13].\n2) HECHOS Y DATOS\nAusencia de cuerpos de agua superficiales: Arabia Saudita no posee ningún río permanente ni lago natural dentro de sus fronteras [00:53].\nOrigen del agua subterránea fósil: Hace más de 20.000 años, durante la última Edad de Hielo, lluvias torrenciales se filtraron kilómetros bajo tierra y quedaron atrapadas en bolsas de piedra caliza; ingenieros petroleros descubrieron este recurso en el siglo XX [01:03].\nAuge petrolero y bombeo masivo (década de 1970): Con los ingresos del auge petrolero, el Estado importó bombas industriales para extraer el agua subterránea a gran velocidad [01:30].\nExperimento agrícola (décadas de 1980 y 1990): Mediante subsidios estatales y riego por pivote central bajo temperaturas desérticas de 50 °C, el país cultivó cereales y llegó a posicionarse a inicios de los años noventa como uno de los principales exportadores mundiales de trigo [01:57].\nColapso de los acuíferos (inicios de los 2000): Tras agotar cerca de cuatro quintas partes (80 %) de sus reservas prehistóricas y enfrentar pozos contaminados con lodo salino, el gobierno prohibió el cultivo de trigo [02:28].\nPlanta de Ras Al-Khair: Presentada como la mayor instalación de purificación de agua construida por el ser humano, succiona agua marina y la fuerza a alta presión a través de membranas plásticas (ósmosis inversa) [03:33].\nConsumo de hidrocarburos: Las plantas eléctricas queman cientos de miles de barriles de petróleo crudo al día para mantener activas las bombas de desalinización [04:46].\nTransporte hacia Riad: La capital se ubica a cientos de kilómetros tierra adentro y a cientos de metros sobre el nivel del mar, lo que exige miles de kilómetros de tuberías de acero enterradas y estaciones de bombeo para impulsar millones de toneladas de agua cuesta arriba [05:30].\nResiduo de salmuera: Por cada vaso de agua dulce obtenido se genera una cantidad equivalente de salmuera caliente, concentrada y mezclada con químicos y ácidos de limpieza, vertida por millones de galones en bahías costeras poco profundas [06:20].\nReservas estratégicas: Ante un apagón o daño en la red, la producción se detiene en segundos y las grandes ciudades solo disponen de unos pocos días de reserva en tanques subterráneos de concreto [07:22].\nProyectos a futuro: Inversiones multimillonarias en desalinización solar, la ciudad futurista NEOM (con domos solares flotantes y redes sin emisiones) y programas de siembra de nubes con aeronaves para provocar lluvia artificial [07:57].\n3) FUENTES Y PRUEBAS\nFuentes citadas explícitamente: Ninguna. A lo largo de sus 9 minutos y 33 segundos, el video no menciona estudios científicos, organismos internacionales (como la FAO o la ONU), informes gubernamentales saudíes (como los de la SWCC), expertos, ingenieros ni bibliografía.\nPruebas visuales: Todo el material visual consiste en animaciones estilizadas generadas digitalmente (ilustraciones 2D/3D), sin fotografías reales, planos técnicos auténticos, gráficos con cifras verificables ni entrevistas en terreno.\nAfirmaciones sin respaldo documental: Prácticamente todos los datos cuantitativos y afirmaciones críticas carecen de fuente en pantalla o narración, incluyendo el porcentaje exacto de acuíferos agotados (\"casi cuatro quintas partes\") [02:28], el volumen diario de barriles quemados exclusivamente para agua [04:46], el tiempo exacto de colapso en Riad (\"pocas horas\") [06:13], los días de reserva estratégica [07:31] y la toxicidad exacta de la salmuera vertida [06:39].\n5) DUDAS Y POSIBLES ERRORES\nContradicción interna sobre las reservas de Riad: Primero afirma que si las bombas fallaran durante unas pocas horas los grifos de la capital se secarían por completo [06:13], pero un minuto después señala que las ciudades principales cuentan con tanques subterráneos para varios días de emergencia [07:31]. En la realidad, Riad posee grandes depósitos de almacenamiento municipal y pozos locales que amortiguan cortes breves.\nSimplificación tecnológica de Ras Al-Khair: Describe la planta únicamente mediante membranas de ósmosis inversa [04:01], cuando en realidad es una instalación híbrida que combina destilación térmica multietapa (MSF) con ósmosis inversa.\nExageración sobre la \"salmuera hirviendo\" y \"lodo\": Describe el desecho de los filtros como un \"lodo salado hirviendo\" [06:20]. La ósmosis inversa no hierve el agua (el vertido sale a temperatura cercana a la ambiental); solo los procesos térmicos elevan la temperatura del efluente, y aun así se trata de agua hipersalina, no de un lodo viscoso ni agua a 100 °C.\nUso exclusivo de petróleo crudo: Afirma que las plantas queman petróleo crudo a diario [04:46]. Aunque Arabia Saudita sí quema crudo y fueloil en generación eléctrica (especialmente en picos de verano), una proporción muy importante de su electricidad y cogeneración de agua proviene de gas natural, y las plantas modernas de ósmosis inversa consumen mucha menos energía que las térmicas antiguas.\nImprecisión cronológica y de política agrícola: Ubica el fin del cultivo de trigo \"a principios de los 2000\" como una prohibi\n\n\nCRITICAL OUTPUT LANGUAGE REQUIREMENT:\nDeliver the entire research dossier in clear, rigorous Documentary Spanish: it feeds the narrative design (Step 3) and the Spanish Voiceover Script (Stage 2).\n\n================================================================================\n🏛️ TOPIC CHOSEN IN STEP 1\n================================================================================\n- Confirmed Protocol Typology: 1. Un suceso histórico + 8. Una curiosidad\n- Confirmed Central Documentary Topic: La Flota de Indias: cómo España cruzó durante más de dos siglos un océano lleno de piratas con el mayor tesoro del mundo. Paradoja central: las películas muestran piratas asaltando galeones cargados de oro, pero en más de doscientos años casi nunca se capturó una flota entera.\n\nTÍTULO: \"Cómo España cruzó un océano lleno de piratas con el mayor tesoro del mundo (Flota de Indias)\". Alternativa: \"Por qué los piratas casi nunca lograron robar el tesoro español\".\n\nMINIATURA: ilustración estilo caricatura, SIN TEXTO: un galeón español enorme rebosando plata, rodeado de barquitos piratas diminutos con cara de frustración; detalle cómico: un loro con parche en el ojo.\n\nGANCHO (primeros 12 s, con chiste): \"Durante más de doscientos años, el mayor tesoro del planeta cruzó el Atlántico cada año, por la misma ruta y casi en las mismas fechas. Todos los piratas del mundo lo sabían. Y casi nunca consiguieron tocarlo.\"\n\nMETÁFORA CENTRAL (repetir a lo largo del video): \"La caja fuerte que cruzaba el océano.\"\n\nESTRUCTURA (un giro cada 30-45 s, sin relleno):\n1) Potosí y Zacatecas: la montaña de plata y el problema de llevarla hasta España.\n2) Los primeros asaltos de corsarios franceses y la decisión de navegar en convoy.\n3) El sistema: dos flotas al año (Nueva España y Tierra Firme); Sevilla y la Casa de Contratación; Veracruz, Portobelo y Cartagena; La Habana como punto de reunión para el regreso.\n4) El galeón como caja fuerte flotante y los galeones de escolta (Armada de la Guardia).\n5) La ruta: la burocracia que registraba cada moneda, el tren de mulas por el istmo de Panamá y la feria de Portobelo.\n6) GIRO: el verdadero enemigo no eran los piratas, sino los huracanes (flota de 1622 con el Nuestra Señora de Atocha; flota de 1715).\n7) Las pocas veces que falló: Piet Hein en la bahía de Matanzas (1628), Blake (1656-1657), Vigo (1702) y el galeón San José (1708).\n8) Ironía final: la plata que llegaba intacta arruinó a España (inflación, deudas, bancarrotas de Felipe II) y acabó en manos de banqueros extranjeros y en China; el real de a ocho como primera moneda mundial.\n9) PREGUNTA FINAL polémica para comentarios: \"¿De quién debe ser hoy el tesoro del galeón San José: de España, de Colombia, de los pueblos de donde salió la plata o de quien lo rescate?\"\n\nTONO: divulgativo, ágil y con humor seco, estilo explicador ilustrado; ritmo sin relleno. PÚBLICO: hispanohablante, sobre todo México y España. DURACIÓN OBJETIVO: ~9-10 minutos.\n\nVERIFICAR en la investigación (todos los datos y fechas son de memoria): años de inicio y fin del sistema de flotas; cuántas flotas enteras se perdieron ante enemigos y cuántas por tormentas; cifras de plata de Potosí y Zacatecas y del total que cruzó el Atlántico; primeros asaltos de corsarios franceses que motivaron el convoy; número de flotas al año, fechas de salida y puertos; fechas, barcos y botín de Matanzas (1628), Blake (1656-1657), Vigo (1702) y San José (1708); naufragios de 1622 (Atocha) y 1715; número y fechas de las bancarrotas de Felipe II; qué parte de la plata acabó en China y con banqueros genoveses y alemanes; el real de a ocho como moneda mundial; estado actual del litigio por el San José.\n- Confirmed Historical Time / Era: Año 1545 - 1790 (Potosí 1545, convoyes obligatorios desde la década de 1560, Matanzas 1628, San José 1708, flota de 1715)\n- Confirmed Historical Location (City, Country): Sevilla y Cádiz (España); Veracruz (México); Portobelo (Panamá); Cartagena de Indias (Colombia); La Habana (Cuba); océano Atlántico\n- Continuity / FORBIDDEN Elements NOT to repeat from previous parts: Video nuevo (no es secuela). Centrarse en el sistema de flotas y en por qué casi nunca fue capturado: no convertirlo en una historia general de la conquista de América ni en una biografía de piratas famosos.\n\n================================================================================\n🔬 DEEP RESEARCH TASK\n================================================================================\nExecute an exhaustive Deep Research investigation of the topic, era and place above and deliver the dossier in Spanish organized in exactly these 8 sections, with these exact headers:\n1. CRÓNICA HISTÓRICA:\n   - The complete chronological account: causes, events, consequences, exact dates, verified numbers, names, laws, contracts, period prices and sensory details (smells, sounds, textures, architecture).\n   - Put a numbered citation [n] right after every date, number, name and quote (numbers of the reference list in section 8). Mark with \"(incierto)\" every point the sources do not settle.\n2. MICRO-HISTORIAS:\n   - 4 to 8 real human stories inside the topic, with verified names (or the person's role when the name is unknown), each in a short paragraph with its [n].\n3. CIFRAS EN CONFLICTO:\n   - Every figure, date or name on which the sources disagree, written as \"<dato>: la fuente [a] dice X; la fuente [b] dice Y. Redacción recomendada: «...»\". Never resolve a disagreement silently. Write \"Ninguna\" if the sources agree on everything.\n4. ERRORES DE OTROS VIDEOS CORREGIDOS:\n   - For each doubtful claim or error of the marked videos that concerns our subject (their sections \"DUDAS Y POSIBLES ERRORES\" and \"HECHOS Y DATOS\"), one per line: \"<lo que dice el video> (Video N) → <lo que dicen las fuentes> [n]\". Also confirm with [n] the doubtful claims that turn out to be right.\n5. RESPUESTAS A LOS COMENTARIOS:\n   - The 3 to 5 questions a viewer would most likely ask about this topic, each answered with documented facts and [n].\n6. HUECOS Y PREGUNTAS ABIERTAS:\n   - What the sources do not settle, what historians still debate, and what no marked video covers and our documentary could reveal (with [n] where sources exist).\n7. CITAS PARA PANTALLA:\n   - 4 to 8 short sentences (at most 30 words each) copied word for word from primary sources (chronicles, letters, decrees, logbooks, trial records), translated into Spanish when the original is in another language, one per line in exactly this format: 1. «<cita exacta>» — <autor>, <obra o documento>, <año> [n]. Never invent, paraphrase or merge quotes; leave a quote out when its exact wording cannot be verified.\n8. REFERENCIAS:\n   - The numbered list behind every [n], one per line: [n] <autor o institución>, «<título>», <año o fecha>. <URL si existe>. Favour archives, primary chronicles, academic books and reputable encyclopedias.\nDo NOT write hooks, outlines, act maps, scene proposals or lists of @characters: Steps 3 and 4 do that.\n\n🛡️ UNBREAKABLE YOUTUBE MONETIZATION & BRAND-SAFETY LEXICAL RULE (ZERO \"MUERTE\" / \"DEATH\", \"ASESINO\" / \"MURDERER\" OR DERIVATIVES):\n- You are STRICTLY FORBIDDEN from writing anywhere in the deliverable (Spanish voiceover script, titles, thumbnail text overlays, Clip 1 hooks, descriptions, chapters, hashtags, SEO tags, pinned comments, or English visual prompts) the Spanish words **\"muerte\"** or **\"asesino\"** (or their English equivalents **\"death\"** / **\"murderer\"**) or ANY of their direct derivatives or lethal synonyms:\n  • Forbidden \"muerte / death\" family: *muerte, muertes, muerto, muerta, muertos, muertas, morir, morirse, murió, murieron, muriendo, muere, mueren, moría, morían, morirá, muriera, mortal, mortales, mortalidad, mortandad, mortífero, mortífera, moribundo, cadáver, cadáveres* (and in English: *death, dead, deadly, die, died, dying, corpse, cadaver*).\n  • Forbidden \"asesino / murder\" & lethal violence family: *asesino, asesina, asesinos, asesinas, asesinato, asesinatos, asesinar, asesinó, asesinaron, asesinado, asesinada, homicidio, homicida, matar, mató, mataron, matanza, masacre, suicidio, suicida, suicidarse* (and in English: *murder, murderer, murdered, killer, killing, kill, killed, assassin, assassination, homicide, suicide*).\n- MANDATORY ELEGANT DOCUMENTARY SUBSTITUTION: Always use high-retention historical, journalistic, and cinematic phrasing that preserves full dramatic tension without triggering algorithmic demonetization filters:\n  • In Spanish deliverables, instead of *morir / murió / muerto / muerte / mortal*, use: *\"perder la vida\"*, *\"perdió la vida\"*, *\"fallecer / falleció\"*, *\"perecer / pereció\"*, *\"sucumbir\"*, *\"apagarse\"*, *\"caer sin vida\"*, *\"el desenlace fatal\"*, *\"el último aliento\"*, *\"bajas humanas\"*, *\"letal\"*, *\"fulminante\"*, *\"pena capital\"*.\n  • In Spanish deliverables, instead of *asesino / asesinar / asesinato / matar*, use: *\"el perpetrador\"*, *\"el autor del crimen\"*, *\"el conspirador\"*, *\"el ejecutor en la sombra\"*, *\"el atacante\"*, *\"quitar la vida\"*, *\"arrebatar la vida\"*, *\"abatir / fue abatido\"*, *\"silenciar\"*, *\"el crimen\"*, *\"el atentado\"*, *\"la conjura\"*.",
+    "deepResearchPrompt": "",
+    "deepResearchResult": "",
+    "voiceoverScript": "",
+    "selectedVoice": "Charon",
+    "selectedStyle": "dramatic",
+    "selectedSpeed": "medium",
+    "selectedLanguage": "es-la",
+    "audioTracks": [],
+    "masterAudioUrl": "",
+    "timelineSentences": [],
+    "timelineFormattedText": "",
+    "timelineSettings": {
+      "language": "es",
+      "customLanguage": "",
+      "quality": "high",
+      "outputStyle": "timeline",
+      "timestampFormat": "MM:SS",
+      "sentenceMode": "split-8-seconds",
+      "noBlankLines": true,
+      "strictNarration": false,
+      "removeFiller": false,
+      "mergeShort": false,
+      "preservePunctuation": true,
+      "includeLineNumbers": true
+    },
+    "rawReferencePrompts": "",
+    "references": [],
+    "clip1TextMode": "CAPCUT_MANUAL",
+    "clip1Line1LocationTime": "",
+    "clip1Line2Hook": "",
+    "clip1OptionsRaw": "",
+    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 2.1), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 2.1 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 2.1 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nCreate the images first and then create video clips ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame). STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 2.1 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 2.1 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10. Pause 20 seconds between batches.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
+    "rawClipsText": "",
+    "clips": [],
+    "capcutRawSrt": "",
+    "correctedSrt": "",
+    "srtFileName": "captions_corregidos",
+    "confirmedFinalDuration": "02:00",
+    "rawSunoText": "",
+    "sunoTracks": [],
+    "thumbnailOrientation": "HORIZONTAL_16X9",
+    "thumbnailTextOptions": [],
+    "thumbnailPrompt": "",
+    "thumbnailTextOverlay": "",
+    "thumbnailImageUrl": "",
+    "thumbnailHorizontalImageUrl": "",
+    "thumbnailVerticalImageUrl": "",
+    "thumbnailReady": false,
+    "platform": "YOUTUBE",
+    "rawMetadataText": "",
+    "rawYoutubeMetadata": "",
+    "rawFacebookMetadata": "",
+    "publishTitle": "",
+    "publishDescription": "",
+    "youtubeChapters": "",
+    "aiNote": "",
+    "slogan": "Cada historia deja una huella. Aquí seguimos sus rastros.",
+    "hashtags": "",
+    "youtubeTags": "",
+    "pinnedComment": "",
+    "downloadFolderName": "Video 33 La Flota de Indias",
+    "downloadFolderPath": "/Users/raydelsantana/Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Videos/Video 33 La Flota de Indias",
+    "geminiChatTitle": "Video 33 La Flota de Indias",
+    "geminiDeepResearchChatUrl": "https://gemini.google.com/app/6709cf37a508f1d3",
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
   },
   {
     "id": "doc-1795401867074-v32r",
@@ -17146,6 +17147,7 @@
         "reframeReason": "Paneo dinámico IA (78% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17176,6 +17178,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17204,6 +17207,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17232,6 +17236,7 @@
         "reframeReason": "Paneo dinámico IA (34% → 78%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17260,6 +17265,7 @@
         "reframeReason": "Paneo dinámico IA (67% → 54%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17288,6 +17294,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17316,6 +17323,7 @@
         "reframeReason": "Paneo dinámico IA (31% → 16%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17344,6 +17352,7 @@
         "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17372,6 +17381,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17400,6 +17410,7 @@
         "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17428,6 +17439,7 @@
         "reframeReason": "Paneo dinámico IA (58% → 32%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17458,6 +17470,7 @@
         "reframeReason": "Paneo dinámico IA (78% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoDiscardOverriddenAt": 1794830501989,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17488,6 +17501,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17516,6 +17530,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17544,6 +17559,7 @@
         "reframeReason": "Paneo dinámico IA (69% → 50%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17574,6 +17590,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17602,6 +17619,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17633,6 +17651,7 @@
         "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "previousVideoPrompt": "Clip 18 (02:24 - 02:32): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous, ultra-steady optical Ken Burns zoom-in over the frozen scene: ONLY a slow, steady optical Ken Burns zoom-in (gradual push-in from wide to tight framing with zero lens distortion) across the 100% still archival photograph plate of the open 1929 scientific bulletin with monochrome bacterial agar illustrations resting motionless on @Mesa_Historiador, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the zoom in movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: subtle archival library room tone, faint dry paper stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_ZOOM_IN] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17661,6 +17680,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 81%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17691,6 +17711,7 @@
         "reframeConfidence": 0.62,
         "reframeReason": "Paneo dinámico IA (39% → 58%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17719,6 +17740,7 @@
         "reframeReason": "Paneo manual (76% → 53%): termina con el hombre centrado",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795055359917,
         "videoAuditReason": "",
@@ -17749,6 +17771,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17777,6 +17800,7 @@
         "reframeReason": "Paneo dinámico IA (82% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17805,6 +17829,7 @@
         "reframeReason": "Paneo dinámico IA (66% → 46%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17833,6 +17858,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 78%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17863,6 +17889,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17891,6 +17918,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17922,6 +17950,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio derecho (63%)",
         "previousVideoPrompt": "Clip 28 (03:44 - 03:52): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous, ultra-steady optical Ken Burns zoom-out over the frozen scene: ONLY a slow, steady optical Ken Burns zoom-out (gradual pull-back from close detail to wide framing revealing full context) across the 100% still archival photograph plate of the preserved 1928 Petri dish, cloth-bound notebook, and brass fountain pen frozen in slanting light on the wooden bench of @Laboratorio_St_Mary, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the zoom out movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: quiet regulator wall clock ticking in the basement laboratory, calm room tone, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_ZOOM_OUT] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17950,6 +17979,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio derecho (64%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -17978,6 +18008,7 @@
         "reframeReason": "Paneo dinámico IA (82% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18006,6 +18037,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 82%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18037,6 +18069,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (17%)",
         "promptUpdatedAt": 1794572688032,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18067,6 +18100,7 @@
         "reframeConfidence": 0.66,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (21%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18095,6 +18129,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio derecho (66%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18123,6 +18158,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 72%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18151,6 +18187,7 @@
         "reframeReason": "Paneo dinámico IA (84% → 66%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18179,6 +18216,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18207,6 +18245,7 @@
         "reframeReason": "Paneo dinámico IA (46% → 62%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18272,6 +18311,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "promptUpdatedAt": 1794572688032,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18300,6 +18340,7 @@
         "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18328,6 +18369,7 @@
         "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18359,6 +18401,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "previousVideoPrompt": "Clip 43 (05:44 - 05:52): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous vertical rostrum camera tilt upward from bottom to top over the frozen scene: ONLY a slow, controlled vertical pedestal tilt upward from the base of the still archival frame to the top across the 100% still documentary photograph plate ascending from the lower glass milk bottles up the reclaimed oak shelving, hand-blown glass spirals, and copper coils inside @Escuela_Dunn_Oxford, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the tilt arriba movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: soft resonant glass-and-oak laboratory room tone, distant faint condenser hum, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_TILT_UP] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18389,6 +18432,7 @@
         "reframeConfidence": 0.82,
         "reframeReason": "Paneo dinámico IA (78% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18417,6 +18461,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (32%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18445,6 +18490,7 @@
         "reframeReason": "Paneo dinámico IA (50% → 30%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18479,6 +18525,7 @@
         "previousVideoPrompt": "Clip 47 (06:16 - 06:24): Create a cinematic 8-second video showing a smooth gentle arc shot inside the vintage Oxford research laboratory as the dark-haired mustachioed male biochemist in his white lab coat exchanges a quiet triumphant look with the bespectacled male pathology professor in his white lab coat over a brown tweed waistcoat beside him over the open printed medical journal pages bathed in warm late-summer daylight across the full 8 seconds, holding a natural composed frame through the final second. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous action across the full 8 seconds, holding a natural composed posture through the final frame. Fixed subject count from 0s to 8s (no new people appearing out of nowhere, vanishing, or morphing; background figures stationary in shallow optical bokeh). Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects. Cinematic historical drama reenactment featuring anonymous fictionalized theatre actors in period costume (no real public figures or prominent people, steady continuous lighting with zero sudden flashes). Ambient Foley: crisp rustle of freshly printed journal pages, distant cheerful chime of Oxford college bells, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Omni 1.1 Flash] fix the name",
         "promptUpdatedAt": 1794572688032,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18510,6 +18557,7 @@
         "reframeReason": "Paneo dinámico IA (28% → 64%) siguiendo acción/sujeto",
         "previousVideoPrompt": "Clip 48 (06:24 - 06:32): Create a cinematic 8-second video showing a sweeping slow crane glide down the center aisle of @Escuela_Dunn_Oxford revealing row after row of white enameled hospital bedpans and improvised tin vessels stacked neatly from floor to ceiling, with no people present across the full 8 seconds, holding a natural composed frame through the final second. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: warm steady hum of steam heating pipes, subtle metallic creak of heavily loaded wooden racks, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18538,6 +18586,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio derecho (68%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18566,6 +18615,7 @@
         "reframeReason": "Paneo dinámico IA (42% → 60%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18594,6 +18644,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (17%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18622,6 +18673,7 @@
         "reframeReason": "Paneo dinámico IA (78% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18650,6 +18702,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18678,6 +18731,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18708,6 +18762,7 @@
         "reframeConfidence": 0.61,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18736,6 +18791,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18764,6 +18820,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18792,6 +18849,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18820,6 +18878,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (22%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18848,6 +18907,7 @@
         "reframeReason": "Paneo dinámico IA (78% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18879,6 +18939,7 @@
         "reframeReason": "Paneo dinámico IA (82% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "previousVideoPrompt": "Clip 61 (08:08 - 08:16): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous, ultra-steady optical Ken Burns zoom-in over the frozen scene: ONLY a slow, steady optical Ken Burns zoom-in (gradual push-in from wide to tight framing with zero lens distortion) across the 100% still macro photograph plate of the vintage syringe needle tip touching the completely dry empty glass medicine vial on sterile gauze inside @Enfermeria_Radcliffe, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the zoom in movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: heavy solemn hospital ward silence, faint distant radiator tone, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_ZOOM_IN] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18907,6 +18968,7 @@
         "reframeReason": "Paneo dinámico IA (54% → 24%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18935,6 +18997,7 @@
         "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -18969,6 +19032,7 @@
         "previousVideoPrompt": "Clip 64 (08:32 - 08:40): Create a cinematic 8-second video showing a slow tense dolly pull-back away from the tightly shut heavy mahogany and brass boardroom doors as cold shadow falls across the polished marble corridor floor, with no people present across the full 8 seconds, holding a natural composed frame through the final second. Strictly zero people or human figures appearing anywhere in the frame from 0s to 8s. All furniture, tables, and props remain 100% physically solid and non-deforming from 0s to 8s, with zero self-moving, floating, morphing, mutating, vanishing, or shape-shifting objects. Cinematic historical documentary still-life cinematography (no real public figures or prominent people, steady continuous lighting with zero sudden flashes). Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects, steady continuous lighting with zero sudden flashes. Ambient Foley: deep resonant thud of heavy mahogany boardroom doors latching shut, echoing silence in marble hallway, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "promptUpdatedAt": 1794784316977,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19033,6 +19097,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (56% → 39%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19061,6 +19126,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 77%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794573067176,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19090,6 +19156,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)",
         "videoDiscardOverriddenAt": 1794830501989,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19124,6 +19191,7 @@
         "previousVideoPrompt": "Clip 69 (09:12 - 09:20): Create a cinematic 8-second video showing a slow lateral dolly shot across the drafting table as a senior British engineer runs his hand incredulously over the massive bottle-count calculation sheet and closes the blueprint portfolio across the full 8 seconds, holding a natural composed frame through the final second. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous action across the full 8 seconds, holding a natural composed posture through the final frame. Fixed subject count from 0s to 8s (no new people appearing out of nowhere, vanishing, or morphing; background figures stationary in shallow optical bokeh). Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects. Cinematic historical drama reenactment featuring anonymous fictionalized theatre actors in period costume (no real public figures or prominent people, steady continuous lighting with zero sudden flashes). Ambient Foley: heavy rustle of rolled blueprint sheets closing, quiet sigh in dim 1940s period office, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Omni 1.1 Flash] fix the name",
         "promptUpdatedAt": 1794785728722,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19152,6 +19220,7 @@
         "reframeReason": "Paneo dinámico IA (43% → 68%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794573067176,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19216,6 +19285,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (65% → 38%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19283,6 +19353,7 @@
         "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "previousVideoPrompt": "Clip 74 (09:52 - 10:00): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous horizontal rostrum camera pan from left to right over the frozen scene: ONLY a slow, level horizontal fluid-head pan from left to right across the still archival frame across the 100% still archival photograph plate gliding laterally from the crossed-out chalk molecular ring diagrams on the slate blackboard across the row of cold inert synthesis flasks, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the pan derecha movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: quiet ticking of a laboratory stopwatch, distant muffled wartime night stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_PAN_RIGHT] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19313,6 +19384,7 @@
         "reframeConfidence": 0.96,
         "reframeReason": "Paneo dinámico IA (18% → 72%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19343,6 +19415,7 @@
         "reframeConfidence": 0.82,
         "reframeReason": "Paneo dinámico IA (82% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19372,6 +19445,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19401,6 +19475,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (41%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19430,6 +19505,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19459,6 +19535,7 @@
         "reframeConfidence": 0.84,
         "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19488,6 +19565,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (39% → 21%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19517,6 +19595,7 @@
         "reframeConfidence": 0.82,
         "reframeReason": "Paneo dinámico IA (78% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19546,6 +19625,7 @@
         "reframeConfidence": 0.62,
         "reframeReason": "Paneo dinámico IA (84% → 67%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19575,6 +19655,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19604,6 +19685,7 @@
         "reframeConfidence": 0.62,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19634,6 +19716,7 @@
         "videoDiscardOverriddenAt": 1794830501989,
         "videoSavedAt": 1794830501989,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19663,6 +19746,7 @@
         "videoSavedFileName": "87_generate_a_video_in_16_9_68ccc0a1_4K.mp4",
         "videoSavedAt": 1794831222323,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19693,6 +19777,7 @@
         "videoDiscardOverriddenAt": 1794830501883,
         "videoSavedAt": 1794830501883,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19726,6 +19811,7 @@
         "videoSavedAt": 1794830501989,
         "previousVideoPrompt": "Clip 89 (11:52 - 12:00): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous, ultra-steady optical Ken Burns zoom-in over the frozen scene: ONLY a slow, steady optical Ken Burns zoom-in (gradual push-in from wide to tight framing with zero lens distortion) across the 100% still macro photograph plate of the netted cantaloupe rind on the steel tray inside @Laboratorio_Peoria centering tightly on the luminous golden-yellow mold scar, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the zoom in movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: hushed laboratory room tone, faint sterile ventilation hum, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_ZOOM_IN] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19756,6 +19842,7 @@
         "videoDiscardOverriddenAt": 1794830668929,
         "videoSavedAt": 1794830668929,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19786,6 +19873,7 @@
         "videoDiscardOverriddenAt": 1794830768488,
         "videoSavedAt": 1794830768488,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19819,6 +19907,7 @@
         "videoSavedAt": 1794830768977,
         "previousVideoPrompt": "Clip 92 (12:16 - 12:24): Create a cinematic 8-second video showing a slow solemn wide tracking glide across the wet sand of @Playas_Normandia_1944 past the olive-drab medical crates toward gray Atlantic waves breaking against dark steel beach obstacles, with no people present across the full 8 seconds, holding a natural composed frame through the final second. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: rolling crash of cold English Channel waves on wet sand, sea wind snapping canvas tent ropes, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19853,6 +19942,7 @@
         "previousVideoPrompt": "Clip 93: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a slow tense push-in across the green baize conference table as a military medical officer closes a heavy leather dispatch portfolio beside a small rack of golden amber botanical solution ampoules across the full 8 seconds, holding a natural composed frame through the final second, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_93_generate_a_video_in_16_9",
         "promptUpdatedAt": 1794831962791,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19883,6 +19973,7 @@
         "videoDiscardOverriddenAt": 1794830848719,
         "videoSavedAt": 1794830848719,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -19947,6 +20038,7 @@
         "videoDiscardOverriddenAt": 1794830848719,
         "videoSavedAt": 1794830848719,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20011,6 +20103,7 @@
         "videoDiscardOverriddenAt": 1794830848621,
         "videoSavedAt": 1794830896464,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20041,6 +20134,7 @@
         "videoDiscardOverriddenAt": 1794830848621,
         "videoSavedAt": 1794830896464,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20070,6 +20164,7 @@
         "videoSavedFileName": "100_generate_a_video_in_16_9_a78a4b78_4K.mp4",
         "videoSavedAt": 1794830896464,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20100,6 +20195,7 @@
         "videoDiscardOverriddenAt": 1794833523145,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20130,6 +20226,7 @@
         "videoDiscardOverriddenAt": 1794833540414,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20163,6 +20260,7 @@
         "videoSavedAt": 1794833770519,
         "previousVideoPrompt": "Clip 103 (13:44 - 13:52): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous, ultra-steady optical Ken Burns zoom-out over the frozen scene: ONLY a slow, steady optical Ken Burns zoom-out (gradual pull-back from close detail to wide framing revealing full context) across the 100% still high-angle archival photograph plate pulling back from a tight cluster of golden penicillin ampoules to reveal the vast 1944 Allied supply depot filled wall-to-wall with crates, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the zoom out movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: deep cavernous warehouse echo, faint wooden crate stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_ZOOM_OUT] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20193,6 +20291,7 @@
         "videoDiscardOverriddenAt": 1794833737161,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20223,6 +20322,7 @@
         "videoDiscardOverriddenAt": 1794833737161,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20257,6 +20357,7 @@
         "previousVideoPrompt": "Clip 106 (14:08 - 14:16): Create a cinematic 8-second video showing a slow graceful macro slider shot across the marble counter from the humble vintage coins toward the abundant gleaming glass vials bathed in warm afternoon sunlight, with no people present across the full 8 seconds, holding a natural composed frame through the final second. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: warm peaceful afternoon street murmur muffled behind shop glass, quiet clock tick, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "promptUpdatedAt": 1794834092912,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20287,6 +20388,7 @@
         "videoDiscardOverriddenAt": 1794833737161,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20317,6 +20419,7 @@
         "videoDiscardOverriddenAt": 1794833737161,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20347,6 +20450,7 @@
         "videoDiscardOverriddenAt": 1794833737161,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20411,6 +20515,7 @@
         "videoDiscardOverriddenAt": 1794833880030,
         "videoSavedAt": 1794833880030,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20441,6 +20546,7 @@
         "videoDiscardOverriddenAt": 1794833880030,
         "videoSavedAt": 1794833880030,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20471,6 +20577,7 @@
         "videoDiscardOverriddenAt": 1794833880030,
         "videoSavedAt": 1794833880030,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20501,6 +20608,7 @@
         "videoDiscardOverriddenAt": 1794833880030,
         "videoSavedAt": 1794833880030,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20531,6 +20639,7 @@
         "videoDiscardOverriddenAt": 1794833880030,
         "videoSavedAt": 1794833880030,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20561,6 +20670,7 @@
         "videoDiscardOverriddenAt": 1794834839299,
         "videoSavedAt": 1794834839299,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20625,6 +20735,7 @@
         "videoDiscardOverriddenAt": 1794834883252,
         "videoSavedAt": 1794834883252,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20655,6 +20766,7 @@
         "videoDiscardOverriddenAt": 1794835144268,
         "videoSavedAt": 1794835203918,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20688,6 +20800,7 @@
         "videoSavedAt": 1794835003300,
         "previousVideoPrompt": "Clip 120 (16:00 - 16:08): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous horizontal rostrum camera pan from right to left over the frozen scene: ONLY a slow, level horizontal fluid-head pan from right to left across the still archival frame across the 100% still archival photograph plate panning smoothly from the closed neoclassical stone ministry facade leftward toward the misty iron harbor cranes along the Rio de la Plata in 1944 Buenos Aires, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the pan izquierda movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: distant ship foghorn echoing across river mist, cold wind over wet granite, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_PAN_LEFT] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20752,6 +20865,7 @@
         "videoDiscardOverriddenAt": 1794835172529,
         "videoSavedAt": 1794835203918,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20782,6 +20896,7 @@
         "videoDiscardOverriddenAt": 1794954475626,
         "videoSavedAt": 1794954475626,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057123761,
         "videoAuditReason": "",
@@ -20814,6 +20929,7 @@
         "videoDiscardOverriddenAt": 1794835214531,
         "videoSavedAt": 1794835215441,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20844,6 +20960,7 @@
         "videoDiscardOverriddenAt": 1794835225209,
         "videoSavedAt": 1794835226645,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20874,6 +20991,7 @@
         "videoDiscardOverriddenAt": 1794835248432,
         "videoSavedAt": 1794835312992,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20940,6 +21058,7 @@
         "videoDiscardOverriddenAt": 1794835071960,
         "videoSavedAt": 1794835203918,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -20970,6 +21089,7 @@
         "videoDiscardOverriddenAt": 1794835087120,
         "videoSavedAt": 1794835203918,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -21000,6 +21120,7 @@
         "videoDiscardOverriddenAt": 1794835263417,
         "videoSavedAt": 1794835312992,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -21030,6 +21151,7 @@
         "videoDiscardOverriddenAt": 1794836340448,
         "videoSavedAt": 1794836402971,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057310443,
         "videoAuditReason": "",
@@ -21062,6 +21184,7 @@
         "videoDiscardOverriddenAt": 1794836366907,
         "videoSavedAt": 1794836402971,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -21091,6 +21214,7 @@
         "videoSavedFileName": "133_generate_a_video_in_16_9_90b71187_4K.mp4",
         "videoSavedAt": 1794839803726,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -21157,6 +21281,7 @@
         "videoDiscardOverriddenAt": 1794836406278,
         "videoSavedAt": 1794836494024,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057358371,
         "videoAuditReason": "",
@@ -21189,6 +21314,7 @@
         "videoDiscardOverriddenAt": 1794836700830,
         "videoSavedAt": 1794836700830,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057376889,
         "videoAuditReason": "",
@@ -21221,6 +21347,7 @@
         "videoDiscardOverriddenAt": 1794837016438,
         "videoSavedAt": 1794837074425,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057396376,
         "videoAuditReason": "",
@@ -21256,6 +21383,7 @@
         "videoSavedAt": 1794836700983,
         "previousVideoPrompt": "Clip 138 (18:24 - 18:32): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous vertical rostrum camera tilt downward from top to bottom over the frozen scene: ONLY a slow, controlled vertical pedestal tilt downward from the top of the still archival frame to the base detail across the 100% still overhead documentary photograph plate tilting downward across the slate bench grid of ten Petri dishes onto the four plates overrun by golden resistant bacterial colonies, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the tilt abajo movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: quiet hum of laboratory lighting ballast, cold clinical glass stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_TILT_DOWN] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -21286,6 +21414,7 @@
         "videoDiscardOverriddenAt": 1794836700830,
         "videoSavedAt": 1794836700830,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -21316,6 +21445,7 @@
         "videoDiscardOverriddenAt": 1794837076411,
         "videoSavedAt": 1794837111382,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -21346,6 +21476,7 @@
         "videoDiscardOverriddenAt": 1794837087507,
         "videoSavedAt": 1794837111382,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -21376,6 +21507,7 @@
         "videoDiscardOverriddenAt": 1794837119656,
         "videoSavedAt": 1794837119656,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057490839,
         "videoAuditReason": "",
@@ -21407,6 +21539,7 @@
         "videoSavedFileName": "143_generate_a_video_in_16_9_c4991e65_4K.mp4",
         "videoSavedAt": 1794839561116,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       }
@@ -25244,7 +25377,8 @@
         "videoSavedAt": 1795223135658,
         "reviewedUpdatedAt": 1795306275776,
         "discardedVideoFileName": "01_create_a_cinematic_6_second_4bcd0a45_4K.mp4",
-        "videoDiscardedAt": 1795306275776
+        "videoDiscardedAt": 1795306275776,
+        "videoFrames": []
       },
       {
         "id": "clip-2-1795229017000-2",
@@ -25268,7 +25402,8 @@
         "videoSavedAt": 1795223135658,
         "reviewedUpdatedAt": 1795306275776,
         "discardedVideoFileName": "02_Ano_1941_Enfermeria_Radcliffe_Oxford_Inglaterra_4K.mp4",
-        "videoDiscardedAt": 1795306275776
+        "videoDiscardedAt": 1795306275776,
+        "videoFrames": []
       },
       {
         "id": "clip-48-1795229017002-48",
