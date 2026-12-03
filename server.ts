@@ -9707,7 +9707,12 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           const rs = fs.createReadStream(srcTs);
           const ws = fs.createWriteStream(fifoTs);
           rs.on('error', reject);
-          ws.on('error', reject);
+          // The final muxer stopped reading (a file it needs could not be opened, e.g. a song that is only in
+          // iCloud): its own message says why, a bare "broken pipe" does not
+          ws.on('error', (e: any) => {
+            if (e?.code !== 'EPIPE') return reject(e);
+            setTimeout(() => reject(muxerStderr.trim() ? new Error(`Final muxer stopped: ${muxerStderr.slice(-1500)}`) : e), 400);
+          });
           ws.on('finish', () => {
             try {
               fs.unlinkSync(srcTs);
@@ -26912,27 +26917,34 @@ function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRan
   if (!info.rootFolder) return [];
   const windows = normalizeRenderWindows(parts.map((p) => ({ start: Math.max(0, p.start - padSec), end: p.end + padSec })));
   const candidates: string[] = [];
-  const clipsDir = path.join(info.rootFolder, '05_Clips_Video');
-  let clipFiles: string[] = [];
-  try {
-    clipFiles = fs.existsSync(clipsDir) ? fs.readdirSync(clipsDir).filter((n) => /\.(mp4|mov|webm)$/i.test(n)) : [];
-  } catch {}
+  // Every folder the exporter looks in, in its order: older documentaries keep their scenes in the folder's
+  // root, not in 05_Clips_Video (Video 74: they were never asked for and the render failed on the first one)
+  const sceneDirs = ['05_Clips_Video', '', 'Clips_Aprobados'].map((sub) => {
+    const dir = sub ? path.join(info.rootFolder, sub) : info.rootFolder;
+    let files: string[] = [];
+    try {
+      files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => !n.startsWith('.') && /\.(mp4|mov|webm)$/i.test(n)) : [];
+    } catch {}
+    return { dir, files };
+  });
   for (const i of viralScenesForRanges(info, windows)) {
     const c = info.recipe.body.clips[i] || {};
     const name = String(c.fileName || '');
-    if (name && clipFiles.includes(name)) {
-      candidates.push(path.join(clipsDir, name));
+    const named = name ? sceneDirs.find((d) => d.files.includes(name)) : null;
+    if (named) {
+      candidates.push(path.join(named.dir, name));
       continue;
     }
     // The file is not under the name the editor sent: the exporter then takes the one with the scene's number
     // (same rule as its own search), so every file with that number is brought down
     const num = Number(c.clipNumber || i + 1);
     const byNumber = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
-    for (const n of clipFiles) if (byNumber.test(n)) candidates.push(path.join(clipsDir, n));
+    for (const d of sceneDirs) for (const n of d.files) if (byNumber.test(n)) candidates.push(path.join(d.dir, n));
   }
-  for (const sub of ['02_Audio', 'Audio']) {
+  // The voice and the songs: in 02_Audio, or loose in the folder's root in older documentaries
+  for (const sub of ['02_Audio', 'Audio', '']) {
     try {
-      const dir = path.join(info.rootFolder, sub);
+      const dir = sub ? path.join(info.rootFolder, sub) : info.rootFolder;
       if (!fs.existsSync(dir)) continue;
       for (const name of fs.readdirSync(dir)) {
         if (/\.(mp3|m4a|wav)(\.icloud)?$/i.test(name)) candidates.push(path.join(dir, name));
