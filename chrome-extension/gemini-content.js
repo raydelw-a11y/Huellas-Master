@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 24) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 24;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 25) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 25;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -97,8 +97,19 @@
   let isBusyWithOrder = false;
   const promptQueue = [];
   let lastConfiguredModelMode = null;
+  // Set when an order goes out without the model or its level confirmed: every later status of that order
+  // carries it, so the page keeps showing it instead of losing it under the next progress message.
+  let currentOrderModelWarning = '';
 
   function reportStatus(status, message, extra = {}) {
+    if (currentOrderModelWarning && status !== 'ERROR' && message && !String(message).includes(currentOrderModelWarning)) {
+      message = `${message} — ${currentOrderModelWarning}`;
+    }
+    if (status === 'ERROR') {
+      try {
+        chrome.runtime.sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: 'order-error' }).catch(() => {});
+      } catch {}
+    }
     try {
       chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:status', data: { status, message, ...extra } }).catch(() => {});
     } catch {}
@@ -175,6 +186,9 @@
   // tab Gemini takes a second or more to show it: a second press there went out as a second identical
   // order, which cut the first answer and left Gemini stuck on "Stop" until the tab was shown.
   const SEND_CONFIRM_WAIT_MS = 5000;
+  // What to do when, after two full tries, the model or its level could not be confirmed: true = send the
+  // order anyway and keep a warning on the page (the behaviour there was before); false = do not send it.
+  const SEND_WHEN_MODEL_UNCONFIRMED = true;
 
   function findSendButton() {
     if (isGeminiStillGenerating()) return null;
@@ -1461,6 +1475,9 @@
 
     const result = {
       thinkingOk: false,
+      levelOk: false,
+      levelFound: false,
+      levelLabel: '',
       deepResearchOk: !enableDeepResearch,
       createImageOk: !enableCreateImage,
       diag: [],
@@ -1486,6 +1503,11 @@
         result.thinkingOk = Boolean(hwConfig.thinkingOk);
         result.thinkingVerified = Boolean(hwConfig.thinkingVerified);
         result.verifiedModel = String(hwConfig.verifiedModel || '');
+        result.levelOk = Boolean(hwConfig.levelOk);
+        result.levelFound = Boolean(hwConfig.levelFound);
+        result.levelLabel = String(hwConfig.levelLabel || '');
+        result.levelBefore = String(hwConfig.levelBefore || '');
+        result.levelChanged = Boolean(hwConfig.levelChanged);
         result.deepResearchOk = Boolean(hwConfig.deepResearchOk);
         result.createImageOk = Boolean(hwConfig.createImageOk);
         result.diag = Array.isArray(hwConfig.diag) ? hwConfig.diag : [];
@@ -4556,6 +4578,7 @@
 
   function executeSinglePromptOrder(payload) {
     isBusyWithOrder = true;
+    currentOrderModelWarning = '';
     try {
       chrome.storage.local
         .set({
@@ -4655,6 +4678,30 @@
           ? 'CARBON4_HIGH'
           : 'CARBON4_LOW';
 
+        // 1C. A Gemini tab that is hidden does not draw the page (no conversation, no model picker, and a Send
+        // that sends nothing): the background keeps it awake, or shows it for a moment as a last resort.
+        let awakeInfo = null;
+        try {
+          awakeInfo = await chrome.runtime.sendMessage({
+            type: 'GEMINI_ENSURE_AWAKE',
+            stage: payload.stageNumber,
+            reason: 'before-model',
+            requirePicker: !payload.skipModelSwitch,
+            maxWaitMs: 8000,
+          });
+        } catch {}
+        if (awakeInfo && awakeInfo.wasHidden) {
+          reportStatus(
+            'WORKING',
+            awakeInfo.method === 'brought-to-front'
+              ? '👁️ La pestaña de Gemini estaba oculta y no se dibujaba: se trajo al frente un momento para enviar la orden (vuelve sola a la pestaña anterior).'
+              : awakeInfo.ready
+              ? '👁️ Pestaña de Gemini oculta: se mantiene activa en segundo plano mientras se envía la orden.'
+              : '⚠️ La pestaña de Gemini está oculta y no terminó de dibujarse; se intenta enviar la orden igualmente.',
+            { stageNumber: payload.stageNumber }
+          );
+        }
+
         // 2. Always verify & configure 4 Carbon + Thinking Level: Low + Deep Research / Create image in DOM
         if (!payload.skipModelSwitch) {
           reportStatus(
@@ -4668,15 +4715,46 @@
             }...`,
             { stageNumber: payload.stageNumber }
           );
-          const cfgResult = await configureGeminiModelAndDeepResearch(
-            wantHighThinking,
-            Boolean(payload.enableDeepResearch),
-            !wantHighThinking,
-            wantCreateImage,
-            String(payload.aspectRatio || ''),
-            false,
-            wantNeonModel ? 'NEON' : ''
-          );
+          const runModelConfig = () =>
+            configureGeminiModelAndDeepResearch(
+              wantHighThinking,
+              Boolean(payload.enableDeepResearch),
+              !wantHighThinking,
+              wantCreateImage,
+              String(payload.aspectRatio || ''),
+              false,
+              wantNeonModel ? 'NEON' : ''
+            );
+          const modelConfirmed = (r) => Boolean(r && r.thinkingOk && r.levelOk);
+          let cfgResult = await runModelConfig();
+          const firstDiag = cfgResult && Array.isArray(cfgResult.diag) ? cfgResult.diag.slice() : [];
+          // Not confirmed: one more full try with the tab shown for a moment (it goes back by itself once
+          // the order has been sent).
+          if (!modelConfirmed(cfgResult)) {
+            let frontInfo = null;
+            try {
+              frontInfo = await chrome.runtime.sendMessage({
+                type: 'GEMINI_ENSURE_AWAKE',
+                stage: payload.stageNumber,
+                reason: 'model-unconfirmed',
+                requirePicker: true,
+                forceFront: true,
+                maxWaitMs: 6000,
+              });
+            } catch {}
+            reportStatus(
+              'WORKING',
+              `🔁 No se pudo confirmar el modelo ${orderModelName} · ${wantHighThinking ? 'High' : 'Low'} en Gemini; reintentando${
+                frontInfo && frontInfo.method === 'brought-to-front' ? ' con la pestaña de Gemini al frente' : ''
+              }...`,
+              { stageNumber: payload.stageNumber }
+            );
+            await sleep(600);
+            cfgResult = await runModelConfig();
+            if (cfgResult && Array.isArray(cfgResult.diag) && firstDiag.length > 0) {
+              cfgResult.diag = [...firstDiag.map((d) => `1º ${d}`), ...cfgResult.diag.map((d) => `2º ${d}`)];
+            }
+          }
           lastConfiguredModelMode = desiredModeKey;
 
           const levelLabel = wantHighThinking ? 'High' : 'Low';
@@ -4684,6 +4762,28 @@
             cfgResult && Array.isArray(cfgResult.diag) && cfgResult.diag.length > 0
               ? ` [${cfgResult.diag.join(' · ')}]`
               : '';
+          try {
+            chrome.runtime
+              .sendMessage({
+                type: 'HUELLAS_DEBUG_LOG',
+                event: 'gemini:model-check',
+                data: {
+                  stage: payload.stageNumber,
+                  model: orderModelName,
+                  modelOk: Boolean(cfgResult && cfgResult.thinkingOk),
+                  wantLevel: levelLabel,
+                  levelOk: Boolean(cfgResult && cfgResult.levelOk),
+                  levelFound: Boolean(cfgResult && cfgResult.levelFound),
+                  levelNow: (cfgResult && cfgResult.levelLabel) || '',
+                  levelBefore: (cfgResult && cfgResult.levelBefore) || '',
+                  levelChanged: Boolean(cfgResult && cfgResult.levelChanged),
+                  retried: firstDiag.length > 0 || undefined,
+                  hidden: document.hidden,
+                  diag: (cfgResult && cfgResult.diag) || [],
+                },
+              })
+              .catch(() => {});
+          } catch {}
           // Never run the Deep Research phase without the Deep Research tool actually active
           if (payload.enableDeepResearch && cfgResult && !cfgResult.deepResearchOk) {
             isBusyWithOrder = false;
@@ -4722,15 +4822,43 @@
             return;
           }
           if (cfgResult) {
-            reportStatus(
-              'WORKING',
-              `✅ Gemini configurado: modelo ${orderModelName}${
-                cfgResult.thinkingOk ? ' ✓' : ' (sin confirmar: se envía con el modelo que estaba puesto)'
-              }${payload.enableDeepResearch ? ` · Deep research ${cfgResult.deepResearchOk ? '✓' : '✗'}` : ''}${
-                wantCreateImage ? ` · Create image ${cfgResult.createImageOk ? '✓' : '✗'}` : ''
-              }${diagText}`,
-              { stageNumber: payload.stageNumber }
-            );
+            const toolsText = `${payload.enableDeepResearch ? ` · Deep research ${cfgResult.deepResearchOk ? '✓' : '✗'}` : ''}${
+              wantCreateImage ? ` · Create image ${cfgResult.createImageOk ? '✓' : '✗'}` : ''
+            }`;
+            if (modelConfirmed(cfgResult)) {
+              reportStatus(
+                'WORKING',
+                `✅ Gemini configurado: modelo ${orderModelName} · ${cfgResult.levelLabel || levelLabel} ✓${
+                  cfgResult.levelChanged && cfgResult.levelBefore ? ` (estaba en ${cfgResult.levelBefore})` : ''
+                }${toolsText}${diagText}`,
+                { stageNumber: payload.stageNumber }
+              );
+            } else {
+              const whatFailed = !cfgResult.thinkingOk
+                ? `el modelo ${orderModelName}`
+                : `el nivel ${levelLabel} de ${orderModelName}`;
+              // Last resort after two full tries. The order is still sent (behaviour kept from before), but the
+              // page says so on every status of this order instead of losing it under the next message.
+              if (!SEND_WHEN_MODEL_UNCONFIRMED) {
+                isBusyWithOrder = false;
+                try {
+                  chrome.runtime.sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: 'model-unconfirmed' }).catch(() => {});
+                } catch {}
+                reportStatus(
+                  'ERROR',
+                  `⛔ No se pudo confirmar ${whatFailed} en Gemini, así que NO se envió la orden. Abre la pestaña de Gemini, elige ${orderModelName} · ${levelLabel} y vuelve a enviarla.${diagText}`,
+                  { stageNumber: payload.stageNumber }
+                );
+                processNextQueuedPrompt();
+                return;
+              }
+              currentOrderModelWarning = `⚠️ ENVIADA SIN CONFIRMAR ${whatFailed.toUpperCase()}: pudo salir con otro modelo o nivel`;
+              reportStatus(
+                'WORKING',
+                `⚠️ No se pudo confirmar ${whatFailed} en Gemini tras dos intentos; la orden se envía con lo que tenga puesto la pestaña.${toolsText}${diagText}`,
+                { stageNumber: payload.stageNumber }
+              );
+            }
           }
         }
 
@@ -4922,6 +5050,80 @@
             }
           }
 
+          // 3B. The order counts as sent only when Gemini shows it (a new user message or a new answer): a page
+          // that was not drawn flips Send to "Stop" without sending anything. If it does not show up, the tab
+          // is shown for a moment (last resort) and Send is pressed once more only if it is plainly still unsent.
+          const orderShownAsSent = () =>
+            document.querySelectorAll('user-query, [data-message-author-role="user"]').length > initialUserQueries ||
+            getModelResponseElements().length > initialCount;
+          let sendConfirmed = orderShownAsSent();
+          for (let i = 0; i < 16 && !sendConfirmed; i++) {
+            await sleep(500);
+            sendConfirmed = orderShownAsSent();
+          }
+          let sendRecovery = '';
+          let sendPressedAgain = false;
+          if (!sendConfirmed) {
+            let frontInfo = null;
+            try {
+              frontInfo = await chrome.runtime.sendMessage({
+                type: 'GEMINI_ENSURE_AWAKE',
+                stage: payload.stageNumber,
+                reason: 'send-unconfirmed',
+                requirePicker: false,
+                forceFront: true,
+                maxWaitMs: 8000,
+              });
+            } catch {}
+            sendRecovery = (frontInfo && frontInfo.method) || 'none';
+            reportStatus(
+              'WORKING',
+              '👁️ Gemini no mostró la orden como enviada; se trae su pestaña al frente un momento para comprobarlo y enviarla.',
+              { stageNumber: payload.stageNumber }
+            );
+            for (let i = 0; i < 14 && !sendConfirmed; i++) {
+              await sleep(500);
+              sendConfirmed = orderShownAsSent();
+              if (sendConfirmed) break;
+              // Three seconds with the page drawn and still no message, no answer in progress and the text
+              // still in the box: it really was not sent. One press, never a second one.
+              if (i >= 6 && !sendPressedAgain && !isGeminiStillGenerating() && msSincePromptSent() >= SEND_CONFIRM_WAIT_MS) {
+                const againInput = findPromptInput();
+                const againText = String((againInput && (againInput.value ?? againInput.innerText)) || '').trim();
+                const againBtn = findSendButton();
+                if (againBtn && againText.length >= 5) {
+                  sendPressedAgain = true;
+                  try {
+                    markPromptSentNow();
+                    againBtn.click();
+                  } catch {}
+                }
+              }
+            }
+          }
+          try {
+            chrome.runtime
+              .sendMessage({
+                type: 'HUELLAS_DEBUG_LOG',
+                event: 'gemini:send-check',
+                data: {
+                  stage: payload.stageNumber,
+                  confirmed: sendConfirmed,
+                  recovery: sendRecovery || undefined,
+                  pressedAgain: sendPressedAgain || undefined,
+                  generating: isGeminiStillGenerating(),
+                  hidden: document.hidden,
+                  wasHidden: Boolean(awakeInfo && awakeInfo.wasHidden),
+                  awakeMethod: (awakeInfo && awakeInfo.method) || '',
+                },
+              })
+              .catch(() => {});
+            // The hidden tab no longer needs to be kept awake (and, if it was shown, the previous tab comes back)
+            chrome.runtime
+              .sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: sendConfirmed ? 'sent' : 'send-unconfirmed', delayMs: 2500 })
+              .catch(() => {});
+          } catch {}
+
           // Very long prompts are sent by Gemini as an attached "pasted text" chip and the text can stay in the box
           // (once even doubled): when the order already left, empty the box so it is not sent again by accident
           try {
@@ -5028,6 +5230,7 @@
           isBusyWithOrder = false;
           try {
             chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
+            chrome.runtime.sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: 'no-auto-submit' }).catch(() => {});
           } catch {}
           processNextQueuedPrompt();
         }
@@ -5035,10 +5238,41 @@
         isBusyWithOrder = false;
         try {
           chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
+          chrome.runtime.sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: 'order-exception' }).catch(() => {});
         } catch {}
         processNextQueuedPrompt();
       }
     })();
+  }
+
+  // An order queued behind a "Stop" that no order of this script is watching (an answer left unfinished in
+  // that chat) had nobody to send it afterwards. This looks every 2 s and sends it as soon as Gemini is free,
+  // and says so on the page when the chat stays on "Stop".
+  let queueDrainTimer = null;
+  function startQueueDrainWhenIdle() {
+    if (queueDrainTimer) return;
+    const startedAt = Date.now();
+    let warned = false;
+    queueDrainTimer = setInterval(() => {
+      if (promptQueue.length === 0) {
+        clearInterval(queueDrainTimer);
+        queueDrainTimer = null;
+        return;
+      }
+      if (isBusyWithOrder || activeWatchTimer !== null) return;
+      if (!isGeminiStillGenerating()) {
+        processNextQueuedPrompt();
+        return;
+      }
+      if (!warned && Date.now() - startedAt > 120000) {
+        warned = true;
+        reportStatus(
+          'WORKING',
+          '⚠️ El chat de Gemini muestra una respuesta sin terminar (botón «Stop») desde hace más de 2 minutos y la orden sigue en cola. Pulsa «Stop» en ese chat de Gemini para que salga.',
+          { stageNumber: promptQueue[0] && promptQueue[0].stageNumber }
+        );
+      }
+    }, 2000);
   }
 
   function handleSendPrompt(payload) {
@@ -5052,6 +5286,7 @@
         `⏳ Orden en cola (#${promptQueue.length}) — se enviará automáticamente en cuanto termine la respuesta actual...`,
         { stageNumber: payload.stageNumber }
       );
+      startQueueDrainWhenIdle();
       return true;
     }
     executeSinglePromptOrder(payload);

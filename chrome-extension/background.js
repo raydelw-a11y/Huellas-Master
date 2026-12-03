@@ -16,6 +16,10 @@ async function huellasTabIsFlow(tabId) {
     return false;
   }
 }
+// Hidden Gemini tabs kept awake for an order: tabId -> hold (see huellasEnsureGeminiTabAwake further down)
+const huellasAwakeHolds = new Map();
+let huellasRawDebuggerAttach = null;
+let huellasRawDebuggerDetach = null;
 (() => {
   const origExec = chrome.scripting.executeScript.bind(chrome.scripting);
   chrome.scripting.executeScript = async (injection, ...rest) => {
@@ -37,6 +41,32 @@ async function huellasTabIsFlow(tabId) {
     }
     if (blocked) throw new Error('[Huellas] Bloqueado: la extensión no actúa en Google Flow.');
     return origAttach(target, ...rest);
+  };
+  // While a hidden Gemini tab is being kept awake (see huellasEnsureGeminiTabAwake) the debugger session
+  // belongs to that hold: any other step that attaches to the same tab reuses it, and its detach does not
+  // end it (the hold detaches when the order has been sent).
+  const guardedAttach = chrome.debugger.attach;
+  const origDetach = chrome.debugger.detach.bind(chrome.debugger);
+  huellasRawDebuggerAttach = guardedAttach;
+  huellasRawDebuggerDetach = origDetach;
+  chrome.debugger.attach = async (target, ...rest) => {
+    const hold = typeof target?.tabId === 'number' ? huellasAwakeHolds.get(target.tabId) : null;
+    if (hold) {
+      if (hold.attaching) await hold.attaching.catch(() => {});
+      if (hold.attached) {
+        hold.borrowers += 1;
+        return undefined;
+      }
+    }
+    return guardedAttach(target, ...rest);
+  };
+  chrome.debugger.detach = async (target, ...rest) => {
+    const hold = typeof target?.tabId === 'number' ? huellasAwakeHolds.get(target.tabId) : null;
+    if (hold && hold.attached) {
+      hold.borrowers = Math.max(0, hold.borrowers - 1);
+      return undefined;
+    }
+    return origDetach(target, ...rest);
   };
 })();
 
@@ -2549,6 +2579,282 @@ function huellasDebugLog(event, data) {
   } catch {}
 }
 
+// ============================================================================
+// PESTAÑA DE GEMINI OCULTA (v2.9.40)
+// A Gemini page that is loaded or navigated while its tab is hidden (another tab selected in that window)
+// never finishes drawing itself: no conversation, no model picker, and a Send that only flips to "Stop"
+// without sending anything (measured 2026-12-03). With the debugger attached and focus emulation on, Chrome
+// treats the page as visible and it draws itself in the background, so the user's tab is not taken away.
+// The hold lasts from the moment the order reaches the tab until the content script confirms it was sent.
+// Last resort when the page still does not draw: show the tab for a moment and go back afterwards.
+// ============================================================================
+const HUELLAS_AWAKE_HOLD_TTL_MS = 240000;
+
+async function huellasGeminiPageState(tabId) {
+  try {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const picker = document.querySelector('[data-test-id="bard-mode-menu-button"], button.input-area-switch');
+        const input = document.querySelector(
+          'rich-textarea div.ql-editor[contenteditable="true"], div.ql-editor[contenteditable="true"], div[contenteditable="true"][role="textbox"]'
+        );
+        const path = location.pathname;
+        const bodyLen = document.body ? (document.body.innerText || '').length : 0;
+        return {
+          hidden: document.hidden,
+          complete: document.readyState === 'complete',
+          picker: Boolean(picker && picker.offsetParent !== null),
+          input: Boolean(input),
+          turns: document.querySelectorAll('user-query, model-response').length,
+          bodyLen,
+          isChat: /\/app\/[0-9a-z]{6,}/i.test(path),
+          path,
+        };
+      },
+    });
+    return (res && res[0] && res[0].result) || null;
+  } catch {
+    return null;
+  }
+}
+
+async function huellasAcquireAwakeHold(tabId, reason) {
+  let hold = huellasAwakeHolds.get(tabId);
+  const attachHold = async (h) => {
+    const target = { tabId };
+    h.attaching = (async () => {
+      const t0 = Date.now();
+      try {
+        await Promise.race([
+          huellasRawDebuggerAttach(target, '1.3'),
+          sleep(6000).then(() => {
+            throw new Error('attach_timeout');
+          }),
+        ]);
+        h.attached = true;
+        h.attachError = '';
+      } catch (err) {
+        h.attachError = String(err?.message || err);
+        // Already attached by an earlier step of this same extension: the session is usable as it is
+        h.attached = Boolean(await cdpSendWithTimeout(target, 'Runtime.evaluate', { expression: '1' }, 900));
+      }
+      h.attachMs = Date.now() - t0;
+      if (h.attached) {
+        await cdpSendWithTimeout(target, 'Emulation.setFocusEmulationEnabled', { enabled: true }, 1500);
+      }
+    })();
+    await h.attaching.catch(() => {});
+    h.attaching = null;
+  };
+  if (hold) {
+    if (hold.attaching) await hold.attaching.catch(() => {});
+    // The session was lost meanwhile (the debugging bar was closed, or a leftover clean-up): take it again
+    if (!hold.attached) await attachHold(hold);
+    hold.deadline = Date.now() + HUELLAS_AWAKE_HOLD_TTL_MS;
+    return hold;
+  }
+  hold = {
+    attached: false,
+    attaching: null,
+    borrowers: 0,
+    deadline: Date.now() + HUELLAS_AWAKE_HOLD_TTL_MS,
+    since: Date.now(),
+    attachMs: 0,
+    attachError: '',
+    broughtToFront: false,
+    prevActiveTabId: null,
+    reason: String(reason || ''),
+  };
+  huellasAwakeHolds.set(tabId, hold);
+  await attachHold(hold);
+  hold.deadline = Date.now() + HUELLAS_AWAKE_HOLD_TTL_MS;
+  huellasStartAwakeHoldWatchdog();
+  return hold;
+}
+
+// A hold must never outlive its order: this check runs every few seconds while any hold exists. Its
+// chrome.tabs call also keeps the service worker from going to sleep with the debugger still attached.
+let huellasAwakeHoldWatchdog = null;
+function huellasStartAwakeHoldWatchdog() {
+  if (huellasAwakeHoldWatchdog) return;
+  huellasAwakeHoldWatchdog = setInterval(async () => {
+    for (const [tabId, hold] of [...huellasAwakeHolds]) {
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (!tab) {
+        huellasAwakeHolds.delete(tabId);
+        continue;
+      }
+      if (Date.now() > (hold.deadline || 0)) await huellasReleaseAwakeHold(tabId, 'ttl').catch(() => {});
+    }
+    if (huellasAwakeHolds.size === 0 && huellasAwakeHoldWatchdog) {
+      clearInterval(huellasAwakeHoldWatchdog);
+      huellasAwakeHoldWatchdog = null;
+    }
+  }, 5000);
+}
+
+// The service worker starts with no holds in memory: a debugger session of this extension still attached
+// to a Gemini tab is a leftover (the worker was stopped mid-order) and would keep that page "visible" and
+// Chrome's "is debugging this browser" bar up for good. Sessions of other debuggers cannot be detached from
+// here, so they are left alone.
+(async () => {
+  try {
+    const targets = await chrome.debugger.getTargets();
+    for (const t of targets || []) {
+      if (!t || !t.attached || typeof t.tabId !== 'number') continue;
+      if (!/^https:\/\/gemini\.google\.com\//i.test(String(t.url || ''))) continue;
+      if (huellasAwakeHolds.has(t.tabId)) continue;
+      const target = { tabId: t.tabId };
+      const ours = await cdpSendWithTimeout(target, 'Emulation.setFocusEmulationEnabled', { enabled: false }, 900);
+      if (!ours) continue;
+      await huellasRawDebuggerDetach(target).catch(() => {});
+      huellasDebugLog('bg:hidden-tab-released', { tabId: t.tabId, why: 'leftover-at-startup' });
+    }
+  } catch {}
+})();
+
+async function huellasReleaseAwakeHold(tabId, why) {
+  const hold = huellasAwakeHolds.get(tabId);
+  if (!hold) return false;
+  if (hold.attaching) await hold.attaching.catch(() => {});
+  // A step that borrowed the debugger session is still using it: let it finish (a few seconds at most)
+  for (let i = 0; i < 20 && hold.borrowers > 0; i++) await sleep(400);
+  huellasAwakeHolds.delete(tabId);
+  const target = { tabId };
+  if (hold.attached) {
+    await cdpSendWithTimeout(target, 'Emulation.setFocusEmulationEnabled', { enabled: false }, 700);
+    await huellasRawDebuggerDetach(target).catch(() => {});
+  }
+  let restoredTab = false;
+  if (hold.broughtToFront && hold.prevActiveTabId) {
+    try {
+      // Only when the Gemini tab is still the one shown: the user may have moved on by themselves
+      const cur = await chrome.tabs.get(tabId);
+      if (cur && cur.active) {
+        await chrome.tabs.update(hold.prevActiveTabId, { active: true });
+        restoredTab = true;
+      }
+    } catch {}
+  }
+  huellasDebugLog('bg:hidden-tab-released', {
+    tabId,
+    why: String(why || ''),
+    heldMs: Date.now() - hold.since,
+    attached: hold.attached,
+    broughtToFront: hold.broughtToFront,
+    restoredTab,
+  });
+  return true;
+}
+
+// Makes sure a Gemini tab that is about to receive (or send) an order is drawn. Does nothing for a tab the
+// user can see. opts: stage, reason, waitReady (false = only start the hold), requirePicker (the model picker
+// must be there), maxWaitMs, allowFront (false = never show the tab), forceFront (show it right away).
+async function huellasEnsureGeminiTabAwake(tabId, opts = {}) {
+  const t0 = Date.now();
+  const out = { wasHidden: false, ready: false, method: 'visible', attached: false, ms: 0 };
+  try {
+    let st = await huellasGeminiPageState(tabId);
+    if (!st) {
+      await sleep(400);
+      st = await huellasGeminiPageState(tabId);
+    }
+    // The page cannot be read at all (still loading, or not a page scripts can reach): nothing to do here
+    if (!st && !opts.forceFront) return out;
+    const isReady = (s) =>
+      Boolean(
+        s &&
+          s.input &&
+          (opts.requirePicker ? s.picker : s.picker || (!s.isChat && s.bodyLen > 300)) &&
+          (!s.isChat || s.turns > 0 || s.pickerSince >= 3000)
+      );
+    let pickerSeenAt = 0;
+    const readState = async () => {
+      const s = await huellasGeminiPageState(tabId);
+      if (s) {
+        if (s.picker && !pickerSeenAt) pickerSeenAt = Date.now();
+        s.pickerSince = pickerSeenAt ? Date.now() - pickerSeenAt : 0;
+      }
+      return s;
+    };
+    const existingHold = huellasAwakeHolds.get(tabId);
+    if (st && !st.hidden && !existingHold && !opts.forceFront) {
+      out.ready = Boolean(st.input && st.picker);
+      return out;
+    }
+    out.wasHidden = true;
+    const hold = await huellasAcquireAwakeHold(tabId, opts.reason);
+    out.attached = hold.attached;
+    out.method = hold.attached ? 'focus-emulation' : 'none';
+    if (opts.waitReady === false) {
+      huellasDebugLog('bg:hidden-tab-hold', {
+        tabId,
+        stage: opts.stage,
+        reason: opts.reason,
+        attached: hold.attached,
+        attachMs: hold.attachMs,
+        attachError: hold.attachError,
+      });
+      return out;
+    }
+    const waitReady = async (maxMs) => {
+      const until = Date.now() + maxMs;
+      while (Date.now() < until) {
+        st = await readState();
+        if (isReady(st)) return true;
+        await sleep(350);
+      }
+      return false;
+    };
+    const showTab = async () => {
+      try {
+        const tab = await chrome.tabs.get(tabId);
+        if (!tab || tab.active) return false;
+        const act = await chrome.tabs.query({ windowId: tab.windowId, active: true });
+        if (!hold.broughtToFront) hold.prevActiveTabId = (act && act[0] && act[0].id) || null;
+        await chrome.tabs.update(tabId, { active: true });
+        hold.broughtToFront = true;
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (opts.forceFront) await showTab();
+    out.ready = await waitReady(hold.attached || opts.forceFront ? Number(opts.maxWaitMs) || 15000 : 1500);
+    if (!out.ready && opts.allowFront !== false && !opts.forceFront && (await showTab())) {
+      out.ready = await waitReady(7000);
+    }
+    if (hold.broughtToFront) out.method = 'brought-to-front';
+    out.ms = Date.now() - t0;
+    huellasDebugLog('bg:hidden-tab-awake', {
+      tabId,
+      stage: opts.stage,
+      reason: opts.reason,
+      method: out.method,
+      attached: hold.attached,
+      attachMs: hold.attachMs,
+      attachError: hold.attachError,
+      ready: out.ready,
+      ms: out.ms,
+      picker: Boolean(st && st.picker),
+      turns: st ? st.turns : null,
+      bodyLen: st ? st.bodyLen : null,
+      path: st ? st.path : '',
+    });
+  } catch (err) {
+    out.error = String(err?.message || err);
+  }
+  out.ms = Date.now() - t0;
+  return out;
+}
+
+chrome.debugger.onDetach.addListener((source) => {
+  // The user closed the "is debugging this browser" bar, or the tab went away: the hold no longer has a session
+  const hold = source && typeof source.tabId === 'number' ? huellasAwakeHolds.get(source.tabId) : null;
+  if (hold) hold.attached = false;
+});
+
 // Pestañas de Gemini con una orden en marcha: reciben un "tick" cada 400 ms para que sus temporizadores
 // no se congelen cuando la pestaña está oculta (Chrome los frena a 1/min en segundo plano).
 const huellasGeminiTickTabs = new Map(); // tabId -> startedAt
@@ -3368,10 +3674,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             ? preResolvedGeminiDispatch.finalPayload
             : payload;
         if (targetService === 'GEMINI') {
+          // A hidden Gemini tab does not draw the page it is sent to: keep it awake from here until the
+          // order has been sent (the content script ends the hold), so the user's own tab stays in front.
+          if (action === 'SEND_PROMPT') {
+            await huellasEnsureGeminiTabAwake(targetTab.id, {
+              stage: finalDispatchPayload?.stageNumber,
+              reason: 'order-arrived',
+              waitReady: false,
+            });
+          }
           if (action === 'SEND_PROMPT' && !preResolvedGeminiDispatch?.skipPrePosition) {
             finalDispatchPayload = await prePositionGeminiTabForOrder(targetTab, finalDispatchPayload);
           }
           huellasDebugLog('bg:prepositioned', { stage: finalDispatchPayload?.stageNumber, tabId: targetTab.id });
+          if (action === 'SEND_PROMPT' && huellasAwakeHolds.has(targetTab.id)) {
+            await huellasEnsureGeminiTabAwake(targetTab.id, {
+              stage: finalDispatchPayload?.stageNumber,
+              reason: 'before-delivery',
+              allowFront: false,
+              maxWaitMs: 12000,
+            });
+          }
           await ensureScriptInjected(targetTab.id, 'gemini-content.js');
         }
 
@@ -5233,6 +5556,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     })
                     .join(' || ');
                   return {
+                    rowCount: pool.length,
                     quickAnswers: qaItem ? isItemChecked(qaItem) : null,
                     quickAnswersText: qaItem
                       ? (qaItem.innerText || qaItem.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60)
@@ -5275,13 +5599,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 if (op === 'ENSURE_MODEL_MENU_EXPANDED_DOM') {
                   const sw = findComposerModePickerButton();
-                  if (!sw) return { expanded: false };
+                  if (!sw) return { found: false, expanded: false, hidden: document.hidden };
                   if (sw.getAttribute('aria-expanded') !== 'true') {
                     try {
                       sw.click();
                     } catch {}
                   }
-                  return { expanded: sw.getAttribute('aria-expanded') === 'true' };
+                  return { found: true, expanded: sw.getAttribute('aria-expanded') === 'true' };
                 }
 
                 if (op === 'EXPAND_THINKING_SUBMENU_DOM') {
@@ -5406,8 +5730,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     try {
                       optEl.click();
                     } catch {}
+                    return { clicked: true, alreadyChecked: false };
                   }
-                  return { clicked: true };
+                  return { clicked: true, alreadyChecked: true };
                 }
 
                 if (op === 'OPEN_TOOLS_OR_PLUS_DOM') {
@@ -5845,6 +6170,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         let thinkingOk = false;
         let thinkingVerified = false;
         let verifiedModelLabel = '';
+        let levelOk = false; // Thinking level confirmed inside the model menu (or the menu has none)
+        let levelFound = false;
+        let levelLabel = '';
+        let levelBefore = '';
+        let levelChanged = false;
         const canonicalTargetLabel = wantQuickAnswers
           ? 'Quick answers'
           : targetLevel === 'HIGH'
@@ -5883,9 +6213,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           for (let attempt = 1; attempt <= 3 && !autoOk; attempt++) {
             await closeMenus();
             const opened = await runMainStep('ENSURE_MODEL_MENU_EXPANDED_DOM');
-            if (!opened) {
-              diag.push(`A${attempt}: selector de modelo no encontrado`);
-              await sleep(350);
+            if (!opened || opened.found === false) {
+              diag.push(
+                `A${attempt}: la página de Gemini no muestra el selector de modelo${
+                  opened && opened.hidden ? ' (pestaña oculta sin dibujar)' : ''
+                }`
+              );
+              await sleep(900);
               continue;
             }
             await sleep(380);
@@ -5903,6 +6237,108 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           thinkingOk = autoOk;
           thinkingVerified = autoOk;
           verifiedModelLabel = autoOk ? modelName : '';
+
+          // Thinking level: the model picker keeps its own "Thinking level" (Low / Medium / High) and the
+          // pill does not always show it, so it is read inside the menu. Orders run on Low (user decision
+          // 2026-11-24: "siempre Low, nunca High"); the level is set and then read again before answering.
+          if (autoOk && !wantQuickAnswers) {
+            const wantLevelKey = targetLevel === 'HIGH' ? 'high' : 'low';
+            const wantLevelName = targetLevel === 'HIGH' ? 'High' : 'Low';
+            const currentLevelName = (st) =>
+              st ? (st.low === true ? 'Low' : st.medium === true ? 'Medium' : st.high === true ? 'High' : '') : '';
+            const hasLevelRows = (st) => Boolean(st && (st.low !== null || st.medium !== null || st.high !== null));
+            // The menu draws late on a busy page (once its rows were not there yet after a whole second), so
+            // its rows are waited for, reopening the menu and its "Thinking level" part on the way.
+            const readLevels = async () => {
+              await closeMenus();
+              const opened = await runMainStep('ENSURE_MODEL_MENU_EXPANDED_DOM');
+              if (!opened || opened.found === false) return null;
+              let st = null;
+              for (let i = 0; i < 10; i++) {
+                await sleep(380);
+                st = await runMainStep('READ_THINKING_OPTIONS');
+                if (hasLevelRows(st)) return st;
+                if (i === 3 || i === 7) {
+                  await runMainStep('ENSURE_MODEL_MENU_EXPANDED_DOM');
+                  await sleep(200);
+                  await runMainStep('EXPAND_THINKING_SUBMENU_DOM');
+                }
+              }
+              return st || { rowCount: 0, low: null, medium: null, high: null };
+            };
+            // What the pill itself says: "Neon" alone on Low, "Neon Medium" / "Neon High" on the others
+            const readPillLevel = async () => {
+              const ml = await runMainStep('READ_MODE_LABEL');
+              const label = String((ml && ml.label) || '');
+              if (!label) return null;
+              return /\b(high|alto)\b/i.test(label) ? 'High' : /\b(medium|medio)\b/i.test(label) ? 'Medium' : 'Low';
+            };
+            for (let attempt = 1; attempt <= 3 && !levelOk; attempt++) {
+              let st = await readLevels();
+              if (!st) {
+                diag.push(`N${attempt}: no se pudo abrir el menú de modelos para leer el nivel`);
+                await sleep(700);
+                continue;
+              }
+              if (!hasLevelRows(st)) {
+                if (attempt < 3) {
+                  await sleep(600);
+                  continue;
+                }
+                // Three tries without the Low / Medium / High rows. The pill decides: it names the level
+                // whenever it is not Low. A pill that names another level is not confirmed.
+                await closeMenus();
+                const pillLevel = await readPillLevel();
+                levelFound = false;
+                if (pillLevel === wantLevelName) {
+                  levelOk = true;
+                  levelLabel = wantLevelName;
+                  diag.push(
+                    Number(st.rowCount) >= 3
+                      ? 'el menú de modelos no muestra "Thinking level"; nivel leído del selector'
+                      : 'el menú de modelos no se dejó leer; nivel leído del selector'
+                  );
+                } else {
+                  diag.push(
+                    `N${attempt}: no se pudo leer el nivel en el menú y el selector ${
+                      pillLevel ? `dice "${pillLevel}"` : 'no se pudo leer'
+                    } [filas: ${Number(st.rowCount) || 0}]`
+                  );
+                }
+                break;
+              }
+              levelFound = true;
+              levelBefore = levelBefore || currentLevelName(st);
+              if (st[wantLevelKey] === true) {
+                levelOk = true;
+                levelLabel = wantLevelName;
+                break;
+              }
+              await runMainStep('EXPAND_THINKING_SUBMENU_DOM');
+              await sleep(300);
+              await runMainStep('CLICK_THINKING_OPTION_DOM', targetLevel === 'HIGH' ? 'HIGH' : 'LOW');
+              await sleep(420);
+              st = await readLevels();
+              if (st && st[wantLevelKey] === true) {
+                levelOk = true;
+                levelLabel = wantLevelName;
+                levelChanged = true;
+                break;
+              }
+              diag.push(
+                `N${attempt}: el nivel quedó en "${currentLevelName(st) || 'desconocido'}" en vez de ${wantLevelName}`
+              );
+            }
+            await closeMenus();
+            // Changing the level must not have moved the model
+            if (levelChanged && !(await autoIsSelected())) {
+              thinkingOk = false;
+              thinkingVerified = false;
+              verifiedModelLabel = '';
+              diag.push(`"${modelName}" dejó de estar seleccionado al cambiar el nivel`);
+            }
+            if (thinkingOk && levelOk && levelLabel) verifiedModelLabel = `${modelName} · ${levelLabel}`;
+          }
         }
         for (let attempt = 1; attempt <= 3 && !thinkingOk && !wantAuto; attempt++) {
           await closeMenus();
@@ -6262,6 +6698,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           thinkingOk,
           thinkingVerified,
           verifiedModel: verifiedModelLabel,
+          levelOk,
+          levelFound,
+          levelLabel,
+          levelBefore,
+          levelChanged,
           deepResearchOk,
           createImageOk,
           debuggerAttached,
@@ -6744,6 +7185,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
 
+  // The Gemini content script asks for its (hidden) tab to be drawn before it reads the model picker and
+  // sends the order, and ends the hold once Gemini shows the order as sent.
+  if (message.type === 'GEMINI_ENSURE_AWAKE' && sender?.tab?.id) {
+    huellasEnsureGeminiTabAwake(sender.tab.id, {
+      stage: message.stage,
+      reason: String(message.reason || 'content-script'),
+      requirePicker: message.requirePicker !== false,
+      forceFront: Boolean(message.forceFront),
+      allowFront: message.allowFront !== false,
+      maxWaitMs: Number(message.maxWaitMs) || 0,
+    })
+      .then((r) => sendResponse(r))
+      .catch((err) => sendResponse({ wasHidden: false, ready: false, error: String(err?.message || err) }));
+    return true;
+  }
+  if (message.type === 'GEMINI_RELEASE_AWAKE' && sender?.tab?.id) {
+    const releaseTabId = sender.tab.id;
+    const releaseWhy = String(message.why || 'content-script');
+    setTimeout(
+      () => {
+        huellasReleaseAwakeHold(releaseTabId, releaseWhy).catch(() => {});
+      },
+      Math.min(Math.max(Number(message.delayMs) || 0, 0), 15000)
+    );
+    sendResponse({ ok: true, held: huellasAwakeHolds.has(releaseTabId) });
+    return false;
+  }
+
   if (message.type === 'HUELLAS_UNTHROTTLED_SLEEP') {
     const delayMs = Math.min(Math.max(Number(message.ms) || 50, 10), 15000);
     setTimeout(() => {
@@ -7179,6 +7648,16 @@ async function runPendingGeminiCommandOrder(cmd) {
         },
       })
       .catch(() => {});
+  }
+  // Orders that arrive through the Mac (iPhone, pages without the extension) find the Gemini tab hidden most
+  // of the time: keep it awake until the order has been sent, without taking the user's tab away.
+  if (finalCmd.action === 'SEND_PROMPT') {
+    await huellasEnsureGeminiTabAwake(tabId, {
+      stage: finalCmd.stageNumber,
+      reason: 'remote-order',
+      allowFront: false,
+      maxWaitMs: 12000,
+    });
   }
   await ensureScriptInjected(tabId, 'gemini-content.js');
   await sleep(250);
