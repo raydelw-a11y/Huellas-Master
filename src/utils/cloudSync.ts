@@ -2891,20 +2891,32 @@ async function getGitHubFileSha(filePath: string, token: string): Promise<string
   return null;
 }
 
-export async function fetchRemoteDocumentariesFromGitHub(): Promise<DocumentaryProject[] | null> {
+export async function fetchRemoteDocumentariesFromGitHub(opts?: {
+  // SHA of data/documentaries.json that the caller already merged: while GitHub still holds that same file nothing
+  // is downloaded and null comes back (the 4.5 s poll used to download, parse and merge the whole 5 MB list every time)
+  skipIfSha?: string;
+  // Receives the SHA of the list that was downloaded through the Blob API (not called on the fallbacks)
+  onSha?: (sha: string) => void;
+}): Promise<DocumentaryProject[] | null> {
   const ghToken = getBrowserGitHubToken();
 
   // 1. Try GitHub Blob API (0-second cache delay, supports up to 100 MB)
   try {
     const sha = await getGitHubFileSha('data/documentaries.json', ghToken);
     if (sha) {
+      if (opts?.skipIfSha && sha === opts.skipIfSha) return null;
       const blobUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${sha}?t=${Date.now()}`;
       const headers: Record<string, string> = { Accept: 'application/vnd.github.raw+json' };
       if (ghToken) headers['Authorization'] = `token ${ghToken}`;
       const res = await fetch(blobUrl, { headers, cache: 'no-store' });
       if (res.ok) {
         const parsed = await res.json();
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          try {
+            opts?.onSha?.(sha);
+          } catch {}
+          return parsed;
+        }
       }
     }
   } catch (e) {

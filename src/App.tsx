@@ -258,7 +258,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:29 AM - 12/03/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '01:07 PM - 12/03/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -4397,6 +4397,19 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     }
   };
 
+  // Lista de documentales del render más reciente (la sincronización periódica solo ve la del render que la arrancó)
+  const latestRenderDocumentariesRef = React.useRef<DocumentaryProject[]>(documentaries);
+  latestRenderDocumentariesRef.current = documentaries;
+  // Última fusión periódica aplicada: con qué copia remota se hizo y qué lista dejó en la página. Mientras ni la copia
+  // remota ni la lista de la página cambien, repetir la fusión da exactamente lo mismo, así que el ciclo se salta.
+  // (Sin esto la página volvía a descargar los 5 MB y a limpiar todos los prompts de todos los documentales cada 4.5s:
+  // ~3.6s de CPU por ciclo y cientos de MB de basura por minuto, hasta agotar los 4 GB de memoria de la pestaña.)
+  const lastPeriodicMergeRef = React.useRef<{
+    docs: DocumentaryProject[] | null;
+    gitHubSha: string;
+    localSyncDocsText: string;
+  }>({ docs: null, gitHubSha: '', localSyncDocsText: '' });
+
   const silentRealtimeSync = async () => {
     // Do not overwrite while user is actively typing/saving within the last 3 seconds
     if (cloudPushTimerRef.current || Date.now() - lastLocalEditAtRef.current < 3000) {
@@ -4487,7 +4500,20 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
         const res = await fetch('/api/cloud/sync', { method: 'POST' });
         if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
-          const data = await res.json();
+          const syncText = await res.text();
+          // La respuesta es { ...resultado, documentaries: [...] }: se compara solo la lista, que va al final
+          const docsAt = syncText.indexOf('"documentaries":');
+          const syncDocsText = docsAt >= 0 ? syncText.slice(docsAt) : syncText;
+          const lastMerge = lastPeriodicMergeRef.current;
+          if (
+            lastMerge.docs !== null &&
+            latestRenderDocumentariesRef.current === lastMerge.docs &&
+            syncDocsText === lastMerge.localSyncDocsText
+          ) {
+            // Misma lista del servidor que la ya fusionada y la página no cambió desde entonces: nada que hacer
+            return;
+          }
+          const data = JSON.parse(syncText);
           if (Array.isArray(data.documentaries) && data.documentaries.length > 0) {
             if (Date.now() - lastLocalEditAtRef.current >= 3000) {
               const normalizedFromDisk = data.documentaries.map((d: DocumentaryProject) =>
@@ -4499,6 +4525,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   prev,
                   mergeDocumentariesLists(localBase, normalizedFromDisk, getLocalDeletedDocIds())
                 );
+                lastPeriodicMergeRef.current = {
+                  docs: merged,
+                  gitHubSha: '',
+                  localSyncDocsText: syncDocsText,
+                };
                 if (merged === prev) return prev;
                 saveLocalCachedDocumentaries(merged);
                 return merged;
@@ -4508,11 +4539,33 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           return;
         }
       }
-      const remoteDocs = await fetchRemoteDocumentariesFromGitHub();
+      // GitHub Pages / iPhone: la lista solo se vuelve a descargar y fusionar si el archivo cambió en GitHub o si la
+      // página cambió su lista desde la última fusión (ver lastPeriodicMergeRef).
+      const lastCloudMerge = lastPeriodicMergeRef.current;
+      const pageListUntouched =
+        lastCloudMerge.docs !== null && latestRenderDocumentariesRef.current === lastCloudMerge.docs;
+      let downloadedSha = '';
+      const remoteDocs = await fetchRemoteDocumentariesFromGitHub({
+        skipIfSha: pageListUntouched ? lastCloudMerge.gitHubSha : '',
+        onSha: (sha) => {
+          downloadedSha = sha;
+        },
+      });
       if (remoteDocs && remoteDocs.length > 0 && Date.now() - lastLocalEditAtRef.current >= 3000) {
         setDocumentaries((prev) => {
-          const merged = mergeDocumentariesLists(prev, remoteDocs, getLocalDeletedDocIds());
-          saveLocalCachedDocumentaries(merged);
+          const merged = keepUnchangedDocIdentities(
+            prev,
+            mergeDocumentariesLists(prev, remoteDocs, getLocalDeletedDocIds())
+          );
+          // Se guarda como siempre, salvo cuando ni la fusión ni la página cambiaron nada desde el último guardado de aquí
+          if (merged !== prev || prev !== lastPeriodicMergeRef.current.docs) {
+            saveLocalCachedDocumentaries(merged);
+          }
+          lastPeriodicMergeRef.current = {
+            docs: merged,
+            gitHubSha: downloadedSha,
+            localSyncDocsText: '',
+          };
           return merged;
         });
       }
