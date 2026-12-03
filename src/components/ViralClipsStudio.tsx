@@ -1206,6 +1206,75 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // The Mac cannot be reached: the list on screen is the copy of the texts kept on GitHub (read and copy
   // only; "published" marks wait on this device until the Mac is back)
   const [viralOffline, setViralOffline] = useState<boolean>(false);
+  // "Scenes in step with the voice" of this documentary's viral clips (kept on the Mac; null: not known)
+  const [sceneSync, setSceneSync] = useState<{
+    docId: string;
+    on: boolean;
+    applied: boolean;
+    scenes: number;
+    matched: number;
+    maxShiftSec: number;
+    note: string;
+    hasTimeline: boolean;
+  } | null>(null);
+  const [sceneSyncBusy, setSceneSyncBusy] = useState(false);
+  const readSceneSync = (docId: string, data: any) =>
+    data?.ok
+      ? {
+          docId,
+          on: Boolean(data.on),
+          applied: Boolean(data.report?.applied),
+          scenes: Number(data.report?.scenes) || 0,
+          matched: Number(data.report?.matched) || 0,
+          maxShiftSec: Number(data.report?.maxShiftSec) || 0,
+          note: String(data.report?.note || ''),
+          hasTimeline: Boolean(data.hasTimeline),
+        }
+      : null;
+  useEffect(() => {
+    setSceneSync(null);
+    if (sourceMode !== 'doc' || !selectedDocId) return;
+    let cancelled = false;
+    const docId = selectedDocId;
+    void fetch(viralApi(`/api/viral-clips/scene-sync?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled) setSceneSync(readSceneSync(docId, data));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [sourceMode, selectedDocId]);
+  const changeSceneSync = async (on: boolean) => {
+    if (!selectedDocId || sceneSyncBusy) return;
+    const docId = selectedDocId;
+    setSceneSyncBusy(true);
+    try {
+      const resp = await fetch(viralApi('/api/viral-clips/scene-sync'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, on }),
+      });
+      const data = resp.ok ? await resp.json() : null;
+      const next = readSceneSync(docId, data);
+      if (!next) throw new Error('sin respuesta');
+      setSceneSync(next);
+      setActionToast(
+        next.on
+          ? next.applied
+            ? `🎬 Escenas al ritmo de la voz: activado (${next.matched} de ${next.scenes} escenas). El 9:16 de cada clip se prepara de nuevo.`
+            : `⚠️ ${next.note || 'No se pudo ajustar las escenas a la voz.'}`
+          : '🎬 Escenas al ritmo de la voz: desactivado. Las escenas vuelven a ir como en el editor.'
+      );
+      // Where the picture changes scene moved: the documentary is read again
+      void loadDocSourceRef.current(docId);
+    } catch {
+      setActionToast('⚠️ No se pudo cambiar el ajuste: la Mac no responde.');
+    } finally {
+      setSceneSyncBusy(false);
+    }
+  };
   // "Published" mark of the trailer kept on GitHub (made from any device while the Mac was off)
   const [trailerRemoteMark, setTrailerRemoteMark] = useState<{ docId: string; mark: TrailerPublishedMark } | null>(null);
   useEffect(() => {
@@ -3528,6 +3597,33 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
 
             {/* No button to download the 16:9 master from iCloud any more: clips come straight from the editor
                 (each one gets its own 9:16 stretch), so those gigabytes are never needed */}
+
+            {/* Scenes in step with the voice: for this documentary's viral clips only (the editor is not touched) */}
+            {sourceMode === 'doc' && sceneSync && sceneSync.docId === selectedDocId && sceneSync.hasTimeline && (
+              <label
+                className="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 flex items-start gap-2 text-xs cursor-pointer"
+                title="Cada escena empieza cuando empieza su narración. Solo cambia los Viral Clips de este documental; el editor y el documental quedan igual."
+              >
+                <input
+                  type="checkbox"
+                  className="mt-0.5 accent-amber-500"
+                  checked={sceneSync.on}
+                  disabled={sceneSyncBusy}
+                  onChange={(e) => void changeSceneSync(e.target.checked)}
+                />
+                <span className="text-slate-300">
+                  <span className="font-bold">🎬 Escenas al ritmo de la voz</span>
+                  <span className="text-slate-500"> (solo en los clips; el editor no cambia)</span>
+                  {sceneSync.on && (
+                    <span className={`block text-[10px] ${sceneSync.applied ? 'text-emerald-300' : 'text-amber-300'}`}>
+                      {sceneSync.applied
+                        ? `Activo: ${sceneSync.matched} de ${sceneSync.scenes} escenas empiezan con su narración (la que más se movió, ${sceneSync.maxShiftSec.toFixed(1)} s).`
+                        : sceneSync.note || 'No se pudo aplicar.'}
+                    </span>
+                  )}
+                </span>
+              </label>
+            )}
 
             {/* Source Status Banner */}
             <div className="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">

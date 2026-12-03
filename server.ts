@@ -26612,6 +26612,9 @@ type ViralRecipeInfo = {
   baseKeys: Record<ViralTramoQuality, string>;
   /** The scan of fleeting shots the recipe was read with (see viralFlashScanRev) */
   flashRev: number;
+  /** The "scenes in step with the voice" setting the recipe was read with, and what it did */
+  sceneSyncStamp: string;
+  sceneSync: ViralSceneSyncReport;
 };
 const viralTramos = new Map<string, ViralTramoMeta>();
 let viralTramosLoaded = false;
@@ -26819,6 +26822,223 @@ function applyViralFlashTrims(clips: any[]) {
   }
 }
 
+// ============================================================================
+// SCENES IN STEP WITH THE VOICE (viral clips only, one switch per documentary)
+// The editor fits a documentary's scenes to the voice as a whole: every scene gets the same share of it, so a
+// scene can come up many seconds before its own narration (up to 14 s in Video 74, whose narration per scene
+// runs from 7 to 13.5 s). With the switch on, in the copy of the timeline the viral clips are cut from, each
+// scene starts when its narration starts. The editor's own timeline and the documentary are never touched; the
+// exporter already plays every scene at the speed its slot asks for (a longer slot slows it down, with frames
+// blended), and a shorter one is played at its own speed and simply ends sooner.
+// ============================================================================
+type ViralSceneSyncReport = {
+  on: boolean;
+  applied: boolean;
+  /** Scenes with narration in the script, and how many of them were found in the voice */
+  scenes: number;
+  matched: number;
+  /** The most a scene's start moved, in seconds */
+  maxShiftSec: number;
+  note: string;
+};
+const VIRAL_SCENE_SYNC_DIR = path.join(VIRAL_CLIPS_DIR, 'scene-sync');
+const viralSceneSyncFileFor = (docId: string) =>
+  path.join(VIRAL_SCENE_SYNC_DIR, `${String(docId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80)}.json`);
+function readViralSceneSyncOn(docId: string): boolean {
+  try {
+    return Boolean(readJsonSafe(viralSceneSyncFileFor(docId))?.on);
+  } catch {
+    return false;
+  }
+}
+/** Changes when the switch does (the recipe is read again then). */
+function viralSceneSyncStamp(docId: string): string {
+  try {
+    return `${Math.round(fs.statSync(viralSceneSyncFileFor(docId)).mtimeMs)}`;
+  } catch {
+    return '0';
+  }
+}
+function applyViralNarrationSync(docId: string, body: any): ViralSceneSyncReport {
+  const report: ViralSceneSyncReport = { on: false, applied: false, scenes: 0, matched: 0, maxShiftSec: 0, note: '' };
+  if (!readViralSceneSyncOn(docId)) return report;
+  report.on = true;
+  const clips: any[] = Array.isArray(body?.clips) ? body.clips : [];
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const alignWords = doc ? readVoiceAlignWordsForDoc(doc) : [];
+  if (!doc || alignWords.length === 0) {
+    report.note = 'La voz de este documental no tiene los tiempos palabra por palabra: las escenas quedan como en el editor.';
+    return report;
+  }
+  // The timeline as the exporter walks it
+  const slots: Array<{ start: number; dur: number; isIntro: boolean; isOutro: boolean }> = [];
+  let running = 0;
+  for (const c of clips) {
+    const slot = exportClipSlot(c, running);
+    if (slot.dur > 0) running = slot.start + slot.dur;
+    slots.push(slot);
+  }
+  const n = slots.length;
+  for (let i = 0; i < n; i++) {
+    const gap = i > 0 ? Math.abs(slots[i].start - (slots[i - 1].start + slots[i - 1].dur)) : 0;
+    if (!(slots[i].dur > 0) || gap > 0.08) {
+      report.note = 'La línea de tiempo del editor tiene huecos: las escenas quedan como en el editor.';
+      return report;
+    }
+  }
+  // Where the voice sits on that timeline (it waits out an Intro placed in the middle, as in the exporter)
+  const voStart = Math.max(0, Number(body.voiceoverStartSec || 0));
+  let introStart = -1;
+  let introDur = 0;
+  slots.forEach((sl, i) => {
+    if (sl.isIntro && i > 0 && sl.dur > 0.05 && sl.start > voStart + 0.08) {
+      introStart = sl.start;
+      introDur = sl.dur;
+    }
+  });
+  const splitAudioSec = introStart >= 0 ? introStart - voStart : Infinity;
+  const onTimeline = (audioSec: number) => voStart + audioSec + (audioSec >= splitAudioSec - 0.001 ? introDur : 0);
+  // Where each scene's narration starts in the voice: its first words, looked for in the script's order
+  const norm = (w: unknown) =>
+    String(w || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9ñ]/g, '');
+  const voiceWords = alignWords.map((w) => norm(w?.[0]));
+  const sceneStart = new Map<number, number>();
+  const scriptVoiced = new Set<number>();
+  const scriptSilent = new Set<number>();
+  let ptr = 0;
+  for (const sc of Array.isArray(doc.clips) ? doc.clips : []) {
+    const num = Number(sc?.clipNumber);
+    if (!Number.isFinite(num) || num < 1) continue;
+    const tokens = String(sc?.narrationSegment || '')
+      .replace(/\[[^\]]*\]/g, ' ')
+      .split(/\s+/)
+      .map(norm)
+      .filter(Boolean);
+    // A scene the script marks as having no voice ("[SIN VOZ NARRATIVA…", "(00:08 - 00:16 Sin Voz Narrativa…")
+    if (tokens.length < 2 || /sin\s+voz/i.test(String(sc?.narrationSegment || '').slice(0, 80))) {
+      scriptSilent.add(num);
+      continue;
+    }
+    scriptVoiced.add(num);
+    let found = -1;
+    for (const k of [Math.min(4, tokens.length), Math.min(3, tokens.length)]) {
+      for (let q = ptr; q <= voiceWords.length - k && q < ptr + 260; q++) {
+        let same = true;
+        for (let j = 0; j < k; j++) {
+          if (voiceWords[q + j] !== tokens[j]) {
+            same = false;
+            break;
+          }
+        }
+        if (same) {
+          found = q;
+          break;
+        }
+      }
+      if (found >= 0) break;
+    }
+    if (found < 0) continue;
+    const startAudio = Number(alignWords[found][1]);
+    const prevEndAudio = found > 0 ? Number(alignWords[found - 1][2]) : 0;
+    // The picture changes inside the breath before the phrase, never on top of the previous word
+    const lead = Math.min(0.35, Math.max(0, startAudio - prevEndAudio) / 2);
+    sceneStart.set(num, onTimeline(startAudio) - lead);
+    ptr = found + 1;
+  }
+  report.scenes = scriptVoiced.size;
+  report.matched = sceneStart.size;
+  if (scriptVoiced.size === 0 || sceneStart.size < scriptVoiced.size * 0.8) {
+    report.note = `Solo se encontró en la voz el comienzo de ${sceneStart.size} de ${scriptVoiced.size} escenas: las escenas quedan como en el editor.`;
+    return report;
+  }
+  // Every boundary between two clips: kept where it is (next to the Intro, the Outro or a scene without
+  // voice), moved to the narration's start, or left to be spread between its neighbours
+  const pos: Array<number | null> = new Array(n + 1).fill(null);
+  const isTarget: boolean[] = new Array(n + 1).fill(false);
+  pos[0] = slots[0].start;
+  pos[n] = slots[n - 1].start + slots[n - 1].dur;
+  const regular = (i: number) => !slots[i].isIntro && !slots[i].isOutro;
+  const numOf = (i: number) => Number(clips[i]?.clipNumber);
+  for (let i = 1; i < n; i++) {
+    if (!regular(i - 1) || !regular(i)) pos[i] = slots[i].start;
+    else if (numOf(i) === numOf(i - 1)) pos[i] = null;
+    else if (scriptSilent.has(numOf(i - 1))) pos[i] = slots[i].start;
+    else if (sceneStart.has(numOf(i))) {
+      pos[i] = sceneStart.get(numOf(i)) as number;
+      isTarget[i] = true;
+    }
+  }
+  // No scene is left shorter than two seconds: a start that would do it is spread instead
+  const minDur = 2;
+  for (let guard = 0; guard < n * 2; guard++) {
+    let prev = 0;
+    let bad = -1;
+    let badPrev = -1;
+    for (let i = 1; i <= n; i++) {
+      if (pos[i] === null) continue;
+      if ((pos[i] as number) - (pos[prev] as number) < minDur * (i - prev)) {
+        bad = i;
+        badPrev = prev;
+        break;
+      }
+      prev = i;
+    }
+    if (bad < 0) break;
+    if (isTarget[bad]) {
+      pos[bad] = null;
+      isTarget[bad] = false;
+    } else if (isTarget[badPrev]) {
+      pos[badPrev] = null;
+      isTarget[badPrev] = false;
+    } else {
+      report.note = 'Las escenas no caben en su tramo de voz: quedan como en el editor.';
+      return report;
+    }
+  }
+  // The boundaries left open keep the share of the span their scenes had in the editor
+  let left = 0;
+  for (let i = 1; i <= n; i++) {
+    if (pos[i] === null) continue;
+    if (i - left > 1) {
+      const origSpan = slots[i - 1].start + slots[i - 1].dur - slots[left].start;
+      const newSpan = (pos[i] as number) - (pos[left] as number);
+      for (let j = left + 1; j < i; j++) {
+        pos[j] = (pos[left] as number) + ((slots[j].start - slots[left].start) / Math.max(0.001, origSpan)) * newSpan;
+      }
+    }
+    left = i;
+  }
+  const r3 = (v: number) => Number(v.toFixed(3));
+  let maxShift = 0;
+  for (let i = 0; i < n; i++) {
+    const start = r3(pos[i] as number);
+    const end = r3(pos[i + 1] as number);
+    maxShift = Math.max(maxShift, Math.abs(start - slots[i].start));
+    if (!regular(i)) continue;
+    const c = clips[i];
+    const newDur = r3(end - start);
+    // A scene that now has less room than its own length plays at its own speed and ends sooner (never sped
+    // up); one with more room is slowed down by the exporter. Scenes the user slowed or sped keep their span.
+    const tStart = Math.max(0, Number(c.trimStart) || 0);
+    const tEnd = Number(c.trimEnd) > tStart + 0.05 ? Number(c.trimEnd) : Number(c.sourceDuration) || 0;
+    const span = tEnd - tStart;
+    const playedAtOwnSpeed = span > 0.5 && Math.abs(span / Math.max(0.1, slots[i].dur) - 1) < 0.1;
+    if (playedAtOwnSpeed && !c.isStaticBroll && !c.opticalFlowUrl && newDur < span - 0.15) {
+      c.trimEnd = r3(tStart + newDur);
+    }
+    c.start = start;
+    c.end = end;
+    c.durationSec = newDur;
+  }
+  report.applied = true;
+  report.maxShiftSec = Number(maxShift.toFixed(2));
+  return report;
+}
+
 /** The documentary's recipe with what a stretch is checked against (worked out once per saved recipe). */
 function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   if (!docId) return null;
@@ -26830,12 +27050,20 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     return null;
   }
   const hit = viralRecipeInfoCache.get(docId);
-  if (hit && hit.mtimeMs === mtimeMs && hit.flashRev === viralFlashScanRev) return hit;
+  const sceneSyncStamp = viralSceneSyncStamp(docId);
+  if (hit && hit.mtimeMs === mtimeMs && hit.flashRev === viralFlashScanRev && hit.sceneSyncStamp === sceneSyncStamp) return hit;
   const flashRev = viralFlashScanRev;
   const recipe = readJsonSafe(file);
   const body = recipe?.body;
   const clips: any[] = Array.isArray(body?.clips) ? body.clips : [];
   if (!body || clips.length === 0) return null;
+  // Each scene in step with its narration, when the documentary has that switch on (this copy only)
+  let sceneSync: ViralSceneSyncReport = { on: false, applied: false, scenes: 0, matched: 0, maxShiftSec: 0, note: '' };
+  try {
+    sceneSync = applyViralNarrationSync(docId, body);
+  } catch (e) {
+    console.warn('[ViralClips] No se pudieron ajustar las escenas a la voz:', e);
+  }
   // Scenes whose file opens or closes with a fleeting shot start after it / end before it (this copy only)
   try {
     applyViralFlashTrims(clips);
@@ -26877,6 +27105,8 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     clipHashes,
     baseKeys: { final: baseKeyOf('final'), preview: baseKeyOf('preview') },
     flashRev,
+    sceneSyncStamp,
+    sceneSync,
   };
   viralRecipeInfoCache.set(docId, info);
   return info;
@@ -27337,6 +27567,38 @@ app.get('/api/viral-clips/master-status', (_req, res) => {
 });
 // The 9:16 picture of one clip for the page's player: its own stretch of the documentary, rendered by the
 // editor's exporter. The page keeps asking while it shows the clip; that is what keeps the render wanted.
+// "Scenes in step with the voice" for a documentary's viral clips: how it stands, and the switch
+const viralSceneSyncStatus = (docId: string) => {
+  const info = viralRecipeInfoFor(docId);
+  const on = readViralSceneSyncOn(docId);
+  return {
+    ok: true,
+    on,
+    hasTimeline: Boolean(info),
+    report: info ? info.sceneSync : { on, applied: false, scenes: 0, matched: 0, maxShiftSec: 0, note: '' },
+  };
+};
+app.get('/api/viral-clips/scene-sync', (req, res) => {
+  try {
+    const docId = String(req.query.docId || '').trim();
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    res.json(viralSceneSyncStatus(docId));
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || 'No se pudo consultar el ajuste de escenas.' });
+  }
+});
+app.post('/api/viral-clips/scene-sync', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    fs.mkdirSync(VIRAL_SCENE_SYNC_DIR, { recursive: true });
+    writeFileAtomicUtf8(viralSceneSyncFileFor(docId), JSON.stringify({ docId, on: Boolean(req.body?.on), updatedAt: Date.now() }));
+    res.json(viralSceneSyncStatus(docId));
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || 'No se pudo guardar el ajuste de escenas.' });
+  }
+});
+
 app.post('/api/viral-clips/clip-source', (req, res) => {
   try {
     const docId = String(req.body?.docId || '').trim();
