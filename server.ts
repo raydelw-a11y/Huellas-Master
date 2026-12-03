@@ -23834,7 +23834,7 @@ function viralSavedDocStyle(docId: string): ViralDocStyle | null {
 // How many viral clips each documentary has and how many are published (the selectors label the documentaries
 // whose clips are all published)
 app.get('/api/viral-clips/published-summary', (_req, res) => {
-  const docs: Record<string, { total: number; published: number }> = {};
+  const docs: Record<string, { total: number; published: number; lastPublishedAt: number }> = {};
   try {
     if (fs.existsSync(VIRAL_SAVED_DIR)) {
       for (const n of fs.readdirSync(VIRAL_SAVED_DIR).filter((x) => x.endsWith('.json'))) {
@@ -23842,7 +23842,15 @@ app.get('/api/viral-clips/published-summary', (_req, res) => {
           const data = JSON.parse(fs.readFileSync(path.join(VIRAL_SAVED_DIR, n), 'utf8'));
           const docId = String(data?.docId || '');
           const clips: any[] = Array.isArray(data?.clips) ? data.clips : [];
-          if (docId) docs[docId] = { total: clips.length, published: clips.filter((c) => c?.published).length };
+          if (docId) {
+            const done = clips.filter((c) => c?.published);
+            // When a clip of this documentary was last marked as published (orders the documentary list)
+            const lastPublishedAt = done.reduce(
+              (m, c) => Math.max(m, Number(c?.publishedChangedAt) || Date.parse(String(c?.publishedAt || '')) || 0),
+              0
+            );
+            docs[docId] = { total: clips.length, published: done.length, lastPublishedAt };
+          }
         } catch {}
       }
     }

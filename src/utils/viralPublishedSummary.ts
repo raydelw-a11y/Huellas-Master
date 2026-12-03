@@ -9,6 +9,14 @@ import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntime
 export interface ViralPublishedCount {
   total: number;
   published: number;
+  /** When a clip of the documentary was last marked as published (0: never) */
+  lastPublishedAt: number;
+}
+/** The same moment, read from a clip list. */
+export function viralLastPublishedAt(clips: any[]): number {
+  return (Array.isArray(clips) ? clips : [])
+    .filter((c) => c?.published)
+    .reduce((m, c) => Math.max(m, Number(c?.publishedChangedAt) || Date.parse(String(c?.publishedAt || '')) || 0), 0);
 }
 const counts = new Map<string, ViralPublishedCount>();
 const listeners = new Set<() => void>();
@@ -21,11 +29,11 @@ function macOrigin(): string {
 }
 
 /** Viral Clips tells what its list on screen has (so the label changes at once). */
-export function reportViralPublishedCount(docId: string, total: number, published: number): void {
+export function reportViralPublishedCount(docId: string, total: number, published: number, lastPublishedAt = 0): void {
   if (!docId) return;
   const prev = counts.get(docId);
-  if (prev && prev.total === total && prev.published === published) return;
-  counts.set(docId, { total, published });
+  if (prev && prev.total === total && prev.published === published && prev.lastPublishedAt === lastPublishedAt) return;
+  counts.set(docId, { total, published, lastPublishedAt });
   notify();
 }
 
@@ -48,7 +56,7 @@ async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
     } catch {}
     if (fromMac) {
       for (const [docId, c] of Object.entries(fromMac)) {
-        counts.set(docId, { total: Number(c?.total) || 0, published: Number(c?.published) || 0 });
+        counts.set(docId, { total: Number(c?.total) || 0, published: Number(c?.published) || 0, lastPublishedAt: Number(c?.lastPublishedAt) || 0 });
       }
     } else if (!isLocalMediaRuntimeOrigin()) {
       // Mac off: the copies of the texts on GitHub Pages carry each clip's "published" mark
@@ -64,7 +72,7 @@ async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
             const clips: any[] = Array.isArray(copy?.clips) ? copy.clips : [];
             // What Viral Clips reported on this device (a mark made with the Mac off) is newer than the copy
             if (!counts.has(docId)) {
-              counts.set(docId, { total: clips.length, published: clips.filter((c) => c?.published).length });
+              counts.set(docId, { total: clips.length, published: clips.filter((c) => c?.published).length, lastPublishedAt: viralLastPublishedAt(clips) });
             }
           } catch {}
         })
@@ -99,4 +107,17 @@ export function useViralFullyPublishedDocIds(docIds: string[]): Set<string> {
   const done = new Set<string>();
   for (const [docId, c] of counts) if (c.total > 0 && c.published >= c.total) done.add(docId);
   return done;
+}
+
+/**
+ * The documentaries for a selector: the one whose viral clip was marked as published last goes first, then the
+ * other ones with published clips (newest mark first), then the rest in their usual order.
+ */
+export function useDocsByLastViralPublished<T extends { id: string }>(docs: T[]): T[] {
+  useViralFullyPublishedDocIds(docs.map((d) => d.id));
+  const at = (d: T) => counts.get(d.id)?.lastPublishedAt || 0;
+  return docs
+    .map((d, i) => ({ d, i }))
+    .sort((a, b) => at(b.d) - at(a.d) || a.i - b.i)
+    .map((x) => x.d);
 }

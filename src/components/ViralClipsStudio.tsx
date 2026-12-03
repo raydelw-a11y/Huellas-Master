@@ -34,7 +34,12 @@ import {
   Wand2,
 } from 'lucide-react';
 import { DocumentaryProject } from '../types';
-import { reportViralPublishedCount, useViralFullyPublishedDocIds } from '../utils/viralPublishedSummary';
+import {
+  reportViralPublishedCount,
+  useDocsByLastViralPublished,
+  useViralFullyPublishedDocIds,
+  viralLastPublishedAt,
+} from '../utils/viralPublishedSummary';
 import { ViralPosterTitle, useViralPosterFontPx, viralPosterTextHeightPx } from './ViralPosterTitle';
 import { ViralTitleStage } from './ViralTitleStage';
 import { ViralGraphicsStage } from './ViralGraphicsStage';
@@ -1200,10 +1205,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const viralSaveTimerRef = useRef<number | null>(null);
   // Documentaries whose viral clips are all published: a label in the selector (here and in the page's header)
   const viralDoneDocIds = useViralFullyPublishedDocIds(documentaries.map((d) => d.id));
+  // The documentary whose clip was marked as published last goes first in the selector
+  const docsForSelector = useDocsByLastViralPublished(documentaries);
   useEffect(() => {
     const docId = viralShownDocIdRef.current;
     if (sourceMode !== 'doc' || !docId || docId !== selectedDocId) return;
-    reportViralPublishedCount(docId, viralClips.length, viralClips.filter((c) => c.published).length);
+    reportViralPublishedCount(docId, viralClips.length, viralClips.filter((c) => c.published).length, viralLastPublishedAt(viralClips));
   }, [viralClips, selectedDocId, sourceMode]);
   // The Mac cannot be reached: the list on screen is the copy of the texts kept on GitHub (read and copy
   // only; "published" marks wait on this device until the Mac is back)
@@ -3494,7 +3501,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     }}
                     className="flex-1 min-w-[240px] bg-slate-950 border border-amber-500/40 rounded-xl px-3 py-2 text-xs font-bold text-amber-200 outline-none"
                   >
-                    {documentaries.map((d) => (
+                    {docsForSelector.map((d) => (
                       <option key={d.id} value={d.id}>
                         {viralDoneDocIds.has(d.id) ? '✅ ' : ''}
                         {d.title} ({(d.clips || []).length} clips)
