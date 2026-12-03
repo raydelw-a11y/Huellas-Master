@@ -150,11 +150,10 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
     for (let k = 0; k < n; k++) {
       if (k === 0) {
         if (i === 0) {
-          sfx.push({ kind: 'boom', t: 0, gain: 0.85 }, { kind: 'hit', t: 0, gain: 0.8, metal: true });
-        } else if (afterBlack) {
-          sfx.push({ kind: 'hit', t: cutT, gain: 0.72, metal: true });
+          // The opening: one soft boom, nothing metallic
+          sfx.push({ kind: 'boom', t: 0, gain: 0.6 });
         } else {
-          // A new sentence: one whoosh, no blow
+          // A new sentence, or the picture back after a card: one whoosh, never a blow
           sfx.push({ kind: 'whoosh', t: cutT, gain: 0.5, pan: cutSide });
           cutSide = -cutSide;
         }
@@ -182,7 +181,7 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
     }
   }
 
-  // The burst: very short shots, faster in its second half, each one coming in with its own blow
+  // The burst (the climax): very short shots, faster in its second half, each one coming in with its own boom
   const burst = uniqueClips(recipe.burst, used);
   if (burst.length >= 4) {
     const burstStart = t;
@@ -190,13 +189,7 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
     const beatsList = burst.map((_, k) => (k < nLong ? 1 : 0.5));
     let cutT = burstStart;
     burst.forEach((_, k) => {
-      sfx.push({
-        kind: 'hit',
-        t: cutT,
-        gain: 0.5 + 0.5 * (k / Math.max(1, burst.length - 1)),
-        metal: k % 2 === 0,
-        pan: k % 2 === 0 ? -0.4 : 0.4,
-      });
+      sfx.push({ kind: 'boom', t: cutT, gain: 0.5 + 0.5 * (k / Math.max(1, burst.length - 1)) });
       cutT += beatsList[k] * beat;
     });
     pushShots(burst, beatsList, 'burst', (k) => (k % 2 === 1 ? 1.12 : 1));
@@ -236,7 +229,6 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
   voiceAt.push({ line: closing, startSec: endStart + endLead, durSec: voice[closing].durSec });
   sfx.push(
     { kind: 'braam', t: endStart, dur: 2.4, gain: 1 },
-    { kind: 'hit', t: endStart, gain: 1, metal: true },
     { kind: 'boom', t: endStart, gain: 0.8 },
     { kind: 'boom', t: Math.min(endStart + endDur - 1.3, endStart + endLead + voice[closing].durSec + 0.15), gain: 1 }
   );

@@ -28660,6 +28660,15 @@ async function alignViralTrailerLine(wavPath: string, text: string, durSec: numb
   return spreadWordsEvenly(text, durSec);
 }
 
+/**
+ * A line the voice said twice, or left hanging: it lasts far longer than its text can take at trailer pace, or
+ * one of its words was matched to seconds of sound (the rest of a repeated sentence lands on the last word).
+ */
+function viralTrailerVoiceLineLooksWrong(text: string, durSec: number, words: TrailerWord[]): boolean {
+  const expected = String(text || '').length / 15;
+  if (durSec > 1.6 * expected + 1) return true;
+  return (Array.isArray(words) ? words : []).some((w) => Number(w?.end) - Number(w?.start) > 3);
+}
 /** One narration line of the trailer, spoken once and kept (a new render with the same text costs no voice). */
 async function ensureViralTrailerVoiceLine(
   dir: string,
@@ -28673,10 +28682,18 @@ async function ensureViralTrailerVoiceLine(
   const metaFile = path.join(voiceDir, `${key}.json`);
   if (fs.existsSync(wav) && fs.existsSync(metaFile)) {
     const meta = readJsonSafe(metaFile);
-    if (meta && Number(meta.durSec) > 0 && Array.isArray(meta.words) && meta.words.length > 0) {
+    if (
+      meta &&
+      Number(meta.durSec) > 0 &&
+      Array.isArray(meta.words) &&
+      meta.words.length > 0 &&
+      !viralTrailerVoiceLineLooksWrong(text, Number(meta.durSec), meta.words)
+    ) {
       return { file: wav, durSec: Number(meta.durSec), words: meta.words, fresh: false };
     }
   }
+  // Asked again (up to three times in all) when the voice repeats the sentence or drags it out
+  for (let attempt = 1; ; attempt++) {
   const result = await synthesizeSpeechCore({
     text,
     voice: cfg.voice,
@@ -28691,8 +28708,19 @@ async function ensureViralTrailerVoiceLine(
   if (!(durSec > 0.3)) throw new Error('La voz devolvió una línea vacía.');
   fs.writeFileSync(wav, pcmToWav(pcm, 24000));
   const words = await alignViralTrailerLine(wav, text, durSec);
+  if (viralTrailerVoiceLineLooksWrong(text, durSec, words)) {
+    console.warn(`[Tráiler] La voz repitió o alargó una línea (${durSec} s, intento ${attempt}): «${text.slice(0, 60)}…»`);
+    try {
+      fs.unlinkSync(wav);
+    } catch {}
+    if (attempt >= 3) {
+      throw new Error(`La voz repitió o alargó esta línea tres veces seguidas: «${text.slice(0, 80)}». Vuelve a montar el tráiler.`);
+    }
+    continue;
+  }
   writeFileAtomicUtf8(metaFile, JSON.stringify({ text, durSec, words, provider: result.providerUsed, at: Date.now() }));
   return { file: wav, durSec, words, fresh: true };
+  }
 }
 
 /** Length and sound of a scene's file (one quick look at its header). */
