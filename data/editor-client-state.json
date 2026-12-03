@@ -48,7 +48,7 @@
     "_v10_9x16_captionBottom20": true,
     "_v11_profile_ratio_repair": true
   },
-  "updatedAt": "2026-12-03T12:34:23.535Z",
+  "updatedAt": "2026-12-03T13:01:41.494Z",
   "overlayStyles": {
     "logoScalePct": 5,
     "logoOpacity": 95,
@@ -72,7 +72,7 @@
     "hookLeftPct": 50,
     "hookTopPct": 48,
     "hookBoxWidthPct": 96,
-    "hookLine1StartSec": 8,
+    "hookLine1StartSec": 9,
     "hookLine1AnimIn": "fade",
     "hookLine1AnimInDur": 1,
     "hookLine1AnimOut": "fade",
