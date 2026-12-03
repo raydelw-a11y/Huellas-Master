@@ -1,0 +1,229 @@
+{
+  "docId": "doc-1795401867074-v32r",
+  "savedAt": 1796261489309,
+  "selectedClipId": "vc-1796261037954-0",
+  "selectedClipAt": 1796261489217,
+  "youtubeUrl": "https://youtu.be/uTP3Y66RvMg",
+  "docStyle": {
+    "titleFont": "limelight",
+    "captionFont": "bebas_neue",
+    "titleColor": "#F2E3C2",
+    "titleAccentColor": "#E8A93A",
+    "captionColor": "#FFFFFF",
+    "captionActiveColor": "#F5C542",
+    "texture": "scratched",
+    "textureAmount": 18,
+    "outline": "thin",
+    "shadow": "long",
+    "titleAnimation": "rise",
+    "captionAnimation": "pop",
+    "titleShrink": "glide",
+    "captionEdge": "classic",
+    "source": "manual",
+    "reason": "Las letras art déco de marquesina en tonos latón y oro, con el acero rayado y una animación que sube como las vigas, evocan el Manhattan de 1930 y el riesgo vertiginoso de los obreros que levantaron el Empire State."
+  },
+  "clips": [
+    {
+      "id": "vc-1796261037954-0",
+      "rank": 1,
+      "title": "Nueva York, 1930: Así lanzaban remaches a 1.000 °C en el Empire State",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Combina peligro extremo sin arneses, física fascinante del acero incandescente y una coreografía humana a 300 metros de altura que atrapa desde el primer segundo.",
+      "structureMode": "continuous",
+      "startSec": 209.63,
+      "endSec": 293.8,
+      "durationSec": 84.2,
+      "hookBannerText": "NUEVA YORK, 1930: REMACHES A 1.000 °C EN EL VACÍO",
+      "socialCaption": "En 1930, sobre las vigas abiertas del Empire State Building en Nueva York, no se usaba soldadura estructural. Cuadrillas de cuatro obreros lanzaban remaches de acero a mil grados por el aire y los sellaban en segundos antes de que el metal se enfriara y agrietara. ¿Cómo lograban coordinarse en medio del estruendo ensordecedor sin caer al abismo?",
+      "hashtags": "#NuevaYork #EmpireState #AceroCaliente #ObrerosAereos #HistoriaReal",
+      "pinnedComment": "🔥 ¿Te atreverías a atrapar un remache de acero a mil grados sobre una viga a 300 metros de altura?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796261037955-1",
+      "rank": 2,
+      "title": "Empire State, 1930: Comedores en el cielo y el sueldo que salvaba vidas",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Une una curiosidad logística brillante (cafeterías móviles en pisos altos) con un dato humano brutal sobre el desempleo en la Gran Depresión.",
+      "structureMode": "continuous",
+      "startSec": 629.42,
+      "endSec": 744.81,
+      "durationSec": 89.2,
+      "segments": [
+        {
+          "startSec": 629.42,
+          "endSec": 669.52
+        },
+        {
+          "startSec": 695.72,
+          "endSec": 744.81
+        }
+      ],
+      "hookBannerText": "EMPIRE STATE, 1930: COMER A 300 METROS DE ALTURA",
+      "socialCaption": "En el Nueva York de 1930, bajar a la calle a almorzar desde lo alto del Empire State Building habría consumido medio descanso. Los constructores instalaron cinco cafeterías que subían con la obra por solo cuarenta centavos, mientras abajo cientos esperaban a que un obrero cayera para pedir su puesto. ¿Cuánto ganaban realmente por arriesgar la vida cada mañana?",
+      "hashtags": "#GranDepresion #NuevaYork #DatosHistoricos #VidaObrera #HistoriaUrbana",
+      "pinnedComment": "🍽️ ¿Sabías que construyeron cafeterías portátiles hasta el piso 64 para que los obreros no tuvieran que bajar a comer?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796261037955-2",
+      "rank": 3,
+      "title": "Empire State, 1930: Los indígenas mohawk que dominaron las alturas",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Rescata una historia humana poco conocida y emotiva que desmonta mitos sobre el equilibrio en las alturas y destaca el legado de Kahnawake.",
+      "structureMode": "continuous",
+      "startSec": 762.12,
+      "endSec": 829.67,
+      "durationSec": 67.5,
+      "hookBannerText": "NUEVA YORK, 1930: LOS MOHAWK SOBRE EL ACERO",
+      "socialCaption": "Entre los montadores que levantaron el Empire State Building en 1930 sobresalieron trabajadores indígenas mohawk llegados desde Kahnawake. Marcados por la tragedia del puente de Quebec de 1907, se coordinaban en su propia lengua sobre las vigas para enfrentar el viento sin bajar la guardia. ¿Cómo convivían sus cuadrillas con inmigrantes de toda Europa en las alturas?",
+      "hashtags": "#PuebloMohawk #NuevaYork #HistoriaOculta #HeroesAnonimos #CulturaIndigena",
+      "pinnedComment": "🦅 ¿Conocías el papel fundamental de los trabajadores mohawk en la construcción de los rascacielos de Nueva York?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796261037955-3",
+      "rank": 4,
+      "title": "Empire State, 1931: Cuántas personas murieron realmente en la obra",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Responde a uno de los mayores mitos urbanos del edificio con cifras investigadas y añade el dramático costo personal sobre los hermanos Starrett.",
+      "structureMode": "continuous",
+      "startSec": 1025,
+      "endSec": 1096.69,
+      "durationSec": 71.7,
+      "hookBannerText": "EMPIRE STATE, 1931: LA VERDAD SOBRE LAS BAJAS",
+      "socialCaption": "Al concluir el Empire State Building en abril de 1931, los rumores callejeros aseguraban que había muerto un obrero por cada piso levantado. Investigaciones históricas recientes documentan al menos ocho fallecidos, además del colapso nervioso y físico que golpeó a los hermanos Starrett tras dirigir la obra. ¿Qué pasó con el edificio el día de su inauguración?",
+      "hashtags": "#VerdadHistorica #NuevaYork #MitosReales #HistoriaDramatica #SeguridadLaboral",
+      "pinnedComment": "⚖️ ¿Pensabas que habían muerto decenas de obreros en la obra o te sorprende que la cifra real sea menor al mito?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796261037955-4",
+      "rank": 5,
+      "title": "Nueva York, 1930: El puerto de dirigibles fallido del Empire State",
+      "viralityScore": 93,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Revela un hecho sorprendente y desmiente un famoso fotomontaje histórico sobre la aguja del rascacielos.",
+      "structureMode": "continuous",
+      "startSec": 941.33,
+      "endSec": 1024.56,
+      "durationSec": 83.2,
+      "hookBannerText": "NUEVA YORK, 1930: EL PUERTO AÉREO QUE FRACASÓ",
+      "socialCaption": "En septiembre de 1930, tras superar a la torre Chrysler, los constructores del Empire State Building añadieron una aguja de catorce pisos diseñada para amarrar dirigibles transatlánticos. Las violentas corrientes de aire hicieron imposible el acoplamiento y la célebre foto de una aeronave atracada resultó ser solo un fotomontaje. ¿Qué ocurrió realmente cuando un dirigible intentó acercarse?",
+      "hashtags": "#DirigiblesAntiguos #NuevaYork #MitosHistoricos #AviacionClasica #SecretosUrbanos",
+      "pinnedComment": "🎈 ¿Alguna vez viste la famosa foto del dirigible amarrado al Empire State y creíste que era real?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796261037955-5",
+      "rank": 6,
+      "title": "Nueva York, 1929: El lápiz que originó el Empire State en plena crisis",
+      "viralityScore": 92,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Abre con una pregunta financiera audaz, presenta la anécdota visual del lápiz de John Raskob y conecta la obra con el crac bursátil de 1929.",
+      "structureMode": "continuous",
+      "startSec": 348,
+      "endSec": 494.05,
+      "durationSec": 88.5,
+      "segments": [
+        {
+          "startSec": 348,
+          "endSec": 396.57
+        },
+        {
+          "startSec": 454.16,
+          "endSec": 494.05
+        }
+      ],
+      "hookBannerText": "NUEVA YORK, 1929: UN RASCACIELOS EN PLENO CRAC",
+      "socialCaption": "En agosto de 1929, en Nueva York, John Raskob puso un lápiz de pie sobre su escritorio para retar a su arquitecto a superar la torre Chrysler. Semanas después se desplomó la Bolsa de Nueva York, pero los socios apostaron millones igual porque detener la obra los arruinaría aún más. ¿Cómo logró la crisis acelerar la construcción del edificio más alto del mundo?",
+      "hashtags": "#CrisisMundial #NuevaYork #HistoriaEconomica #RascacielosAntiguos #ArquitecturaClasica",
+      "pinnedComment": "✏️ ¿Habrías seguido invirtiendo millones en un rascacielos justo después del desplome de la Bolsa en 1929?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796261037955-6",
+      "rank": 7,
+      "title": "Manhattan, 1930: Vías de tren dentro del Empire State Building",
+      "viralityScore": 91,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Explica con ritmo ágil una solución de ingeniería poco conocida: acero recién fabricado y ferrocarriles portátiles en cada piso.",
+      "structureMode": "continuous",
+      "startSec": 547.61,
+      "endSec": 613.86,
+      "durationSec": 66.3,
+      "hookBannerText": "MANHATTAN, 1930: TRENES DENTRO DEL EMPIRE STATE",
+      "socialCaption": "En las estrechas calles de Midtown Manhattan en 1930 no había espacio para almacenar las 52 mil toneladas de acero del Empire State Building. El metal llegaba aún tibio desde Pensilvania en camiones con horarios milimétricos y se movía por cada piso sobre vías férreas portátiles. ¿Qué pasaba si un camión perdía su turno de descarga?",
+      "hashtags": "#IngenieriaCivil #NuevaYork #LogisticaExtrema #ConstruccionHistorica #DatosCuriosos",
+      "pinnedComment": "🚂 ¿Imaginabas que tendieron vías de tren portátiles dentro de cada piso para mover el acero del rascacielos?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
