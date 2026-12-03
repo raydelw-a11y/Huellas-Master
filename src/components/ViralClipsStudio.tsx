@@ -745,6 +745,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     building: boolean;
     /** The Mac's exporter is busy with something else: this stretch waits its turn */
     waiting?: boolean;
+    /** ...and what that something is, in plain words (older servers do not send it) */
+    waitingFor?: string;
     /** Files of the clip that are only in iCloud and are coming down to the Mac first */
     downloading?: number;
     progressPct: number;
@@ -870,7 +872,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const [coverLoading, setCoverLoading] = useState<boolean>(false);
   // Description and comment are shown as they will be copied; their editable parts open on demand
   const [editViralTexts, setEditViralTexts] = useState<boolean>(false);
-  // "VIDEO COMPLETO EN YOUTUBE" for 8 s in the middle of the clip
+  // "VIDEO COMPLETO EN YOUTUBE" for the last 5 s of the clip
   const [showYoutubeNotice, setShowYoutubeNotice] = useState<boolean>(() => {
     try {
       return localStorage.getItem('huellas_viral_youtube_notice') !== 'off';
@@ -2342,6 +2344,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             prev.state === next.state &&
             prev.progressPct === next.progressPct &&
             prev.waiting === next.waiting &&
+            prev.waitingFor === next.waitingFor &&
             prev.downloading === next.downloading &&
             prev.lastError === next.lastError
               ? prev
@@ -3587,7 +3590,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <>
                       ⚙️ Preparando el 9:16 de este clip desde el editor
                       {mine?.progressPct ? ` (${mine.progressPct}%)` : ''}
-                      {mine?.waiting ? ' — en cola, el exportador de la Mac está ocupado' : ''}. Solo se hace el tramo del clip
+                      {mine?.waiting ? ` — en cola: ${mine.waitingFor || 'el exportador de la Mac está ocupado'}` : ''}. Solo se hace el tramo del clip
                       (alrededor de un minuto){sourceVideoUrl ? '; mientras tanto se ve el video 16:9 recortado' : ''}.
                     </>
                   )}
@@ -5113,7 +5116,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     onChange={(e) => setShowYoutubeNotice(e.target.checked)}
                     className="accent-amber-400"
                   />
-                  Aviso "VIDEO COMPLETO EN YOUTUBE" (5 s al encogerse el título y 5 s al final)
+                  Aviso "VIDEO COMPLETO EN YOUTUBE" (solo los últimos 5 s del clip)
                 </label>
                 <label className="flex items-center gap-2 font-bold text-amber-300 cursor-pointer">
                   <input

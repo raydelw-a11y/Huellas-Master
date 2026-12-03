@@ -25621,7 +25621,7 @@ async function renderViralClipMp4Internal(params: {
   /** 'poster_gold' (default): condensed poster title, bone white + gold, worn texture, big for 8 s and then
    *  small until the end. 'yellow_box': the earlier yellow banner, first 8 s only. */
   titleStyle?: 'poster_gold' | 'yellow_box';
-  /** "VIDEO COMPLETO EN YOUTUBE": 5 s around the middle and the last 5 s of the clip (default on) */
+  /** "VIDEO COMPLETO EN YOUTUBE": the last 5 s of the clip only (default on) */
   showYoutubeNotice?: boolean;
   /** Cover: the clip's last frame is a still of the clip with the big title (default on) */
   showCover?: boolean;
@@ -27684,6 +27684,24 @@ function tickViralTramos() {
   for (const [key, r] of viralTramoRequests) {
     if (viralTramoBuilding?.key !== key && now - r.askedAt > VIRAL_TRAMO_REQUEST_TTL_MS) viralTramoRequests.delete(key);
   }
+  // The preview being made is of a clip nobody looks at any more, and another clip is on screen asking for its
+  // own: the abandoned one gives way (it is made again if that clip is opened again)
+  if (
+    viralTramoBuilding &&
+    viralTramoBuilding.quality === 'preview' &&
+    activeRenderIsBackground &&
+    activeRenderJobState.running &&
+    !activeRenderJobState.cancelling
+  ) {
+    const buildingKey = viralTramoBuilding.key;
+    const cur = viralTramoRequests.get(buildingKey);
+    const abandoned = !cur || now - cur.askedAt > 20000;
+    const wantedNow = [...viralTramoRequests.values()].some((r) => r.key !== buildingKey && !r.failedAt && now - r.askedAt < 10000);
+    if (abandoned && wantedNow) {
+      console.log('[ViralTramo] Nadie mira ya el clip que se estaba preparando y otro está en pantalla: se le cede el turno.');
+      cancelActiveRender();
+    }
+  }
   if (viralTramoBuilding || activeRenderJobState.running) return;
   const pending = [...viralTramoRequests.values()].filter((r) => !r.failedAt);
   if (pending.length === 0) return;
@@ -27711,6 +27729,49 @@ setInterval(() => {
   else tickViralTramos();
 }, 4000);
 
+/** «clip 3» for a stretch of a documentary, from its saved list ('' when it matches none). */
+function viralClipNameForParts(docId: string, parts: RenderTimeRange[]): string {
+  try {
+    if (parts.length === 0) return '';
+    const f = viralSavedFileFor(docId);
+    if (!fs.existsSync(f)) return '';
+    const clips = JSON.parse(fs.readFileSync(f, 'utf8'))?.clips;
+    if (!Array.isArray(clips)) return '';
+    const start = parts[0].start;
+    const end = parts[parts.length - 1].end;
+    const i = clips.findIndex((c: any) => Math.abs(Number(c?.startSec) - start) < 0.6 && Math.abs(Number(c?.endSec) - end) < 0.6);
+    return i >= 0 ? `clip ${i + 1}` : '';
+  } catch {
+    return '';
+  }
+}
+/** In plain words, what the Mac is doing while the 9:16 view of a clip waits its turn. */
+function viralTramoWaitingFor(docId: string, parts: RenderTimeRange[]): string {
+  try {
+    const info = viralRecipeInfoFor(docId);
+    const scans = info ? viralTramoFlashPending(info, 'preview', parts) : 0;
+    if (scans > 0) {
+      return `la Mac está revisando las escenas de este clip (${scans === 1 ? 'falta 1' : `faltan ${scans}`}) antes de montarlo`;
+    }
+    const b = viralTramoBuilding;
+    if (b && b.key !== viralTramoRequestKey(docId, 'preview', parts)) {
+      const breq = viralTramoRequests.get(b.key);
+      const name = breq ? viralClipNameForParts(b.docId, breq.parts) : '';
+      const where = b.docId === docId ? '' : ' de otro documental';
+      const pct = activeRenderIsBackground && activeRenderJobState.running ? Number(activeRenderJobState.progressPct) || 0 : 0;
+      const what = b.quality === 'final' ? 'está montando el video final' : 'está preparando la vista 9:16';
+      return `la Mac ${what} ${name ? `del ${name}` : 'de otro clip'}${where}${pct ? ` (${pct}%)` : ''}; este va después`;
+    }
+    if (activeRenderJobState.running && !activeRenderIsBackground) {
+      const pct = Number(activeRenderJobState.progressPct) || 0;
+      return `la Mac está exportando un video desde el editor${pct ? ` (${pct}%)` : ''}; este va después`;
+    }
+    return 'empieza en unos segundos';
+  } catch {
+    return '';
+  }
+}
+
 /** What the page needs to know about the 9:16 source of the clip it is showing. */
 function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[]) {
   const st = viralTramoStatus(docId, 'preview', parts, true);
@@ -27721,6 +27782,8 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[]) {
     building: st.state === 'building' || st.state === 'waiting',
     // The exporter is busy with something else (an export of the user, another clip): this one waits its turn
     waiting: st.state === 'waiting',
+    // ...and what that something is, in words for the page
+    waitingFor: st.state === 'waiting' ? viralTramoWaitingFor(docId, parts) : '',
     // Files of the clip that are only in iCloud and are coming down to the Mac first
     downloading: st.downloading || 0,
     progressPct: st.progressPct,

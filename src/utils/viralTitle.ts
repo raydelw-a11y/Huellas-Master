@@ -101,9 +101,7 @@ export interface ViralTitleSpan {
 
 /**
  * When each piece is on screen: the big title for the first 8 seconds, then every word shrinks and glides to
- * the small line that stays until the end (`morph`), and the YouTube notice for 5 seconds right after the
- * title has shrunk and again for the last 5 seconds (a short clip, where the two would run together,
- * keeps only the first one).
+ * the small line that stays until the end (`morph`), and the YouTube notice only for the last 5 seconds.
  */
 export function computeViralTitleTimeline(
   totalDurSec: number,
@@ -129,17 +127,10 @@ export function computeViralTitleTimeline(
   const morph = small ? { startSec: bigEnd - 0.4, durSec: shrinkDur, staggerSec: shrinkStagger } : null;
   const notices: ViralTitleSpan[] = [];
   if (opts.showNotice) {
+    // Only at the end: the last 5 seconds of the clip (never on top of the big title of a very short clip)
     const NOTICE_SEC = 5;
-    // The first one comes in just as the title settles into its small line (with no title, mid-clip)
-    const firstStart = morph ? morph.startSec + morph.durSec + 0.4 : Math.max(0, total / 2 - NOTICE_SEC / 2);
-    const firstEnd = Math.min(total, firstStart + NOTICE_SEC);
-    const hasFirst = firstEnd - firstStart >= 3;
-    if (hasFirst) notices.push({ startSec: firstStart, endSec: firstEnd });
-    // The closing one only when it leaves air after the first; a short clip keeps just the first
-    const endStart = total - NOTICE_SEC;
-    if (hasFirst ? endStart >= firstEnd + 2 : endStart >= bigEnd + 1) {
-      notices.push({ startSec: endStart, endSec: total });
-    }
+    const endStart = Math.max(bigEnd, total - NOTICE_SEC);
+    if (total - endStart >= 3) notices.push({ startSec: endStart, endSec: total });
   }
   return { big, small, morph, notices };
 }
