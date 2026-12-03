@@ -190,20 +190,34 @@ const assTime = (sec: number) => {
   return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`;
 };
 
-/** The big words of the climax as an ASS file: one at a time, centred, in tall condensed capitals. */
-export function hookWordsAss(opts: { outW: number; outH: number; words: Array<{ text: string; startSec: number; durSec: number }> }): string {
+/**
+ * The gancho's text as an ASS file, in tall condensed capitals: the word in the middle of the frame (small,
+ * fading in and out slowly) and the corner labels (a year, top right).
+ */
+export function hookWordsAss(opts: { outW: number; outH: number; words: Array<{ text: string; startSec: number; durSec: number; place?: 'corner' }> }): string {
   const { outW, outH } = opts;
-  const spacingEm = 0.06;
+  const spacingEm = 0.1;
   const events: string[] = [];
   for (const w of opts.words) {
     const text = String(w.text || '').replace(/[{}\\]/g, '').trim();
     if (!text) continue;
+    const durMs = Math.max(100, Math.round(w.durSec * 1000));
+    if (w.place === 'corner') {
+      const size = Math.round(outH * 0.075);
+      const fade = Math.min(500, Math.round(durMs / 3));
+      events.push(
+        `Dialogue: 6,${assTime(w.startSec)},${assTime(w.startSec + w.durSec)},GanchoWord,,0,0,0,,` +
+          `{\\an9\\pos(${Math.round(outW * 0.955)},${Math.round(outH * 0.06)})\\fs${size}\\fsp${Math.round(size * 0.14)}\\fad(${fade},${fade})\\blur0.5}${text}`
+      );
+      continue;
+    }
     // League Gothic capitals measure about 0.24 em; 0.28 leaves room for wide letters
-    const size = Math.round(Math.min(outH * 0.36, (outW * 0.86) / (text.length * 0.28 + Math.max(0, text.length - 1) * spacingEm)));
+    const size = Math.round(Math.min(outH * 0.15, (outW * 0.6) / (text.length * 0.28 + Math.max(0, text.length - 1) * spacingEm)));
+    const fadeIn = Math.min(700, Math.round(durMs / 3));
+    const fadeOut = Math.min(900, Math.round(durMs / 3));
     events.push(
       `Dialogue: 6,${assTime(w.startSec)},${assTime(w.startSec + w.durSec)},GanchoWord,,0,0,0,,` +
-        `{\\an5\\pos(${Math.round(outW / 2)},${Math.round(outH * 0.5)})\\fs${size}\\fsp${Math.round(size * spacingEm)}` +
-        `\\fad(30,50)\\blur0.6\\fscx112\\fscy112\\t(0,140,\\fscx100\\fscy100)}${text}`
+        `{\\an5\\pos(${Math.round(outW / 2)},${Math.round(outH * 0.5)})\\fs${size}\\fsp${Math.round(size * spacingEm)}\\fad(${fadeIn},${fadeOut})\\blur0.6}${text}`
     );
   }
   return [
@@ -216,7 +230,7 @@ export function hookWordsAss(opts: { outW: number; outH: number; words: Array<{ 
     '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: GanchoWord,League Gothic,120,&H00F4F8FA,&H00F4F8FA,&H00101010,&H96000000,0,0,0,0,100,100,6,0,1,${Math.max(2, Math.round(outH / 360))},${Math.max(2, Math.round(outH / 270))},5,40,40,40,1`,
+    `Style: GanchoWord,League Gothic,120,&H00F4F8FA,&H00F4F8FA,&H00101010,&H96000000,0,0,0,0,100,100,6,0,1,${Math.max(1, Math.round(outH / 540))},${Math.max(2, Math.round(outH / 360))},5,40,40,40,1`,
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
@@ -265,18 +279,28 @@ export function buildHookFfmpeg(input: HookGraphInput, audioOnly: boolean): { ar
   const pieceLabels: string[] = [];
   const natLabels: string[] = [];
   let frameCursor = 0;
+  // Frames each piece got, to know where the shot before a dissolve stopped in its file
+  const pieceFrames: number[] = [];
   hook.video.forEach((p, k) => {
     // Frames from the piece's own start and end, so rounding never piles up along the gancho
     const endFrame = Math.round((starts[k] + p.durSec) * fps);
     const frames = Math.max(1, endFrame - frameCursor);
     const startSec = frameCursor / fps;
     frameCursor += frames;
+    pieceFrames.push(frames);
     const d = frames / fps;
     const src = p.type === 'clip' && p.clip ? input.sourceOf(p.clip) : null;
     const speed = Math.max(0.25, Math.min(2, Number(p.speed) || 1));
     const fi = Math.min(d, Math.max(0, Number(p.fadeInSec) || 0));
     const fo = Math.min(d, Math.max(0, Number(p.fadeOutSec) || 0));
     const natural = Boolean(src && src.hasAudio && (Number(p.volume) || 0) > 0.001 && Math.abs(speed - 1) < 0.011);
+    // A dissolve: the shot before keeps running underneath while this one comes in
+    const prev = k > 0 ? hook.video[k - 1] : null;
+    const prevSrc = prev && prev.type === 'clip' && prev.clip ? input.sourceOf(prev.clip) : null;
+    const mixFrames = src && prevSrc ? Math.min(frames - 1, Math.round(Math.max(0, Number(p.mixInSec) || 0) * fps)) : 0;
+    const mix = mixFrames >= 2 ? mixFrames / fps : 0;
+    const next = hook.video[k + 1];
+    const nextMix = src && next && next.type === 'clip' ? Math.min(d / 2, Math.max(0, Number(next.mixInSec) || 0)) : 0;
     if (!src) {
       if (!audioOnly) parts.push(`color=c=black:s=${outW}x${outH}:r=${fps},trim=end_frame=${frames},format=yuv420p,setsar=1[v${k}]`);
     } else if (!audioOnly || natural) {
@@ -284,26 +308,48 @@ export function buildHookFfmpeg(input: HookGraphInput, audioOnly: boolean): { ar
       if (!audioOnly) {
         const fx = Math.max(0, Math.min(1, src.focusX)).toFixed(4);
         const fy = Math.max(0, Math.min(1, src.focusY)).toFixed(4);
-        parts.push(
+        const shot =
           `[${idx}:v]setpts=${Math.abs(speed - 1) > 0.011 ? `${(1 / speed).toFixed(4)}*` : ''}(PTS-STARTPTS),fps=${fps},` +
-            `scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,` +
-            `crop=${outW}:${outH}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',tpad=stop_mode=clone:stop_duration=1,` +
-            `trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p` +
-            `${fi > 0.02 ? `,fade=t=in:st=0:d=${fi.toFixed(3)}` : ''}` +
-            `${fo > 0.02 ? `,fade=t=out:st=${Math.max(0, d - fo).toFixed(3)}:d=${fo.toFixed(3)}` : ''},setsar=1[v${k}]`
-        );
+          `scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,` +
+          `crop=${outW}:${outH}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',tpad=stop_mode=clone:stop_duration=1,` +
+          `trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p`;
+        const fades =
+          `${fi > 0.02 && !(mix > 0) ? `,fade=t=in:st=0:d=${fi.toFixed(3)}` : ''}` +
+          `${fo > 0.02 ? `,fade=t=out:st=${Math.max(0, d - fo).toFixed(3)}:d=${fo.toFixed(3)}` : ''},setsar=1[v${k}]`;
+        if (mix > 0 && prev && prevSrc) {
+          parts.push(`${shot},setsar=1,settb=AVTB[b${k}]`);
+        } else {
+          parts.push(`${shot}${fades}`);
+        }
       }
       if (natural) {
         const delayMs = Math.round(startSec * 1000);
         parts.push(
           `[${idx}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
             `volume=${Math.min(1, Number(p.volume)).toFixed(3)},atrim=0:${d.toFixed(4)},` +
-            `afade=t=in:st=0:d=${Math.max(0.03, fi).toFixed(3)},afade=t=out:st=${Math.max(0, d - Math.max(0.06, fo)).toFixed(3)}:d=${Math.max(0.06, fo).toFixed(3)},` +
+            `afade=t=in:st=0:d=${Math.max(0.03, fi, mix).toFixed(3)},afade=t=out:st=${Math.max(0, d - Math.max(0.06, fo, nextMix)).toFixed(3)}:d=${Math.max(0.06, fo, nextMix).toFixed(3)},` +
             `adelay=${delayMs}|${delayMs}[n${k}]`
         );
         natLabels.push(`[n${k}]`);
       }
       idx++;
+      if (!audioOnly && mix > 0 && prev && prevSrc) {
+        // The stretch of the shot before that follows its last frame
+        const prevSpeed = Math.max(0.25, Math.min(2, Number(prev.speed) || 1));
+        const prevEnd = Math.max(0, Number(prev.fromSec) || 0) + (pieceFrames[k - 1] / fps) * prevSpeed;
+        const pfx = Math.max(0, Math.min(1, prevSrc.focusX)).toFixed(4);
+        const pfy = Math.max(0, Math.min(1, prevSrc.focusY)).toFixed(4);
+        args.push('-ss', prevEnd.toFixed(3), '-t', (mix * prevSpeed + 0.3).toFixed(3), '-i', prevSrc.file);
+        parts.push(
+          `[${idx}:v]setpts=${Math.abs(prevSpeed - 1) > 0.011 ? `${(1 / prevSpeed).toFixed(4)}*` : ''}(PTS-STARTPTS),fps=${fps},` +
+            `scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,` +
+            `crop=${outW}:${outH}:'(iw-ow)*${pfx}':'(ih-oh)*${pfy}',tpad=stop_mode=clone:stop_duration=2,` +
+            `trim=end_frame=${mixFrames},setpts=PTS-STARTPTS,format=yuv420p,setsar=1,settb=AVTB[t${k}]`,
+          `[t${k}][b${k}]xfade=transition=fade:duration=${mix.toFixed(4)}:offset=0,trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p` +
+            `${fo > 0.02 ? `,fade=t=out:st=${Math.max(0, d - fo).toFixed(3)}:d=${fo.toFixed(3)}` : ''},setsar=1[v${k}]`
+        );
+        idx++;
+      }
     }
     if (!audioOnly) pieceLabels.push(`[v${k}]`);
   });

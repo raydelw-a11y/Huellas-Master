@@ -79,7 +79,7 @@ type Selection = { lane: 'video' | 'audio' | 'word'; id: string } | null;
 
 const LANE_LABEL: Record<string, string> = {
   video: '🎬 Imagen',
-  word: '🔠 Palabras',
+  word: '🔠 Texto',
   voice: '🎙️ Voz',
   sfx: '💥 Efectos',
   music: '🎵 Música',
@@ -455,10 +455,16 @@ export function HookBlockPanel(props: {
     });
     const firstOrd = clipPieces.findIndex((i) => i >= Math.max(0, cur));
     const wanted = new Map<number, number>(); // deck -> index of the piece it holds
+    // A dissolve: while this shot comes in, the one before keeps running underneath in its own deck
+    const curPiece = cur >= 0 ? h.video[cur] : undefined;
+    const mixSec = curPiece && curPiece.type === 'clip' && cur > 0 && h.video[cur - 1].type === 'clip' ? Math.min(curPiece.durSec, Number(curPiece.mixInSec) || 0) : 0;
+    const under = mixSec > 0.03 && t - st[cur] < mixSec ? cur - 1 : -1;
     if (firstOrd >= 0) {
-      for (let k = 0; k < HOOK_DECKS && firstOrd + k < clipPieces.length; k++) {
+      // One deck less ahead, so the deck of the shot before is never taken while it may still be needed
+      for (let k = 0; k < HOOK_DECKS - 1 && firstOrd + k < clipPieces.length; k++) {
         wanted.set((firstOrd + k) % HOOK_DECKS, clipPieces[firstOrd + k]);
       }
+      if (under >= 0 && firstOrd > 0 && clipPieces[firstOrd - 1] === under) wanted.set((firstOrd - 1) % HOOK_DECKS, under);
     }
     const now = performance.now();
     for (let deckNo = 0; deckNo < HOOK_DECKS; deckNo++) {
@@ -504,10 +510,24 @@ export function HookBlockPanel(props: {
         const into = t - st[idx];
         const left = st[idx] + piece.durSec - t;
         let op = 1;
-        if ((piece.fadeInSec || 0) > 0.02 && into < (piece.fadeInSec || 0)) op = Math.max(0, into / (piece.fadeInSec || 1));
+        if (under >= 0) op = Math.max(0, Math.min(1, into / mixSec));
+        else if ((piece.fadeInSec || 0) > 0.02 && into < (piece.fadeInSec || 0)) op = Math.max(0, into / (piece.fadeInSec || 1));
         if ((piece.fadeOutSec || 0) > 0.02 && left < (piece.fadeOutSec || 0)) op = Math.min(op, Math.max(0, left / (piece.fadeOutSec || 1)));
         el.style.opacity = String(op);
         el.style.zIndex = '2';
+      } else if (idx === under) {
+        // Still on screen under the shot that is coming in, running on past its own end
+        const local = (Number(piece.fromSec) || 0) + Math.max(0, t - st[idx]) * speed;
+        el.playbackRate = speed;
+        if (Math.abs(el.currentTime - local) > (isPlaying ? 0.25 : 0.04)) {
+          try {
+            el.currentTime = local;
+          } catch {}
+        }
+        if (isPlaying && el.paused) void el.play().catch(() => {});
+        if (!isPlaying && !el.paused) el.pause();
+        el.style.opacity = '1';
+        el.style.zIndex = '1';
       } else {
         if (!el.paused) el.pause();
         el.style.opacity = '0';
@@ -944,7 +964,7 @@ export function HookBlockPanel(props: {
       const resp = await fetch(hookApi('/api/hook-block/voice'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, text: clean, mood: first ? 'calm' : 'drive' }),
+        body: JSON.stringify({ docId, text: clean, mood: 'calm' }),
       });
       const data = await resp.json().catch(() => null);
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'La voz no respondió.');
@@ -1042,7 +1062,7 @@ export function HookBlockPanel(props: {
   const addWord = () =>
     change((d) => {
       const id = newHookId('w');
-      d.words.push({ id, text: 'PALABRA', startSec: r3(clockRef.current), durSec: 0.8 });
+      d.words.push({ id, text: 'PALABRA', startSec: r3(clockRef.current), durSec: 2.5 });
       setSelection({ lane: 'word', id });
     });
   const addVoice = () =>
@@ -1137,7 +1157,7 @@ export function HookBlockPanel(props: {
           <div className="px-3 py-2 bg-[#15100a] border-b border-slate-800 flex items-center gap-2 flex-wrap">
             <span className="text-sm font-black text-amber-300">🎣 Gancho de apertura</span>
             <span className="text-[11px] text-slate-400">
-              {hasHook ? `${formatHookClock(total)} · empieza despacio y sube hasta el golpe final; después entra el Intro` : 'todavía sin piezas'}
+              {hasHook ? `${formatHookClock(total)} · apertura tranquila: imagen sola, tres frases y la palabra final; se va a negro y entra el Intro` : 'todavía sin piezas'}
             </span>
             <div className="ml-auto flex items-center gap-1.5 flex-wrap">
               <button type="button" className={tab === 'pieces' ? btnAmber : btnDark} onClick={() => setTab('pieces')} disabled={!hasHook}>
@@ -1182,7 +1202,7 @@ export function HookBlockPanel(props: {
               {recipe && (
                 <div className="space-y-3">
                   <div className="space-y-2">
-                    <div className="text-[11px] font-black text-amber-300 uppercase">Frases (la primera, tranquila; la última, una pregunta abierta)</div>
+                    <div className="text-[11px] font-black text-amber-300 uppercase">Frases (dichas con calma; la del medio va sobre la progresión con el año; la última, una pregunta abierta)</div>
                     {recipe.lines.map((line, i) => (
                       <div key={i} className="grid grid-cols-1 md:grid-cols-[1fr_220px] gap-2 bg-slate-950/60 border border-slate-800 rounded p-2">
                         <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
@@ -1215,7 +1235,7 @@ export function HookBlockPanel(props: {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
-                      Escenas de la apertura lenta (2 o 3)
+                      Escena del arranque sin voz (un objeto o un gesto)
                       <input
                         value={recipe.opening.join(', ')}
                         onChange={(e) => {
@@ -1227,7 +1247,7 @@ export function HookBlockPanel(props: {
                       />
                     </label>
                     <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
-                      Escenas de la ráfaga final (8 a 10)
+                      Escenas de reserva (por si a una frase le faltan)
                       <input
                         value={recipe.burst.join(', ')}
                         onChange={(e) => {
@@ -1239,15 +1259,30 @@ export function HookBlockPanel(props: {
                       />
                     </label>
                     <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
-                      Palabras grandes del clímax (separadas por coma)
+                      Palabra del final (una sola)
                       <input
-                        value={recipe.words.join(', ')}
+                        value={recipe.words[0] || ''}
+                        onChange={(e) => {
+                          const v = e.target.value.toUpperCase();
+                          setRecipe((r) => (r ? { ...r, words: v.trim() ? [v] : [] } : r));
+                          setRecipeDirty(true);
+                        }}
+                        className={field}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                      Progresión en el tiempo: escena = año, separadas por coma (ej. 12 = 1929, 40 = 1930)
+                      <input
+                        value={(recipe.progress || []).map((s) => `${s.clip} = ${s.label}`).join(', ')}
                         onChange={(e) => {
                           const v = e.target.value
                             .split(',')
-                            .map((w) => w.trim().toUpperCase())
-                            .filter(Boolean);
-                          setRecipe((r) => (r ? { ...r, words: v } : r));
+                            .map((part) => {
+                              const [clipTxt, ...rest] = part.split('=');
+                              return { clip: Math.round(Number(clipTxt.trim())), label: rest.join('=').trim().toUpperCase() };
+                            })
+                            .filter((x) => Number.isFinite(x.clip) && x.clip > 0);
+                          setRecipe((r) => (r ? { ...r, progress: v } : r));
                           setRecipeDirty(true);
                         }}
                         className={field}
@@ -1315,15 +1350,32 @@ export function HookBlockPanel(props: {
                       </div>
                     )}
                     {activeWords.map((w) => {
-                      // As in the export: one line, centred, as wide as 86% of the frame at most
-                      const width100 = Math.max(40, wordFont ? measureViralTextWidth100(wordFont, w.text, 6) : w.text.length * 30);
+                      // As in the export: it fades in and out; the word sits in the middle on one line (60% of the
+                      // frame at most) and a corner label goes small at the top right
+                      const into = clock - w.startSec;
+                      const left = w.startSec + w.durSec - clock;
+                      const corner = w.place === 'corner';
+                      const fadeIn = Math.min(corner ? 0.5 : 0.7, w.durSec / 3);
+                      const fadeOut = Math.min(corner ? 0.5 : 0.9, w.durSec / 3);
+                      const opacity = Math.max(0, Math.min(1, into / Math.max(0.05, fadeIn), left / Math.max(0.05, fadeOut)));
+                      const family = wordFont ? viralFontCssFamily(wordFont) : 'Impact, sans-serif';
+                      if (corner) {
+                        return (
+                          <div key={w.id} className="absolute z-10 pointer-events-none" style={{ right: '4.5cqw', top: '5cqh', opacity }}>
+                            <span style={{ fontFamily: family, fontSize: '7.5cqh', letterSpacing: '0.14em', lineHeight: 1, whiteSpace: 'nowrap', color: '#faf8f4', textShadow: '0 0.04em 0.14em rgba(0,0,0,0.85)' }}>
+                              {w.text}
+                            </span>
+                          </div>
+                        );
+                      }
+                      const width100 = Math.max(40, wordFont ? measureViralTextWidth100(wordFont, w.text, 10) : w.text.length * 30);
                       return (
-                        <div key={w.id} className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+                        <div key={w.id} className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none" style={{ opacity }}>
                           <span
                             style={{
-                              fontFamily: wordFont ? viralFontCssFamily(wordFont) : 'Impact, sans-serif',
-                              fontSize: `min(30cqh, ${(8600 / width100).toFixed(2)}cqw)`,
-                              letterSpacing: '0.06em',
+                              fontFamily: family,
+                              fontSize: `min(15cqh, ${(6000 / width100).toFixed(2)}cqw)`,
+                              letterSpacing: '0.1em',
                               lineHeight: 1,
                               whiteSpace: 'nowrap',
                               color: '#faf8f4',
@@ -1451,6 +1503,17 @@ export function HookBlockPanel(props: {
                             onChange={(v) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.volume = v / 100; })}
                           />
                         )}
+                        {selectedVideo.type === 'clip' && (
+                          <NumField
+                            label="Se funde con el plano anterior"
+                            suffix="s"
+                            step={0.1}
+                            value={selectedVideo.mixInSec || 0}
+                            min={0}
+                            max={2}
+                            onChange={(v) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.mixInSec = v; })}
+                          />
+                        )}
                         <NumField label="Entra desde negro" suffix="s" value={selectedVideo.fadeInSec || 0} min={0} max={3} onChange={(v) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.fadeInSec = v; })} />
                         <NumField label="Se va a negro" suffix="s" value={selectedVideo.fadeOutSec || 0} min={0} max={3} onChange={(v) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.fadeOutSec = v; })} />
                         <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold col-span-2">
@@ -1570,7 +1633,18 @@ export function HookBlockPanel(props: {
 
                   {selectedWord && (
                     <div className="space-y-2">
-                      <div className="text-[11px] font-black text-slate-100">🔠 Palabra en pantalla</div>
+                      <div className="text-[11px] font-black text-slate-100">🔠 Texto en pantalla</div>
+                      <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                        Dónde va
+                        <select
+                          className={field}
+                          value={selectedWord.place === 'corner' ? 'corner' : 'middle'}
+                          onChange={(e) => change((d) => { const p = d.words.find((x) => x.id === selectedWord.id); if (p) { if (e.target.value === 'corner') p.place = 'corner'; else delete p.place; } })}
+                        >
+                          <option value="middle">En el centro (la palabra del final)</option>
+                          <option value="corner">Pequeño en la esquina (un año)</option>
+                        </select>
+                      </label>
                       <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
                         Texto
                         <input

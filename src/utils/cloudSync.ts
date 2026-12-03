@@ -3459,7 +3459,7 @@ export function buildStagePromptText(
   const silentClip2Sec = Math.max(0, clip1TimelineSec - clip1OnTimelineSec);
   const buildIntroCalibrationLines = (clip1Label: string, introNote: string, narrationLabel = '') => {
     if (introIsHook) {
-      return `  • OPENING HOOK TRAILER ("Gancho de apertura", ~25s): the published video opens with a fast trailer built APART in the editor from this documentary's own clips, with its own short lines. It is NOT part of this script and is NOT counted in the duration or in any timestamp below
+      return `  • OPENING HOOK TRAILER ("Gancho de apertura", ~25s): the published video opens with a short, calm cold open built APART in the editor from this documentary's own clips, with its own short lines. It is NOT part of this script and is NOT counted in the duration or in any timestamp below
   • Official Brand Intro: 00:00 - 00:08 (${fixedIntroSec}s fixed${introNote}), right after that trailer; every timestamp of this documentary is counted from the start of this Intro
   • Clip 1 (${clip1Label}): a ${c1Dur}s scene WITHOUT voiceover and WITHOUT on-screen text, used as the OPENING SHOT OF THE TRAILER (before the Intro); it takes no time of the documentary's clock
   • Narrative Voiceover Entry: Second ${fixedIntroSec} (${fmtCalibClock(fixedIntroSec)}), together with Clip 2, immediately after the Intro: there is NO silent opening. The trailer already hooked the viewer, so the narration starts directly inside the story

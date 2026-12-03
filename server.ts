@@ -8218,7 +8218,9 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         segEndSec > midIntroStartsAfterVoiceSec &&
         !isSkippedIn916(segEndSec + 0.5);
 
-      const defaultAudioFadeIn = isIntroClip || isOutroClip ? 0.05 : isFirstClipAfterIntro ? 1.2 : 0;
+      // Opción C: the Intro comes after the gancho's black and silence, so it fades in (picture and sound)
+      const isIntroAfterHook = isIntroClip && i === 0 && req.body?.includeHookBlock === true && !isBackgroundMaster && !renderWindowMode;
+      const defaultAudioFadeIn = isIntroAfterHook ? HOOK_INTRO_FADE_IN_SEC : isIntroClip || isOutroClip ? 0.05 : isFirstClipAfterIntro ? 1.2 : 0;
       const defaultAudioFadeOut = isIntroClip || isOutroClip ? 0.25 : 0;
       const audioFadeInSec = isMidIntroWithFadeIn
         ? Math.min(MID_INTRO_FADE_IN_SEC, effectiveClipDur)
@@ -8262,6 +8264,8 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       const parityGenericDur = Math.max(0.05, Number(parityClipAnim.dur) > 0 ? Number(parityClipAnim.dur) : 0.6);
       const parityInDur = isMidIntroWithFadeIn
         ? MID_INTRO_FADE_IN_SEC
+        : isIntroAfterHook
+        ? HOOK_INTRO_FADE_IN_SEC
         : isIntroClip
         ? 0.5
         : isOutroClip
@@ -8298,7 +8302,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         : isFirstClipAfterIntro
         ? `,fade=t=in:st=0:d=1.2${legacyPreIntroFade}`
         : isIntroClip
-        ? `,fade=t=in:st=0:d=${isMidIntroWithFadeIn ? MID_INTRO_FADE_IN_SEC.toFixed(1) : '0.6'},fade=t=out:st=7.2:d=0.8`
+        ? `,fade=t=in:st=0:d=${isMidIntroWithFadeIn ? MID_INTRO_FADE_IN_SEC.toFixed(1) : isIntroAfterHook ? HOOK_INTRO_FADE_IN_SEC.toFixed(1) : '0.6'},fade=t=out:st=7.2:d=0.8`
         : isOutroClip
         ? `,fade=t=out:st=${Math.max(0, effectiveClipDur - 0.8).toFixed(2)}:d=0.8`
         : isLastBodyClipBeforeOutro
@@ -29564,9 +29568,12 @@ const HOOK_SONG_NAMES = ['musica.mp3', 'musica.m4a', 'musica.wav'];
 const findHookSong = (docId: string) => HOOK_SONG_NAMES.map((n) => path.join(hookBlockDirFor(docId), n)).find((f) => fs.existsSync(f)) || '';
 
 // The gancho starts quiet and ends at full drive: the first line is spoken without hurry, the rest like a trailer
+/** Seconds the brand Intro takes to fade in (picture and sound) when a gancho plays in front of it */
+const HOOK_INTRO_FADE_IN_SEC = 1;
 const HOOK_VOICE_STYLE_CALM =
-  'Speak as the narrator of a cinema trailer in its quiet opening: a deep, grave, intimate voice, unhurried, with weight on ' +
-  'every word, as if sharing a secret before the storm. Tense and serious. Never cheerful, never casual, never rushed.';
+  'Speak as the narrator of a history documentary in its first minute: a deep, warm, calm voice, unhurried, close to the ' +
+  'microphone, leaving a short breath after every phrase, as someone who begins to tell a true story. Serious and human. ' +
+  'Never a movie-trailer voice, never urgent, never cheerful, never casual, never rushed.';
 
 /** One spoken line of a gancho, spoken once and kept (the same text costs no voice again). */
 async function ensureHookVoiceLine(
@@ -29578,7 +29585,7 @@ async function ensureHookVoiceLine(
   const voiceDir = path.join(hookBlockDirFor(docId), 'voz');
   fs.mkdirSync(voiceDir, { recursive: true });
   const style = mood === 'calm' ? HOOK_VOICE_STYLE_CALM : VIRAL_TRAILER_VOICE_STYLE;
-  const key = sha1Of(`g1|${mood}|${cfg.voice}|${cfg.language}|${style}|${text}`).slice(0, 16);
+  const key = sha1Of(`g2|${mood}|${cfg.voice}|${cfg.language}|${style}|${text}`).slice(0, 16);
   const wav = path.join(voiceDir, `${key}.wav`);
   const metaFile = path.join(voiceDir, `${key}.json`);
   if (fs.existsSync(wav) && fs.existsSync(metaFile)) {
@@ -29604,8 +29611,8 @@ async function ensureHookVoiceLine(
 const hookVoiceFileOf = (docId: string) => (key: string) => path.join(hookBlockDirFor(docId), 'voz', `${String(key).replace(/[^a-zA-Z0-9_-]/g, '')}.wav`);
 
 /**
- * The order that asks Gemini for a documentary's gancho: three or four lines that go from calm to urgent, the
- * scenes of the slow opening, of each line and of the fast run, the big words and the song's order.
+ * The order that asks Gemini for a documentary's gancho: three calm lines, the scene of the silent start, the
+ * scenes of each line, the ones that move forward in time with their year, the closing word and the song's order.
  * One line (a line break in Gemini's box would send the order half written).
  */
 function buildHookBlockOrder(doc: any, scenesDoc: any): string {
@@ -29623,18 +29630,18 @@ function buildHookBlockOrder(doc: any, scenesDoc: any): string {
     .filter(Boolean)
     .slice(0, 10);
   const rules = [
-    `Act as the editor of a cinema teaser. Write the COLD OPEN (we call it "gancho") that plays at the very start of the documentary "${title}", BEFORE the channel's brand intro, in neutral Latin American Spanish: about 25 seconds, built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it).`,
-    `GOAL: the viewer has just clicked. Make them stay and want to watch the documentary to the end. It is NOT a summary and NOT the trailer: show the danger, the scale and the mystery, never how it ends.`,
-    `SHAPE: it starts slow and quiet and grows without rest. (1) A calm opening: two or three long shots and one grave line. (2) A rise: shorter and shorter shots with one or two lines that raise the stakes. (3) A rapid-fire run of very short shots with a few huge words on screen, ending on one hit and black.`,
-    `LINES: 3 or 4 spoken lines in all, 6 to 11 words each, 28 to 40 words in total. LINE 1 is spoken slowly over the opening: a person or a place under threat, or a contradiction that hurts — never a technical fact, never a greeting, never "en este video" or "hoy veremos". Each following line raises the stakes. The LAST line is an open question or an unfinished promise that only the documentary answers. Write its OWN sentences: never copy the documentary's narration.`,
+    `Act as the editor of a prestige history documentary. Write the COLD OPEN (we call it "gancho") that plays at the very start of the documentary "${title}", BEFORE the channel's brand intro, in neutral Latin American Spanish: 20 to 25 seconds, built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it).`,
+    `GOAL: the viewer has just clicked. Invite them in and make them want to watch to the end. It is NOT a summary and it is NOT a trailer: no rush, no shouting, no rapid cuts. It is calm, human and intriguing, like the first minute of a great documentary.`,
+    `SHAPE: (1) It opens with 4 or 5 seconds of picture alone, no voice: ONE scene of a small, concrete thing — an object, a gesture, a pair of hands at work, a face. (2) Then three spoken lines, each over one or two long shots that dissolve into each other. (3) Under the MIDDLE line the picture moves forward in time: two or three scenes of the same kind of view at different moments, each with its year shown small in a corner. (4) After the last line one single word stays on screen for a moment and the picture goes to black.`,
+    `LINES: exactly 3 spoken lines, 6 to 10 words each, 22 to 30 words in total, said slowly and with air between them. LINE 1 starts from one person or one concrete thing (never a technical fact, never a figure, never a greeting, never "en este video" or "hoy veremos"). LINE 2 is the contrast or the scale that makes it remarkable (here figures and years are welcome). LINE 3 is an open question or an unfinished promise that only the documentary answers. Plain, sober sentences: no exclamation marks, no superlatives, no trailer phrases such as "prepárate" or "nada volverá a ser igual". Write its OWN sentences: never copy the documentary's narration.`,
     trailerLines.length ? `DO NOT REUSE these lines of the documentary's trailer, nor their wording: ${trailerLines.map((l) => `"${l}"`).join(' ')}` : '',
-    `FACTS: only facts, figures and names that appear in the VOICE texts below. Never invent.`,
+    `FACTS: only facts, figures, names and years that appear in the VOICE texts below. Never invent.`,
     `NUMBERS: in "text" write every number in words as it is spoken ("mil novecientos treinta"); when a line has numbers add "display" with the same sentence using digits ("1930"), without thousands separators. No "display" when the line has no numbers.`,
-    `SCENES: "opening" is a list of 3 scenes WITH MOVEMENT for the slow start, the first one showing a person or the place at its most imposing. Give each line 2 to 4 scene numbers ("clips") whose IMAGE shows what the line says, most striking first. "burst" is a list of 10 to 12 other scenes, the most visually violent or beautiful (sparks, heights, faces, machines, crowds, fire, water), for the rapid-fire run. Avoid scenes marked [STILL]: use one only when nothing else shows it. Never use a scene twice in the whole gancho.`,
-    `WORDS: "words" has 3 to 5 words or very short phrases in capitals (at most 14 characters each) that flash one at a time over the rapid-fire run and together read as a promise of what the documentary holds (a place, a figure, a danger, a year). No verbs such as "mira" or "descubre", no questions.`,
-    `MUSIC: "musicPrompt" is an order in English for an instrumental cinematic piece (no vocals) of about 40 seconds, with instruments of the documentary's time and place: it starts almost silent on a low drone, adds a slow pulse, rises without rest and ends on one massive final hit followed by silence.`,
+    `SCENES: "opening" is a list with ONE scene WITH MOVEMENT for the silent start (the object, gesture or face). Give LINE 1 and LINE 3 one or two scene numbers each ("clips") whose IMAGE shows what the line says; give LINE 2 an empty list. "progress" is a list of 2 or 3 objects {"clip": scene number, "label": "year"} for the middle line: scenes that show the SAME subject from a SIMILAR point of view at successive moments (for a building: the empty lot, the frame half way up, the finished tower), in chronological order; "label" is the year of that moment (four digits), or a very short date or figure of at most 10 characters, taken from the VOICE texts. "burst" is a list of 3 spare scenes, calm and beautiful. Prefer wide, steady, well lit scenes; avoid scenes marked [STILL] (use one only when nothing else shows it). Never use a scene twice in the whole gancho.`,
+    `WORD: "word" is ONE word or very short name in capitals (at most 16 characters) that stays on screen at the end: the subject of the documentary (a place, a name). No verbs, no questions.`,
+    `MUSIC: "musicPrompt" is an order in English for a calm instrumental cinematic piece (no vocals, no drums, no hits) of about 40 seconds, with instruments of the documentary's time and place: it starts almost silent on a soft sustained note, a simple slow melody enters, it grows very gently and ends by fading out to silence.`,
     clean(BRAND_SAFETY_LEXICAL_RULE_EN),
-    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"gancho":{"lines":[{"text":"...","display":"...","clips":[1,2,3]}],"opening":[1,2,3],"burst":[...],"words":["...","..."],"musicPrompt":"..."}}`,
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"gancho":{"lines":[{"text":"...","display":"...","clips":[1,2]},{"text":"...","display":"...","clips":[]},{"text":"...","clips":[3]}],"opening":[4],"progress":[{"clip":5,"label":"1929"},{"clip":6,"label":"1930"},{"clip":7,"label":"1931"}],"burst":[8,9,10],"word":"...","musicPrompt":"..."}}`,
     `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
   ].filter(Boolean);
   return rules.join('   |   ');
@@ -29647,7 +29654,7 @@ function saveHookBlockDraft(docId: string, raw: any, source: 'gemini' | 'manual'
   const scenesFrom = String(readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || readHookBlock(docId)?.scenesFrom || '');
   const scenes = new Set(hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).map((s) => s.clip));
   const recipe = normalizeHookRecipe(raw, (n) => scenes.has(n), sanitizeBrandSafeEditorialText);
-  if (recipe.lines.length < 2 || recipe.burst.length < 4) throw new Error('El guion del gancho llegó incompleto.');
+  if (recipe.lines.length < 2 || (recipe.opening.length === 0 && recipe.lines[0].clips.length === 0)) throw new Error('El guion del gancho llegó incompleto.');
   const at = Date.now();
   fs.mkdirSync(hookBlockDirFor(docId), { recursive: true });
   writeFileAtomicUtf8(hookBlockDraftFile(docId), JSON.stringify({ recipe, at, source, ...(scenesFrom ? { scenesFrom } : {}) }));
@@ -29697,6 +29704,7 @@ async function buildHookBlockFromRecipe(docId: string, rawRecipe: any, scenesFro
   const recipe = normalizeHookRecipe(rawRecipe, (n) => catalog.has(n), sanitizeBrandSafeEditorialText);
   recipe.opening = moving(recipe.opening);
   recipe.burst = moving(recipe.burst);
+  recipe.progress = recipe.progress.filter((s) => catalog.has(s.clip));
   recipe.lines.forEach((l) => (l.clips = moving(l.clips)));
   if (recipe.lines.length < 2) throw new Error('El gancho necesita al menos dos frases.');
   const openFirst = recipe.opening[0] ?? recipe.lines[0]?.clips[0];
@@ -29709,7 +29717,7 @@ async function buildHookBlockFromRecipe(docId: string, rawRecipe: any, scenesFro
   for (let i = 0; i < recipe.lines.length; i++) {
     job.step = `Voz del gancho: frase ${i + 1} de ${recipe.lines.length}`;
     job.pct = Math.round((i / recipe.lines.length) * 70);
-    const line = await ensureHookVoiceLine(docId, recipe.lines[i].text, voiceCfg, i === 0 ? 'calm' : 'drive');
+    const line = await ensureHookVoiceLine(docId, recipe.lines[i].text, voiceCfg, 'calm');
     voice.push({ key: line.key, durSec: line.durSec });
     if (line.fresh && i < recipe.lines.length - 1) await new Promise((r) => setTimeout(r, 6500));
   }
@@ -29717,7 +29725,7 @@ async function buildHookBlockFromRecipe(docId: string, rawRecipe: any, scenesFro
   // 2. Every scene the script names is looked at once, then the pieces are laid out
   job.step = 'Montaje del gancho';
   job.pct = 75;
-  const named = new Set<number>([...recipe.opening, ...recipe.burst, ...recipe.lines.flatMap((l) => l.clips)]);
+  const named = new Set<number>([...recipe.opening, ...recipe.burst, ...recipe.progress.map((s) => s.clip), ...recipe.lines.flatMap((l) => l.clips)]);
   const probes = new Map<number, { dur: number; hasAudio: boolean; lead: number; tail: number }>();
   for (const n of named) {
     const scene = catalog.get(n);
@@ -29839,7 +29847,7 @@ function buildHookSoundMix(docId: string): Promise<HookSoundResult> {
     } catch {}
     const hash = sha1Of(
       JSON.stringify([
-        hook.video.map((p) => [p.type, p.clip, p.fromSec, p.durSec, p.speed, p.volume, p.fadeInSec, p.fadeOutSec, p.act]),
+        hook.video.map((p) => [p.type, p.clip, p.fromSec, p.durSec, p.speed, p.volume, p.fadeInSec, p.fadeOutSec, p.act, p.mixInSec || 0]),
         hook.audio.map((p) => [p.kind, p.startSec, p.volume, p.voiceKey, p.sfx, p.sfxDurSec, p.pan, p.metal, p.durSec, p.fromSec, p.fadeInSec, p.fadeOutSec]),
         hook.scenesFrom || '',
         songStamp,
@@ -30249,7 +30257,7 @@ app.post('/api/hook-block/voice', async (req, res) => {
       docId,
       text,
       { voice: String(doc.selectedVoice || 'Charon'), language: String(doc.selectedLanguage || 'es-la') },
-      req.body?.mood === 'calm' ? 'calm' : 'drive'
+      req.body?.mood === 'drive' ? 'drive' : 'calm'
     );
     res.json({ ok: true, voiceKey: line.key, durSec: line.durSec, text });
   } catch (err: any) {

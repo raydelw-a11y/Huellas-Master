@@ -1,7 +1,9 @@
-// Gancho (Opción C del Intro Oficial): un tráiler corto al principio del video, antes del Intro, hecho de piezas
-// sueltas — planos de las escenas del documental, pantallas negras, frases de voz, efectos de cine, música y
-// palabras grandes. Empieza despacio y sube de intensidad hasta un golpe final; después entra el Intro y el
-// documental arranca con la voz, sin apertura muda.
+// Gancho (Opción C del Intro Oficial): una apertura corta al principio del video, antes del Intro, hecha de
+// piezas sueltas — planos de las escenas del documental, pantallas negras, frases de voz, sonido ambiente,
+// música y texto en pantalla. Es tranquilo (no es el tráiler de Viral Clips): unos segundos de solo imagen,
+// planos largos que se funden entre sí, tres frases dichas con calma, una progresión con el año en una esquina
+// y una sola palabra al final; se va a negro, queda un silencio breve y entra el Intro. El documental arranca
+// después con la voz, sin apertura muda.
 //
 // Este archivo es lo que comparten la página y el servidor: las piezas, su limpieza y el plan que las coloca
 // la primera vez a partir del guion. El reloj del documental (voz, subtítulos, canciones, capítulos) no cuenta
@@ -48,6 +50,8 @@ export interface HookVideoPiece {
   /** Picture fades from / to black, seconds */
   fadeInSec?: number;
   fadeOutSec?: number;
+  /** Seconds this shot takes to dissolve in over the shot before it (which keeps running underneath) */
+  mixInSec?: number;
   /** 1 calm opening · 2 rise · 3 climax (sets how much of the provisional music plays under it) */
   act?: 1 | 2 | 3;
 }
@@ -81,23 +85,27 @@ export interface HookAudioPiece {
   fadeOutSec?: number;
 }
 
-/** A big word on screen (the climax carries a few of them). */
+/** Text on screen: the word in the middle of the frame, or a small label (a year) in a corner. */
 export interface HookWordPiece {
   id: string;
   text: string;
   startSec: number;
   durSec: number;
+  /** 'corner' = small, top right (the year of a shot). Absent = the word in the middle */
+  place?: 'corner';
 }
 
 /** The gancho's script, as Gemini writes it (or as edited on the page). */
 export interface HookRecipe {
-  /** Spoken lines, in order: the first one calm over the opening, the last one an open question */
+  /** Spoken lines, in order: all calm, the last one an open question */
   lines: Array<{ text: string; display?: string; clips: number[] }>;
-  /** Two or three scenes for the slow opening */
+  /** The scene (or two) of the silent start: an object or a gesture, before any voice */
   opening: number[];
-  /** Scenes of the fast run at the end */
+  /** Scenes of the same kind of view moving forward in time, each with the year shown in a corner */
+  progress: Array<{ clip: number; label: string }>;
+  /** Spare scenes, used when a line runs out of its own */
   burst: number[];
-  /** Big words of the climax */
+  /** The word at the end (only the first one is shown) */
   words: string[];
   /** Order in English for the gancho's own song */
   musicPrompt?: string;
@@ -230,6 +238,7 @@ export function normalizeHookBlock(raw: any): HookBlock {
       durSec,
       fadeInSec: r3(clamp(num(p?.fadeInSec, 0), 0, Math.min(3, durSec))),
       fadeOutSec: r3(clamp(num(p?.fadeOutSec, 0), 0, Math.min(3, durSec))),
+      ...(type === 'clip' && num(p?.mixInSec, 0) > 0.02 ? { mixInSec: r3(clamp(num(p?.mixInSec, 0), 0, Math.min(2, durSec))) } : {}),
       act,
     });
   }
@@ -283,7 +292,13 @@ export function normalizeHookBlock(raw: any): HookBlock {
     const text = String(w?.text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     const durSec = r3(clamp(num(w?.durSec, 0), 0, 10));
     if (!text || !(durSec > 0.05)) continue;
-    words.push({ id: String(w?.id || newHookId('w')), text, startSec: r3(clamp(num(w?.startSec, 0), 0, Math.max(0, total))), durSec });
+    words.push({
+      id: String(w?.id || newHookId('w')),
+      text,
+      startSec: r3(clamp(num(w?.startSec, 0), 0, Math.max(0, total))),
+      durSec,
+      ...(w?.place === 'corner' ? { place: 'corner' as const } : {}),
+    });
   }
   audio.sort((a, b) => a.startSec - b.startSec);
   words.sort((a, b) => a.startSec - b.startSec);
@@ -319,11 +334,21 @@ export function normalizeHookRecipe(raw: any, hasScene: (n: number) => boolean =
     })
     .filter((l: any) => l.text)
     .slice(0, 6);
+  const progress: Array<{ clip: number; label: string }> = [];
+  for (const it of Array.isArray(raw?.progress) ? raw.progress : []) {
+    const clip = Math.round(Number(it?.clip ?? it));
+    if (!Number.isFinite(clip) || !(clip > 0) || !hasScene(clip) || progress.some((x) => x.clip === clip)) continue;
+    progress.push({ clip, label: clean(it?.label ?? it?.year).toUpperCase().slice(0, 14) });
+    if (progress.length >= 4) break;
+  }
+  // Gemini writes the last word as "word"; older scripts carry a list
+  const wordList = [...(typeof raw?.word === 'string' ? [raw.word] : []), ...(Array.isArray(raw?.words) ? raw.words : [])];
   return {
     lines,
     opening: keep(raw?.opening).slice(0, 4),
+    progress,
     burst: keep(raw?.burst).slice(0, 14),
-    words: (Array.isArray(raw?.words) ? raw.words : [])
+    words: wordList
       .map((w: any) => clean(w).toUpperCase().slice(0, 22))
       .filter(Boolean)
       .slice(0, 6),
@@ -336,10 +361,20 @@ export interface HookPlanVoice {
   durSec: number;
 }
 
+/** Seconds of only picture and ambience before the first line */
+export const HOOK_SILENT_OPEN_SEC = 4.5;
+/** Seconds a shot takes to dissolve over the one before it */
+export const HOOK_DISSOLVE_SEC = 0.7;
+/** The end: the last shot goes to black over this long, then this much black and silence before the Intro */
+export const HOOK_END_FADE_SEC = 1.8;
+export const HOOK_END_SILENCE_SEC = 0.6;
+
 /**
- * Lays a script out as pieces, the first time. The shape is fixed: a calm opening of two or three long shots
- * with the first line, a rise of shorter and shorter shots with the middle lines and black beats between
- * them, and a fast run of very short shots with the big words that ends on one hit and black.
+ * Lays a script out as pieces, the first time. The shape is fixed and calm: a few seconds of picture and
+ * ambience alone, then every line over one or two long shots that dissolve into each other (the middle line
+ * over the scenes that move forward in time, each with its year in a corner), and after the last line the
+ * closing word over the last shot, which goes to black; a short silence, and the Intro comes next. There are
+ * no hits between shots: the sound is the scenes' own ambience, the voice and the music.
  *
  * `voice` holds the spoken lines in order (their real length decides how long each stretch is) and
  * `windowFor` says where inside a scene's file a shot of a given length is taken from.
@@ -357,22 +392,35 @@ export function planHookBlock(
   const used = new Set<number>();
   let t = 0;
 
-  const pushShot = (clip: number, wantSec: number, role: 'body' | 'burst', act: 1 | 2 | 3, extra: Partial<HookVideoPiece> = {}) => {
+  const pushShot = (clip: number, wantSec: number, act: 1 | 2 | 3, extra: Partial<HookVideoPiece> = {}) => {
     const durSec = hookFrameSec(wantSec);
-    const win = windowFor(clip, durSec, role);
+    const dissolve = video.length > 0 && video[video.length - 1].type === 'clip' ? Math.min(HOOK_DISSOLVE_SEC, durSec / 2) : 0;
+    // The window leaves room for the shot to keep running under the next one's dissolve
+    const win = windowFor(clip, durSec + HOOK_DISSOLVE_SEC, 'body');
     // A scene shorter than the shot is slowed down to fill it
     const speed = win.srcDurSec < durSec - 0.02 ? r3(clamp(win.srcDurSec / durSec, 0.25, 1)) : 1;
-    video.push({ id: newHookId('v'), type: 'clip', clip, fromSec: r3(win.fromSec), durSec, speed, volume: 0, act, ...extra });
+    video.push({
+      id: newHookId('v'),
+      type: 'clip',
+      clip,
+      fromSec: r3(win.fromSec),
+      durSec,
+      speed,
+      // The scene's own sound is the gancho's ambience
+      volume: 0.35,
+      act,
+      ...(dissolve > 0.02 ? { mixInSec: r3(dissolve) } : {}),
+      ...extra,
+    });
     used.add(clip);
+    const at = t;
     t = r3(t + durSec);
+    return { at, durSec };
   };
   const pushBlack = (sec: number, act: 1 | 2 | 3) => {
     const durSec = hookFrameSec(sec);
     video.push({ id: newHookId('v'), type: 'black', durSec, act });
     t = r3(t + durSec);
-  };
-  const sfx = (kind: HookSfxKind, at: number, volume: number, extra: Partial<HookAudioPiece> = {}) => {
-    audio.push({ id: newHookId('a'), kind: 'sfx', sfx: kind, startSec: r3(Math.max(0, at)), volume: r3(volume), pan: 0, ...extra });
   };
   const say = (lineIdx: number, at: number) => {
     const line = recipe.lines[lineIdx];
@@ -390,106 +438,74 @@ export function planHookBlock(
     });
     return v.durSec;
   };
-  const fresh = (list: number[]) => list.filter((n) => !used.has(n));
+  const fresh = (list: number[]) => list.filter((n, i, a) => !used.has(n) && a.indexOf(n) === i);
+  const spare = () => fresh([...recipe.opening, ...recipe.burst, ...recipe.lines.flatMap((l) => l.clips)]);
 
-  // ACT 1 — the calm opening: long shots, a low drop, the first line spoken without hurry
-  const line0 = recipe.lines[0];
-  const openPool = [...recipe.opening, ...(line0?.clips || [])].filter((n, i, a) => a.indexOf(n) === i);
-  const openDurs = [3.4, 2.8, 2.4];
-  const voice0Dur = voice[0]?.durSec || 0;
-  const voice0At = 1.2;
-  const openNeed = voice0Dur > 0 ? voice0At + voice0Dur + 0.5 : 0;
-  const openShots = openPool.slice(0, Math.max(2, Math.min(3, openPool.length)));
-  let openPlanned = openShots.map((_, i) => openDurs[i] ?? 3);
-  let openSum = openPlanned.reduce((a, b) => a + b, 0);
-  if (openShots.length > 0 && openSum < openNeed) {
-    // The line is longer than the shots: the last ones stretch (up to 5.5 s each) to hold it
-    let missing = openNeed - openSum;
-    for (let i = openPlanned.length - 1; i >= 0 && missing > 0.01; i--) {
-      const add = Math.min(missing, 5.5 - openPlanned[i]);
-      if (add > 0) {
-        openPlanned[i] += add;
-        missing -= add;
-      }
-    }
-    openSum = openPlanned.reduce((a, b) => a + b, 0);
-  }
-  openShots.forEach((clip, i) => pushShot(clip, openPlanned[i], 'body', 1, i === 0 ? { fadeInSec: 0.8 } : {}));
-  if (openShots.length > 0) {
-    sfx('subdrop', 0.05, 0.55, { sfxDurSec: 2.4 });
-    say(0, voice0At);
+  const lineCount = Math.min(recipe.lines.length, voice.length);
+  // The scenes that move forward in time go under the middle line (under the first when there are only two)
+  const progressLine = recipe.progress.length >= 2 ? (lineCount >= 3 ? 1 : 0) : -1;
+
+  // 1. The silent start: one scene, an object or a gesture, with its own sound and the music barely there
+  const openClip = recipe.opening[0] ?? recipe.lines[0]?.clips[0] ?? recipe.progress[0]?.clip;
+  if (openClip) {
+    pushShot(openClip, HOOK_SILENT_OPEN_SEC, 1, { fadeInSec: 1.2, volume: 0.5 });
+    audio.push({ id: newHookId('a'), kind: 'sfx', sfx: 'subdrop', startSec: 0.05, volume: 0.28, pan: 0, sfxDurSec: 2.6 });
   }
 
-  // ACT 2 — the rise: every line gets shorter shots than the one before, with a black beat and a hit in front
-  const middle = recipe.lines.map((l, i) => ({ l, i })).slice(1);
-  const act2Shots = middle.length;
-  middle.forEach(({ l, i }, k) => {
+  // 2. The lines, each over long shots, with air before the next one
+  let lastVoiceEnd = t;
+  for (let i = 0; i < lineCount; i++) {
     const v = voice[i];
-    if (!v) return;
-    const blackSec = 0.4;
-    sfx('hit', t, 0.6 + 0.1 * k, { pan: k % 2 === 0 ? -0.25 : 0.25 });
-    pushBlack(blackSec, 2);
+    const isLast = i === lineCount - 1;
     const lineStart = t;
-    say(i, lineStart + 0.15);
-    const need = hookFrameSec(v.durSec + 0.45);
-    // Shots of this line: 2.2 s on the first line of the rise down to 1.3 s on the last
-    const shotSec = act2Shots > 1 ? 2.2 - (0.9 * k) / (act2Shots - 1) : 1.8;
-    let pool = fresh(l.clips);
-    if (pool.length === 0) pool = fresh([...recipe.burst].reverse());
-    let covered = 0;
-    let shotIdx = 0;
-    while (covered < need - 0.01 && pool.length > 0) {
-      const left = need - covered;
-      // The last shot takes what is left (never a sliver: a remainder under 0.7 s goes to the shot before)
-      let d = pool.length === 1 || left < shotSec + 0.7 ? left : shotSec;
-      d = Math.max(0.5, d);
-      const clip = pool.shift() as number;
-      if (shotIdx > 0 && shotIdx % 2 === 0) sfx('whoosh', t, 0.5, { pan: shotIdx % 4 === 0 ? 1 : -1 });
-      pushShot(clip, d, 'body', 2);
-      covered += d;
-      shotIdx += 1;
-    }
-  });
-
-  // ACT 3 — the climax: a riser into a run of shots that get shorter and shorter, a hit on every cut, the big
-  // words over it, and one last blow into black
-  const burstPool = fresh(recipe.burst).slice(0, 10);
-  const burstStart = t;
-  if (burstPool.length > 0) {
-    const n = burstPool.length;
-    const first = 0.8;
-    const last = 0.34;
-    sfx('riser', Math.max(0, burstStart - 2.4), 0.8, { sfxDurSec: Math.min(2.4, Math.max(0.6, burstStart)) });
-    burstPool.forEach((clip, k) => {
-      const d = n > 1 ? first * Math.pow(last / first, k / (n - 1)) : first;
-      sfx('hit', t, r3(0.6 + (0.4 * k) / Math.max(1, n - 1)), { pan: k % 2 === 0 ? -0.35 : 0.35, ...(k % 3 === 2 ? { metal: true } : {}) });
-      pushShot(clip, d, 'burst', 3);
-    });
-    const burstEnd = t;
-    const shown = recipe.words.slice(0, 5);
-    if (shown.length > 0) {
-      const span = (burstEnd - burstStart) / shown.length;
-      shown.forEach((text, k) => {
-        words.push({ id: newHookId('w'), text, startSec: r3(hookFrameSec(burstStart + span * k)), durSec: r3(hookFrameSec(Math.max(0.3, span - 0.04))) });
+    const voiceAt = lineStart + 0.45;
+    say(i, voiceAt);
+    lastVoiceEnd = voiceAt + v.durSec;
+    // What the picture has to hold: the line, a breath, and at the end the closing word and the way to black
+    const need = hookFrameSec(0.45 + v.durSec + (isLast ? 0.5 + 2.4 + HOOK_END_FADE_SEC * 0.4 : 0.9));
+    if (i === progressLine) {
+      const steps = recipe.progress.filter((s) => !used.has(s.clip)).slice(0, 3);
+      const each = Math.max(2.4, need / Math.max(1, steps.length));
+      steps.forEach((step) => {
+        const shot = pushShot(step.clip, each, 2);
+        if (step.label) {
+          words.push({ id: newHookId('w'), text: step.label, place: 'corner', startSec: r3(hookFrameSec(shot.at + 0.5)), durSec: r3(hookFrameSec(Math.max(0.8, shot.durSec - 0.7))) });
+        }
       });
+      if (steps.length > 0) continue;
+    }
+    let pool = fresh(recipe.lines[i].clips);
+    if (pool.length === 0) pool = spare();
+    if (pool.length === 0) pool = [recipe.lines[i].clips[0] ?? openClip ?? 0].filter((n) => n > 0);
+    // Long shots: about four seconds each, never under 2.6
+    const shots = Math.max(1, Math.min(pool.length, Math.round(need / 4.2) || 1));
+    const each = Math.max(2.6, need / shots);
+    for (let k = 0; k < shots; k++) {
+      const clip = pool[k];
+      const lastShot = isLast && k === shots - 1;
+      pushShot(clip, each, 2, lastShot ? { fadeOutSec: HOOK_END_FADE_SEC } : {});
     }
   }
-  // The end: one blow, black and silence before the Intro
-  const endAt = t;
-  sfx('boom', endAt, 1);
-  sfx('braam', endAt, 0.7, { sfxDurSec: 2 });
-  pushBlack(1.6, 3);
 
-  const total = t;
+  // 3. The closing word, small, over the last shot before it goes to black
+  const picEnd = t;
+  const word = recipe.words[0];
+  if (word && picEnd - lastVoiceEnd > 1.2) {
+    const at = hookFrameSec(lastVoiceEnd + 0.45);
+    words.push({ id: newHookId('w'), text: word, startSec: r3(at), durSec: r3(hookFrameSec(Math.max(1.2, picEnd - at - 0.35))) });
+  }
+  // The end: black and silence before the Intro
+  pushBlack(HOOK_END_SILENCE_SEC, 2);
+
   audio.push({
     id: newHookId('a'),
     kind: 'music',
     startSec: 0,
-    volume: 0.9,
-    durSec: r3(Math.max(1, endAt + 0.5)),
+    volume: 0.8,
+    durSec: r3(Math.max(1, picEnd)),
     fromSec: 0,
-    fadeInSec: 1.5,
-    fadeOutSec: 0.5,
+    fadeInSec: 3,
+    fadeOutSec: HOOK_END_FADE_SEC + 0.4,
   });
   return normalizeHookBlock({
     version: 1,
@@ -499,7 +515,6 @@ export function planHookBlock(
     recipe,
     ...(opts.scenesFrom ? { scenesFrom: opts.scenesFrom } : {}),
     updatedAt: Date.now(),
-    _total: total,
   });
 }
 
