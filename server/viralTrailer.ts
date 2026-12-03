@@ -207,6 +207,8 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
   // The question, over slow shots and an almost bare score
   {
     const blockStart = t;
+    // The picture comes back from the silence with a light boom
+    sfx.push({ kind: 'boom', t: blockStart, gain: 0.45 });
     const lead = 0.3;
     const beats = Math.max(6, Math.ceil((lead + voice[question].durSec + 0.5) / beat - 1e-6));
     const clips = uniqueClips(lines[question].clips, used);
