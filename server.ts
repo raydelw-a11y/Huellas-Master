@@ -9331,11 +9331,19 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
 
     if (srtContent && !isBackgroundMaster) {
       const srtFileName = aspectRatio === '9:16' ? 'Subtitulos_9x16.srt' : 'Subtitulos.srt';
-      fs.writeFileSync(path.join(targetRoot, srtFileName), String(srtContent), 'utf8');
+      // In its own folder; loose in the documentary's root only when that folder is missing (it used to be
+      // written in both places, which left a copy outside the folders after every export)
       const seoDir = path.join(targetRoot, '01_Guion_y_SEO');
+      let savedInSeoDir = false;
       if (fs.existsSync(seoDir)) {
-        fs.writeFileSync(path.join(seoDir, srtFileName), String(srtContent), 'utf8');
+        try {
+          fs.writeFileSync(path.join(seoDir, srtFileName), String(srtContent), 'utf8');
+          savedInSeoDir = true;
+        } catch {}
       }
+      const looseSrt = path.join(targetRoot, srtFileName);
+      // A loose copy left by an older export is kept up to date (two different files would be worse)
+      if (!savedInSeoDir || fs.existsSync(looseSrt)) fs.writeFileSync(looseSrt, String(srtContent), 'utf8');
     }
 
     // 3. Create Named Pipes (FIFOs) for zero-duplicate-disk-space streaming concat + audio mix
@@ -24439,8 +24447,8 @@ async function readViralSrtTranscript(
 ): Promise<{ segments: TranscriptSegmentItem[]; source: string; unreadable: boolean }> {
   const out = { segments: [] as TranscriptSegmentItem[], source: 'estimated', unreadable: false };
   const srtCandidates = [
-    path.join(rootFolder, 'Subtitulos.srt'),
     path.join(rootFolder, '01_Guion_y_SEO', 'Subtitulos.srt'),
+    path.join(rootFolder, 'Subtitulos.srt'),
   ].filter((f) => fs.existsSync(f));
   if (srtCandidates.length === 0) return out;
   try {
@@ -24541,7 +24549,8 @@ async function applyRealViralWords(body: any): Promise<void> {
     if (!rootFolder) return;
     // As when the documentary is loaded: the subtitles count only next to an exported final video
     const finalDir = path.join(rootFolder, '06_Video_Final');
-    if (!fs.existsSync(finalDir) || !fs.readdirSync(finalDir).some((f) => f.toLowerCase().endsWith('.mp4'))) return;
+    // (an export of the editor: a final made elsewhere and kept in that folder has another cut)
+    if (!fs.existsSync(finalDir) || !fs.readdirSync(finalDir).some((f) => /(?:^|_)16x9(?:_|\.).*\.mp4$/i.test(f))) return;
     const real = await readViralSrtTranscript(doc, rootFolder);
     if (real.segments.length === 0) return;
     const st = Number(body?.startSec) || 0;
@@ -24623,11 +24632,13 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
           }))
           .sort((a, b) => b.mtime - a.mtime);
 
-        const horiz = mp4s.find((m) => m.name.includes('16x9') || !m.name.includes('9x16'));
-        const vert = mp4s.find((m) => m.name.includes('9x16'));
+        // Only the editor's own exports count ("Video_31_YouTube_16x9_…", "…_Facebook_9x16_…"): their seconds
+        // are the editor timeline's. A final made elsewhere and kept in this folder (Video 74 was edited in
+        // CapCut) has another cut, so it is never taken as the picture or the clock of the viral clips.
+        const horiz = mp4s.find((m) => /(?:^|_)16x9(?:_|\.)/i.test(m.name));
+        const vert = mp4s.find((m) => /(?:^|_)9x16(?:_|\.)/i.test(m.name));
         if (horiz) masterVideoPath = horiz.full;
         if (vert) masterVideo9x16Path = vert.full;
-        if (!masterVideoPath && mp4s[0]) masterVideoPath = mp4s[0].full;
       }
     }
 
