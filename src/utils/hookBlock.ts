@@ -121,6 +121,8 @@ export interface HookBlock {
   scenesFrom?: string;
   /** True once a piece was changed by hand: building it again from the script asks first */
   editedByHand?: boolean;
+  /** True = the spoken lines are NOT written on screen (by default they are, as the documentary's subtitles) */
+  captionsOff?: boolean;
   updatedAt: number;
 }
 
@@ -310,8 +312,71 @@ export function normalizeHookBlock(raw: any): HookBlock {
     ...(raw?.recipe ? { recipe: normalizeHookRecipe(raw.recipe) } : {}),
     ...(raw?.scenesFrom ? { scenesFrom: String(raw.scenesFrom).slice(0, 80) } : {}),
     ...(raw?.editedByHand ? { editedByHand: true } : {}),
+    ...(raw?.captionsOff ? { captionsOff: true } : {}),
     updatedAt: num(raw?.updatedAt, Date.now()),
   };
+}
+
+export interface HookCaption {
+  startSec: number;
+  endSec: number;
+  text: string;
+}
+
+/**
+ * The gancho's subtitles: every spoken line written on screen while it sounds, in the documentary's subtitle
+ * style. One line each; a sentence longer than `maxChars` is cut into parts of similar length at a word
+ * boundary, each shown for its share of the time. `textCase` and `plain` follow the documentary's settings
+ * (`plain` = capitals without punctuation, as the 9:16 subtitles).
+ */
+export function hookCaptions(
+  hook: Pick<HookBlock, 'audio' | 'captionsOff'> | null | undefined,
+  opts: { maxChars?: number; textCase?: string; plain?: boolean } = {}
+): HookCaption[] {
+  if (!hook || hook.captionsOff) return [];
+  const maxChars = Math.max(12, Math.round(num(opts.maxChars, 54)));
+  const out: HookCaption[] = [];
+  for (const p of hook.audio) {
+    if (p.kind !== 'voice' || !(p.volume > 0.001)) continue;
+    const dur = num(p.durSec, 0);
+    if (!(dur > 0.2)) continue;
+    let text = String(p.display || p.text || '').replace(/\s+/g, ' ').trim();
+    if (opts.plain) {
+      text = text
+        .split(' ')
+        .map((w) => w.replace(/[.,;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, '').replace(/^-+|-+$/g, ''))
+        .filter(Boolean)
+        .join(' ')
+        .toLocaleUpperCase('es-ES');
+    } else if (opts.textCase === 'uppercase') text = text.toLocaleUpperCase('es-ES');
+    else if (opts.textCase === 'lowercase') text = text.toLocaleLowerCase('es-ES');
+    if (!text) continue;
+    const wordsList = text.split(' ');
+    const parts = Math.max(1, Math.ceil(text.length / maxChars));
+    const chunks: string[] = [];
+    if (parts === 1) chunks.push(text);
+    else {
+      // Parts of similar length: a new one starts once the running length passes its share
+      const target = text.length / parts;
+      let cur = '';
+      for (const w of wordsList) {
+        if (cur && chunks.length < parts - 1 && cur.length + 1 + w.length > target + 3) {
+          chunks.push(cur);
+          cur = w;
+        } else cur = cur ? `${cur} ${w}` : w;
+      }
+      if (cur) chunks.push(cur);
+    }
+    const totalChars = chunks.reduce((a, c) => a + c.length, 0) || 1;
+    let t = Math.max(0, p.startSec);
+    const end = t + dur + 0.25;
+    chunks.forEach((c, i) => {
+      const share = i === chunks.length - 1 ? end - t : (dur * c.length) / totalChars;
+      out.push({ startSec: r3(t), endSec: r3(t + share), text: c });
+      t += share;
+    });
+  }
+  return out.sort((a, b) => a.startSec - b.startSec);
 }
 
 /** The script as it arrives (from Gemini or from the page), cleaned. `hasScene` says which scenes exist. */

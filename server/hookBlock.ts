@@ -259,6 +259,8 @@ export interface HookGraphInput {
   /** Big words (left out = no text) */
   assFile?: string;
   fontsDir?: string;
+  /** The spoken lines as subtitles, in the documentary's style (left out = none) */
+  captionAssFile?: string;
   musicGain: number;
   sfxGain: number;
   mixGainDb: number;
@@ -357,8 +359,10 @@ export function buildHookFfmpeg(input: HookGraphInput, audioOnly: boolean): { ar
   const total = totalFrames / fps;
   if (!audioOnly) {
     parts.push(`${pieceLabels.join('')}concat=n=${pieceLabels.length}:v=1:a=0[vcat]`);
-    if (input.assFile && input.fontsDir) parts.push(`[vcat]ass='${esc(input.assFile)}':fontsdir='${esc(input.fontsDir)}',format=yuv420p[vout]`);
-    else parts.push(`[vcat]format=yuv420p[vout]`);
+    const subs: string[] = [];
+    if (input.assFile && input.fontsDir) subs.push(`ass='${esc(input.assFile)}':fontsdir='${esc(input.fontsDir)}'`);
+    if (input.captionAssFile && input.fontsDir) subs.push(`subtitles=filename='${esc(input.captionAssFile)}':fontsdir='${esc(input.fontsDir)}'`);
+    parts.push(`[vcat]${subs.length ? `${subs.join(',')},` : ''}format=yuv420p[vout]`);
   }
 
   const voiceIdx = idx++;

@@ -9,6 +9,7 @@ import {
   HOOK_SFX_LABEL,
   formatHookClock,
   hookAudioSpan,
+  hookCaptions,
   hookDurationSec,
   hookFrameSec,
   hookVideoStarts,
@@ -139,6 +140,17 @@ export function HookBlockPanel(props: {
   onDuration?: (sec: number) => void;
   /** The work screen opened or closed (the editor stops its own playback under it) */
   onOpenChange?: (open: boolean) => void;
+  /**
+   * The documentary's subtitles as the editor draws them (null = the editor has them turned off): the gancho's
+   * spoken lines are written the same way. `style` is what an export receives; `css` is the on-screen look,
+   * in px of the editor's 520 px tall stage.
+   */
+  captions?: {
+    style: Record<string, any>;
+    textCase: string;
+    maxChars: number;
+    css: { fontFamily: string; fontPx: number; color: string; textShadow?: string; bgStyle: string; backgroundColor: string; boxShadow?: string; bottomPct: number };
+  } | null;
 }) {
   const { doc, notify } = props;
   const docId = String(doc?.id || '');
@@ -830,7 +842,11 @@ export function HookBlockPanel(props: {
       const resp = await fetch(hookApi('/api/hook-block/render'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId }),
+        body: JSON.stringify({
+          docId,
+          // The subtitles' look goes with the order, so the video is written as the editor shows them
+          captions: props.captions ? { style: props.captions.style, textCase: props.captions.textCase, maxChars: props.captions.maxChars } : false,
+        }),
       });
       const data = await resp.json().catch(() => null);
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'La Mac no pudo empezar.');
@@ -1048,6 +1064,13 @@ export function HookBlockPanel(props: {
   };
 
   const activeWords = hook ? hook.words.filter((w) => clock >= w.startSec && clock < w.startSec + w.durSec) : [];
+  // The spoken lines as subtitles (the documentary's own look)
+  const captionList = useMemo(
+    () => (props.captions ? hookCaptions(hook, { maxChars: props.captions.maxChars, textCase: props.captions.textCase }) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hook, props.captions?.maxChars, props.captions?.textCase, Boolean(props.captions)]
+  );
+  const activeCaption = captionList.find((c) => clock >= c.startSec && clock < c.endSec) || null;
   const usedClipList = usedClipsKey ? usedClipsKey.split(',').map((n) => Number(n)) : [];
   const usedClipsCount = usedClipList.length;
   const scenesLoadedHere = scenesLoaded >= 0 ? usedClipList.filter((n) => sceneBlobRef.current.has(n)).length : 0;
@@ -1387,6 +1410,29 @@ export function HookBlockPanel(props: {
                         </div>
                       );
                     })}
+                    {activeCaption && props.captions && (
+                      // As the editor's viewer draws a subtitle, scaled from its 520 px stage to this frame
+                      <div className="absolute z-10 text-center pointer-events-none" style={{ left: '3.08cqh', right: '3.08cqh', bottom: `${props.captions.css.bottomPct}%` }}>
+                        <span
+                          className={`${props.captions.css.bgStyle === 'word_shadow' ? 'inline' : 'inline-block'} font-extrabold whitespace-pre-line`}
+                          style={{
+                            fontFamily: props.captions.css.fontFamily,
+                            fontSize: `${(props.captions.css.fontPx / 5.2).toFixed(3)}cqh`,
+                            lineHeight: 1.5,
+                            padding: props.captions.css.bgStyle === 'word_shadow' ? '0.385cqh 1.92cqh' : '0.77cqh 2.69cqh',
+                            borderRadius: props.captions.css.bgStyle === 'word_shadow' ? '1.15cqh' : '1.54cqh',
+                            color: props.captions.css.color,
+                            textShadow: props.captions.css.textShadow,
+                            backgroundColor: props.captions.css.backgroundColor,
+                            boxShadow: props.captions.css.boxShadow,
+                            boxDecorationBreak: 'clone',
+                            WebkitBoxDecorationBreak: 'clone',
+                          }}
+                        >
+                          {activeCaption.text}
+                        </span>
+                      </div>
+                    )}
                     <audio ref={audioRef} preload="auto" />
                   </div>
                   <div className="w-full max-w-[860px] flex items-center gap-2 flex-wrap text-[11px]">
@@ -1414,6 +1460,15 @@ export function HookBlockPanel(props: {
                     <button type="button" className={`${btnDark} ml-auto`} onClick={undo} disabled={undoRef.current.length === 0}>
                       ↩️ Deshacer
                     </button>
+                    <label className="flex items-center gap-1 text-slate-300 cursor-pointer" title="Escribe las frases del gancho con el estilo de los subtítulos del documental">
+                      <input
+                        type="checkbox"
+                        checked={!hook.captionsOff && Boolean(props.captions)}
+                        disabled={!props.captions}
+                        onChange={(e) => change((d) => { if (e.target.checked) delete d.captionsOff; else d.captionsOff = true; })}
+                      />
+                      Subtítulos
+                    </label>
                     <button type="button" className={btnDark} onClick={() => void renderVideo()} disabled={Boolean(busy) || Boolean(job)}>
                       🎞️ Montar video del gancho
                     </button>
@@ -1513,6 +1568,15 @@ export function HookBlockPanel(props: {
                             max={2}
                             onChange={(v) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.mixInSec = v; })}
                           />
+                        )}
+                        {selectedVideo.type === 'clip' && (
+                          <button
+                            type="button"
+                            className={`${(selectedVideo.volume || 0) > 0.001 ? btnRed : btnDark} col-span-2`}
+                            onClick={() => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.volume = (p.volume || 0) > 0.001 ? 0 : 0.35; })}
+                          >
+                            {(selectedVideo.volume || 0) > 0.001 ? '🔇 Silenciar el sonido de esta escena' : '🔊 Devolverle su sonido (35%)'}
+                          </button>
                         )}
                         <NumField label="Entra desde negro" suffix="s" value={selectedVideo.fadeInSec || 0} min={0} max={3} onChange={(v) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.fadeInSec = v; })} />
                         <NumField label="Se va a negro" suffix="s" value={selectedVideo.fadeOutSec || 0} min={0} max={3} onChange={(v) => change((d) => { const p = d.video.find((x) => x.id === selectedVideo.id); if (p) p.fadeOutSec = v; })} />
@@ -1703,6 +1767,7 @@ export function HookBlockPanel(props: {
                           } ${sel ? 'ring-2 ring-amber-300 z-10' : ''} ${i === curIdx ? 'brightness-125' : ''}`}
                         >
                           {p.type === 'black' ? '' : `#${p.clip}`}
+                          {p.type === 'clip' && (p.volume || 0) > 0.001 && Math.abs((p.speed || 1) - 1) < 0.011 ? ' 🔊' : ''}
                           <div className="text-[8px] opacity-80">{p.durSec.toFixed(1)}s</div>
                         </div>
                       );

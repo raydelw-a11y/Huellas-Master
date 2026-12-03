@@ -109,6 +109,7 @@ import { analyzeTrailerMusic, renderTrailerSound, writeTrailerMusicStem, type Tr
 import { buildHookFfmpeg, buildHookSoundStems, hookWordsAss, type HookShotSource } from './server/hookBlock';
 import {
   HOOK_FPS,
+  hookCaptions,
   hookDurationSec,
   hookVideoStarts,
   isHookIntroPlacement,
@@ -9890,6 +9891,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           bitrateMbps: safeBitrateMbps,
           is8K,
           videoTagArgs: copyVideoTagArgs,
+          captionStyle: overlays?.burnInCaptions !== false && overlays?.captionStyle ? overlays.captionStyle : null,
           onStage: (label) => {
             activeRenderJobState = { ...activeRenderJobState, progressPct: 99, stageLabel: label };
           },
@@ -29933,6 +29935,29 @@ function buildHookSoundMix(docId: string): Promise<HookSoundResult> {
 }
 
 /**
+ * The documentary's subtitle settings for its gancho. `fromPage` (what the editor sends when it asks for the
+ * gancho's video) replaces what was kept; without it, what was kept is returned.
+ */
+function readHookCaptionSetup(docId: string, fromPage?: any): { style: any; textCase?: string; maxChars?: number } | null {
+  const file = path.join(hookBlockDirFor(docId), 'subtitulos.json');
+  if (fromPage && typeof fromPage === 'object' && fromPage.style && typeof fromPage.style === 'object') {
+    const setup = {
+      style: fromPage.style,
+      textCase: ['uppercase', 'lowercase'].includes(String(fromPage.textCase)) ? String(fromPage.textCase) : 'original',
+      maxChars: Math.max(12, Math.min(120, Math.round(Number(fromPage.maxChars) || 54))),
+    };
+    try {
+      fs.mkdirSync(hookBlockDirFor(docId), { recursive: true });
+      writeFileAtomicUtf8(file, JSON.stringify(setup));
+    } catch {}
+    return setup;
+  }
+  if (fromPage === false) return null;
+  const kept = readJsonSafe(file);
+  return kept && kept.style ? kept : null;
+}
+
+/**
  * Renders a gancho to a video file. `videoArgs`/`audioArgs` decide how it is encoded (the preview uses a light
  * H.264; an export uses the same encoder, size and rate as the documentary so both can be joined untouched).
  */
@@ -29948,6 +29973,9 @@ async function renderHookBlockVideo(opts: {
   outFile: string;
   onProgress?: (fraction: number) => void;
   onChild?: (proc: any) => void;
+  /** The documentary's subtitle style (as the editor sends it to an export); absent = the lines are not written */
+  captionStyle?: any;
+  captionOpts?: { textCase?: string; plain?: boolean; maxChars?: number };
 }): Promise<{ totalSec: number; lufs: number | null; provisionalMusic: boolean; missingScenes: number[]; missingVoice: number }> {
   const { docId, hook } = opts;
   const dir = hookBlockDirFor(docId);
@@ -29961,6 +29989,26 @@ async function renderHookBlockVideo(opts: {
     const assFile = path.join(workDir, 'palabras.ass');
     const hasWords = hook.words.length > 0;
     if (hasWords) fs.writeFileSync(assFile, hookWordsAss({ outW: opts.outW, outH: opts.outH, words: hook.words }), 'utf8');
+    // The spoken lines, written with the same drawer as the documentary's subtitles
+    const fontsDir = path.join(process.cwd(), 'data', 'fonts');
+    let captionAssFile = '';
+    const captions = opts.captionStyle ? hookCaptions(hook, opts.captionOpts || {}) : [];
+    if (captions.length > 0) {
+      const captionAss = buildSegmentAss({
+        outW: opts.outW,
+        outH: opts.outH,
+        fontsDir,
+        segStartSec: 0,
+        segDurSec: hookDurationSec(hook),
+        captions,
+        captionStyle: opts.captionStyle,
+        hook: null,
+      });
+      if (captionAss) {
+        captionAssFile = path.join(workDir, 'subtitulos.ass');
+        fs.writeFileSync(captionAssFile, captionAss, 'utf8');
+      }
+    }
     const built = buildHookFfmpeg(
       {
         ...prep.graphBase,
@@ -29968,7 +30016,9 @@ async function renderHookBlockVideo(opts: {
         outH: opts.outH,
         fps: opts.fps,
         mixGainDb: prep.mixGainDb,
-        ...(hasWords ? { assFile, fontsDir: path.join(process.cwd(), 'data', 'fonts') } : {}),
+        fontsDir,
+        ...(hasWords ? { assFile } : {}),
+        ...(captionAssFile ? { captionAssFile } : {}),
       },
       false
     );
@@ -30068,6 +30118,8 @@ async function prependHookBlockToExport(opts: {
   onStage: (label: string) => void;
   onChild: (proc: any) => void;
   isCancelled: () => boolean;
+  /** The export's own subtitle style (null = this export burns no subtitles) */
+  captionStyle?: any;
 }): Promise<{ hookSec: number; note: string }> {
   const hook = readHookBlock(opts.docId);
   if (!hook || hook.video.length === 0) return { hookSec: 0, note: 'sin gancho' };
@@ -30080,6 +30132,7 @@ async function prependHookBlockToExport(opts: {
   const rateM = probeText.match(/Audio: aac[^\n]*?(\d{4,6}) Hz/);
   const audioRate = rateM ? Number(rateM[1]) : 44100;
   const hookTs = path.join(opts.workDir, 'gancho.ts');
+  const keptCaptions = readHookCaptionSetup(opts.docId);
   const hw = opts.is8K
     ? ['-c:v', 'hevc_videotoolbox', '-realtime', 'true', '-b:v', `${opts.bitrateMbps}M`, '-tag:v', 'hvc1']
     : ['-c:v', 'h264_videotoolbox', '-realtime', 'true', '-b:v', `${opts.bitrateMbps}M`, '-profile:v', 'high'];
@@ -30098,6 +30151,9 @@ async function prependHookBlockToExport(opts: {
       formatArgs: ['-muxpreload', '0', '-muxdelay', '0', '-f', 'mpegts'],
       outFile: hookTs,
       onChild: opts.onChild,
+      ...(opts.captionStyle
+        ? { captionStyle: opts.captionStyle, captionOpts: { textCase: keptCaptions?.textCase, maxChars: opts.outH > opts.outW ? 18 : keptCaptions?.maxChars, plain: opts.outH > opts.outW } }
+        : {}),
     });
   let info;
   try {
@@ -30347,6 +30403,8 @@ app.post('/api/hook-block/render', (req, res) => {
   const dir = hookBlockDirFor(docId);
   const stamp = Date.now();
   const vertical = req.body?.aspectRatio === '9:16';
+  // The documentary's subtitle style as the editor has it now; kept, so an export finds its text settings
+  const captionSetup = readHookCaptionSetup(docId, req.body?.captions);
   const fileName = `gancho_${stamp}.mp4`;
   const tmp = path.join(dir, `gancho_${stamp}.haciendo.mp4`);
   renderHookBlockVideo({
@@ -30362,6 +30420,7 @@ app.post('/api/hook-block/render', (req, res) => {
     onProgress: (f) => {
       job.pct = Math.max(job.pct, Math.round(5 + f * 93));
     },
+    ...(captionSetup?.style ? { captionStyle: captionSetup.style, captionOpts: { textCase: captionSetup.textCase, maxChars: captionSetup.maxChars, plain: vertical } } : {}),
   })
     .then((info) => {
       for (const f of fs.readdirSync(dir)) {

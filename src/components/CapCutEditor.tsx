@@ -23705,6 +23705,38 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             // The documentary stops playing under the gancho's own player
             if (isOpen && isPlayingRef.current) handleTogglePlayRef.current();
           }}
+          captions={
+            burnInCaptions
+              ? {
+                  // The 16:9 subtitles (a gancho exported in 9:16 takes that export's own style)
+                  style: {
+                    fontFamily: captionFontFamily,
+                    fontSize: captionFontSize16x9,
+                    color: captionColor === 'amber' ? '#fde047' : captionColor === 'custom' ? captionCustomColor : '#ffffff',
+                    bgStyle: captionBgStyle,
+                    shadowStyle: captionShadowStyle,
+                    bgColor: captionBgColor,
+                    bgOpacity: captionBgOpacity,
+                    bottomPct: captionBottomPct,
+                    animIn: captionAnimIn,
+                    animOut: captionAnimOut,
+                    animDur: captionAnimDur,
+                  },
+                  textCase: captionTextCase,
+                  maxChars: 54,
+                  css: {
+                    fontFamily: captionFontFamily,
+                    fontPx: Math.max(13, captionFontSize16x9 * 0.76),
+                    color: captionColor === 'amber' ? '#fde047' : captionColor === 'custom' ? captionCustomColor : '#ffffff',
+                    textShadow: getTextShadowCss(captionShadowStyle),
+                    bgStyle: captionBgStyle,
+                    backgroundColor: captionBgStyle === 'none' ? 'transparent' : hexToRgba(captionBgColor, captionBgStyle === 'solid' ? 95 : captionBgOpacity),
+                    ...(captionBgStyle === 'word_shadow' ? { boxShadow: `0 0 12px 4px ${hexToRgba(captionBgColor, Math.round(captionBgOpacity * 0.85))}` } : {}),
+                    bottomPct: captionBottomPct,
+                  },
+                }
+              : null
+          }
           onDuration={(sec) => {
             const current = String(activeDoc.promptConfig?.GANCHO_DURACION_SEG || '');
             const next = sec > 0 ? String(sec) : '';
