@@ -23723,7 +23723,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     animDur: captionAnimDur,
                   },
                   textCase: captionTextCase,
-                  maxChars: 54,
+                  // A gancho line stays whole on one line (they are short sentences; 64 letters fit the frame)
+                  maxChars: 64,
                   css: {
                     fontFamily: captionFontFamily,
                     fontPx: Math.max(13, captionFontSize16x9 * 0.76),
