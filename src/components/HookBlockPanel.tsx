@@ -171,8 +171,12 @@ export function HookBlockPanel(props: {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const deckRefs = useRef<Array<HTMLVideoElement | null>>(Array.from({ length: HOOK_DECKS }, () => null));
   const deckPieceRef = useRef<string[]>(Array.from({ length: HOOK_DECKS }, () => ''));
-  /** When a deck's scene failed to load (its small copy was still being made): it is asked for again a moment later */
+  /** When a deck's scene failed to load: it is given its scene again a moment later */
   const deckRetryAtRef = useRef<number[]>(Array.from({ length: HOOK_DECKS }, () => 0));
+  /** The gancho's scenes, each downloaded once and kept in memory (clip number -> address of that copy): the
+   *  decks play from there, so the fast run changes shot at once and the player keeps no connection open */
+  const sceneBlobRef = useRef<Map<number, string>>(new Map());
+  const [scenesLoaded, setScenesLoaded] = useState<number>(0);
   const clockRef = useRef<number>(0);
   const playingRef = useRef<boolean>(false);
   const wallRef = useRef<{ at: number; from: number }>({ at: 0, from: 0 });
@@ -467,11 +471,16 @@ export function HookBlockPanel(props: {
         if (!el.paused) el.pause();
         continue;
       }
-      const scene = sceneByClipRef.current.get(piece.clip as number);
+      const src = sceneBlobRef.current.get(piece.clip as number) || '';
       const key = `${piece.id}|${piece.clip}`;
-      if (scene && deckPieceRef.current[deckNo] !== key && now >= deckRetryAtRef.current[deckNo]) {
+      if (!src) {
+        // Not downloaded yet: black until it is
+        el.style.opacity = '0';
+        if (!el.paused) el.pause();
+        continue;
+      }
+      if (deckPieceRef.current[deckNo] !== key && now >= deckRetryAtRef.current[deckNo]) {
         deckPieceRef.current[deckNo] = key;
-        const src = hookMedia(scene.url);
         if (el.getAttribute('data-src') !== src || el.error) {
           el.setAttribute('data-src', src);
           el.src = src;
@@ -586,7 +595,7 @@ export function HookBlockPanel(props: {
     deckPieceRef.current = Array.from({ length: HOOK_DECKS }, () => '');
     deckRetryAtRef.current = Array.from({ length: HOOK_DECKS }, () => 0);
     syncDecks(clockRef.current, playingRef.current);
-  }, [open, tab, hook, sceneByClip, proxiesReady, syncDecks]);
+  }, [open, tab, hook, scenesLoaded, syncDecks]);
 
   // A new mix: the player keeps its place
   useEffect(() => {
@@ -638,6 +647,53 @@ export function HookBlockPanel(props: {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, pause]);
+
+  // The scenes the gancho uses are downloaded one after another and kept in memory while the screen is open
+  const usedClipsKey = hook ? Array.from(new Set(hook.video.filter((p) => p.type === 'clip' && p.clip).map((p) => p.clip as number))).join(',') : '';
+  useEffect(() => {
+    if (!open || !usedClipsKey || scenes.length === 0) return;
+    let stopped = false;
+    const wanted = usedClipsKey.split(',').map((n) => Number(n));
+    void (async () => {
+      for (let round = 0; round < 60 && !stopped; round++) {
+        let missing = 0;
+        for (const clip of wanted) {
+          if (stopped) return;
+          if (sceneBlobRef.current.has(clip)) continue;
+          const scene = sceneByClipRef.current.get(clip);
+          if (!scene) continue;
+          try {
+            const resp = await fetch(hookMedia(scene.url));
+            if (!resp.ok) {
+              missing += 1; // 503: the Mac is still making its small copy
+              continue;
+            }
+            const blob = await resp.blob();
+            if (stopped) return;
+            sceneBlobRef.current.set(clip, URL.createObjectURL(blob));
+            setScenesLoaded(sceneBlobRef.current.size);
+          } catch {
+            missing += 1;
+          }
+        }
+        if (missing === 0) return;
+        await new Promise((r) => window.setTimeout(r, 2000));
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, usedClipsKey, scenes.length]);
+  // Another documentary, or the editor closed: the copies kept in memory are let go
+  useEffect(() => {
+    const kept = sceneBlobRef.current;
+    return () => {
+      for (const url of kept.values()) URL.revokeObjectURL(url);
+      kept.clear();
+      setScenesLoaded(0);
+    };
+  }, [docId]);
 
   useEffect(() => {
     const el = lanesRef.current;
@@ -972,6 +1028,9 @@ export function HookBlockPanel(props: {
   };
 
   const activeWords = hook ? hook.words.filter((w) => clock >= w.startSec && clock < w.startSec + w.durSec) : [];
+  const usedClipList = usedClipsKey ? usedClipsKey.split(',').map((n) => Number(n)) : [];
+  const usedClipsCount = usedClipList.length;
+  const scenesLoadedHere = scenesLoaded >= 0 ? usedClipList.filter((n) => sceneBlobRef.current.has(n)).length : 0;
   const curIdx = pieceIndexAt(clock);
 
   const addSfx = (kind: HookSfxKind) =>
@@ -1242,7 +1301,7 @@ export function HookBlockPanel(props: {
                         playsInline
                         preload="auto"
                         onError={() => {
-                          // Its small copy is still being made on the Mac: it is asked for again in a moment
+                          // Given its scene again in a moment
                           deckPieceRef.current[k] = '';
                           deckRetryAtRef.current[k] = performance.now() + 2000;
                         }}
@@ -1250,9 +1309,9 @@ export function HookBlockPanel(props: {
                         style={{ opacity: 0 }}
                       />
                     ))}
-                    {proxiesPending && (
+                    {usedClipsCount > 0 && scenesLoadedHere < usedClipsCount && (
                       <div className="absolute left-2 top-2 z-20 px-2 py-1 rounded bg-black/70 border border-amber-400/50 text-[11px] text-amber-100 pointer-events-none">
-                        ⏳ Preparando las escenas para la vista previa… {proxiesReady} de {proxiesTotal}
+                        ⏳ Cargando las escenas para la vista previa… {scenesLoadedHere} de {usedClipsCount}
                       </div>
                     )}
                     {activeWords.map((w) => {

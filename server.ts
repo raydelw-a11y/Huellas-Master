@@ -29390,7 +29390,21 @@ function writeHookBlock(docId: string, hook: any): HookBlock {
   fs.mkdirSync(hookBlockDirFor(docId), { recursive: true });
   const clean = normalizeHookBlock({ ...hook, updatedAt: Date.now() });
   writeFileAtomicUtf8(hookBlockFile(docId), JSON.stringify(clean));
+  hookSceneFileMemo.delete(docId);
   return clean;
+}
+
+// The files of the scenes a gancho can use, remembered for a moment. The page's player asks for many scenes
+// in a row (several requests per scene), and answering each one by reading the whole documentaries file again
+// kept the Mac busy and the page without free connections.
+const hookSceneFileMemo = new Map<string, { at: number; files: Map<number, string> }>();
+function hookSceneFilesMemo(docId: string): Map<number, string> {
+  const hit = hookSceneFileMemo.get(docId);
+  if (hit && Date.now() - hit.at < 60000) return hit.files;
+  const scenesFrom = String(readHookBlock(docId)?.scenesFrom || readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || '');
+  const files = new Map<number, string>(hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).map((s) => [s.clip, s.file]));
+  hookSceneFileMemo.set(docId, { at: Date.now(), files });
+  return files;
 }
 
 /** The documentary whose scenes a gancho is cut from: its own, unless the gancho names another one. */
@@ -29514,9 +29528,10 @@ function hookBlockSceneFiles(docId: string, hook: HookBlock | null): string[] {
   if (!hook) return [];
   const used = new Set<number>(hook.video.filter((p) => p.type === 'clip' && p.clip).map((p) => Number(p.clip)));
   if (used.size === 0) return [];
-  return hookSceneCatalog(hookScenesDoc(docId, hook.scenesFrom))
-    .filter((s) => used.has(s.clip))
-    .map((s) => s.file);
+  const files = hookSceneFilesMemo(docId);
+  return Array.from(used)
+    .map((n) => files.get(n) || '')
+    .filter(Boolean);
 }
 /** How many of a gancho's scenes already have their small copy for the page's player. */
 function hookBlockProxyState(docId: string, hook: HookBlock | null): { ready: number; total: number } {
@@ -30185,6 +30200,7 @@ app.post('/api/hook-block/recipe', (req, res) => {
       fs.mkdirSync(hookBlockDirFor(docId), { recursive: true });
       const prev = readJsonSafe(hookBlockDraftFile(docId)) || {};
       writeFileAtomicUtf8(hookBlockDraftFile(docId), JSON.stringify({ ...prev, scenesFrom: String(req.body.scenesFrom || '') }));
+      hookSceneFileMemo.delete(docId);
     }
     const at = saveHookBlockDraft(docId, req.body.recipe, 'manual');
     res.json({ ok: true, at, draft: readJsonSafe(hookBlockDraftFile(docId)) });
@@ -30344,14 +30360,12 @@ app.get('/api/hook-block/scene', async (req, res) => {
   try {
     const docId = String(req.query.docId || '');
     const clip = Number(req.query.clip);
-    const hook = readHookBlock(docId);
-    const scenesFrom = String(hook?.scenesFrom || readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || '');
-    const scene = hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).find((s) => s.clip === clip);
-    if (!scene) return res.status(404).json({ ok: false, error: 'Esa escena no está en esta Mac.' });
-    const info = hookSceneProxyInfo(scene.file);
+    const sceneFile = hookSceneFilesMemo(docId).get(clip);
+    if (!sceneFile) return res.status(404).json({ ok: false, error: 'Esa escena no está en esta Mac.' });
+    const info = hookSceneProxyInfo(sceneFile);
     if (!info.ready) {
       // Being made: the page asks again in a moment instead of keeping a connection waiting on it
-      void ensureHookSceneProxy(scene.file).catch(() => {});
+      void ensureHookSceneProxy(sceneFile).catch(() => {});
       res.setHeader('Retry-After', '2');
       res.setHeader('Cache-Control', 'no-store');
       return res.status(503).json({ ok: false, preparing: true });
