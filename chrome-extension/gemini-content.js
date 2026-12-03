@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 23) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 23;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 24) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 24;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -3694,6 +3694,19 @@
         await sleep(200);
         const still = findStartResearchButtonScoped();
         if (!still || isDeepResearchActivelyBrowsing() || isGeminiStillGenerating()) return true;
+        // Verified 12/03/2026 (Video 33): with the Gemini tab hidden the debugger click reports "clicked" but
+        // never reaches the button, while a plain DOM click starts the research at once. So when the button is
+        // still there a moment after the hardware click, press it in the page too.
+        if (i === 3 && hw && hw.clicked) {
+          try {
+            chrome.runtime
+              .sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:start-research-dom-click', data: { attempt, hidden: document.hidden } })
+              .catch(() => {});
+          } catch {}
+          try {
+            still.click();
+          } catch {}
+        }
       }
     }
     return !findStartResearchButtonScoped();
@@ -3758,6 +3771,7 @@
     const initialUserQueries = Number(meta && meta.initialUserQueries) || 0;
     let phase = 'WAIT_PLAN';
     let planClickedAt = 0;
+    let startClickFailedAt = 0;
     let planText = '';
     if (meta && meta.resumeResearching) {
       phase = 'RESEARCHING';
@@ -3875,15 +3889,28 @@
         if (!submitted && now - startedAt < 20000) return;
         const btn = findStartResearchButtonScoped();
         if (btn) {
+          // A failed press no longer ends the order: keep the watcher alive, retry every 30 s and carry on as
+          // soon as the research starts (also when the button is pressed by hand), until the plan time limit.
+          if (startClickFailedAt && now - startClickFailedAt < 30000) return;
+          if (startClickFailedAt && now - startedAt > MAX_PLAN_WAIT_MS) {
+            finish(false, '', [], '⛔ Se creó el plan pero no se pudo pulsar "Start research" en Gemini. Púlsalo manualmente; no se rellenó nada.');
+            return;
+          }
           busyStep = true;
           planText = extractDeepResearchReport().text || '';
           reportStatus('GENERATING', '📋 Plan de investigación creado. Pulsando "Start research"...', meta);
           const started = await clickStartResearch();
           busyStep = false;
           if (!started) {
-            finish(false, '', [], '⛔ Se creó el plan pero no se pudo pulsar "Start research" en Gemini. Púlsalo manualmente; no se rellenó nada.');
+            startClickFailedAt = Date.now();
+            reportStatus(
+              'GENERATING',
+              '⚠️ No se pudo pulsar "Start research" en Gemini; se reintenta cada 30 s. Si lo pulsas a mano, el informe se recogerá igual.',
+              meta
+            );
             return;
           }
+          startClickFailedAt = 0;
           phase = 'RESEARCHING';
           planClickedAt = Date.now();
           lastText = '';
@@ -3892,8 +3919,9 @@
           reportStatus('GENERATING', '🚀 "Start research" pulsado. Gemini Deep Research está investigando (puede tardar varios minutos)...', meta);
           return;
         }
-        // Research already browsing sources (started by hand or before a reload): no plan to wait for
-        if (submitted && isDeepResearchActivelyBrowsing()) {
+        // Research already browsing sources (started by hand or before a reload): no plan to wait for.
+        // The same when the button we could not press is gone: someone pressed it by hand.
+        if (submitted && (startClickFailedAt || isDeepResearchActivelyBrowsing())) {
           phase = 'RESEARCHING';
           planClickedAt = now;
           lastText = '';
