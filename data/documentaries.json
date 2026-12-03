@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-10-27T12:12:59.924Z",
-    "updatedAt": "2026-12-03T02:09:29.235Z",
+    "updatedAt": "2026-12-03T02:26:45.721Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -870,12 +870,15 @@
         "videoPrompt": "Clip 19: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing the wheels and hooves of the caravan struggling through the icy path, heavy snow falling, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking wood, fierce winter winds, crunching snow. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_19_generate_a_video_in_16_9",
         "narrationSegment": "En la frontera, su comitiva natal era despedida y ella ingresaba como una intrusa extranjera en un reino cuyo idioma a menudo desconocía por completo. [pausa: 1s] Pero",
         "pauseNotes": "Contiene [pausa: 1s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "reviewedForEditor": false,
-        "recreated": false
+        "recreated": false,
+        "videoSavedFileName": "19_Create_a_video_showing_the_1080p_20261027110850_4K.mp4",
+        "videoSavedAt": 1796264805720,
+        "videoDiscardOverriddenAt": 1796264805720
       },
       {
         "id": "clip-20-1793105097300-c6pe",
