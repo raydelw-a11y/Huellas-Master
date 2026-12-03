@@ -1632,6 +1632,10 @@ export function stripHeavyMediaForStorage(
   });
 }
 
+// Hasta cuándo no se reintenta cada nivel de copia de la lista (0 completa, 1 sin medios pesados, 2 mínima) tras no caber
+const LOCAL_DOCS_CACHE_LEVEL_RETRY_MS = 60_000;
+const localDocsCacheLevelRetryAtMs: [number, number, number] = [0, 0, 0];
+
 export function saveLocalCachedDocumentaries(list: DocumentaryProject[]) {
   if (!Array.isArray(list)) return;
   // Always persist clip review flags in dedicated lightweight storage first (< 15KB, never fails quota)
@@ -1656,32 +1660,48 @@ export function saveLocalCachedDocumentaries(list: DocumentaryProject[]) {
     localStorage.setItem(LOCAL_RECENT_DOCS_BACKUP_KEY, JSON.stringify(compactRecent));
   } catch {}
 
-  const lightList = stripHeavyMediaForStorage(list, false);
-  try {
-    localStorage.setItem(LOCAL_DOCS_CACHE_KEY, JSON.stringify(lightList));
-  } catch {
+  // La lista completa suele no caber en localStorage (~5 MB por sitio). Una copia que acaba de no caber no se vuelve a
+  // preparar durante un minuto: prepararla es serializar toda la lista, y esto se llama en cada edición y cada fusión.
+  const nowMs = Date.now();
+  let lastCacheError: unknown = null;
+  const tryCacheLevel = (level: 0 | 1 | 2, build: () => DocumentaryProject[]): boolean => {
+    if (nowMs < localDocsCacheLevelRetryAtMs[level]) return false;
     try {
-      // Remove old entry first so iOS Safari/WebKit doesn't double-count the previous 3.9MB string during replacement
-      localStorage.removeItem(LOCAL_DOCS_CACHE_KEY);
-      const ultraLightList = stripHeavyMediaForStorage(list, true);
-      localStorage.setItem(LOCAL_DOCS_CACHE_KEY, JSON.stringify(ultraLightList));
-    } catch {
-      try {
-        // Fallback 3: Also strip redundant rawClipsText ONLY on completed docs whose clips[] actually hold real authored prompts
-        const minimalList = stripHeavyMediaForStorage(list, true).map((d, idx) =>
-          idx === 0
-            ? d
-            : {
-                ...d,
-                rawClipsText: countRealAuthoredClips(d.clips) > 0 ? '' : d.rawClipsText,
-                capcutRawSrt: d.correctedSrt ? '' : d.capcutRawSrt,
-              }
-        );
-        localStorage.setItem(LOCAL_DOCS_CACHE_KEY, JSON.stringify(minimalList));
-      } catch (e) {
-        console.warn('Could not cache documentaries in localStorage:', e);
-      }
+      localStorage.setItem(LOCAL_DOCS_CACHE_KEY, JSON.stringify(build()));
+      localDocsCacheLevelRetryAtMs[level] = 0;
+      return true;
+    } catch (e) {
+      localDocsCacheLevelRetryAtMs[level] = nowMs + LOCAL_DOCS_CACHE_LEVEL_RETRY_MS;
+      lastCacheError = e;
+      return false;
     }
+  };
+
+  if (tryCacheLevel(0, () => stripHeavyMediaForStorage(list, false))) return;
+  try {
+    // Remove old entry first so iOS Safari/WebKit doesn't double-count the previous 3.9MB string during replacement
+    // (and so a copy older than the current list never stays behind when no level fits)
+    localStorage.removeItem(LOCAL_DOCS_CACHE_KEY);
+  } catch {}
+  if (tryCacheLevel(1, () => stripHeavyMediaForStorage(list, true))) return;
+  // Fallback 3: Also strip redundant rawClipsText ONLY on completed docs whose clips[] actually hold real authored prompts
+  if (
+    tryCacheLevel(2, () =>
+      stripHeavyMediaForStorage(list, true).map((d, idx) =>
+        idx === 0
+          ? d
+          : {
+              ...d,
+              rawClipsText: countRealAuthoredClips(d.clips) > 0 ? '' : d.rawClipsText,
+              capcutRawSrt: d.correctedSrt ? '' : d.capcutRawSrt,
+            }
+      )
+    )
+  ) {
+    return;
+  }
+  if (lastCacheError) {
+    console.warn('Could not cache documentaries in localStorage:', lastCacheError);
   }
 }
 
