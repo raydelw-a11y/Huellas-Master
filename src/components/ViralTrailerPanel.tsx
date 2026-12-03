@@ -132,6 +132,8 @@ export function ViralTrailerPanel(props: {
     try {
       const resp = await fetch(api(`/api/viral-clips/trailer?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' });
       const data = resp.ok ? await resp.json() : null;
+      // An answer for the documentary shown before is dropped: nothing of it stays under this one
+      if (docId !== docIdRef.current) return null;
       if (!data?.ok) throw new Error('not ready');
       setOffline(false);
       if (!textsDirtyRef.current) setTexts(textsOf(data.texts));
@@ -147,6 +149,7 @@ export function ViralTrailerPanel(props: {
       }
       return next;
     } catch {
+      if (docId !== docIdRef.current) return null;
       // The Mac does not answer: the copy of the texts kept on GitHub is shown meanwhile
       if (!infoRef.current) {
         try {

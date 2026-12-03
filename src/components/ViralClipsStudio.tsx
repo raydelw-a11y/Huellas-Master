@@ -995,8 +995,20 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   }, [activeDoc?.id, selectedDocId]);
 
   // Load Documentary Source when sourceMode === 'doc' and selectedDocId changes
+  // The narration on screen belongs to this documentary. An answer for a documentary chosen earlier can arrive
+  // after the one chosen now (it is bigger, or its video takes longer to read): it is dropped, so the narration
+  // of one documentary never stays on screen under another (Gemini was once sent Video 31's under Video 74).
+  const docSourceLoadSeqRef = useRef(0);
+  const transcriptDocIdRef = useRef('');
   const handleLoadDocumentarySource = async (docIdToLoad: string) => {
     if (!docIdToLoad) return;
+    const loadSeq = ++docSourceLoadSeqRef.current;
+    const stale = () => loadSeq !== docSourceLoadSeqRef.current;
+    if (transcriptDocIdRef.current !== docIdToLoad) {
+      // Another documentary's narration is not shown while this one's is on its way
+      transcriptDocIdRef.current = '';
+      setTranscriptSegments([]);
+    }
     setIsLoadingSource(true);
     setSourceStatusMsg('Cargando video master y transcripción del documental...');
     setSceneCuts([]);
@@ -1012,10 +1024,19 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           downloadFolderName,
         }),
       });
+      if (stale()) return;
       if (resp.ok) {
         const data = await resp.json();
+        if (stale()) return;
+        // The Mac says which documentary it answered for: never another one's narration
+        if (data.ok && data.docId && String(data.docId) !== docIdToLoad) {
+          setSourceStatusMsg('⚠️ La Mac respondió con otro documental. Vuelve a elegir este en el selector.');
+          setIsLoadingSource(false);
+          return;
+        }
         if (data.ok) {
           docSourceFromMacRef.current = docIdToLoad;
+          transcriptDocIdRef.current = docIdToLoad;
           setDocSourceMissing(false);
           setSourceTitle(data.title || 'Documental');
           // Only the 16:9 final serves as the provisional picture while the clip's own 9:16 is prepared. The 9:16
@@ -1067,6 +1088,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         if (errData && errData.ok === false) macAnswered = true;
       }
     } catch {}
+    if (stale()) return;
 
     // Client-side fallback if backend is offline
     if (docSourceFromMacRef.current === docIdToLoad) docSourceFromMacRef.current = '';
@@ -1113,6 +1135,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         }
       }
       setTranscriptEstimated(true);
+      transcriptDocIdRef.current = docIdToLoad;
       setTranscriptSegments(segs);
       setSourceDurationSec(doc.targetDurationSeconds || 180);
       setSourceStatusMsg(
@@ -1937,8 +1960,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   useEffect(() => {
     const p = pendingGeminiAnswerRef.current;
     if (!p || sourceMode !== 'doc' || p.docId !== selectedDocId) return;
-    // The answer can only be checked against the narration once it is loaded
-    if (transcriptSegments.length === 0) return;
+    // The answer can only be checked against the narration once it is loaded (this documentary's own)
+    if (transcriptSegments.length === 0 || transcriptDocIdRef.current !== selectedDocId) return;
     pendingGeminiAnswerRef.current = null;
     viralClipsDocIdRef.current = selectedDocId;
     if (applyGeminiViralResponseRef.current(p.text)) {
@@ -3579,6 +3602,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 type="button"
                 disabled={transcriptSegments.length === 0}
                 onClick={async () => {
+                  if (sourceMode === 'doc' && transcriptDocIdRef.current !== selectedDocId) {
+                    setActionToast('⏳ La narración de este documental todavía se está cargando. Espera un momento y vuelve a pedirlo.');
+                    return;
+                  }
                   // The documentary's design is asked for in the same order (unless it is fixed)
                   const wantsStyle = sourceMode === 'doc' && Boolean(selectedDocId) && !docStyleLocked;
                   const styleRequest = wantsStyle
