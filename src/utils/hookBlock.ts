@@ -362,12 +362,12 @@ export interface HookPlanVoice {
 }
 
 /** Seconds of only picture and ambience before the first line */
-export const HOOK_SILENT_OPEN_SEC = 4.5;
+export const HOOK_SILENT_OPEN_SEC = 6.5;
 /** Seconds a shot takes to dissolve over the one before it */
-export const HOOK_DISSOLVE_SEC = 0.7;
+export const HOOK_DISSOLVE_SEC = 1.2;
 /** The end: the last shot goes to black over this long, then this much black and silence before the Intro */
-export const HOOK_END_FADE_SEC = 1.8;
-export const HOOK_END_SILENCE_SEC = 0.6;
+export const HOOK_END_FADE_SEC = 2.5;
+export const HOOK_END_SILENCE_SEC = 1;
 
 /**
  * Lays a script out as pieces, the first time. The shape is fixed and calm: a few seconds of picture and
@@ -458,18 +458,21 @@ export function planHookBlock(
     const v = voice[i];
     const isLast = i === lineCount - 1;
     const lineStart = t;
-    const voiceAt = lineStart + 0.45;
+    // Picture alone before every line (a little less on the line of the years, whose shot already carries its year)
+    const leadSec = i === progressLine ? 1.2 : 1.5;
+    const voiceAt = lineStart + leadSec;
     say(i, voiceAt);
     lastVoiceEnd = voiceAt + v.durSec;
     // What the picture has to hold: the line, a breath, and at the end the closing word and the way to black
-    const need = hookFrameSec(0.45 + v.durSec + (isLast ? 0.5 + 2.4 + HOOK_END_FADE_SEC * 0.4 : 0.9));
+    // After the last line: two seconds of silence, then the closing word for about five and a half
+    const need = hookFrameSec(leadSec + v.durSec + (isLast ? 2 + 5.5 : 3));
     if (i === progressLine) {
       const steps = recipe.progress.filter((s) => !used.has(s.clip)).slice(0, 3);
-      const each = Math.max(2.4, need / Math.max(1, steps.length));
-      steps.forEach((step) => {
-        const shot = pushShot(step.clip, each, 2);
+      // The line is spoken over the first year alone; the years after it pass with only the music
+      steps.forEach((step, k) => {
+        const shot = pushShot(step.clip, k === 0 ? Math.max(4.5, leadSec + v.durSec + 1.3) : 4.5, 2);
         if (step.label) {
-          words.push({ id: newHookId('w'), text: step.label, place: 'corner', startSec: r3(hookFrameSec(shot.at + 0.5)), durSec: r3(hookFrameSec(Math.max(0.8, shot.durSec - 0.7))) });
+          words.push({ id: newHookId('w'), text: step.label, place: 'corner', startSec: r3(hookFrameSec(shot.at + 0.8)), durSec: r3(hookFrameSec(Math.max(1, shot.durSec - 1.1))) });
         }
       });
       if (steps.length > 0) continue;
@@ -478,8 +481,8 @@ export function planHookBlock(
     if (pool.length === 0) pool = spare();
     if (pool.length === 0) pool = [recipe.lines[i].clips[0] ?? openClip ?? 0].filter((n) => n > 0);
     // Long shots: about four seconds each, never under 2.6
-    const shots = Math.max(1, Math.min(pool.length, Math.round(need / 4.2) || 1));
-    const each = Math.max(2.6, need / shots);
+    const shots = Math.max(1, Math.min(pool.length, Math.round(need / 7) || 1));
+    const each = Math.max(3, need / shots);
     for (let k = 0; k < shots; k++) {
       const clip = pool[k];
       const lastShot = isLast && k === shots - 1;
@@ -491,8 +494,8 @@ export function planHookBlock(
   const picEnd = t;
   const word = recipe.words[0];
   if (word && picEnd - lastVoiceEnd > 1.2) {
-    const at = hookFrameSec(lastVoiceEnd + 0.45);
-    words.push({ id: newHookId('w'), text: word, startSec: r3(at), durSec: r3(hookFrameSec(Math.max(1.2, picEnd - at - 0.35))) });
+    const at = hookFrameSec(lastVoiceEnd + 2);
+    words.push({ id: newHookId('w'), text: word, startSec: r3(at), durSec: r3(hookFrameSec(Math.max(1.2, picEnd - at - 0.5))) });
   }
   // The end: black and silence before the Intro
   pushBlack(HOOK_END_SILENCE_SEC, 2);
@@ -504,7 +507,7 @@ export function planHookBlock(
     volume: 0.8,
     durSec: r3(Math.max(1, picEnd)),
     fromSec: 0,
-    fadeInSec: 3,
+    fadeInSec: 4,
     fadeOutSec: HOOK_END_FADE_SEC + 0.4,
   });
   return normalizeHookBlock({

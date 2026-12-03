@@ -3459,7 +3459,7 @@ export function buildStagePromptText(
   const silentClip2Sec = Math.max(0, clip1TimelineSec - clip1OnTimelineSec);
   const buildIntroCalibrationLines = (clip1Label: string, introNote: string, narrationLabel = '') => {
     if (introIsHook) {
-      return `  • OPENING HOOK TRAILER ("Gancho de apertura", ~25s): the published video opens with a short, calm cold open built APART in the editor from this documentary's own clips, with its own short lines. It is NOT part of this script and is NOT counted in the duration or in any timestamp below
+      return `  • OPENING HOOK TRAILER ("Gancho de apertura", ~45s): the published video opens with a short, calm cold open built APART in the editor from this documentary's own clips, with its own short lines. It is NOT part of this script and is NOT counted in the duration or in any timestamp below
   • Official Brand Intro: 00:00 - 00:08 (${fixedIntroSec}s fixed${introNote}), right after that trailer; every timestamp of this documentary is counted from the start of this Intro
   • Clip 1 (${clip1Label}): a ${c1Dur}s scene WITHOUT voiceover and WITHOUT on-screen text, used as the OPENING SHOT OF THE TRAILER (before the Intro); it takes no time of the documentary's clock
   • Narrative Voiceover Entry: Second ${fixedIntroSec} (${fmtCalibClock(fixedIntroSec)}), together with Clip 2, immediately after the Intro: there is NO silent opening. The trailer already hooked the viewer, so the narration starts directly inside the story
@@ -3863,7 +3863,7 @@ RULES (mandatory):
 - Build the strongest moments with the dossier's "MICRO-HISTORIAS" and "CITAS PARA PANTALLA", and use its "HUECOS Y PREGUNTAS ABIERTAS" and "ERRORES DE OTROS VIDEOS CORREGIDOS" as revelations our documentary can offer.
 - The 3 hooks differ in the opening image and first sentence (not in the subject). Each hook works with each of the 2 outlines and leads to the same climax: check the six combinations before writing them. ${
       introIsHook
-        ? `The video opens with a ~25s hook trailer built apart in the editor (it is not in the script); Clip 1 is that trailer's opening shot (no voiceover, no on-screen text, outside the documentary's clock) and the voiceover enters at ${fmtCalibClock(fixedIntroSec)}, right after the 8s Intro, directly inside the story: use exactly those times.`
+        ? `The video opens with a ~45s hook trailer built apart in the editor (it is not in the script); Clip 1 is that trailer's opening shot (no voiceover, no on-screen text, outside the documentary's clock) and the voiceover enters at ${fmtCalibClock(fixedIntroSec)}, right after the 8s Intro, directly inside the story: use exactly those times.`
         : `Clip 1 runs ${hookStartClock}–${clip1EndClock} without voiceover and the voiceover enters at ${voiceEntryClock}: use exactly those times.`
     }
 - The 2 outlines differ in structure (for example chronological vs. starting in the middle of the action, or one axis vs. two) telling the same story towards the same climax, with the 8s Intro${
@@ -4073,7 +4073,7 @@ Write the complete VOICEOVER SCRIPT 100% in Neutral Latin American Documentary S
           : ''
       }.${
         introIsHook
-          ? `\n- HOOK TRAILER BEFORE YOUR FIRST WORD (this documentary uses the "Gancho de apertura"): before the narration starts, the viewer has already seen a ~25-second hook trailer (built apart from this script, with its own lines) and the 8-second Official Brand Intro. So the narration enters directly inside the story: Paragraph 1 opens on the first scene itself, with no silent opening before it; never tease, summarize or re-sell what is coming beyond the mandatory Paragraph 2, and never refer to the trailer.`
+          ? `\n- HOOK TRAILER BEFORE YOUR FIRST WORD (this documentary uses the "Gancho de apertura"): before the narration starts, the viewer has already seen a ~45-second hook trailer (built apart from this script, with its own lines) and the 8-second Official Brand Intro. So the narration enters directly inside the story: Paragraph 1 opens on the first scene itself, with no silent opening before it; never tease, summarize or re-sell what is coming beyond the mandatory Paragraph 2, and never refer to the trailer.`
           : ''
       }
 - Close in a standalone final paragraph starting with "Déjanos saber en los comentarios..." and ending with the exact slogan: "Cada historia deja una huella. Aquí seguimos sus rastros."`;
@@ -4618,7 +4618,7 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
     const chaptersTimelineGuide =
       chaptersTimelineGuideBase && introIsHook
         ? `${chaptersTimelineGuideBase}\nIMPORTANT — OPENING HOOK TRAILER: the published video opens with a hook trailer of ${
-            hookTrailerSec > 0 ? `${hookTrailerSec} seconds` : 'about 25 seconds'
+            hookTrailerSec > 0 ? `${hookTrailerSec} seconds` : 'about 45 seconds'
           } placed BEFORE the 00:00 of this guide. ADD ${
             hookTrailerSec > 0 ? `${hookTrailerSec} seconds` : 'that length'
           } to every timestamp above when you write the chapters; the chapter at 00:00 covers the trailer and the opening.`

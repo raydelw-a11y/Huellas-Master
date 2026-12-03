@@ -608,7 +608,7 @@ Una vez que el usuario elija su preferencia, la IA generará y entregará los pr
 [/?UBICACION_INTRO_MARCA]
 [?UBICACION_INTRO_MARCA=INTRO_POST_GANCHO]
 - Regla Inquebrantable del Intro Oficial de Marca (Opción C: Gancho de apertura → Intro 8s → documental — Intro.mp4):
-  * El video publicado abre con un Gancho de apertura tranquilo (~25 segundos) que se arma aparte en el editor con clips del propio documental y sus propias frases. Ese gancho NO forma parte de este guion ni cuenta en la duración ni en los timestamps.
+  * El video publicado abre con un Gancho de apertura tranquilo (~45 segundos) que se arma aparte en el editor con clips del propio documental y sus propias frases. Ese gancho NO forma parte de este guion ni cuenta en la duración ni en los timestamps.
   * Justo después del gancho entra el Intro Oficial de Marca de 8 segundos (00:00 - 00:08 del reloj del documental, Intro.mp4).
   * La voz narrativa entra en 00:08, junto con el Clip 2, inmediatamente después del Intro: NO hay apertura muda ni texto en pantalla, y la narración empieza directamente dentro de la historia (el gancho ya atrapó al espectador).
   * El Clip 1 (escena sin voz y sin texto) se usa como plano de apertura del gancho, delante del Intro; no ocupa tiempo en el reloj del documental.
@@ -3594,7 +3594,7 @@ const PromptGenerator = ({
                           else if (val === 'EXCLUIR') labelText = 'Excluir texto de la voz narrativa de los prompts de los clips (prompts limpios cerrando solo con el sufijo "no text, no speech, no music")';
                           else if (val === 'INTRO_INICIO_00') labelText = 'Opción A (Por defecto — Intro 8s Inicial en 00:00 - 00:08 [Intro.mp4]): El documental abre en 00:00 - 00:08 con el Intro Oficial de 8s; luego entra el Clip 1 del Hook Sensorial sin voz (desplazando todos los timestamps +8s en el timeline)';
                           else if (val === 'INTRO_POST_SLOGAN') labelText = 'Opción B (Intro 8s Post-Promesa / Slogan [~00:25 - 00:35]): El mismo Intro Oficial de 8s (Intro.mp4) entra exactamente después del Párrafo 2 (Slogan Completo "...Aquí seguimos sus rastros."), con la voz en pausa durante esos 8s (la pausa la pone el editor) y sumando +8s al conteo de clips desde el Capítulo 1 (Párrafo 3)';
-                          else if (val === 'INTRO_POST_GANCHO') labelText = 'Opción C (Gancho de apertura → Intro 8s → documental): El video abre con un gancho tranquilo (~25s, se arma en el editor con clips del propio documental); luego el Intro Oficial de 8s y la voz entra justo después, sin Clip 1 mudo ni texto en pantalla';
+                          else if (val === 'INTRO_POST_GANCHO') labelText = 'Opción C (Gancho de apertura → Intro 8s → documental): El video abre con un gancho tranquilo (~45s, se arma en el editor con clips del propio documental); luego el Intro Oficial de 8s y la voz entra justo después, sin Clip 1 mudo ni texto en pantalla';
                           else if (val === 'SIN_INTRO') labelText = 'Sin Intro de Marca (Omitir el Intro en este episodio)';
 
                           return (
