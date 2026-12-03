@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 29) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 29;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 30) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 30;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -5478,25 +5478,82 @@
   let queueDrainTimer = null;
   function startQueueDrainWhenIdle() {
     if (queueDrainTimer) return;
-    const startedAt = Date.now();
     let warned = false;
+    // That unfinished answer can be a dead one: its text stopped growing and "Stop" stays on for good (Video 33,
+    // 12/03/2026: stuck at 19,679 characters while the next order waited). After 2 minutes with "Stop" on and
+    // not one character of change, this presses "Stop" itself so the queued order goes out (user decision
+    // 12/03/2026). Never on a Deep Research chat: a report can sit unchanged for many minutes while it works.
+    const stalledAnswerSnapshot = () => {
+      try {
+        const els = getModelResponseElements();
+        const last = els.length ? els[els.length - 1] : null;
+        return `${els.length}|${last ? String(last.textContent || '').length : 0}`;
+      } catch {
+        return '';
+      }
+    };
+    let lastSnapshot = stalledAnswerSnapshot();
+    let lastChangeAt = Date.now();
+    let stopPressedAt = 0;
     queueDrainTimer = setInterval(() => {
       if (promptQueue.length === 0) {
         clearInterval(queueDrainTimer);
         queueDrainTimer = null;
         return;
       }
-      if (isBusyWithOrder || activeWatchTimer !== null) return;
+      if (isBusyWithOrder || activeWatchTimer !== null) {
+        lastChangeAt = Date.now();
+        return;
+      }
       if (!isGeminiStillGenerating()) {
         processNextQueuedPrompt();
         return;
       }
-      if (!warned && Date.now() - startedAt > 120000) {
+      const snapshotNow = stalledAnswerSnapshot();
+      if (snapshotNow !== lastSnapshot) {
+        lastSnapshot = snapshotNow;
+        lastChangeAt = Date.now();
+      }
+      const stalledMs = Date.now() - lastChangeAt;
+      const stageOfQueued = { stageNumber: promptQueue[0] && promptQueue[0].stageNumber };
+      if (!stopPressedAt && stalledMs > 120000) {
+        let looksLikeDeepResearch = false;
+        try {
+          looksLikeDeepResearch =
+            Boolean(document.querySelector('deep-research-immersive-panel')) ||
+            Boolean(findDeepResearchStartPlanButton()) ||
+            hasDeepResearchSuffix((document.title || '').replace(/\s*-\s*Google Gemini\s*$/i, '').trim());
+        } catch {}
+        const stopBtn = looksLikeDeepResearch
+          ? null
+          : Array.from(
+              document.querySelectorAll(
+                'button[aria-label*="Stop" i], button[aria-label*="Detener" i], button[aria-label*="Interrumpir" i], button.stop-button, button.send-button.stop, .send-button-container.stop button'
+              )
+            ).find((b) => isElementVisibleInDom(b));
+        stopPressedAt = Date.now();
+        try {
+          chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:queue-pressed-stop', data: { stage: stageOfQueued.stageNumber, stalledMs, snapshot: snapshotNow, pressed: Boolean(stopBtn), deepResearch: looksLikeDeepResearch, hidden: document.hidden } }).catch(() => {});
+        } catch {}
+        if (stopBtn) {
+          try {
+            stopBtn.click();
+          } catch {}
+          reportStatus(
+            'WORKING',
+            '⏹️ La respuesta anterior de ese chat llevaba 2 minutos parada con «Stop»; se pulsó «Stop» para que salga la orden en cola.',
+            stageOfQueued
+          );
+          return;
+        }
+      }
+      // "Stop" could not be pressed (or pressing it changed nothing after 20 s): ask the user, once
+      if (!warned && stopPressedAt && Date.now() - stopPressedAt > 20000) {
         warned = true;
         reportStatus(
           'WORKING',
           '⚠️ El chat de Gemini muestra una respuesta sin terminar (botón «Stop») desde hace más de 2 minutos y la orden sigue en cola. Pulsa «Stop» en ese chat de Gemini para que salga.',
-          { stageNumber: promptQueue[0] && promptQueue[0].stageNumber }
+          stageOfQueued
         );
       }
     }, 2000);
