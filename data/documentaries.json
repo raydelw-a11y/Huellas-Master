@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-03T22:41:29.190Z",
+    "updatedAt": "2026-12-03T22:43:14.518Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -236,7 +236,8 @@
       "PROP_P6_OPT22": "",
       "PROP_P6_OPT23": "",
       "PROP_P6_OPT24": "",
-      "PROP_P6_OPT25": ""
+      "PROP_P6_OPT25": "",
+      "GEMINI_CHAT_URL": "https://gemini.google.com/app/6dc337cf727b57c1"
     },
     "compiledMasterPrompt": "",
     "topic": "La Flota de Indias: cómo España cruzó durante más de dos siglos un océano lleno de piratas con el mayor tesoro del mundo. Paradoja central: las películas muestran piratas asaltando galeones cargados de oro, pero en más de doscientos años casi nunca se capturó una flota entera.\n\nTÍTULO: \"Cómo España cruzó un océano lleno de piratas con el mayor tesoro del mundo (Flota de Indias)\". Alternativa: \"Por qué los piratas casi nunca lograron robar el tesoro español\".\n\nMINIATURA: ilustración estilo caricatura, SIN TEXTO: un galeón español enorme rebosando plata, rodeado de barquitos piratas diminutos con cara de frustración; detalle cómico: un loro con parche en el ojo.\n\nGANCHO (primeros 12 s, con chiste): \"Durante más de doscientos años, el mayor tesoro del planeta cruzó el Atlántico cada año, por la misma ruta y casi en las mismas fechas. Todos los piratas del mundo lo sabían. Y casi nunca consiguieron tocarlo.\"\n\nMETÁFORA CENTRAL (repetir a lo largo del video): \"La caja fuerte que cruzaba el océano.\"\n\nESTRUCTURA (un giro cada 30-45 s, sin relleno):\n1) Potosí y Zacatecas: la montaña de plata y el problema de llevarla hasta España.\n2) Los primeros asaltos de corsarios franceses y la decisión de navegar en convoy.\n3) El sistema: dos flotas al año (Nueva España y Tierra Firme); Sevilla y la Casa de Contratación; Veracruz, Portobelo y Cartagena; La Habana como punto de reunión para el regreso.\n4) El galeón como caja fuerte flotante y los galeones de escolta (Armada de la Guardia).\n5) La ruta: la burocracia que registraba cada moneda, el tren de mulas por el istmo de Panamá y la feria de Portobelo.\n6) GIRO: el verdadero enemigo no eran los piratas, sino los huracanes (flota de 1622 con el Nuestra Señora de Atocha; flota de 1715).\n7) Las pocas veces que falló: Piet Hein en la bahía de Matanzas (1628), Blake (1656-1657), Vigo (1702) y el galeón San José (1708).\n8) Ironía final: la plata que llegaba intacta arruinó a España (inflación, deudas, bancarrotas de Felipe II) y acabó en manos de banqueros extranjeros y en China; el real de a ocho como primera moneda mundial.\n9) PREGUNTA FINAL polémica para comentarios: \"¿De quién debe ser hoy el tesoro del galeón San José: de España, de Colombia, de los pueblos de donde salió la plata o de quien lo rescate?\"\n\nTONO: divulgativo, ágil y con humor seco, estilo explicador ilustrado; ritmo sin relleno. PÚBLICO: hispanohablante, sobre todo México y España. DURACIÓN OBJETIVO: ~9-10 minutos.\n\nVERIFICAR en la investigación (todos los datos y fechas son de memoria): años de inicio y fin del sistema de flotas; cuántas flotas enteras se perdieron ante enemigos y cuántas por tormentas; cifras de plata de Potosí y Zacatecas y del total que cruzó el Atlántico; primeros asaltos de corsarios franceses que motivaron el convoy; número de flotas al año, fechas de salida y puertos; fechas, barcos y botín de Matanzas (1628), Blake (1656-1657), Vigo (1702) y San José (1708); naufragios de 1622 (Atocha) y 1715; número y fechas de las bancarrotas de Felipe II; qué parte de la plata acabó en China y con banqueros genoveses y alemanes; el real de a ocho como moneda mundial; estado actual del litigio por el San José.",
@@ -312,7 +313,8 @@
     "downloadFolderPath": "/Users/raydelsantana/Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Videos/Video 33 La Flota de Indias",
     "geminiChatTitle": "Video 33 La Flota de Indias",
     "geminiDeepResearchChatUrl": "https://gemini.google.com/app/f904b1bedac423b0",
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
+    "geminiChatUrl": "https://gemini.google.com/app/6dc337cf727b57c1"
   },
   {
     "id": "doc-1795644959273-rmqo",
