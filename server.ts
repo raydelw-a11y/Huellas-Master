@@ -29458,32 +29458,91 @@ async function probeHookScene(file: string): Promise<{ dur: number; hasAudio: bo
 const HOOK_PROXY_DIR = path.join(HOOK_BLOCKS_DIR, '_proxy');
 const hookProxyJobs = new Map<string, Promise<string>>();
 /** A small, quick-to-seek copy of a scene for the page's preview (the export always reads the real file). */
-function ensureHookSceneProxy(file: string): Promise<string> {
+/** Where a scene's small copy is kept and whether it is already there. */
+function hookSceneProxyInfo(file: string): { key: string; out: string; ready: boolean } {
   const st = fs.statSync(file);
   const key = sha1Of(`${file}|${Math.round(st.mtimeMs)}|${st.size}`).slice(0, 20);
   const out = path.join(HOOK_PROXY_DIR, `${key}.mp4`);
+  let ready = false;
   try {
-    if (fs.statSync(out).size > 1000) return Promise.resolve(out);
+    ready = fs.statSync(out).size > 1000;
   } catch {}
+  return { key, out, ready };
+}
+// Two small copies are made at a time: a dozen at once (a player asking for every scene of a fast run)
+// left the Mac without breath and the page without free connections
+let hookProxyRunning = 0;
+const hookProxyWaiting: Array<() => void> = [];
+function hookProxySlot(): Promise<void> {
+  if (hookProxyRunning < 2) {
+    hookProxyRunning += 1;
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => hookProxyWaiting.push(resolve));
+}
+function hookProxyRelease(): void {
+  const next = hookProxyWaiting.shift();
+  if (next) next();
+  else hookProxyRunning = Math.max(0, hookProxyRunning - 1);
+}
+function ensureHookSceneProxy(file: string): Promise<string> {
+  const { key, out, ready } = hookSceneProxyInfo(file);
+  if (ready) return Promise.resolve(out);
   let job = hookProxyJobs.get(key);
   if (!job) {
     fs.mkdirSync(HOOK_PROXY_DIR, { recursive: true });
     const tmp = path.join(HOOK_PROXY_DIR, `${key}.haciendo.mp4`);
-    job = new Promise<string>((resolve, reject) => {
+    job = hookProxySlot().then(() => new Promise<string>((resolve, reject) => {
       execFile(
         getFfmpegPath(),
         ['-hide_banner', '-v', 'error', '-y', '-i', file, '-an', '-vf', 'scale=960:-2:flags=bilinear,fps=30', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-g', '10', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp],
         { timeout: 180000 },
         (err) => {
+          hookProxyRelease();
           if (err || !fs.existsSync(tmp)) return reject(new Error('No se pudo preparar la escena para la vista previa.'));
           fs.renameSync(tmp, out);
           resolve(out);
         }
       );
-    }).finally(() => hookProxyJobs.delete(key));
+    })).finally(() => hookProxyJobs.delete(key));
     hookProxyJobs.set(key, job);
   }
   return job;
+}
+/** The files of the scenes a gancho uses (each once). */
+function hookBlockSceneFiles(docId: string, hook: HookBlock | null): string[] {
+  if (!hook) return [];
+  const used = new Set<number>(hook.video.filter((p) => p.type === 'clip' && p.clip).map((p) => Number(p.clip)));
+  if (used.size === 0) return [];
+  return hookSceneCatalog(hookScenesDoc(docId, hook.scenesFrom))
+    .filter((s) => used.has(s.clip))
+    .map((s) => s.file);
+}
+/** How many of a gancho's scenes already have their small copy for the page's player. */
+function hookBlockProxyState(docId: string, hook: HookBlock | null): { ready: number; total: number } {
+  let ready = 0;
+  const files = hookBlockSceneFiles(docId, hook);
+  for (const f of files) {
+    try {
+      if (hookSceneProxyInfo(f).ready) ready += 1;
+    } catch {}
+  }
+  return { ready, total: files.length };
+}
+/** Makes the small copies a gancho's player needs (the ones missing), two at a time. */
+async function prepareHookBlockProxies(docId: string, hook: HookBlock | null, onProgress?: (done: number, total: number) => void): Promise<void> {
+  const files = hookBlockSceneFiles(docId, hook);
+  let done = 0;
+  await Promise.all(
+    files.map((f) =>
+      ensureHookSceneProxy(f)
+        .catch(() => '')
+        .then(() => {
+          done += 1;
+          onProgress?.(done, files.length);
+        })
+    )
+  );
 }
 
 const HOOK_SONG_NAMES = ['musica.mp3', 'musica.m4a', 'musica.wav'];
@@ -29660,8 +29719,15 @@ async function buildHookBlockFromRecipe(docId: string, rawRecipe: any, scenesFro
     { scenesFrom }
   );
   hook = await placeHookSong(docId, hook);
-  job.pct = 95;
-  return writeHookBlock(docId, hook);
+  job.pct = 80;
+  const saved = writeHookBlock(docId, hook);
+  // 3. The small copies of its scenes, so the page's player has picture from the first play
+  job.step = 'Preparando la vista previa';
+  await prepareHookBlockProxies(docId, saved, (done, total) => {
+    job.step = `Preparando la vista previa: escena ${done} de ${total}`;
+    job.pct = Math.max(job.pct, Math.round(80 + (done / Math.max(1, total)) * 19));
+  });
+  return saved;
 }
 
 const hookSoundChains = new Map<string, Promise<any>>();
@@ -30052,6 +30118,9 @@ app.get('/api/hook-block', (req, res) => {
     const preview = readJsonSafe(path.join(hookBlockDirFor(docId), 'vista.json'));
     const previewOk = preview?.fileName && fs.existsSync(path.join(hookBlockDirFor(docId), String(preview.fileName)));
     const scenesFrom = String(hook?.scenesFrom || draft?.scenesFrom || '');
+    const proxies = hookBlockProxyState(docId, hook);
+    // A gancho saved before its small copies existed (or with scenes changed by hand): they are made now
+    if (proxies.ready < proxies.total) void prepareHookBlockProxies(docId, hook).catch(() => {});
     const scenes =
       String(req.query.scenes || '') === '1'
         ? hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).map((s) => ({
@@ -30071,6 +30140,7 @@ app.get('/api/hook-block', (req, res) => {
       song: song ? path.basename(song) : '',
       preview: previewOk ? { ...preview, url: hookBlockFileUrl(docId, String(preview.fileName), Number(preview.builtAt) || 0) } : null,
       scenesFrom,
+      proxies,
       ...(scenes ? { scenes } : {}),
     });
   } catch (err: any) {
@@ -30086,7 +30156,8 @@ app.post('/api/hook-block/save', (req, res) => {
     if (!doc || !req.body?.hook) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
     const prev = readHookBlock(docId);
     const hook = writeHookBlock(docId, { ...req.body.hook, recipe: req.body.hook.recipe || prev?.recipe, scenesFrom: req.body.hook.scenesFrom ?? prev?.scenesFrom });
-    res.json({ ok: true, hook, durationSec: hookDurationSec(hook) });
+    void prepareHookBlockProxies(docId, hook).catch(() => {});
+    res.json({ ok: true, hook, durationSec: hookDurationSec(hook), proxies: hookBlockProxyState(docId, hook) });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar el gancho.') });
   }
@@ -30277,9 +30348,16 @@ app.get('/api/hook-block/scene', async (req, res) => {
     const scenesFrom = String(hook?.scenesFrom || readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || '');
     const scene = hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).find((s) => s.clip === clip);
     if (!scene) return res.status(404).json({ ok: false, error: 'Esa escena no está en esta Mac.' });
-    const proxy = await ensureHookSceneProxy(scene.file);
+    const info = hookSceneProxyInfo(scene.file);
+    if (!info.ready) {
+      // Being made: the page asks again in a moment instead of keeping a connection waiting on it
+      void ensureHookSceneProxy(scene.file).catch(() => {});
+      res.setHeader('Retry-After', '2');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(503).json({ ok: false, preparing: true });
+    }
     res.setHeader('Cache-Control', 'private, max-age=3600');
-    res.sendFile(proxy);
+    res.sendFile(info.out);
   } catch (err: any) {
     res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo preparar la escena.') });
   }

@@ -24246,7 +24246,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                         }
                         className="absolute top-0.5 bottom-0.5 px-1 rounded bg-slate-900 border border-dashed border-slate-700 text-[8px] text-slate-400 flex items-center justify-center truncate"
                       >
-                        00:00-00:0{voiceStartOffsetSec} (Hook)
+                        00:00-00:0{voiceStartOffsetSec} ({isHookDoc ? 'Intro' : 'Hook'})
                       </div>
                     )}
                     {captions.map((cap) => {

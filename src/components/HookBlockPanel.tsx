@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntimeOrigin, withTunnelAccessParam } from '../utils/mediaBridge';
-import { ensureViralFont, viralFontCssFamily } from '../utils/viralFonts';
+import { ensureViralFont, measureViralTextWidth100, viralFontCssFamily } from '../utils/viralFonts';
 import { viralFontById } from '../utils/viralStyle';
 import {
   HOOK_MAX_SEC,
@@ -33,6 +33,8 @@ const HOOK_GEMINI_STAGE = 970;
 /** Track number of a Suno song that is not one of the documentary's (the Etapa 8 queue ignores it) */
 const HOOK_SONG_TRACK = 971;
 const SONG_WAIT_MS = 10 * 60 * 1000;
+/** Video decks of the player: the scene on screen plus the next ones, loaded ahead (the final run changes shot every 0.4 s) */
+const HOOK_DECKS = 6;
 const SCRIPT_WAIT_MS = 6 * 60 * 1000;
 
 function hookServerOrigin(): string {
@@ -68,6 +70,8 @@ interface HookServerState {
   job: HookJob | null;
   song: string;
   preview: { url: string; builtAt: number; hookUpdatedAt?: number; durationSec?: number; lufs?: number | null; provisionalMusic?: boolean } | null;
+  /** Scenes of the gancho whose small copy for this player is ready on the Mac */
+  proxies?: { ready: number; total: number };
   scenes?: HookSceneInfo[];
 }
 
@@ -165,8 +169,10 @@ export function HookBlockPanel(props: {
   const saveTimerRef = useRef<number | null>(null);
   const soundSeqRef = useRef<number>(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const deckRefs = useRef<Array<HTMLVideoElement | null>>([null, null, null]);
-  const deckPieceRef = useRef<string[]>(['', '', '']);
+  const deckRefs = useRef<Array<HTMLVideoElement | null>>(Array.from({ length: HOOK_DECKS }, () => null));
+  const deckPieceRef = useRef<string[]>(Array.from({ length: HOOK_DECKS }, () => ''));
+  /** When a deck's scene failed to load (its small copy was still being made): it is asked for again a moment later */
+  const deckRetryAtRef = useRef<number[]>(Array.from({ length: HOOK_DECKS }, () => 0));
   const clockRef = useRef<number>(0);
   const playingRef = useRef<boolean>(false);
   const wallRef = useRef<{ at: number; from: number }>({ at: 0, from: 0 });
@@ -237,11 +243,14 @@ export function HookBlockPanel(props: {
 
   // While a job runs on the Mac, or a script is awaited from Gemini, the Mac is asked every few seconds
   const jobRunning = server?.job?.status === 'running';
+  const proxiesReady = server?.proxies?.ready ?? 0;
+  const proxiesTotal = server?.proxies?.total ?? 0;
+  const proxiesPending = open && proxiesTotal > 0 && proxiesReady < proxiesTotal;
   useEffect(() => {
-    if (!docId || (!jobRunning && !waitingScriptSince)) return;
-    const timer = window.setInterval(() => void load(false), jobRunning ? 2000 : 4000);
+    if (!docId || (!jobRunning && !waitingScriptSince && !proxiesPending)) return;
+    const timer = window.setInterval(() => void load(false), jobRunning || proxiesPending ? 2000 : 4000);
     return () => window.clearInterval(timer);
-  }, [docId, jobRunning, waitingScriptSince, load]);
+  }, [docId, jobRunning, waitingScriptSince, proxiesPending, load]);
 
   // A finished job: its result is taken in
   useEffect(() => {
@@ -434,23 +443,36 @@ export function HookBlockPanel(props: {
     if (!h) return;
     const st = hookVideoStarts(h.video);
     const cur = pieceIndexAt(t);
-    for (let k = 0; k < 3; k++) {
-      const idx = cur + k;
-      const piece = idx >= 0 ? h.video[idx] : undefined;
-      // Each piece always uses the same deck (its position modulo 3), so the two after it are loading in the others
-      const deckNo = ((idx % 3) + 3) % 3;
+    // Each scene piece always uses the same deck (its order among the scene pieces, modulo the decks), so the
+    // ones that follow are loading in the other decks while this one plays
+    const clipPieces: number[] = [];
+    h.video.forEach((p, i) => {
+      if (p.type === 'clip' && p.clip) clipPieces.push(i);
+    });
+    const firstOrd = clipPieces.findIndex((i) => i >= Math.max(0, cur));
+    const wanted = new Map<number, number>(); // deck -> index of the piece it holds
+    if (firstOrd >= 0) {
+      for (let k = 0; k < HOOK_DECKS && firstOrd + k < clipPieces.length; k++) {
+        wanted.set((firstOrd + k) % HOOK_DECKS, clipPieces[firstOrd + k]);
+      }
+    }
+    const now = performance.now();
+    for (let deckNo = 0; deckNo < HOOK_DECKS; deckNo++) {
       const el = deckRefs.current[deckNo];
       if (!el) continue;
-      if (!piece || piece.type !== 'clip' || !piece.clip) {
-        if (k === 0) el.style.opacity = '0';
+      const idx = wanted.get(deckNo);
+      const piece = idx !== undefined ? h.video[idx] : undefined;
+      if (!piece || idx === undefined) {
+        el.style.opacity = '0';
+        if (!el.paused) el.pause();
         continue;
       }
-      const scene = sceneByClipRef.current.get(piece.clip);
+      const scene = sceneByClipRef.current.get(piece.clip as number);
       const key = `${piece.id}|${piece.clip}`;
-      if (scene && deckPieceRef.current[deckNo] !== key) {
+      if (scene && deckPieceRef.current[deckNo] !== key && now >= deckRetryAtRef.current[deckNo]) {
         deckPieceRef.current[deckNo] = key;
         const src = hookMedia(scene.url);
-        if (el.getAttribute('data-src') !== src) {
+        if (el.getAttribute('data-src') !== src || el.error) {
           el.setAttribute('data-src', src);
           el.src = src;
         }
@@ -459,7 +481,7 @@ export function HookBlockPanel(props: {
         } catch {}
       }
       const speed = Number(piece.speed) || 1;
-      if (k === 0) {
+      if (idx === cur) {
         const local = (Number(piece.fromSec) || 0) + Math.max(0, t - st[idx]) * speed;
         el.playbackRate = speed;
         if (Math.abs(el.currentTime - local) > (isPlaying ? 0.18 : 0.04)) {
@@ -483,8 +505,6 @@ export function HookBlockPanel(props: {
         el.style.zIndex = '1';
       }
     }
-    // The deck no piece is using right now stays hidden
-    if (cur >= 0 && h.video[cur]?.type === 'black') for (const el of deckRefs.current) if (el) el.style.opacity = '0';
   }, []);
   const sceneByClipRef = useRef(sceneByClip);
   sceneByClipRef.current = sceneByClip;
@@ -563,9 +583,10 @@ export function HookBlockPanel(props: {
   // The picture follows the pieces when they change or the screen opens
   useEffect(() => {
     if (!open) return;
-    deckPieceRef.current = ['', '', ''];
+    deckPieceRef.current = Array.from({ length: HOOK_DECKS }, () => '');
+    deckRetryAtRef.current = Array.from({ length: HOOK_DECKS }, () => 0);
     syncDecks(clockRef.current, playingRef.current);
-  }, [open, hook, sceneByClip, syncDecks]);
+  }, [open, tab, hook, sceneByClip, proxiesReady, syncDecks]);
 
   // A new mix: the player keeps its place
   useEffect(() => {
@@ -617,27 +638,6 @@ export function HookBlockPanel(props: {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, pause]);
-
-  // The scenes' small copies are asked for ahead, so the first play does not wait on them
-  useEffect(() => {
-    if (!open || !hook || scenes.length === 0) return;
-    let stopped = false;
-    const wanted = Array.from(new Set(hook.video.filter((p) => p.type === 'clip' && p.clip).map((p) => p.clip as number)));
-    void (async () => {
-      for (const clip of wanted) {
-        if (stopped) return;
-        const scene = sceneByClip.get(clip);
-        if (!scene) continue;
-        try {
-          await fetch(hookMedia(scene.url), { headers: { Range: 'bytes=0-1' } });
-        } catch {}
-      }
-    })();
-    return () => {
-      stopped = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, scenes.length, hook?.video.map((p) => p.clip).join(',')]);
 
   useEffect(() => {
     const el = lanesRef.current;
@@ -1231,8 +1231,8 @@ export function HookBlockPanel(props: {
               <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
                 {/* Player */}
                 <div className="lg:flex-1 min-h-0 p-2 flex flex-col gap-1.5 items-center justify-start">
-                  <div className="relative w-full max-w-[860px] bg-black rounded-lg overflow-hidden border border-slate-800" style={{ aspectRatio: '16 / 9' }}>
-                    {[0, 1, 2].map((k) => (
+                  <div className="relative w-full max-w-[860px] bg-black rounded-lg overflow-hidden border border-slate-800" style={{ aspectRatio: '16 / 9', containerType: 'size' }}>
+                    {Array.from({ length: HOOK_DECKS }, (_, k) => (
                       <video
                         key={k}
                         ref={(el) => {
@@ -1241,26 +1241,41 @@ export function HookBlockPanel(props: {
                         muted
                         playsInline
                         preload="auto"
+                        onError={() => {
+                          // Its small copy is still being made on the Mac: it is asked for again in a moment
+                          deckPieceRef.current[k] = '';
+                          deckRetryAtRef.current[k] = performance.now() + 2000;
+                        }}
                         className="absolute inset-0 w-full h-full object-cover"
                         style={{ opacity: 0 }}
                       />
                     ))}
-                    {activeWords.map((w) => (
-                      <div key={w.id} className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none px-4">
-                        <span
-                          style={{
-                            fontFamily: wordFont ? viralFontCssFamily(wordFont) : 'Impact, sans-serif',
-                            fontSize: `min(${Math.max(8, Math.min(22, 150 / Math.max(4, w.text.length)))}cqw, 34cqh)`,
-                            letterSpacing: '0.06em',
-                            lineHeight: 1,
-                            color: '#faf8f4',
-                            textShadow: '0 0.04em 0.12em rgba(0,0,0,0.85), 0 0 0.02em #101010',
-                          }}
-                        >
-                          {w.text}
-                        </span>
+                    {proxiesPending && (
+                      <div className="absolute left-2 top-2 z-20 px-2 py-1 rounded bg-black/70 border border-amber-400/50 text-[11px] text-amber-100 pointer-events-none">
+                        ⏳ Preparando las escenas para la vista previa… {proxiesReady} de {proxiesTotal}
                       </div>
-                    ))}
+                    )}
+                    {activeWords.map((w) => {
+                      // As in the export: one line, centred, as wide as 86% of the frame at most
+                      const width100 = Math.max(40, wordFont ? measureViralTextWidth100(wordFont, w.text, 6) : w.text.length * 30);
+                      return (
+                        <div key={w.id} className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+                          <span
+                            style={{
+                              fontFamily: wordFont ? viralFontCssFamily(wordFont) : 'Impact, sans-serif',
+                              fontSize: `min(30cqh, ${(8600 / width100).toFixed(2)}cqw)`,
+                              letterSpacing: '0.06em',
+                              lineHeight: 1,
+                              whiteSpace: 'nowrap',
+                              color: '#faf8f4',
+                              textShadow: '0 0.04em 0.12em rgba(0,0,0,0.85), 0 0 0.02em #101010',
+                            }}
+                          >
+                            {w.text}
+                          </span>
+                        </div>
+                      );
+                    })}
                     <audio ref={audioRef} preload="auto" />
                   </div>
                   <div className="w-full max-w-[860px] flex items-center gap-2 flex-wrap text-[11px]">
