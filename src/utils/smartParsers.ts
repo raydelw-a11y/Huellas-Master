@@ -2416,7 +2416,144 @@ function finalizeCleanFlowPromptParagraph(
   return `Clip ${numStr}: ${body}, ${physicsClause}, with subtle ambient foley of ${foleyClause}. ${FROZEN_FLOW_CLOSING_CLAUSE} fix the name to Clip_${numStr}_generate_a_video_in_16_9`;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Memoria acotada de los limpiadores de prompts.
+// Limpiar un prompt es caro (decenas de expresiones regulares) y la fusión de documentales pide de nuevo la limpieza
+// de TODOS los prompts de TODOS los clips en cada pasada (~3.6 s con 8 documentales). Los limpiadores son funciones
+// puras (mismo texto + mismas referencias + mismas opciones ⇒ mismo resultado), así que el resultado se recuerda.
+// La memoria tiene tope de entradas y de caracteres: al pasarse, se descarta primero lo que lleva más sin usarse.
+// No cambia NINGÚN resultado: con contexto de documento (docContextText) o textos enormes se calcula sin memoria.
+// ---------------------------------------------------------------------------------------------------------------
+// Con 8 documentales (~600 clips) ocupa unas 1.700 entradas y 2,9 millones de caracteres
+const PROMPT_CLEANER_MEMO_MAX_ENTRIES = 10000;
+const PROMPT_CLEANER_MEMO_MAX_CHARS = 16_000_000;
+const PROMPT_CLEANER_MEMO_MAX_TEXT_CHARS = 20_000;
+const PROMPT_CLEANER_MEMO_MAX_REFERENCE_SETS = 300;
+const promptCleanerMemo = new Map<string, string | boolean>();
+let promptCleanerMemoChars = 0;
+let promptCleanerMemoHits = 0;
+let promptCleanerMemoMisses = 0;
+// Cada conjunto distinto de referencias recibe un número corto para la clave (el contenido completo sería enorme)
+const referencesMemoIdBySignature = new Map<string, number>();
+let referencesMemoNextId = 1;
+let referencesMemoIdByArray = new WeakMap<object, { id: number; quick: string }>();
+
+function resetPromptCleanerMemo(): void {
+  promptCleanerMemo.clear();
+  promptCleanerMemoChars = 0;
+  referencesMemoIdBySignature.clear();
+  referencesMemoIdByArray = new WeakMap();
+}
+
+// Huella barata de una lista de referencias: detecta que la MISMA lista fue cambiada en sitio desde que se numeró
+function quickReferencesFingerprint(references: ReferenceAsset[]): string {
+  let out = String(references.length);
+  for (const r of references) {
+    const a = (r || {}) as any;
+    out += `|${String(a.tag || '').length}:${String(a.category || '')}:${String(a.type || '')}:${String(a.prompt || '').length}:${String(a.visualPrompt || '').length}:${String(a.description || '').length}`;
+  }
+  return out;
+}
+
+// 0 = sin referencias; -1 = no se pudo identificar (se calcula sin memoria)
+function referencesMemoId(references?: ReferenceAsset[]): number {
+  if (!Array.isArray(references)) return 0;
+  try {
+    const quick = quickReferencesFingerprint(references);
+    const known = referencesMemoIdByArray.get(references);
+    if (known && known.quick === quick) return known.id;
+    // Todo el contenido menos la imagen (los limpiadores no la leen y puede pesar megas)
+    const signature = JSON.stringify(references, (key, value) => (key === 'imageUrl' ? undefined : value));
+    let id = referencesMemoIdBySignature.get(signature);
+    if (!id) {
+      if (referencesMemoIdBySignature.size >= PROMPT_CLEANER_MEMO_MAX_REFERENCE_SETS) resetPromptCleanerMemo();
+      id = referencesMemoNextId++;
+      referencesMemoIdBySignature.set(signature, id);
+    }
+    referencesMemoIdByArray.set(references, { id, quick });
+    return id;
+  } catch {
+    return -1;
+  }
+}
+
+function promptCleanerMemoKey(
+  kind: 'I' | 'V' | 'H',
+  text: string,
+  references?: ReferenceAsset[],
+  options?: SanitizeFlowPromptOptions
+): string | null {
+  if (typeof text !== 'string' || !text || text.length > PROMPT_CLEANER_MEMO_MAX_TEXT_CHARS) return null;
+  const refId = referencesMemoId(references);
+  if (refId < 0) return null;
+  let optionsKey = '';
+  if (options !== undefined) {
+    try {
+      optionsKey = JSON.stringify(options) || 'null';
+    } catch {
+      return null;
+    }
+  }
+  return `${kind}\u0001${refId}\u0001${optionsKey}\u0001${text}`;
+}
+
+function promptCleanerMemoGet(key: string): string | boolean | undefined {
+  const hit = promptCleanerMemo.get(key);
+  if (hit === undefined) {
+    promptCleanerMemoMisses++;
+    return undefined;
+  }
+  promptCleanerMemoHits++;
+  // Lo recién usado pasa al final de la cola (lo que se descarta primero es lo más antiguo sin usar)
+  promptCleanerMemo.delete(key);
+  promptCleanerMemo.set(key, hit);
+  return hit;
+}
+
+function promptCleanerMemoSet(key: string, value: string | boolean): void {
+  if (promptCleanerMemo.has(key)) return;
+  promptCleanerMemo.set(key, value);
+  promptCleanerMemoChars += key.length + (typeof value === 'string' ? value.length : 1);
+  while (
+    promptCleanerMemo.size > PROMPT_CLEANER_MEMO_MAX_ENTRIES ||
+    promptCleanerMemoChars > PROMPT_CLEANER_MEMO_MAX_CHARS
+  ) {
+    const oldestKey = promptCleanerMemo.keys().next().value as string | undefined;
+    if (oldestKey === undefined) break;
+    const oldestValue = promptCleanerMemo.get(oldestKey);
+    promptCleanerMemo.delete(oldestKey);
+    promptCleanerMemoChars -= oldestKey.length + (typeof oldestValue === 'string' ? oldestValue.length : 1);
+  }
+}
+
+// Solo para medir (bancos de prueba): cuánto ocupa la memoria de los limpiadores y cuánto se aprovecha
+export function getPromptCleanerMemoStats(): { entries: number; chars: number; hits: number; misses: number } {
+  return {
+    entries: promptCleanerMemo.size,
+    chars: promptCleanerMemoChars,
+    hits: promptCleanerMemoHits,
+    misses: promptCleanerMemoMisses,
+  };
+}
+
 export function sanitizeImagePromptForFlowSafety(
+  rawImagePrompt: string,
+  references?: ReferenceAsset[],
+  docContextText?: string,
+  options?: SanitizeFlowPromptOptions
+): string {
+  const memoKey = docContextText ? null : promptCleanerMemoKey('I', rawImagePrompt, references, options);
+  if (memoKey === null) {
+    return sanitizeImagePromptForFlowSafetyUncached(rawImagePrompt, references, docContextText, options);
+  }
+  const remembered = promptCleanerMemoGet(memoKey);
+  if (typeof remembered === 'string') return remembered;
+  const cleaned = sanitizeImagePromptForFlowSafetyUncached(rawImagePrompt, references, docContextText, options);
+  if (typeof cleaned === 'string') promptCleanerMemoSet(memoKey, cleaned);
+  return cleaned;
+}
+
+function sanitizeImagePromptForFlowSafetyUncached(
   rawImagePrompt: string,
   references?: ReferenceAsset[],
   docContextText?: string,
@@ -2442,6 +2579,24 @@ export function sanitizeImagePromptForFlowSafety(
  * and clean trailing rename `fix the name to Clip_XX_generate_a_video_in_16_9`.
  */
 export function sanitizeVideoClipPromptForFlowSafety(
+  rawVideoPrompt: string,
+  references?: ReferenceAsset[],
+  docContextText?: string,
+  options?: SanitizeFlowPromptOptions
+): string {
+  // Misma memoria acotada que la limpieza de imagen (ver promptCleanerMemo)
+  const memoKey = docContextText ? null : promptCleanerMemoKey('V', rawVideoPrompt, references, options);
+  if (memoKey === null) {
+    return sanitizeVideoClipPromptForFlowSafetyUncached(rawVideoPrompt, references, docContextText, options);
+  }
+  const remembered = promptCleanerMemoGet(memoKey);
+  if (typeof remembered === 'string') return remembered;
+  const cleaned = sanitizeVideoClipPromptForFlowSafetyUncached(rawVideoPrompt, references, docContextText, options);
+  if (typeof cleaned === 'string') promptCleanerMemoSet(memoKey, cleaned);
+  return cleaned;
+}
+
+function sanitizeVideoClipPromptForFlowSafetyUncached(
   rawVideoPrompt: string,
   references?: ReferenceAsset[],
   docContextText?: string,
@@ -6451,6 +6606,20 @@ const HUMAN_SUBJECT_SCENE_REGEX =
  * between `HUMAN_ACTION` and `EMPTY_ENVIRONMENT` even on archival B-Roll portraits (e.g. Clip 47).
  */
 export function detectPromptSceneHasHumanSubjects(
+  sceneText: string,
+  references?: ReferenceAsset[]
+): boolean {
+  // Misma memoria acotada que los limpiadores de prompts (ver promptCleanerMemo)
+  const memoKey = promptCleanerMemoKey('H', sceneText, references);
+  if (memoKey === null) return detectPromptSceneHasHumanSubjectsUncached(sceneText, references);
+  const remembered = promptCleanerMemoGet(memoKey);
+  if (typeof remembered === 'boolean') return remembered;
+  const detected = detectPromptSceneHasHumanSubjectsUncached(sceneText, references);
+  promptCleanerMemoSet(memoKey, detected);
+  return detected;
+}
+
+function detectPromptSceneHasHumanSubjectsUncached(
   sceneText: string,
   references?: ReferenceAsset[]
 ): boolean {
