@@ -26822,6 +26822,188 @@ function applyViralFlashTrims(clips: any[]) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// A voice in a scene's own sound. A generated clip sometimes comes with a voice reading the narration (the
+// video model speaks the text of its prompt); under the documentary's narrator it is heard as a second voice
+// behind (Video 74, scenes 20 and 25). Each scene's file is listened to once with the speech recogniser the
+// voice alignment already uses and, in the recipe a stretch is rendered from, a scene whose own sound has
+// clear speech goes silent. Only viral clips' stretches: the editor and the documentary's exports are untouched.
+// ---------------------------------------------------------------------------
+const VIRAL_VOICE_SCAN_FILE = path.join(VIRAL_MASTERS_DIR, 'voces_en_escenas.json');
+/** Speech: at least this many words understood, this sure on average */
+const VIRAL_VOICE_MIN_WORDS = 4;
+const VIRAL_VOICE_MIN_CONF = 0.75;
+type ViralVoiceScan = { words: number; conf: number; text: string };
+const viralVoiceScans = new Map<string, ViralVoiceScan>();
+const viralVoiceFailed = new Set<string>();
+const viralVoiceQueue: Array<{ key: string; file: string }> = [];
+let viralVoiceScansLoaded = false;
+let viralVoiceScanRunning = false;
+const viralVoiceScanIsSpeech = (scan: ViralVoiceScan | undefined | null) =>
+  Boolean(scan && scan.words >= VIRAL_VOICE_MIN_WORDS && scan.conf >= VIRAL_VOICE_MIN_CONF);
+function loadViralVoiceScans() {
+  if (viralVoiceScansLoaded) return;
+  viralVoiceScansLoaded = true;
+  const saved = readJsonSafe(VIRAL_VOICE_SCAN_FILE);
+  for (const [k, v] of Object.entries(saved?.files || {})) {
+    const x = v as any;
+    viralVoiceScans.set(k, { words: Number(x?.words) || 0, conf: Number(x?.conf) || 0, text: String(x?.text || '') });
+  }
+}
+/** The folders the exporter looks for a scene's file in, in its order, with what each one holds. */
+function viralSceneDirListing(rootFolder: string): Array<{ dir: string; files: string[] }> {
+  if (!rootFolder) return [];
+  return ['05_Clips_Video', '', 'Clips_Aprobados'].map((sub) => {
+    const dir = sub ? path.join(rootFolder, sub) : rootFolder;
+    let files: string[] = [];
+    try {
+      files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => !n.startsWith('.') && /\.(mp4|mov|webm)$/i.test(n)) : [];
+    } catch {}
+    return { dir, files };
+  });
+}
+/** The file the exporter plays for a scene of the recipe (same search as its own): '' when there is none. */
+function viralSceneSourceFile(dirs: Array<{ dir: string; files: string[] }>, c: any, index: number): string {
+  const fromUrl = viralRecipeClipFile(c);
+  if (fromUrl && !/\.(foley_only_cache|vocals_cache|music_cache)/.test(fromUrl) && fs.existsSync(fromUrl)) return fromUrl;
+  const name = path.basename(String(c?.fileName || '')).replace(/_foley_(?:only|v2)(?=\.[^.]+$)/i, '');
+  if (name) {
+    for (const d of dirs) if (d.files.includes(name)) return path.join(d.dir, name);
+  }
+  const num = Number(c?.clipNumber || index + 1);
+  if (!(num > 0)) return '';
+  const byNumber = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
+  for (const d of dirs) {
+    const matches = d.files.filter((n) => byNumber.test(n));
+    if (matches.length === 0) continue;
+    const mtimeOf = (n: string) => {
+      try {
+        return fs.statSync(path.join(d.dir, n)).mtimeMs;
+      } catch {
+        return 0;
+      }
+    };
+    const is4k = (n: string) => (/[_\-]4k\.(mp4|mov|webm)$/i.test(n) ? 1 : 0);
+    matches.sort((a, b) => is4k(b) - is4k(a) || mtimeOf(b) - mtimeOf(a));
+    return path.join(d.dir, matches[0]);
+  }
+  return '';
+}
+async function runViralVoiceQueue() {
+  if (viralVoiceScanRunning) return;
+  viralVoiceScanRunning = true;
+  try {
+    while (viralVoiceQueue.length > 0) {
+      // A few files per run: the recogniser's model is loaded once for all of them
+      const batch = viralVoiceQueue.slice(0, 12);
+      const wavOf = new Map<string, string>();
+      const results = new Map<string, ViralVoiceScan | null>();
+      try {
+        const { pythonBin, modelDir } = await ensureVoskAlignerRuntime();
+        const script = path.join(process.cwd(), 'scripts', 'detect_speech_vosk.py');
+        for (const job of batch) {
+          // The file may have changed (or left for iCloud) while it waited
+          if (viralFlashFileKey(job.file) !== job.key) continue;
+          const wav = path.join(os.tmpdir(), `huellas_voz_escena_${process.pid}_${Date.now()}_${wavOf.size}.wav`);
+          try {
+            await runExecFileAsync(
+              getFfmpegPath(),
+              ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', job.file, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav],
+              { timeout: 60000 }
+            );
+          } catch {}
+          // A file with no sound of its own has no voice either
+          if (fs.existsSync(wav) && fs.statSync(wav).size > 2000) wavOf.set(job.key, wav);
+          else results.set(job.key, { words: 0, conf: 0, text: '' });
+        }
+        if (wavOf.size > 0) {
+          const { stdout } = await runExecFileAsync(pythonBin, [script, '--model-dir', modelDir, ...wavOf.values()], {
+            timeout: 240000,
+          });
+          const byWav = new Map<string, any>((JSON.parse(stdout || '[]') as any[]).map((r) => [String(r?.file || ''), r]));
+          for (const [key, wav] of wavOf) {
+            const r = byWav.get(wav);
+            results.set(
+              key,
+              r && !r.error ? { words: Number(r.words) || 0, conf: Number(r.conf) || 0, text: String(r.text || '').slice(0, 160) } : null
+            );
+          }
+        }
+      } catch (e: any) {
+        console.warn('[ViralTramo] No se pudo escuchar el audio propio de las escenas:', e?.message || e);
+      } finally {
+        for (const wav of wavOf.values()) {
+          try {
+            fs.unlinkSync(wav);
+          } catch {}
+        }
+      }
+      let found = false;
+      for (const job of batch) {
+        const idx = viralVoiceQueue.findIndex((q) => q.key === job.key);
+        if (idx >= 0) viralVoiceQueue.splice(idx, 1);
+        const scan = results.get(job.key);
+        if (!scan) {
+          viralVoiceFailed.add(job.key);
+          continue;
+        }
+        viralVoiceScans.set(job.key, scan);
+        if (viralVoiceScanIsSpeech(scan)) {
+          found = true;
+          console.log(
+            `[ViralTramo] Voz en el audio propio de ${path.basename(job.file)} («${scan.text.slice(0, 60)}…»): los Viral Clips silencian ese audio.`
+          );
+        }
+      }
+      try {
+        writeJsonAtomicSafe(VIRAL_VOICE_SCAN_FILE, { files: Object.fromEntries(viralVoiceScans) });
+      } catch {}
+      // Recipes read before this are read again (same counter as the fleeting shots)
+      if (found) viralFlashScanRev++;
+    }
+  } finally {
+    viralVoiceScanRunning = false;
+  }
+}
+/** Asks for these scenes' files to be listened to; returns how many are still to be (a stretch waits for 0). */
+function viralVoiceScansPending(info: ViralRecipeInfo, sceneIndexes: number[]): number {
+  loadViralVoiceScans();
+  const clips: any[] = Array.isArray(info.recipe?.body?.clips) ? info.recipe.body.clips : [];
+  const dirs = viralSceneDirListing(info.rootFolder);
+  let pending = 0;
+  for (const i of sceneIndexes) {
+    const c = clips[i];
+    const slot = info.slots[i];
+    if (!c || !slot || slot.isIntro || slot.isOutro || !(slot.dur > 0) || c.isStaticBroll) continue;
+    const file = viralSceneSourceFile(dirs, c, i);
+    const key = file ? viralFlashFileKey(file) : '';
+    if (!key || viralVoiceScans.has(key) || viralVoiceFailed.has(key)) continue;
+    pending++;
+    if (!viralVoiceQueue.some((q) => q.key === key)) viralVoiceQueue.push({ key, file });
+  }
+  if (pending > 0) void runViralVoiceQueue();
+  return pending;
+}
+/** In this copy of the recipe, the scenes whose own sound has a voice go silent. Returns how many. */
+function applyViralSceneVoiceMutes(rootFolder: string, clips: any[]): number {
+  loadViralVoiceScans();
+  if (viralVoiceScans.size === 0) return 0;
+  const dirs = viralSceneDirListing(rootFolder);
+  let muted = 0;
+  clips.forEach((c, i) => {
+    if (!c || c.audioMuted || c.isStaticBroll) return;
+    const num = Number(c.clipNumber);
+    if (num === 0 || num === 999 || c.id === 'fixed-doc-intro' || c.id === 'fixed-doc-outro') return;
+    const file = viralSceneSourceFile(dirs, c, i);
+    const key = file ? viralFlashFileKey(file) : '';
+    if (key && viralVoiceScanIsSpeech(viralVoiceScans.get(key))) {
+      c.audioMuted = true;
+      muted++;
+    }
+  });
+  return muted;
+}
+
 // ============================================================================
 // SCENES IN STEP WITH THE VOICE (viral clips only, one switch per documentary)
 // The editor fits a documentary's scenes to the voice as a whole: every scene gets the same share of it, so a
@@ -27068,6 +27250,14 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   try {
     applyViralFlashTrims(clips);
   } catch {}
+  const rootFolder =
+    resolveLocalDocumentaryFolder(String(body.folderPath || ''), String(body.folderName || ''), String(body.docTitle || '')) || '';
+  // Scenes whose own sound carries a voice go silent (this copy only)
+  try {
+    applyViralSceneVoiceMutes(rootFolder, clips);
+  } catch (e) {
+    console.warn('[ViralClips] No se pudieron silenciar las escenas con voz propia:', e);
+  }
   // Where each scene sits, exactly as the exporter walks the timeline
   const slots: ViralRecipeInfo['slots'] = [];
   let running = 0;
@@ -27099,8 +27289,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     docId,
     mtimeMs,
     recipe,
-    rootFolder:
-      resolveLocalDocumentaryFolder(String(body.folderPath || ''), String(body.folderName || ''), String(body.docTitle || '')) || '',
+    rootFolder,
     slots,
     clipHashes,
     baseKeys: { final: baseKeyOf('final'), preview: baseKeyOf('preview') },
@@ -27279,7 +27468,9 @@ type ViralTramoStatus = {
 function viralTramoFlashPending(info: ViralRecipeInfo, quality: ViralTramoQuality, parts: RenderTimeRange[]): number {
   const pad = VIRAL_TRAMO_QUALITY[quality].padSec;
   const windows = normalizeRenderWindows(parts.map((p) => ({ start: Math.max(0, p.start - pad), end: p.end + pad })));
-  return viralFlashScansPending(info, viralScenesForRanges(info, windows));
+  const scenes = viralScenesForRanges(info, windows);
+  // ...and listened to for a voice in their own sound
+  return viralFlashScansPending(info, scenes) + viralVoiceScansPending(info, scenes);
 }
 function viralTramoStatus(docId: string, quality: ViralTramoQuality, rawParts: RenderTimeRange[], ask: boolean): ViralTramoStatus {
   const parts = normalizeViralParts(rawParts);
@@ -28527,7 +28718,10 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
       focusNotes.push(`${seg.clip}:${people.length ? `${people.length}p` : fromFaces.length ? `${fromFaces.length}c` : '-'}→${Math.round(focusX * 100)}`);
     } catch {}
     // The scene's own sound, as loud as the editor has it (silent if muted there), kept well under the voice
-    const natGain = ed?.audioMuted ? 0 : Math.max(0, Math.min(0.5, num(ed?.foleyVolume, 0.2))) * (seg.role === 'burst' ? 0.6 : 0.9);
+    loadViralVoiceScans();
+    const ownVoice = viralVoiceScanIsSpeech(viralVoiceScans.get(viralFlashFileKey(file)));
+    const natGain =
+      ed?.audioMuted || ownVoice ? 0 : Math.max(0, Math.min(0.5, num(ed?.foleyVolume, 0.2))) * (seg.role === 'burst' ? 0.6 : 0.9);
     sources.push({
       file,
       fromSec: win.fromSec,
