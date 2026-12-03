@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 27) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 27;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 29) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 29;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -4793,7 +4793,14 @@
       const docTitle = (document.title || '').replace(/\s*-\s*Google Gemini\s*$/i, '').trim();
       // document.title can show our name only locally; with forceRename always perform the real rename
       if (!chatState.forceRename && normalizeCompareText(docTitle) === normalizeCompareText(title)) return;
-      if (!isInsideNotebook(nbPath) || getAppChatIdFromUrl(window.location.href) !== chatId) return;
+      const renameInside = isInsideNotebook(nbPath);
+      const renameSameChat = getAppChatIdFromUrl(window.location.href) === chatId;
+      if (!renameInside || !renameSameChat) {
+        try {
+          chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:rename-skipped', data: { title, chatId, attempt, inside: renameInside, sameChat: renameSameChat, path: window.location.pathname } }).catch(() => {});
+        } catch {}
+        return;
+      }
       let res = null;
       try {
         res = await chrome.runtime.sendMessage({
@@ -4804,8 +4811,26 @@
           proven: knownNotebookChats.has(`${nbPath}|${chatId}`) || Boolean(chatState.isNewChat),
         });
       } catch {}
+      try {
+        chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:rename-attempt', data: { title, chatId, attempt, ok: Boolean(res && res.ok), error: String((res && res.error) || ''), docTitle, hidden: document.hidden } }).catch(() => {});
+      } catch {}
       if (res && res.ok) {
         reportStatus('WORKING', `✏️ Conversación del Notebook renombrada a "${title}".`, { docId });
+        // Gemini writes its own automatic title when a chat gets its first complete answer; if that lands after
+        // this rename the chat keeps Gemini's name (suspected on Video 33, 12/03/2026: the chat stayed as
+        // "Flota de Indias"). Look once more a little later and rename again if the name was replaced.
+        if (!chatState.__renameRecheck) {
+          setTimeout(() => {
+            try {
+              if (isBusyWithOrder || isGeminiStillGenerating()) return;
+              if (getAppChatIdFromUrl(window.location.href) !== chatId) return;
+              const titleNow = (document.title || '').replace(/\s*-\s*Google Gemini\s*$/i, '').trim();
+              if (!titleNow || normalizeCompareText(titleNow) === normalizeCompareText(title)) return;
+              chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:rename-overwritten', data: { title, chatId, titleNow } }).catch(() => {});
+              linkAndRenameAfterSubmit({ ...chatState, forceRename: true, __renameRecheck: true }, docId).catch(() => {});
+            } catch {}
+          }, 20000);
+        }
         return;
       }
       await sleep(6000);

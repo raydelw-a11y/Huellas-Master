@@ -4546,6 +4546,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const target = { tabId: rnTabId };
       let attached = false;
       let prevActiveTabId = null;
+      // Which step the rename stopped at, for the debug log (a failed rename used to leave no trace)
+      const rnTrace = { title: newTitle, chatId: wantChatId, proven: Boolean(message.proven) };
       const locate = async (step, clickInDom = false) => {
         const res = await chrome.scripting
           .executeScript({
@@ -4726,6 +4728,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   done: domMatches,
                   domTitle,
                   docTitle: docT,
+                  docMatches,
                 };
               }
               return { found: false };
@@ -4734,6 +4737,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           .catch(() => []);
         return (res && res[0] && res[0].result) || { found: false };
       };
+      // Gemini no longer shows the chat title inside the chat (12/03/2026: only a nameless "conversation actions"
+      // button), so the on-page check could never pass and every rename was reported as failed and repeated,
+      // bringing the tab to the front each time. With no title on the page, the tab title is what is left to read:
+      // it counts only after this rename's own dialog was confirmed, or when Gemini kept "Rename" disabled
+      // because the chat already has that name.
+      const titleSaved = (v) => Boolean(v && (v.done || (!v.domTitle && v.docMatches && !v.dialogStillOpen)));
+      let renameConfirmed = false;
+      let alreadyNamed = false;
       const waitLocate = async (step, tries = 10, clickInDom = false) => {
         let r = null;
         for (let i = 0; i < tries; i++) {
@@ -4753,7 +4764,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // A rename dialog left open by an earlier attempt would cover the header: close it first
         if ((await locate('CLOSE_DIALOG')).open) await sleep(400);
         const pre = await locate('VERIFY');
+        rnTrace.pre = pre;
         if (pre.notInside) {
+          huellasDebugLog('bg:rename', { ...rnTrace, ok: false, why: 'not-inside' });
           sendResponse({ ok: false, error: 'el chat no está dentro del Notebook' });
           return;
         }
@@ -4771,29 +4784,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             if (act && act[0]) prevActiveTabId = act[0].id;
             await chrome.tabs.update(rnTabId, { active: true });
             await sleep(250);
+            rnTrace.broughtToFront = true;
           }
         } catch {}
         try {
           await chrome.debugger.attach(target, '1.3');
           attached = true;
           await sleep(400);
-        } catch {
+        } catch (attachErr) {
+          rnTrace.attachError = String(attachErr?.message || attachErr).slice(0, 120);
           try {
             await chrome.debugger.sendCommand(target, 'Runtime.evaluate', { expression: '1' });
             attached = true;
           } catch {}
         }
+        rnTrace.attached = attached;
 
         if (attached) {
           const trig = await waitLocate('TRIGGER', 10, false);
+          rnTrace.hw = 'trigger:' + Boolean(trig.found);
           if (trig.found) {
             await dispatchHardwareClick(target, trig.x, trig.y);
             await sleep(250);
             const item = await waitLocate('RENAME_ITEM', 10, false);
+            rnTrace.hw = 'item:' + Boolean(item.found);
             if (item.found) {
               await dispatchHardwareClick(target, item.x, item.y);
               await sleep(300);
               const inp = await waitLocate('INPUT', 10, false);
+              rnTrace.hw = 'input:' + Boolean(inp.found);
               if (inp.found) {
                 await sleep(280);
                 let confirm = await waitLocate('CONFIRM', 10, false);
@@ -4810,12 +4829,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   await sleep(300);
                   confirm = await waitLocate('CONFIRM', 10, false);
                 }
+                rnTrace.hw = 'confirm:' + Boolean(confirm.found);
+                if (!confirm.found && pre.docMatches && !pre.domTitle) alreadyNamed = true;
                 if (confirm.found) {
                   await dispatchHardwareClick(target, confirm.x, confirm.y);
+                  renameConfirmed = true;
                   for (let i = 0; i < 14 && !verified; i++) {
                     await sleep(250);
                     const v = await locate('VERIFY');
-                    verified = Boolean(v.done);
+                    verified = titleSaved(v);
+                    rnTrace.hwVerify = { done: Boolean(v.done), domTitle: v.domTitle, dialogStillOpen: v.dialogStillOpen };
                   }
                 }
               }
@@ -4824,22 +4847,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         // Fallback: MAIN-world click pass if CDP was unavailable or did not verify
-        if (!verified) {
+        if (!verified && !alreadyNamed) {
           const mTrig = await waitLocate('TRIGGER', 8, true);
+          rnTrace.dom = 'trigger:' + Boolean(mTrig.found);
           if (mTrig.found) {
             await sleep(250);
             const mItem = await waitLocate('RENAME_ITEM', 8, true);
+            rnTrace.dom = 'item:' + Boolean(mItem.found);
             if (mItem.found) {
               await sleep(300);
               const mInp = await waitLocate('INPUT', 8, false);
+              rnTrace.dom = 'input:' + Boolean(mInp.found);
               if (mInp.found) {
                 await sleep(250);
                 const mConf = await waitLocate('CONFIRM', 8, true);
+                rnTrace.dom = 'confirm:' + Boolean(mConf.found);
                 if (mConf.found) {
+                  renameConfirmed = true;
                   for (let i = 0; i < 12 && !verified; i++) {
                     await sleep(250);
                     const v = await locate('VERIFY');
-                    verified = Boolean(v.done);
+                    verified = titleSaved(v);
                   }
                 }
               }
@@ -4863,10 +4891,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
           // The dialog may have closed right after the last VERIFY with the new title already saved
           const late = await locate('VERIFY');
-          if (late.done) verified = true;
+          if (late.done || ((renameConfirmed || alreadyNamed) && titleSaved(late))) verified = true;
+          rnTrace.alreadyNamed = alreadyNamed;
+          rnTrace.late = { done: Boolean(late.done), domTitle: late.domTitle, docTitle: late.docTitle, notInside: late.notInside };
         }
+        huellasDebugLog('bg:rename', { ...rnTrace, ok: verified });
         sendResponse({ ok: verified, error: verified ? '' : 'el título no cambió' });
       } catch (err) {
+        huellasDebugLog('bg:rename', { ...rnTrace, ok: false, why: 'exception', error: String(err?.message || err).slice(0, 160) });
         if (attached) {
           await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }).catch(() => {});
           await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }).catch(() => {});
