@@ -45,6 +45,10 @@ import {
   STAGE1_PASO3_RESULT_KEY,
   STAGE1_PASO3_STAGE,
   STAGE1_PASO4_RESULT_KEY,
+  STAGE1_PASO4_REFS_KEY,
+  stage1CheckMayReplaceReferences,
+  stage1ReferencesFingerprint,
+  stage1ReferencesText,
   STAGE1_PASO4_STAGE,
   stage1Paso2SourceFingerprint,
   stage1Paso3AnswerPatch,
@@ -32381,11 +32385,12 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
       } else if (stageNumber === STAGE1_PASO4_STAGE) {
         const paso4 = stage1Paso4AnswerPatch(list[idx], sanitizeBrandSafeEditorialText(text));
         Object.assign(stage1PasoConfig, paso4 ? paso4.promptConfig : { [fieldKey]: sanitizeBrandSafeEditorialText(text) });
-        // Its @characters and @places fill the reference list only while it is empty
+        // Its @characters and @places fill the reference list while it is empty or nobody has worked on it
         const refs = paso4?.check.references ? parseReferencesFromRawText(paso4.check.references) : [];
-        if (refs.length > 0 && (!Array.isArray(list[idx].references) || list[idx].references.length === 0)) {
+        if (refs.length > 0 && stage1CheckMayReplaceReferences(list[idx])) {
           extraPatch.references = refs;
-          extraPatch.rawReferencePrompts = refs.map((r: any) => `${r.tag}: ${r.prompt}`).join('\n\n');
+          extraPatch.rawReferencePrompts = stage1ReferencesText(refs);
+          stage1PasoConfig[STAGE1_PASO4_REFS_KEY] = stage1ReferencesFingerprint(refs);
         }
       }
       if (stageNumber === 4) {

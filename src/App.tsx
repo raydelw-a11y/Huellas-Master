@@ -163,6 +163,10 @@ import {
   STAGE1_PASO4_RESULT_KEY,
   STAGE1_PASO4_SOURCE_KEY,
   STAGE1_PASO4_STAGE,
+  STAGE1_PASO4_REFS_KEY,
+  stage1CheckMayReplaceReferences,
+  stage1ReferencesFingerprint,
+  stage1ReferencesText,
   STAGE1_PROPOSALS_KEY,
   STAGE1_PROPOSAL_SELECTED_KEY,
   STAGE1_SUBJECT_BASE_KEY,
@@ -260,7 +264,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:33 PM - 12/03/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:35 PM - 12/03/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -6304,10 +6308,16 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           ...(paso4 ? paso4.promptConfig : { [STAGE1_PASO4_RESULT_KEY]: text }),
         },
       };
+      // Its @characters and @places go to the reference list by themselves, also over an earlier list nobody
+      // has worked on yet (no image, no edit by hand, no clips written)
       const parsedRefs = paso4?.check.references ? parseReferencesFromRawText(paso4.check.references) : [];
-      if (parsedRefs.length > 0 && (!activeDoc.references || activeDoc.references.length === 0)) {
+      if (parsedRefs.length > 0 && stage1CheckMayReplaceReferences(activeDoc)) {
         patch.references = parsedRefs;
-        patch.rawReferencePrompts = parsedRefs.map((r) => `${r.tag}: ${r.prompt}`).join('\n\n');
+        patch.rawReferencePrompts = stage1ReferencesText(parsedRefs);
+        patch.promptConfig = {
+          ...(patch.promptConfig || {}),
+          [STAGE1_PASO4_REFS_KEY]: stage1ReferencesFingerprint(parsedRefs),
+        };
       }
       updateActiveDoc(patch);
     } else if (stageNum === 4) {
@@ -14222,14 +14232,24 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             targetStage === STAGE1_PASO3_STAGE
                               ? stage1Paso3AnswerPatch(d, text)
                               : stage1Paso4AnswerPatch(d, text);
+                          // The Comprobación's @characters and @places, by the same rule as the Mac server
+                          const stepRefs =
+                            targetStage === STAGE1_PASO4_STAGE && stepPatch && 'check' in stepPatch && stepPatch.check.references
+                              ? parseReferencesFromRawText(stepPatch.check.references)
+                              : [];
+                          const sendRefs = stepRefs.length > 0 && stage1CheckMayReplaceReferences(d);
                           return {
                             ...d,
+                            ...(sendRefs
+                              ? { references: stepRefs, rawReferencePrompts: stage1ReferencesText(stepRefs) }
+                              : {}),
                             ...(stepPatch && 'targetDurationSeconds' in stepPatch && stepPatch.targetDurationSeconds
                               ? { targetDurationSeconds: stepPatch.targetDurationSeconds }
                               : {}),
                             promptConfig: {
                               ...(d.promptConfig || {}),
                               ...(stepPatch ? stepPatch.promptConfig : { [fieldKey]: text }),
+                              ...(sendRefs ? { [STAGE1_PASO4_REFS_KEY]: stage1ReferencesFingerprint(stepRefs) } : {}),
                             },
                             updatedAt: new Date().toISOString(),
                           } as DocumentaryProject;
@@ -19433,6 +19453,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             STAGE1_PASO2_SOURCE_KEY,
                             STAGE1_PASO3_SOURCE_KEY,
                             STAGE1_PASO4_SOURCE_KEY,
+                            STAGE1_PASO4_REFS_KEY,
                           ]) {
                             clearedStage1Keys[k] = '';
                           }
@@ -21198,6 +21219,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           `${activeDoc.deepResearchResult || ''}\n${activeDoc.sectionsStructure || ''}`
                         );
                     if (detectedRefs.length === 0) return null;
+                    // Already in Etapa 4 (sent by itself when the Comprobación arrived, or with the button)
+                    const refsAlreadySent =
+                      Array.isArray(activeDoc.references) &&
+                      activeDoc.references.length === detectedRefs.length &&
+                      stage1ReferencesText(activeDoc.references) === stage1ReferencesText(detectedRefs);
+                    const savedRefsWorked =
+                      (activeDoc.references || []).length > 0 && !stage1CheckMayReplaceReferences(activeDoc);
                     return (
                       <div
                         style={stage1Slot(52, 'paso4')}
@@ -21219,23 +21247,46 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             ))}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            updateActiveDoc({
-                              references: detectedRefs,
-                              rawReferencePrompts: detectedRefs
-                                .map((r) => `${r.tag}: ${r.prompt}`)
-                                .join('\n\n'),
-                            });
-                            alert(
-                              `✅ ${detectedRefs.length} @Referencias enviadas a la Etapa 4 (Referencias @).`
-                            );
-                          }}
-                          className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
-                        >
-                          ➕ Enviar a Etapa 4 (Referencias @)
-                        </button>
+                        {refsAlreadySent ? (
+                          <span className="px-3 py-2 rounded-xl border border-emerald-500/40 text-emerald-300 font-bold text-xs">
+                            ✅ Ya están en la Etapa 4 (Referencias @)
+                          </span>
+                        ) : (
+                          <div className="flex flex-col items-end gap-1 max-w-full">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  savedRefsWorked &&
+                                  !window.confirm(
+                                    `La Etapa 4 ya tiene ${(activeDoc.references || []).length} referencias trabajadas (con imagen, editadas a mano o usadas en los clips).\n\n¿Reemplazarlas por estas ${detectedRefs.length}?`
+                                  )
+                                ) {
+                                  return;
+                                }
+                                updateActiveDoc({
+                                  references: detectedRefs,
+                                  rawReferencePrompts: stage1ReferencesText(detectedRefs),
+                                  promptConfig: {
+                                    ...(activeDoc.promptConfig || {}),
+                                    [STAGE1_PASO4_REFS_KEY]: stage1ReferencesFingerprint(detectedRefs),
+                                  },
+                                });
+                                alert(
+                                  `✅ ${detectedRefs.length} @Referencias enviadas a la Etapa 4 (Referencias @).`
+                                );
+                              }}
+                              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+                            >
+                              ➕ Enviar a Etapa 4 (Referencias @)
+                            </button>
+                            {savedRefsWorked && (
+                              <span className="text-[11px] text-amber-300 text-right">
+                                No se enviaron solas: la Etapa 4 ya tiene referencias trabajadas.
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })()}

@@ -441,6 +441,8 @@ export const STAGE1_PASO4_RESULT_KEY = 'ETAPA1_PASO4_RESULT';
 export const STAGE1_PASO2_SOURCE_KEY = 'ETAPA1_PASO2_SOURCE_FP';
 export const STAGE1_PASO3_SOURCE_KEY = 'ETAPA1_PASO3_SOURCE_FP';
 export const STAGE1_PASO4_SOURCE_KEY = 'ETAPA1_PASO4_SOURCE_FP';
+/** Fingerprint of the reference list the Comprobación (Paso 4) wrote: tells an untouched list from an edited one. */
+export const STAGE1_PASO4_REFS_KEY = 'ETAPA1_PASO4_REFS_FP';
 /** Etapa 1 step numbers sent to Gemini: Paso 1 = 10, Paso 2 = 1 (Deep Research), Paso 3 = 13, Paso 4 = 14. */
 export const STAGE1_PASO3_STAGE = 13;
 export const STAGE1_PASO4_STAGE = 14;
@@ -747,4 +749,35 @@ export function stage1Paso4AnswerPatch(
       [STAGE1_PASO4_SOURCE_KEY]: stage1Paso4SourceFingerprint(doc.promptConfig),
     },
   };
+}
+
+type Stage1RefLike = { tag?: string; prompt?: string; imageUrl?: string; isCreated?: boolean };
+
+/** The reference list as the text kept next to it (one «@tag: prompt» block per reference). */
+export const stage1ReferencesText = (refs: Stage1RefLike[]): string =>
+  refs.map((r) => `${r.tag}: ${r.prompt}`).join('\n\n');
+
+export const stage1ReferencesFingerprint = (refs: Stage1RefLike[]): string =>
+  stage1Fingerprint(stage1ReferencesText(refs));
+
+/**
+ * Whether the @characters and @places of a new Comprobación may take the place of the saved list by
+ * themselves: only while nobody has worked on that list. A reference with its image, a list edited by hand
+ * or clips already written (they name those @tags) keep the saved list; the screen then offers the button.
+ */
+export function stage1CheckMayReplaceReferences(doc: {
+  references?: Stage1RefLike[] | null;
+  rawReferencePrompts?: string;
+  clips?: unknown[] | null;
+  rawClipsText?: string;
+  promptConfig?: Record<string, any> | null;
+}): boolean {
+  const refs = Array.isArray(doc.references) ? doc.references : [];
+  if (refs.length === 0) return true;
+  if (refs.some((r) => Boolean(r && (r.imageUrl || r.isCreated)))) return false;
+  if ((Array.isArray(doc.clips) && doc.clips.length > 0) || String(doc.rawClipsText || '').trim()) return false;
+  const savedFp = String(doc.promptConfig?.[STAGE1_PASO4_REFS_KEY] || '');
+  if (savedFp) return savedFp === stage1ReferencesFingerprint(refs);
+  // Lists written before the fingerprint existed: untouched while the text kept with them still matches
+  return String(doc.rawReferencePrompts || '').trim() === stage1ReferencesText(refs).trim();
 }
