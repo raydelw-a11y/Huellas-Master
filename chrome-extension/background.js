@@ -2748,6 +2748,20 @@ async function huellasReleaseAwakeHold(tabId, why) {
   return true;
 }
 
+// Every order to Gemini Web shows its Gemini tab: the tab becomes the one in view in its window and stays
+// there (it is not sent back afterwards). The window itself is not raised over other apps.
+async function huellasShowGeminiOrderTab(tabId, stage) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    if (!tab || tab.active) return false;
+    await chrome.tabs.update(tabId, { active: true });
+    huellasDebugLog('bg:gemini-order-tab-front', { tabId, stage });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Makes sure a Gemini tab that is about to receive (or send) an order is drawn. Does nothing for a tab the
 // user can see. opts: stage, reason, waitReady (false = only start the hold), requirePicker (the model picker
 // must be there), maxWaitMs, allowFront (false = never show the tab), forceFront (show it right away).
@@ -3677,6 +3691,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // A hidden Gemini tab does not draw the page it is sent to: keep it awake from here until the
           // order has been sent (the content script ends the hold), so the user's own tab stays in front.
           if (action === 'SEND_PROMPT') {
+            await huellasShowGeminiOrderTab(targetTab.id, finalDispatchPayload?.stageNumber);
             await huellasEnsureGeminiTabAwake(targetTab.id, {
               stage: finalDispatchPayload?.stageNumber,
               reason: 'order-arrived',
@@ -6919,7 +6934,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             target: { tabId: geminiTabId },
             world: 'MAIN',
             args: [resolvedDataUrl, fileName],
-            func: (dataUrlStr, fname) => {
+            func: async (dataUrlStr, fname) => {
               try {
                 // Remove ONLY leftover uploaded file attachments (NEVER touch mat-chip-row / Create image / Tools chips!)
                 document
@@ -6962,12 +6977,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 const fileInput = document.querySelector(
                   'input-area-v2 input[type="file"], .input-area-container input[type="file"], input[type="file"][accept*="image"]'
                 );
+                // The picture goes in ONCE: the paste is only the fallback for when the file input did not take it
+                // (doing both attached the same picture twice).
+                const previewSel =
+                  'uploader-file-preview, .file-preview-container, [data-test-id*="file-preview" i], img.gem-attachment-style-img';
+                const previewCount = () => document.querySelectorAll(previewSel).length;
                 if (fileInput) {
+                  const before = previewCount();
                   try {
                     fileInput.files = dt.files;
                     fileInput.dispatchEvent(new Event('change', { bubbles: true }));
                     fileInput.dispatchEvent(new Event('input', { bubbles: true }));
                   } catch {}
+                  for (let i = 0; i < 12; i++) {
+                    await new Promise((r) => setTimeout(r, 150));
+                    if (previewCount() > before) return { pasted: true, via: 'file-input' };
+                  }
                 }
                 const pasteEv = new ClipboardEvent('paste', {
                   bubbles: true,
@@ -6976,7 +7001,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   clipboardData: dt,
                 });
                 ed.dispatchEvent(pasteEv);
-                return { pasted: true };
+                return { pasted: true, via: 'paste' };
               } catch (e) {
                 return { pasted: false, error: String(e?.message || e) };
               }
@@ -7687,6 +7712,7 @@ async function runPendingGeminiCommandOrder(cmd) {
   // Orders that arrive through the Mac (iPhone, pages without the extension) find the Gemini tab hidden most
   // of the time: keep it awake until the order has been sent, without taking the user's tab away.
   if (finalCmd.action === 'SEND_PROMPT') {
+    await huellasShowGeminiOrderTab(tabId, finalCmd.stageNumber);
     await huellasEnsureGeminiTabAwake(tabId, {
       stage: finalCmd.stageNumber,
       reason: 'remote-order',
