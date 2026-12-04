@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-04T06:57:58.724Z",
+    "updatedAt": "2026-12-04T07:12:11.375Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796367478724",
+      "PROMPTS_RESTORED_AT": "1796368331375",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -2330,8 +2330,8 @@
         "timeRange": "00:08 - 00:08",
         "cameraSelection": "Hook Cinematográfico Inicial",
         "visualExplanation": "Primeros segundos sin voz narrativa (impacto visual + Foley ambiental).",
-        "imagePrompt": "Image 01: Create an image in 16-9 horizontal aspect ratio the Portobelo Silver Fair with heavy cast silver ingots stacked in open piles along the sunlit cobbled waterfront street while armed seventeenth-century Spanish war galleons rest anchored in the misty Caribbean bay behind them, wide-angle lens, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_01_create_an_image_in_16_9",
-        "videoPrompt": "Clip 01: Generate a video in 16-9 horizontal aspect ratio across 6 seconds showing a wide establishing shot at low angle with a slow dolly-in across the stacked silver ingots on the sunlit Portobelo waterfront toward the armed Spanish galleons gently rolling in the misty bay. Smooth fluid-head camera motion maintaining rigid 3D spatial perspective, gravity-locked props, solid non-deforming architecture, steady continuous lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 6s, single continuous shot, strictly no shot changes, with subtle ambient foley of lapping harbor waves, distant wooden hull creaking, warm tropical breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_01_generate_a_video_in_16_9",
+        "imagePrompt": "Image 01: Create an image in 16-9 horizontal aspect ratio the Portobelo Silver Fair in 1637, heavy cast silver ingots stacked openly like rough stones along a sunlit cobbled Caribbean street beside wooden scales, armed Spanish war galleons anchored in the misty bay behind, wide-angle lens, cinematic lighting, historical accuracy, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_01_create_an_image_in_16_9",
+        "videoPrompt": "Clip 01: Generate a video in 16-9 horizontal aspect ratio across 6 seconds showing a wide establishing shot at eye-level with a slow dolly-in toward the stacked silver ingots on the cobbled waterfront of Portobelo in 1637 while armed Spanish galleons gently sway at anchor in the misty bay behind. All silver bars, crates, scales, and props remain 100% gravity-locked and stationary with zero self-moving objects, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 6s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle Caribbean harbor waves lapping against stone piers, creaking wooden ship hulls, distant tropical sea breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_01_generate_a_video_in_16_9",
         "narrationSegment": "(00:08 - 00:08 Sin Voz Narrativa — La voz entra en 00:08)",
         "pauseNotes": "Sin locución en el tramo inicial (00:08 - 00:08)",
         "imageReady": false,
@@ -2347,8 +2347,8 @@
         "timeRange": "00:08 - 00:16",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 02: Create an image in 16-9 horizontal aspect ratio the Portobelo Silver Fair from a side cobblestone alley where stacks of rough silver bars rest beside ironbound wooden chests under canvas awnings in bright humid sunlight, 50mm lens, clean uncluttered composition, rigid perspective, stationary period props, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_02_create_an_image_in_16_9",
-        "videoPrompt": "Clip 02: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at eye-level with a lateral tracking shot gliding past stacked raw silver bars and ironbound chests resting along the cobbled Portobelo street under humid sunlight. Smooth fluid-head motion, gravity-locked props, rigid 3D architecture, steady lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft coastal wind fluttering canvas awnings, distant seagulls, gentle harbor swell. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_02_generate_a_video_in_16_9",
+        "imagePrompt": "Image 02: Create an image in 16-9 horizontal aspect ratio the Portobelo Silver Fair in 1637, low angle close view of rough silver bars piled in pyramids along the stone customs arcade under bright humid tropical sunlight, macro lens, cinematic lighting, historical accuracy, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_02_create_an_image_in_16_9",
+        "videoPrompt": "Clip 02: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing Create a cinematic, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_02_generate_a_video_in_16_9",
         "narrationSegment": "Año 1637, Portobelo, Panamá. Las barras de plata descansan apiladas en plena calle como simples montones de piedras",
         "pauseNotes": "",
         "imageReady": false,
@@ -6521,7 +6521,7 @@
     "capcutRawSrt": "",
     "correctedSrt": "1\n00:00:08,000 --> 00:00:10,422\nAño 1637, Portobelo, Panamá.\n\n2\n00:00:10,422 --> 00:00:12,550\nLas barras de plata descansan\n\n3\n00:00:12,550 --> 00:00:14,238\napiladas en plena calle\n\n4\n00:00:14,238 --> 00:00:16,000\ncomo simples montones de\n\n5\n00:00:16,030 --> 00:00:17,988\npiedras bajo el sol húmedo\n\n6\n00:00:17,988 --> 00:00:19,495\ndel Caribe, mientras\n\n7\n00:00:19,495 --> 00:00:21,906\nlos galeones artillados se mecen\n\n8\n00:00:21,906 --> 00:00:23,940\nen la bahía. Durante más de\n\n9\n00:00:24,000 --> 00:00:25,952\ndos siglos, el mayor flujo\n\n10\n00:00:25,952 --> 00:00:27,980\nmonetario del planeta cruzó\n\n11\n00:00:27,980 --> 00:00:30,157\nel océano Atlántico por rutas\n\n12\n00:00:30,157 --> 00:00:31,809\nconocidas y, pese a la\n\n13\n00:00:32,000 --> 00:00:33,614\nleyenda de los piratas,\n\n14\n00:00:33,614 --> 00:00:34,970\nmás del 96 por ciento\n\n15\n00:00:34,970 --> 00:00:37,166\nde los barcos llegó a puerto.\n\n16\n00:00:38,966 --> 00:00:39,999\nEn los próximos\n\n17\n00:00:40,159 --> 00:00:41,911\nminutos descubrirás cómo\n\n18\n00:00:41,911 --> 00:00:44,246\nla Monarquía Hispánica construyó\n\n19\n00:00:44,246 --> 00:00:46,144\nla caja fuerte que cruzaba\n\n20\n00:00:46,144 --> 00:00:47,750\nel océano, por qué los\n\n21\n00:00:48,000 --> 00:00:49,628\npiratas solitarios casi\n\n22\n00:00:49,628 --> 00:00:51,681\nnunca lograron tocarla y cómo\n\n23\n00:00:51,681 --> 00:00:53,876\nla mayor fortuna de la historia\n\n24\n00:00:53,876 --> 00:00:56,000\nterminó desatando un conflicto\n\n25\n00:00:56,060 --> 00:00:58,426\nque sigue abierto hoy en el fondo\n\n26\n00:00:58,426 --> 00:01:00,291\ndel mar. Si quieres seguir\n\n27\n00:01:00,291 --> 00:01:02,371\ncruzando el umbral del tiempo\n\n28\n00:01:02,371 --> 00:01:03,950\npara vivir la historia\n\n29\n00:01:04,000 --> 00:01:05,769\ndesde dentro, dale like\n\n30\n00:01:05,769 --> 00:01:07,615\na este video, compártelo\n\n31\n00:01:07,615 --> 00:01:09,692\ny suscríbete. Cada historia\n\n32\n00:01:09,692 --> 00:01:12,000\ndeja una huella. Aquí seguimos\n\n33\n00:01:12,079 --> 00:01:12,979\nsus rastros.\n\n34\n00:01:15,279 --> 00:01:17,418\nPara comprender cómo funcionó\n\n35\n00:01:17,418 --> 00:01:19,999\naquella maquinaria transoceánica,\n\n36\n00:01:20,400 --> 00:01:22,599\nhay que subir primero muy lejos\n\n37\n00:01:22,599 --> 00:01:24,443\ndel mar, hasta las laderas\n\n38\n00:01:24,443 --> 00:01:26,288\nheladas de los Andes.\n\n39\n00:01:26,288 --> 00:01:27,920\nTodo cambió de golpe en\n\n40\n00:01:28,000 --> 00:01:29,564\nabril de 1545, a 4 mil\n\n41\n00:01:29,564 --> 00:01:30,986\nmetros de altitud,\n\n42\n00:01:30,986 --> 00:01:33,404\nen el Alto Perú, hoy Bolivia.\n\n43\n00:01:33,404 --> 00:01:35,680\nSegún la tradición minera andina\n\n44\n00:01:36,000 --> 00:01:38,405\nrecogida por la historiografía,\n\n45\n00:01:38,405 --> 00:01:40,300\nun pastor indígena llamado\n\n46\n00:01:40,300 --> 00:01:41,831\nDiego Gualpa recorría\n\n47\n00:01:41,831 --> 00:01:43,799\nlas pendientes desnudas del\n\n48\n00:01:44,000 --> 00:01:45,982\nCerro Rico de Potosí buscando\n\n49\n00:01:45,982 --> 00:01:47,829\nuna llama extraviada cuando\n\n50\n00:01:47,829 --> 00:01:50,427\ntropezó y se sujetó a un arbusto.\n\n51\n00:01:50,427 --> 00:01:52,000\nLa planta se desprendió\n\n52\n00:01:52,400 --> 00:01:54,459\nde raíz y dejó al descubierto\n\n53\n00:01:54,459 --> 00:01:56,590\nel brillo metálico de una veta\n\n54\n00:01:56,590 --> 00:01:58,366\nde 100 metros de longitud\n\n55\n00:01:58,366 --> 00:02:00,000\ncon un 50 por ciento de\n\n56\n00:02:00,060 --> 00:02:01,329\nriqueza en plata.\n\n57\n00:02:03,329 --> 00:02:05,434\nAquel hallazgo detonó la mayor\n\n58\n00:02:05,434 --> 00:02:07,959\nexplosión minera del siglo XVI.\n\n59\n00:02:08,000 --> 00:02:09,914\nAl año siguiente, en 1546,\n\n60\n00:02:09,914 --> 00:02:11,829\nJuan de Tolosa descubrió los\n\n61\n00:02:11,829 --> 00:02:14,085\nyacimientos de Zacatecas en Nueva\n\n62\n00:02:14,085 --> 00:02:16,000\nEspaña, y en 1548 se sumó el\n\n63\n00:02:16,009 --> 00:02:18,382\ndistrito minero de Guanajuato.\n\n64\n00:02:18,382 --> 00:02:20,145\nAunque Nueva España obtuvo\n\n65\n00:02:20,145 --> 00:02:22,043\nen 1548 una rebaja al diezmo\n\n66\n00:02:22,043 --> 00:02:23,669\ndel 10 por ciento, en el\n\n67\n00:02:24,000 --> 00:02:26,109\nvirreinato peruano el quinto real\n\n68\n00:02:26,109 --> 00:02:28,347\nse mantuvo vigente hasta 1736.\n\n69\n00:02:30,347 --> 00:02:31,569\nEl verdadero salto\n\n70\n00:02:32,000 --> 00:02:33,967\nproductivo, sin embargo, llegó\n\n71\n00:02:33,967 --> 00:02:36,262\na partir de la década de 1570.\n\n72\n00:02:36,262 --> 00:02:38,295\nEn un altiplano casi estéril,\n\n73\n00:02:38,295 --> 00:02:40,000\nperforado por galerías que\n\n74\n00:02:40,009 --> 00:02:41,694\nlas crónicas de la época\n\n75\n00:02:41,694 --> 00:02:44,150\ndescribían como pozos infernales,\n\n76\n00:02:44,150 --> 00:02:46,045\nla Villa Imperial de Potosí\n\n77\n00:02:46,045 --> 00:02:47,729\ncreció con una velocidad\n\n78\n00:02:48,000 --> 00:02:50,344\npasmosa. Estimaciones divulgativas\n\n79\n00:02:50,344 --> 00:02:52,413\ncalculan que rondó los 150 mil\n\n80\n00:02:52,413 --> 00:02:54,482\nhabitantes hacia 1560 y superó\n\n81\n00:02:54,482 --> 00:02:56,000\nlos 160 mil en 1611,\n\n82\n00:02:56,110 --> 00:02:58,226\nconvirtiéndose en un escenario\n\n83\n00:02:58,226 --> 00:02:59,778\nde contrastes extremos\n\n84\n00:02:59,778 --> 00:03:01,401\nentre el lujo desmedido\n\n85\n00:03:01,401 --> 00:03:03,800\ny la dureza de los socavones.\n\n86\n00:03:05,800 --> 00:03:07,134\nLas cifras explican la magnitud\n\n87\n00:03:07,134 --> 00:03:08,340\ndel fenómeno. En conjunto,\n\n88\n00:03:08,340 --> 00:03:09,502\nlas estimaciones académicas\n\n89\n00:03:09,502 --> 00:03:10,751\nsitúan la producción de plata\n\n90\n00:03:10,751 --> 00:03:12,000\nhispanoamericana entre 85 mil\n\n91\n00:03:12,020 --> 00:03:13,465\ny 150 mil toneladas métricas\n\n92\n00:03:13,465 --> 00:03:15,117\nentre 1500 y 1800, alrededor del\n\n93\n00:03:15,117 --> 00:03:17,027\n80 por ciento del total mundial.\n\n94\n00:03:18,827 --> 00:03:20,000\nPero arrancar montañas\n\n95\n00:03:20,080 --> 00:03:21,762\nde metal de las entrañas\n\n96\n00:03:21,762 --> 00:03:23,654\nde los Andes y de la meseta\n\n97\n00:03:23,654 --> 00:03:25,967\nmexicana resolvía apenas la mitad\n\n98\n00:03:25,967 --> 00:03:28,000\ndel problema. Y muy pronto,\n\n99\n00:03:28,159 --> 00:03:30,138\nbastó un solo asalto frente\n\n100\n00:03:30,138 --> 00:03:31,676\na las costas europeas\n\n101\n00:03:31,676 --> 00:03:34,021\npara demostrar que enviar barcos\n\n102\n00:03:34,021 --> 00:03:35,780\npor separado equivalía a\n\n103\n00:03:36,000 --> 00:03:37,869\nregalar el imperio.\n\n104\n00:03:39,669 --> 00:03:41,592\nEntre 1522 y 1523,\n\n105\n00:03:41,592 --> 00:03:43,900\nel corsario francés Jean\n\n106\n00:03:44,000 --> 00:03:46,958\nFleury, natural de Honfleur\n\n107\n00:03:46,958 --> 00:03:49,479\ny conocido también como\n\n108\n00:03:49,479 --> 00:03:52,000\nJean Florin, interceptó\n\n109\n00:03:52,449 --> 00:03:55,104\nen el Atlántico oriental\n\n110\n00:03:55,104 --> 00:03:57,869\ndos de las tres carabelas\n\n111\n00:03:57,869 --> 00:03:59,860\nque enviaba Hernán\n\n112\n00:04:00,000 --> 00:04:02,996\nCortés al emperador Carlos V\n\n113\n00:04:02,996 --> 00:04:05,244\ncon parte del llamado\n\n114\n00:04:05,244 --> 00:04:07,919\ntesoro de Moctezuma.\n\n115\n00:04:08,000 --> 00:04:10,197\nLa Corona reaccionó\n\n116\n00:04:10,197 --> 00:04:12,857\nimpulsando las primeras\n\n117\n00:04:12,857 --> 00:04:15,979\ndisposiciones de navegación\n\n118\n00:04:16,000 --> 00:04:18,739\nen conserva, agrupaciones\n\n119\n00:04:18,739 --> 00:04:21,589\nde al menos diez mercantes\n\n120\n00:04:21,589 --> 00:04:24,000\nartillados acompañados\n\n121\n00:04:24,470 --> 00:04:27,958\npor buques de guerra, además de\n\n122\n00:04:27,958 --> 00:04:31,560\ndesplegar de manera intermitente\n\n123\n00:04:32,000 --> 00:04:34,702\npequeñas armadas de avería\n\n124\n00:04:34,702 --> 00:04:36,885\nde entre dos y cuatro\n\n125\n00:04:36,885 --> 00:04:39,899\nbarcos en 1528, 1537, 1538,\n\n126\n00:04:40,000 --> 00:04:42,361\n1539, 1542, 1543 y 1556.\n\n127\n00:04:44,161 --> 00:04:46,282\nSin embargo, aquellas\n\n128\n00:04:46,282 --> 00:04:48,000\nmedidas iniciales\n\n129\n00:04:48,230 --> 00:04:50,194\neran todavía reactivas\n\n130\n00:04:50,194 --> 00:04:53,052\ny fragmentadas. En 1553 irrumpió\n\n131\n00:04:53,052 --> 00:04:56,000\nFrançois Le Clerc, y poco después\n\n132\n00:04:56,129 --> 00:04:58,676\nJacques de Sores tomó Santiago\n\n133\n00:04:58,676 --> 00:05:01,308\nde Cuba en 1554, incendió Santa\n\n134\n00:05:01,308 --> 00:05:03,939\nMarta en 1555 y ocupó La Habana\n\n135\n00:05:04,000 --> 00:05:06,608\nese mismo año tras desembarcar\n\n136\n00:05:06,608 --> 00:05:08,869\n400 arcabuceros. Las rutas\n\n137\n00:05:08,869 --> 00:05:12,000\ncomerciales de la Monarquía parecían\n\n138\n00:05:12,209 --> 00:05:13,586\nabiertas en canal.\n\n139\n00:05:15,486 --> 00:05:17,432\nFue entonces cuando entró\n\n140\n00:05:17,432 --> 00:05:19,999\nen escena un marino asturiano que\n\n141\n00:05:20,120 --> 00:05:21,476\nno se había formado\n\n142\n00:05:21,476 --> 00:05:23,476\nen ninguna academia naval,\n\n143\n00:05:23,476 --> 00:05:25,404\nsino en el puente de madera\n\n144\n00:05:25,404 --> 00:05:27,689\nde los barcos: Pedro Menéndez de\n\n145\n00:05:28,000 --> 00:05:29,963\nAvilés. Aquella experiencia\n\n146\n00:05:29,963 --> 00:05:32,218\ndirecta en el océano cristalizó\n\n147\n00:05:32,218 --> 00:05:34,399\nen 1556 en su célebre Memorial\n\n148\n00:05:34,399 --> 00:05:36,000\nsobre la navegación de\n\n149\n00:05:36,050 --> 00:05:37,699\nlas Indias, conservado\n\n150\n00:05:37,699 --> 00:05:39,275\nen el Archivo General\n\n151\n00:05:39,275 --> 00:05:41,524\nde Simancas, donde diagnosticó\n\n152\n00:05:41,524 --> 00:05:44,000\ncon frialdad el fallo estructural\n\n153\n00:05:44,129 --> 00:05:45,542\ndel comercio indiano\n\n154\n00:05:45,542 --> 00:05:48,084\ny propuso una reforma integral.\n\n155\n00:05:49,784 --> 00:05:51,989\nEl respaldo de la Corona a su\n\n156\n00:05:52,000 --> 00:05:53,785\ncriterio quedó registrado\n\n157\n00:05:53,785 --> 00:05:55,857\npor el cronista Gonzalo Solís\n\n158\n00:05:55,857 --> 00:05:57,571\nde Merás, quien escribió\n\n159\n00:05:57,571 --> 00:06:00,000\nen su Memorial del siglo XVI:\n\n160\n00:06:00,089 --> 00:06:01,929\n«Felipe nombró a Menéndez\n\n161\n00:06:01,929 --> 00:06:03,916\nCapitán General de la flota\n\n162\n00:06:03,916 --> 00:06:06,123\nde Indias é por su Consejer,\n\n163\n00:06:06,123 --> 00:06:07,889\npara que fuese sirviendo\n\n164\n00:06:08,000 --> 00:06:10,228\ndende la Coruña á Inglaterra.»\n\n165\n00:06:10,228 --> 00:06:12,383\nSiguiendo sus recomendaciones\n\n166\n00:06:12,383 --> 00:06:14,241\ntécnicas, Felipe II cerró\n\n167\n00:06:14,241 --> 00:06:15,949\nla era de la navegación\n\n168\n00:06:16,000 --> 00:06:17,769\ndispersa mediante la Real\n\n169\n00:06:17,769 --> 00:06:19,539\nProvisión del 16 de julio\n\n170\n00:06:19,539 --> 00:06:21,663\nde 1561, que prohibió de forma\n\n171\n00:06:21,663 --> 00:06:24,000\ntajante navegar fuera de flota,\n\n172\n00:06:24,209 --> 00:06:25,868\ny perfeccionó el engranaje\n\n173\n00:06:25,868 --> 00:06:27,909\ncon las ordenanzas de 1564.\n\n174\n00:06:29,709 --> 00:06:31,051\nEl blindaje todavía\n\n175\n00:06:31,051 --> 00:06:31,970\nnecesitaba un\n\n176\n00:06:32,000 --> 00:06:33,777\núltimo cerrojo en tierra firme.\n\n177\n00:06:33,777 --> 00:06:35,456\nEl propio Pedro Menéndez de Avilés\n\n178\n00:06:35,456 --> 00:06:36,938\ncompletó el diseño estratégico\n\n179\n00:06:36,938 --> 00:06:38,469\nel 28 de agosto de 1565, cuando\n\n180\n00:06:38,469 --> 00:06:40,000\navistó las costas de Florida,\n\n181\n00:06:40,180 --> 00:06:41,712\nfundó la plaza de San Agustín\n\n182\n00:06:41,712 --> 00:06:43,138\ny desalojó la base hugonote\n\n183\n00:06:43,138 --> 00:06:44,935\nfrancesa de Fort Caroline dirigida\n\n184\n00:06:44,935 --> 00:06:46,573\npor Jean Ribault. Pero mantener\n\n185\n00:06:46,573 --> 00:06:48,000\nen funcionamiento ese reloj\n\n186\n00:06:48,089 --> 00:06:49,138\ntransoceánico exigía\n\n187\n00:06:49,138 --> 00:06:50,659\nuna maquinaria burocrática,\n\n188\n00:06:50,659 --> 00:06:52,232\nterrestre y naval que empezaba\n\n189\n00:06:52,232 --> 00:06:53,963\nmucho antes de levar anclas.\n\n190\n00:06:55,163 --> 00:06:55,870\nEl cerebro de\n\n191\n00:06:56,000 --> 00:06:57,718\ntodo el sistema no se encontraba\n\n192\n00:06:57,718 --> 00:06:59,651\nen un puerto abierto al Atlántico,\n\n193\n00:06:59,651 --> 00:07:01,369\nsino tierra adentro, resguardado\n\n194\n00:07:01,369 --> 00:07:02,872\ndetrás de unos 80 kilómetros\n\n195\n00:07:02,872 --> 00:07:04,000\nde río navegable. Era\n\n196\n00:07:04,069 --> 00:07:05,453\nla Casa de la Contratación\n\n197\n00:07:05,453 --> 00:07:06,997\nde Indias, fundada en Sevilla\n\n198\n00:07:06,997 --> 00:07:08,700\nel 20 de enero de 1503 y alojada\n\n199\n00:07:08,700 --> 00:07:10,563\nen el Real Alcázar, entre el Cuarto\n\n200\n00:07:10,563 --> 00:07:12,000\ndel Almirante y el Patio de\n\n201\n00:07:12,019 --> 00:07:13,198\nla Montería. Mientras\n\n202\n00:07:13,198 --> 00:07:14,939\nla ciudad-isla de Cádiz quedaba\n\n203\n00:07:14,939 --> 00:07:16,623\nexpuesta a incursiones navales\n\n204\n00:07:16,623 --> 00:07:18,251\nenemigas, como las que sufrió\n\n205\n00:07:18,251 --> 00:07:19,879\nen 1587, 1596, 1625 y 1797,\n\n206\n00:07:20,000 --> 00:07:21,837\nremontar el cauce del Guadalquivir\n\n207\n00:07:21,837 --> 00:07:23,297\ndesde Sanlúcar de Barrameda\n\n208\n00:07:23,297 --> 00:07:25,135\nprotegía los caudales en una plaza\n\n209\n00:07:25,135 --> 00:07:26,918\nmercantil que hacia 1540 ya había\n\n210\n00:07:26,918 --> 00:07:28,000\ndesbancado a Amberes\n\n211\n00:07:28,089 --> 00:07:29,228\ncomo gran centro\n\n212\n00:07:29,228 --> 00:07:30,935\nfinanciero europeo.\n\n213\n00:07:31,935 --> 00:07:34,034\nLa Casa de la Contratación\n\n214\n00:07:34,034 --> 00:07:35,730\nera mucho más que una\n\n215\n00:07:36,000 --> 00:07:38,473\noficina de impuestos.\n\n216\n00:07:38,473 --> 00:07:40,756\nSu estructura se apoyaba\n\n217\n00:07:40,756 --> 00:07:43,800\nen cargos especializados como el\n\n218\n00:07:44,000 --> 00:07:46,341\nContador, el Tesorero,\n\n219\n00:07:46,341 --> 00:07:49,268\nel Factor, el Cosmógrafo Mayor\n\n220\n00:07:49,268 --> 00:07:52,000\ny el Piloto Mayor, un puesto\n\n221\n00:07:52,050 --> 00:07:54,699\nque llegó a ocupar Américo\n\n222\n00:07:54,699 --> 00:07:57,451\nVespucio. Además, albergaba\n\n223\n00:07:57,451 --> 00:08:00,000\nuna escuela de artilleros\n\n224\n00:08:00,399 --> 00:08:03,185\nampliada en 1577 y dirigida\n\n225\n00:08:03,185 --> 00:08:05,660\npor maestros como Andrés\n\n226\n00:08:05,660 --> 00:08:07,930\nde Espinosa, fallecido\n\n227\n00:08:08,000 --> 00:08:10,470\nen 1596, y Andrés Muñoz,\n\n228\n00:08:10,470 --> 00:08:12,845\nconocido como el Bueno,\n\n229\n00:08:12,845 --> 00:08:15,790\nen el año 1600. En sus salas se\n\n230\n00:08:16,000 --> 00:08:18,451\ninspeccionaban licencias\n\n231\n00:08:18,451 --> 00:08:20,801\nde pasajeros, registros\n\n232\n00:08:20,801 --> 00:08:23,560\nde carga y tributos como el\n\n233\n00:08:24,000 --> 00:08:26,583\nalmojarifazgo, la alcabala\n\n234\n00:08:26,583 --> 00:08:28,670\ny la avería, una tasa\n\n235\n00:08:28,670 --> 00:08:31,949\nproporcional sobre las mercancías\n\n236\n00:08:32,000 --> 00:08:34,399\ndedicada específicamente\n\n237\n00:08:34,399 --> 00:08:37,600\na financiar los buques de guerra\n\n238\n00:08:37,600 --> 00:08:40,000\nde escolta, administrada\n\n239\n00:08:40,409 --> 00:08:42,433\npor asiento mediante\n\n240\n00:08:42,433 --> 00:08:45,065\nel Consulado de Mercaderes\n\n241\n00:08:45,065 --> 00:08:48,000\nentre finales del siglo XVI y\n\n242\n00:08:48,019 --> 00:08:50,412\nla primera mitad del siglo XVII.\n\n243\n00:08:52,112 --> 00:08:54,092\nEl régimen reglamentario,\n\n244\n00:08:54,092 --> 00:08:56,000\ncodificado más tarde en el\n\n245\n00:08:56,000 --> 00:08:57,089\nLibro IX, Título XXX\n\n246\n00:08:57,089 --> 00:08:58,559\nde la Recopilación de Leyes\n\n247\n00:08:58,559 --> 00:09:00,029\nde los Reinos de las Indias\n\n248\n00:09:00,029 --> 00:09:01,499\nde 1680, disponía la salida\n\n249\n00:09:01,499 --> 00:09:02,697\nanual desde Sevilla,\n\n250\n00:09:02,697 --> 00:09:03,950\nSanlúcar y Cádiz de dos\n\n251\n00:09:04,000 --> 00:09:05,504\nflotas y una armada, aunque\n\n252\n00:09:05,504 --> 00:09:07,342\nlos meses exactos fijados por ley\n\n253\n00:09:07,342 --> 00:09:08,846\nno figuran de forma cerrada\n\n254\n00:09:08,846 --> 00:09:10,350\nen las fuentes documentales\n\n255\n00:09:10,350 --> 00:09:11,909\nconsultadas y en la práctica\n\n256\n00:09:12,000 --> 00:09:13,952\nlos retrasos fueron frecuentes.\n\n257\n00:09:13,952 --> 00:09:15,308\nLa regla era férrea: toda\n\n258\n00:09:15,308 --> 00:09:16,881\nla formación avanzaba al paso\n\n259\n00:09:16,881 --> 00:09:18,345\nde los mercantes más lentos\n\n260\n00:09:18,345 --> 00:09:19,809\nhasta alcanzar las Antillas\n\n261\n00:09:20,000 --> 00:09:21,026\nMenores, a la altura\n\n262\n00:09:21,026 --> 00:09:22,515\nde Dominica o Martinica.\n\n263\n00:09:24,315 --> 00:09:26,191\nAl entrar en el Caribe, el convoy\n\n264\n00:09:26,191 --> 00:09:27,669\nse dividía en dos arterias\n\n265\n00:09:28,000 --> 00:09:29,470\ncomplementarias. Mientras\n\n266\n00:09:29,470 --> 00:09:31,058\ntanto, la Flota de Galeones\n\n267\n00:09:31,058 --> 00:09:32,705\no de Tierra Firme se dirigía\n\n268\n00:09:32,705 --> 00:09:34,176\nhacia Cartagena de Indias\n\n269\n00:09:34,176 --> 00:09:36,000\ny Portobelo, el puerto panameño\n\n270\n00:09:36,110 --> 00:09:37,126\nque había sustituido\n\n271\n00:09:37,126 --> 00:09:38,244\na Nombre de Dios.\n\n272\n00:09:39,344 --> 00:09:40,860\nPara que la plata de Potosí\n\n273\n00:09:40,860 --> 00:09:42,826\nllegara a los muelles del Caribe,\n\n274\n00:09:42,826 --> 00:09:43,950\ndebía superar uno de\n\n275\n00:09:44,000 --> 00:09:45,807\nlos cuellos de botella más duros\n\n276\n00:09:45,807 --> 00:09:47,162\ndel continente: el istmo\n\n277\n00:09:47,162 --> 00:09:48,743\nde Panamá, eslabón terrestre\n\n278\n00:09:48,743 --> 00:09:50,155\nindispensable entre ambos\n\n279\n00:09:50,155 --> 00:09:51,850\nocéanos desde 1513. Una era el\n\n280\n00:09:52,000 --> 00:09:53,854\nCamino Real, trazado inicialmente\n\n281\n00:09:53,854 --> 00:09:55,652\nbajo el gobierno de Pedrarias,\n\n282\n00:09:55,652 --> 00:09:57,057\nun sendero sin pavimentar\n\n283\n00:09:57,057 --> 00:09:58,631\nentre barrizales, vegetación\n\n284\n00:09:58,631 --> 00:09:59,980\nespesa y cauces crecidos\n\n285\n00:10:00,000 --> 00:10:01,430\ncomo el río Boquerón, donde\n\n286\n00:10:01,430 --> 00:10:03,178\nlos arqueólogos llegaron a hallar\n\n287\n00:10:03,178 --> 00:10:04,821\nuna barra de plata de 16 libras\n\n288\n00:10:04,821 --> 00:10:06,516\ncaída en el trayecto. En 1592,\n\n289\n00:10:06,516 --> 00:10:08,000\nel parque mular transístmico\n\n290\n00:10:08,330 --> 00:10:09,599\nsumaba mil 200 animales\n\n291\n00:10:09,599 --> 00:10:11,585\norganizados en recuas de 50 mulas,\n\n292\n00:10:11,585 --> 00:10:12,909\nconducidas en gran parte\n\n293\n00:10:12,909 --> 00:10:14,344\npor trabajadores de origen\n\n294\n00:10:14,344 --> 00:10:16,000\nafricano; un registro colonial\n\n295\n00:10:16,039 --> 00:10:17,255\nde la época computa 401 personas\n\n296\n00:10:17,255 --> 00:10:18,091\nadscritas directamente\n\n297\n00:10:18,091 --> 00:10:19,154\na las recuas del Camino Real\n\n298\n00:10:19,154 --> 00:10:20,180\ny el Camino de Cruces.\n\n299\n00:10:24,000 --> 00:10:26,600\nCuando las velas españolas\n\n300\n00:10:26,600 --> 00:10:29,100\naparecían en el horizonte\n\n301\n00:10:29,100 --> 00:10:32,000\nde Portobelo, aquella pequeña\n\n302\n00:10:32,220 --> 00:10:34,797\nplaza tropical estallaba\n\n303\n00:10:34,797 --> 00:10:37,267\nen una fiebre comercial\n\n304\n00:10:37,267 --> 00:10:39,629\nsin igual. En 1637, el\n\n305\n00:10:40,000 --> 00:10:42,341\nexdominico inglés Thomas\n\n306\n00:10:42,341 --> 00:10:45,073\nGage cruzó el istmo panameño\n\n307\n00:10:45,073 --> 00:10:48,000\nen diez o doce horas y dejó un\n\n308\n00:10:48,059 --> 00:10:50,073\ntestimonio asombroso\n\n309\n00:10:50,073 --> 00:10:52,488\nde lo que encontró.\n\n310\n00:10:52,488 --> 00:10:55,710\nUna vez completada la carga, los\n\n311\n00:10:56,000 --> 00:10:58,461\ngaleones de Tierra Firme\n\n312\n00:10:58,461 --> 00:11:00,923\nzarpaban hacia Cartagena\n\n313\n00:11:00,923 --> 00:11:04,000\ny convergían finalmente con la\n\n314\n00:11:04,019 --> 00:11:07,328\nFlota de Nueva España en el puerto\n\n315\n00:11:07,328 --> 00:11:09,956\nfortificado de La Habana,\n\n316\n00:11:09,956 --> 00:11:12,000\npara emprender juntos\n\n317\n00:11:12,259 --> 00:11:14,932\nel viaje de regreso a través\n\n318\n00:11:14,932 --> 00:11:17,794\ndel canal de las Bahamas.\n\n319\n00:11:19,694 --> 00:11:19,899\nEn\n\n320\n00:11:20,000 --> 00:11:22,052\nalta mar, la protección directa\n\n321\n00:11:22,052 --> 00:11:23,973\nde la caja fuerte que cruzaba\n\n322\n00:11:23,973 --> 00:11:25,893\nel océano recaía en la Armada\n\n323\n00:11:25,893 --> 00:11:27,879\nde la Guardia de la Carrera de\n\n324\n00:11:28,000 --> 00:11:30,051\nIndias. Durante la travesía,\n\n325\n00:11:30,051 --> 00:11:31,829\nlos galeones mejor armados\n\n326\n00:11:31,829 --> 00:11:34,085\nnavegaban siempre a barlovento,\n\n327\n00:11:34,085 --> 00:11:36,000\nel costado por donde soplaba\n\n328\n00:11:36,220 --> 00:11:38,115\nel viento, para interceptar\n\n329\n00:11:38,115 --> 00:11:40,009\ncualquier nave hostil antes\n\n330\n00:11:40,009 --> 00:11:41,694\nde que pudiera acercarse\n\n331\n00:11:41,694 --> 00:11:43,799\na los mercantes cargados.\n\n332\n00:11:47,379 --> 00:11:48,474\nEl tamaño de estos\n\n333\n00:11:48,474 --> 00:11:50,054\nbastiones flotantes creció\n\n334\n00:11:50,054 --> 00:11:52,000\ncon el paso de las décadas.\n\n335\n00:11:52,090 --> 00:11:55,273\nEn la primera mitad del siglo XVII,\n\n336\n00:11:55,273 --> 00:11:57,940\ngaleones como el Nuestra Señora\n\n337\n00:11:57,940 --> 00:11:59,919\nde Atocha, botado en La\n\n338\n00:12:00,000 --> 00:12:02,320\nHabana en 1620, desplazaban\n\n339\n00:12:02,320 --> 00:12:04,985\nunas 550 toneladas con 112 pies\n\n340\n00:12:04,985 --> 00:12:07,649\nde eslora y 34 pies de manga,\n\n341\n00:12:08,000 --> 00:12:10,583\nmientras la almiranta San Pablo\n\n342\n00:12:10,583 --> 00:12:13,333\nalcanzaba las 600 toneladas.\n\n343\n00:12:13,333 --> 00:12:16,000\nHacia finales del siglo, colosos\n\n344\n00:12:16,169 --> 00:12:18,579\ncomo el San José, construido\n\n345\n00:12:18,579 --> 00:12:20,988\nentre 1698 y 1699, superaban\n\n346\n00:12:20,988 --> 00:12:24,000\nlas mil toneladas y los 38,9 metros\n\n347\n00:12:24,309 --> 00:12:26,904\nde eslora, aunque sus líneas\n\n348\n00:12:26,904 --> 00:12:29,869\nredondeadas y pesadas comenzaban\n\n349\n00:12:29,869 --> 00:12:32,000\na quedar atrás frente a\n\n350\n00:12:32,100 --> 00:12:35,278\nlos navíos de línea más estilizados\n\n351\n00:12:35,278 --> 00:12:37,639\nde Inglaterra y los Países\n\n352\n00:12:37,639 --> 00:12:40,000\nBajos. Los altos mandos de\n\n353\n00:12:40,049 --> 00:12:42,603\nla Carrera percibían bajo los\n\n354\n00:12:42,603 --> 00:12:45,598\nreinados de Felipe III y Felipe IV\n\n355\n00:12:45,598 --> 00:12:47,799\nsueldos de 200 ducados al\n\n356\n00:12:48,000 --> 00:12:50,734\nmes, unos seis ducados y medio\n\n357\n00:12:50,734 --> 00:12:53,287\ndiarios, y estaban obligados\n\n358\n00:12:53,287 --> 00:12:55,840\na depositar fianzas de 4 mil\n\n359\n00:12:56,000 --> 00:12:57,241\nducados para responder\n\n360\n00:12:57,241 --> 00:12:58,370\npor su gestión.\n\n361\n00:13:00,070 --> 00:13:01,971\nSin embargo, lejos del glamour\n\n362\n00:13:01,971 --> 00:13:04,000\népico que imagina el cine, vivir\n\n363\n00:13:04,009 --> 00:13:05,228\ndentro de aquella fortaleza\n\n364\n00:13:05,228 --> 00:13:06,312\nde madera era una prueba\n\n365\n00:13:06,312 --> 00:13:07,531\nde resistencia física.\n\n366\n00:13:07,531 --> 00:13:08,524\nEn 1573, al embarcarse\n\n367\n00:13:08,524 --> 00:13:09,742\nrumbo a Santo Domingo junto\n\n368\n00:13:09,742 --> 00:13:10,871\na su esposa doña Catalina\n\n369\n00:13:10,871 --> 00:13:12,000\ny sus dos hijos, el oidor\n\n370\n00:13:12,110 --> 00:13:13,398\nmadrileño Eugenio de Salazar\n\n371\n00:13:13,398 --> 00:13:14,915\nescribió a su amigo el licenciado\n\n372\n00:13:14,915 --> 00:13:16,111\nMiranda de Ron una célebre\n\n373\n00:13:16,111 --> 00:13:17,399\ncarta satírica donde retrató\n\n374\n00:13:17,399 --> 00:13:18,549\nlos aposentos cerrados,\n\n375\n00:13:18,549 --> 00:13:19,929\nla falta de aire y un ambiente\n\n376\n00:13:20,000 --> 00:13:21,173\nque describió como hediondo\n\n377\n00:13:21,173 --> 00:13:22,391\ncomo el diablo. Como resumió\n\n378\n00:13:22,391 --> 00:13:23,782\ncon lucidez el escritor y obispo\n\n379\n00:13:23,782 --> 00:13:25,043\nAntonio de Guevara en su obra\n\n380\n00:13:25,043 --> 00:13:26,521\nArte de marear del siglo XVI:\n\n381\n00:13:26,521 --> 00:13:28,000\n«La humidad es dañosa y el navegar\n\n382\n00:13:28,120 --> 00:13:29,032\nes peligroso.»\n\n383\n00:13:31,632 --> 00:13:33,457\nAun con sus incomodidades,\n\n384\n00:13:33,457 --> 00:13:34,761\nel diseño del convoy\n\n385\n00:13:34,761 --> 00:13:36,000\ncumplía su objetivo\n\n386\n00:13:36,350 --> 00:13:38,875\nmilitar con eficacia pasmosa.\n\n387\n00:13:38,875 --> 00:13:40,806\nPero existía un adversario\n\n388\n00:13:40,806 --> 00:13:41,920\nen el Atlántico\n\n389\n00:13:41,920 --> 00:13:44,000\ncontra el que los cañones de\n\n390\n00:13:44,039 --> 00:13:45,858\nbronce y las escuadras\n\n391\n00:13:45,858 --> 00:13:47,924\nde mosqueteros resultaban\n\n392\n00:13:47,924 --> 00:13:50,239\ncompletamente inútiles.\n\n393\n00:13:51,139 --> 00:13:52,000\nDe acuerdo\n\n394\n00:13:52,059 --> 00:13:54,728\ncon síntesis históricas\n\n395\n00:13:54,728 --> 00:13:56,933\nsobre la navegación\n\n396\n00:13:56,933 --> 00:13:59,950\natlántica, alrededor de 11\n\n397\n00:14:00,000 --> 00:14:02,210\nmil buques realizaron\n\n398\n00:14:02,210 --> 00:14:04,947\nel recorrido entre América\n\n399\n00:14:04,947 --> 00:14:08,000\ny España de 1540 a 1650.\n\n400\n00:14:08,309 --> 00:14:10,416\nPero los expedientes\n\n401\n00:14:10,416 --> 00:14:12,734\nde archivo dejan clara\n\n402\n00:14:12,734 --> 00:14:16,000\nuna tendencia contundente:\n\n403\n00:14:16,200 --> 00:14:19,495\ncuando una flota entera sufría\n\n404\n00:14:19,495 --> 00:14:22,352\nun colapso catastrófico,\n\n405\n00:14:22,352 --> 00:14:24,000\nel causante más\n\n406\n00:14:24,090 --> 00:14:26,462\nrecurrente no llevaba\n\n407\n00:14:26,462 --> 00:14:29,514\nbandera negra, sino vientos\n\n408\n00:14:29,514 --> 00:14:32,000\nciclónicos en el canal\n\n409\n00:14:32,110 --> 00:14:33,350\nde las Bahamas\n\n410\n00:14:33,350 --> 00:14:36,187\ny los arrecifes de Florida.\n\n411\n00:14:37,087 --> 00:14:40,000\nEl primer gran golpe que grabó\n\n412\n00:14:40,009 --> 00:14:41,898\nesta lección en la memoria\n\n413\n00:14:41,898 --> 00:14:44,004\ndel imperio ocurrió a finales\n\n414\n00:14:44,004 --> 00:14:45,893\ndel verano de 1622. Recién\n\n415\n00:14:45,893 --> 00:14:48,000\nsalida de La Habana, la flota\n\n416\n00:14:48,070 --> 00:14:50,191\nfue sorprendida por un huracán\n\n417\n00:14:50,191 --> 00:14:52,312\nferoz que hundió varios navíos\n\n418\n00:14:52,312 --> 00:14:54,151\nen los Cayos de Florida,\n\n419\n00:14:54,151 --> 00:14:55,990\nentre ellos el Rosario, el\n\n420\n00:14:56,000 --> 00:14:57,851\nSanta Margarita y el galeón\n\n421\n00:14:57,851 --> 00:14:59,909\nNuestra Señora de Atocha.\n\n422\n00:14:59,909 --> 00:15:01,349\nUn segundo huracán,\n\n423\n00:15:01,349 --> 00:15:03,750\nel 5 de octubre de ese mismo año,\n\n424\n00:15:04,000 --> 00:15:06,247\nterminó por dispersar los restos\n\n425\n00:15:06,247 --> 00:15:08,003\npor el lecho marino.\n\n426\n00:15:08,903 --> 00:15:10,529\nLo que ocurrió cuatro\n\n427\n00:15:10,529 --> 00:15:12,000\naños después revela\n\n428\n00:15:12,129 --> 00:15:14,391\nun capítulo casi olvidado\n\n429\n00:15:14,391 --> 00:15:17,014\nde la ingeniería española del\n\n430\n00:15:17,014 --> 00:15:20,000\nsiglo XVII. Lejos de resignarse a\n\n431\n00:15:20,000 --> 00:15:22,577\nperder el caudal, en 1626 una\n\n432\n00:15:22,577 --> 00:15:25,688\nexpedición de salvamento encabezada\n\n433\n00:15:25,688 --> 00:15:28,000\npor Francisco Núñez Melián\n\n434\n00:15:28,009 --> 00:15:29,508\nacudió a los Cayos\n\n435\n00:15:29,508 --> 00:15:31,672\nde Florida con una campana\n\n436\n00:15:31,672 --> 00:15:33,836\nde buceo de bronce fundida\n\n437\n00:15:33,836 --> 00:15:36,000\nen La Habana. El Atocha,\n\n438\n00:15:36,320 --> 00:15:38,632\nen cambio, permaneció oculto\n\n439\n00:15:38,632 --> 00:15:41,357\nbajo la arena durante más de tres\n\n440\n00:15:41,357 --> 00:15:44,000\nsiglos, hasta que el cazatesoros\n\n441\n00:15:44,470 --> 00:15:46,573\nMel Fisher, tras iniciar\n\n442\n00:15:46,573 --> 00:15:48,939\nsu búsqueda en 1969, cotejó\n\n443\n00:15:48,939 --> 00:15:51,919\nen 1973 tres lingotes hallados con\n\n444\n00:15:52,000 --> 00:15:54,838\nel manifiesto oficial del Archivo\n\n445\n00:15:54,838 --> 00:15:57,247\nGeneral de Indias y recuperó\n\n446\n00:15:57,247 --> 00:16:00,000\nentre 1984 y 1985 piezas tasadas\n\n447\n00:16:00,190 --> 00:16:01,051\nen torno a 400 millones\n\n448\n00:16:01,051 --> 00:16:01,650\nde dólares.\n\n449\n00:16:03,450 --> 00:16:04,335\nCasi un siglo después\n\n450\n00:16:04,335 --> 00:16:05,472\ndel naufragio del Atocha,\n\n451\n00:16:05,472 --> 00:16:06,652\nla tragedia se repitió a una\n\n452\n00:16:06,652 --> 00:16:08,000\nescala aún mayor. El 24 de julio\n\n453\n00:16:08,070 --> 00:16:08,818\nde 1715 zarpó de La Habana\n\n454\n00:16:08,818 --> 00:16:09,740\nuna flota combinada de 11 navíos\n\n455\n00:16:09,740 --> 00:16:10,546\nespañoles: la Flota de Nueva\n\n456\n00:16:10,546 --> 00:16:11,467\nEspaña, comandada por el capitán\n\n457\n00:16:11,467 --> 00:16:12,418\ngeneral Juan Esteban de Ubilla,\n\n458\n00:16:12,418 --> 00:16:13,339\ny la escuadra de Tierra Firme,\n\n459\n00:16:13,339 --> 00:16:13,915\ndirigida por Antonio\n\n460\n00:16:13,915 --> 00:16:14,664\nde Echeverz y Zubiza.\n\n461\n00:16:15,564 --> 00:16:15,999\nEn la noche del\n\n462\n00:16:16,039 --> 00:16:18,183\n30 al 31 de julio de 1715,\n\n463\n00:16:18,183 --> 00:16:20,249\nal sur de Cabo Cañaveral,\n\n464\n00:16:20,249 --> 00:16:21,550\nel cielo se cerró\n\n465\n00:16:21,550 --> 00:16:24,000\nsobre el convoy. En una relación\n\n466\n00:16:24,230 --> 00:16:26,312\nconservada en los archivos\n\n467\n00:16:26,312 --> 00:16:27,994\ndel Florida Bureau of\n\n468\n00:16:27,994 --> 00:16:30,077\nArchaeological Research,\n\n469\n00:16:30,077 --> 00:16:32,000\nun capitán sobreviviente\n\n470\n00:16:32,580 --> 00:16:34,805\nde la Flota de 1715 describió\n\n471\n00:16:34,805 --> 00:16:37,491\nasí el inicio de la pesadilla:\n\n472\n00:16:37,491 --> 00:16:39,870\n«El sol desapareció y el viento\n\n473\n00:16:40,000 --> 00:16:41,643\naumentó su velocidad\n\n474\n00:16:41,643 --> 00:16:43,451\nsoplando desde el este\n\n475\n00:16:43,451 --> 00:16:45,753\ny el este-noreste.» El mismo\n\n476\n00:16:45,753 --> 00:16:47,889\ncapitán sobreviviente dejó\n\n477\n00:16:48,000 --> 00:16:50,833\nconstancia del desenlace con estas\n\n478\n00:16:50,833 --> 00:16:53,083\npalabras: «Habiendo perdido\n\n479\n00:16:53,083 --> 00:16:56,000\nentonces todos nuestros mástiles,\n\n480\n00:16:56,090 --> 00:16:58,053\ntodos los navíos naufragaron\n\n481\n00:16:58,053 --> 00:17:00,016\nen la costa y, con excepción\n\n482\n00:17:00,016 --> 00:17:02,120\ndel mío, se hicieron pedazos.»\n\n483\n00:17:04,319 --> 00:17:06,907\nEl balance fue devastador.\n\n484\n00:17:06,907 --> 00:17:09,495\nEn medio del caos, el almirante\n\n485\n00:17:09,495 --> 00:17:12,000\nsuperviviente Francisco Salmón\n\n486\n00:17:12,029 --> 00:17:14,695\nasumió el mando del campamento\n\n487\n00:17:14,695 --> 00:17:17,449\ncostero. Sin embargo, a inicios\n\n488\n00:17:17,449 --> 00:17:19,670\nde 1716, piratas ingleses\n\n489\n00:17:20,000 --> 00:17:22,181\nsorprendieron el campamento\n\n490\n00:17:22,181 --> 00:17:24,040\nde salvamento de Salmón\n\n491\n00:17:24,040 --> 00:17:25,818\ny se apoderaron de oro\n\n492\n00:17:25,818 --> 00:17:28,000\ny plata por unas 87 mil 500\n\n493\n00:17:28,019 --> 00:17:30,036\nlibras esterlinas, antes\n\n494\n00:17:30,036 --> 00:17:32,135\nde que los pecios cayeran\n\n495\n00:17:32,135 --> 00:17:33,983\nen el olvido hasta las\n\n496\n00:17:33,983 --> 00:17:36,000\nrecuperaciones iniciadas\n\n497\n00:17:36,210 --> 00:17:37,178\npor Kip Wagner\n\n498\n00:17:37,178 --> 00:17:39,046\nel 8 de enero de 1961.\n\n499\n00:17:40,846 --> 00:17:42,496\nApenas dieciocho años\n\n500\n00:17:42,496 --> 00:17:43,990\nmás tarde, en julio\n\n501\n00:17:44,000 --> 00:17:46,226\nde 1733, el canal de las Bahamas\n\n502\n00:17:46,226 --> 00:17:48,313\nvolvió a cobrarse otra víctima\n\n503\n00:17:48,313 --> 00:17:49,913\ncolectiva: otro huracán\n\n504\n00:17:49,913 --> 00:17:52,000\ngolpeó en los Cayos de Florida\n\n505\n00:17:52,119 --> 00:17:54,207\na una flota de 22 embarcaciones\n\n506\n00:17:54,207 --> 00:17:55,891\nzarpada el 13 de julio,\n\n507\n00:17:55,891 --> 00:17:58,046\naunque una vez más la maquinaria\n\n508\n00:17:58,046 --> 00:18:00,000\nde rescate española respondió\n\n509\n00:18:00,230 --> 00:18:01,874\ncon rapidez y sus buzos\n\n510\n00:18:01,874 --> 00:18:03,590\nlograron salvar la mayor\n\n511\n00:18:03,590 --> 00:18:05,664\nparte del cargamento. Pero si\n\n512\n00:18:05,664 --> 00:18:07,809\nlos bandidos del mar no podían\n\n513\n00:18:08,000 --> 00:18:09,269\nabrir la caja fuerte\n\n514\n00:18:09,269 --> 00:18:10,793\nque cruzaba el océano,\n\n515\n00:18:10,793 --> 00:18:12,507\nqué ocurrió en las contadas\n\n516\n00:18:12,507 --> 00:18:14,158\nocasiones en que el convoy\n\n517\n00:18:14,158 --> 00:18:16,000\ncayó bajo fuego enemigo.\n\n518\n00:18:20,919 --> 00:18:21,971\nCuando se revisan los archivos\n\n519\n00:18:21,971 --> 00:18:23,058\nnavales de más de dos siglos,\n\n520\n00:18:23,058 --> 00:18:23,970\naparece una revelación que\n\n521\n00:18:24,000 --> 00:18:25,848\ndesmonta de raíz la mitología\n\n522\n00:18:25,848 --> 00:18:27,696\nde las películas. Las escasas\n\n523\n00:18:27,696 --> 00:18:29,800\nderrotas militares de envergadura\n\n524\n00:18:29,800 --> 00:18:31,839\nque sufrió la Flota de Indias no\n\n525\n00:18:32,000 --> 00:18:33,312\nfueron obra de bandas\n\n526\n00:18:33,312 --> 00:18:34,875\npiratas independientes,\n\n527\n00:18:34,875 --> 00:18:36,437\nsino de armadas estatales\n\n528\n00:18:36,437 --> 00:18:38,375\nregulares de potencias europeas\n\n529\n00:18:38,375 --> 00:18:40,000\no de la flota militarizada\n\n530\n00:18:40,099 --> 00:18:40,867\nde una gran\n\n531\n00:18:40,867 --> 00:18:42,680\ncorporación colonial.\n\n532\n00:18:44,480 --> 00:18:46,080\nEl golpe más célebre\n\n533\n00:18:46,080 --> 00:18:47,999\nde todos ocurrió en 1628\n\n534\n00:18:48,029 --> 00:18:50,384\ny constituyó el único caso\n\n535\n00:18:50,384 --> 00:18:53,282\ndocumentado en más de doscientos\n\n536\n00:18:53,282 --> 00:18:56,000\naños en que un enemigo capturó\n\n537\n00:18:56,049 --> 00:18:58,614\nintacto el cargamento completo\n\n538\n00:18:58,614 --> 00:19:01,093\nde una flota del tesoro.\n\n539\n00:19:01,093 --> 00:19:04,000\nEl protagonista no fue un forajido\n\n540\n00:19:04,279 --> 00:19:06,732\ncaribeño, sino el almirante\n\n541\n00:19:06,732 --> 00:19:09,456\nneerlandés Piet Hein, al mando\n\n542\n00:19:09,456 --> 00:19:12,000\nde una escuadra de guerra de\n\n543\n00:19:12,069 --> 00:19:14,119\nla Compañía Neerlandesa\n\n544\n00:19:14,119 --> 00:19:16,970\nde las Indias Occidentales.\n\n545\n00:19:16,970 --> 00:19:20,000\nResponsabilizado del descalabro,\n\n546\n00:19:20,240 --> 00:19:22,596\nBenavides fue encarcelado\n\n547\n00:19:22,596 --> 00:19:24,763\ny sometido a un proceso\n\n548\n00:19:24,763 --> 00:19:27,779\njudicial al regresar a España,\n\n549\n00:19:28,000 --> 00:19:30,876\naunque las fuentes archivísticas\n\n550\n00:19:30,876 --> 00:19:33,393\naquí consultadas no precisan\n\n551\n00:19:33,393 --> 00:19:35,910\nla pena definitiva ni su año\n\n552\n00:19:36,000 --> 00:19:36,392\nexacto.\n\n553\n00:19:37,392 --> 00:19:38,946\nCasi tres décadas después,\n\n554\n00:19:38,946 --> 00:19:40,890\ndurante la Guerra Anglo-Española,\n\n555\n00:19:40,890 --> 00:19:42,556\nvolvió a intervenir una armada\n\n556\n00:19:42,556 --> 00:19:44,000\nestatal: la marina inglesa\n\n557\n00:19:44,160 --> 00:19:45,702\ndel almirante Robert Blake,\n\n558\n00:19:45,702 --> 00:19:47,351\nquien sostuvo el primer bloqueo\n\n559\n00:19:47,351 --> 00:19:49,373\ninvernal continuo frente a Cádiz.\n\n560\n00:19:49,373 --> 00:19:50,596\nEn 1656, su subordinado\n\n561\n00:19:50,596 --> 00:19:51,980\nRichard Stayner interceptó\n\n562\n00:19:52,000 --> 00:19:53,440\nla flota indiana y destruyó\n\n563\n00:19:53,440 --> 00:19:55,093\no capturó la mayor parte de sus\n\n564\n00:19:55,093 --> 00:19:56,853\nnaves, logrando entrar maltrechas\n\n565\n00:19:56,853 --> 00:19:58,506\nen la bahía gaditana únicamente\n\n566\n00:19:58,506 --> 00:19:59,839\nla capitana de Marcos del\n\n567\n00:20:00,000 --> 00:20:01,198\nPuerto y una carabela\n\n568\n00:20:01,198 --> 00:20:02,110\nportuguesa.\n\n569\n00:20:03,010 --> 00:20:04,929\nPero el episodio más revelador\n\n570\n00:20:04,929 --> 00:20:06,400\nde aquella campaña tuvo\n\n571\n00:20:06,400 --> 00:20:08,000\nlugar al año siguiente,\n\n572\n00:20:08,359 --> 00:20:09,928\nel 20 de abril de 1657\n\n573\n00:20:09,928 --> 00:20:12,280\nsegún el calendario juliano.\n\n574\n00:20:12,280 --> 00:20:13,990\nBlake y Stayner forzaron\n\n575\n00:20:13,990 --> 00:20:15,630\nla entrada en el puerto\n\n576\n00:20:16,000 --> 00:20:17,738\nfortificado de Santa Cruz\n\n577\n00:20:17,738 --> 00:20:19,964\nde Tenerife, defendido en tierra\n\n578\n00:20:19,964 --> 00:20:21,633\npor el gobernador Alonso\n\n579\n00:20:21,633 --> 00:20:23,789\nDávila con 10 mil hombres.\n\n580\n00:20:24,000 --> 00:20:26,053\nHacia las tres de la tarde,\n\n581\n00:20:26,053 --> 00:20:27,964\nlos cañones ingleses habían\n\n582\n00:20:27,964 --> 00:20:30,017\ndestruido las naves amarradas\n\n583\n00:20:30,017 --> 00:20:32,000\ndel general Diego de Egües y\n\n584\n00:20:32,039 --> 00:20:33,871\nsu segundo José Centeno,\n\n585\n00:20:33,871 --> 00:20:35,773\na costa de 50 bajas humanas\n\n586\n00:20:35,773 --> 00:20:37,886\ny 120 heridos ingleses, con la\n\n587\n00:20:37,886 --> 00:20:40,000\nfragata de Stayner desarbolada\n\n588\n00:20:40,400 --> 00:20:42,281\ny remolcada. Aunque quedó\n\n589\n00:20:42,281 --> 00:20:44,237\ninmovilizada temporalmente\n\n590\n00:20:44,237 --> 00:20:45,893\npor falta de buques,\n\n591\n00:20:45,893 --> 00:20:48,000\nel 28 de marzo de 1658 Egües\n\n592\n00:20:48,049 --> 00:20:50,158\ny Centeno lograron trasladar\n\n593\n00:20:50,158 --> 00:20:52,040\nel tesoro hasta El Puerto\n\n594\n00:20:52,040 --> 00:20:53,622\nde Santa María en dos\n\n595\n00:20:53,622 --> 00:20:55,579\ndiscretas embarcaciones de\n\n596\n00:20:56,000 --> 00:20:56,733\ncabotaje.\n\n597\n00:20:57,833 --> 00:20:59,787\nMedio siglo más tarde,\n\n598\n00:20:59,787 --> 00:21:01,498\nal estallar la Guerra\n\n599\n00:21:01,498 --> 00:21:03,859\nde Sucesión Española y quedar\n\n600\n00:21:04,000 --> 00:21:06,277\nbloqueado Cádiz, esa misma\n\n601\n00:21:06,277 --> 00:21:08,992\nparadoja entre victoria táctica\n\n602\n00:21:08,992 --> 00:21:11,970\ny botín esquivo volvió a repetirse\n\n603\n00:21:12,000 --> 00:21:14,584\nen Galicia. La retrasada flota\n\n604\n00:21:14,584 --> 00:21:17,341\ndespachada en 1699 bajo el mando\n\n605\n00:21:17,341 --> 00:21:19,839\nde Manuel de Velasco y Tejada\n\n606\n00:21:20,000 --> 00:21:22,254\n—integrada por una veintena\n\n607\n00:21:22,254 --> 00:21:25,094\nde embarcaciones españolas, de las\n\n608\n00:21:25,094 --> 00:21:27,849\ncuales solo tres eran galeones de\n\n609\n00:21:28,000 --> 00:21:30,961\nguerra, escoltadas por una veintena\n\n610\n00:21:30,961 --> 00:21:33,415\nde navíos de guerra franceses\n\n611\n00:21:33,415 --> 00:21:35,869\ndel vicealmirante François de\n\n612\n00:21:36,000 --> 00:21:37,777\nChâteau-Renault— buscó\n\n613\n00:21:37,777 --> 00:21:39,797\nrefugio en la ría de Vigo\n\n614\n00:21:39,797 --> 00:21:42,464\nentre el 22 y el 23 de septiembre\n\n615\n00:21:42,464 --> 00:21:44,000\nde 1702, después de\n\n616\n00:21:44,009 --> 00:21:46,559\nque varios barcos se separaran\n\n617\n00:21:46,559 --> 00:21:49,365\nen las Azores para llegar a salvo\n\n618\n00:21:49,365 --> 00:21:52,000\na Sanlúcar, Canarias, Cartagena\n\n619\n00:21:52,259 --> 00:21:53,321\ny Santander.\n\n620\n00:21:55,221 --> 00:21:57,567\nEl 23 de octubre de 1702,\n\n621\n00:21:57,567 --> 00:22:00,000\nla poderosa armada combinada\n\n622\n00:22:00,170 --> 00:22:03,373\nanglo-neerlandesa de George Rooke,\n\n623\n00:22:03,373 --> 00:22:05,864\nCloudesley Shovell y Philips\n\n624\n00:22:05,864 --> 00:22:08,000\nvan Almonde, apoyada por\n\n625\n00:22:08,059 --> 00:22:10,764\nlas tropas terrestres del duque\n\n626\n00:22:10,764 --> 00:22:13,382\nde Ormond, rompió las defensas\n\n627\n00:22:13,382 --> 00:22:16,000\ndel estrecho de Rande y arrasó\n\n628\n00:22:16,109 --> 00:22:18,894\nla escuadra franco-española.\n\n629\n00:22:18,894 --> 00:22:21,004\nCuando el metal capturado\n\n630\n00:22:21,004 --> 00:22:23,619\nllegó a la Casa de la Moneda de\n\n631\n00:22:24,000 --> 00:22:27,115\nLondres, su director, Isaac Newton,\n\n632\n00:22:27,115 --> 00:22:29,473\nsolo pudo contabilizar 4 mil\n\n633\n00:22:29,473 --> 00:22:32,000\n500 libras de plata y 7 libras\n\n634\n00:22:32,059 --> 00:22:34,652\ny 8 onzas de oro para acuñar las\n\n635\n00:22:34,652 --> 00:22:37,245\ncélebres monedas de la reina Ana\n\n636\n00:22:37,245 --> 00:22:40,000\nmarcadas con la leyenda VIGO.\n\n637\n00:22:43,859 --> 00:22:45,672\nEl cuarto gran golpe militar\n\n638\n00:22:45,672 --> 00:22:47,549\ncerró el círculo en aguas del\n\n639\n00:22:48,000 --> 00:22:50,795\nCaribe. El galeón San José,\n\n640\n00:22:50,795 --> 00:22:53,686\ndiseñado por Francisco Antonio\n\n641\n00:22:53,686 --> 00:22:56,000\nGarrote y construido por\n\n642\n00:22:56,069 --> 00:22:59,213\nPedro de Aróstegui en Usúrbil,\n\n643\n00:22:59,213 --> 00:23:01,276\nGuipúzcoa, entre 1697\n\n644\n00:23:01,276 --> 00:23:03,829\ny 1699 como gemelo del San\n\n645\n00:23:04,000 --> 00:23:06,567\nJoaquín, era una fortaleza\n\n646\n00:23:06,567 --> 00:23:08,839\nde más de mil toneladas\n\n647\n00:23:08,839 --> 00:23:12,000\ny 64 cañones. Como nave capitana\n\n648\n00:23:12,119 --> 00:23:14,725\nde la Flota de Tierra Firme\n\n649\n00:23:14,725 --> 00:23:17,716\nbajo el mando de José Fernández\n\n650\n00:23:17,716 --> 00:23:19,839\nde Santillán, conde de\n\n651\n00:23:20,000 --> 00:23:21,976\nCasa Alegre, navegaba\n\n652\n00:23:21,976 --> 00:23:24,894\ndesde Portobelo hacia Cartagena\n\n653\n00:23:24,894 --> 00:23:28,000\nde Indias cuando fue interceptado\n\n654\n00:23:28,579 --> 00:23:30,870\ncerca de Barú y las islas\n\n655\n00:23:30,870 --> 00:23:33,160\ndel Rosario el 8 de junio\n\n656\n00:23:33,160 --> 00:23:36,000\nde 1708 por la escuadra inglesa\n\n657\n00:23:36,369 --> 00:23:39,209\ndel comodoro Charles Wager.\n\n658\n00:23:39,209 --> 00:23:41,072\nY de nuevo, la armada\n\n659\n00:23:41,072 --> 00:23:44,000\nenemiga no obtuvo el premio:\n\n660\n00:23:44,240 --> 00:23:46,700\nWager jamás logró capturar\n\n661\n00:23:46,700 --> 00:23:49,066\naquel cargamento, cifrado\n\n662\n00:23:49,066 --> 00:23:52,000\nen su época en unos 11 millones\n\n663\n00:23:52,420 --> 00:23:53,135\nde pesos.\n\n664\n00:23:54,835 --> 00:23:56,966\nIncluso cuando las mayores\n\n665\n00:23:56,966 --> 00:23:58,360\npotencias navales\n\n666\n00:23:58,360 --> 00:24:00,000\nde Europa conseguían\n\n667\n00:24:00,009 --> 00:24:02,107\nhundir o incendiar galeones,\n\n668\n00:24:02,107 --> 00:24:03,435\ncasi nunca lograban\n\n669\n00:24:03,435 --> 00:24:05,742\nquedarse con el tesoro real.\n\n670\n00:24:05,742 --> 00:24:07,559\nY eso abre la paradoja más\n\n671\n00:24:08,000 --> 00:24:10,503\ninquietante de toda esta historia:\n\n672\n00:24:10,503 --> 00:24:12,044\nsi más del 96 por ciento\n\n673\n00:24:12,044 --> 00:24:14,226\nde los barcos cruzaba el Atlántico\n\n674\n00:24:14,226 --> 00:24:15,960\ncon éxito, cómo fue posible\n\n675\n00:24:16,000 --> 00:24:17,817\nque semejante río de plata\n\n676\n00:24:17,817 --> 00:24:19,774\nno evitara la crisis crónica\n\n677\n00:24:19,774 --> 00:24:21,872\ny las bancarrotas de la propia\n\n678\n00:24:21,872 --> 00:24:23,480\nHacienda española.\n\n679\n00:24:28,099 --> 00:24:29,566\nLa respuesta no estaba en el humo\n\n680\n00:24:29,566 --> 00:24:30,722\nde los cañones enemigos,\n\n681\n00:24:30,722 --> 00:24:31,700\nsino en una hemorragia\n\n682\n00:24:32,000 --> 00:24:34,370\nsilenciosa que viajaba escondida\n\n683\n00:24:34,370 --> 00:24:36,444\ndentro de los propios barcos\n\n684\n00:24:36,444 --> 00:24:38,296\nespañoles: el contrabando\n\n685\n00:24:38,296 --> 00:24:40,000\nsistemático. Cipolla,\n\n686\n00:24:40,349 --> 00:24:41,855\nya desde las décadas\n\n687\n00:24:41,855 --> 00:24:43,661\nde 1560 y 1570 el fraude\n\n688\n00:24:43,661 --> 00:24:45,692\nfiscal de metales preciosos\n\n689\n00:24:45,692 --> 00:24:47,799\nse convirtió en una práctica\n\n690\n00:24:48,000 --> 00:24:49,660\ngeneralizada en la que\n\n691\n00:24:49,660 --> 00:24:51,924\nparticipaban tanto extranjeros\n\n692\n00:24:51,924 --> 00:24:54,264\ncomo españoles: comerciantes,\n\n693\n00:24:54,264 --> 00:24:56,000\ncomandantes de flota,\n\n694\n00:24:56,049 --> 00:24:57,198\nalmirantes,\n\n695\n00:24:57,198 --> 00:24:59,584\nmarineros y pasajeros.\n\n696\n00:25:01,384 --> 00:25:03,880\nDurante mucho tiempo, la\n\n697\n00:25:04,000 --> 00:25:06,219\nhistoria económica\n\n698\n00:25:06,219 --> 00:25:08,931\nse guió por los libros\n\n699\n00:25:08,931 --> 00:25:11,890\nfiscales oficiales de la\n\n700\n00:25:12,000 --> 00:25:16,312\nCasa de la Contratación en Sevilla\n\n701\n00:25:16,312 --> 00:25:19,609\ncompilados por Earl J. Sin\n\n702\n00:25:20,000 --> 00:25:21,846\nembargo, cuando\n\n703\n00:25:21,846 --> 00:25:24,430\nel historiador Michel\n\n704\n00:25:24,430 --> 00:25:28,000\nMorineau cruzó esos registros\n\n705\n00:25:28,099 --> 00:25:32,112\ncon las Gazettes Hollandaises,\n\n706\n00:25:32,112 --> 00:25:36,000\ninformes comerciales elaborados\n\n707\n00:25:36,160 --> 00:25:40,171\npor agentes en Sevilla, descubrió\n\n708\n00:25:40,171 --> 00:25:43,940\nuna realidad muy distinta.\n\n709\n00:25:44,000 --> 00:25:47,243\nLa caja fuerte que cruzaba\n\n710\n00:25:47,243 --> 00:25:49,364\nel océano llegaba\n\n711\n00:25:49,364 --> 00:25:51,859\nllena a Europa, pero\n\n712\n00:25:52,000 --> 00:25:53,942\nel Estado español\n\n713\n00:25:53,942 --> 00:25:56,228\nsolo lograba retener\n\n714\n00:25:56,228 --> 00:26:00,000\nuna fracción cada vez menor.\n\n715\n00:26:03,940 --> 00:26:04,847\nCon casi tres cuartas\n\n716\n00:26:04,847 --> 00:26:05,710\npartes de los envíos\n\n717\n00:26:05,710 --> 00:26:06,877\noficiales en manos privadas\n\n718\n00:26:06,877 --> 00:26:08,000\ny frentes bélicos abiertos\n\n719\n00:26:08,289 --> 00:26:10,425\nsimultáneamente contra Francia,\n\n720\n00:26:10,425 --> 00:26:12,495\nlos Países Bajos e Inglaterra,\n\n721\n00:26:12,495 --> 00:26:14,307\nla Hacienda castellana vivió\n\n722\n00:26:14,307 --> 00:26:15,990\natrapada en una espiral de\n\n723\n00:26:16,000 --> 00:26:17,423\ndeuda. El agotamiento\n\n724\n00:26:17,423 --> 00:26:18,779\nfinanciero desembocó\n\n725\n00:26:18,779 --> 00:26:20,610\nen las grandes suspensiones\n\n726\n00:26:20,610 --> 00:26:22,576\nde pagos y reestructuraciones\n\n727\n00:26:22,576 --> 00:26:24,000\nde deuda de Felipe II\n\n728\n00:26:24,000 --> 00:26:25,770\nen 1557 —un seísmo financiero\n\n729\n00:26:25,770 --> 00:26:27,114\nque sacudió Francia,\n\n730\n00:26:27,114 --> 00:26:28,641\nlos Países Bajos, Nápoles\n\n731\n00:26:28,641 --> 00:26:30,106\ny Milán—, 1575 y 1596,\n\n732\n00:26:30,106 --> 00:26:32,000\na las que algunos historiadores\n\n733\n00:26:32,349 --> 00:26:33,596\nañaden una reestructuración\n\n734\n00:26:33,596 --> 00:26:34,566\nintermedia en 1560,\n\n735\n00:26:34,566 --> 00:26:35,859\nseguidas por las bancarrotas\n\n736\n00:26:35,859 --> 00:26:37,059\nde 1607, 1627 y 1647.\n\n737\n00:26:40,680 --> 00:26:41,305\nEn paralelo, la llegada\n\n738\n00:26:41,305 --> 00:26:42,040\nmasiva de metales preciosos\n\n739\n00:26:42,040 --> 00:26:42,856\nalimentó la llamada Revolución\n\n740\n00:26:42,856 --> 00:26:43,700\nde los Precios del siglo XVI,\n\n741\n00:26:43,700 --> 00:26:44,571\nun proceso que la historiografía\n\n742\n00:26:44,571 --> 00:26:45,360\nmoderna entiende no solo como\n\n743\n00:26:45,360 --> 00:26:46,095\nun fenómeno monetario, sino\n\n744\n00:26:46,095 --> 00:26:47,156\ntambién demográfico y estructural.\n\n745\n00:26:47,156 --> 00:26:48,000\nDoce años antes que el pensador\n\n746\n00:26:48,049 --> 00:26:48,850\nfrancés Jean Bodin, en 1556,\n\n747\n00:26:48,850 --> 00:26:49,757\nel jurista y teólogo de la Escuela\n\n748\n00:26:49,757 --> 00:26:50,637\nde Salamanca Martín de Azpilcueta\n\n749\n00:26:50,637 --> 00:26:51,384\ndiagnosticó con claridad esa\n\n750\n00:26:51,384 --> 00:26:52,051\nrelación en su Comentario\n\n751\n00:26:52,051 --> 00:26:53,092\nresolutorio de cambios al señalar:\n\n752\n00:26:53,092 --> 00:26:53,759\n«Por mucho menos se daban\n\n753\n00:26:53,759 --> 00:26:54,559\nlas cosas vendibles, las manos\n\n754\n00:26:54,559 --> 00:26:55,306\ny trabajos de los hombres,\n\n755\n00:26:55,306 --> 00:26:56,000\nque después que las Indias\n\n756\n00:26:56,009 --> 00:26:56,862\ndescubiertas la cubrieron\n\n757\n00:26:56,862 --> 00:26:57,408\nde oro y plata.»\n\n758\n00:26:58,308 --> 00:26:59,064\nEn lugar de capitalizar\n\n759\n00:26:59,064 --> 00:26:59,920\nla industria peninsular,\n\n760\n00:26:59,920 --> 00:27:00,644\nuna porción gigantesca\n\n761\n00:27:00,644 --> 00:27:01,696\nde aquella plata siguió de largo\n\n762\n00:27:01,696 --> 00:27:02,914\nhacia el otro extremo del globo.\n\n763\n00:27:02,914 --> 00:27:04,000\nFlynn y Arturo Giráldez, cerca de\n\n764\n00:27:04,029 --> 00:27:04,881\nun tercio —al menos el 30\n\n765\n00:27:04,881 --> 00:27:05,835\npor ciento— de toda la plata\n\n766\n00:27:05,835 --> 00:27:06,993\nhispanoamericana acabó en China,\n\n767\n00:27:06,993 --> 00:27:07,912\ntanto por el enlace directo\n\n768\n00:27:07,912 --> 00:27:08,900\ndel Galeón de Manila desde la\n\n769\n00:27:08,900 --> 00:27:10,058\nfundación de esa base en 1571 como\n\n770\n00:27:10,058 --> 00:27:10,944\npor reexportación a través\n\n771\n00:27:10,944 --> 00:27:12,000\nde Europa y el océano Índico,\n\n772\n00:27:12,029 --> 00:27:12,833\npara pagar la insaciable\n\n773\n00:27:12,833 --> 00:27:14,005\ndemanda de sedas y porcelanas.\n\n774\n00:27:14,005 --> 00:27:14,976\nEn ese circuito planetario,\n\n775\n00:27:14,976 --> 00:27:15,914\nel real de a ocho español,\n\n776\n00:27:15,914 --> 00:27:16,818\ncon un peso estable cercano\n\n777\n00:27:16,818 --> 00:27:17,789\na los 27 gramos de plata fina\n\n778\n00:27:17,789 --> 00:27:18,928\noriginado en la reforma de 1497,\n\n779\n00:27:18,928 --> 00:27:20,000\nse consolidó como la gran divisa\n\n780\n00:27:20,109 --> 00:27:21,028\ninternacional de la Edad Moderna.\n\n781\n00:27:21,028 --> 00:27:21,511\nSu prestigio fue tal\n\n782\n00:27:21,511 --> 00:27:22,092\nque sirvió de referencia\n\n783\n00:27:22,092 --> 00:27:22,817\nal dólar estadounidense creado\n\n784\n00:27:22,817 --> 00:27:23,518\nen 1792 y mantuvo curso legal\n\n785\n00:27:23,518 --> 00:27:24,340\nen Estados Unidos hasta 1857.\n\n786\n00:27:28,000 --> 00:27:30,790\nMientras el metal transformaba\n\n787\n00:27:30,790 --> 00:27:33,488\nla economía mundial, el viejo\n\n788\n00:27:33,488 --> 00:27:36,000\nmonopolio fluvial sevillano\n\n789\n00:27:36,180 --> 00:27:39,112\nllegó a su límite. El 28 de enero\n\n790\n00:27:39,112 --> 00:27:41,156\nde 1717 José Patiño fue\n\n791\n00:27:41,156 --> 00:27:44,000\nnombrado presidente e Intendente\n\n792\n00:27:44,500 --> 00:27:47,426\nGeneral de Marina, el 12 de mayo\n\n793\n00:27:47,426 --> 00:27:49,987\nse reestructuró la plantilla\n\n794\n00:27:49,987 --> 00:27:52,000\ny entre 1717 y 1718 la\n\n795\n00:27:52,019 --> 00:27:54,180\nCasa de la Contratación\n\n796\n00:27:54,180 --> 00:27:57,373\ny el Consulado quedaron instalados\n\n797\n00:27:57,373 --> 00:27:59,910\noficialmente en la plaza de\n\n798\n00:28:00,000 --> 00:28:02,363\nSan Agustín de Cádiz.\n\n799\n00:28:02,363 --> 00:28:05,090\nFinalmente, buscando dinamizar\n\n800\n00:28:05,090 --> 00:28:08,000\nel comercio imperial y frenar el\n\n801\n00:28:08,069 --> 00:28:10,197\ncontrabando caribeño,\n\n802\n00:28:10,197 --> 00:28:12,972\nla Corona abandonó formalmente\n\n803\n00:28:12,972 --> 00:28:15,470\nel sistema de flotas con el\n\n804\n00:28:16,000 --> 00:28:18,517\nReglamento y aranceles reales\n\n805\n00:28:18,517 --> 00:28:21,295\npara el comercio libre de España\n\n806\n00:28:21,295 --> 00:28:23,900\ny las Indias del 12 de octubre\n\n807\n00:28:24,000 --> 00:28:26,942\nde 1778, con últimas operaciones\n\n808\n00:28:26,942 --> 00:28:29,517\nresiduales hacia 1783, antes\n\n809\n00:28:29,517 --> 00:28:32,000\nde suprimir definitivamente\n\n810\n00:28:32,309 --> 00:28:32,918\nla Casa de la\n\n811\n00:28:32,918 --> 00:28:34,136\nContratación en 1790.\n\n812\n00:28:35,136 --> 00:28:36,649\nAquella red atlántica parecía\n\n813\n00:28:36,649 --> 00:28:38,163\npertenecer por completo a los\n\n814\n00:28:38,163 --> 00:28:39,990\narchivos del pasado. Sin embargo,\n\n815\n00:28:40,000 --> 00:28:40,978\nmás de tres siglos después\n\n816\n00:28:40,978 --> 00:28:41,882\nde la Batalla de Barú,\n\n817\n00:28:41,882 --> 00:28:42,748\nla historia de la Flota\n\n818\n00:28:42,748 --> 00:28:43,764\nde Indias volvió a irrumpir\n\n819\n00:28:43,764 --> 00:28:44,931\nen el presente desde 600 metros\n\n820\n00:28:44,931 --> 00:28:46,098\nbajo las aguas del Caribe.\n\n821\n00:28:46,998 --> 00:28:47,380\nLocalizado\n\n822\n00:28:48,000 --> 00:28:50,144\noficialmente por la Armada\n\n823\n00:28:50,144 --> 00:28:51,958\nde Colombia en 2015 en\n\n824\n00:28:51,958 --> 00:28:53,938\ncoordenadas resguardadas\n\n825\n00:28:53,938 --> 00:28:56,000\ncomo secreto de Estado,\n\n826\n00:28:56,349 --> 00:28:58,678\nel pecio del galeón San José\n\n827\n00:28:58,678 --> 00:29:01,006\nha pasado de la leyenda a la\n\n828\n00:29:01,006 --> 00:29:04,000\narqueología de aguas profundas.\n\n829\n00:29:04,420 --> 00:29:07,152\nEn mayo de 2024 Colombia inició\n\n830\n00:29:07,152 --> 00:29:09,620\nla primera fase del proyecto\n\n831\n00:29:09,620 --> 00:29:12,000\nHacia el corazón del galeón\n\n832\n00:29:12,180 --> 00:29:15,227\nSan José, una inspección robótica\n\n833\n00:29:15,227 --> 00:29:17,905\nno intrusiva que catalogó mil\n\n834\n00:29:17,905 --> 00:29:19,660\n138 objetos bajo el\n\n835\n00:29:20,000 --> 00:29:22,666\nliderazgo del Ministerio de las\n\n836\n00:29:22,666 --> 00:29:25,505\nCulturas, el Instituto Colombiano\n\n837\n00:29:25,505 --> 00:29:28,000\nde Antropología e Historia,\n\n838\n00:29:28,460 --> 00:29:31,522\nla Armada y la Dirección General\n\n839\n00:29:31,522 --> 00:29:33,915\nMarítima, con cooperación\n\n840\n00:29:33,915 --> 00:29:35,829\ntécnica anunciada en\n\n841\n00:29:36,000 --> 00:29:38,759\njulio de 2024 por el Instituto\n\n842\n00:29:38,759 --> 00:29:40,966\nNacional de Antropología\n\n843\n00:29:40,966 --> 00:29:43,910\ne Historia de México. Y el 19 de\n\n844\n00:29:44,000 --> 00:29:47,238\nnoviembre de 2025, las autoridades\n\n845\n00:29:47,238 --> 00:29:49,428\ncolombianas presentaron\n\n846\n00:29:49,428 --> 00:29:51,809\nen Cartagena las primeras\n\n847\n00:29:52,000 --> 00:29:54,381\ncinco piezas arqueológicas\n\n848\n00:29:54,381 --> 00:29:57,313\nextraídas directamente del lecho\n\n849\n00:29:57,313 --> 00:29:59,970\nmarino: un cañón de bronce,\n\n850\n00:30:00,000 --> 00:30:02,606\nporcelana de la dinastía Qing\n\n851\n00:30:02,606 --> 00:30:05,123\ny tres monedas macuquinas,\n\n852\n00:30:05,123 --> 00:30:08,000\ntrasladadas para su conservación\n\n853\n00:30:08,299 --> 00:30:10,686\nal laboratorio del Centro\n\n854\n00:30:10,686 --> 00:30:12,404\nde Investigaciones\n\n855\n00:30:12,404 --> 00:30:15,839\nOceanográficas e Hidrográficas.\n\n856\n00:30:16,000 --> 00:30:18,909\nSobre aquel hito, Alhena Caicedo\n\n857\n00:30:18,909 --> 00:30:21,909\nFernández, directora del ICANH,\n\n858\n00:30:21,909 --> 00:30:24,000\nafirmó en el comunicado\n\n859\n00:30:24,049 --> 00:30:27,012\noficial del proyecto en 2025:\n\n860\n00:30:27,012 --> 00:30:29,103\n«La recolección de estos\n\n861\n00:30:29,103 --> 00:30:31,630\nobjetos arqueológicos abre la\n\n862\n00:30:32,000 --> 00:30:34,974\nposibilidad de que la ciudadanía\n\n863\n00:30:34,974 --> 00:30:37,483\npueda aproximarse, a través\n\n864\n00:30:37,483 --> 00:30:39,900\ndel testimonio material, a\n\n865\n00:30:40,000 --> 00:30:40,752\nla historia\n\n866\n00:30:40,752 --> 00:30:42,188\ndel galeón San José.»\n\n867\n00:30:43,888 --> 00:30:45,910\nPero detrás de la ciencia arde\n\n868\n00:30:45,910 --> 00:30:48,000\nuna batalla legal y diplomática\n\n869\n00:30:48,380 --> 00:30:50,529\na cuatro bandas por un cargamento\n\n870\n00:30:50,529 --> 00:30:52,287\nque la prensa tasa de forma\n\n871\n00:30:52,287 --> 00:30:53,915\nespeculativa entre 17 mil\n\n872\n00:30:53,915 --> 00:30:56,000\ny 20 mil millones de dólares. Al\n\n873\n00:30:56,029 --> 00:30:57,455\nmismo tiempo, la firma\n\n874\n00:30:57,455 --> 00:30:59,529\nestadounidense Sea Search Armada\n\n875\n00:30:59,529 --> 00:31:01,732\nmantiene un arbitraje de inversión\n\n876\n00:31:01,732 --> 00:31:04,000\npor 10 mil millones de dólares ante\n\n877\n00:31:04,079 --> 00:31:05,255\nla Corte Permanente\n\n878\n00:31:05,255 --> 00:31:06,864\nde Arbitraje de La Haya,\n\n879\n00:31:06,864 --> 00:31:08,287\ninvocando exploraciones\n\n880\n00:31:08,287 --> 00:31:10,143\nde los años ochenta y un fallo\n\n881\n00:31:10,143 --> 00:31:12,000\nde la Corte Suprema colombiana\n\n882\n00:31:12,359 --> 00:31:13,948\nde 2007; tras rechazarse\n\n883\n00:31:13,948 --> 00:31:15,999\nlas objeciones jurisdiccionales\n\n884\n00:31:15,999 --> 00:31:17,984\nde Colombia en febrero de 2024\n\n885\n00:31:17,984 --> 00:31:19,970\ny presentarse su defensa el 23\n\n886\n00:31:20,000 --> 00:31:21,653\nde diciembre de ese año,\n\n887\n00:31:21,653 --> 00:31:23,752\nlos reportes arbitrales a octubre\n\n888\n00:31:23,752 --> 00:31:25,851\nde 2026 confirmaban que aún no se\n\n889\n00:31:25,851 --> 00:31:27,950\nhabía dictado sentencia ni fijado\n\n890\n00:31:28,000 --> 00:31:30,246\naudiencia sobre el fondo. Y frente\n\n891\n00:31:30,246 --> 00:31:32,163\na Estados y empresas, se alza\n\n892\n00:31:32,163 --> 00:31:34,211\nuna cuarta voz que nos devuelve\n\n893\n00:31:34,211 --> 00:31:35,930\nal principio mismo de esta\n\n894\n00:31:36,000 --> 00:31:37,913\ntravesía: la nación indígena\n\n895\n00:31:37,913 --> 00:31:39,895\nboliviana Qhara Qhara reclama\n\n896\n00:31:39,895 --> 00:31:41,536\nparticipación y derechos\n\n897\n00:31:41,536 --> 00:31:43,859\nculturales, recordando que aquella\n\n898\n00:31:44,000 --> 00:31:45,837\nplata salió de sus territorios\n\n899\n00:31:45,837 --> 00:31:47,613\nancestrales en Potosí bajo el\n\n900\n00:31:47,613 --> 00:31:49,573\ntrabajo forzado de la mita.\n\n901\n00:31:51,873 --> 00:31:52,000\nLa\n\n902\n00:31:52,009 --> 00:31:53,680\ncaja fuerte que cruzaba\n\n903\n00:31:53,680 --> 00:31:56,005\nel océano logró resistir durante\n\n904\n00:31:56,005 --> 00:31:58,474\nmás de dos siglos a los piratas,\n\n905\n00:31:58,474 --> 00:32:00,000\na las armadas rivales\n\n906\n00:32:00,200 --> 00:32:01,928\ny a los huracanes, pero\n\n907\n00:32:01,928 --> 00:32:03,807\nsu última cerradura sigue\n\n908\n00:32:03,807 --> 00:32:05,761\nsin abrirse del todo.\n\n909\n00:32:05,761 --> 00:32:07,640\nCada lingote, cada moneda\n\n910\n00:32:08,000 --> 00:32:09,557\nmacuquina y cada pieza\n\n911\n00:32:09,557 --> 00:32:11,610\nde porcelana china que reposa\n\n912\n00:32:11,610 --> 00:32:13,805\nen el fondo del Caribe encierra\n\n913\n00:32:13,805 --> 00:32:16,000\nla historia entrelazada de tres\n\n914\n00:32:16,150 --> 00:32:17,084\ncontinentes.\n\n915\n00:32:19,084 --> 00:32:21,616\nDéjanos saber en los comentarios\n\n916\n00:32:21,616 --> 00:32:23,990\nde quién crees que debería ser\n\n917\n00:32:24,000 --> 00:32:26,719\nhoy el tesoro del galeón San José:\n\n918\n00:32:26,719 --> 00:32:28,463\nde España, de Colombia,\n\n919\n00:32:28,463 --> 00:32:29,997\nde los pueblos andinos\n\n920\n00:32:29,997 --> 00:32:31,950\nde donde salió la plata o de\n\n921\n00:32:32,000 --> 00:32:33,962\nquien logre rescatarlo.\n\n922\n00:32:33,962 --> 00:32:36,416\nCada historia deja una huella.\n\n923\n00:32:36,416 --> 00:32:38,589\nAquí seguimos sus rastros.",
     "srtFileName": "captions_corregidos",
-    "confirmedFinalDuration": "29:55",
+    "confirmedFinalDuration": "32:31",
     "rawSunoText": "",
     "sunoTracks": [],
     "thumbnailOrientation": "HORIZONTAL_16X9",
@@ -19710,7 +19710,8 @@
         "videoSavedAt": 1795223135658,
         "reviewedUpdatedAt": 1795306275776,
         "discardedVideoFileName": "01_create_a_cinematic_6_second_4bcd0a45_4K.mp4",
-        "videoDiscardedAt": 1795306275776
+        "videoDiscardedAt": 1795306275776,
+        "videoFrames": []
       },
       {
         "id": "clip-2-1795229017000-2",
@@ -19734,7 +19735,8 @@
         "videoSavedAt": 1795223135658,
         "reviewedUpdatedAt": 1795306275776,
         "discardedVideoFileName": "02_Ano_1941_Enfermeria_Radcliffe_Oxford_Inglaterra_4K.mp4",
-        "videoDiscardedAt": 1795306275776
+        "videoDiscardedAt": 1795306275776,
+        "videoFrames": []
       },
       {
         "id": "clip-48-1795229017002-48",
@@ -24123,6 +24125,7 @@
         "reframeReason": "Paneo dinámico IA (78% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24153,6 +24156,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24181,6 +24185,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24209,6 +24214,7 @@
         "reframeReason": "Paneo dinámico IA (34% → 78%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24237,6 +24243,7 @@
         "reframeReason": "Paneo dinámico IA (67% → 54%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24265,6 +24272,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24293,6 +24301,7 @@
         "reframeReason": "Paneo dinámico IA (31% → 16%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24321,6 +24330,7 @@
         "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24349,6 +24359,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24377,6 +24388,7 @@
         "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24405,6 +24417,7 @@
         "reframeReason": "Paneo dinámico IA (58% → 32%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24435,6 +24448,7 @@
         "reframeReason": "Paneo dinámico IA (78% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoDiscardOverriddenAt": 1794830501989,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24465,6 +24479,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24493,6 +24508,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24521,6 +24537,7 @@
         "reframeReason": "Paneo dinámico IA (69% → 50%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24551,6 +24568,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24579,6 +24597,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24610,6 +24629,7 @@
         "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "previousVideoPrompt": "Clip 18 (02:24 - 02:32): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous, ultra-steady optical Ken Burns zoom-in over the frozen scene: ONLY a slow, steady optical Ken Burns zoom-in (gradual push-in from wide to tight framing with zero lens distortion) across the 100% still archival photograph plate of the open 1929 scientific bulletin with monochrome bacterial agar illustrations resting motionless on @Mesa_Historiador, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the zoom in movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: subtle archival library room tone, faint dry paper stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_ZOOM_IN] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24638,6 +24658,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 81%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24668,6 +24689,7 @@
         "reframeConfidence": 0.62,
         "reframeReason": "Paneo dinámico IA (39% → 58%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24696,6 +24718,7 @@
         "reframeReason": "Paneo manual (76% → 53%): termina con el hombre centrado",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795055359917,
         "videoAuditReason": "",
@@ -24726,6 +24749,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24754,6 +24778,7 @@
         "reframeReason": "Paneo dinámico IA (82% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24782,6 +24807,7 @@
         "reframeReason": "Paneo dinámico IA (66% → 46%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24810,6 +24836,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 78%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24840,6 +24867,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24868,6 +24896,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24899,6 +24928,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio derecho (63%)",
         "previousVideoPrompt": "Clip 28 (03:44 - 03:52): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous, ultra-steady optical Ken Burns zoom-out over the frozen scene: ONLY a slow, steady optical Ken Burns zoom-out (gradual pull-back from close detail to wide framing revealing full context) across the 100% still archival photograph plate of the preserved 1928 Petri dish, cloth-bound notebook, and brass fountain pen frozen in slanting light on the wooden bench of @Laboratorio_St_Mary, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the zoom out movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: quiet regulator wall clock ticking in the basement laboratory, calm room tone, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_ZOOM_OUT] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24927,6 +24957,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio derecho (64%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24955,6 +24986,7 @@
         "reframeReason": "Paneo dinámico IA (82% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -24983,6 +25015,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 82%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25014,6 +25047,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (17%)",
         "promptUpdatedAt": 1794572688032,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25044,6 +25078,7 @@
         "reframeConfidence": 0.66,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (21%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25072,6 +25107,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio derecho (66%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25100,6 +25136,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 72%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25128,6 +25165,7 @@
         "reframeReason": "Paneo dinámico IA (84% → 66%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25156,6 +25194,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25184,6 +25223,7 @@
         "reframeReason": "Paneo dinámico IA (46% → 62%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25249,6 +25289,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "promptUpdatedAt": 1794572688032,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25277,6 +25318,7 @@
         "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25305,6 +25347,7 @@
         "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25336,6 +25379,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "previousVideoPrompt": "Clip 43 (05:44 - 05:52): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous vertical rostrum camera tilt upward from bottom to top over the frozen scene: ONLY a slow, controlled vertical pedestal tilt upward from the base of the still archival frame to the top across the 100% still documentary photograph plate ascending from the lower glass milk bottles up the reclaimed oak shelving, hand-blown glass spirals, and copper coils inside @Escuela_Dunn_Oxford, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the tilt arriba movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: soft resonant glass-and-oak laboratory room tone, distant faint condenser hum, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_TILT_UP] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25366,6 +25410,7 @@
         "reframeConfidence": 0.82,
         "reframeReason": "Paneo dinámico IA (78% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25394,6 +25439,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (32%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25422,6 +25468,7 @@
         "reframeReason": "Paneo dinámico IA (50% → 30%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25456,6 +25503,7 @@
         "previousVideoPrompt": "Clip 47 (06:16 - 06:24): Create a cinematic 8-second video showing a smooth gentle arc shot inside the vintage Oxford research laboratory as the dark-haired mustachioed male biochemist in his white lab coat exchanges a quiet triumphant look with the bespectacled male pathology professor in his white lab coat over a brown tweed waistcoat beside him over the open printed medical journal pages bathed in warm late-summer daylight across the full 8 seconds, holding a natural composed frame through the final second. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous action across the full 8 seconds, holding a natural composed posture through the final frame. Fixed subject count from 0s to 8s (no new people appearing out of nowhere, vanishing, or morphing; background figures stationary in shallow optical bokeh). Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects. Cinematic historical drama reenactment featuring anonymous fictionalized theatre actors in period costume (no real public figures or prominent people, steady continuous lighting with zero sudden flashes). Ambient Foley: crisp rustle of freshly printed journal pages, distant cheerful chime of Oxford college bells, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Omni 1.1 Flash] fix the name",
         "promptUpdatedAt": 1794572688032,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25487,6 +25535,7 @@
         "reframeReason": "Paneo dinámico IA (28% → 64%) siguiendo acción/sujeto",
         "previousVideoPrompt": "Clip 48 (06:24 - 06:32): Create a cinematic 8-second video showing a sweeping slow crane glide down the center aisle of @Escuela_Dunn_Oxford revealing row after row of white enameled hospital bedpans and improvised tin vessels stacked neatly from floor to ceiling, with no people present across the full 8 seconds, holding a natural composed frame through the final second. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: warm steady hum of steam heating pipes, subtle metallic creak of heavily loaded wooden racks, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25515,6 +25564,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio derecho (68%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25543,6 +25593,7 @@
         "reframeReason": "Paneo dinámico IA (42% → 60%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25571,6 +25622,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (17%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25599,6 +25651,7 @@
         "reframeReason": "Paneo dinámico IA (78% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25627,6 +25680,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25655,6 +25709,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25685,6 +25740,7 @@
         "reframeConfidence": 0.61,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25713,6 +25769,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25741,6 +25798,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25769,6 +25827,7 @@
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25797,6 +25856,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (22%)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25825,6 +25885,7 @@
         "reframeReason": "Paneo dinámico IA (78% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25856,6 +25917,7 @@
         "reframeReason": "Paneo dinámico IA (82% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "previousVideoPrompt": "Clip 61 (08:08 - 08:16): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous, ultra-steady optical Ken Burns zoom-in over the frozen scene: ONLY a slow, steady optical Ken Burns zoom-in (gradual push-in from wide to tight framing with zero lens distortion) across the 100% still macro photograph plate of the vintage syringe needle tip touching the completely dry empty glass medicine vial on sterile gauze inside @Enfermeria_Radcliffe, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the zoom in movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: heavy solemn hospital ward silence, faint distant radiator tone, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_ZOOM_IN] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25884,6 +25946,7 @@
         "reframeReason": "Paneo dinámico IA (54% → 24%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25912,6 +25975,7 @@
         "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794572688032,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -25946,6 +26010,7 @@
         "previousVideoPrompt": "Clip 64 (08:32 - 08:40): Create a cinematic 8-second video showing a slow tense dolly pull-back away from the tightly shut heavy mahogany and brass boardroom doors as cold shadow falls across the polished marble corridor floor, with no people present across the full 8 seconds, holding a natural composed frame through the final second. Strictly zero people or human figures appearing anywhere in the frame from 0s to 8s. All furniture, tables, and props remain 100% physically solid and non-deforming from 0s to 8s, with zero self-moving, floating, morphing, mutating, vanishing, or shape-shifting objects. Cinematic historical documentary still-life cinematography (no real public figures or prominent people, steady continuous lighting with zero sudden flashes). Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects, steady continuous lighting with zero sudden flashes. Ambient Foley: deep resonant thud of heavy mahogany boardroom doors latching shut, echoing silence in marble hallway, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "promptUpdatedAt": 1794784316977,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26010,6 +26075,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (56% → 39%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26038,6 +26104,7 @@
         "reframeReason": "Paneo dinámico IA (22% → 77%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794573067176,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26067,6 +26134,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)",
         "videoDiscardOverriddenAt": 1794830501989,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26101,6 +26169,7 @@
         "previousVideoPrompt": "Clip 69 (09:12 - 09:20): Create a cinematic 8-second video showing a slow lateral dolly shot across the drafting table as a senior British engineer runs his hand incredulously over the massive bottle-count calculation sheet and closes the blueprint portfolio across the full 8 seconds, holding a natural composed frame through the final second. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous action across the full 8 seconds, holding a natural composed posture through the final frame. Fixed subject count from 0s to 8s (no new people appearing out of nowhere, vanishing, or morphing; background figures stationary in shallow optical bokeh). Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects. Cinematic historical drama reenactment featuring anonymous fictionalized theatre actors in period costume (no real public figures or prominent people, steady continuous lighting with zero sudden flashes). Ambient Foley: heavy rustle of rolled blueprint sheets closing, quiet sigh in dim 1940s period office, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Omni 1.1 Flash] fix the name",
         "promptUpdatedAt": 1794785728722,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26129,6 +26198,7 @@
         "reframeReason": "Paneo dinámico IA (43% → 68%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
         "videoSavedAt": 1794573067176,
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26193,6 +26263,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (65% → 38%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26260,6 +26331,7 @@
         "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "previousVideoPrompt": "Clip 74 (09:52 - 10:00): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous horizontal rostrum camera pan from left to right over the frozen scene: ONLY a slow, level horizontal fluid-head pan from left to right across the still archival frame across the 100% still archival photograph plate gliding laterally from the crossed-out chalk molecular ring diagrams on the slate blackboard across the row of cold inert synthesis flasks, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the pan derecha movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: quiet ticking of a laboratory stopwatch, distant muffled wartime night stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_PAN_RIGHT] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26290,6 +26362,7 @@
         "reframeConfidence": 0.96,
         "reframeReason": "Paneo dinámico IA (18% → 72%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26320,6 +26393,7 @@
         "reframeConfidence": 0.82,
         "reframeReason": "Paneo dinámico IA (82% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26349,6 +26423,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26378,6 +26453,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (41%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26407,6 +26483,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26436,6 +26513,7 @@
         "reframeConfidence": 0.84,
         "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26465,6 +26543,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (39% → 21%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26494,6 +26573,7 @@
         "reframeConfidence": 0.82,
         "reframeReason": "Paneo dinámico IA (78% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26523,6 +26603,7 @@
         "reframeConfidence": 0.62,
         "reframeReason": "Paneo dinámico IA (84% → 67%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26552,6 +26633,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26581,6 +26663,7 @@
         "reframeConfidence": 0.62,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26611,6 +26694,7 @@
         "videoDiscardOverriddenAt": 1794830501989,
         "videoSavedAt": 1794830501989,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26640,6 +26724,7 @@
         "videoSavedFileName": "87_generate_a_video_in_16_9_68ccc0a1_4K.mp4",
         "videoSavedAt": 1794831222323,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26670,6 +26755,7 @@
         "videoDiscardOverriddenAt": 1794830501883,
         "videoSavedAt": 1794830501883,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26703,6 +26789,7 @@
         "videoSavedAt": 1794830501989,
         "previousVideoPrompt": "Clip 89 (11:52 - 12:00): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous, ultra-steady optical Ken Burns zoom-in over the frozen scene: ONLY a slow, steady optical Ken Burns zoom-in (gradual push-in from wide to tight framing with zero lens distortion) across the 100% still macro photograph plate of the netted cantaloupe rind on the steel tray inside @Laboratorio_Peoria centering tightly on the luminous golden-yellow mold scar, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the zoom in movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: hushed laboratory room tone, faint sterile ventilation hum, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_ZOOM_IN] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26733,6 +26820,7 @@
         "videoDiscardOverriddenAt": 1794830668929,
         "videoSavedAt": 1794830668929,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26763,6 +26851,7 @@
         "videoDiscardOverriddenAt": 1794830768488,
         "videoSavedAt": 1794830768488,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26796,6 +26885,7 @@
         "videoSavedAt": 1794830768977,
         "previousVideoPrompt": "Clip 92 (12:16 - 12:24): Create a cinematic 8-second video showing a slow solemn wide tracking glide across the wet sand of @Playas_Normandia_1944 past the olive-drab medical crates toward gray Atlantic waves breaking against dark steel beach obstacles, with no people present across the full 8 seconds, holding a natural composed frame through the final second. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: rolling crash of cold English Channel waves on wet sand, sea wind snapping canvas tent ropes, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26830,6 +26920,7 @@
         "previousVideoPrompt": "Clip 93: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a slow tense push-in across the green baize conference table as a military medical officer closes a heavy leather dispatch portfolio beside a small rack of golden amber botanical solution ampoules across the full 8 seconds, holding a natural composed frame through the final second, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_93_generate_a_video_in_16_9",
         "promptUpdatedAt": 1794831962791,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26860,6 +26951,7 @@
         "videoDiscardOverriddenAt": 1794830848719,
         "videoSavedAt": 1794830848719,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26924,6 +27016,7 @@
         "videoDiscardOverriddenAt": 1794830848719,
         "videoSavedAt": 1794830848719,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -26988,6 +27081,7 @@
         "videoDiscardOverriddenAt": 1794830848621,
         "videoSavedAt": 1794830896464,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27018,6 +27112,7 @@
         "videoDiscardOverriddenAt": 1794830848621,
         "videoSavedAt": 1794830896464,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27047,6 +27142,7 @@
         "videoSavedFileName": "100_generate_a_video_in_16_9_a78a4b78_4K.mp4",
         "videoSavedAt": 1794830896464,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27077,6 +27173,7 @@
         "videoDiscardOverriddenAt": 1794833523145,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27107,6 +27204,7 @@
         "videoDiscardOverriddenAt": 1794833540414,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27140,6 +27238,7 @@
         "videoSavedAt": 1794833770519,
         "previousVideoPrompt": "Clip 103 (13:44 - 13:52): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous, ultra-steady optical Ken Burns zoom-out over the frozen scene: ONLY a slow, steady optical Ken Burns zoom-out (gradual pull-back from close detail to wide framing revealing full context) across the 100% still high-angle archival photograph plate pulling back from a tight cluster of golden penicillin ampoules to reveal the vast 1944 Allied supply depot filled wall-to-wall with crates, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the zoom out movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: deep cavernous warehouse echo, faint wooden crate stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_ZOOM_OUT] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27170,6 +27269,7 @@
         "videoDiscardOverriddenAt": 1794833737161,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27200,6 +27300,7 @@
         "videoDiscardOverriddenAt": 1794833737161,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27234,6 +27335,7 @@
         "previousVideoPrompt": "Clip 106 (14:08 - 14:16): Create a cinematic 8-second video showing a slow graceful macro slider shot across the marble counter from the humble vintage coins toward the abundant gleaming glass vials bathed in warm afternoon sunlight, with no people present across the full 8 seconds, holding a natural composed frame through the final second. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: warm peaceful afternoon street murmur muffled behind shop glass, quiet clock tick, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "promptUpdatedAt": 1794834092912,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27264,6 +27366,7 @@
         "videoDiscardOverriddenAt": 1794833737161,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27294,6 +27397,7 @@
         "videoDiscardOverriddenAt": 1794833737161,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27324,6 +27428,7 @@
         "videoDiscardOverriddenAt": 1794833737161,
         "videoSavedAt": 1794833770519,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27388,6 +27493,7 @@
         "videoDiscardOverriddenAt": 1794833880030,
         "videoSavedAt": 1794833880030,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27418,6 +27524,7 @@
         "videoDiscardOverriddenAt": 1794833880030,
         "videoSavedAt": 1794833880030,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27448,6 +27555,7 @@
         "videoDiscardOverriddenAt": 1794833880030,
         "videoSavedAt": 1794833880030,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27478,6 +27586,7 @@
         "videoDiscardOverriddenAt": 1794833880030,
         "videoSavedAt": 1794833880030,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27508,6 +27617,7 @@
         "videoDiscardOverriddenAt": 1794833880030,
         "videoSavedAt": 1794833880030,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27538,6 +27648,7 @@
         "videoDiscardOverriddenAt": 1794834839299,
         "videoSavedAt": 1794834839299,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27602,6 +27713,7 @@
         "videoDiscardOverriddenAt": 1794834883252,
         "videoSavedAt": 1794834883252,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27632,6 +27744,7 @@
         "videoDiscardOverriddenAt": 1794835144268,
         "videoSavedAt": 1794835203918,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27665,6 +27778,7 @@
         "videoSavedAt": 1794835003300,
         "previousVideoPrompt": "Clip 120 (16:00 - 16:08): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous horizontal rostrum camera pan from right to left over the frozen scene: ONLY a slow, level horizontal fluid-head pan from right to left across the still archival frame across the 100% still archival photograph plate panning smoothly from the closed neoclassical stone ministry facade leftward toward the misty iron harbor cranes along the Rio de la Plata in 1944 Buenos Aires, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the pan izquierda movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: distant ship foghorn echoing across river mist, cold wind over wet granite, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_PAN_LEFT] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27729,6 +27843,7 @@
         "videoDiscardOverriddenAt": 1794835172529,
         "videoSavedAt": 1794835203918,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27759,6 +27874,7 @@
         "videoDiscardOverriddenAt": 1794954475626,
         "videoSavedAt": 1794954475626,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057123761,
         "videoAuditReason": "",
@@ -27791,6 +27907,7 @@
         "videoDiscardOverriddenAt": 1794835214531,
         "videoSavedAt": 1794835215441,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27821,6 +27938,7 @@
         "videoDiscardOverriddenAt": 1794835225209,
         "videoSavedAt": 1794835226645,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27851,6 +27969,7 @@
         "videoDiscardOverriddenAt": 1794835248432,
         "videoSavedAt": 1794835312992,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27917,6 +28036,7 @@
         "videoDiscardOverriddenAt": 1794835071960,
         "videoSavedAt": 1794835203918,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27947,6 +28067,7 @@
         "videoDiscardOverriddenAt": 1794835087120,
         "videoSavedAt": 1794835203918,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -27977,6 +28098,7 @@
         "videoDiscardOverriddenAt": 1794835263417,
         "videoSavedAt": 1794835312992,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -28007,6 +28129,7 @@
         "videoDiscardOverriddenAt": 1794836340448,
         "videoSavedAt": 1794836402971,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057310443,
         "videoAuditReason": "",
@@ -28039,6 +28162,7 @@
         "videoDiscardOverriddenAt": 1794836366907,
         "videoSavedAt": 1794836402971,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -28068,6 +28192,7 @@
         "videoSavedFileName": "133_generate_a_video_in_16_9_90b71187_4K.mp4",
         "videoSavedAt": 1794839803726,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -28134,6 +28259,7 @@
         "videoDiscardOverriddenAt": 1794836406278,
         "videoSavedAt": 1794836494024,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057358371,
         "videoAuditReason": "",
@@ -28166,6 +28292,7 @@
         "videoDiscardOverriddenAt": 1794836700830,
         "videoSavedAt": 1794836700830,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057376889,
         "videoAuditReason": "",
@@ -28198,6 +28325,7 @@
         "videoDiscardOverriddenAt": 1794837016438,
         "videoSavedAt": 1794837074425,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057396376,
         "videoAuditReason": "",
@@ -28233,6 +28361,7 @@
         "videoSavedAt": 1794836700983,
         "previousVideoPrompt": "Clip 138 (18:24 - 18:32): Create a cinematic 8-second static B-roll video executing ONLY a smooth, continuous vertical rostrum camera tilt downward from top to bottom over the frozen scene: ONLY a slow, controlled vertical pedestal tilt downward from the top of the still archival frame to the base detail across the 100% still overhead documentary photograph plate tilting downward across the slate bench grid of ten Petri dishes onto the four plates overrun by golden resistant bacterial colonies, keeping the entire starting image 100% frozen as a still documentary B-roll plate from 0s to 8s with zero internal object animation, with no people present. STATIC B-ROLL PLATE LOCK (CAMERA MOTION ONLY): Treat the starting image as a 100% frozen, motionless archival B-roll still plate from 0s to 8s with strictly zero internal object animation, zero morphing, and zero lighting shifts—ONLY the virtual optical rostrum camera performs the tilt abajo movement. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the 8-second shot. Sustained, unhurried continuous motion across the full 8 seconds, holding a stable composed frame through the final second. Strictly zero people and zero human figures from 0s to 8s with no people present. Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects (no unintended explosions or flashes). Ambient Foley: quiet hum of laboratory lighting ballast, cold clinical glass stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [B-Roll: STATIC_TILT_DOWN] [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -28263,6 +28392,7 @@
         "videoDiscardOverriddenAt": 1794836700830,
         "videoSavedAt": 1794836700830,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -28293,6 +28423,7 @@
         "videoDiscardOverriddenAt": 1794837076411,
         "videoSavedAt": 1794837111382,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -28323,6 +28454,7 @@
         "videoDiscardOverriddenAt": 1794837087507,
         "videoSavedAt": 1794837111382,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -28353,6 +28485,7 @@
         "videoDiscardOverriddenAt": 1794837119656,
         "videoSavedAt": 1794837119656,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "userReframed9x16": true,
         "reframeUpdatedAt": 1795057490839,
         "videoAuditReason": "",
@@ -28384,6 +28517,7 @@
         "videoSavedFileName": "143_generate_a_video_in_16_9_c4991e65_4K.mp4",
         "videoSavedAt": 1794839561116,
         "videoAuditStatus": "approved",
+        "videoFrames": [],
         "videoAuditReason": "",
         "videoAuditIssues": []
       }
