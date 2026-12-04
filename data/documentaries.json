@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-04T23:53:00.096Z",
+    "updatedAt": "2026-12-04T23:54:36.135Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -2343,14 +2343,14 @@
         "videoSavedFileName": "01_generate_a_video_in_16_9_b5790ac5_4K.mp4",
         "videoDiscardOverriddenAt": 1796408146763,
         "videoSavedAt": 1796408146763,
+        "reviewedUpdatedAt": 1796428107319,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428107319
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-2-1796349473971-2",
@@ -2371,14 +2371,14 @@
         "videoSavedFileName": "02_generate_a_video_in_16_9_efb20901_4K.mp4",
         "videoDiscardOverriddenAt": 1796408146763,
         "videoSavedAt": 1796408146763,
+        "reviewedUpdatedAt": 1796428177127,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428177127
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-3-1796349473971-3",
@@ -2399,14 +2399,14 @@
         "videoSavedFileName": "03_generate_a_video_in_16_9_cbed03b6_4K.mp4",
         "videoDiscardOverriddenAt": 1796408146763,
         "videoSavedAt": 1796408146763,
+        "reviewedUpdatedAt": 1796428191757,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428191757
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-4-1796349473971-4",
@@ -2427,14 +2427,14 @@
         "videoSavedFileName": "04_generate_a_video_in_16_9_a7627fd2_4K.mp4",
         "videoDiscardOverriddenAt": 1796408146763,
         "videoSavedAt": 1796408146763,
+        "reviewedUpdatedAt": 1796428200663,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Clip con corte en 4.33 s: plano 1 al 50% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428200663
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-5-1796349473971-5",
@@ -2455,14 +2455,14 @@
         "videoSavedFileName": "05_generate_a_video_in_16_9_a0f0ac13_4K.mp4",
         "videoDiscardOverriddenAt": 1796408146763,
         "videoSavedAt": 1796408146763,
+        "reviewedUpdatedAt": 1796428216776,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Clip con corte en 3.50 s: plano 1 al 50% y plano 2 al 51% (ventana fija en cada plano, cambia en el corte)",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428216776
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-6-1796349473971-6",
@@ -2483,14 +2483,14 @@
         "videoSavedFileName": "06_generate_a_video_in_16_9_13d0cff8_4K.mp4",
         "videoDiscardOverriddenAt": 1796408146763,
         "videoSavedAt": 1796408146763,
+        "reviewedUpdatedAt": 1796428226648,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428226648
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-7-1796349473971-7",
@@ -2511,14 +2511,14 @@
         "videoSavedFileName": "07_generate_a_video_in_16_9_8995a759_4K.mp4",
         "videoDiscardOverriddenAt": 1796408146763,
         "videoSavedAt": 1796408146763,
+        "reviewedUpdatedAt": 1796428236288,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428236288
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-8-1796349473971-8",
@@ -2539,6 +2539,7 @@
         "videoSavedFileName": "08_generate_a_video_in_16_9_3bfa4c26_4K.mp4",
         "videoDiscardOverriddenAt": 1796408146763,
         "videoSavedAt": 1796408146763,
+        "reviewedUpdatedAt": 1796428240199,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
@@ -2569,9 +2570,8 @@
             "src": 3.5
           }
         ],
-        "frameTransformAt": 1796428079805,
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428240199
+        "frameTransformAt": 1796428476134,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-9-1796349473971-9",
@@ -2592,14 +2592,14 @@
         "videoSavedFileName": "09_generate_a_video_in_16_9_bf34801a_4K.mp4",
         "videoDiscardOverriddenAt": 1796408146763,
         "videoSavedAt": 1796408146763,
+        "reviewedUpdatedAt": 1796428266497,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428266497
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-10-1796349473971-10",
@@ -2620,14 +2620,14 @@
         "videoSavedFileName": "10_generate_a_video_in_16_9_59875f6b_4K.mp4",
         "videoDiscardOverriddenAt": 1796408146763,
         "videoSavedAt": 1796408146763,
+        "reviewedUpdatedAt": 1796428290809,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428290809
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-11-1796349473972-11",
@@ -2644,7 +2644,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-12-1796349473972-12",
@@ -2665,14 +2665,14 @@
         "videoSavedFileName": "12_generate_a_video_in_16_9_fcc704d0_4K.mp4",
         "videoDiscardOverriddenAt": 1796408062586,
         "videoSavedAt": 1796408062586,
+        "reviewedUpdatedAt": 1796428297835,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428297835
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-13-1796349473972-13",
@@ -2693,14 +2693,14 @@
         "videoSavedFileName": "13_generate_a_video_in_16_9_18c97cce_4K.mp4",
         "videoDiscardOverriddenAt": 1796408224583,
         "videoSavedAt": 1796408224583,
+        "reviewedUpdatedAt": 1796428306608,
         "reframe9x16Mode": "auto_pan",
         "reframeFocusXStart": 22,
         "reframeFocusXEnd": 66,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Paneo dinámico IA (22% → 66%) entre dos sujetos (Izq → Der)",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428306608
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-14-1796349473972-14",
@@ -2721,14 +2721,14 @@
         "videoSavedFileName": "14_generate_a_video_in_16_9_30de517f_4K.mp4",
         "videoDiscardOverriddenAt": 1796408248477,
         "videoSavedAt": 1796408248477,
+        "reviewedUpdatedAt": 1796428322278,
         "reframe9x16Mode": "auto_pan",
         "reframeFocusXStart": 67,
         "reframeFocusXEnd": 84,
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (67% → 84%) siguiendo acción/sujeto",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428322278
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-15-1796349473972-15",
@@ -2749,14 +2749,14 @@
         "videoSavedFileName": "15_generate_a_video_in_16_9_bca485d4_4K.mp4",
         "videoDiscardOverriddenAt": 1796408259556,
         "videoSavedAt": 1796408259556,
+        "reviewedUpdatedAt": 1796428327074,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 30,
         "reframeFocusXEnd": 30,
         "reframeFocusY": 50,
         "reframeConfidence": 0.61,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (30%)",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428327074
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-16-1796349473972-16",
@@ -2773,18 +2773,18 @@
         "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "videoSavedFileName": "16_Create_an_image_in_16_Broll_4K.mp4",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "videoSavedAt": 1796409126748,
+        "reviewedUpdatedAt": 1796428333917,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1796428333917
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-17-1796349473972-17",
@@ -2805,14 +2805,14 @@
         "videoSavedFileName": "17_generate_a_video_in_16_9_54bcb36c_4K.mp4",
         "videoDiscardOverriddenAt": 1796408397991,
         "videoSavedAt": 1796408397991,
+        "reviewedUpdatedAt": 1796428360943,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428360943
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-18-1796349473972-18",
@@ -2833,14 +2833,14 @@
         "videoSavedFileName": "18_generate_a_video_in_16_9_d2e22564_4K.mp4",
         "videoDiscardOverriddenAt": 1796408397991,
         "videoSavedAt": 1796408397991,
+        "reviewedUpdatedAt": 1796428367740,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428367740
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-19-1796349473972-19",
@@ -2861,14 +2861,14 @@
         "videoSavedFileName": "19_generate_a_video_in_16_9_fdfcc90a_4K.mp4",
         "videoDiscardOverriddenAt": 1796408397991,
         "videoSavedAt": 1796408397991,
+        "reviewedUpdatedAt": 1796428374875,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428374875
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-20-1796349473972-20",
@@ -2889,14 +2889,14 @@
         "videoSavedFileName": "20_generate_a_video_in_16_9_67802f5b_4K.mp4",
         "videoDiscardOverriddenAt": 1796409116207,
         "videoSavedAt": 1796409126748,
+        "reviewedUpdatedAt": 1796428380095,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796428380095
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-21-1796349473972-21",
@@ -2913,7 +2913,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-22-1796349473972-22",
@@ -2930,7 +2930,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-23-1796349473972-23",
@@ -2947,7 +2947,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-24-1796349473972-24",
@@ -2964,7 +2964,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-25-1796349473972-25",
@@ -2981,7 +2981,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-26-1796349473972-26",
@@ -2998,7 +2998,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-27-1796349473972-27",
@@ -3015,7 +3015,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-28-1796349473972-28",
@@ -3032,7 +3032,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-29-1796349473972-29",
@@ -3049,7 +3049,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-30-1796349473972-30",
@@ -3066,7 +3066,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -3085,7 +3085,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-32-1796349473973-32",
@@ -3102,7 +3102,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-33-1796349473973-33",
@@ -3119,7 +3119,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-34-1796349473973-34",
@@ -3136,7 +3136,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-35-1796349473973-35",
@@ -3153,7 +3153,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-36-1796349473973-36",
@@ -3170,7 +3170,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-37-1796349473973-37",
@@ -3187,7 +3187,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-38-1796349473973-38",
@@ -3204,7 +3204,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-39-1796349473973-39",
@@ -3221,7 +3221,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-40-1796349473973-40",
@@ -3238,7 +3238,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-41-1796349473973-41",
@@ -3255,7 +3255,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-42-1796349473973-42",
@@ -3272,7 +3272,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-43-1796349473973-43",
@@ -3289,7 +3289,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-44-1796349473973-44",
@@ -3306,7 +3306,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -3325,7 +3325,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-46-1796349473974-46",
@@ -3342,7 +3342,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-47-1796349473974-47",
@@ -3359,7 +3359,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-48-1796349473974-48",
@@ -3376,7 +3376,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-49-1796349473974-49",
@@ -3393,7 +3393,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-50-1796349473974-50",
@@ -3410,7 +3410,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-51-1796349473974-51",
@@ -3427,7 +3427,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-52-1796349473974-52",
@@ -3444,7 +3444,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-53-1796349473974-53",
@@ -3461,7 +3461,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-54-1796349473974-54",
@@ -3478,7 +3478,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-55-1796349473974-55",
@@ -3495,7 +3495,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-56-1796349473974-56",
@@ -3512,7 +3512,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-57-1796349473974-57",
@@ -3529,7 +3529,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-58-1796349473974-58",
@@ -3546,7 +3546,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-59-1796349473974-59",
@@ -3563,7 +3563,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -3582,7 +3582,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-61-1796349473974-61",
@@ -3599,7 +3599,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-62-1796349473974-62",
@@ -3616,7 +3616,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-63-1796349473975-63",
@@ -3633,7 +3633,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-64-1796349473975-64",
@@ -3650,7 +3650,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-65-1796349473975-65",
@@ -3667,7 +3667,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-66-1796349473975-66",
@@ -3684,7 +3684,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-67-1796349473975-67",
@@ -3701,7 +3701,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-68-1796349473975-68",
@@ -3718,7 +3718,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-69-1796349473975-69",
@@ -3735,7 +3735,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-70-1796349473975-70",
@@ -3752,7 +3752,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-71-1796349473975-71",
@@ -3769,7 +3769,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-72-1796349473975-72",
@@ -3786,7 +3786,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-73-1796349473975-73",
@@ -3803,7 +3803,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-74-1796349473975-74",
@@ -3820,7 +3820,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-75-1796349473975-75",
@@ -3837,7 +3837,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-76-1796349473975-76",
@@ -3854,7 +3854,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "tilt_down"
       },
@@ -3873,7 +3873,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-78-1796349473975-78",
@@ -3890,7 +3890,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-79-1796349473975-79",
@@ -3907,7 +3907,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-80-1796349473976-80",
@@ -3924,7 +3924,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-81-1796349473976-81",
@@ -3941,7 +3941,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-82-1796349473976-82",
@@ -3958,7 +3958,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-83-1796349473976-83",
@@ -3975,7 +3975,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-84-1796349473976-84",
@@ -3992,7 +3992,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-85-1796349473976-85",
@@ -4009,7 +4009,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-86-1796349473976-86",
@@ -4026,7 +4026,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-87-1796349473976-87",
@@ -4043,7 +4043,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-88-1796349473976-88",
@@ -4060,7 +4060,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-89-1796349473976-89",
@@ -4077,7 +4077,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -4096,7 +4096,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-91-1796349473976-91",
@@ -4113,7 +4113,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-92-1796349473976-92",
@@ -4130,7 +4130,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-93-1796349473976-93",
@@ -4147,7 +4147,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-94-1796349473976-94",
@@ -4164,7 +4164,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-95-1796349473976-95",
@@ -4181,7 +4181,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-96-1796349473976-96",
@@ -4198,7 +4198,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-97-1796349473976-97",
@@ -4215,7 +4215,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-98-1796349473977-98",
@@ -4232,7 +4232,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-99-1796349473977-99",
@@ -4249,7 +4249,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-100-1796349473977-100",
@@ -4266,7 +4266,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-101-1796349473977-101",
@@ -4283,7 +4283,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-102-1796349473977-102",
@@ -4300,7 +4300,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-103-1796349473977-103",
@@ -4317,7 +4317,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-104-1796349473977-104",
@@ -4334,7 +4334,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "pan_right"
       },
@@ -4353,7 +4353,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-106-1796349473977-106",
@@ -4370,7 +4370,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-107-1796349473977-107",
@@ -4387,7 +4387,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-108-1796349473977-108",
@@ -4404,7 +4404,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-109-1796349473977-109",
@@ -4421,7 +4421,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-110-1796349473977-110",
@@ -4438,7 +4438,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-111-1796349473977-111",
@@ -4455,7 +4455,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-112-1796349473977-112",
@@ -4472,7 +4472,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-113-1796349473977-113",
@@ -4489,7 +4489,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-114-1796349473977-114",
@@ -4506,7 +4506,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-115-1796349473977-115",
@@ -4523,7 +4523,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-116-1796349473978-116",
@@ -4540,7 +4540,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-117-1796349473978-117",
@@ -4557,7 +4557,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-118-1796349473978-118",
@@ -4574,7 +4574,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-119-1796349473978-119",
@@ -4591,7 +4591,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-120-1796349473978-120",
@@ -4608,7 +4608,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-121-1796349473978-121",
@@ -4625,7 +4625,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -4644,7 +4644,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-123-1796349473978-123",
@@ -4661,7 +4661,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-124-1796349473978-124",
@@ -4678,7 +4678,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-125-1796349473978-125",
@@ -4695,7 +4695,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-126-1796349473978-126",
@@ -4712,7 +4712,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-127-1796349473978-127",
@@ -4729,7 +4729,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-128-1796349473978-128",
@@ -4746,7 +4746,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-129-1796349473978-129",
@@ -4763,7 +4763,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-130-1796349473978-130",
@@ -4780,7 +4780,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-131-1796349473979-131",
@@ -4797,7 +4797,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-132-1796349473979-132",
@@ -4814,7 +4814,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-133-1796349473979-133",
@@ -4831,7 +4831,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-134-1796349473979-134",
@@ -4848,7 +4848,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-135-1796349473979-135",
@@ -4865,7 +4865,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-136-1796349473979-136",
@@ -4882,7 +4882,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-137-1796349473979-137",
@@ -4899,7 +4899,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-138-1796349473979-138",
@@ -4916,7 +4916,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -4935,7 +4935,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-140-1796349473979-140",
@@ -4952,7 +4952,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-141-1796349473979-141",
@@ -4969,7 +4969,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-142-1796349473979-142",
@@ -4986,7 +4986,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-143-1796349473979-143",
@@ -5003,7 +5003,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-144-1796349473979-144",
@@ -5020,7 +5020,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-145-1796349473979-145",
@@ -5037,7 +5037,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-146-1796349473979-146",
@@ -5054,7 +5054,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-147-1796349473979-147",
@@ -5071,7 +5071,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-148-1796349473980-148",
@@ -5088,7 +5088,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-149-1796349473980-149",
@@ -5105,7 +5105,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-150-1796349473980-150",
@@ -5122,7 +5122,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-151-1796349473980-151",
@@ -5139,7 +5139,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-152-1796349473980-152",
@@ -5156,7 +5156,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-153-1796349473980-153",
@@ -5173,7 +5173,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -5192,7 +5192,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-155-1796349473980-155",
@@ -5209,7 +5209,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-156-1796349473980-156",
@@ -5226,7 +5226,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-157-1796349473980-157",
@@ -5243,7 +5243,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-158-1796349473980-158",
@@ -5260,7 +5260,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-159-1796349473980-159",
@@ -5277,7 +5277,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-160-1796349473980-160",
@@ -5294,7 +5294,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-161-1796349473981-161",
@@ -5311,7 +5311,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-162-1796349473981-162",
@@ -5328,7 +5328,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-163-1796349473981-163",
@@ -5345,7 +5345,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-164-1796349473981-164",
@@ -5362,7 +5362,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-165-1796349473981-165",
@@ -5379,7 +5379,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -5398,7 +5398,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-167-1796349473981-167",
@@ -5415,7 +5415,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-168-1796349473981-168",
@@ -5432,7 +5432,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-169-1796349473981-169",
@@ -5449,7 +5449,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-170-1796349473981-170",
@@ -5466,7 +5466,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-171-1796349473981-171",
@@ -5483,7 +5483,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-172-1796349473981-172",
@@ -5500,7 +5500,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-173-1796349473981-173",
@@ -5517,7 +5517,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-174-1796349473981-174",
@@ -5534,7 +5534,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-175-1796349473981-175",
@@ -5551,7 +5551,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-176-1796349473982-176",
@@ -5568,7 +5568,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-177-1796349473982-177",
@@ -5585,7 +5585,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-178-1796349473982-178",
@@ -5602,7 +5602,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-179-1796349473982-179",
@@ -5619,7 +5619,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-180-1796349473982-180",
@@ -5636,7 +5636,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -5655,7 +5655,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-182-1796349473982-182",
@@ -5672,7 +5672,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-183-1796349473982-183",
@@ -5689,7 +5689,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-184-1796349473982-184",
@@ -5706,7 +5706,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-185-1796349473982-185",
@@ -5723,7 +5723,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-186-1796349473982-186",
@@ -5740,7 +5740,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-187-1796349473982-187",
@@ -5757,7 +5757,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-188-1796349473982-188",
@@ -5774,7 +5774,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-189-1796349473982-189",
@@ -5791,7 +5791,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-190-1796349473983-190",
@@ -5808,7 +5808,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-191-1796349473983-191",
@@ -5825,7 +5825,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-192-1796349473983-192",
@@ -5842,7 +5842,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-193-1796349473983-193",
@@ -5859,7 +5859,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-194-1796349473983-194",
@@ -5876,7 +5876,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-195-1796349473983-195",
@@ -5893,7 +5893,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-196-1796349473983-196",
@@ -5910,7 +5910,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -5929,7 +5929,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-198-1796349473983-198",
@@ -5946,7 +5946,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-199-1796349473983-199",
@@ -5963,7 +5963,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-200-1796349473983-200",
@@ -5980,7 +5980,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-201-1796349473983-201",
@@ -5997,7 +5997,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-202-1796349473984-202",
@@ -6014,7 +6014,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-203-1796349473984-203",
@@ -6031,7 +6031,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-204-1796349473984-204",
@@ -6048,7 +6048,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-205-1796349473984-205",
@@ -6065,7 +6065,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-206-1796349473984-206",
@@ -6082,7 +6082,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-207-1796349473984-207",
@@ -6099,7 +6099,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-208-1796349473984-208",
@@ -6116,7 +6116,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-209-1796349473984-209",
@@ -6133,7 +6133,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-210-1796349473984-210",
@@ -6150,7 +6150,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-211-1796349473984-211",
@@ -6167,7 +6167,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-212-1796349473984-212",
@@ -6184,7 +6184,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-213-1796349473985-213",
@@ -6201,7 +6201,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-214-1796349473985-214",
@@ -6218,7 +6218,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -6237,7 +6237,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-216-1796349473985-216",
@@ -6254,7 +6254,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-217-1796349473985-217",
@@ -6271,7 +6271,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-218-1796349473985-218",
@@ -6288,7 +6288,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-219-1796349473985-219",
@@ -6305,7 +6305,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-220-1796349473985-220",
@@ -6322,7 +6322,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-221-1796349473985-221",
@@ -6339,7 +6339,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-222-1796349473985-222",
@@ -6356,7 +6356,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-223-1796349473985-223",
@@ -6373,7 +6373,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-224-1796349473985-224",
@@ -6390,7 +6390,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-225-1796349473985-225",
@@ -6407,7 +6407,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-226-1796349473985-226",
@@ -6424,7 +6424,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -6443,7 +6443,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-228-1796350794311-228",
@@ -6460,7 +6460,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-229-1796350794311-229",
@@ -6477,7 +6477,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-230-1796353064073-230",
@@ -6494,7 +6494,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-231-1796353064073-231",
@@ -6511,7 +6511,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-232-1796353064073-232",
@@ -6528,7 +6528,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-233-1796353064073-233",
@@ -6545,7 +6545,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-234-1796353064073-234",
@@ -6562,7 +6562,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-235-1796353064073-235",
@@ -6579,7 +6579,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-236-1796353064073-236",
@@ -6596,7 +6596,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-237-1796353064073-237",
@@ -6613,7 +6613,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-238-1796353064073-238",
@@ -6630,7 +6630,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-239-1796353064073-239",
@@ -6647,7 +6647,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -6666,7 +6666,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-241-1796353064074-241",
@@ -6683,7 +6683,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-242-1796353064074-242",
@@ -6700,7 +6700,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-243-1796353064074-243",
@@ -6717,7 +6717,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-244-1796353064074-244",
@@ -6734,7 +6734,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-245-1796353064074-245",
@@ -6751,7 +6751,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       }
     ],
     "capcutRawSrt": "",
@@ -6789,30 +6789,19 @@
     "docGraphics": [
       {
         "id": "date_card_mx8l3n41_ejas6",
+        "kind": "date_card",
         "startSec": 290.76,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1553",
         "line2": "",
         "position": "center",
         "anchorSpoken": "En 1553"
       },
       {
-        "id": "quote_card_mx8l3n6f_q5k0f",
-        "startSec": 360.11,
-        "durationSec": 10.8,
-        "kind": "quote_card",
-        "quote": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra.",
-        "highlight": "",
-        "source": "Gonzalo Solís de Merás, Memorial, siglo XVI",
-        "side": "right",
-        "anchorSpoken": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra."
-      },
-      {
         "id": "date_card_mx8l3n41_rmip0",
+        "kind": "date_card",
         "startSec": 377.53,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "16 de julio de 1561",
         "line2": "",
         "position": "center",
@@ -6820,9 +6809,9 @@
       },
       {
         "id": "date_card_mx8l3n41_myu6s",
+        "kind": "date_card",
         "startSec": 442.75,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "20 de enero de 1503",
         "line2": "",
         "position": "center",
@@ -6830,9 +6819,9 @@
       },
       {
         "id": "date_card_mx8l3n41_e4e2v",
+        "kind": "date_card",
         "startSec": 610.4,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1592",
         "line2": "",
         "position": "center",
@@ -6840,30 +6829,19 @@
       },
       {
         "id": "date_card_mx8l3n41_mplgu",
+        "kind": "date_card",
         "startSec": 748.26,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1573",
         "line2": "",
         "position": "center",
         "anchorSpoken": "En 1573"
       },
       {
-        "id": "quote_card_mx8l3n52_qtsb5",
-        "startSec": 775.72,
-        "durationSec": 5.3,
-        "kind": "quote_card",
-        "quote": "La humidad es dañosa y el navegar es peligroso.",
-        "highlight": "",
-        "source": "Antonio de Guevara, Arte de marear, siglo XVI",
-        "side": "right",
-        "anchorSpoken": "La humidad es dañosa y el navegar es peligroso."
-      },
-      {
         "id": "date_card_mx8l3n41_28tpd",
+        "kind": "date_card",
         "startSec": 879.02,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "5 de octubre",
         "line2": "",
         "position": "center",
@@ -6871,19 +6849,82 @@
       },
       {
         "id": "date_card_mx8l3n41_nmii2",
+        "kind": "date_card",
         "startSec": 944.48,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "24 de julio de 1715",
         "line2": "",
         "position": "center",
         "anchorSpoken": "24 de julio de 1715"
       },
       {
+        "id": "date_card_mx8l3n41_ef5zd",
+        "kind": "date_card",
+        "startSec": 1057.58,
+        "durationSec": 5,
+        "line1": "8 de enero de 1961",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "8 de enero de 1961"
+      },
+      {
+        "id": "date_card_mx8l3n41_20cf9",
+        "kind": "date_card",
+        "startSec": 1202.55,
+        "durationSec": 5,
+        "line1": "1656",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "En 1656"
+      },
+      {
+        "id": "date_card_mx8l3n41_bl6i8",
+        "kind": "date_card",
+        "startSec": 1228.47,
+        "durationSec": 5,
+        "line1": "20 de abril de 1657",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "20 de abril de 1657"
+      },
+      {
+        "id": "quote_card_mx8l3n52_qtsb5",
+        "kind": "quote_card",
+        "startSec": 775.72,
+        "durationSec": 5.3,
+        "quote": "La humidad es dañosa y el navegar es peligroso.",
+        "highlight": "",
+        "source": "Antonio de Guevara, Arte de marear, siglo XVI",
+        "side": "right",
+        "anchorSpoken": "La humidad es dañosa y el navegar es peligroso."
+      },
+      {
+        "id": "quote_card_mx8l3n5s_9fwzc",
+        "kind": "quote_card",
+        "startSec": 1635.85,
+        "durationSec": 11.9,
+        "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
+        "highlight": "",
+        "source": "Martín de Azpilcueta, Comentario resolutorio de cambios, 1556",
+        "side": "left",
+        "anchorSpoken": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata."
+      },
+      {
+        "id": "quote_card_mx8l3n6f_q5k0f",
+        "kind": "quote_card",
+        "startSec": 360.11,
+        "durationSec": 10.8,
+        "quote": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra.",
+        "highlight": "",
+        "source": "Gonzalo Solís de Merás, Memorial, siglo XVI",
+        "side": "right",
+        "anchorSpoken": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra."
+      },
+      {
         "id": "quote_card_mx8l3n6q_kgwvp",
+        "kind": "quote_card",
         "startSec": 986.46,
         "durationSec": 8.7,
-        "kind": "quote_card",
         "quote": "El sol desapareció y el viento aumentó su velocidad soplando desde el este y el este-noreste.",
         "highlight": "",
         "source": "Relación de un capitán sobreviviente de la Flota de 1715 (traducción del archivo del Florida Bureau of Archaeological Research), 1715",
@@ -6892,9 +6933,9 @@
       },
       {
         "id": "quote_card_mx8l3n70_71y6d",
+        "kind": "quote_card",
         "startSec": 998.84,
         "durationSec": 10.5,
-        "kind": "quote_card",
         "quote": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos.",
         "highlight": "",
         "source": "Relación de un capitán sobreviviente de la Flota de 1715 (traducción del archivo del Florida Bureau of Archaeological Research), 1715",
@@ -6902,66 +6943,15 @@
         "anchorSpoken": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos."
       },
       {
-        "id": "date_card_mx8l3n41_ef5zd",
-        "startSec": 1057.58,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "8 de enero de 1961",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "8 de enero de 1961"
-      },
-      {
-        "id": "date_card_mx8l3n41_20cf9",
-        "startSec": 1202.55,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "1656",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "En 1656"
-      },
-      {
-        "id": "date_card_mx8l3n41_bl6i8",
-        "startSec": 1228.47,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "20 de abril de 1657",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "20 de abril de 1657"
-      },
-      {
-        "id": "quote_card_mx8l3n5s_9fwzc",
-        "startSec": 1635.85,
-        "durationSec": 11.9,
-        "kind": "quote_card",
-        "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
-        "highlight": "",
-        "source": "Martín de Azpilcueta, Comentario resolutorio de cambios, 1556",
-        "side": "left",
-        "anchorSpoken": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata."
-      },
-      {
         "id": "quote_card_mx8l3n7b_8khev",
+        "kind": "quote_card",
         "startSec": 1832.68,
         "durationSec": 11.5,
-        "kind": "quote_card",
         "quote": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José.",
         "highlight": "",
         "source": "Alhena Caicedo Fernández, directora del ICANH, comunicado oficial del proyecto Hacia el corazón del galeón San José, 2025",
         "side": "left",
         "anchorSpoken": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José."
-      },
-      {
-        "id": "date_card_mx9mvzhf_swwjq",
-        "kind": "date_card",
-        "startSec": 1076,
-        "durationSec": 5,
-        "line1": "13 de julio",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "13 de julio"
       }
     ],
     "docGraphicsAuto": {
@@ -6974,7 +6964,7 @@
         "la recoleccion de estos objetos arqueologicos abre la posibilidad de que la ciud"
       ],
       "screenKeys": [],
-      "datesSig": "v2|25912:ezmcul"
+      "datesSig": "v2|25411:td2iy1"
     }
   },
   {
