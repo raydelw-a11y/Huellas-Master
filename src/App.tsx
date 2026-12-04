@@ -199,7 +199,7 @@ import {
   type Stage1Proposal,
 } from './utils/stage1Proposals';
 import Stage1ProposalsPanel from './components/Stage1ProposalsPanel';
-import LanguageVersionsPanel from './components/LanguageVersionsPanel';
+import LanguagesStage from './components/LanguagesStage';
 import {
   Stage1CheckPanel,
   Stage1DesignPanel,
@@ -279,7 +279,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '02:18 PM - 12/04/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '02:38 PM - 12/04/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -1210,6 +1210,13 @@ const STAGES_LIST = [
     subtitle: 'Capturas y respuestas certeras',
     icon: FileText,
   },
+  {
+    num: 13,
+    displayNum: 11,
+    title: '11. Idiomas (YouTube)',
+    subtitle: 'Audio, .srt, miniatura, título y descripción',
+    icon: Globe,
+  },
 ];
 
 const PRODUCTION_TYPES: { value: ProductionFormatType; label: string; badge: string }[] = [
@@ -1983,7 +1990,7 @@ export default function App() {
       localStorage.setItem('huellas_master_active_stage', '80');
       return 80;
     }
-    return saved === 80 || (saved >= 1 && saved <= 12) ? saved : 1;
+    return saved === 80 || (saved >= 1 && saved <= 13) ? saved : 1;
   });
   const [isStagesBarCompact, setIsStagesBarCompact] = useState<boolean>(false);
 
@@ -19325,7 +19332,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             {/* Row 2: 10 Stages Horizontal Navigation Bar (Horizontal Scroll on Mobile, Grid on Desktop & Tablet) */}
             <nav
               data-stages-full-nav="true"
-              className="flex md:grid md:grid-cols-3 lg:grid-cols-5 gap-2 overflow-x-auto pb-1 md:pb-0 [-webkit-overflow-scrolling:touch]"
+              className="flex md:grid md:grid-cols-3 lg:grid-cols-6 gap-2 overflow-x-auto pb-1 md:pb-0 [-webkit-overflow-scrolling:touch]"
             >
               {STAGES_LIST.map((st) => {
                 const IconComp = st.icon;
@@ -22238,16 +22245,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     </div>
                   </div>
                 </div>
-                {/* Other languages for YouTube: extra files, never part of the editor or the export */}
-                <LanguageVersionsPanel
-                  docId={activeDoc.id}
-                  kind="voice"
-                  prepareBaseStem={() =>
-                    langStemRunnerRef.current
-                      ? langStemRunnerRef.current()
-                      : Promise.resolve({ ok: false, message: 'El editor todavía no está listo. Espera unos segundos y vuelve a pulsar.' })
-                  }
-                />
               </div>
             )}
 
@@ -23518,11 +23515,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     );
                   })()}
                 </div>
-                {/* Other languages for YouTube: the official thumbnail with its text translated */}
-                <LanguageVersionsPanel
-                  docId={activeDoc.id}
-                  kind="thumbnail"
-                />
                 </div>
               );
             })()}
@@ -28413,8 +28405,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     </button>
                   </div>
                 </div>
-                {/* Other languages for YouTube: the same subtitles and times, translated */}
-                <LanguageVersionsPanel docId={activeDoc.id} kind="srt" />
               </div>
             )}
 
@@ -29492,6 +29482,21 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 </div>
               );
             })()}
+
+            {/* ===============================================================
+                ETAPA 11 (13): IDIOMAS PARA YOUTUBE — título y descripción, miniatura, .srt y audio, por idioma.
+                Extra files only: Spanish stays in its own stages and nothing here enters the editor or the export.
+            =============================================================== */}
+            {activeStage === 13 && (
+              <LanguagesStage
+                docId={activeDoc.id}
+                prepareBaseStem={() =>
+                  langStemRunnerRef.current
+                    ? langStemRunnerRef.current()
+                    : Promise.resolve({ ok: false, message: 'El editor todavía no está listo. Espera unos segundos y vuelve a pulsar.' })
+                }
+              />
+            )}
 
             {/* ===============================================================
                 ETAPA 12: ASISTENCIA POST-PRODUCCIÓN PARA RESPONDER COMENTARIOS DE LA AUDIENCIA

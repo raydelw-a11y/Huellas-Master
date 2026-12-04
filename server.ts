@@ -33054,6 +33054,19 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
     trimmed.length < 400 &&
     /encountering an error|something went wrong|algo sali[oó] mal|se produjo un error|try something else/i.test(trimmed);
   const minValidLen = stageNumber === 101 || stageNumber === 115 ? 6 : 50;
+  // A question asked in the documentary's chat (other-language versions): never a stage, nothing is written
+  // to the documentaries file. The answer goes back to whoever is waiting for it.
+  if (stageNumber === DOC_CHAT_ASK_STAGE_NUMBER) {
+    const waiting = pendingDocChatAsks.get(remoteCommandId);
+    if (waiting) {
+      pendingDocChatAsks.delete(remoteCommandId);
+      clearTimeout(waiting.timer);
+      if (trimmed && !isError) waiting.resolve({ ok: true, response: text });
+      else waiting.resolve({ ok: false, error: isError ? trimmed.slice(0, 300) : 'Gemini respondió vacío.' });
+    }
+    res.json({ ok: Boolean(waiting) });
+    return;
+  }
   // Viral Clips (asked from the phone): never a stage. The answer is kept as the documentary's pending answer
   // and its Viral Clips screen turns it into the clip list; the documentaries file is not touched.
   if (stageNumber === VIRAL_GEMINI_STAGE_NUMBER) {
@@ -33886,6 +33899,66 @@ function runInternalSilentGeminiCarbonLow(
   });
 }
 
+// A question for Gemini Web asked INSIDE the documentary's own chat (the one that already knows the documentary)
+// and answered back here. Used by the other-language versions; a documentary with no chat yet gets a new one.
+const DOC_CHAT_ASK_STAGE_NUMBER = 980;
+const pendingDocChatAsks = new Map<
+  string,
+  { resolve: (r: { ok: boolean; response?: string; error?: string }) => void; timer: NodeJS.Timeout }
+>();
+function askGeminiInDocChat(
+  docId: string,
+  prompt: string,
+  timeoutMs = 300000
+): Promise<{ ok: boolean; response?: string; error?: string }> {
+  const cleanPrompt = String(prompt || '').trim();
+  if (!cleanPrompt) return Promise.resolve({ ok: false, error: 'Prompt vacío.' });
+  const doc = readDocumentaries().find((d) => d && d.id === docId);
+  if (!doc) return Promise.resolve({ ok: false, error: 'No se encontró el documental.' });
+  const boundedTimeout = Math.min(Math.max(Number(timeoutMs) || 300000, 30000), 600000);
+  const now = Date.now();
+  const commandId = `docask-${now}-${Math.random().toString(36).slice(2, 7)}`;
+  const docChatUrl = String(doc.geminiChatUrl || doc.promptConfig?.GEMINI_CHAT_URL || '').trim();
+  const useDocChat = Boolean(docChatUrl);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingDocChatAsks.delete(commandId);
+      pendingGeminiCommands.delete(commandId);
+      resolve({ ok: false, error: `Timeout esperando respuesta de Gemini Web tras ${Math.round(boundedTimeout / 1000)}s.` });
+    }, boundedTimeout);
+    pendingDocChatAsks.set(commandId, { resolve, timer });
+    pendingGeminiCommands.set(commandId, {
+      commandId,
+      docId,
+      action: 'SEND_PROMPT',
+      prompt: cleanPrompt,
+      stageNumber: DOC_CHAT_ASK_STAGE_NUMBER,
+      taskType: 'DOC_CHAT_ASK',
+      videoName: useDocChat ? String((doc as any).geminiChatTitle || doc.title || '') : '',
+      deepResearchVideoName: '',
+      geminiChatUrl: docChatUrl,
+      geminiDeepResearchChatUrl: '',
+      notebookName: useDocChat ? 'Huellas de la Humanidad' : '',
+      standaloneNewChat: !useDocChat,
+      noNotebook: !useDocChat,
+      enableHighModel: false,
+      enableArgonLow: true,
+      enableCarbonLow: true,
+      preferredModel: 'NEON',
+      thinkingLevel: 'LOW',
+      enableDeepResearch: false,
+      enableCreateImage: false,
+      skipModelSwitch: false,
+      autoSubmit: true,
+      focusTab: false,
+      createdAt: now,
+      remoteStage: true,
+      remoteCommandId: commandId,
+    });
+    if (Date.now() - lastHuellasAppWindowPollAt > 5000) wakeExtensionInHuellasAppBrowser();
+  });
+}
+
 // Other-language versions for YouTube (thumbnail, .srt and narrator's voice): server/langVersions.ts.
 // Extra files made by hand and saved in the documentary's 08_Idiomas folder; never part of the editor or the export.
 const langVersionHandlers = registerLangVersionRoutes(app, {
@@ -33897,7 +33970,8 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
       doc?.downloadFolderName || '',
       `${doc?.title || ''} ${doc?.topic || ''}`.trim()
     ),
-  askGemini: (prompt, timeoutMs) => runInternalSilentGeminiCarbonLow(prompt, timeoutMs),
+  askGemini: (prompt, timeoutMs, docId) =>
+    docId ? askGeminiInDocChat(docId, prompt, timeoutMs) : runInternalSilentGeminiCarbonLow(prompt, timeoutMs),
   synthesize: (opts) => synthesizeSpeechCore({ ...opts, consistencyMode: true }),
   ffmpegPath: () => getFfmpegPath(),
   stampThumbnail: (img, orientation) => stampBrandMarksOnThumbnailServer(img, orientation),

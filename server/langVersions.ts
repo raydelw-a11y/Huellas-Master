@@ -13,7 +13,7 @@ import { execFile, execFileSync } from 'child_process';
 // start and end; its translation takes exactly those times in the .srt, and the translated voice is recorded
 // paragraph by paragraph and laid on the second where the Spanish paragraph starts.
 
-export type LangKind = 'thumbnail' | 'srt' | 'voice';
+export type LangKind = 'thumbnail' | 'srt' | 'voice' | 'seo';
 
 export interface LangVersionDef {
   /** Suffix of the files and id on the page */
@@ -36,14 +36,14 @@ export const LANG_VERSIONS: LangVersionDef[] = [
     code: 'en',
     name: 'Inglés',
     english: 'English',
-    kinds: ['thumbnail'],
+    kinds: ['seo', 'thumbnail'],
     ttsInstruction: 'Speak in English with a native, neutral documentary narrator accent.',
   },
   {
     code: 'ar',
     name: 'Árabe',
     english: 'Modern Standard Arabic',
-    kinds: ['thumbnail', 'srt', 'voice'],
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     rtl: true,
     ttsInstruction: 'Speak in Modern Standard Arabic (fusha) with a native, solemn documentary narrator delivery.',
   },
@@ -51,7 +51,7 @@ export const LANG_VERSIONS: LangVersionDef[] = [
     code: 'zh',
     name: 'Chino',
     english: 'Simplified Chinese (Mandarin)',
-    kinds: ['thumbnail', 'srt', 'voice'],
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     cjk: true,
     ttsInstruction: 'Speak in Mandarin Chinese (Putonghua) with a native, solemn documentary narrator delivery.',
   },
@@ -59,28 +59,28 @@ export const LANG_VERSIONS: LangVersionDef[] = [
     code: 'pt',
     name: 'Portugués',
     english: 'Brazilian Portuguese',
-    kinds: ['thumbnail', 'srt', 'voice'],
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Brazilian Portuguese with a native, neutral, solemn documentary narrator accent.',
   },
   {
     code: 'fr',
     name: 'Francés',
     english: 'French',
-    kinds: ['thumbnail', 'srt', 'voice'],
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in French (France) with a native, solemn documentary narrator accent.',
   },
   {
     code: 'de',
     name: 'Alemán',
     english: 'German',
-    kinds: ['thumbnail', 'srt', 'voice'],
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in German (Hochdeutsch) with a native, solemn documentary narrator accent.',
   },
   {
     code: 'it',
     name: 'Italiano',
     english: 'Italian',
-    kinds: ['thumbnail', 'srt', 'voice'],
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Italian with a native, solemn documentary narrator accent.',
   },
 ];
@@ -94,7 +94,8 @@ export interface LangVersionDeps {
   dataDir: string;
   readDocumentaries: () => any[];
   resolveDocFolder: (doc: any) => string;
-  askGemini: (prompt: string, timeoutMs?: number) => Promise<{ ok: boolean; response?: string; error?: string }>;
+  /** With docId, the question is asked inside that documentary's own Gemini chat */
+  askGemini: (prompt: string, timeoutMs?: number, docId?: string) => Promise<{ ok: boolean; response?: string; error?: string }>;
   synthesize: (opts: {
     text: string;
     voice?: string;
@@ -146,6 +147,8 @@ interface LangCache {
   /** Translation of each Spanish sentence, by the hash of its text (it survives a new export with new times) */
   sentences: Record<string, string>;
   thumb?: { source: string; text: string; edited?: boolean };
+  /** YouTube title and description in this language (source = hash of the Spanish ones they were made from) */
+  seo?: { source: string; title: string; description: string; edited?: boolean; at: number };
   srt?: { cues: number; baseFile: string; baseMtimeMs: number; at: number };
   voice?: {
     durationSec: number;
@@ -730,6 +733,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const dir = langFolder(root, lang);
     if (kind === 'srt') return path.join(dir, `Subtitulos_${lang.code}.srt`);
     if (kind === 'voice') return path.join(dir, `Voz_Narrativa_${lang.code}.mp3`);
+    if (kind === 'seo') return path.join(dir, `Titulo_y_Descripcion_${lang.code}.txt`);
     return path.join(dir, orientation === 'vertical' ? `Miniatura_Vertical_9x16_${lang.code}.png` : `Miniatura_Horizontal_16x9_${lang.code}.png`);
   };
   /** The audio to upload to YouTube: the translated voice over the documentary's music and effects */
@@ -823,13 +827,16 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
 
   // -- Gemini ----------------------------------------------------------------------------------------------
 
-  // One question at a time: each one opens its own temporary Gemini tab
+  // One order at a time, and always in the documentary's own Gemini chat (the thumbnail image is the exception:
+  // the extension makes every image in a clean chat, like the Spanish one)
   let geminiChain: Promise<any> = Promise.resolve();
-  const askGeminiQueued = (prompt: string, timeoutMs: number) => {
-    const run = geminiChain.then(() => deps.askGemini(prompt, timeoutMs));
+  const inGeminiTurn = <T,>(fn: () => Promise<T>): Promise<T> => {
+    const run = geminiChain.then(fn);
     geminiChain = run.catch(() => null);
     return run;
   };
+  const askGeminiQueued = (prompt: string, timeoutMs: number, docId: string) =>
+    inGeminiTurn(() => deps.askGemini(prompt, timeoutMs, docId));
   // One line: a line break in Gemini's box can send the order half written
   const oneLine = (parts: string[]) =>
     parts
@@ -891,7 +898,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         const keys = batches[b];
         job.step = `Traduciendo a ${lang.name} (${totalMissing - missingKeys().length}/${totalMissing} frases)…`;
         const prompt = translatePrompt(lang, String(doc.title || doc.topic || ''), keys.map((k) => wanted.get(k) || ''));
-        const outcome = await askGeminiQueued(prompt, 300000);
+        const outcome = await askGeminiQueued(prompt, 300000, doc.id);
         if (!outcome.ok || !String(outcome.response || '').trim()) {
           // The whole round fails when Gemini cannot be reached at all; a batch that came back short is asked again
           if (round === 2 || /sesi[oó]n|login|wrong_browser|Timeout/i.test(String(outcome.error || ''))) {
@@ -1316,6 +1323,75 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       (mixProblem ? 'Por ahora solo la voz: el audio completo saldrá cuando el video 16:9 se exporte otra vez.' : 'Audio completo con la música y los efectos guardado.');
   };
 
+  // -- YouTube title and description ---------------------------------------------------------------------
+
+  /** The Spanish title and description of the video, as Etapa 9 has them */
+  const seoSource = (doc: any): { title: string; description: string; key: string } => {
+    const firstLine = (raw: any) =>
+      String(raw || '')
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^[⠀\s]+|[⠀\s]+$/g, ''))
+        .find(Boolean) || '';
+    const title = normText(doc?.publishTitle || '') || normText(firstLine(doc?.rawFacebookMetadata));
+    const description = String(doc?.rawYoutubeMetadata ?? doc?.rawMetadataText ?? '')
+      .replace(/\r\n/g, '\n')
+      .trim();
+    return { title, description, key: sha1(`${title}\n${description}`) };
+  };
+  const isBlankLine = (l: string) => !l.replace(/[⠀\s]/g, '');
+  const seoFileText = (title: string, description: string) => `${title}\n\n${description}\n`;
+  const writeSeoFile = (doc: any, lang: LangVersionDef, title: string, description: string) => {
+    const root = docRoot(doc);
+    if (root) writeFileWhole(outFile(root, lang, 'seo'), seoFileText(title, description));
+  };
+
+  const runSeo = async (doc: any, lang: LangVersionDef, job: LangJob) => {
+    const src = seoSource(doc);
+    if (!src.title) throw new Error('El documental no tiene título de YouTube; elígelo primero en la Etapa 9.');
+    if (!src.description) throw new Error('El documental no tiene descripción de YouTube; créala primero en la Etapa 9.');
+    job.total = 2;
+    job.step = `Traduciendo el título y la descripción a ${lang.name}…`;
+    const descLines = src.description.split('\n');
+    // The title is line 1; then every line of the description that has text (the blank ones keep their place)
+    const wanted: string[] = [src.title, ...descLines.filter((l) => !isBlankLine(l)).map((l) => normText(l))];
+    const prompt = oneLine([
+      `You are a professional translator and YouTube editor. Translate into ${lang.english} the title and the description of the Spanish history documentary "${String(doc.title || doc.topic || '')}" (the one of this chat), given below as numbered lines.`,
+      `RULES: (1) Answer ONLY with the translations, each one after its own marker exactly as given ([[1]], [[2]], ...), in the same order, one marker per line: no notes, no headings of your own, no markdown.`,
+      `(2) [[1]] is the video TITLE: a natural, compelling YouTube title in ${lang.english} with the same meaning and hook, at most 100 characters; if it ends with a label after a vertical bar (like "Documental Completo"), keep the bar and translate the label.`,
+      `(3) The other lines are the description, line by line: never merge, split, drop or reorder lines. Natural, fluent ${lang.english}, as written by a native speaker.`,
+      `(4) A line that starts with a time (like 00:00 or 1:02:30) is a chapter: keep the time exactly as it is and translate only the chapter title.`,
+      `(5) A line of hashtags stays a line of hashtags: the same number of them, each translated into ${lang.english}, each starting with # and written without spaces.`,
+      `(6) People and places in their usual ${lang.english} form; the channel name "Huellas de la Humanidad" stays in Spanish. Years, dates and figures in digits${lang.rtl ? ' (Western digits 0-9)' : ''}.`,
+      `LINES:`,
+      ...wanted.map((t, i) => `[[${i + 1}]] ${t}`),
+    ]);
+    let got = new Map<number, string>();
+    for (let round = 0; round < 2; round++) {
+      if (job.cancel) throw new Error('Cancelado.');
+      const outcome = await askGeminiQueued(prompt, 300000, doc.id);
+      if (!outcome.ok || !String(outcome.response || '').trim()) {
+        if (round === 1 || /sesi[oó]n|login|wrong_browser|Timeout/i.test(String(outcome.error || ''))) {
+          throw new Error(outcome.error || 'Gemini Web no respondió a la traducción del título y la descripción.');
+        }
+        continue;
+      }
+      got = parseMarked(String(outcome.response));
+      if (wanted.every((_, i) => got.get(i + 1))) break;
+    }
+    const missing = wanted.filter((_, i) => !got.get(i + 1)).length;
+    if (missing > 0) throw new Error(`Gemini dejó ${missing} línea(s) del título o la descripción sin traducir. Vuelve a pulsar.`);
+    job.done = 1;
+    const title = String(got.get(1) || '');
+    let n = 1;
+    const description = descLines.map((l) => (isBlankLine(l) ? l : String(got.get(++n) || ''))).join('\n');
+    patchCache(doc.id, lang.code, (c) => {
+      c.seo = { source: src.key, title, description, at: Date.now() };
+    });
+    writeSeoFile(doc, lang, title, description);
+    job.done = 2;
+    job.step = 'Listo: título y descripción traducidos.';
+  };
+
   // -- thumbnail -------------------------------------------------------------------------------------------
 
   const thumbSourceText = (doc: any) =>
@@ -1338,7 +1414,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       `TEXT:`,
       ...lines.map((l, i) => `[[${i + 1}]] ${l}`),
     ]);
-    const outcome = await askGeminiQueued(prompt, 180000);
+    const outcome = await askGeminiQueued(prompt, 180000, doc.id);
     if (!outcome.ok || !String(outcome.response || '').trim()) {
       throw new Error(outcome.error || 'Gemini Web no respondió a la traducción del texto de la miniatura.');
     }
@@ -1473,6 +1549,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       `Do not add any other text, subtitles, watermarks or borders. Same aspect ratio (${orientation === 'vertical' ? '9:16' : '16:9'}), 8k resolution, sharp focus.`,
       `Generate this image with the Nano Banana 2.1 image model.`,
     ]);
+    // (its turn with Gemini: no other order of these languages is sent while this picture is being made)
+    let releaseTurn: () => void = () => {};
+    await new Promise<void>((taken) => {
+      void inGeminiTurn(() => new Promise<void>((done) => { releaseTurn = done; taken(); }));
+    });
+    try {
     const now = Date.now();
     const commandId = `langthumb-${now}-${Math.random().toString(36).slice(2, 7)}`;
     const markedId = `${doc.id}${THUMB_ID_MARK}${lang.code}_${orientation === 'vertical' ? 'v' : 'h'}`;
@@ -1538,6 +1620,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
     pendingThumbs.delete(markedId);
     throw new Error('Gemini Web no devolvió la miniatura en 9 minutos. Comprueba que Chrome está abierto en la Mac y vuelve a pulsar.');
+    } finally {
+      releaseTurn();
+    }
   };
 
   const parseMarkedDocId = (raw: string): { docId: string; lang: LangVersionDef; orientation: 'horizontal' | 'vertical'; markedId: string } | null => {
@@ -1636,6 +1721,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const style = String(doc.selectedStyle || 'dramatic');
       const speed = String(doc.selectedSpeed || 'medium');
       const thumbLines = thumbSourceText(doc);
+      const seo = seoSource(doc);
       const officialThumb = (o: 'horizontal' | 'vertical') =>
         Boolean(root) && fs.existsSync(path.join(root, '03_Miniaturas', o === 'vertical' ? 'Miniatura_Vertical_9x16.png' : 'Miniatura_Horizontal_16x9.png'));
       const languages = LANG_VERSIONS.map((lang) => {
@@ -1683,7 +1769,19 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           voiceCallsLeft,
           thumbText: cache.thumb && cache.thumb.source === thumbLines.join('\n') ? cache.thumb.text : '',
           thumbnail: { horizontal: fileInfo('thumbnail', 'horizontal'), vertical: fileInfo('thumbnail', 'vertical') },
+          seo: cache.seo
+            ? {
+                title: cache.seo.title,
+                description: cache.seo.description,
+                at: cache.seo.at,
+                edited: Boolean(cache.seo.edited),
+                // The Spanish title or description changed after this translation was made
+                stale: cache.seo.source !== seo.key,
+                fileName: path.basename(outFile(root || '.', lang, 'seo')),
+              }
+            : null,
           jobs: {
+            seo: publicJob(jobs.get(jobKey(docId, lang.code, 'seo'))),
             srt: publicJob(jobs.get(jobKey(docId, lang.code, 'srt'))),
             voice: publicJob(jobs.get(jobKey(docId, lang.code, 'voice'))),
             thumbnail: publicJob(jobs.get(jobKey(docId, lang.code, 'thumbnail'))),
@@ -1710,6 +1808,16 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         // '' = the export left the music and effects without voice, so a voice comes out as a full mix too
         baseStemProblem: baseStemProblem(docId, base),
         thumbSource: thumbLines.join('\n'),
+        seoSource: { title: seo.title, descriptionChars: seo.description.length },
+        // Where the Spanish pieces are in the documentary's folder (they stay in their own folders)
+        spanishFiles: root
+          ? {
+              srt: base ? path.join(path.basename(root), path.relative(root, base.file)) : '',
+              thumbnails: (['horizontal', 'vertical'] as const)
+                .filter((o) => officialThumb(o))
+                .map((o) => path.join(path.basename(root), path.relative(root, officialThumbFile(root, o)))),
+            }
+          : null,
         officialThumb: { horizontal: officialThumb('horizontal'), vertical: officialThumb('vertical') },
         extensionSeenAgoMs: deps.extensionSeenAgoMs(),
         languages,
@@ -1732,6 +1840,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const job =
         kind === 'srt'
           ? startJob(key, 0, (j) => runSrt(doc, lang, j))
+          : kind === 'seo'
+            ? startJob(key, 2, (j) => runSeo(doc, lang, j))
           : kind === 'voice'
             ? startJob(key, 0, (j) => runVoice(doc, lang, j))
             : startJob(key, 3, (j) => runThumbnail(doc, lang, orientation, j));
@@ -1774,6 +1884,26 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   });
 
+  // The translated title and description, corrected by hand
+  app.post('/api/lang-versions/seo-text', (req: any, res: any) => {
+    try {
+      const docId = String(req.body?.docId || '').trim();
+      const lang = langByCode(req.body?.lang);
+      const doc = findDoc(docId);
+      if (!doc || !lang) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+      const title = normText(req.body?.title || '').slice(0, 300);
+      const description = String(req.body?.description || '').replace(/\r\n/g, '\n').trim().slice(0, 12000);
+      if (!title && !description) return res.status(400).json({ ok: false, error: 'El título y la descripción están vacíos.' });
+      const cache = patchCache(docId, lang.code, (c) => {
+        c.seo = { source: c.seo?.source || seoSource(doc).key, title, description, edited: true, at: Date.now() };
+      });
+      writeSeoFile(doc, lang, title, description);
+      res.json({ ok: true, seo: cache.seo });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar el texto.' });
+    }
+  });
+
   app.get('/api/lang-versions/file', (req: any, res: any) => {
     try {
       const docId = String(req.query.docId || '').trim();
@@ -1790,6 +1920,15 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('Content-Disposition', 'attachment; filename="Subtitulos_es.srt"');
         return res.end(serializeSrtCues(base.cues));
+      }
+      // Title and description: served from what is kept, also when the documentary's folder is not on this Mac
+      if (doc && lang && kind === 'seo') {
+        const kept = readCache(docId, lang.code).seo;
+        if (!kept) return res.status(404).end();
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Content-Disposition', `attachment; filename="Titulo_y_Descripcion_${lang.code}.txt"`);
+        return res.end(seoFileText(kept.title, kept.description));
       }
       if (!doc || !lang || !root || !['srt', 'voice', 'thumbnail', 'mix'].includes(kind)) return res.status(404).end();
       const file = (kind as string) === 'mix' ? mixOutFile(root, lang) : outFile(root, lang, kind, orientation);
