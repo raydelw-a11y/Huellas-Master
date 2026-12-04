@@ -1904,6 +1904,44 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   });
 
+  // Nothing is downloaded on the Mac: every piece already lives in its folder, and this shows it there in Finder.
+  // Spanish has no pieces of its own here, so its subtitles (and title and description) are written to its folder
+  // in 08_Idiomas first.
+  app.post('/api/lang-versions/reveal', (req: any, res: any) => {
+    try {
+      const docId = String(req.body?.docId || '').trim();
+      const code = String(req.body?.lang || '').trim().toLowerCase();
+      const kind = String(req.body?.kind || '');
+      const orientation: 'horizontal' | 'vertical' = String(req.body?.orientation || '') === 'vertical' ? 'vertical' : 'horizontal';
+      const doc = findDoc(docId);
+      const root = doc ? docRoot(doc) : '';
+      if (!doc || !root) return res.status(404).json({ ok: false, error: 'No se encontró la carpeta del documental en este Mac.' });
+      let file = '';
+      if (code === 'es') {
+        const dir = path.join(root, LANG_OUTPUT_FOLDER, 'Español (es)');
+        const { base, error } = loadBase(doc);
+        if (!base) return res.status(400).json({ ok: false, error: error || 'No están los subtítulos del video exportado.' });
+        file = path.join(dir, 'Subtitulos_es.srt');
+        writeFileWhole(file, serializeSrtCues(base.cues));
+        const src = seoSource(doc);
+        if (src.title && src.description) writeFileWhole(path.join(dir, 'Titulo_y_Descripcion_es.txt'), seoFileText(src.title, src.description));
+      } else {
+        const lang = langByCode(code);
+        if (!lang || !['seo', 'srt', 'voice', 'thumbnail', 'mix'].includes(kind)) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+        file = kind === 'mix' ? mixOutFile(root, lang) : outFile(root, lang, kind as LangKind, orientation);
+        if (kind === 'seo' && !fs.existsSync(file)) {
+          const kept = readCache(docId, lang.code).seo;
+          if (kept) writeSeoFile(doc, lang, kept.title, kept.description);
+        }
+      }
+      if (!fs.existsSync(file)) return res.status(404).json({ ok: false, error: 'Ese archivo todavía no está creado.' });
+      execFile('/usr/bin/open', ['-R', file], () => {});
+      res.json({ ok: true, path: path.join(path.basename(root), path.relative(root, file)) });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'No se pudo mostrar el archivo.' });
+    }
+  });
+
   app.get('/api/lang-versions/file', (req: any, res: any) => {
     try {
       const docId = String(req.query.docId || '').trim();

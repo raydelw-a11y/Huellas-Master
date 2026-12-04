@@ -382,6 +382,19 @@ export default function LanguagesStage({
     void load();
   };
 
+  // Nothing is downloaded: the piece is already in its folder on the Mac, and this shows it there in Finder
+  const reveal = async (code: string, kind: LangKind | 'mix', orientation?: Orientation) => {
+    setNotice(code, '');
+    try {
+      const resp = await post('/api/lang-versions/reveal', { docId, lang: code, kind, orientation });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) setNotice(code, `⚠️ ${data?.error || 'La Mac no pudo mostrar el archivo.'}`);
+      else setNotice(code, `📁 Está en su carpeta en la Mac: ${data.path}`);
+    } catch {
+      setNotice(code, '⚠️ No se pudo hablar con la Mac.');
+    }
+  };
+
   const copy = async (key: string, text: string) => {
     if (await copyText(text)) {
       setCopied(key);
@@ -404,7 +417,7 @@ export default function LanguagesStage({
             El español es el del documental y es el único que usan el editor y el video exportado. Aquí está todo lo demás,
             ordenado por idioma: título y descripción, miniatura, subtítulos y audio. Cada pieza se crea a mano y se guarda
             sola en la carpeta de su idioma dentro de <strong className="text-slate-200">08_Idiomas</strong> del documental en la
-            Mac (no hay que moverla). «Descargar» solo trae una copia a este equipo.
+            Mac: no se descarga nada ni hay que elegir carpeta; el botón 📂 de cada pieza la muestra en Finder.
             Las traducciones se piden en el chat de Gemini de este documental.
           </p>
         </div>
@@ -447,11 +460,17 @@ export default function LanguagesStage({
               <span className="text-[11px] text-slate-400">Se crea en sus etapas (2, 3, 7 y 9); de él salen los demás idiomas.</span>
             </div>
             {base && !isPhone() && (
-              <a href={langFileUrl(docId, 'es', 'srt', { download: true })} className={BTN_GET}>
-                ⬇️ Subtítulos .srt
-              </a>
+              <button
+                type="button"
+                onClick={() => void reveal('es', 'srt')}
+                className={BTN_GET}
+                title="Guarda los subtítulos (y el título y la descripción) en español en 08_Idiomas/Español (es) y los muestra en Finder"
+              >
+                📂 Guardar español en su carpeta
+              </button>
             )}
           </div>
+          {notices.es && <div className="text-[11px] font-semibold text-amber-200">{notices.es}</div>}
           <div className={`text-[11px] leading-snug ${base ? 'text-slate-400' : 'text-amber-300 font-semibold'}`}>
             {base ? (
               <>
@@ -575,9 +594,9 @@ export default function LanguagesStage({
                           </button>
                         )}
                         {lang.seo && !isPhone() && (
-                          <a href={langFileUrl(docId, lang.code, 'seo', { download: true })} className={BTN_GET}>
-                            ⬇️ Descargar .txt
-                          </a>
+                          <button type="button" onClick={() => void reveal(lang.code, 'seo')} className={BTN_GET}>
+                            📂 Ver .txt en su carpeta
+                          </button>
                         )}
                       </div>
                       {lang.seo && (
@@ -686,9 +705,9 @@ export default function LanguagesStage({
                           </button>
                         )}
                         {thumbFile && !isPhone() && (
-                          <a href={langFileUrl(docId, lang.code, 'thumbnail', { orientation: fmt.o, download: true })} className={BTN_GET}>
-                            ⬇️ Descargar {fmt.label}
-                          </a>
+                          <button type="button" onClick={() => void reveal(lang.code, 'thumbnail', fmt.o)} className={BTN_GET}>
+                            📂 Ver {fmt.label} en su carpeta
+                          </button>
                         )}
                       </div>
                       <div className="flex items-start gap-3 flex-wrap">
@@ -765,9 +784,9 @@ export default function LanguagesStage({
                           </button>
                         )}
                         {lang.srt && !isPhone() && (
-                          <a href={langFileUrl(docId, lang.code, 'srt', { download: true })} className={BTN_GET}>
-                            ⬇️ Descargar .srt
-                          </a>
+                          <button type="button" onClick={() => void reveal(lang.code, 'srt')} className={BTN_GET}>
+                            📂 Ver .srt en su carpeta
+                          </button>
                         )}
                       </div>
                       <JobBox job={jobs.srt} />
@@ -828,21 +847,23 @@ export default function LanguagesStage({
                           </button>
                         )}
                         {lang.mix && !isPhone() && (
-                          <a
-                            href={langFileUrl(docId, lang.code, 'mix', { download: true })}
+                          <button
+                            type="button"
+                            onClick={() => void reveal(lang.code, 'mix')}
                             className={BTN_GET}
                             title="La voz traducida con la música y los efectos del video: es el archivo que se sube a YouTube como pista de audio"
                           >
-                            ⬇️ Audio completo (YouTube)
-                          </a>
+                            📂 Ver audio completo en su carpeta
+                          </button>
                         )}
                         {lang.voice && !isPhone() && (
-                          <a
-                            href={langFileUrl(docId, lang.code, 'voice', { download: true })}
+                          <button
+                            type="button"
+                            onClick={() => void reveal(lang.code, 'voice')}
                             className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs font-bold cursor-pointer"
                           >
-                            ⬇️ Solo voz
-                          </a>
+                            📂 Ver solo voz
+                          </button>
                         )}
                       </div>
                       {lang.voice && !isRunning(jobs.voice) && (
