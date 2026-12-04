@@ -5201,8 +5201,21 @@
           'user-query, [data-message-author-role="user"]'
         ).length;
 
-        const rawPrompt = String(payload.prompt || '');
+        const basePrompt = String(payload.prompt || '');
         const stageNumPayload = Number(payload.stageNumber) || 0;
+        // Stage 6 of a long documentary is asked in parts. With every scene requested in one answer (245 on
+        // Video 33, 12/04/2026) Gemini stayed on "Stop" for minutes without starting, the chat was reloaded
+        // and the order was lost; a request for a few dozen scenes starts within a minute. The first order
+        // asks for scenes 1-50 only and the usual auto-continuation asks for the rest, 50 at a time.
+        const stage8TotalScenes = Number(payload.expectedClipCount) || 0;
+        const isFirstPartOfLongStage8 =
+          stageNumPayload === 8 &&
+          stage8TotalScenes > 100 &&
+          !(Number(payload.continuationRound) > 0) &&
+          !String(payload.accumulatedStage8Text || '').trim();
+        const rawPrompt = isFirstPartOfLongStage8
+          ? `${basePrompt}\n\nDELIVERY IN PARTS (MANDATORY — this overrides any instruction above about writing every row in a single answer): this documentary has ${stage8TotalScenes} scenes and one answer cannot hold them all. In THIS answer write ONLY the operational header and Image 01 / Clip 01 through Image 50 / Clip 50, every one of them complete, and STOP right after scene 50. Do NOT write scene 51 or any later scene, do NOT write the "=== ON-SCREEN GRAPHICS ===" block yet, and do NOT summarize or shorten any prompt: the following rows will be requested in the next messages.`
+          : basePrompt;
         const preserveStageNewlines =
           stageNumPayload === 4 ||
           stageNumPayload === 5 ||
@@ -5431,7 +5444,7 @@
             continuationRound: Number(payload.continuationRound) || 0,
             prevMaxClipNum: Number(payload.prevMaxClipNum) || 0,
             accumulatedStage8Text: String(payload.accumulatedStage8Text || ''),
-            rawOriginalStage8Prompt: String(payload.rawOriginalStage8Prompt || rawPrompt || ''),
+            rawOriginalStage8Prompt: String(payload.rawOriginalStage8Prompt || basePrompt || ''),
             remoteCommandId: String(payload.remoteCommandId || payload.commandId || ''),
             enableHighModel: Boolean(payload.enableHighModel),
             enableDeepResearch: Boolean(payload.enableDeepResearch),
