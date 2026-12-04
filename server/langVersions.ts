@@ -1419,16 +1419,48 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   };
 
+  /**
+   * iCloud keeps only the name of a file it has moved to the cloud ("dataless"): nothing can read it until it is
+   * brought back. Asks iCloud for it and waits. True when the file's content is on this Mac.
+   */
+  const bringFromICloud = async (file: string, maxMs = 120000): Promise<boolean> => {
+    const onDisk = () => {
+      const st = statOrNull(file);
+      return Boolean(st && st.size > 0 && st.blocks > 0);
+    };
+    if (onDisk()) return true;
+    if (!statOrNull(file)) return false;
+    try {
+      execFile('/usr/bin/brctl', ['download', file], { timeout: 30000 }, () => {});
+    } catch {}
+    const deadline = Date.now() + maxMs;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1000));
+      if (onDisk()) return true;
+    }
+    return false;
+  };
+
   const runThumbnail = async (doc: any, lang: LangVersionDef, orientation: 'horizontal' | 'vertical', job: LangJob) => {
     const root = docRoot(doc);
     if (!root) throw new Error('No se encontró la carpeta del documental en este Mac.');
     job.total = 3;
     job.step = 'Preparando la miniatura oficial…';
+    const orientationLabel = orientation === 'vertical' ? 'vertical (9:16)' : 'horizontal (16:9)';
+    const officialFile = officialThumbFile(root, orientation);
+    if (!statOrNull(officialFile)) {
+      throw new Error(`No está la miniatura oficial ${orientationLabel} en 03_Miniaturas. Créala primero en español.`);
+    }
+    if (!(statOrNull(officialFile)!.blocks > 0)) job.step = 'Bajando la miniatura oficial de iCloud…';
+    if (!(await bringFromICloud(officialFile))) {
+      throw new Error(
+        `La miniatura oficial ${orientationLabel} está solo en iCloud y no terminó de bajar a la Mac. Comprueba la conexión y vuelve a pulsar el botón.`
+      );
+    }
+    job.step = 'Preparando la miniatura oficial…';
     const baseDataUrl = officialThumbAsDataUrl(root, orientation);
     if (!baseDataUrl) {
-      throw new Error(
-        `No está la miniatura oficial ${orientation === 'vertical' ? 'vertical (9:16)' : 'horizontal (16:9)'} en 03_Miniaturas. Créala primero en español.`
-      );
+      throw new Error(`No se pudo leer la miniatura oficial ${orientationLabel} de 03_Miniaturas. Vuelve a crearla en español.`);
     }
     const text = await ensureThumbText(doc, lang, job);
     job.done = 1;

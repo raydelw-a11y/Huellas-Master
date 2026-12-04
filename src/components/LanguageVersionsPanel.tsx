@@ -15,6 +15,11 @@ import {
 
 type LangKind = 'thumbnail' | 'srt' | 'voice';
 type Orientation = 'horizontal' | 'vertical';
+/** The two thumbnail formats: each language has one button for each */
+const THUMB_FORMATS: Array<{ o: Orientation; label: string; name: string }> = [
+  { o: 'horizontal', label: '16:9', name: 'horizontal' },
+  { o: 'vertical', label: '9:16', name: 'vertical' },
+];
 
 interface LangJobInfo {
   status: 'queued' | 'running' | 'done' | 'error' | 'cancelled';
@@ -129,12 +134,10 @@ const KIND_TITLE: Record<LangKind, string> = {
 export default function LanguageVersionsPanel({
   docId,
   kind,
-  defaultOrientation = 'horizontal',
   prepareBaseStem,
 }: {
   docId: string;
   kind: LangKind;
-  defaultOrientation?: Orientation;
   /**
    * Voice only: redoes the documentary's music and effects without the Spanish voice (the editor's "solo audio"
    * run, 1-2 minutes). The language's own button calls it first whenever that track is missing.
@@ -143,7 +146,8 @@ export default function LanguageVersionsPanel({
 }) {
   const [status, setStatus] = useState<LangStatus | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [orientation, setOrientation] = useState<Orientation>(defaultOrientation);
+  // Each language has its own format selector; all start on 16:9 and none follows the stage's selector
+  const [rowFormat, setRowFormat] = useState<Record<string, Orientation>>({});
   const [thumbDrafts, setThumbDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState('');
@@ -196,7 +200,7 @@ export default function LanguageVersionsPanel({
     return () => window.clearInterval(id);
   }, [loadError, load]);
 
-  const start = async (lang: LangRow) => {
+  const start = async (lang: LangRow, orientation: Orientation = 'horizontal') => {
     const key = `${lang.code}`;
     setBusy((b) => ({ ...b, [key]: true }));
     setNotice('');
@@ -286,7 +290,7 @@ export default function LanguageVersionsPanel({
     !status ||
     !status.hasFolder ||
     (needsBase && !base) ||
-    (kind === 'thumbnail' && (!status.thumbSource || !status.officialThumb[orientation]));
+    (kind === 'thumbnail' && !status.thumbSource);
   const extensionQuiet = status ? status.extensionSeenAgoMs === null || status.extensionSeenAgoMs > 90000 : false;
 
   return (
@@ -364,23 +368,9 @@ export default function LanguageVersionsPanel({
             casilla antes de crearla.
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            {(['horizontal', 'vertical'] as Orientation[]).map((o) => (
-              <button
-                key={o}
-                type="button"
-                onClick={() => setOrientation(o)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border cursor-pointer ${
-                  orientation === o
-                    ? 'bg-amber-500 text-slate-950 border-amber-400'
-                    : 'bg-slate-900 text-amber-200 border-slate-700 hover:bg-slate-800'
-                }`}
-              >
-                {o === 'horizontal' ? 'Horizontal 16:9' : 'Vertical 9:16'}
-              </button>
-            ))}
-            {!status.officialThumb[orientation] && (
+            {!status.officialThumb.horizontal && !status.officialThumb.vertical && (
               <span className="text-[11px] text-amber-300 font-semibold">
-                ⚠️ Falta la miniatura oficial {orientation === 'horizontal' ? 'horizontal' : 'vertical'} en español: créala primero.
+                ⚠️ Falta la miniatura oficial en español: créala primero.
               </span>
             )}
             {!status.thumbSource && (
@@ -427,7 +417,8 @@ export default function LanguageVersionsPanel({
         {rows.map((lang) => {
           const job = lang.jobs[kind];
           const running = job?.status === 'running' || job?.status === 'queued';
-          const file = kind === 'srt' ? lang.srt : kind === 'voice' ? lang.voice : lang.thumbnail[orientation];
+          const fmt = THUMB_FORMATS.find((f) => f.o === (rowFormat[lang.code] || 'horizontal')) || THUMB_FORMATS[0];
+          const file = kind === 'srt' ? lang.srt : kind === 'voice' ? lang.voice : lang.thumbnail[fmt.o];
           const pct = job && job.total > 0 ? Math.round((Math.min(job.done, job.total) / job.total) * 100) : 0;
           const preparingStem = stemPrep?.lang === lang.code;
           // (the voice's piece is the full audio: a voice still waiting for its music and effects is not finished)
@@ -446,11 +437,11 @@ export default function LanguageVersionsPanel({
                     </span>
                   ) : file ? (
                     <span className="text-[10px] px-2 py-0.5 rounded-full font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                      ✓ Creado {whenLabel(file.mtimeMs)}
+                      ✓ {kind === 'thumbnail' ? `${fmt.label} creada` : 'Creado'} {whenLabel(file.mtimeMs)}
                     </span>
                   ) : (
                     <span className="text-[10px] px-2 py-0.5 rounded-full font-black uppercase bg-slate-800 text-slate-400 border border-slate-700">
-                      Sin crear
+                      {kind === 'thumbnail' ? `${fmt.label} sin crear` : 'Sin crear'}
                     </span>
                   )}
                   {kind === 'srt' && lang.srt && (
@@ -469,6 +460,24 @@ export default function LanguageVersionsPanel({
                   )}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
+                  {kind === 'thumbnail' && (
+                    <div className="flex items-center rounded-lg overflow-hidden border border-slate-700" role="group" aria-label={`Formato de la miniatura en ${lang.name}`}>
+                      {THUMB_FORMATS.map((f) => (
+                        <button
+                          key={f.o}
+                          type="button"
+                          disabled={running}
+                          aria-pressed={fmt.o === f.o}
+                          onClick={() => setRowFormat((r) => ({ ...r, [lang.code]: f.o }))}
+                          className={`px-2.5 py-1.5 text-xs font-extrabold cursor-pointer disabled:cursor-not-allowed ${
+                            fmt.o === f.o ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-amber-200 hover:bg-slate-800'
+                          }`}
+                        >
+                          {f.o === 'horizontal' ? 'Horizontal' : 'Vertical'} {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {running ? (
                     <button
                       type="button"
@@ -476,6 +485,20 @@ export default function LanguageVersionsPanel({
                       className="px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border border-rose-500/30 text-xs font-bold cursor-pointer"
                     >
                       ⏹️ Cancelar
+                    </button>
+                  ) : kind === 'thumbnail' ? (
+                    <button
+                      type="button"
+                      disabled={blocked || !status?.officialThumb[fmt.o] || Boolean(busy[lang.code])}
+                      onClick={() => void start(lang, fmt.o)}
+                      className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={
+                        status?.officialThumb[fmt.o]
+                          ? `Crea la miniatura ${fmt.name} (${fmt.label}) en ${lang.name} a partir de la oficial en español`
+                          : `Falta la miniatura oficial ${fmt.name} (${fmt.label}) en español: créala primero`
+                      }
+                    >
+                      {file ? '🔁 Volver a crear la miniatura' : '🖼️ Crear miniatura'} {fmt.label}
                     </button>
                   ) : (
                     <button
@@ -497,9 +520,7 @@ export default function LanguageVersionsPanel({
                           ? preparingStem
                             ? '⏳ Preparando música y efectos…'
                             : `${lang.mix ? '🔁 Volver a crear el audio completo' : '🎧 Crear audio completo'}${base && lang.voiceCallsLeft > 0 ? ` (${lang.voiceCallsLeft} grabaciones de voz)` : ''}`
-                          : file
-                            ? '🔁 Volver a crear la miniatura'
-                            : '🖼️ Crear miniatura'}
+                          : ''}
                     </button>
                   )}
                   {kind === 'voice' && lang.mix && !isPhone() && (
@@ -511,9 +532,17 @@ export default function LanguageVersionsPanel({
                       ⬇️ Audio completo (YouTube)
                     </a>
                   )}
-                  {file && !isPhone() && (
+                  {kind === 'thumbnail' && file && !isPhone() && (
                     <a
-                      href={langFileUrl(docId, lang.code, kind, { orientation, download: true })}
+                      href={langFileUrl(docId, lang.code, 'thumbnail', { orientation: fmt.o, download: true })}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+                    >
+                      ⬇️ Descargar {fmt.label}
+                    </a>
+                  )}
+                  {kind !== 'thumbnail' && file && !isPhone() && (
+                    <a
+                      href={langFileUrl(docId, lang.code, kind, { download: true })}
                       className={
                         kind === 'voice' && lang.mix
                           ? 'px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs font-bold cursor-pointer'
@@ -544,16 +573,16 @@ export default function LanguageVersionsPanel({
                   </div>
                   {file && (
                     <a
-                      href={langFileUrl(docId, lang.code, 'thumbnail', { orientation, stamp: file.mtimeMs })}
+                      href={langFileUrl(docId, lang.code, 'thumbnail', { orientation: fmt.o, stamp: file.mtimeMs })}
                       target="_blank"
                       rel="noreferrer"
                       className="shrink-0"
-                      title="Abrir la miniatura a tamaño completo"
+                      title={`Abrir la miniatura ${fmt.label} a tamaño completo`}
                     >
                       <img
-                        src={langFileUrl(docId, lang.code, 'thumbnail', { orientation, preview: true, stamp: file.mtimeMs })}
-                        alt={`Miniatura en ${lang.name}`}
-                        className={`${orientation === 'vertical' ? 'h-40' : 'h-24'} rounded-lg border border-slate-700 object-contain bg-black`}
+                        src={langFileUrl(docId, lang.code, 'thumbnail', { orientation: fmt.o, preview: true, stamp: file.mtimeMs })}
+                        alt={`Miniatura ${fmt.label} en ${lang.name}`}
+                        className={`${fmt.o === 'vertical' ? 'h-40' : 'h-24'} rounded-lg border border-slate-700 object-contain bg-black`}
                       />
                     </a>
                   )}
