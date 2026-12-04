@@ -65,6 +65,7 @@ interface LangStatus {
     cues: number;
     sentences: number;
     segments: number;
+    voiceBlocks?: number;
     hookLines: number;
     endSec: number;
   } | null;
@@ -298,9 +299,10 @@ export default function LanguageVersionsPanel({
               {kind === 'voice' && (
                 <>
                   {' '}
-                  La voz se graba en <strong className="text-sky-200">{base.segments} tramos</strong> y cada uno se coloca en el
-                  segundo donde empieza su párrafo en español, así el audio dura lo mismo que el video. Cada tramo gasta una
-                  grabación de la cuota diaria de voz (100 al día, la misma del español).{' '}
+                  La voz se graba en <strong className="text-sky-200">{base.voiceBlocks || base.segments} grabaciones</strong>{' '}
+                  (hasta 6 párrafos seguidos en cada una) y cada grabación se coloca en el segundo donde empieza su primer
+                  párrafo en español, así el audio dura lo mismo que el video y el reloj se vuelve a clavar en cada grabación.
+                  Cada una gasta una de la cuota diaria de voz (la misma del español).{' '}
                   {status?.baseStemProblem ? (
                     <span className="text-amber-300 font-semibold">
                       ⚠️ Audio completo para YouTube (voz + música y efectos): {status.baseStemProblem} Mientras tanto sale solo la
@@ -444,7 +446,7 @@ export default function LanguageVersionsPanel({
                       className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       title={
                         kind === 'voice' && base
-                          ? `Graba ${lang.voiceCallsLeft} tramo(s) que faltan (los ya grabados se reutilizan)`
+                          ? `Hace ${lang.voiceCallsLeft} grabación(es) que faltan (las ya hechas se reutilizan)`
                           : undefined
                       }
                     >

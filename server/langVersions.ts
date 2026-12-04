@@ -150,6 +150,7 @@ interface LangCache {
   voice?: {
     durationSec: number;
     segments: number;
+    recordings?: number;
     spedUp: number;
     slowed: number;
     maxLateSec: number;
@@ -474,6 +475,43 @@ function activeRms(pcm: Int16Array): number {
     }
   }
   return n > 0 ? Math.sqrt(sum / n) : 0;
+}
+
+// One recording can hold several consecutive paragraphs: the daily voice quota counts recordings, not minutes.
+// The whole take is then placed on the second its first paragraph starts in Spanish, so the clock is set again
+// at every take. (Cutting a take back into its paragraphs was measured on real takes on 12/04/2026: the narrator
+// pauses as long between sentences as between paragraphs, and one cut in four landed a sentence away.)
+/** Longest stretch of the video one take covers */
+export const VOICE_BLOCK_MAX_SEC = 150;
+export const VOICE_BLOCK_MAX_PARAGRAPHS = 6;
+/** Most seconds of Spanish pauses a take may swallow: inside a take the voice can run that far from its paragraph */
+export const VOICE_BLOCK_MAX_INNER_PAUSE_SEC = 5;
+
+export function buildVoiceBlocks<T extends { start: number; end: number }>(segments: T[]): T[][] {
+  const blocks: T[][] = [];
+  let cur: T[] = [];
+  let innerPause = 0;
+  for (const seg of segments) {
+    const first = cur[0];
+    const last = cur[cur.length - 1];
+    const gap = last ? Math.max(0, seg.start - last.end) : 0;
+    const fits =
+      cur.length > 0 &&
+      cur.length < VOICE_BLOCK_MAX_PARAGRAPHS &&
+      seg.end - first.start <= VOICE_BLOCK_MAX_SEC &&
+      // (a long silence of the video — an Intro, the gancho — always starts a new take)
+      gap < 3 &&
+      innerPause + gap <= VOICE_BLOCK_MAX_INNER_PAUSE_SEC;
+    if (cur.length > 0 && !fits) {
+      blocks.push(cur);
+      cur = [];
+      innerPause = 0;
+    }
+    if (cur.length > 0) innerPause += gap;
+    cur.push(seg);
+  }
+  if (cur.length > 0) blocks.push(cur);
+  return blocks;
 }
 
 /**
@@ -1062,6 +1100,37 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     return '';
   };
 
+  /** The recordings a language's voice needs: each one a block of consecutive paragraphs, with its kept take */
+  const voiceBlocksFor = (
+    docId: string,
+    lang: LangVersionDef,
+    segments: VoiceSegment[],
+    translations: Record<string, string>,
+    voice: string,
+    style: string,
+    speed: string
+  ) => {
+    const ttsDir = path.join(docWorkDir(docId), `${lang.code}_tts`);
+    const spoken = segments
+      .map((seg) => ({
+        seg,
+        start: seg.start,
+        end: seg.end,
+        text: seg.sentences
+          .map((s) => normText(translations[s.key] || ''))
+          .filter(Boolean)
+          .join(lang.cjk ? '' : ' '),
+      }))
+      .filter((x) => x.text);
+    return buildVoiceBlocks(spoken).map((parts) => {
+      const text = parts.map((p) => p.text).join('\n\n');
+      // (a block of one paragraph keeps the name its take had before blocks existed)
+      const keyParts = parts.length > 1 ? [lang.code, voice, style, speed, 'bloque', text] : [lang.code, voice, style, speed, text];
+      return { parts, text, takeFile: path.join(ttsDir, `${sha1(keyParts.join('|')).slice(0, 24)}.wav`) };
+    });
+  };
+  const takeIsKept = (file: string) => (statOrNull(file)?.size || 0) >= 2000;
+
   // One voice at a time (the daily quota and the 10-per-minute limit are shared with the Spanish voice)
   let voiceChain: Promise<any> = Promise.resolve();
 
@@ -1076,7 +1145,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const voice = String(doc.selectedVoice || 'Charon');
     const style = String(doc.selectedStyle || 'dramatic');
     const speed = String(doc.selectedSpeed || 'medium');
-    job.total = segments.length;
+    const blocks = voiceBlocksFor(doc.id, lang, segments, translations, voice, style, speed);
+    job.total = blocks.length;
     job.done = 0;
 
     const takes: Array<{ pcm: Int16Array; seg: VoiceSegment }> = [];
@@ -1086,26 +1156,24 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     job.step = 'Esperando a que termine otra voz…';
     await wait.catch(() => null);
     try {
-      for (const seg of segments) {
+      for (let bi = 0; bi < blocks.length; bi++) {
+        const block = blocks[bi];
         if (job.cancel) throw new Error('Cancelado.');
-        const text = seg.sentences
-          .map((s) => normText(translations[s.key] || ''))
-          .filter(Boolean)
-          .join(lang.cjk ? '' : ' ');
-        if (!text) continue;
-        const takeFile = path.join(ttsDir, `${sha1([lang.code, voice, style, speed, text].join('|')).slice(0, 24)}.wav`);
-        job.step = `Grabando la voz en ${lang.name}: tramo ${seg.idx + 1} de ${segments.length}…`;
-        if (!fs.existsSync(takeFile) || (statOrNull(takeFile)?.size || 0) < 2000) {
-          const esWords = seg.sentences.reduce((n, s) => n + wordCount(s.text), 0);
+        const takeFile = block.takeFile;
+        job.step = `Grabando la voz en ${lang.name}: grabación ${bi + 1} de ${blocks.length} (${block.parts.length} párrafo${block.parts.length === 1 ? '' : 's'})…`;
+        if (!takeIsKept(takeFile)) {
+          const esWords = block.parts.reduce((n, p) => n + p.seg.sentences.reduce((k, s) => k + wordCount(s.text), 0), 0);
+          const many = block.parts.length > 1;
           const result = await deps.synthesize({
-            text,
+            text: block.text,
             voice,
             style,
             speed,
             language: lang.code,
             languageInstruction: lang.ttsInstruction,
-            // The check for a take recorded twice compares its length with the Spanish paragraph's pace
-            paceWordCount: esWords,
+            // The check for a take recorded twice compares its length with the Spanish paragraphs' pace (with
+            // room for the pauses between the paragraphs of a block)
+            paceWordCount: Math.round(esWords * (many ? 1.15 : 1)),
           });
           const tmp = `${takeFile}.${process.pid}.tmp`;
           fs.writeFileSync(tmp, result.buffer);
@@ -1129,8 +1197,14 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
             } catch {}
           }
         }
-        takes.push({ pcm: trimSilence(pcm, SR), seg });
-        job.done = takes.length;
+        // The whole take stands for its paragraphs: it starts on the first one's second
+        const first = block.parts[0].seg;
+        const last = block.parts[block.parts.length - 1].seg;
+        takes.push({
+          pcm: trimSilence(pcm, SR),
+          seg: { idx: first.idx, start: first.start, end: last.end, sentences: block.parts.flatMap((p) => p.seg.sentences) },
+        });
+        job.done = bi + 1;
       }
     } finally {
       release();
@@ -1219,6 +1293,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       c.voice = {
         durationSec: Number(totalSec.toFixed(2)),
         segments: takes.length,
+        recordings: blocks.length,
         spedUp,
         slowed,
         maxLateSec: Number(maxLate.toFixed(2)),
@@ -1230,7 +1305,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     });
     job.done = job.total;
     job.step =
-      `Listo: ${takes.length} tramos en su segundo del video${spedUp > 0 ? `, ${spedUp} algo más rápidos para caber` : ''}. ` +
+      `Listo: ${takes.length} grabaciones, cada una en su segundo del video${spedUp > 0 ? `, ${spedUp} algo más rápidas para caber` : ''}. ` +
       (mixProblem ? `Solo la voz, sin mezcla completa: ${mixProblem}` : 'Mezcla completa con la música y los efectos guardada.');
   };
 
@@ -1517,6 +1592,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const root = docRoot(doc);
       const { base, error: baseError } = loadBase(doc);
       const segments = base ? buildVoiceSegments(base.sentences) : [];
+      const voiceBlockCount = buildVoiceBlocks(segments).length;
       const voice = String(doc.selectedVoice || 'Charon');
       const style = String(doc.selectedStyle || 'dramatic');
       const speed = String(doc.selectedSpeed || 'medium');
@@ -1533,13 +1609,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         };
         const translated = base ? base.sentences.filter((s) => normText(cache.sentences[s.key] || '')).length : 0;
         // Recordings still to make: the stretches whose take is not kept yet (only known once translated)
-        let voiceCallsLeft = segments.length;
+        let voiceCallsLeft = voiceBlockCount;
         if (base && translated === base.sentences.length) {
-          const ttsDir = path.join(docWorkDir(docId), `${lang.code}_tts`);
-          voiceCallsLeft = segments.filter((seg) => {
-            const text = seg.sentences.map((s) => normText(cache.sentences[s.key] || '')).filter(Boolean).join(lang.cjk ? '' : ' ');
-            return !fs.existsSync(path.join(ttsDir, `${sha1([lang.code, voice, style, speed, text].join('|')).slice(0, 24)}.wav`));
-          }).length;
+          voiceCallsLeft = voiceBlocksFor(docId, lang, segments, cache.sentences, voice, style, speed).filter((b) => !takeIsKept(b.takeFile)).length;
         }
         const srtFile = fileInfo('srt');
         const voiceFile = fileInfo('voice');
@@ -1590,6 +1662,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
               cues: base.cues.length,
               sentences: base.sentences.length,
               segments: segments.length,
+              voiceBlocks: voiceBlockCount,
               hookLines: base.hookLines,
               endSec: base.cues[base.cues.length - 1].end,
             }
