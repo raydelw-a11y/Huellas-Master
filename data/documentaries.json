@@ -9315,16 +9315,14 @@
         "videoPrompt": "",
         "narrationSegment": "de riqueza en plata. [pausa: 1.5s] Aquel hallazgo detonó la mayor explosión minera del siglo",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": true,
-        "videoReady": true,
+        "imageReady": false,
+        "videoReady": false,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in",
-        "videoSavedFileName": "16_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796409126748
+        "brollCameraMotion": "zoom_in"
       },
       {
         "id": "clip-17-1796349473972-17",
@@ -9414,7 +9412,9 @@
         "videoSavedFileName": "20_generate_a_video_in_16_9_67802f5b_4K.mp4",
         "videoSavedAt": 1796409126748,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796409116207
+        "videoDiscardOverriddenAt": 1796409116207,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-21-1796349473972-21",
