@@ -382,14 +382,14 @@ export default function LanguagesStage({
     void load();
   };
 
-  // Nothing is downloaded: the piece is already in its folder on the Mac, and this shows it there in Finder
+  // Nothing is downloaded and no folder is opened: the Mac writes the Spanish pieces into their folder and says where
   const reveal = async (code: string, kind: LangKind | 'mix', orientation?: Orientation) => {
     setNotice(code, '');
     try {
       const resp = await post('/api/lang-versions/reveal', { docId, lang: code, kind, orientation });
       const data = await resp.json().catch(() => null);
       if (!resp.ok || !data?.ok) setNotice(code, `⚠️ ${data?.error || 'La Mac no pudo mostrar el archivo.'}`);
-      else setNotice(code, `📁 Está en su carpeta en la Mac: ${data.path}`);
+      else setNotice(code, `✓ Guardado en su carpeta en la Mac: ${data.path}`);
     } catch {
       setNotice(code, '⚠️ No se pudo hablar con la Mac.');
     }
@@ -417,7 +417,7 @@ export default function LanguagesStage({
             El español es el del documental y es el único que usan el editor y el video exportado. Aquí está todo lo demás,
             ordenado por idioma: título y descripción, miniatura, subtítulos y audio. Cada pieza se crea a mano y se guarda
             sola en la carpeta de su idioma dentro de <strong className="text-slate-200">08_Idiomas</strong> del documental en la
-            Mac: no se descarga nada ni hay que elegir carpeta; el botón 📂 de cada pieza la muestra en Finder.
+            Mac al crearla: no se descarga nada ni hay que elegir carpeta; debajo de cada pieza dice dónde quedó.
             Las traducciones se piden en el chat de Gemini de este documental.
           </p>
         </div>
@@ -464,13 +464,13 @@ export default function LanguagesStage({
                 type="button"
                 onClick={() => void reveal('es', 'srt')}
                 className={BTN_GET}
-                title="Guarda los subtítulos (y el título y la descripción) en español en 08_Idiomas/Español (es) y los muestra en Finder"
+                title="Guarda los subtítulos (y el título y la descripción) en español en 08_Idiomas/Español (es), sin abrir ninguna ventana"
               >
-                📂 Guardar español en su carpeta
+                💾 Guardar español en su carpeta
               </button>
             )}
           </div>
-          {notices.es && <div className="text-[11px] font-semibold text-amber-200">{notices.es}</div>}
+          {notices.es && <div className="text-[11px] font-semibold text-emerald-300 break-all">{notices.es}</div>}
           <div className={`text-[11px] leading-snug ${base ? 'text-slate-400' : 'text-amber-300 font-semibold'}`}>
             {base ? (
               <>
@@ -593,11 +593,6 @@ export default function LanguagesStage({
                             {lang.seo ? '🔁 Volver a traducir' : '✨ Traducir título y descripción'}
                           </button>
                         )}
-                        {lang.seo && !isPhone() && (
-                          <button type="button" onClick={() => void reveal(lang.code, 'seo')} className={BTN_GET}>
-                            📂 Ver .txt en su carpeta
-                          </button>
-                        )}
                       </div>
                       {lang.seo && (
                         <div className="space-y-2">
@@ -704,11 +699,6 @@ export default function LanguagesStage({
                             {thumbFile ? '🔁 Volver a crear la miniatura' : '🖼️ Crear miniatura'} {fmt.label}
                           </button>
                         )}
-                        {thumbFile && !isPhone() && (
-                          <button type="button" onClick={() => void reveal(lang.code, 'thumbnail', fmt.o)} className={BTN_GET}>
-                            📂 Ver {fmt.label} en su carpeta
-                          </button>
-                        )}
                       </div>
                       <div className="flex items-start gap-3 flex-wrap">
                         <div className="flex-1 min-w-[220px]">
@@ -783,11 +773,6 @@ export default function LanguagesStage({
                             {lang.srt ? '🔁 Volver a crear el .srt' : '✨ Crear .srt'}
                           </button>
                         )}
-                        {lang.srt && !isPhone() && (
-                          <button type="button" onClick={() => void reveal(lang.code, 'srt')} className={BTN_GET}>
-                            📂 Ver .srt en su carpeta
-                          </button>
-                        )}
                       </div>
                       <JobBox job={jobs.srt} />
                       {lang.srt && lang.folder && (
@@ -844,25 +829,6 @@ export default function LanguagesStage({
                             {preparingStem
                               ? '⏳ Preparando música y efectos…'
                               : `${lang.mix ? '🔁 Volver a crear el audio completo' : '🎧 Crear audio completo'}${base && lang.voiceCallsLeft > 0 ? ` (${lang.voiceCallsLeft} grabaciones de voz)` : ''}`}
-                          </button>
-                        )}
-                        {lang.mix && !isPhone() && (
-                          <button
-                            type="button"
-                            onClick={() => void reveal(lang.code, 'mix')}
-                            className={BTN_GET}
-                            title="La voz traducida con la música y los efectos del video: es el archivo que se sube a YouTube como pista de audio"
-                          >
-                            📂 Ver audio completo en su carpeta
-                          </button>
-                        )}
-                        {lang.voice && !isPhone() && (
-                          <button
-                            type="button"
-                            onClick={() => void reveal(lang.code, 'voice')}
-                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs font-bold cursor-pointer"
-                          >
-                            📂 Ver solo voz
                           </button>
                         )}
                       </div>

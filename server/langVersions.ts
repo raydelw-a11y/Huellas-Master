@@ -1904,9 +1904,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   });
 
-  // Nothing is downloaded on the Mac: every piece already lives in its folder, and this shows it there in Finder.
-  // Spanish has no pieces of its own here, so its subtitles (and title and description) are written to its folder
-  // in 08_Idiomas first.
+  // Nothing is downloaded on the Mac and no window is opened: every piece already lives in its folder, and this
+  // only says where. Spanish has no pieces of its own here, so its subtitles (and title and description) are
+  // written to its folder in 08_Idiomas.
   app.post('/api/lang-versions/reveal', (req: any, res: any) => {
     try {
       const docId = String(req.body?.docId || '').trim();
@@ -1935,7 +1935,6 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         }
       }
       if (!fs.existsSync(file)) return res.status(404).json({ ok: false, error: 'Ese archivo todavía no está creado.' });
-      execFile('/usr/bin/open', ['-R', file], () => {});
       res.json({ ok: true, path: path.join(path.basename(root), path.relative(root, file)) });
     } catch (err: any) {
       res.status(500).json({ ok: false, error: err?.message || 'No se pudo mostrar el archivo.' });
