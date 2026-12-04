@@ -159,6 +159,8 @@ interface LangCache {
     at: number;
   };
   thumbFiles?: Record<string, { at: number; text: string }>;
+  /** The full mix (translated voice + the documentary's music and effects), or why it could not be made */
+  mix?: { at: number; stemAt: number; voiceGainDb: number; finalGainDb: number; withHook: boolean } | { at: number; missing: string };
   updatedAt: number;
 }
 interface LangJob {
@@ -565,6 +567,77 @@ export function buildBrandCornerMaskPgm(rects: FrameRect[], frameW: number, fram
   return { pgm: Buffer.concat([Buffer.from(`P5\n${width} ${height}\n255\n`, 'ascii'), data]), width, height };
 }
 
+// -- the documentary's music and effects without the Spanish voice ------------------------------------------
+// The exporter (server.ts, /api/editor/render-ffmpeg) leaves them here after every 16:9 export of a documentary.
+
+const safeLangDocId = (docId: string) => String(docId || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+const LANG_STEM_FILE = 'musica_efectos_sin_voz.m4a';
+const LANG_STEM_HOOK_FILE = 'gancho_sin_voz.m4a';
+const LANG_STEM_INFO_FILE = 'info.json';
+
+export interface LangBaseStemInfo {
+  version: 1;
+  /** When the export that made it finished */
+  at: number;
+  videoFile: string;
+  /** Seconds of gancho in front of the documentary in the finished video (0 = none) */
+  hookSec: number;
+  hasHookStem: boolean;
+  /** Fixed gain the export applied to its finished mix to reach -14 LUFS */
+  finalGainDb: number;
+  /** Linear gain the export gave the Spanish voice file */
+  voiceGain: number;
+}
+
+export const langBaseStemDir = (dataDir: string, docId: string) => path.join(dataDir, 'lang-versions', safeLangDocId(docId), 'base');
+
+export function clearLangBaseStem(dataDir: string, docId: string): void {
+  const dir = langBaseStemDir(dataDir, docId);
+  for (const n of [LANG_STEM_INFO_FILE, LANG_STEM_FILE, LANG_STEM_HOOK_FILE]) {
+    try {
+      fs.unlinkSync(path.join(dir, n));
+    } catch {}
+  }
+}
+
+export function saveLangBaseStem(
+  dataDir: string,
+  opts: { docId: string; stemFile: string; hookStemFile?: string; hookSec?: number; finalGainDb?: number; voiceGain?: number; videoFile?: string }
+): LangBaseStemInfo {
+  const dir = langBaseStemDir(dataDir, opts.docId);
+  fs.mkdirSync(dir, { recursive: true });
+  // The description goes first out and last in: the sound files are never read with another export's numbers
+  clearLangBaseStem(dataDir, opts.docId);
+  fs.copyFileSync(opts.stemFile, path.join(dir, LANG_STEM_FILE));
+  const hookSec = Math.max(0, Number(opts.hookSec) || 0);
+  const hasHookStem = Boolean(hookSec > 0 && opts.hookStemFile && fs.existsSync(opts.hookStemFile));
+  if (hasHookStem) fs.copyFileSync(String(opts.hookStemFile), path.join(dir, LANG_STEM_HOOK_FILE));
+  const info: LangBaseStemInfo = {
+    version: 1,
+    at: Date.now(),
+    videoFile: String(opts.videoFile || ''),
+    hookSec,
+    hasHookStem,
+    finalGainDb: Number.isFinite(Number(opts.finalGainDb)) ? Number(opts.finalGainDb) : 0,
+    voiceGain: Number(opts.voiceGain) > 0 ? Number(opts.voiceGain) : 1,
+  };
+  fs.writeFileSync(path.join(dir, LANG_STEM_INFO_FILE), JSON.stringify(info), 'utf8');
+  return info;
+}
+
+export function readLangBaseStem(dataDir: string, docId: string): { info: LangBaseStemInfo; stemFile: string; hookStemFile: string } | null {
+  try {
+    const dir = langBaseStemDir(dataDir, docId);
+    const info = JSON.parse(fs.readFileSync(path.join(dir, LANG_STEM_INFO_FILE), 'utf8')) as LangBaseStemInfo;
+    const stemFile = path.join(dir, LANG_STEM_FILE);
+    if (!info || !(Number(info.at) > 0) || !fs.existsSync(stemFile) || fs.statSync(stemFile).size < 2000) return null;
+    const hookStemFile = info.hasHookStem && fs.existsSync(path.join(dir, LANG_STEM_HOOK_FILE)) ? path.join(dir, LANG_STEM_HOOK_FILE) : '';
+    return { info, stemFile, hookStemFile };
+  } catch {
+    return null;
+  }
+}
+
 export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   const WORK_DIR = path.join(deps.dataDir, 'lang-versions');
   const jobs = new Map<string, LangJob>();
@@ -573,7 +646,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   /** How the last thumbnail order of a language ended (set when the extension brings the image, or its failure) */
   const thumbOutcome = new Map<string, { ok: boolean; error?: string; at: number }>();
 
-  const safeId = (docId: string) => String(docId || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+  const safeId = safeLangDocId;
   const docWorkDir = (docId: string) => path.join(WORK_DIR, safeId(docId));
   const cacheFile = (docId: string, lang: string) => path.join(docWorkDir(docId), `${lang}.json`);
 
@@ -617,6 +690,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     if (kind === 'voice') return path.join(dir, `Voz_Narrativa_${lang.code}.mp3`);
     return path.join(dir, orientation === 'vertical' ? `Miniatura_Vertical_9x16_${lang.code}.png` : `Miniatura_Horizontal_16x9_${lang.code}.png`);
   };
+  /** The audio to upload to YouTube: the translated voice over the documentary's music and effects */
+  const mixOutFile = (root: string, lang: LangVersionDef) => path.join(langFolder(root, lang), `Audio_completo_${lang.code}.mp3`);
   const statOrNull = (file: string) => {
     try {
       return fs.statSync(file);
@@ -877,6 +952,116 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   };
 
+  // -- the full mix ----------------------------------------------------------------------------------------
+
+  const runFfmpegText = (args: string[], timeoutMs = 600000) =>
+    new Promise<{ ok: boolean; stderr: string }>((resolve) => {
+      execFile(deps.ffmpegPath(), args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 }, (err, _so, se) =>
+        resolve({ ok: !err, stderr: String(se || err?.message || '') })
+      );
+    });
+  /** Integrated loudness (LUFS) of what a filter chain gives; NaN when it could not be measured */
+  const measureLufs = async (inputArgs: string[], graph: string, outLabel: string): Promise<number> => {
+    const r = await runFfmpegText(['-hide_banner', '-nostats', ...inputArgs, '-filter_complex', `${graph};[${outLabel}]ebur128[m_out]`, '-map', '[m_out]', '-f', 'null', '-']);
+    const m = r.stderr.slice(r.stderr.lastIndexOf('Summary:')).match(/I:\s*(-?\d+(?:\.\d+)?) LUFS/);
+    return m ? Number(m[1]) : NaN;
+  };
+  const STEREO = 'aresample=44100,aformat=sample_fmts=fltp,pan=stereo|FL=FL+FC|FR=FR+FC';
+  const spanishVoiceFile = (root: string): string => {
+    for (const f of [path.join(root, '02_Audio', 'Voz_Narrativa.mp3'), path.join(root, 'Audio', 'Voz_Narrativa.mp3')]) {
+      const st = statOrNull(f);
+      // (a file iCloud has taken off this Mac is not asked for)
+      if (st && st.size > 20000 && st.blocks * 512 >= st.size * 0.9) return f;
+    }
+    return '';
+  };
+  /** Why this documentary has no usable music-and-effects track ('' = it has one) */
+  const baseStemProblem = (docId: string, base: BaseTiming | null): string => {
+    const stem = readLangBaseStem(deps.dataDir, docId);
+    if (!stem) return 'Falta la pista de música y efectos sin voz: se guarda sola al exportar el video 16:9 en el editor. Exporta el video otra vez y vuelve a pulsar.';
+    // Subtitulos.srt is written when an export starts and this track when it ends: an older track is another export's
+    if (base && stem.info.at < base.mtimeMs - 5000) {
+      return 'La pista de música y efectos es de una exportación anterior a los subtítulos actuales. Exporta el video otra vez y vuelve a pulsar.';
+    }
+    return '';
+  };
+
+  /**
+   * The translated voice (already on the finished video's clock) over the documentary's own music and effects,
+   * as loud against them as the Spanish voice is in the video, and the whole at -14 LUFS like the export.
+   */
+  const buildFullMix = async (doc: any, lang: LangVersionDef, root: string, base: BaseTiming, voiceWav: string, totalSec: number, job: LangJob): Promise<string> => {
+    const problem = baseStemProblem(doc.id, base);
+    const dest = mixOutFile(root, lang);
+    if (problem) {
+      // An older mix would no longer match the voice just made
+      try {
+        fs.unlinkSync(dest);
+      } catch {}
+      patchCache(doc.id, lang.code, (c) => {
+        c.mix = { at: Date.now(), missing: problem };
+      });
+      return problem;
+    }
+    const stem = readLangBaseStem(deps.dataDir, doc.id)!;
+    job.step = 'Mezclando la voz con la música y los efectos del video…';
+    // 1. How loud the Spanish voice is inside the video's mix (before the export's final gain)
+    const esFile = spanishVoiceFile(root);
+    let target = -14.5;
+    if (esFile) {
+      const esLufs = await measureLufs(
+        ['-i', esFile],
+        `[0:a]${STEREO},volume=${stem.info.voiceGain.toFixed(4)},alimiter=limit=0.89:attack=3:release=150:level=disabled[es]`,
+        'es'
+      );
+      if (Number.isFinite(esLufs) && esLufs > -40) target = esLufs;
+    }
+    const trLufs = await measureLufs(['-i', voiceWav], `[0:a]${STEREO}[tr]`, 'tr');
+    const voiceGainDb = Number.isFinite(trLufs) && trLufs > -50 ? Math.max(-12, Math.min(18, target - trLufs)) : 0;
+    // 2. The same sum the exporter makes: parts → limiter → the export's gain; the gancho's own sound in front
+    const hookMs = Math.round(stem.info.hookSec * 1000);
+    const inputs = ['-i', stem.stemFile, '-i', voiceWav, ...(stem.hookStemFile ? ['-i', stem.hookStemFile] : [])];
+    const fmt = 'aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo';
+    const parts = [
+      `[0:a]${fmt}${hookMs > 0 ? `,adelay=${hookMs}|${hookMs}` : ''}[st]`,
+      `[1:a]${STEREO},volume=${voiceGainDb.toFixed(2)}dB,alimiter=limit=0.89:attack=3:release=150:level=disabled[vo]`,
+      `[st][vo]amix=inputs=2:duration=longest:dropout_transition=2:normalize=0,alimiter=limit=0.891:attack=3:release=100:level=disabled:latency=1,volume=${stem.info.finalGainDb.toFixed(2)}dB[doc]`,
+    ];
+    if (stem.hookStemFile) {
+      parts.push(`[2:a]${fmt}[hk]`, `[doc][hk]amix=inputs=2:duration=longest:dropout_transition=2:normalize=0[pre]`);
+    } else {
+      parts.push(`[doc]anull[pre]`);
+    }
+    const graph = parts.join(';');
+    const mixLufs = await measureLufs(inputs, graph, 'pre');
+    const finalGainDb = Number.isFinite(mixLufs) && mixLufs > -60 ? Math.max(-12, Math.min(12, -14 - mixLufs)) : 0;
+    const tmpMp3 = path.join(os.tmpdir(), `huellas_lang_mix_${process.pid}_${Date.now()}.mp3`);
+    try {
+      const r = await runFfmpegText([
+        '-hide_banner', '-loglevel', 'error', '-y', ...inputs,
+        '-filter_complex',
+        `${graph};[pre]volume=${finalGainDb.toFixed(2)}dB,alimiter=limit=0.841:attack=3:release=100:level=disabled:latency=1,apad=whole_dur=${totalSec.toFixed(3)},atrim=0:${totalSec.toFixed(3)},asetpts=N/SR/TB[out]`,
+        '-map', '[out]', '-ar', '44100', '-ac', '2', '-codec:a', 'libmp3lame', '-b:a', '256k', tmpMp3,
+      ]);
+      if (!r.ok || !fs.existsSync(tmpMp3)) throw new Error(`No se pudo crear la mezcla completa: ${r.stderr.slice(-300)}`);
+      writeFileWhole(dest, fs.readFileSync(tmpMp3));
+    } finally {
+      try {
+        fs.unlinkSync(tmpMp3);
+      } catch {}
+    }
+    patchCache(doc.id, lang.code, (c) => {
+      c.mix = {
+        at: Date.now(),
+        stemAt: stem.info.at,
+        voiceGainDb: Number(voiceGainDb.toFixed(2)),
+        finalGainDb: Number(finalGainDb.toFixed(2)),
+        withHook: Boolean(stem.hookStemFile),
+      };
+    });
+    return '';
+  };
+
   // One voice at a time (the daily quota and the 10-per-minute limit are shared with the Spanish voice)
   let voiceChain: Promise<any> = Promise.resolve();
 
@@ -1000,6 +1185,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
 
     job.step = 'Guardando el MP3…';
+    let mixProblem = '';
     const tmpWav = path.join(os.tmpdir(), `huellas_lang_voice_${process.pid}_${Date.now()}.wav`);
     const tmpMp3 = `${tmpWav}.mp3`;
     try {
@@ -1013,6 +1199,15 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         );
       });
       writeFileWhole(outFile(root, lang, 'voice'), fs.readFileSync(tmpMp3));
+      // The audio for YouTube: this voice over the documentary's music and effects (when the export left them)
+      try {
+        mixProblem = await buildFullMix(doc, lang, root, base, tmpWav, master.length / SR, job);
+      } catch (mixErr: any) {
+        mixProblem = String(mixErr?.message || mixErr || 'No se pudo crear la mezcla completa.');
+        patchCache(doc.id, lang.code, (c) => {
+          c.mix = { at: Date.now(), missing: mixProblem };
+        });
+      }
     } finally {
       for (const f of [tmpWav, tmpMp3]) {
         try {
@@ -1034,7 +1229,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       };
     });
     job.done = job.total;
-    job.step = `Listo: ${takes.length} tramos en su segundo del video${spedUp > 0 ? `, ${spedUp} algo más rápidos para caber` : ''}.`;
+    job.step =
+      `Listo: ${takes.length} tramos en su segundo del video${spedUp > 0 ? `, ${spedUp} algo más rápidos para caber` : ''}. ` +
+      (mixProblem ? `Solo la voz, sin mezcla completa: ${mixProblem}` : 'Mezcla completa con la música y los efectos guardada.');
   };
 
   // -- thumbnail -------------------------------------------------------------------------------------------
@@ -1346,6 +1543,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         }
         const srtFile = fileInfo('srt');
         const voiceFile = fileInfo('voice');
+        const mixStat = root ? statOrNull(mixOutFile(root, lang)) : null;
         return {
           code: lang.code,
           name: lang.name,
@@ -1367,6 +1565,10 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
                 stale: Boolean(base && cache.voice && cache.voice.baseMtimeMs !== base.mtimeMs),
               }
             : null,
+          mix: mixStat
+            ? { name: path.basename(mixOutFile(root, lang)), size: mixStat.size, mtimeMs: mixStat.mtimeMs }
+            : null,
+          mixMissing: !mixStat && cache.mix && 'missing' in cache.mix ? cache.mix.missing : '',
           voiceCallsLeft,
           thumbText: cache.thumb && cache.thumb.source === thumbLines.join('\n') ? cache.thumb.text : '',
           thumbnail: { horizontal: fileInfo('thumbnail', 'horizontal'), vertical: fileInfo('thumbnail', 'vertical') },
@@ -1393,6 +1595,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
             }
           : null,
         baseError,
+        // '' = the export left the music and effects without voice, so a voice comes out as a full mix too
+        baseStemProblem: baseStemProblem(docId, base),
         thumbSource: thumbLines.join('\n'),
         officialThumb: { horizontal: officialThumb('horizontal'), vertical: officialThumb('vertical') },
         extensionSeenAgoMs: deps.extensionSeenAgoMs(),
@@ -1475,8 +1679,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         res.setHeader('Content-Disposition', 'attachment; filename="Subtitulos_es.srt"');
         return res.end(serializeSrtCues(base.cues));
       }
-      if (!doc || !lang || !root || !['srt', 'voice', 'thumbnail'].includes(kind)) return res.status(404).end();
-      const file = outFile(root, lang, kind, orientation);
+      if (!doc || !lang || !root || !['srt', 'voice', 'thumbnail', 'mix'].includes(kind)) return res.status(404).end();
+      const file = (kind as string) === 'mix' ? mixOutFile(root, lang) : outFile(root, lang, kind, orientation);
       if (!fs.existsSync(file)) return res.status(404).end();
       if (String(req.query.preview || '') === '1' && kind === 'thumbnail') {
         // A light copy for the page (the file itself is an 8K PNG of tens of MB)

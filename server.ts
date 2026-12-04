@@ -171,7 +171,7 @@ import {
 } from './src/utils/audioMix';
 import { getOrQueueClipLoudness, measureClipLoudness, type ClipLoudnessResult } from './server/clipLoudness';
 import { isRangeHidden, remapSrtToFinalVideo } from './src/utils/brandClips';
-import { registerLangVersionRoutes } from './server/langVersions';
+import { registerLangVersionRoutes, saveLangBaseStem, clearLangBaseStem } from './server/langVersions';
 
 // Ensure sufficient libuv I/O worker threads for local + iCloud operations
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '32';
@@ -434,6 +434,64 @@ function saveGeminiKey(key: string) {
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), 'utf8');
 }
 
+// --- Voice keys ------------------------------------------------------------------------------------------
+// The narrator voice (Gemini TTS) has a daily request cap per Google project. Extra keys from other projects
+// (config.json → geminiTtsExtraKeys, or GEMINI_TTS_EXTRA_KEYS separated by commas) take over when the main
+// one reaches its cap. Only the voice uses them; everything else keeps the main key.
+function getGeminiTtsKeys(): string[] {
+  const keys: string[] = [];
+  const add = (k: any) => {
+    const clean = typeof k === 'string' ? k.trim() : '';
+    if (clean && !keys.includes(clean)) keys.push(clean);
+  };
+  add(getSavedGeminiKey());
+  try {
+    if (fs.existsSync(CONFIG_FILE)) {
+      const cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+      if (Array.isArray(cfg?.geminiTtsExtraKeys)) cfg.geminiTtsExtraKeys.forEach(add);
+    }
+  } catch {}
+  String(process.env.GEMINI_TTS_EXTRA_KEYS || '')
+    .split(',')
+    .forEach(add);
+  return keys;
+}
+/** Key → moment its daily cap resets (midnight in California, where Google counts the day) */
+const geminiTtsKeyCappedUntil = new Map<string, number>();
+function nextGeminiQuotaResetMs(now = Date.now()): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Los_Angeles',
+      hourCycle: 'h23',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(new Date(now));
+    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value || 0);
+    const secs = (get('hour') % 24) * 3600 + get('minute') * 60 + get('second');
+    return now + (86400 - secs) * 1000 + 60000;
+  } catch {
+    return now + 6 * 3600 * 1000;
+  }
+}
+/** The voice key to use now: the first one that has not reached its daily cap (null when every key has) */
+function pickGeminiTtsKey(): { key: string; position: number; total: number } | null {
+  const keys = getGeminiTtsKeys();
+  const now = Date.now();
+  for (let i = 0; i < keys.length; i++) {
+    if ((geminiTtsKeyCappedUntil.get(keys[i]) || 0) <= now) return { key: keys[i], position: i + 1, total: keys.length };
+  }
+  return null;
+}
+function geminiClientForKey(key: string): GoogleGenAI | null {
+  try {
+    return new GoogleGenAI({ apiKey: key, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
+  } catch (e) {
+    console.error('Error creating GoogleGenAI client:', e);
+    return null;
+  }
+}
+
 function getGeminiClient(): GoogleGenAI | null {
   const key = getSavedGeminiKey();
   if (!key) return null;
@@ -460,6 +518,7 @@ app.get('/api/status', (req, res) => {
     authMethod: hasGeminiKey ? `Activa (${maskedKey})` : null,
     hasElevenLabsKey: !!process.env.ELEVENLABS_API_KEY,
     hasGoogleTts: true,
+    ttsKeyCount: getGeminiTtsKeys().length,
     ffmpegAvailable,
   });
 });
@@ -3866,7 +3925,11 @@ async function synthesizeSpeechCore({
   const paceWords = (fallbackText: string) =>
     Number(paceWordCount) > 0 ? Math.round(Number(paceWordCount)) : fallbackText.split(/\s+/).filter(Boolean).length;
 
-  const ai = getGeminiClient();
+  // The voice key in use: the main one, or the next one when a key has reached its daily cap. With every key
+  // capped the first one is still tried once (the cap marks are this server's own note, not Google's word).
+  const ttsKeyCount = getGeminiTtsKeys().length;
+  let ttsKey = pickGeminiTtsKey() || (ttsKeyCount ? { key: getGeminiTtsKeys()[0], position: 1, total: ttsKeyCount } : null);
+  let ai = ttsKey ? geminiClientForKey(ttsKey.key) : null;
   const physicalVoices: Record<string, string> = {
     Kore: 'Kore', Aoede: 'Aoede', Puck: 'Puck', Charon: 'Charon', Fenrir: 'Fenrir', Zephyr: 'Zephyr',
     Adam: 'Fenrir', Antoni: 'Zephyr', Bella: 'Aoede', Domi: 'Kore', Grace: 'Aoede', Michael: 'Charon', Rachel: 'Aoede', Serena: 'Kore',
@@ -4006,8 +4069,22 @@ ${cleanText}`;
         /per_day|RequestsPerDay|GenerateRequestsPerDay/i.test(errMsg);
 
       if (isDailyHardCap) {
+        // This key is done for today: the next one (another Google project, its own cap) takes over
+        if (ttsKey) geminiTtsKeyCappedUntil.set(ttsKey.key, nextGeminiQuotaResetMs());
+        const nextKey = pickGeminiTtsKey();
+        const nextAi = nextKey ? geminiClientForKey(nextKey.key) : null;
+        if (nextKey && nextAi) {
+          console.warn(
+            `[Gemini TTS] La clave ${ttsKey?.position || 1} de ${nextKey.total} llegó a su límite diario; sigue la clave ${nextKey.position}.`
+          );
+          ttsKey = nextKey;
+          ai = nextAi;
+          continue;
+        }
         lastErr = new Error(
-          'Se alcanzó el límite diario (RPD) de Gemini 3.8 Flash TTS en esta API Key. Espera al reinicio diario de cuota en Google AI Studio o cambia la API Key.'
+          ttsKeyCount > 1
+            ? `Se alcanzó el límite diario (RPD) de Gemini 3.8 Flash TTS en las ${ttsKeyCount} API Keys. Espera al reinicio diario de cuota en Google AI Studio o añade otra API Key.`
+            : 'Se alcanzó el límite diario (RPD) de Gemini 3.8 Flash TTS en esta API Key. Espera al reinicio diario de cuota en Google AI Studio o cambia la API Key.'
         );
         break;
       }
@@ -7184,7 +7261,7 @@ async function normalizeExportLoudness(
   workDir: string,
   ffmpegBin: string,
   videoTagArgs: string[] = []
-): Promise<{ applied: boolean; message: string }> {
+): Promise<{ applied: boolean; message: string; gainDb?: number }> {
   const runFf = (args: string[]) =>
     new Promise<{ code: number; stderr: string }>((resolve) => {
       const p = spawn(ffmpegBin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -7233,7 +7310,7 @@ async function normalizeExportLoudness(
   }
   fs.unlinkSync(filePath);
   fs.renameSync(outPath, filePath);
-  return { applied: true, message: `${inputI.toFixed(1)} LUFS → ${EXPORT_TARGET_LUFS} LUFS (${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(1)} dB)` };
+  return { applied: true, gainDb, message: `${inputI.toFixed(1)} LUFS → ${EXPORT_TARGET_LUFS} LUFS (${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(1)} dB)` };
 }
 
 // Window render ("solo el tramo"): the exporter can be asked for just the part of the timeline a viral clip
@@ -9459,6 +9536,13 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     // 8K (HEVC) video.
     const copyVideoTagArgs = is8K ? ['-tag:v', 'hvc1'] : [];
     let muxerArgs: string[] = [];
+    // Other languages (server/langVersions.ts): the same mix WITHOUT the Spanish voice is written beside the
+    // video's own, so a translated voice can be laid over this documentary's music and effects. Only the 16:9
+    // export of a documentary keeps one; the video file itself is not changed by it.
+    let langStemTmpPath = '';
+    let langStemHookTmpPath = '';
+    let langStemVoiceGain = 1;
+    let exportLoudnessGainDb = 0;
     if (hasVo || resolvedMusicInputs.length > 0) {
       muxerArgs = ['-y', '-f', 'concat', '-safe', '0', '-i', concatListPath];
       // The muxed video lasts the SUM of its segments; if clips overlap on the timeline that sum is longer than the
@@ -9656,37 +9740,61 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       // Window render: voice, music and effects were placed on the documentary's clock. They are summed there,
       // over the whole timeline, and then cut to the rendered ranges and laid end to end like the picture.
       // (the same for a documentary exported without its Intro or its Outro)
-      if (cutMixToRenderedRanges && mixLabels.length > 1 && renderedRanges.length > 0) {
-        const bedLabels = mixLabels.slice(1);
-        const fullTimelineDurStr = Math.max(
-          1,
-          runningTimelineSec,
-          renderedRanges[renderedRanges.length - 1].end
-        ).toFixed(3);
-        const bedSum =
-          bedLabels.length === 1
-            ? bedLabels[0]
-            : `${bedLabels.join('')}amix=inputs=${bedLabels.length}:duration=longest:dropout_transition=2:normalize=0,`;
-        filterParts.push(
-          `${bedSum}apad=whole_dur=${fullTimelineDurStr},atrim=0:${fullTimelineDurStr},asetpts=N/SR/TB[bed_abs]`
-        );
-        const cutOf = (r: RenderTimeRange) => `atrim=start=${r.start.toFixed(4)}:end=${r.end.toFixed(4)},asetpts=N/SR/TB`;
-        if (renderedRanges.length === 1) {
-          filterParts.push(`[bed_abs]${cutOf(renderedRanges[0])}[bed_cut]`);
-        } else {
-          filterParts.push(
-            `[bed_abs]asplit=${renderedRanges.length}${renderedRanges.map((_, ri) => `[bed_s${ri}]`).join('')}`
-          );
-          renderedRanges.forEach((r, ri) => filterParts.push(`[bed_s${ri}]${cutOf(r)}[bed_p${ri}]`));
-          filterParts.push(
-            `${renderedRanges.map((_, ri) => `[bed_p${ri}]`).join('')}concat=n=${renderedRanges.length}:v=0:a=1[bed_cut]`
-          );
-        }
-        mixLabels.splice(1, mixLabels.length - 1, '[bed_cut]');
+      const wantLangStem = hasVo && Boolean(docId) && aspectRatio !== '9:16' && !isBackgroundMaster && !renderWindowMode;
+      const stemLabels: string[] = [];
+      if (wantLangStem) {
+        langStemVoiceGain = boostedVoVol;
+        // Every part but the voice feeds both mixes
+        mixLabels.forEach((lbl, li) => {
+          if (lbl === '[vo]') return;
+          const name = lbl.slice(1, -1);
+          filterParts.push(`${lbl}asplit=2[${name}_mx][${name}_st]`);
+          mixLabels[li] = `[${name}_mx]`;
+          stemLabels.push(`[${name}_st]`);
+        });
       }
-      filterParts.push(
-        `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.891:attack=3:release=100:level=disabled:latency=1,asetpts=N/SR/TB[aout]`
-      );
+      const emitFinalMix = (labelsIn: string[], outLabel: string, tag: string) => {
+        const labels = labelsIn.slice();
+        if (cutMixToRenderedRanges && labels.length > 1 && renderedRanges.length > 0) {
+          const bedLabels = labels.slice(1);
+          const fullTimelineDurStr = Math.max(
+            1,
+            runningTimelineSec,
+            renderedRanges[renderedRanges.length - 1].end
+          ).toFixed(3);
+          const bedSum =
+            bedLabels.length === 1
+              ? bedLabels[0]
+              : `${bedLabels.join('')}amix=inputs=${bedLabels.length}:duration=longest:dropout_transition=2:normalize=0,`;
+          filterParts.push(
+            `${bedSum}apad=whole_dur=${fullTimelineDurStr},atrim=0:${fullTimelineDurStr},asetpts=N/SR/TB[bed_abs${tag}]`
+          );
+          const cutOf = (r: RenderTimeRange) => `atrim=start=${r.start.toFixed(4)}:end=${r.end.toFixed(4)},asetpts=N/SR/TB`;
+          if (renderedRanges.length === 1) {
+            filterParts.push(`[bed_abs${tag}]${cutOf(renderedRanges[0])}[bed_cut${tag}]`);
+          } else {
+            filterParts.push(
+              `[bed_abs${tag}]asplit=${renderedRanges.length}${renderedRanges.map((_, ri) => `[bed_s${tag}${ri}]`).join('')}`
+            );
+            renderedRanges.forEach((r, ri) => filterParts.push(`[bed_s${tag}${ri}]${cutOf(r)}[bed_p${tag}${ri}]`));
+            filterParts.push(
+              `${renderedRanges.map((_, ri) => `[bed_p${tag}${ri}]`).join('')}concat=n=${renderedRanges.length}:v=0:a=1[bed_cut${tag}]`
+            );
+          }
+          labels.splice(1, labels.length - 1, `[bed_cut${tag}]`);
+        }
+        const limiter = 'alimiter=limit=0.891:attack=3:release=100:level=disabled:latency=1,asetpts=N/SR/TB';
+        filterParts.push(
+          labels.length === 1
+            ? `${labels[0]}${limiter}[${outLabel}]`
+            : `${labels.join('')}amix=inputs=${labels.length}:duration=first:dropout_transition=2:normalize=0,${limiter}[${outLabel}]`
+        );
+      };
+      emitFinalMix(mixLabels, 'aout', '');
+      if (wantLangStem && stemLabels.length > 0) {
+        emitFinalMix(stemLabels, 'aout_st', '_st');
+        langStemTmpPath = path.join(workDir, 'lang_stem_sin_voz.m4a');
+      }
 
       muxerArgs.push(
         '-filter_complex',
@@ -9704,6 +9812,8 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         '256k',
         tempMuxOutputPath
       );
+      // (second output of the same run: sound only)
+      if (langStemTmpPath) muxerArgs.push('-map', '[aout_st]', '-vn', '-c:a', 'aac', '-b:a', '256k', langStemTmpPath);
     } else {
       muxerArgs = [
         '-y',
@@ -9863,6 +9973,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       };
       try {
         const loud = await normalizeExportLoudness(tempMuxOutputPath, workDir, ffmpegBin, copyVideoTagArgs);
+        if (loud.applied && Number.isFinite(Number(loud.gainDb))) exportLoudnessGainDb = Number(loud.gainDb);
         console.log(`[render-ffmpeg] Volumen: ${loud.message}`);
       } catch (loudErr: any) {
         console.warn('[render-ffmpeg] No se pudo ajustar el volumen a -14 LUFS:', loudErr?.message || loudErr);
@@ -9968,6 +10079,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           is8K,
           videoTagArgs: copyVideoTagArgs,
           captionStyle: overlays?.burnInCaptions !== false && overlays?.captionStyle ? overlays.captionStyle : null,
+          ...(langStemTmpPath ? { stemOutFile: (langStemHookTmpPath = path.join(workDir, 'lang_stem_gancho_sin_voz.m4a')) } : {}),
           onStage: (label) => {
             activeRenderJobState = { ...activeRenderJobState, progressPct: 99, stageLabel: label };
           },
@@ -10024,6 +10136,29 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       execSync(`xattr -c "${finalOutputPath.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
       execSync(`chflags nohidden "${finalOutputPath.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
     } catch {}
+
+    // Other languages: keep this export's mix without the Spanish voice (data/lang-versions/<documentary>/base).
+    // A 16:9 export that could not leave one removes the older one, which would no longer match the video.
+    if (docId && aspectRatio !== '9:16' && !isBackgroundMaster && !renderWindowMode) {
+      try {
+        if (langStemTmpPath && fs.existsSync(langStemTmpPath) && fs.statSync(langStemTmpPath).size > 2000) {
+          saveLangBaseStem(DATA_DIR, {
+            docId: String(docId),
+            stemFile: langStemTmpPath,
+            hookStemFile: langStemHookTmpPath && fs.existsSync(langStemHookTmpPath) ? langStemHookTmpPath : '',
+            hookSec: hookBlockInfo && 'sec' in hookBlockInfo ? Number(hookBlockInfo.sec) || 0 : 0,
+            finalGainDb: exportLoudnessGainDb,
+            voiceGain: langStemVoiceGain,
+            videoFile: finalFileName,
+          });
+          console.log('[render-ffmpeg] Música y efectos sin voz guardados para los otros idiomas.');
+        } else {
+          clearLangBaseStem(DATA_DIR, String(docId));
+        }
+      } catch (stemErr: any) {
+        console.warn('[render-ffmpeg] No se pudo guardar la música y los efectos sin voz:', stemErr?.message || stemErr);
+      }
+    }
 
     // Cleanup temp folder
     try {
@@ -30267,6 +30402,8 @@ async function prependHookBlockToExport(opts: {
   isCancelled: () => boolean;
   /** The export's own subtitle style (null = this export burns no subtitles) */
   captionStyle?: any;
+  /** Other languages: where to leave the gancho's sound without its spoken lines (optional) */
+  stemOutFile?: string;
 }): Promise<{ hookSec: number; note: string }> {
   const hook = readHookBlock(opts.docId);
   if (!hook || hook.video.length === 0) return { hookSec: 0, note: 'sin gancho' };
@@ -30329,6 +30466,30 @@ async function prependHookBlockToExport(opts: {
       proc.on('error', reject);
       proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${label} (salida ${code}): ${tail.slice(-500)}`))));
     });
+  // Other languages (server/langVersions.ts): the gancho's music, effects and scene sound without its spoken
+  // lines, at the same level they have in the video. A failure here never stops the export.
+  if (opts.stemOutFile) {
+    try {
+      const stemWork = path.join(opts.workDir, 'gancho_sin_voz');
+      fs.mkdirSync(stemWork, { recursive: true });
+      const prep = await prepareHookSound(opts.docId, hook, stemWork);
+      const silentVoice = path.join(stemWork, 'sin_voz.wav');
+      fs.writeFileSync(silentVoice, pcmToWav(Buffer.alloc(4800), 24000));
+      const built = buildHookFfmpeg(
+        { ...prep.graphBase, voiceFile: silentVoice, outW: 1280, outH: 720, fps: HOOK_FPS, mixGainDb: prep.mixGainDb },
+        true
+      );
+      await run(
+        ['-hide_banner', '-v', 'error', '-y', ...built.args, '-filter_complex', built.graph, '-map', '[aout]', '-c:a', 'aac', '-b:a', '256k', opts.stemOutFile],
+        'No se pudo hacer el sonido del gancho sin voz'
+      );
+    } catch (stemErr: any) {
+      console.warn('[render-ffmpeg] Gancho sin voz (otros idiomas) no disponible:', stemErr?.message || stemErr);
+      try {
+        fs.unlinkSync(opts.stemOutFile);
+      } catch {}
+    }
+  }
   const feeder = run(
     ['-hide_banner', '-v', 'error', '-y', '-i', opts.finalPath, '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy', '-bsf:v', opts.is8K ? 'hevc_mp4toannexb' : 'h264_mp4toannexb', '-muxpreload', '0', '-muxdelay', '0', '-f', 'mpegts', docFifo],
     'No se pudo leer el documental para unirlo al gancho'

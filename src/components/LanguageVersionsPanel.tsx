@@ -48,6 +48,9 @@ interface LangRow {
         stale: boolean;
       })
     | null;
+  /** The audio to upload to YouTube: the translated voice over the video's music and effects */
+  mix?: LangFileInfo | null;
+  mixMissing?: string;
   voiceCallsLeft: number;
   thumbText: string;
   thumbnail: { horizontal: LangFileInfo | null; vertical: LangFileInfo | null };
@@ -66,6 +69,8 @@ interface LangStatus {
     endSec: number;
   } | null;
   baseError: string;
+  /** '' = the last export left the music and effects without the Spanish voice */
+  baseStemProblem?: string;
   thumbSource: string;
   officialThumb: { horizontal: boolean; vertical: boolean };
   extensionSeenAgoMs: number | null;
@@ -81,7 +86,7 @@ const langApi = (pathname: string) => `${langServerOrigin()}${pathname}`;
 const langFileUrl = (
   docId: string,
   lang: string,
-  kind: LangKind,
+  kind: LangKind | 'mix',
   opts: { orientation?: Orientation; download?: boolean; preview?: boolean; stamp?: number } = {}
 ) =>
   withTunnelAccessParam(
@@ -295,7 +300,18 @@ export default function LanguageVersionsPanel({
                   {' '}
                   La voz se graba en <strong className="text-sky-200">{base.segments} tramos</strong> y cada uno se coloca en el
                   segundo donde empieza su párrafo en español, así el audio dura lo mismo que el video. Cada tramo gasta una
-                  grabación de la cuota diaria de voz (100 al día, la misma del español).
+                  grabación de la cuota diaria de voz (100 al día, la misma del español).{' '}
+                  {status?.baseStemProblem ? (
+                    <span className="text-amber-300 font-semibold">
+                      ⚠️ Audio completo para YouTube (voz + música y efectos): {status.baseStemProblem} Mientras tanto sale solo la
+                      voz.
+                    </span>
+                  ) : (
+                    <span className="text-emerald-300">
+                      Con cada voz sale también el <strong>audio completo para YouTube</strong>: la voz traducida mezclada con la
+                      música y los efectos del video exportado (YouTube reemplaza todo el audio, no solo la voz).
+                    </span>
+                  )}
                 </>
               )}
             </>
@@ -443,12 +459,25 @@ export default function LanguageVersionsPanel({
                             : '🖼️ Crear miniatura'}
                     </button>
                   )}
+                  {kind === 'voice' && lang.mix && !isPhone() && (
+                    <a
+                      href={langFileUrl(docId, lang.code, 'mix', { download: true })}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+                      title="La voz traducida con la música y los efectos del video: es el archivo que se sube a YouTube como pista de audio"
+                    >
+                      ⬇️ Audio completo (YouTube)
+                    </a>
+                  )}
                   {file && !isPhone() && (
                     <a
                       href={langFileUrl(docId, lang.code, kind, { orientation, download: true })}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+                      className={
+                        kind === 'voice' && lang.mix
+                          ? 'px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs font-bold cursor-pointer'
+                          : 'px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer'
+                      }
                     >
-                      ⬇️ Descargar
+                      {kind === 'voice' ? '⬇️ Solo voz' : '⬇️ Descargar'}
                     </a>
                   )}
                 </div>
@@ -489,12 +518,23 @@ export default function LanguageVersionsPanel({
               )}
 
               {kind === 'voice' && lang.voice && !running && (
-                <audio
-                  controls
-                  preload="none"
-                  src={langFileUrl(docId, lang.code, 'voice', { stamp: lang.voice.mtimeMs })}
-                  className="w-full h-9"
-                />
+                <div className="space-y-1">
+                  <div className="text-[10px] text-slate-400">
+                    {lang.mix
+                      ? '🔊 Audio completo (voz + música y efectos del video):'
+                      : `🔊 Solo la voz${lang.mixMissing ? ` — ${lang.mixMissing}` : ''}`}
+                  </div>
+                  <audio
+                    controls
+                    preload="none"
+                    src={
+                      lang.mix
+                        ? langFileUrl(docId, lang.code, 'mix', { stamp: lang.mix.mtimeMs })
+                        : langFileUrl(docId, lang.code, 'voice', { stamp: lang.voice.mtimeMs })
+                    }
+                    className="w-full h-9"
+                  />
+                </div>
               )}
 
               {job && (running || job.status === 'error' || job.status === 'cancelled') && (
