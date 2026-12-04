@@ -204,7 +204,7 @@ export default function LanguageVersionsPanel({
       // One button for the whole audio: when the video's music and effects without the Spanish voice are not
       // kept yet (or belong to an older export), they are made first, and the voice and the mix follow.
       if (kind === 'voice' && status?.baseStemProblem && prepareBaseStem) {
-        setStemPrep({ lang: lang.code, label: 'Preparando la música y los efectos del video (1-2 minutos, una sola vez)…' });
+        setStemPrep({ lang: lang.code, label: 'Preparando la música y los efectos del video (unos 8 minutos para un video de 20, una sola vez)…' });
         const poll = window.setInterval(async () => {
           try {
             const r = await fetch(langApi('/api/editor/render-status'), { cache: 'no-store' });
@@ -343,7 +343,7 @@ export default function LanguageVersionsPanel({
                     El botón de cada idioma hace el <strong>audio completo para YouTube</strong> de una vez: la voz traducida
                     mezclada con la música y los efectos del video exportado (YouTube reemplaza todo el audio, no solo la voz).
                     {status?.baseStemProblem
-                      ? ' La primera vez prepara antes la música y los efectos del video (1-2 minutos, sin volver a exportarlo ni tocarlo).'
+                      ? ' La primera vez prepara antes la música y los efectos del video (unos 8 minutos para un video de 20, sin volver a exportarlo ni tocarlo).'
                       : ''}
                   </span>
                 </>
