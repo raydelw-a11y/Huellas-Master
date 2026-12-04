@@ -3414,6 +3414,12 @@ function splitParagraphIntoSentencesWithPauses(paragraph: string): string[] {
     /\b(St|Dr|Dra|Sr|Sra|Prof|Gral|Cap|Cnel|Mons|Sto|Sta|Av|EE|UU|Jr|Inc|Ltd|vs|ej|aprox)\.\s+/gi,
     '$1\u0000 '
   );
+  // A name's initial ("Carlo M. Cipolla", "Earl J. Hamilton") is not the end of a sentence: split there and the
+  // trimmer keeps one half and drops the other
+  masked = masked.replace(
+    /(?<![A-Za-zÁÉÍÓÚÑáéíóúñ])([A-ZÁÉÍÓÚÑ])\.\s+(?=[A-ZÁÉÍÓÚÑ])/g,
+    '$1\u0000 '
+  );
   masked = masked.replace(/\s+(⟪PAUSE_\d+⟫)/g, ' $1');
 
   const rawParts = masked
@@ -3607,6 +3613,56 @@ export function buildPostSloganIntroGridBlocks(
     );
   }
   return { sentences, srtSentences, introStartSec };
+}
+
+/** Where the note about what the automatic trim removed from a script is kept (JSON), '' when nothing was cut. */
+export const VOICEOVER_TRIM_NOTE_KEY = 'GUION_RECORTE_AUTO';
+
+export interface VoiceoverTrimNote {
+  wordsBefore: number;
+  wordsAfter: number;
+  removed: string[];
+  at: number;
+}
+
+/** What the automatic trim took out of a script: '' when it removed nothing, else a JSON note for the page. */
+export function voiceoverTrimNoteJson(rawText: string, fittedText: string): string {
+  const words = (t: string) => {
+    const plain = stripPauseTags(t).trim();
+    return plain ? plain.split(/\s+/).filter(Boolean).length : 0;
+  };
+  const before = cleanVoiceoverNarrationOnly(rawText);
+  const wordsBefore = words(before);
+  const wordsAfter = words(fittedText);
+  if (!before || wordsAfter >= wordsBefore) return '';
+  const flat = (t: string) => stripPauseTags(t).replace(/\s+/g, ' ').trim();
+  const kept = flat(fittedText);
+  const removed: string[] = [];
+  for (const para of before.split(/\n+/)) {
+    for (const sentence of splitParagraphIntoSentencesWithPauses(para)) {
+      const plain = flat(sentence);
+      if (plain && !kept.includes(plain)) removed.push(plain);
+    }
+  }
+  if (removed.length === 0) return '';
+  const note: VoiceoverTrimNote = { wordsBefore, wordsAfter, removed: removed.slice(0, 150), at: Date.now() };
+  return JSON.stringify(note);
+}
+
+export function parseVoiceoverTrimNote(raw: unknown): VoiceoverTrimNote | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  try {
+    const n = JSON.parse(raw);
+    if (!n || !Array.isArray(n.removed) || n.removed.length === 0) return null;
+    return {
+      wordsBefore: Number(n.wordsBefore) || 0,
+      wordsAfter: Number(n.wordsAfter) || 0,
+      removed: n.removed.map((x: unknown) => String(x)),
+      at: Number(n.at) || 0,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function autoFitVoiceoverScriptToDuration(

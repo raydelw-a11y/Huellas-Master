@@ -129,6 +129,9 @@ import {
   computeCalibratedVoiceoverBudget,
   buildPostSloganIntroGridBlocks,
   autoFitVoiceoverScriptToDuration,
+  VOICEOVER_TRIM_NOTE_KEY,
+  voiceoverTrimNoteJson,
+  parseVoiceoverTrimNote,
   CALIBRATED_TTS_WORDS_PER_SEC,
   parseTimelineTextToSentences,
   ensureOperationalHeaderInRawClips,
@@ -271,7 +274,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '08:44 PM - 12/03/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:16 PM - 12/03/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -6345,6 +6348,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           promptConfig: {
             ...(activeDocRef.current?.promptConfig || activeDoc.promptConfig || {}),
             RECALIBRATE_SCRIPT_TO_DURATION: 'NO',
+            // What the automatic trim removed (if anything) stays written above the script until dismissed
+            [VOICEOVER_TRIM_NOTE_KEY]: voiceoverTrimNoteJson(text, normalizedScript),
           },
           timelineSentences: [],
           timelineFormattedText: '',
@@ -21585,6 +21590,43 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       </span>
                     </div>
                   </div>
+
+                  {(() => {
+                    const trimNote = parseVoiceoverTrimNote(activeDoc.promptConfig?.[VOICEOVER_TRIM_NOTE_KEY]);
+                    if (!trimNote || !(activeDoc.voiceoverScript || '').trim()) return null;
+                    return (
+                      <div className="rounded-xl border border-amber-500/50 bg-amber-950/40 px-3.5 py-2.5 text-xs text-amber-100 space-y-1.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <span>
+                            ⚠️ <strong>El guion llegó más largo que la duración elegida y se recortó solo:</strong>{' '}
+                            de {trimNote.wordsBefore} a {trimNote.wordsAfter} palabras, {trimNote.removed.length}{' '}
+                            {trimNote.removed.length === 1 ? 'frase quitada' : 'frases quitadas'}. Revísalo antes de
+                            crear la voz: puede faltar algún dato o quedar una frase sin sentido. El texto completo
+                            sigue en el chat de Gemini.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateActiveDoc({
+                                promptConfig: { ...(activeDoc.promptConfig || {}), [VOICEOVER_TRIM_NOTE_KEY]: '' },
+                              })
+                            }
+                            className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-800/60 hover:bg-amber-700/70 text-amber-50 cursor-pointer"
+                          >
+                            Entendido
+                          </button>
+                        </div>
+                        <details>
+                          <summary className="cursor-pointer text-amber-200/90">Ver las frases quitadas</summary>
+                          <ol className="mt-1.5 list-decimal pl-5 space-y-1 text-amber-100/90 max-h-64 overflow-y-auto">
+                            {trimNote.removed.map((s, i) => (
+                              <li key={i}>{s}</li>
+                            ))}
+                          </ol>
+                        </details>
+                      </div>
+                    );
+                  })()}
 
                   <textarea
                     rows={10}

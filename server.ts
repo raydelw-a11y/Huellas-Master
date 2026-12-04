@@ -25,6 +25,8 @@ import { createServer as createViteServer } from 'vite';
 import ffmpegStatic from 'ffmpeg-static';
 import {
   autoFitVoiceoverScriptToDuration,
+  VOICEOVER_TRIM_NOTE_KEY,
+  voiceoverTrimNoteJson,
   parseStage5TriggerBlocksShared,
   parseStage101ShortHooksShared,
   cleanAndNormalizeStage5ThumbnailPrompt,
@@ -32712,6 +32714,9 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
         promptConfig: {
           ...(list[idx].promptConfig || {}),
           ...stage1PasoConfig,
+          ...(stageNumber === 4
+            ? { [VOICEOVER_TRIM_NOTE_KEY]: voiceoverTrimNoteJson(text, autoFitVoiceoverScriptToDuration(text, list[idx])) }
+            : {}),
           REMOTE_GEMINI_STAGE_STATUS: isPartialContinuation ? 'running' : 'completed',
           REMOTE_GEMINI_STAGE_ERROR: '',
           [`FIELD_CLEARED_AT_${fieldKey}`]: '0',
