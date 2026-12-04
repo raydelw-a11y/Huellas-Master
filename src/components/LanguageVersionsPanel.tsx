@@ -130,10 +130,16 @@ export default function LanguageVersionsPanel({
   docId,
   kind,
   defaultOrientation = 'horizontal',
+  prepareBaseStem,
 }: {
   docId: string;
   kind: LangKind;
   defaultOrientation?: Orientation;
+  /**
+   * Voice only: redoes the documentary's music and effects without the Spanish voice (the editor's "solo audio"
+   * run, 1-2 minutes). The language's own button calls it first whenever that track is missing.
+   */
+  prepareBaseStem?: () => Promise<{ ok: boolean; message: string }>;
 }) {
   const [status, setStatus] = useState<LangStatus | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -141,6 +147,8 @@ export default function LanguageVersionsPanel({
   const [thumbDrafts, setThumbDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState('');
+  // The language whose button is preparing the video's music and effects right now, and what the Mac says
+  const [stemPrep, setStemPrep] = useState<{ lang: string; label: string } | null>(null);
   const docIdRef = useRef(docId);
   docIdRef.current = docId;
 
@@ -193,6 +201,34 @@ export default function LanguageVersionsPanel({
     setBusy((b) => ({ ...b, [key]: true }));
     setNotice('');
     try {
+      // One button for the whole audio: when the video's music and effects without the Spanish voice are not
+      // kept yet (or belong to an older export), they are made first, and the voice and the mix follow.
+      if (kind === 'voice' && status?.baseStemProblem && prepareBaseStem) {
+        setStemPrep({ lang: lang.code, label: 'Preparando la música y los efectos del video (1-2 minutos, una sola vez)…' });
+        const poll = window.setInterval(async () => {
+          try {
+            const r = await fetch(langApi('/api/editor/render-status'), { cache: 'no-store' });
+            const st = await r.json();
+            if (st?.running && st.stageLabel) {
+              setStemPrep((p) => (p ? { ...p, label: `${String(st.stageLabel)} ${Number(st.progressPct) > 0 ? `(${Math.round(Number(st.progressPct))}%)` : ''}` } : p));
+            }
+          } catch {}
+        }, 1500);
+        let prepared: { ok: boolean; message: string };
+        try {
+          prepared = await prepareBaseStem();
+        } catch (e: any) {
+          prepared = { ok: false, message: String(e?.message || e || 'No se pudo preparar la música y los efectos.') };
+        } finally {
+          window.clearInterval(poll);
+          setStemPrep(null);
+        }
+        if (!prepared.ok) {
+          // Nothing is recorded: a voice without its music and effects is not what this button is for
+          setNotice(`⚠️ No se creó el audio en ${lang.name}: ${prepared.message || 'no se pudo preparar la música y los efectos del video.'}`);
+          return;
+        }
+      }
       if (kind === 'thumbnail') {
         // The text written in the box is what the thumbnail will carry
         const draft = thumbDrafts[lang.code];
@@ -303,17 +339,13 @@ export default function LanguageVersionsPanel({
                   (hasta 6 párrafos seguidos en cada una) y cada grabación se coloca en el segundo donde empieza su primer
                   párrafo en español, así el audio dura lo mismo que el video y el reloj se vuelve a clavar en cada grabación.
                   Cada una gasta una de la cuota diaria de voz (la misma del español).{' '}
-                  {status?.baseStemProblem ? (
-                    <span className="text-amber-200">
-                      ℹ️ <strong>Audio completo para YouTube</strong> (voz + música y efectos del video): todavía no se puede hacer
-                      para este documental. {status.baseStemProblem} Mientras tanto se crea solo la voz; no es un fallo.
-                    </span>
-                  ) : (
-                    <span className="text-emerald-300">
-                      Con cada voz sale también el <strong>audio completo para YouTube</strong>: la voz traducida mezclada con la
-                      música y los efectos del video exportado (YouTube reemplaza todo el audio, no solo la voz).
-                    </span>
-                  )}
+                  <span className="text-emerald-300">
+                    El botón de cada idioma hace el <strong>audio completo para YouTube</strong> de una vez: la voz traducida
+                    mezclada con la música y los efectos del video exportado (YouTube reemplaza todo el audio, no solo la voz).
+                    {status?.baseStemProblem
+                      ? ' La primera vez prepara antes la música y los efectos del video (1-2 minutos, sin volver a exportarlo ni tocarlo).'
+                      : ''}
+                  </span>
                 </>
               )}
             </>
@@ -397,6 +429,9 @@ export default function LanguageVersionsPanel({
           const running = job?.status === 'running' || job?.status === 'queued';
           const file = kind === 'srt' ? lang.srt : kind === 'voice' ? lang.voice : lang.thumbnail[orientation];
           const pct = job && job.total > 0 ? Math.round((Math.min(job.done, job.total) / job.total) * 100) : 0;
+          const preparingStem = stemPrep?.lang === lang.code;
+          // (the voice's piece is the full audio: a voice still waiting for its music and effects is not finished)
+          const voiceWithoutMix = kind === 'voice' && Boolean(lang.voice) && !lang.mix;
           const draft = thumbDrafts[lang.code];
           const thumbValue = typeof draft === 'string' ? draft : lang.thumbText;
           return (
@@ -405,7 +440,11 @@ export default function LanguageVersionsPanel({
                 <div className="flex items-center gap-2 min-w-0 flex-wrap">
                   <span className="text-sm font-extrabold text-slate-100">{lang.name}</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">{lang.code}</span>
-                  {file ? (
+                  {voiceWithoutMix ? (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                      Solo la voz · falta la mezcla
+                    </span>
+                  ) : file ? (
                     <span className="text-[10px] px-2 py-0.5 rounded-full font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                       ✓ Creado {whenLabel(file.mtimeMs)}
                     </span>
@@ -441,12 +480,12 @@ export default function LanguageVersionsPanel({
                   ) : (
                     <button
                       type="button"
-                      disabled={blocked || Boolean(busy[lang.code])}
+                      disabled={blocked || Boolean(busy[lang.code]) || Boolean(stemPrep)}
                       onClick={() => void start(lang)}
                       className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       title={
                         kind === 'voice' && base
-                          ? `Hace ${lang.voiceCallsLeft} grabación(es) que faltan (las ya hechas se reutilizan)`
+                          ? `Un solo paso: ${status?.baseStemProblem ? 'prepara la música y los efectos del video, ' : ''}graba las ${lang.voiceCallsLeft} grabación(es) de voz que faltan (las ya hechas se reutilizan) y lo mezcla todo en el archivo para YouTube`
                           : undefined
                       }
                     >
@@ -455,7 +494,9 @@ export default function LanguageVersionsPanel({
                           ? '🔁 Volver a crear el .srt'
                           : '✨ Crear .srt'
                         : kind === 'voice'
-                          ? `${file ? '🔁 Volver a crear la voz' : '🎙️ Crear voz'}${base && lang.voiceCallsLeft > 0 ? ` (${lang.voiceCallsLeft} grabaciones)` : ''}`
+                          ? preparingStem
+                            ? '⏳ Preparando música y efectos…'
+                            : `${lang.mix ? '🔁 Volver a crear el audio completo' : '🎧 Crear audio completo'}${base && lang.voiceCallsLeft > 0 ? ` (${lang.voiceCallsLeft} grabaciones de voz)` : ''}`
                           : file
                             ? '🔁 Volver a crear la miniatura'
                             : '🖼️ Crear miniatura'}
@@ -524,7 +565,7 @@ export default function LanguageVersionsPanel({
                   <div className="text-[10px] text-slate-400">
                     {lang.mix
                       ? '🔊 Audio completo (voz + música y efectos del video):'
-                      : '🔊 Solo la voz (el audio completo saldrá cuando el video se exporte otra vez; ver la nota de arriba)'}
+                      : '🔊 Por ahora solo la voz: falta mezclarla con la música y los efectos. Pulsa «Crear audio completo» (no vuelve a grabar la voz).'}
                   </div>
                   <audio
                     controls
@@ -566,6 +607,13 @@ export default function LanguageVersionsPanel({
                       )}
                     </div>
                   )}
+                </div>
+              )}
+
+              {preparingStem && (
+                <div className="px-3 py-2 rounded-lg text-[11px] border bg-sky-950/40 border-sky-500/30 text-sky-200 flex items-center gap-2">
+                  <div className="w-3.5 h-3.5 rounded-full border-2 border-sky-300 border-t-transparent animate-spin shrink-0" />
+                  <span className="font-semibold">{stemPrep?.label}</span>
                 </div>
               )}
 

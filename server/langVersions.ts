@@ -1022,11 +1022,11 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   const baseStemProblem = (docId: string, base: BaseTiming | null): string => {
     const stem = readLangBaseStem(deps.dataDir, docId);
     if (!stem) {
-      return 'Este video se exportó antes de que existiera esta función. No hace falta exportarlo otra vez: abre el editor de este documental, pulsa Export y luego «🎧 Solo audio (otros idiomas)». En unos minutos guarda la música y los efectos sin la voz, sin tocar el video. Después pulsa aquí «Volver a crear la voz»: las grabaciones ya hechas se reutilizan y no gastan cuota.';
+      return 'Todavía no están guardados la música y los efectos de este video sin la voz en español. Pulsa «Crear audio completo» en el idioma: se preparan solos (1-2 minutos, sin volver a exportar el video) y después se mezcla la voz.';
     }
     // Subtitulos.srt is written when an export starts and this track when it ends: an older track is another export's
     if (base && stem.info.at < base.mtimeMs - 5000) {
-      return 'La música y los efectos guardados son de una exportación anterior a los subtítulos actuales. En el editor pulsa Export y luego «🎧 Solo audio (otros idiomas)» (unos minutos, no toca el video), y después aquí «Volver a crear la voz» (las grabaciones ya hechas se reutilizan).';
+      return 'La música y los efectos guardados son de una exportación anterior a los subtítulos actuales. Pulsa «Crear audio completo» en el idioma: se preparan de nuevo solos (1-2 minutos) y después se mezcla la voz.';
     }
     return '';
   };

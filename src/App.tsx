@@ -278,7 +278,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '01:17 AM - 12/04/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '01:26 AM - 12/04/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -2113,6 +2113,9 @@ export default function App() {
   const [ghTokenInput, setGhTokenInput] = useState('');
   // A second voice key (another Google project): it takes over when the main one reaches its daily cap
   const [ttsExtraKeyInput, setTtsExtraKeyInput] = useState('');
+  // Other languages: the editor (always mounted) leaves here its "solo audio" run, and Etapa 2 uses it inside
+  // each language's button to prepare the documentary's music and effects without the Spanish voice
+  const langStemRunnerRef = useRef<(() => Promise<{ ok: boolean; message: string }>) | null>(null);
   const [savingStatus, setSavingStatus] = useState<'saved' | 'saving' | 'idle'>('idle');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -19080,7 +19083,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 <div className="flex items-center justify-between gap-2 font-black">
                   <span className="flex items-center gap-1.5 min-w-0">
                     <span className="w-2.5 h-2.5 rounded-full border-2 border-teal-300 border-t-transparent animate-spin shrink-0" />
-                    <span className="truncate">Exportando video… {bgExport.pct}%</span>
+                    <span className="truncate">
+                      {/^Solo audio/i.test(bgExport.label) ? 'Preparando música y efectos (otros idiomas)' : 'Exportando video'}… {bgExport.pct}%
+                    </span>
                   </span>
                   {bgExport.remainingSec > 0 && (
                     <span className="font-mono text-amber-300 shrink-0">
@@ -19153,6 +19158,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           onOfficialLogoChange={(url) => setOfficialLogoUrl(url)}
           isEditorActive={mainView === 'capcut_editor'}
           focusClipRequest={editorFocusClipReq}
+          langStemRunnerRef={langStemRunnerRef}
           onOpenStage6Review={() => {
             setMainView('studio');
             setActiveStage(8);
@@ -22212,7 +22218,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   </div>
                 </div>
                 {/* Other languages for YouTube: extra files, never part of the editor or the export */}
-                <LanguageVersionsPanel docId={activeDoc.id} kind="voice" />
+                <LanguageVersionsPanel
+                  docId={activeDoc.id}
+                  kind="voice"
+                  prepareBaseStem={() =>
+                    langStemRunnerRef.current
+                      ? langStemRunnerRef.current()
+                      : Promise.resolve({ ok: false, message: 'El editor todavía no está listo. Espera unos segundos y vuelve a pulsar.' })
+                  }
+                />
               </div>
             )}
 
