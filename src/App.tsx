@@ -104,6 +104,13 @@ import {
 } from './utils/exporters';
 import { INTRO_PLACEMENT_HOOK, isHookIntroPlacement } from './utils/hookBlock';
 import {
+  SHOW_INTRO_KEY,
+  SHOW_OUTRO_KEY,
+  isOfficialIntroShown,
+  isOfficialOutroShown,
+  officialBrandSeconds,
+} from './utils/brandClips';
+import {
   getStage1ClipDurations,
   parseClipsFromRawText,
   buildClipsSkeletonFromTimeline,
@@ -264,7 +271,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '08:14 PM - 12/03/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '08:44 PM - 12/03/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -1757,8 +1764,10 @@ function computeStage1RecommendedDuration(
   const alternativeLabel = TIER_LABELS[alternativeSeconds] || `${Math.round(alternativeSeconds / 60)} minutos (${alternativeSeconds}s)`;
 
   const { clip1Sec, standardClipSec } = getStage1ClipDurations(doc);
-  const fixedIntroSec = 8;
-  const fixedOutroSec = 8;
+  // Seconds the Intro and the Outro take of the published video (0 for the one this documentary does not carry)
+  const { introSec: fixedIntroSec, outroSec: fixedOutroSec } = officialBrandSeconds(doc);
+  const introPartLabel = fixedIntroSec > 0 ? 'Intro (8s)' : 'sin Intro';
+  const outroPartLabel = fixedOutroSec > 0 ? 'Outro (8s)' : 'sin Outro';
   const clip1TimelineSec =
     doc.clip1SyncMode === 'RALENTIZAR_CAPCUT' ? clip1Sec + 2 : Math.max(8, clip1Sec);
   const effectiveNarrationSeconds = Math.max(
@@ -1776,10 +1785,14 @@ function computeStage1RecommendedDuration(
     // Opción B of the Intro: the video opens with the Hook and the 8s Intro plays after the opening Slogan
     partesYActos:
       isHookIntroPlacement(doc)
-        ? `Estructura dividida en Gancho de apertura (tráiler aparte, fuera de la duración) + Intro (8s) + ${detectedActsCount} bloques/actos narrativos (la voz entra justo tras el Intro) + Outro (8s) (~${estimatedClipsCount} clips de ${standardClipSec}s).`
+        ? `Estructura dividida en Gancho de apertura (tráiler aparte, fuera de la duración) + ${introPartLabel} + ${detectedActsCount} bloques/actos narrativos (la voz entra justo tras ${
+            fixedIntroSec > 0 ? 'el Intro' : 'el gancho'
+          }) + ${outroPartLabel} (~${estimatedClipsCount} clips de ${standardClipSec}s).`
         : doc.promptConfig?.UBICACION_INTRO_MARCA === 'INTRO_POST_SLOGAN'
-        ? `Estructura dividida en Hook (abre el video en 00:00) + Eslogan + Intro (8s, tras el eslogan) + ${detectedActsCount} bloques/actos narrativos + Outro (8s) (~${estimatedClipsCount} clips de ${standardClipSec}s).`
-        : `Estructura dividida en Intro (8s) + Hook + ${detectedActsCount} bloques/actos narrativos + Outro (8s) (~${estimatedClipsCount} clips de ${standardClipSec}s).`,
+        ? `Estructura dividida en Hook (abre el video en 00:00) + Eslogan + ${
+            fixedIntroSec > 0 ? 'Intro (8s, tras el eslogan)' : 'sin Intro'
+          } + ${detectedActsCount} bloques/actos narrativos + ${outroPartLabel} (~${estimatedClipsCount} clips de ${standardClipSec}s).`
+        : `Estructura dividida en ${introPartLabel} + Hook + ${detectedActsCount} bloques/actos narrativos + ${outroPartLabel} (~${estimatedClipsCount} clips de ${standardClipSec}s).`,
     tramaYGiros: hasMultipleTurningPoints
       ? `Trama de alta densidad con múltiples puntos de giro (caídas, rechazos y contraataque estratégico) que requiere respirar sin apresurar las transiciones.`
       : `Trama progresiva combinando ${selectedTypologiesCount} tipología(s) del protocolo con tensión documental sostenida.`,
@@ -6341,12 +6354,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       );
 
       // If Gemini returned an abnormally short draft (<78% of desired duration), trigger 1 automatic expansion pass
-      const { effectiveVoiceEntrySec, targetDurationSec } = getStage1ClipDurations(activeDoc);
+      const { effectiveVoiceEntrySec, targetDurationSec, outroSec } = getStage1ClipDurations(activeDoc);
       const pInfo = extractPausesInfo(normalizedScript);
       const budget = computeCalibratedVoiceoverBudget(
         targetDurationSec,
         effectiveVoiceEntrySec,
-        8,
+        outroSec,
         pInfo.count > 0 ? pInfo.totalSeconds : undefined
       );
       const spokenWords = stripPauseTags(normalizedScript)
@@ -17970,9 +17983,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
   // Voiceover metrics calculation for Stage 4 (calibrated to empirical 147 WPM of Charon in Gemini 3.8 Flash TTS)
   const voiceoverMetrics = useMemo(() => {
-    const { effectiveVoiceEntrySec, targetDurationSec } = activeDoc
+    // (the Intro and the Outro count only while this documentary carries them: editor switches)
+    const { effectiveVoiceEntrySec, targetDurationSec, outroSec } = activeDoc
       ? getStage1ClipDurations(activeDoc)
-      : { effectiveVoiceEntrySec: 16, targetDurationSec: 900 };
+      : { effectiveVoiceEntrySec: 16, targetDurationSec: 900, outroSec: 8 };
     const formatMmSs = (sec: number) => {
       const s = Math.max(0, Math.round(Number(sec) || 0));
       const mm = Math.floor(s / 60);
@@ -17985,7 +17999,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       const emptyBudget = computeCalibratedVoiceoverBudget(
         targetDurationSec,
         effectiveVoiceEntrySec,
-        8
+        outroSec
       );
       return {
         cleanChars: 0,
@@ -18008,7 +18022,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const budget = computeCalibratedVoiceoverBudget(
       targetDurationSec,
       effectiveVoiceEntrySec,
-      8,
+      outroSec,
       pauseInfo.count > 0 ? pauseInfo.totalSeconds : undefined
     );
     const cleanText = stripPauseTags(sanitized).trim();
@@ -18016,7 +18030,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const words = cleanText ? cleanText.split(/\s+/).filter(Boolean).length : 0;
     const spokenSeconds = Math.round(words / CALIBRATED_TTS_WORDS_PER_SEC);
     const totalSeconds = Math.round(spokenSeconds + pauseInfo.totalSeconds);
-    const estimatedVideoSeconds = Math.round(totalSeconds + effectiveVoiceEntrySec + 8);
+    const estimatedVideoSeconds = Math.round(totalSeconds + effectiveVoiceEntrySec + outroSec);
     return {
       cleanChars,
       words,
@@ -18038,6 +18052,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     activeDoc?.clip1DurationSeconds,
     activeDoc?.clip1SyncMode,
     activeDoc?.promptConfig?.UBICACION_INTRO_MARCA,
+    activeDoc?.id,
+    activeDoc?.promptConfig?.[SHOW_INTRO_KEY],
+    activeDoc?.promptConfig?.[SHOW_OUTRO_KEY],
   ]);
 
   // ============================================================================
@@ -19887,10 +19904,17 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   >
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <h3 className="font-bold text-amber-300 text-base">
-                        ⏱️ Calibración Matemática (Intro 8s + Clips + Outro 8s)
+                        ⏱️ Calibración Matemática ({isOfficialIntroShown(activeDoc) ? 'Intro 8s + ' : ''}Clips
+                        {isOfficialOutroShown(activeDoc) ? ' + Outro 8s' : ''})
                       </h3>
                       <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold">
-                        Incluye Intro 8s y Outro 8s
+                        {isOfficialIntroShown(activeDoc) && isOfficialOutroShown(activeDoc)
+                          ? 'Incluye Intro 8s y Outro 8s'
+                          : isOfficialIntroShown(activeDoc)
+                          ? 'Incluye Intro 8s · sin Outro'
+                          : isOfficialOutroShown(activeDoc)
+                          ? 'Sin Intro · incluye Outro 8s'
+                          : 'Sin Intro ni Outro'}
                       </span>
                     </div>
 
@@ -19929,6 +19953,46 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             sus clips. Sus segundos van aparte de la duración del documental.
                           </p>
                         )}
+                        {/* Intro / Outro on or off in this documentary: the same two switches of the video editor */}
+                        <div className="mt-2.5 pt-2.5 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                          <div className="min-w-0 text-[11px] text-slate-400 leading-snug">
+                            <span className="font-bold text-amber-300">Intro y Outro en el video.</span> Se pueden marcar
+                            y desmarcar cuando quieras, también con el guion ya escrito (están igual en el Editor de
+                            Video). El guion nuevo se calcula con lo que esté marcado en ese momento.
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0" data-brand-clip-switches="stage1">
+                            {(
+                              [
+                                { key: SHOW_INTRO_KEY, label: 'Intro', shown: isOfficialIntroShown(activeDoc) },
+                                { key: SHOW_OUTRO_KEY, label: 'Outro', shown: isOfficialOutroShown(activeDoc) },
+                              ] as const
+                            ).map((opt) => (
+                              <label
+                                key={opt.key}
+                                className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-black cursor-pointer select-none transition ${
+                                  opt.shown
+                                    ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 hover:bg-emerald-900/80'
+                                    : 'bg-slate-950 border-slate-700 text-slate-400 hover:border-slate-500'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={opt.shown}
+                                  onChange={(e) =>
+                                    updateActiveDoc({
+                                      promptConfig: {
+                                        ...(activeDoc.promptConfig || {}),
+                                        [opt.key]: e.target.checked,
+                                      },
+                                    })
+                                  }
+                                  className="accent-emerald-500 cursor-pointer"
+                                />
+                                {opt.label}
+                              </label>
+                            ))}
+                          </div>
+                        </div>
                       </div>
                     </div>
 
@@ -19966,7 +20030,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           <option value={7200}>2 horas (7200s)</option>
                         </select>
                         <span className="text-[11px] text-slate-500">
-                          Incluye Intro (8s) y Outro (8s)
+                          {isOfficialIntroShown(activeDoc) && isOfficialOutroShown(activeDoc)
+                            ? 'Incluye Intro (8s) y Outro (8s)'
+                            : isOfficialIntroShown(activeDoc)
+                            ? 'Incluye Intro (8s); sin Outro'
+                            : isOfficialOutroShown(activeDoc)
+                            ? 'Sin Intro; incluye Outro (8s)'
+                            : 'Sin Intro ni Outro: toda la duración es del documental'}
                         </span>
                       </div>
 

@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { formatMMSS } from './formatTime';
 import { isTwoShotClipText } from './shotCatalogue';
+import { officialBrandSeconds, officialBrandSecondsForTrimGuard } from './brandClips';
 
 export const BROLL_MOTION_TAG_BY_KEY: Record<BrollCameraMotion, string> = {
   zoom_in: 'STATIC_ZOOM_IN',
@@ -2908,6 +2909,10 @@ export function getStage1ClipDurations(doc?: any): {
   voiceEntrySec: number;
   effectiveVoiceEntrySec: number;
   targetDurationSec: number;
+  /** Seconds the Official Intro takes of the published video: 8, or 0 when this documentary does not carry it */
+  introSec: number;
+  /** The same for the Official Outro */
+  outroSec: number;
 } {
   const rawClip1 =
     Number(doc?.clip1DurationSeconds) ||
@@ -2944,10 +2949,14 @@ export function getStage1ClipDurations(doc?: any): {
   // no seconds of the documentary.
   const isHookPlacement = String(doc?.promptConfig?.UBICACION_INTRO_MARCA || '') === 'INTRO_POST_GANCHO';
   const voiceEntrySec = isHookPlacement ? 0 : clip1Sec <= 6 ? clip1Sec + 2 : clip1Sec;
-  // Seconds of the video WITHOUT narration besides the Outro: the Clip 1 hook plus the 8s Official Brand Intro.
-  // The Intro takes its 8 seconds in both options — at 00:00 (Opción A) or right after the opening Slogan
-  // (Opción B, where the editor pauses the voice for it) — so the word budget must reserve them either way.
-  const effectiveVoiceEntrySec = voiceEntrySec + 8;
+  // Seconds of the PUBLISHED video WITHOUT narration besides the Outro: the Clip 1 hook plus the 8s Official
+  // Brand Intro. The Intro takes its 8 seconds in both options — at 00:00 (Opción A) or right after the opening
+  // Slogan (Opción B, where the editor pauses the voice for it) — so the word budget reserves them either way,
+  // unless this documentary does not carry the Intro (editor switches, utils/brandClips): then the published
+  // video has no such seconds and the narration can use them. (This is the budget, not the clock: on the
+  // documentary's clock the Intro keeps its place whether it is shown or not.)
+  const { introSec, outroSec } = officialBrandSeconds(doc);
+  const effectiveVoiceEntrySec = voiceEntrySec + introSec;
   const rawTargetDur =
     Number(doc?.targetDurationSeconds) ||
     parseInt(String(doc?.promptConfig?.DURACION_TOTAL_SEGUNDOS || ''), 10);
@@ -2960,6 +2969,8 @@ export function getStage1ClipDurations(doc?: any): {
     voiceEntrySec,
     effectiveVoiceEntrySec,
     targetDurationSec,
+    introSec,
+    outroSec,
   };
 }
 
@@ -3613,12 +3624,17 @@ export function autoFitVoiceoverScriptToDuration(
 
   let targetDurationSec = 900;
   let effectiveVoiceEntrySec = 16;
+  let outroSecForGuard = 8;
   if (typeof docOrTargetSec === 'number' && Number.isFinite(docOrTargetSec) && docOrTargetSec > 0) {
     targetDurationSec = docOrTargetSec;
   } else if (docOrTargetSec && typeof docOrTargetSec === 'object') {
     const durs = getStage1ClipDurations(docOrTargetSec);
     targetDurationSec = durs.targetDurationSec;
-    effectiveVoiceEntrySec = durs.effectiveVoiceEntrySec;
+    // This guard SHORTENS a script. Ticking the Intro or the Outro back on after the script exists must never
+    // do that, so it uses the roomier budget once those switches have been used (utils/brandClips).
+    const guard = officialBrandSecondsForTrimGuard(docOrTargetSec);
+    effectiveVoiceEntrySec = durs.voiceEntrySec + guard.introSec;
+    outroSecForGuard = guard.outroSec;
   }
 
   const countSpokenWords = (txt: string): number => {
@@ -3630,7 +3646,7 @@ export function autoFitVoiceoverScriptToDuration(
   const budget = computeCalibratedVoiceoverBudget(
     targetDurationSec,
     effectiveVoiceEntrySec,
-    8,
+    outroSecForGuard,
     pauseInfo.count > 0 ? pauseInfo.totalSeconds : undefined
   );
 

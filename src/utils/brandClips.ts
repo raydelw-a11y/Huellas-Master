@@ -45,6 +45,39 @@ export function isOfficialOutroShown(doc: any): boolean {
   return typeof v === 'boolean' ? v : brandClipsShownByDefault(doc);
 }
 
+/** Length of the Official Intro and of the Official Outro. */
+export const OFFICIAL_INTRO_SEC = 8;
+export const OFFICIAL_OUTRO_SEC = 8;
+
+/**
+ * Seconds the Intro and the Outro take of the PUBLISHED video (8 each, or 0 for the one this documentary does
+ * not carry). The script stages take them out of the target duration to know how much narration fits; the
+ * documentary's clock is another matter: there the Intro keeps its place whether it is shown or not.
+ */
+export function officialBrandSeconds(doc: any): { introSec: number; outroSec: number } {
+  return {
+    introSec: isOfficialIntroShown(doc) ? OFFICIAL_INTRO_SEC : 0,
+    outroSec: isOfficialOutroShown(doc) ? OFFICIAL_OUTRO_SEC : 0,
+  };
+}
+
+/**
+ * The same, for the guard that shortens a script that came out too long. The switches can be ticked and
+ * unticked at any time, also after the script exists, and doing so must never shorten a script already written:
+ * once a documentary's switch has been used (or the documentary was born without Intro and Outro), the guard
+ * counts that one as off, which is the roomier of the two budgets. A documentary whose switches were never
+ * touched keeps the guard it always had.
+ */
+export function officialBrandSecondsForTrimGuard(doc: any): { introSec: number; outroSec: number } {
+  const introTouched = typeof doc?.promptConfig?.[SHOW_INTRO_KEY] === 'boolean';
+  const outroTouched = typeof doc?.promptConfig?.[SHOW_OUTRO_KEY] === 'boolean';
+  const byDefault = brandClipsShownByDefault(doc);
+  return {
+    introSec: !introTouched && byDefault ? OFFICIAL_INTRO_SEC : 0,
+    outroSec: !outroTouched && byDefault ? OFFICIAL_OUTRO_SEC : 0,
+  };
+}
+
 export interface BrandTimeRange {
   start: number;
   end: number;

@@ -1,7 +1,7 @@
 import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START } from './docGraphics';
 import { buildShotDirectionClause } from './shotCatalogue';
 import { isHookIntroPlacement } from './hookBlock';
-import { isOfficialIntroShown } from './brandClips';
+import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
 import {
   DocumentaryProject,
   DEFAULT_OPERATIONAL_HEADER,
@@ -3444,9 +3444,22 @@ export function buildStagePromptText(
   // no time of the documentary's clock, and the trailer's seconds are not part of the documentary's duration.
   const introIsHook = isHookIntroPlacement(doc);
   const hookTrailerSec = introIsHook ? Math.max(0, Math.round(Number(doc.promptConfig?.GANCHO_DURACION_SEG) || 0)) : 0;
-  const fullEntrySec = introIsHook ? fixedIntroSec : fixedIntroSec + clip1TimelineSec;
+  // Intro / Outro unticked in the editor (utils/brandClips): they keep their place on the documentary's clock, so
+  // every timestamp of the orders below stays where it is whether they are shown or not (the switches can be
+  // changed at any time, also after the script exists), but they are not in the published video and take
+  // nothing of its target duration: the narration can use those seconds.
+  const introOnAir = isOfficialIntroShown(doc);
+  const outroOnAir = isOfficialOutroShown(doc);
+  const publishedIntroSec = introOnAir ? fixedIntroSec : 0;
+  const publishedOutroSec = outroOnAir ? fixedOutroSec : 0;
+  const fullEntrySec = (introIsHook ? 0 : clip1TimelineSec) + publishedIntroSec;
   const totalTargetSec = doc.targetDurationSeconds || 120;
-  const effectiveNarratedSec = Math.max(20, totalTargetSec - fullEntrySec - fixedOutroSec);
+  const effectiveNarratedSec = Math.max(20, totalTargetSec - fullEntrySec - publishedOutroSec);
+  const introOffNote = `NOT in this documentary's published video`;
+  const introOffSlotNote = `those ${fixedIntroSec} seconds stay RESERVED on this clock as an empty slot that the editor skips (so every timestamp keeps its place) and are NOT part of the target duration`;
+  const outroCalibrationLine = outroOnAir
+    ? `  • Official Brand Outro at closing: Last ${fixedOutroSec} fixed seconds`
+    : `  • Official Brand Outro: NOT in this documentary's published video: it ends on the last clip, and no seconds of the target duration are kept for an Outro`;
   // Where the 8s Official Brand Intro goes: Option A opens the video with it (00:00 - 00:08);
   // Option B opens with the Clip 1 hook at 00:00 and plays the Intro right after the opening Slogan.
   const introIsPostSlogan = doc.promptConfig?.UBICACION_INTRO_MARCA === 'INTRO_POST_SLOGAN';
@@ -3461,9 +3474,15 @@ export function buildStagePromptText(
   const buildIntroCalibrationLines = (clip1Label: string, introNote: string, narrationLabel = '') => {
     if (introIsHook) {
       return `  • OPENING HOOK TRAILER ("Gancho de apertura", ~45s): the published video opens with a short, calm cold open built APART in the editor from this documentary's own clips, with its own short lines. It is NOT part of this script and is NOT counted in the duration or in any timestamp below
-  • Official Brand Intro: 00:00 - 00:08 (${fixedIntroSec}s fixed${introNote}), right after that trailer; every timestamp of this documentary is counted from the start of this Intro
+  • Official Brand Intro: ${
+        introOnAir
+          ? `00:00 - 00:08 (${fixedIntroSec}s fixed${introNote}), right after that trailer; every timestamp of this documentary is counted from the start of this Intro`
+          : `${introOffNote}. Its place on this clock is 00:00 - 00:08, right after that trailer: ${introOffSlotNote}; every timestamp of this documentary is counted from the start of that slot`
+      }
   • Clip 1 (${clip1Label}): a ${c1Dur}s scene WITHOUT voiceover and WITHOUT on-screen text, used as the OPENING SHOT OF THE TRAILER (before the Intro); it takes no time of the documentary's clock
-  • Narrative Voiceover Entry: Second ${fixedIntroSec} (${fmtCalibClock(fixedIntroSec)}), together with Clip 2, immediately after the Intro: there is NO silent opening. The trailer already hooked the viewer, so the narration starts directly inside the story
+  • Narrative Voiceover Entry: Second ${fixedIntroSec} (${fmtCalibClock(fixedIntroSec)}), together with Clip 2, immediately after ${
+        introOnAir ? 'the Intro' : 'that empty slot (in the published video, right after the trailer)'
+      }: there is NO silent opening. The trailer already hooked the viewer, so the narration starts directly inside the story
   • Body Clips (${clipDurationLabel} each) carry ${narrationLabel || `~${effectiveNarratedSec}s of effective narration`}`;
     }
     const hookStartSec = introIsPostSlogan ? 0 : fixedIntroSec;
@@ -3479,9 +3498,17 @@ export function buildStagePromptText(
     return introIsPostSlogan
       ? `${clip1Line}
 ${voiceLine}; it opens with the first paragraph + Slogan Completo ("...Aquí seguimos sus rastros.")
-  • Official Brand Intro: ${fixedIntroSec}s fixed${introNote}, placed IMMEDIATELY AFTER the opening Slogan Completo (the narration pauses exactly ${fixedIntroSec}s there, no clip is cut)
-  • Body Clips (${clipDurationLabel} each) resume right after that Intro, for ${narrationLabel || `~${effectiveNarratedSec}s of effective narration`} in total`
-      : `  • Official Brand Intro: 00:00 - 00:08 (${fixedIntroSec}s fixed${introNote})
+  • Official Brand Intro: ${
+          introOnAir
+            ? `${fixedIntroSec}s fixed${introNote}, placed IMMEDIATELY AFTER the opening Slogan Completo (the narration pauses exactly ${fixedIntroSec}s there, no clip is cut)`
+            : `${introOffNote}. Its place on this clock is IMMEDIATELY AFTER the opening Slogan Completo: ${introOffSlotNote}; in the published video the narration simply carries on after the Slogan`
+        }
+  • Body Clips (${clipDurationLabel} each) resume right after that ${introOnAir ? 'Intro' : 'slot'}, for ${narrationLabel || `~${effectiveNarratedSec}s of effective narration`} in total`
+      : `  • Official Brand Intro: ${
+          introOnAir
+            ? `00:00 - 00:08 (${fixedIntroSec}s fixed${introNote})`
+            : `${introOffNote}. Its place on this clock is 00:00 - 00:08: ${introOffSlotNote}, so Clip 1 still starts at ${fmtCalibClock(fixedIntroSec)} here (the published video opens directly with Clip 1)`
+        }
 ${clip1Line}
 ${voiceLine}
   • Body Clips (${clipDurationLabel} each) carry ${narrationLabel || `~${effectiveNarratedSec}s of effective narration`}`;
@@ -3849,7 +3876,7 @@ ${buildIntroCalibrationLines(
   '',
   durationIsFixed ? '' : 'the rest of the duration you recommend as effective narration'
 )}
-  • Official Brand Outro at closing: Last ${fixedOutroSec} fixed seconds
+${outroCalibrationLine}
 ${selectedAudienceQuestions ? `\n💬 SELECTED AUDIENCE COMMENTS & QUESTIONS (answer them somewhere in the outline):\n${selectedAudienceQuestions}\n` : ''}
 ================================================================================
 🔬 RESEARCH DOSSIER FROM STEP 2 (THE ONLY SOURCE OF FACTS)
@@ -3864,12 +3891,16 @@ RULES (mandatory):
 - Build the strongest moments with the dossier's "MICRO-HISTORIAS" and "CITAS PARA PANTALLA", and use its "HUECOS Y PREGUNTAS ABIERTAS" and "ERRORES DE OTROS VIDEOS CORREGIDOS" as revelations our documentary can offer.
 - The 3 hooks differ in the opening image and first sentence (not in the subject). Each hook works with each of the 2 outlines and leads to the same climax: check the six combinations before writing them. ${
       introIsHook
-        ? `The video opens with a ~45s hook trailer built apart in the editor (it is not in the script); Clip 1 is that trailer's opening shot (no voiceover, no on-screen text, outside the documentary's clock) and the voiceover enters at ${fmtCalibClock(fixedIntroSec)}, right after the 8s Intro, directly inside the story: use exactly those times.`
+        ? `The video opens with a ~45s hook trailer built apart in the editor (it is not in the script); Clip 1 is that trailer's opening shot (no voiceover, no on-screen text, outside the documentary's clock) and the voiceover enters at ${fmtCalibClock(fixedIntroSec)}, right after ${
+            introOnAir ? 'the 8s Intro' : 'the 8s slot reserved for the Intro (which is not in the published video)'
+          }, directly inside the story: use exactly those times.`
         : `Clip 1 runs ${hookStartClock}–${clip1EndClock} without voiceover and the voiceover enters at ${voiceEntryClock}: use exactly those times.`
     }
-- The 2 outlines differ in structure (for example chronological vs. starting in the middle of the action, or one axis vs. two) telling the same story towards the same climax, with the 8s Intro${
-      introIsPostSlogan ? ' placed right after the opening Slogan (NOT at 00:00)' : ' at 00:00'
-    } and the 8s Outro.
+- The 2 outlines differ in structure (for example chronological vs. starting in the middle of the action, or one axis vs. two) telling the same story towards the same climax, with ${
+      introOnAir ? 'the 8s Intro' : 'the empty 8s slot of the Intro (the Intro itself is not in the published video)'
+    }${introIsPostSlogan ? ' placed right after the opening Slogan (NOT at 00:00)' : ' at 00:00'} and ${
+      outroOnAir ? 'the 8s Outro' : 'no Outro (the video ends on the last clip)'
+    }.
 
 FORMAT (mandatory), with the labels exactly as written:
 0. DISEÑO NARRATIVO:
@@ -3884,7 +3915,7 @@ FORMAT (mandatory), with the labels exactly as written:
 • Escaleta 2: [one line naming the other structure]
   Acto 1 (...): [...] Fuentes: [n]
 • Escaleta recomendada: Escaleta N — [one short sentence saying why]
-• Clímax y cierre: [historical climax, revelation and reflective ending leading into the 8s Outro, with its [n]]
+• Clímax y cierre: [historical climax, revelation and reflective ending ${outroOnAir ? 'leading into the 8s Outro' : 'that closes the video (there is no Outro after it)'}, with its [n]]
 
 1. DURACIÓN TOTAL SUGERIDA DEL DOCUMENTAL:
    - ${
@@ -3968,17 +3999,28 @@ Deliver exactly these 5 sections, with these exact headers:
     const FIXED_INTRO_SEC = 8;
     const FIXED_OUTRO_SEC = 8;
     // The 8s Intro takes its time in both options (at 00:00, or right after the opening Slogan while the
-    // editor pauses the narration), so the word budget always reserves the hook plus those 8 seconds.
-    const effectiveVoiceEntrySec = introIsHook ? FIXED_INTRO_SEC : voiceEntrySec + FIXED_INTRO_SEC;
+    // editor pauses the narration), so the word budget reserves the hook plus those 8 seconds — unless this
+    // documentary's published video does not carry the Intro (or the Outro): then the narration uses them.
+    const effectiveVoiceEntrySec = (introIsHook ? 0 : voiceEntrySec) + publishedIntroSec;
+    const noIntroBudgetNote = `this documentary's published video carries no Official Brand Intro, so nothing is reserved for it`;
     const nonSpokenOpeningLabel = introIsHook
-      ? `${effectiveVoiceEntrySec}s without narration (only the ${FIXED_INTRO_SEC}s Official Brand Intro: in this documentary the narration starts right after it)`
+      ? introOnAir
+        ? `${effectiveVoiceEntrySec}s without narration (only the ${FIXED_INTRO_SEC}s Official Brand Intro: in this documentary the narration starts right after it)`
+        : `no opening without narration (the narration starts with the documentary's first second; ${noIntroBudgetNote})`
       : introPlacement === 'INTRO_POST_SLOGAN'
-        ? `${effectiveVoiceEntrySec}s without narration (the ${voiceEntrySec}s silent opening — Clip 1 and, when the voice starts inside Clip 2, its first seconds — plus the ${FIXED_INTRO_SEC}s Official Brand Intro that the editor inserts right after the opening Slogan)`
-        : `${effectiveVoiceEntrySec}s of initial non-spoken intro`;
+        ? introOnAir
+          ? `${effectiveVoiceEntrySec}s without narration (the ${voiceEntrySec}s silent opening — Clip 1 and, when the voice starts inside Clip 2, its first seconds — plus the ${FIXED_INTRO_SEC}s Official Brand Intro that the editor inserts right after the opening Slogan)`
+          : `${effectiveVoiceEntrySec}s without narration (the silent opening — Clip 1 and, when the voice starts inside Clip 2, its first seconds; ${noIntroBudgetNote})`
+        : introOnAir
+          ? `${effectiveVoiceEntrySec}s of initial non-spoken intro`
+          : `${effectiveVoiceEntrySec}s of initial non-spoken opening (the silent Clip 1 hook; ${noIntroBudgetNote})`;
+    const closingOutroBudgetLabel = outroOnAir
+      ? `${FIXED_OUTRO_SEC}s of closing Outro`
+      : `nothing for a closing Outro (this documentary's published video has none)`;
     const budget = computeCalibratedVoiceoverBudget(
       doc.targetDurationSeconds || 900,
       effectiveVoiceEntrySec,
-      FIXED_OUTRO_SEC
+      publishedOutroSec
     );
     const perActWords6 = Math.max(40, Math.round(budget.targetWords / 6));
     const isRecalibratingExisting =
@@ -4032,7 +4074,9 @@ REWRITE AND CALIBRATE this Spanish historical script so it matches EXACTLY ${bud
   1) The opening triad first sentence closed with a period: "Año [digits], [Place, City, Country]. [Intriguing premise]." (Never write "en el" after the year).
   2) Independent Paragraph 2 with the Full Channel Slogan: "En los próximos minutos... Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete. Cada historia deja una huella. Aquí seguimos sus rastros."${
     introPlacement === 'INTRO_POST_SLOGAN'
-      ? ' followed immediately by [pausa: 2s] (the 8-second Official Brand Intro is inserted there by the editor: NEVER write an 8-second pause for it)'
+      ? introOnAir
+        ? ' followed immediately by [pausa: 2s] (the 8-second Official Brand Intro is inserted there by the editor: NEVER write an 8-second pause for it)'
+        : ' followed immediately by [pausa: 2s] (the place of the Official Brand Intro, which this documentary does not carry for now: the narration carries on after that pause. NEVER write an 8-second pause there)'
       : ''
   }.
   3) Strategic pause tags [pausa: 1.5s] or [pausa: 2s] (~${budget.estPauseSec}s total pauses).
@@ -4061,7 +4105,7 @@ ${researchForVoiceoverScript(doc.deepResearchResult || (!doc.deepResearchPrompt 
 
 CRITICAL OUTPUT LANGUAGE REQUIREMENT:
 Write the complete VOICEOVER SCRIPT 100% in Neutral Latin American Documentary Spanish (Español Neutro Documental) obeying every unbreakable rule below:
-- STRICT DURATION & WORD BUDGET (${budget.totalMinutesLabel} REAL MINUTES IN VOXFLOW): Our TTS narrator (Charon) speaks at 147 words per minute. Subtracting ${nonSpokenOpeningLabel}, ${FIXED_OUTRO_SEC}s of closing Outro, and ~${budget.estPauseSec}s of [pausa: Xs] tags leaves ~${budget.netSpeechSec}s of net speech. Therefore, THE ENTIRE SPANISH SCRIPT MUST CONTAIN BETWEEN ${budget.minWords} AND ${budget.maxWords} WORDS (exact target: ~${budget.targetWords} words / ~${budget.targetChars} characters; ~${perActWords6} words across each of 6 internal narrative blocks). Strictly FORBIDDEN to exceed ${budget.maxWords} words.
+- STRICT DURATION & WORD BUDGET (${budget.totalMinutesLabel} REAL MINUTES IN VOXFLOW): Our TTS narrator (Charon) speaks at 147 words per minute. Subtracting ${nonSpokenOpeningLabel}, ${closingOutroBudgetLabel}, and ~${budget.estPauseSec}s of [pausa: Xs] tags leaves ~${budget.netSpeechSec}s of net speech. Therefore, THE ENTIRE SPANISH SCRIPT MUST CONTAIN BETWEEN ${budget.minWords} AND ${budget.maxWords} WORDS (exact target: ~${budget.targetWords} words / ~${budget.targetChars} characters; ~${perActWords6} words across each of 6 internal narrative blocks). Strictly FORBIDDEN to exceed ${budget.maxWords} words.
 - 100% PURE SPOKEN NARRATION FORMAT (ZERO HEADERS OR TIMESTAMPS): Output SOLELY the exact spoken Spanish prose read by the narrator (plus [pausa: Xs] tags). Strictly FORBIDDEN to write titles ("STAGE 4", "GUION"), act names, timestamps like "(00:00 - 00:08 | Intro...)", camera/sound notes in parentheses, or word-count reports at the end. Begin directly with the first spoken Spanish word ("Año ...") and finish directly with "...Aquí seguimos sus rastros.".
 - Open mandatorily with the triad in the very first sentence closed by a period: "Año [year in digits], [Place, City, Country]. [Intriguing premise]." (Never write "en el" after the year).
 - Write years in digits, centuries and monarchs in Roman numerals (e.g., siglo XIX, Felipe II), thousands with the word "mil" (e.g., "70 mil"), and ZERO exclamation marks (!).
@@ -4070,11 +4114,15 @@ Write the complete VOICEOVER SCRIPT 100% in Neutral Latin American Documentary S
 - FACTS ONLY FROM THE RESEARCH: every date, number, name and quote in the narration must come from the Deep Historical Research above (leave its [n] citation numbers out of the narration). Where the research lists a figure under "CIFRAS EN CONFLICTO", use its recommended wording; never state as certain what it marks "(incierto)" — narrate it with a hedge such as "según las crónicas" or "cerca de". When the narration quotes one of the "CITAS PARA PANTALLA", quote it word for word between quotation marks («...») and name its author in the same sentence (the editor shows that quote on screen at that moment).
 - For long-form documentaries, include before second 30 the Full Channel Slogan as a standalone Paragraph 2, copying the channel call WORD FOR WORD (never shorten, paraphrase or drop any part of it): "En los próximos minutos [brief promise of what the documentary reveals]. Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete. Cada historia deja una huella. Aquí seguimos sus rastros."${
         introPlacement === 'INTRO_POST_SLOGAN'
-          ? ' and IMMEDIATELY at the end of Paragraph 2 place the mandatory tag [pausa: 2s]: the editor inserts the 8-second Official Brand Intro (Intro.mp4) exactly there and pauses the narration by itself, so NEVER write an 8-second pause for it, and start Paragraph 3 as a clean new beginning (Chapter 1) that does not depend on the previous sentence'
+          ? introOnAir
+            ? ' and IMMEDIATELY at the end of Paragraph 2 place the mandatory tag [pausa: 2s]: the editor inserts the 8-second Official Brand Intro (Intro.mp4) exactly there and pauses the narration by itself, so NEVER write an 8-second pause for it, and start Paragraph 3 as a clean new beginning (Chapter 1) that does not depend on the previous sentence'
+            : ' and IMMEDIATELY at the end of Paragraph 2 place the mandatory tag [pausa: 2s]: that is the place of the 8-second Official Brand Intro, which this documentary does not carry for now (the narration carries on after the pause, and the Intro may be put back there later), so NEVER write an 8-second pause there, and start Paragraph 3 as a clean new beginning (Chapter 1) that does not depend on the previous sentence'
           : ''
       }.${
         introIsHook
-          ? `\n- HOOK TRAILER BEFORE YOUR FIRST WORD (this documentary uses the "Gancho de apertura"): before the narration starts, the viewer has already seen a ~45-second hook trailer (built apart from this script, with its own lines) and the 8-second Official Brand Intro. So the narration enters directly inside the story: Paragraph 1 opens on the first scene itself, with no silent opening before it; never tease, summarize or re-sell what is coming beyond the mandatory Paragraph 2, and never refer to the trailer.`
+          ? `\n- HOOK TRAILER BEFORE YOUR FIRST WORD (this documentary uses the "Gancho de apertura"): before the narration starts, the viewer has already seen a ~45-second hook trailer (built apart from this script, with its own lines)${
+              introOnAir ? ' and the 8-second Official Brand Intro' : ' (this documentary carries no Brand Intro after it for now)'
+            }. So the narration enters directly inside the story: Paragraph 1 opens on the first scene itself, with no silent opening before it; never tease, summarize or re-sell what is coming beyond the mandatory Paragraph 2, and never refer to the trailer.`
           : ''
       }
 - Close in a standalone final paragraph starting with "Déjanos saber en los comentarios..." and ending with the exact slogan: "Cada historia deja una huella. Aquí seguimos sus rastros."`;
@@ -4584,8 +4632,9 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
         : 0;
     const confirmedSec11 = parseMmSsToSec11(doc.confirmedFinalDuration);
     // The duration confirmed from the real exported video wins over planned clip ranges / target duration
+    // (the clip ranges are on the documentary's clock, which still counts an Intro that is not published)
     const totalDocSec11 = confirmedSec11 > 125 ? confirmedSec11 : hookTrailerSec + Math.max(
-      lastClipEndSec11,
+      Math.max(0, lastClipEndSec11 - (fixedIntroSec - publishedIntroSec)),
       voiceDurSec11,
       confirmedSec11 > 125 ? confirmedSec11 : 0,
       doc.targetDurationSeconds || 120
