@@ -59,6 +59,7 @@ import {
 } from './geminiTtsAudioClean';
 import { groupTtsSegments, joinParagraphsForTake, slicePcm16AtCuts, type TtsSegmentGroup } from './ttsParagraphCuts';
 import { HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './hdBadge';
+import { fieldsOwnedByRecordedVoice } from './recordedVoiceGuard';
 import {
   STAGE1_PASO3_STAGE,
   STAGE1_PASO4_RESULT_KEY,
@@ -2165,6 +2166,14 @@ function mergeTwoDocumentaryObjects(
     ) {
       baseWinner.timelineSentences = oNorm.timelineSentences;
     }
+  }
+
+  // The voice is sticky (taken from whichever copy has it), so the copy that wins may carry the recorded
+  // voice next to a script and an estimated timeline from before the recording. Script, timeline and
+  // subtitles then come from the copy they were made in (see utils/recordedVoiceGuard).
+  const voiceOwnedFields = fieldsOwnedByRecordedVoice(baseWinner, oNorm);
+  if (voiceOwnedFields) {
+    baseWinner = { ...baseWinner, ...voiceOwnedFields };
   }
 
   // Always preserve linked Gemini Main & Deep Research chat URLs across snapshots so stale saves never wipe them

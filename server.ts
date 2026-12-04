@@ -178,6 +178,7 @@ import {
 } from './src/utils/audioMix';
 import { getOrQueueClipLoudness, measureClipLoudness, type ClipLoudnessResult } from './server/clipLoudness';
 import { isRangeHidden, remapSrtToFinalVideo } from './src/utils/brandClips';
+import { fieldsOwnedByRecordedVoice, VOICEOVER_SCRIPT_EDITED_AT_KEY } from './src/utils/recordedVoiceGuard';
 import { registerLangVersionRoutes, saveLangBaseStem, clearLangBaseStem, parseSrtCues } from './server/langVersions';
 import { compareAudioAtPoints } from './server/audioMatch';
 
@@ -1342,13 +1343,39 @@ function protectRecordedNarrationScripts(list: any[]): any[] {
   });
 }
 
+// RECORDED VOICE BUNDLE GUARD (every write path). The script that was recorded, the timeline cut from that
+// audio and its subtitles stay with the recorded voice: a copy from a page that never saw the recording
+// (older script, timeline estimated before recording) must not replace them while the voice is the same.
+// A script written on purpose after the recording carries VOICEOVER_SCRIPT_EDITED_AT and is accepted.
+function protectRecordedVoiceBundle(list: any[]): any[] {
+  let diskById: Map<string, any>;
+  try {
+    const raw = fs.existsSync(DOCS_FILE) ? JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) : [];
+    diskById = new Map((Array.isArray(raw) ? raw : []).map((d: any) => [d?.id, d]));
+  } catch {
+    return list;
+  }
+  return list.map((doc: any) => {
+    const disk = doc?.id ? diskById.get(doc.id) : null;
+    if (!disk) return doc;
+    const kept = fieldsOwnedByRecordedVoice(doc, disk);
+    if (!kept) return doc;
+    console.warn(
+      `[RecordedVoiceGuard] ${doc.id}: kept ${Object.keys(kept).join(', ')} of the recorded voice (a stale copy tried to replace them)`
+    );
+    return { ...doc, ...kept };
+  });
+}
+
 function writeDocumentaries(list: any[], skipCloudPush = false) {
   const sanitizedList = Array.isArray(list)
     ? protectLockedDocs(
         protectClipFrameTransforms(
-          protectClearedVoice(
-            protectAgainstForeignVoice(
-              protectAgainstForeignClips(protectRecordedNarrationScripts(protectPublishMetadata(list)))
+          protectRecordedVoiceBundle(
+            protectClearedVoice(
+              protectAgainstForeignVoice(
+                protectAgainstForeignClips(protectRecordedNarrationScripts(protectPublishMetadata(list)))
+              )
             )
           )
         )
@@ -33402,7 +33429,11 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
           ...(list[idx].promptConfig || {}),
           ...stage1PasoConfig,
           ...(stageNumber === 4
-            ? { [VOICEOVER_TRIM_NOTE_KEY]: voiceoverTrimNoteJson(text, autoFitVoiceoverScriptToDuration(text, list[idx])) }
+            ? {
+                [VOICEOVER_TRIM_NOTE_KEY]: voiceoverTrimNoteJson(text, autoFitVoiceoverScriptToDuration(text, list[idx])),
+                // A new script from Gemini is written on purpose: it stays even if an older voice is still attached
+                [VOICEOVER_SCRIPT_EDITED_AT_KEY]: String(Date.now()),
+              }
             : {}),
           REMOTE_GEMINI_STAGE_STATUS: isPartialContinuation ? 'running' : 'completed',
           REMOTE_GEMINI_STAGE_ERROR: '',
