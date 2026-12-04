@@ -44,6 +44,13 @@ export interface TrailerPublishedMark {
   publishedAt?: string;
   at: number;
 }
+/** The finished trailer as the clip list names it */
+export interface TrailerSummary {
+  docId: string;
+  title: string;
+  durationSec: number;
+  published: boolean;
+}
 const markOf = (raw: any): TrailerPublishedMark => ({
   published: Boolean(raw?.published),
   publishedAt: raw?.published && raw?.publishedAt ? String(raw.publishedAt) : undefined,
@@ -104,6 +111,8 @@ export function ViralTrailerPanel(props: {
   publishedMark?: TrailerPublishedMark | null;
   /** Keeps a new "published" mark (the Mac, or GitHub while it is off) */
   onPublished: (mark: TrailerPublishedMark) => void;
+  /** What the clip list shows of the trailer (null while there is none made) */
+  onSummary?: (summary: TrailerSummary | null) => void;
 }) {
   const { docId, api, media, notify } = props;
   const [info, setInfo] = useState<TrailerInfo | null>(null);
@@ -198,6 +207,15 @@ export function ViralTrailerPanel(props: {
     if (outsideMark && outsideMark.at > pub.at) setPub(outsideMark);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [outsideMark?.at, pub.at]);
+
+  // The clip list carries a row for the finished trailer
+  const summaryBuiltAt = info?.trailer ? Number(info.trailer.builtAt) || 1 : 0;
+  const summaryDur = Math.round(Number(info?.trailer?.durationSec) || 0);
+  const summaryTitle = String(texts?.title || '');
+  useEffect(() => {
+    props.onSummary?.(summaryBuiltAt ? { docId, title: summaryTitle, durationSec: summaryDur, published: pub.published } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docId, summaryBuiltAt, summaryDur, summaryTitle, pub.published]);
 
   // While something is on its way (Gemini's script, the montage) the Mac is asked every few seconds
   const jobRunning = info?.job?.status === 'running';
@@ -481,7 +499,7 @@ export function ViralTrailerPanel(props: {
   const field = 'w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100';
 
   return (
-    <div className="bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-3 text-xs">
+    <div data-viral-trailer-panel="1" className="bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-3 text-xs scroll-mt-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <span className="font-bold text-amber-300">🎬 Tráiler del documental</span>
         <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 shrink-0">

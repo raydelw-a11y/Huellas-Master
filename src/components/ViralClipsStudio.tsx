@@ -94,7 +94,7 @@ import {
 } from '../utils/viralStyle';
 import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetrics } from '../utils/viralFonts';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
-import { ViralTrailerPanel, type TrailerPublishedMark } from './ViralTrailerPanel';
+import { ViralTrailerPanel, type TrailerPublishedMark, type TrailerSummary } from './ViralTrailerPanel';
 import { getBrowserGitHubToken, GITHUB_OWNER, GITHUB_REPO, GITHUB_BRANCH } from '../utils/cloudSync';
 import {
   getMediaBridgeSnapshot,
@@ -1286,6 +1286,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   };
   // "Published" mark of the trailer kept on GitHub (made from any device while the Mac was off)
   const [trailerRemoteMark, setTrailerRemoteMark] = useState<{ docId: string; mark: TrailerPublishedMark } | null>(null);
+  // The finished trailer of the documentary on screen: it has its own row in the clip list
+  const [trailerSummary, setTrailerSummary] = useState<TrailerSummary | null>(null);
   useEffect(() => {
     if (!selectedDocId) return;
     let cancelled = false;
@@ -3801,6 +3803,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             websiteComment={VIRAL_WEBSITE_COMMENT}
             tapHereText={tapHereText}
             onOtherTapHere={() => setTapHereIdx(pickViralTapHereIndex())}
+            onSummary={setTrailerSummary}
             publishedMark={(() => {
               const waiting = readViralPublishedQueue()[selectedDocId]?.[VIRAL_TRAILER_MARK_ID];
               const remote = trailerRemoteMark?.docId === selectedDocId ? trailerRemoteMark.mark : null;
@@ -3845,6 +3848,35 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 )}
                 <span className="text-[10px] text-slate-400">Score Viral</span>
               </div>
+
+              {/* The trailer is made in its own panel (above): its row takes there */}
+              {sourceMode === 'doc' && trailerSummary && trailerSummary.docId === selectedDocId && (
+                <div
+                  onClick={() =>
+                    document.querySelector('[data-viral-trailer-panel]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
+                  className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/5 hover:border-amber-400 transition cursor-pointer space-y-1.5"
+                  title="Ir al panel del tráiler"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-black text-slate-100 leading-snug">
+                      🎬 Tráiler{trailerSummary.title ? ` • ${trailerSummary.title}` : ' del documental'}
+                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/50 text-[10px] font-bold text-sky-300 whitespace-nowrap">
+                        ⬇ Descargado
+                      </span>
+                      {trailerSummary.published && (
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/50 text-[10px] font-bold text-emerald-300 whitespace-nowrap">
+                          ✓ Publicado
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                    <span>⏱ {trailerSummary.durationSec}s</span>
+                    <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-slate-800 text-slate-300">Ver arriba ↑</span>
+                  </div>
+                </div>
+              )}
 
               {viralClips.map((clip, clipListIdx) => {
                 const isSel = clip.id === selectedClip.id;
