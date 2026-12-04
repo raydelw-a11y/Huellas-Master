@@ -106,6 +106,8 @@ export interface LangVersionDeps {
   }) => Promise<{ buffer: Buffer; providerUsed: string }>;
   ffmpegPath: () => string;
   stampThumbnail: (img: Buffer, orientation: 'vertical' | 'horizontal') => Buffer;
+  /** Where the logo and the badge sit on a stamped thumbnail, as fractions of the frame */
+  thumbMarkRects?: (orientation: 'vertical' | 'horizontal') => FrameRect[];
   enqueueGeminiOrder: (cmd: Record<string, any>) => void;
   readHookBlock?: (docId: string) => any;
   extensionSeenAgoMs: () => number | null;
@@ -505,6 +507,63 @@ export function planVoicePlacement(
 // ---------------------------------------------------------------------------------------------------------
 // Routes and jobs
 // ---------------------------------------------------------------------------------------------------------
+
+/** A rectangle in fractions of the frame (0..1 on each axis) */
+export interface FrameRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Small greyscale mask (PGM) used to bring the logo and the badge back from the official thumbnail: white over each
+ * mark plus a safety margin, fading to black around it. Gemini redraws both marks a few pixels off when it edits the
+ * picture, so stamping them again leaves a double outline; copying those two corners from the official one does not.
+ */
+export function buildBrandCornerMaskPgm(rects: FrameRect[], frameW: number, frameH: number): { pgm: Buffer; width: number; height: number } {
+  const landscape = frameW >= frameH;
+  const width = landscape ? 960 : Math.max(2, Math.round((960 * frameW) / frameH));
+  const height = landscape ? Math.max(2, Math.round((960 * frameH) / frameW)) : 960;
+  // Margins measured against the frame width: the redrawn marks sit within ~0.5% of where the real ones are
+  const feather = 0.014 * width;
+  const boxes = (rects || [])
+    .filter((r) => r && r.w > 0 && r.h > 0)
+    .map((r) => ({
+      x0: r.x * width,
+      y0: r.y * height,
+      x1: (r.x + r.w) * width,
+      y1: (r.y + r.h) * height,
+      solid: Math.max(0.14 * r.w, 0.013) * width,
+    }));
+  const data = Buffer.alloc(width * height, 0);
+  for (const b of boxes) {
+    const reach = b.solid + feather;
+    const yFrom = Math.max(0, Math.floor(b.y0 - reach));
+    const yTo = Math.min(height - 1, Math.ceil(b.y1 + reach));
+    const xFrom = Math.max(0, Math.floor(b.x0 - reach));
+    const xTo = Math.min(width - 1, Math.ceil(b.x1 + reach));
+    for (let y = yFrom; y <= yTo; y++) {
+      const py = y + 0.5;
+      const dy = Math.max(b.y0 - py, 0, py - b.y1);
+      for (let x = xFrom; x <= xTo; x++) {
+        const px = x + 0.5;
+        const dx = Math.max(b.x0 - px, 0, px - b.x1);
+        const d = Math.hypot(dx, dy);
+        let a = 0;
+        if (d <= b.solid) a = 1;
+        else if (d < reach) {
+          const t = 1 - (d - b.solid) / feather;
+          a = t * t * (3 - 2 * t);
+        }
+        const v = Math.round(a * 255);
+        const at = y * width + x;
+        if (v > data[at]) data[at] = v;
+      }
+    }
+  }
+  return { pgm: Buffer.concat([Buffer.from(`P5\n${width} ${height}\n255\n`, 'ascii'), data]), width, height };
+}
 
 export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   const WORK_DIR = path.join(deps.dataDir, 'lang-versions');
@@ -1016,7 +1075,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
 
   /** The official (Spanish) thumbnail, small enough to hand to Gemini as the picture to edit */
   const officialThumbAsDataUrl = (root: string, orientation: 'horizontal' | 'vertical'): string => {
-    const src = path.join(root, '03_Miniaturas', orientation === 'vertical' ? 'Miniatura_Vertical_9x16.png' : 'Miniatura_Horizontal_16x9.png');
+    const src = officialThumbFile(root, orientation);
     if (!fs.existsSync(src)) return '';
     const tmpOut = path.join(os.tmpdir(), `huellas_lang_thumb_${process.pid}_${Date.now()}.jpg`);
     try {
@@ -1032,6 +1091,52 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       try {
         fs.unlinkSync(tmpOut);
       } catch {}
+    }
+  };
+
+  const officialThumbFile = (root: string, orientation: 'horizontal' | 'vertical') =>
+    path.join(root, '03_Miniaturas', orientation === 'vertical' ? 'Miniatura_Vertical_9x16.png' : 'Miniatura_Horizontal_16x9.png');
+
+  /**
+   * The picture Gemini returned, enlarged to 8K, with the two branded corners copied from the official thumbnail
+   * through a soft-edged mask: the logo and the badge end up identical to the Spanish one, with no second outline.
+   * Returns null when it could not be done.
+   */
+  const composeWithOfficialCorners = (raw: Buffer, officialFile: string, orientation: 'horizontal' | 'vertical'): Buffer | null => {
+    const rects = deps.thumbMarkRects ? deps.thumbMarkRects(orientation) : [];
+    if (!rects.length) return null;
+    const [outW, outH] = orientation === 'vertical' ? [4320, 7680] : [7680, 4320];
+    const tmpBase = path.join(os.tmpdir(), `huellas_lang_corner_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+    const tmpIn = `${tmpBase}_in`;
+    const tmpMask = `${tmpBase}_mask.pgm`;
+    const tmpOut = `${tmpBase}_out.png`;
+    try {
+      fs.writeFileSync(tmpIn, raw);
+      fs.writeFileSync(tmpMask, buildBrandCornerMaskPgm(rects, outW, outH).pgm);
+      const filter = [
+        // Same enlargement as the official thumbnail: fill the 8K frame, trim the few pixels of aspect difference
+        `[0:v]scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${outW}:${outH},setsar=1,format=rgba[base]`,
+        `[1:v]scale=${outW}:${outH}:flags=lanczos,setsar=1,format=rgba[off]`,
+        `[2:v]scale=${outW}:${outH}:flags=bicubic,format=gray[mask]`,
+        `[off][mask]alphamerge[offa]`,
+        `[base][offa]overlay=format=rgb,format=rgb24[out]`,
+      ].join(';');
+      execFileSync(
+        deps.ffmpegPath(),
+        ['-loglevel', 'error', '-y', '-i', tmpIn, '-i', officialFile, '-i', tmpMask, '-filter_complex', filter, '-map', '[out]', '-frames:v', '1', tmpOut],
+        { stdio: 'ignore', timeout: 240000 }
+      );
+      const out = fs.existsSync(tmpOut) ? fs.readFileSync(tmpOut) : null;
+      return out && out.length > 1000 ? out : null;
+    } catch (e: any) {
+      console.warn('[LangVersions] No se pudieron copiar el logo y el sello de la miniatura oficial:', e?.message || e);
+      return null;
+    } finally {
+      for (const f of [tmpIn, tmpMask, tmpOut]) {
+        try {
+          fs.unlinkSync(f);
+        } catch {}
+      }
     }
   };
 
@@ -1155,9 +1260,18 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const root = doc ? docRoot(doc) : '';
       if (!root) return fail('No se encontró la carpeta del documental en este Mac.');
       const raw = Buffer.from(imageDataUrl.replace(/^data:[^;]+;base64,/, ''), 'base64');
-      const stamped = deps.stampThumbnail(raw, parsed.orientation);
-      // The stamping returns the same buffer when it could not finish: nothing is saved then
-      if (stamped === raw) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello.');
+      // Gemini keeps the logo and the badge of the picture it edited, but redraws them slightly off: both corners
+      // are copied from the official thumbnail instead of stamping the marks a second time on top.
+      const officialFile = officialThumbFile(root, parsed.orientation);
+      let stamped: Buffer | null = null;
+      if (fs.existsSync(officialFile)) {
+        stamped = composeWithOfficialCorners(raw, officialFile, parsed.orientation);
+        if (!stamped) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello de la miniatura oficial.');
+      } else {
+        stamped = deps.stampThumbnail(raw, parsed.orientation);
+        // The stamping returns the same buffer when it could not finish: nothing is saved then
+        if (stamped === raw) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello.');
+      }
       const dest = outFile(root, parsed.lang, 'thumbnail', parsed.orientation);
       writeFileWhole(dest, stamped);
       patchCache(parsed.docId, parsed.lang.code, (c) => {

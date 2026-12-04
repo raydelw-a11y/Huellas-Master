@@ -12760,6 +12760,37 @@ function stampBrandMarksOnThumbnailServer(img: Buffer, orientation: 'vertical' |
   }
 }
 
+/** Where the logo and the badge sit on a stamped thumbnail, as fractions of the frame (same geometry as the stamp) */
+function thumbBrandMarkRectsServer(orientation: 'vertical' | 'horizontal'): Array<{ x: number; y: number; w: number; h: number }> {
+  const g = THUMB_BRAND_GEOMETRY[orientation];
+  // Height over width of a PNG, read from its header
+  const pngAspect = (buf: Buffer | null, fallback: number): number => {
+    try {
+      if (buf && buf.length > 24 && buf.readUInt32BE(0) === 0x89504e47) {
+        const w = buf.readUInt32BE(16);
+        const h = buf.readUInt32BE(20);
+        if (w > 0 && h > 0) return h / w;
+      }
+    } catch {}
+    return fallback;
+  };
+  let logoBuf: Buffer | null = null;
+  try {
+    const logoDataUrl = resolveOfficialLogoPayloadServer().logoDataUrl;
+    if (logoDataUrl && logoDataUrl.startsWith('data:image/')) logoBuf = Buffer.from(logoDataUrl.replace(/^data:[^;]+;base64,/, ''), 'base64');
+  } catch {}
+  let badgeBuf: Buffer | null = null;
+  try {
+    badgeBuf = fs.readFileSync(THUMB_BADGE_FILES[orientation]);
+  } catch {}
+  const logoH = g.logo.w * pngAspect(logoBuf, 1.25);
+  const badgeH = g.badge.w * pngAspect(badgeBuf, 0.75);
+  return [
+    { x: g.logo.x / g.refW, y: g.logo.y / g.refH, w: g.logo.w / g.refW, h: logoH / g.refH },
+    { x: g.badge.x / g.refW, y: g.badge.y / g.refH, w: g.badge.w / g.refW, h: badgeH / g.refH },
+  ];
+}
+
 app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
   try {
     // A thumbnail in another language (its order carries its own mark in the documentary id): saved in
@@ -33210,6 +33241,7 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
   synthesize: (opts) => synthesizeSpeechCore({ ...opts, consistencyMode: true }),
   ffmpegPath: () => getFfmpegPath(),
   stampThumbnail: (img, orientation) => stampBrandMarksOnThumbnailServer(img, orientation),
+  thumbMarkRects: (orientation) => thumbBrandMarkRectsServer(orientation),
   enqueueGeminiOrder: (cmd) => {
     pendingGeminiCommands.set(String(cmd.commandId), cmd as PendingGeminiCommandItem);
     if (Date.now() - lastHuellasAppWindowPollAt > 5000) wakeExtensionInHuellasAppBrowser();
