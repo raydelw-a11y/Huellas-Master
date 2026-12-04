@@ -7539,6 +7539,10 @@ function exportClipOutsideWindows(
 }
 
 // -- Solo audio (other languages): the documentary's finished 16:9 video and the check against it -----------
+// (the editor's montage lives in each browser and is shared through the Mac; a browser that could not take the
+// shared one — its storage full, or opened from another address — works with a montage that is not the video's)
+const LANG_STEM_MONTAGE_HINT =
+  'Si no cambiaste el montaje después de exportar, este navegador no tiene el montaje al día: hazlo desde el navegador donde editas el documental. Si sí lo cambiaste (clips, voz, música, gancho o Intro/Outro), exporta el video otra vez.';
 interface ExportedMasterRef {
   file: string;
   fileName: string;
@@ -7607,8 +7611,7 @@ async function checkLangStemAgainstExport(opts: {
   targetRoot: string;
 }): Promise<LangStemCheck> {
   const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
-  const changedHint =
-    'Algo del montaje cambió después de exportar el video (clips, voz, música, gancho o los interruptores de Intro/Outro). Para tener el audio de los otros idiomas hay que exportar el video completo otra vez.';
+  const changedHint = LANG_STEM_MONTAGE_HINT;
   const refSec = await probeMediaDurationSec(opts.ffmpegBin, opts.referenceFile);
   if (opts.master.onMac && refSec > 20) {
     const masterSec = await probeMediaDurationSec(opts.ffmpegBin, opts.master.file);
@@ -7616,7 +7619,7 @@ async function checkLangStemAgainstExport(opts: {
       return {
         ok: false,
         compared: 'audio',
-        note: `Solo audio: el montaje actual dura ${clock(refSec + opts.hookSec)} y el video exportado ${clock(masterSec)}. ${changedHint} No se guardó nada.`,
+        note: `el montaje actual dura ${clock(refSec + opts.hookSec)} y el video exportado ${clock(masterSec)}. ${changedHint} No se guardó nada.`,
       };
     }
     const match = await compareAudioAtPoints({
@@ -7639,7 +7642,7 @@ async function checkLangStemAgainstExport(opts: {
       return {
         ok: false,
         compared: 'audio',
-        note: `Solo audio: el sonido del montaje actual no es el del video exportado (solo ${match.alike} de ${match.checked} puntos iguales). ${changedHint} No se guardó nada.`,
+        note: `el sonido del montaje de este navegador no es el del video exportado (solo ${match.alike} de ${match.checked} puntos iguales). ${changedHint} No se guardó nada.`,
         detail,
       };
     }
@@ -7807,6 +7810,32 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         throw new Error(
           'Solo audio: falta Subtitulos.srt en 01_Guion_y_SEO (lo deja la exportación del video). Sin él no hay tiempos para los otros idiomas: usa «Renderizar y Exportar».'
         );
+      }
+      // Said at once, before minutes of work: a montage that does not even last what the exported video lasts
+      // cannot be its sound (the full comparison of the sound itself comes at the end)
+      if (langStemRef.onMac) {
+        const masterSec = await probeMediaDurationSec(getFfmpegPath(), langStemRef.file);
+        let montageEndSec = 0;
+        let slotClock = 0;
+        (Array.isArray(clips) ? clips : []).forEach((cc: any) => {
+          const sl = exportClipSlot(cc, slotClock);
+          slotClock = sl.start + sl.dur;
+          montageEndSec = Math.max(montageEndSec, slotClock);
+        });
+        const leftOutSec = brandSkipRanges.reduce((acc, r) => acc + Math.max(0, r.end - r.start), 0);
+        let hookSecGuess = 0;
+        if (req.body?.includeHookBlock === true && isHookIntroPlacement((readDocumentaries() || []).find((d: any) => d && d.id === docId))) {
+          try {
+            hookSecGuess = hookDurationSec(readHookBlock(String(docId)));
+          } catch {}
+        }
+        const montageSec = montageEndSec - leftOutSec + hookSecGuess;
+        if (masterSec > 20 && montageEndSec > 20 && Math.abs(montageSec - masterSec) > 2) {
+          const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+          throw new Error(
+            `el montaje que tiene este navegador dura ${mmss(montageSec)} y el video exportado ${mmss(masterSec)}. ${LANG_STEM_MONTAGE_HINT}`
+          );
+        }
       }
     }
 

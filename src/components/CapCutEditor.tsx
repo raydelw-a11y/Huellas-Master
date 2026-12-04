@@ -18015,6 +18015,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       }
       langStemResultRef.current = { ok: false, message: 'La Mac no terminó de preparar la música y los efectos.' };
       try {
+        // The montage must be the shared one (the Mac's) before its sound is made: a browser that has just
+        // opened the documentary may still be on its own older copy
+        const stemDocId = montageActiveDocIdRef.current;
+        if (stemDocId) {
+          await syncMontageWithMacRef.current(stemDocId).catch(() => {});
+          await new Promise((r) => window.setTimeout(r, 1500));
+        }
         await exportMasterVideoRef.current('solo-audio');
       } catch (e: any) {
         return { ok: false, message: String(e?.message || e || 'Error al preparar la música y los efectos.') };
