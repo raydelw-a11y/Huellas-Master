@@ -30,7 +30,10 @@ export interface LangVersionDef {
   ttsInstruction: string;
 }
 
-// The order the user gave (2026-12-03). English: only the thumbnail, YouTube dubs and subtitles it by itself.
+// The order the user gave (2026-12-04): from the most to the least watched on YouTube; the page shows the
+// cards in this order. English: only the title, description and thumbnail, YouTube dubs and subtitles it by
+// itself. Chinese is written in Traditional characters (YouTube is blocked in mainland China; its Chinese
+// audience is Taiwan and Hong Kong) and keeps the code 'zh' and the name 'Chino', so its folder stays the same.
 export const LANG_VERSIONS: LangVersionDef[] = [
   {
     code: 'en',
@@ -38,6 +41,13 @@ export const LANG_VERSIONS: LangVersionDef[] = [
     english: 'English',
     kinds: ['seo', 'thumbnail'],
     ttsInstruction: 'Speak in English with a native, neutral documentary narrator accent.',
+  },
+  {
+    code: 'pt',
+    name: 'Portugués',
+    english: 'Brazilian Portuguese',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Brazilian Portuguese with a native, neutral, solemn documentary narrator accent.',
   },
   {
     code: 'ar',
@@ -48,19 +58,26 @@ export const LANG_VERSIONS: LangVersionDef[] = [
     ttsInstruction: 'Speak in Modern Standard Arabic (fusha) with a native, solemn documentary narrator delivery.',
   },
   {
-    code: 'zh',
-    name: 'Chino',
-    english: 'Simplified Chinese (Mandarin)',
+    code: 'hi',
+    name: 'Hindi',
+    english: 'Hindi (Devanagari script)',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
-    cjk: true,
-    ttsInstruction: 'Speak in Mandarin Chinese (Putonghua) with a native, solemn documentary narrator delivery.',
+    ttsInstruction: 'Speak in Hindi with a native, clear, solemn documentary narrator delivery.',
   },
   {
-    code: 'pt',
-    name: 'Portugués',
-    english: 'Brazilian Portuguese',
+    code: 'id',
+    name: 'Indonesio',
+    english: 'Indonesian (Bahasa Indonesia)',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
-    ttsInstruction: 'Speak in Brazilian Portuguese with a native, neutral, solemn documentary narrator accent.',
+    ttsInstruction: 'Speak in Indonesian (Bahasa Indonesia) with a native, neutral, solemn documentary narrator accent.',
+  },
+  {
+    code: 'ja',
+    name: 'Japonés',
+    english: 'Japanese',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    cjk: true,
+    ttsInstruction: 'Speak in Japanese (standard Tokyo Japanese) with a native, solemn documentary narrator delivery.',
   },
   {
     code: 'fr',
@@ -82,6 +99,14 @@ export const LANG_VERSIONS: LangVersionDef[] = [
     english: 'Italian',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Italian with a native, solemn documentary narrator accent.',
+  },
+  {
+    code: 'zh',
+    name: 'Chino',
+    english: 'Traditional Chinese (Mandarin, Taiwan)',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    cjk: true,
+    ttsInstruction: 'Speak in Mandarin Chinese with a native Taiwanese Mandarin accent and a solemn documentary narrator delivery.',
   },
 ];
 
