@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-04T18:19:58.493Z",
+    "updatedAt": "2026-12-04T18:32:05.290Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796408398493",
+      "PROMPTS_RESTORED_AT": "1796409125290",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -2761,12 +2761,18 @@
         "videoPrompt": "Clip 20: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at low angle with a slow tilt upward from ceramic mercury flasks and crushed silver ore cakes spread across a sunlit colonial stone amalgamation patio toward rising highland hills. Smooth fluid-head motion, gravity-locked flasks and tools, steady highland light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of cool mountain breeze, faint distant stamp-mill thudding, gravel shifting. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_20_generate_a_video_in_16_9",
         "narrationSegment": "sin embargo, llegó a partir de la década de 1570. La clave fue la amalgamación con mercurio, aplicada a escala",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "20_generate_a_video_in_16_9_67802f5b_4K.mp4",
+        "videoSavedAt": 1796409116207,
+        "videoDiscardOverriddenAt": 1796409116207,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-21-1796349473972-21",
