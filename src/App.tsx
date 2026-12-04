@@ -198,6 +198,7 @@ import {
   type Stage1Proposal,
 } from './utils/stage1Proposals';
 import Stage1ProposalsPanel from './components/Stage1ProposalsPanel';
+import LanguageVersionsPanel from './components/LanguageVersionsPanel';
 import {
   Stage1CheckPanel,
   Stage1DesignPanel,
@@ -274,7 +275,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:16 PM - 12/03/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:04 PM - 12/03/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -22072,6 +22073,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     </div>
                   </div>
                 </div>
+                {/* Other languages for YouTube: extra files, never part of the editor or the export */}
+                <LanguageVersionsPanel docId={activeDoc.id} kind="voice" />
               </div>
             )}
 
@@ -22238,6 +22241,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               };
 
               return (
+                <div className="space-y-6">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   <div className="bg-[#14120f] border border-slate-800 rounded-2xl p-6 space-y-5">
                     <div className="flex items-center justify-between flex-wrap gap-3">
@@ -23340,6 +23344,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       </div>
                     );
                   })()}
+                </div>
+                {/* Other languages for YouTube: the official thumbnail with its text translated */}
+                <LanguageVersionsPanel
+                  docId={activeDoc.id}
+                  kind="thumbnail"
+                  defaultOrientation={currentOrientation === 'VERTICAL_9X16' ? 'vertical' : 'horizontal'}
+                />
                 </div>
               );
             })()}
@@ -28230,6 +28241,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     </button>
                   </div>
                 </div>
+                {/* Other languages for YouTube: the same subtitles and times, translated */}
+                <LanguageVersionsPanel docId={activeDoc.id} kind="srt" />
               </div>
             )}
 

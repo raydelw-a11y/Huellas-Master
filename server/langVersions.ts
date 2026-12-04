@@ -1,0 +1,1393 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import crypto from 'crypto';
+import { execFile, execFileSync } from 'child_process';
+
+// Other-language versions of a documentary, for YouTube: the thumbnail, the subtitles (.srt) and the narrator's
+// voice. Spanish is the documentary itself; these are extra files made one by one, by hand, and saved in the
+// documentary's folder (08_Idiomas/<language>/). They never enter the editor or the exported video.
+//
+// The video is the same for every language, so the clock of everything here is the FINAL VIDEO's: the subtitles
+// file the exporter leaves next to the video (01_Guion_y_SEO/Subtitulos*.srt). Each Spanish sentence keeps its
+// start and end; its translation takes exactly those times in the .srt, and the translated voice is recorded
+// paragraph by paragraph and laid on the second where the Spanish paragraph starts.
+
+export type LangKind = 'thumbnail' | 'srt' | 'voice';
+
+export interface LangVersionDef {
+  /** Suffix of the files and id on the page */
+  code: string;
+  /** Name shown on the page (Spanish) */
+  name: string;
+  /** Name given to Gemini */
+  english: string;
+  kinds: LangKind[];
+  /** Written without spaces between words */
+  cjk?: boolean;
+  rtl?: boolean;
+  /** How the narrator is told to speak */
+  ttsInstruction: string;
+}
+
+// The order the user gave (2026-12-03). English: only the thumbnail, YouTube dubs and subtitles it by itself.
+export const LANG_VERSIONS: LangVersionDef[] = [
+  {
+    code: 'en',
+    name: 'Inglés',
+    english: 'English',
+    kinds: ['thumbnail'],
+    ttsInstruction: 'Speak in English with a native, neutral documentary narrator accent.',
+  },
+  {
+    code: 'ar',
+    name: 'Árabe',
+    english: 'Modern Standard Arabic',
+    kinds: ['thumbnail', 'srt', 'voice'],
+    rtl: true,
+    ttsInstruction: 'Speak in Modern Standard Arabic (fusha) with a native, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'zh',
+    name: 'Chino',
+    english: 'Simplified Chinese (Mandarin)',
+    kinds: ['thumbnail', 'srt', 'voice'],
+    cjk: true,
+    ttsInstruction: 'Speak in Mandarin Chinese (Putonghua) with a native, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'pt',
+    name: 'Portugués',
+    english: 'Brazilian Portuguese',
+    kinds: ['thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Brazilian Portuguese with a native, neutral, solemn documentary narrator accent.',
+  },
+  {
+    code: 'fr',
+    name: 'Francés',
+    english: 'French',
+    kinds: ['thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in French (France) with a native, solemn documentary narrator accent.',
+  },
+  {
+    code: 'de',
+    name: 'Alemán',
+    english: 'German',
+    kinds: ['thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in German (Hochdeutsch) with a native, solemn documentary narrator accent.',
+  },
+  {
+    code: 'it',
+    name: 'Italiano',
+    english: 'Italian',
+    kinds: ['thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Italian with a native, solemn documentary narrator accent.',
+  },
+];
+
+export const LANG_OUTPUT_FOLDER = '08_Idiomas';
+/** A thumbnail order for another language travels with this mark in its documentary id, so nothing that
+ *  handles the official (Spanish) thumbnail ever takes it for its own. */
+const THUMB_ID_MARK = '__lang_';
+
+export interface LangVersionDeps {
+  dataDir: string;
+  readDocumentaries: () => any[];
+  resolveDocFolder: (doc: any) => string;
+  askGemini: (prompt: string, timeoutMs?: number) => Promise<{ ok: boolean; response?: string; error?: string }>;
+  synthesize: (opts: {
+    text: string;
+    voice?: string;
+    style?: string;
+    speed?: string;
+    language?: string;
+    languageInstruction?: string;
+    paceWordCount?: number;
+  }) => Promise<{ buffer: Buffer; providerUsed: string }>;
+  ffmpegPath: () => string;
+  stampThumbnail: (img: Buffer, orientation: 'vertical' | 'horizontal') => Buffer;
+  enqueueGeminiOrder: (cmd: Record<string, any>) => void;
+  readHookBlock?: (docId: string) => any;
+  extensionSeenAgoMs: () => number | null;
+}
+
+interface Cue {
+  start: number;
+  end: number;
+  text: string;
+}
+interface Sentence {
+  idx: number;
+  start: number;
+  end: number;
+  text: string;
+  key: string;
+  cues: Cue[];
+}
+interface BaseTiming {
+  file: string;
+  fileName: string;
+  mtimeMs: number;
+  cues: Cue[];
+  sentences: Sentence[];
+  hookLines: number;
+}
+interface VoiceSegment {
+  idx: number;
+  start: number;
+  end: number;
+  sentences: Sentence[];
+}
+interface LangCache {
+  version: 1;
+  lang: string;
+  /** Translation of each Spanish sentence, by the hash of its text (it survives a new export with new times) */
+  sentences: Record<string, string>;
+  thumb?: { source: string; text: string; edited?: boolean };
+  srt?: { cues: number; baseFile: string; baseMtimeMs: number; at: number };
+  voice?: {
+    durationSec: number;
+    segments: number;
+    spedUp: number;
+    slowed: number;
+    maxLateSec: number;
+    videoDurationSec: number;
+    baseFile: string;
+    baseMtimeMs: number;
+    at: number;
+  };
+  thumbFiles?: Record<string, { at: number; text: string }>;
+  updatedAt: number;
+}
+interface LangJob {
+  status: 'queued' | 'running' | 'done' | 'error' | 'cancelled';
+  step: string;
+  done: number;
+  total: number;
+  error?: string;
+  startedAt: number;
+  finishedAt?: number;
+  cancel?: boolean;
+}
+
+const SR = 24000;
+const sha1 = (s: string) => crypto.createHash('sha1').update(s, 'utf8').digest('hex');
+const normText = (s: string) => String(s || '').replace(/\s+/g, ' ').trim();
+const sentenceKey = (text: string) => sha1(normText(text).toLocaleLowerCase('es-ES')).slice(0, 20);
+const wordCount = (s: string) => normText(s).split(' ').filter(Boolean).length;
+const langByCode = (code: string) => LANG_VERSIONS.find((l) => l.code === String(code || '').trim().toLowerCase()) || null;
+
+// ---------------------------------------------------------------------------------------------------------
+// Subtitles text
+// ---------------------------------------------------------------------------------------------------------
+
+export function parseSrtCues(raw: string): Cue[] {
+  const out: Cue[] = [];
+  const toSec = (h: string, m: string, s: string, ms: string) =>
+    Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(String(ms).padEnd(3, '0').slice(0, 3)) / 1000;
+  for (const block of String(raw || '').replace(/^﻿/, '').replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
+    const lines = block.split('\n').map((l) => l.trim());
+    const tIdx = lines.findIndex((l) => l.includes('-->'));
+    if (tIdx < 0) continue;
+    const m = lines[tIdx].match(/(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)/);
+    if (!m) continue;
+    const text = normText(
+      lines
+        .slice(tIdx + 1)
+        .join(' ')
+        .replace(/<[^>]+>/g, '')
+    );
+    if (!text) continue;
+    const start = toSec(m[1], m[2], m[3], m[4]);
+    const end = toSec(m[5], m[6], m[7], m[8]);
+    if (!(end > start)) continue;
+    out.push({ start, end, text });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+function srtClock(sec: number): string {
+  const totalMs = Math.max(0, Math.round(sec * 1000));
+  const h = Math.floor(totalMs / 3600000);
+  const m = Math.floor((totalMs % 3600000) / 60000);
+  const s = Math.floor((totalMs % 60000) / 1000);
+  const ms = totalMs % 1000;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+}
+
+export function serializeSrtCues(cues: Cue[]): string {
+  return (
+    cues.map((c, i) => `${i + 1}\n${srtClock(c.start)} --> ${srtClock(c.end)}\n${c.text}`).join('\n\n') + '\n'
+  );
+}
+
+const SENTENCE_END = /[.!?…。！？]["'»”’)\]]*$/;
+
+/** Captions joined into sentences: a sentence ends at its full stop (or before a long silence). */
+export function groupCuesIntoSentences(cues: Cue[]): Sentence[] {
+  const out: Sentence[] = [];
+  let cur: Cue[] = [];
+  const close = () => {
+    if (cur.length === 0) return;
+    const text = normText(cur.map((c) => c.text).join(' '));
+    out.push({ idx: out.length, start: cur[0].start, end: cur[cur.length - 1].end, text, key: sentenceKey(text), cues: cur });
+    cur = [];
+  };
+  for (let i = 0; i < cues.length; i++) {
+    const c = cues[i];
+    cur.push(c);
+    const next = cues[i + 1];
+    const gap = next ? next.start - c.end : Infinity;
+    const chars = cur.reduce((n, x) => n + x.text.length + 1, 0);
+    if (SENTENCE_END.test(c.text) || gap >= 1.5 || chars > 420) close();
+  }
+  close();
+  return out;
+}
+
+/** A translated sentence cut into `weights.length` pieces of similar share (never an empty piece). */
+function splitByWeights(text: string, weights: number[], cjk: boolean): string[] {
+  const n = weights.length;
+  const clean = normText(text);
+  if (n <= 1) return [clean];
+  const total = weights.reduce((a, b) => a + b, 0) || n;
+  if (cjk) {
+    const chars = Array.from(clean);
+    if (chars.length < n * 2) return [clean];
+    const parts: string[] = [];
+    let from = 0;
+    let acc = 0;
+    for (let k = 0; k < n - 1; k++) {
+      acc += weights[k];
+      let cut = Math.round((acc / total) * chars.length);
+      cut = Math.max(from + 1, Math.min(chars.length - (n - 1 - k), cut));
+      // A break right after a comma or a stop near the share, when there is one
+      let best = -1;
+      for (let d = 0; d <= 4; d++) {
+        for (const cand of [cut - d, cut + d]) {
+          if (cand > from && cand < chars.length - (n - 2 - k) && /[，。、；：！？,.;:!?]/.test(chars[cand - 1])) {
+            best = cand;
+            break;
+          }
+        }
+        if (best > 0) break;
+      }
+      if (best > 0) cut = best;
+      // Never start a piece with a punctuation mark
+      while (cut < chars.length - (n - 1 - k) && /[，。、；：！？,.;:!?」』”’）)]/.test(chars[cut])) cut++;
+      parts.push(chars.slice(from, cut).join('').trim());
+      from = cut;
+    }
+    parts.push(chars.slice(from).join('').trim());
+    return parts.filter(Boolean);
+  }
+  const words = clean.split(' ');
+  if (words.length < n) return [clean];
+  const totalChars = clean.length;
+  const parts: string[] = [];
+  let wi = 0;
+  let acc = 0;
+  let usedChars = 0;
+  for (let k = 0; k < n - 1; k++) {
+    acc += weights[k];
+    const target = (acc / total) * totalChars;
+    const piece: string[] = [];
+    // At least one word per piece, and enough words left for the pieces that follow
+    while (wi < words.length - (n - 1 - k)) {
+      const w = words[wi];
+      const after = usedChars + w.length + 1;
+      if (piece.length > 0 && Math.abs(after - target) > Math.abs(usedChars - target)) break;
+      piece.push(w);
+      usedChars = after;
+      wi++;
+    }
+    parts.push(piece.join(' '));
+  }
+  parts.push(words.slice(wi).join(' '));
+  return parts.filter(Boolean);
+}
+
+/** The .srt of another language: the same cues and times as the Spanish one, each sentence translated. */
+export function buildTranslatedCues(sentences: Sentence[], translations: Record<string, string>, cjk: boolean): Cue[] {
+  const out: Cue[] = [];
+  for (const s of sentences) {
+    const t = normText(translations[s.key] || '');
+    if (!t) continue;
+    const parts = splitByWeights(
+      t,
+      s.cues.map((c) => Math.max(1, c.text.length)),
+      cjk
+    );
+    if (parts.length === s.cues.length) {
+      s.cues.forEach((c, i) => out.push({ start: c.start, end: c.end, text: parts[i] }));
+    } else {
+      // Fewer pieces than Spanish captions (a short translation): the last piece stays until the sentence ends
+      parts.forEach((p, i) => {
+        const first = s.cues[i];
+        const last = i === parts.length - 1 ? s.cues[s.cues.length - 1] : s.cues[i];
+        out.push({ start: first.start, end: last.end, text: p });
+      });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Voice: paragraphs and their place on the video's clock
+// ---------------------------------------------------------------------------------------------------------
+
+/** Sentences joined into the stretches the narrator records in one go (a paragraph: until a long pause). */
+export function buildVoiceSegments(sentences: Sentence[]): VoiceSegment[] {
+  if (sentences.length === 0) return [];
+  const cut = (gapMin: number): Sentence[][] => {
+    const groups: Sentence[][] = [];
+    let cur: Sentence[] = [];
+    for (let i = 0; i < sentences.length; i++) {
+      cur.push(sentences[i]);
+      const next = sentences[i + 1];
+      if (!next || next.start - sentences[i].end >= gapMin) {
+        groups.push(cur);
+        cur = [];
+      }
+    }
+    return groups;
+  };
+  // A paragraph pause is about 1.5–2 s and the pause between two sentences about 0.9 s. Fewer, longer stretches
+  // when there would be too many recordings (each one is a call of the daily voice quota).
+  let gapMin = 1.45;
+  let groups = cut(gapMin);
+  while (groups.length > 34 && gapMin < 3) {
+    gapMin += 0.15;
+    groups = cut(gapMin);
+  }
+  // A stretch too long for one recording is cut at its longest inner pause
+  const MAX_CHARS = 1500;
+  const splitLong = (g: Sentence[]): Sentence[][] => {
+    const chars = g.reduce((n, s) => n + s.text.length + 1, 0);
+    if (chars <= MAX_CHARS || g.length < 2) return [g];
+    let bestI = -1;
+    let bestScore = -1;
+    let acc = 0;
+    for (let i = 0; i < g.length - 1; i++) {
+      acc += g[i].text.length + 1;
+      const gap = g[i + 1].start - g[i].end;
+      // The longest pause, preferring one near the middle
+      const centred = 1 - Math.abs(acc / chars - 0.5);
+      const score = gap * 2 + centred;
+      if (score > bestScore) {
+        bestScore = score;
+        bestI = i;
+      }
+    }
+    return [...splitLong(g.slice(0, bestI + 1)), ...splitLong(g.slice(bestI + 1))];
+  };
+  return groups
+    .flatMap(splitLong)
+    .map((g, idx) => ({ idx, start: g[0].start, end: g[g.length - 1].end, sentences: g }));
+}
+
+function readWavPcm(wav: Buffer): { pcm: Int16Array; sampleRate: number } {
+  if (wav.length < 44 || wav.toString('latin1', 0, 4) !== 'RIFF') {
+    // Raw PCM (the narrator's engine normally answers WAV)
+    const n = wav.length >> 1;
+    const pcm = new Int16Array(n);
+    for (let i = 0; i < n; i++) pcm[i] = wav.readInt16LE(i * 2);
+    return { pcm, sampleRate: SR };
+  }
+  let sampleRate = SR;
+  let channels = 1;
+  let off = 12;
+  let dataStart = 44;
+  let dataLen = wav.length - 44;
+  while (off + 8 <= wav.length) {
+    const id = wav.toString('latin1', off, off + 4);
+    const size = wav.readUInt32LE(off + 4);
+    if (id === 'fmt ') {
+      channels = wav.readUInt16LE(off + 10) || 1;
+      sampleRate = wav.readUInt32LE(off + 12) || SR;
+    } else if (id === 'data') {
+      dataStart = off + 8;
+      dataLen = Math.min(size, wav.length - dataStart);
+      break;
+    }
+    off += 8 + size + (size % 2);
+  }
+  const frames = Math.floor(dataLen / (2 * channels));
+  const pcm = new Int16Array(frames);
+  for (let i = 0; i < frames; i++) pcm[i] = wav.readInt16LE(dataStart + i * 2 * channels);
+  return { pcm, sampleRate };
+}
+
+function pcmToWavBuffer(pcm: Int16Array, sampleRate = SR): Buffer {
+  const data = Buffer.alloc(pcm.length * 2);
+  for (let i = 0; i < pcm.length; i++) data.writeInt16LE(pcm[i], i * 2);
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0);
+  h.writeUInt32LE(36 + data.length, 4);
+  h.write('WAVE', 8);
+  h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(sampleRate, 24);
+  h.writeUInt32LE(sampleRate * 2, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write('data', 36);
+  h.writeUInt32LE(data.length, 40);
+  return Buffer.concat([h, data]);
+}
+
+/** Silence taken off both ends (a short breath of room is kept), so the stretch starts on its second. */
+function trimSilence(pcm: Int16Array, sampleRate: number): Int16Array {
+  const win = Math.max(1, Math.round(sampleRate * 0.01));
+  const thr = 0.006 * 32768;
+  const loud = (from: number) => {
+    let sum = 0;
+    const to = Math.min(pcm.length, from + win);
+    for (let i = from; i < to; i++) sum += pcm[i] * pcm[i];
+    return Math.sqrt(sum / Math.max(1, to - from)) > thr;
+  };
+  let a = 0;
+  while (a + win < pcm.length && !loud(a)) a += win;
+  let b = pcm.length - win;
+  while (b > a && !loud(b)) b -= win;
+  const pad = Math.round(sampleRate * 0.03);
+  const from = Math.max(0, a - pad);
+  const to = Math.min(pcm.length, b + win + pad);
+  return to > from ? pcm.subarray(from, to) : pcm;
+}
+
+/** Loudness of the spoken part (silences left out) */
+function activeRms(pcm: Int16Array): number {
+  let sum = 0;
+  let n = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const v = pcm[i] / 32768;
+    if (Math.abs(v) > 0.01) {
+      sum += v * v;
+      n++;
+    }
+  }
+  return n > 0 ? Math.sqrt(sum / n) : 0;
+}
+
+/**
+ * Where each recorded stretch goes on the video's clock. A stretch starts on the second its Spanish paragraph
+ * starts; when it is longer than the room until the next paragraph it is played a little faster (up to
+ * `maxTempo`), and only what still does not fit pushes the next one later.
+ */
+export function planVoicePlacement(
+  segs: Array<{ start: number; esDur: number; dur: number }>,
+  opts: { maxTempo?: number; minTempo?: number; gapSec?: number } = {}
+): Array<{ at: number; tempo: number; outDur: number; lateSec: number }> {
+  const maxTempo = opts.maxTempo ?? 1.3;
+  const minTempo = opts.minTempo ?? 0.92;
+  const gapSec = opts.gapSec ?? 0.12;
+  const out: Array<{ at: number; tempo: number; outDur: number; lateSec: number }> = [];
+  let prevEnd = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    const at = Math.max(s.start, prevEnd + (i > 0 ? gapSec : 0));
+    const next = segs[i + 1];
+    const room = next ? next.start - gapSec - at : Infinity;
+    let tempo = 1;
+    if (Number.isFinite(room) && s.dur > room) tempo = Math.min(maxTempo, s.dur / Math.max(0.5, room));
+    // Much shorter than the Spanish paragraph: a little slower, so the picture is not left without voice too long
+    else if (s.esDur > 3 && s.dur < s.esDur * 0.85) tempo = Math.max(minTempo, s.dur / (s.esDur * 0.92));
+    const outDur = s.dur / tempo;
+    out.push({ at, tempo, outDur, lateSec: Math.max(0, at - s.start) });
+    prevEnd = at + outDur;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Routes and jobs
+// ---------------------------------------------------------------------------------------------------------
+
+export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
+  const WORK_DIR = path.join(deps.dataDir, 'lang-versions');
+  const jobs = new Map<string, LangJob>();
+  const jobKey = (docId: string, lang: string, kind: LangKind | 'translate') => `${docId}|${lang}|${kind}`;
+  const pendingThumbs = new Map<string, { docId: string; lang: string; orientation: 'horizontal' | 'vertical'; text: string; at: number }>();
+  /** How the last thumbnail order of a language ended (set when the extension brings the image, or its failure) */
+  const thumbOutcome = new Map<string, { ok: boolean; error?: string; at: number }>();
+
+  const safeId = (docId: string) => String(docId || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+  const docWorkDir = (docId: string) => path.join(WORK_DIR, safeId(docId));
+  const cacheFile = (docId: string, lang: string) => path.join(docWorkDir(docId), `${lang}.json`);
+
+  const readCache = (docId: string, lang: string): LangCache => {
+    try {
+      const raw = JSON.parse(fs.readFileSync(cacheFile(docId, lang), 'utf8'));
+      if (raw && typeof raw === 'object' && raw.sentences && typeof raw.sentences === 'object') {
+        return { ...raw, version: 1, lang } as LangCache;
+      }
+    } catch {}
+    return { version: 1, lang, sentences: {}, updatedAt: 0 };
+  };
+  const writeCache = (docId: string, cache: LangCache) => {
+    const file = cacheFile(docId, cache.lang);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ ...cache, updatedAt: Date.now() }), 'utf8');
+    fs.renameSync(tmp, file);
+  };
+  /** Read, change and save in one go (two jobs of the same language never overwrite each other's part) */
+  const patchCache = (docId: string, lang: string, fn: (c: LangCache) => void): LangCache => {
+    const c = readCache(docId, lang);
+    fn(c);
+    writeCache(docId, c);
+    return c;
+  };
+
+  const findDoc = (docId: string) => deps.readDocumentaries().find((d: any) => d && d.id === docId) || null;
+  const docRoot = (doc: any): string => {
+    try {
+      const root = deps.resolveDocFolder(doc);
+      return root && fs.existsSync(root) ? root : '';
+    } catch {
+      return '';
+    }
+  };
+  const langFolder = (root: string, lang: LangVersionDef) => path.join(root, LANG_OUTPUT_FOLDER, `${lang.name} (${lang.code})`);
+  const outFile = (root: string, lang: LangVersionDef, kind: LangKind, orientation: 'horizontal' | 'vertical' = 'horizontal') => {
+    const dir = langFolder(root, lang);
+    if (kind === 'srt') return path.join(dir, `Subtitulos_${lang.code}.srt`);
+    if (kind === 'voice') return path.join(dir, `Voz_Narrativa_${lang.code}.mp3`);
+    return path.join(dir, orientation === 'vertical' ? `Miniatura_Vertical_9x16_${lang.code}.png` : `Miniatura_Horizontal_16x9_${lang.code}.png`);
+  };
+  const statOrNull = (file: string) => {
+    try {
+      return fs.statSync(file);
+    } catch {
+      return null;
+    }
+  };
+  /** Written whole or not at all (the folder is in iCloud: a half-written file would be uploaded) */
+  const writeFileWhole = (dest: string, data: Buffer | string) => {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const tmp = path.join(path.dirname(dest), `.__incoming_${process.pid}_${Date.now()}_${path.basename(dest)}.part`);
+    fs.writeFileSync(tmp, data);
+    fs.renameSync(tmp, dest);
+    try {
+      execFileSync('/usr/bin/chflags', ['nohidden', dest], { stdio: 'ignore' });
+    } catch {}
+  };
+
+  // -- the video's clock -----------------------------------------------------------------------------------
+
+  const loadBase = (doc: any): { base: BaseTiming | null; error: string } => {
+    const root = docRoot(doc);
+    if (!root) return { base: null, error: 'No se encontró la carpeta del documental en este Mac.' };
+    const find = (name: string) => {
+      for (const dir of [path.join(root, '01_Guion_y_SEO'), root]) {
+        const f = path.join(dir, name);
+        if (fs.existsSync(f)) return f;
+      }
+      return '';
+    };
+    const plain = find('Subtitulos.srt');
+    const mt = (f: string) => (f ? statOrNull(f)?.mtimeMs || 0 : 0);
+    // The exporter writes Subtitulos.srt first (the documentary's own clock) and, when the finished video does
+    // not follow that clock (a gancho in front, Intro/Outro left out), the file that does at the end. One left
+    // by an older export is older than Subtitulos.srt and is not taken.
+    const finals = ['Subtitulos_video_final.srt', 'Subtitulos_con_gancho.srt']
+      .map(find)
+      .filter((f) => f && mt(f) >= mt(plain) - 2000);
+    const file = finals[0] || plain;
+    if (!file) {
+      return {
+        base: null,
+        error:
+          'Todavía no hay subtítulos del video final. Exporta el video en el editor: al empezar deja Subtitulos.srt en 01_Guion_y_SEO, y de ahí salen los tiempos.',
+      };
+    }
+    let cues: Cue[] = [];
+    try {
+      cues = parseSrtCues(fs.readFileSync(file, 'utf8'));
+    } catch (e: any) {
+      return { base: null, error: `No se pudo leer ${path.basename(file)}: ${e?.message || e}` };
+    }
+    if (cues.length === 0) return { base: null, error: `${path.basename(file)} está vacío.` };
+
+    // Opción C: the gancho's spoken lines are in front of the documentary and are not in its subtitles file
+    let hookLines = 0;
+    const isHookShifted = path.basename(file) !== 'Subtitulos.srt';
+    if (isHookShifted && String(doc?.promptConfig?.UBICACION_INTRO_MARCA || '') === 'INTRO_POST_GANCHO' && deps.readHookBlock) {
+      try {
+        const hook = deps.readHookBlock(doc.id);
+        const lines: Cue[] = [];
+        for (const p of Array.isArray(hook?.audio) ? hook.audio : []) {
+          if (p?.kind !== 'voice' || !(Number(p.volume) > 0.001) || !(Number(p.durSec) > 0.2)) continue;
+          const text = normText(p.display || p.text || '');
+          if (!text) continue;
+          const start = Math.max(0, Number(p.startSec) || 0);
+          lines.push({ start, end: start + Number(p.durSec), text });
+        }
+        lines.sort((a, b) => a.start - b.start);
+        if (lines.length > 0 && lines[lines.length - 1].end <= cues[0].start + 0.5) {
+          hookLines = lines.length;
+          cues = [...lines, ...cues];
+        }
+      } catch {}
+    }
+    const hookCueSet = new Set(cues.slice(0, hookLines));
+    // Each gancho line is a sentence of its own, whatever its punctuation
+    const sentences = [
+      ...cues.slice(0, hookLines).map((c) => ({ start: c.start, end: c.end, text: c.text, cues: [c] })),
+      ...groupCuesIntoSentences(cues.filter((c) => !hookCueSet.has(c))),
+    ].map((s, idx) => ({ idx, start: s.start, end: s.end, text: s.text, key: sentenceKey(s.text), cues: s.cues }));
+    return {
+      base: { file, fileName: path.basename(file), mtimeMs: mt(file), cues, sentences, hookLines },
+      error: '',
+    };
+  };
+
+  // -- Gemini ----------------------------------------------------------------------------------------------
+
+  // One question at a time: each one opens its own temporary Gemini tab
+  let geminiChain: Promise<any> = Promise.resolve();
+  const askGeminiQueued = (prompt: string, timeoutMs: number) => {
+    const run = geminiChain.then(() => deps.askGemini(prompt, timeoutMs));
+    geminiChain = run.catch(() => null);
+    return run;
+  };
+  // One line: a line break in Gemini's box can send the order half written
+  const oneLine = (parts: string[]) =>
+    parts
+      .map((p) => normText(p))
+      .filter(Boolean)
+      .join('   |   ');
+  const parseMarked = (raw: string): Map<number, string> => {
+    const out = new Map<number, string>();
+    const re = /\[\[\s*(\d+)\s*\]\]\s*([\s\S]*?)(?=\[\[\s*\d+\s*\]\]|$)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(String(raw || ''))) !== null) {
+      const text = normText(m[2].replace(/\s*\|\s*$/g, '').replace(/^[\s:：\-–—|]+/, ''));
+      if (text) out.set(Number(m[1]), text);
+    }
+    return out;
+  };
+
+  const translatePrompt = (lang: LangVersionDef, docTitle: string, lines: string[]) =>
+    oneLine([
+      `You are a professional documentary translator and subtitler. Translate into ${lang.english} the numbered lines below: consecutive sentences of the Spanish narration of the history documentary "${docTitle}".`,
+      `RULES: (1) Answer ONLY with the translations, each one after its own marker exactly as given ([[1]], [[2]], ...), in the same order: no notes, no titles, no markdown, no line of your own.`,
+      `(2) One translation per marker with the full meaning of that line only: never merge, split, drop or reorder lines.`,
+      `(3) It is read aloud by a narrator over the same video, so each translation must take about the same time to say as the Spanish line: natural, fluent and concise, never longer than the original.`,
+      `(4) People and places in their usual ${lang.english} form; the channel name "Huellas de la Humanidad" stays in Spanish.`,
+      `(5) Years, dates and figures in digits${lang.rtl ? ' (Western digits 0-9)' : ''}. Sentence case with the normal punctuation of ${lang.english}.`,
+      `LINES:`,
+      ...lines.map((t, i) => `[[${i + 1}]] ${t}`),
+    ]);
+
+  /** Makes sure every sentence has its translation (only the missing ones are asked). */
+  const ensureTranslation = async (doc: any, lang: LangVersionDef, base: BaseTiming, job: LangJob): Promise<Record<string, string>> => {
+    const wanted = new Map<string, string>();
+    for (const s of base.sentences) if (!wanted.has(s.key)) wanted.set(s.key, s.text);
+    let cache = readCache(doc.id, lang.code);
+    const missingKeys = () => Array.from(wanted.keys()).filter((k) => !normText(cache.sentences[k] || ''));
+    const totalMissing = missingKeys().length;
+    if (totalMissing === 0) return cache.sentences;
+    job.total = totalMissing;
+    job.done = 0;
+    for (let round = 0; round < 3; round++) {
+      const pending = missingKeys();
+      if (pending.length === 0) break;
+      const batches: string[][] = [];
+      let cur: string[] = [];
+      let chars = 0;
+      for (const k of pending) {
+        const len = (wanted.get(k) || '').length;
+        if (cur.length >= 60 || (cur.length > 0 && chars + len > 6000)) {
+          batches.push(cur);
+          cur = [];
+          chars = 0;
+        }
+        cur.push(k);
+        chars += len;
+      }
+      if (cur.length > 0) batches.push(cur);
+      for (let b = 0; b < batches.length; b++) {
+        if (job.cancel) throw new Error('Cancelado.');
+        const keys = batches[b];
+        job.step = `Traduciendo a ${lang.name} (${totalMissing - missingKeys().length}/${totalMissing} frases)…`;
+        const prompt = translatePrompt(lang, String(doc.title || doc.topic || ''), keys.map((k) => wanted.get(k) || ''));
+        const outcome = await askGeminiQueued(prompt, 300000);
+        if (!outcome.ok || !String(outcome.response || '').trim()) {
+          // The whole round fails when Gemini cannot be reached at all; a batch that came back short is asked again
+          if (round === 2 || /sesi[oó]n|login|wrong_browser|Timeout/i.test(String(outcome.error || ''))) {
+            throw new Error(outcome.error || 'Gemini Web no respondió a la traducción.');
+          }
+          continue;
+        }
+        const got = parseMarked(String(outcome.response));
+        cache = patchCache(doc.id, lang.code, (c) => {
+          keys.forEach((k, i) => {
+            const t = got.get(i + 1);
+            if (t) c.sentences[k] = t;
+          });
+        });
+        job.done = totalMissing - missingKeys().length;
+      }
+    }
+    const left = missingKeys().length;
+    if (left > 0) {
+      throw new Error(`Gemini dejó ${left} frase(s) sin traducir. Vuelve a pulsar: solo se piden las que faltan.`);
+    }
+    return cache.sentences;
+  };
+
+  // -- jobs ------------------------------------------------------------------------------------------------
+
+  const startJob = (key: string, total: number, run: (job: LangJob) => Promise<void>): LangJob => {
+    const existing = jobs.get(key);
+    if (existing && (existing.status === 'running' || existing.status === 'queued')) return existing;
+    const job: LangJob = { status: 'running', step: 'Preparando…', done: 0, total, startedAt: Date.now() };
+    jobs.set(key, job);
+    run(job)
+      .then(() => {
+        job.status = 'done';
+        job.finishedAt = Date.now();
+      })
+      .catch((e: any) => {
+        job.status = job.cancel ? 'cancelled' : 'error';
+        job.error = String(e?.message || e || 'Error').slice(0, 500);
+        job.finishedAt = Date.now();
+        console.warn(`[LangVersions] ${key}: ${job.error}`);
+      });
+    return job;
+  };
+
+  const runSrt = async (doc: any, lang: LangVersionDef, job: LangJob) => {
+    const { base, error } = loadBase(doc);
+    if (!base) throw new Error(error);
+    const translations = await ensureTranslation(doc, lang, base, job);
+    job.total = base.sentences.length;
+    job.step = 'Escribiendo el .srt…';
+    const cues = buildTranslatedCues(base.sentences, translations, Boolean(lang.cjk));
+    const root = docRoot(doc);
+    writeFileWhole(outFile(root, lang, 'srt'), serializeSrtCues(cues));
+    patchCache(doc.id, lang.code, (c) => {
+      c.srt = { cues: cues.length, baseFile: base.fileName, baseMtimeMs: base.mtimeMs, at: Date.now() };
+    });
+    job.done = job.total;
+    job.step = `Listo: ${cues.length} subtítulos con los tiempos de ${base.fileName}.`;
+  };
+
+  /** Length of the finished video, when its file is on this Mac (never asks iCloud for a file it has evicted) */
+  const probeFinalVideoSec = async (root: string): Promise<number> => {
+    try {
+      const dir = path.join(root, '06_Video_Final');
+      const files = fs
+        .readdirSync(dir)
+        .filter((n) => /\.(mp4|mov)$/i.test(n) && !n.startsWith('.') && !/9x16/i.test(n))
+        .map((n) => ({ f: path.join(dir, n), st: statOrNull(path.join(dir, n)) }))
+        .filter((x) => x.st && x.st.size > 1e6 && x.st.blocks * 512 >= x.st.size * 0.9)
+        .sort((a, b) => (b.st!.mtimeMs || 0) - (a.st!.mtimeMs || 0));
+      if (files.length === 0) return 0;
+      const stderr = await new Promise<string>((resolve) => {
+        execFile(deps.ffmpegPath(), ['-hide_banner', '-i', files[0].f], { timeout: 20000 }, (_e, _o, se) => resolve(String(se || '')));
+      });
+      const m = stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+      return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+    } catch {
+      return 0;
+    }
+  };
+
+  const changeTempo = (pcm: Int16Array, tempo: number): Int16Array => {
+    const tmpIn = path.join(os.tmpdir(), `huellas_lang_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.wav`);
+    try {
+      fs.writeFileSync(tmpIn, pcmToWavBuffer(pcm));
+      const out = execFileSync(
+        deps.ffmpegPath(),
+        ['-loglevel', 'error', '-i', tmpIn, '-filter:a', `atempo=${tempo.toFixed(4)}`, '-ar', String(SR), '-ac', '1', '-f', 's16le', '-'],
+        { maxBuffer: 512 * 1024 * 1024, timeout: 120000 }
+      );
+      const n = out.length >> 1;
+      const res = new Int16Array(n);
+      for (let i = 0; i < n; i++) res[i] = out.readInt16LE(i * 2);
+      return res;
+    } finally {
+      try {
+        fs.unlinkSync(tmpIn);
+      } catch {}
+    }
+  };
+
+  // One voice at a time (the daily quota and the 10-per-minute limit are shared with the Spanish voice)
+  let voiceChain: Promise<any> = Promise.resolve();
+
+  const runVoice = async (doc: any, lang: LangVersionDef, job: LangJob) => {
+    const { base, error } = loadBase(doc);
+    if (!base) throw new Error(error);
+    const translations = await ensureTranslation(doc, lang, base, job);
+    const segments = buildVoiceSegments(base.sentences);
+    const root = docRoot(doc);
+    const ttsDir = path.join(docWorkDir(doc.id), `${lang.code}_tts`);
+    fs.mkdirSync(ttsDir, { recursive: true });
+    const voice = String(doc.selectedVoice || 'Charon');
+    const style = String(doc.selectedStyle || 'dramatic');
+    const speed = String(doc.selectedSpeed || 'medium');
+    job.total = segments.length;
+    job.done = 0;
+
+    const takes: Array<{ pcm: Int16Array; seg: VoiceSegment }> = [];
+    const wait = voiceChain;
+    let release: () => void = () => {};
+    voiceChain = new Promise<void>((r) => (release = r));
+    job.step = 'Esperando a que termine otra voz…';
+    await wait.catch(() => null);
+    try {
+      for (const seg of segments) {
+        if (job.cancel) throw new Error('Cancelado.');
+        const text = seg.sentences
+          .map((s) => normText(translations[s.key] || ''))
+          .filter(Boolean)
+          .join(lang.cjk ? '' : ' ');
+        if (!text) continue;
+        const takeFile = path.join(ttsDir, `${sha1([lang.code, voice, style, speed, text].join('|')).slice(0, 24)}.wav`);
+        job.step = `Grabando la voz en ${lang.name}: tramo ${seg.idx + 1} de ${segments.length}…`;
+        if (!fs.existsSync(takeFile) || (statOrNull(takeFile)?.size || 0) < 2000) {
+          const esWords = seg.sentences.reduce((n, s) => n + wordCount(s.text), 0);
+          const result = await deps.synthesize({
+            text,
+            voice,
+            style,
+            speed,
+            language: lang.code,
+            languageInstruction: lang.ttsInstruction,
+            // The check for a take recorded twice compares its length with the Spanish paragraph's pace
+            paceWordCount: esWords,
+          });
+          const tmp = `${takeFile}.${process.pid}.tmp`;
+          fs.writeFileSync(tmp, result.buffer);
+          fs.renameSync(tmp, takeFile);
+        }
+        const read = readWavPcm(fs.readFileSync(takeFile));
+        let pcm = read.pcm;
+        if (read.sampleRate !== SR) {
+          // (the narrator's engine answers at 24 kHz; anything else is brought to it)
+          const tmpIn = `${takeFile}.rs.wav`;
+          fs.writeFileSync(tmpIn, pcmToWavBuffer(pcm, read.sampleRate));
+          try {
+            const out = execFileSync(deps.ffmpegPath(), ['-loglevel', 'error', '-i', tmpIn, '-ar', String(SR), '-ac', '1', '-f', 's16le', '-'], {
+              maxBuffer: 512 * 1024 * 1024,
+            });
+            pcm = new Int16Array(out.length >> 1);
+            for (let i = 0; i < pcm.length; i++) pcm[i] = out.readInt16LE(i * 2);
+          } finally {
+            try {
+              fs.unlinkSync(tmpIn);
+            } catch {}
+          }
+        }
+        takes.push({ pcm: trimSilence(pcm, SR), seg });
+        job.done = takes.length;
+      }
+    } finally {
+      release();
+    }
+    if (takes.length === 0) throw new Error('No hay texto traducido que grabar.');
+
+    job.step = 'Colocando cada tramo en su segundo del video…';
+    // Same loudness for every stretch (within ±6 dB of the middle one)
+    const levels = takes.map((t) => activeRms(t.pcm)).filter((v) => v > 0).sort((a, b) => a - b);
+    const midLevel = levels.length > 0 ? levels[Math.floor(levels.length / 2)] : 0;
+    const plan = planVoicePlacement(
+      takes.map((t) => ({ start: t.seg.start, esDur: t.seg.end - t.seg.start, dur: t.pcm.length / SR }))
+    );
+    const videoSec = await probeFinalVideoSec(root);
+    const lastEnd = plan[plan.length - 1].at + plan[plan.length - 1].outDur;
+    const totalSec = Math.max(lastEnd + 0.5, videoSec);
+    const master = new Float32Array(Math.ceil(totalSec * SR));
+    let spedUp = 0;
+    let slowed = 0;
+    let maxLate = 0;
+    takes.forEach((t, i) => {
+      const p = plan[i];
+      let pcm = t.pcm;
+      if (Math.abs(p.tempo - 1) > 0.012) {
+        pcm = changeTempo(pcm, p.tempo);
+        if (p.tempo > 1) spedUp++;
+        else slowed++;
+      }
+      maxLate = Math.max(maxLate, p.lateSec);
+      const lvl = activeRms(pcm);
+      const gain = midLevel > 0 && lvl > 0 ? Math.max(0.5, Math.min(2, midLevel / lvl)) : 1;
+      const off = Math.round(p.at * SR);
+      const fade = Math.round(SR * 0.012);
+      for (let k = 0; k < pcm.length && off + k < master.length; k++) {
+        let g = gain;
+        if (k < fade) g *= k / fade;
+        else if (pcm.length - k < fade) g *= (pcm.length - k) / fade;
+        master[off + k] += (pcm[k] / 32768) * g;
+      }
+    });
+    // The whole track to -1.5 dBFS at its loudest point
+    let peak = 0;
+    for (let i = 0; i < master.length; i++) peak = Math.max(peak, Math.abs(master[i]));
+    const norm = peak > 0 ? Math.min(4, 0.84 / peak) : 1;
+    // Straight into the WAV bytes (a half-hour track is large: no second copy of it in memory)
+    const wavBytes = Buffer.alloc(44 + master.length * 2);
+    pcmToWavBuffer(new Int16Array(0)).copy(wavBytes, 0, 0, 44);
+    wavBytes.writeUInt32LE(36 + master.length * 2, 4);
+    wavBytes.writeUInt32LE(master.length * 2, 40);
+    for (let i = 0; i < master.length; i++) {
+      wavBytes.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(master[i] * norm * 32767))), 44 + i * 2);
+    }
+
+    job.step = 'Guardando el MP3…';
+    const tmpWav = path.join(os.tmpdir(), `huellas_lang_voice_${process.pid}_${Date.now()}.wav`);
+    const tmpMp3 = `${tmpWav}.mp3`;
+    try {
+      fs.writeFileSync(tmpWav, wavBytes);
+      await new Promise<void>((resolve, reject) => {
+        execFile(
+          deps.ffmpegPath(),
+          ['-loglevel', 'error', '-y', '-i', tmpWav, '-ar', '44100', '-ac', '2', '-codec:a', 'libmp3lame', '-b:a', '192k', tmpMp3],
+          { timeout: 300000 },
+          (err) => (err ? reject(new Error(`No se pudo crear el MP3: ${err.message}`)) : resolve())
+        );
+      });
+      writeFileWhole(outFile(root, lang, 'voice'), fs.readFileSync(tmpMp3));
+    } finally {
+      for (const f of [tmpWav, tmpMp3]) {
+        try {
+          fs.unlinkSync(f);
+        } catch {}
+      }
+    }
+    patchCache(doc.id, lang.code, (c) => {
+      c.voice = {
+        durationSec: Number(totalSec.toFixed(2)),
+        segments: takes.length,
+        spedUp,
+        slowed,
+        maxLateSec: Number(maxLate.toFixed(2)),
+        videoDurationSec: Number(videoSec.toFixed(2)),
+        baseFile: base.fileName,
+        baseMtimeMs: base.mtimeMs,
+        at: Date.now(),
+      };
+    });
+    job.done = job.total;
+    job.step = `Listo: ${takes.length} tramos en su segundo del video${spedUp > 0 ? `, ${spedUp} algo más rápidos para caber` : ''}.`;
+  };
+
+  // -- thumbnail -------------------------------------------------------------------------------------------
+
+  const thumbSourceText = (doc: any) =>
+    String(doc?.thumbnailTextOverlay || '')
+      .split(/\r?\n/)
+      .map((l: string) => normText(l))
+      .filter(Boolean);
+
+  const ensureThumbText = async (doc: any, lang: LangVersionDef, job: LangJob | null): Promise<string> => {
+    const lines = thumbSourceText(doc);
+    if (lines.length === 0) throw new Error('El documental no tiene «Texto en Pantalla» en la Etapa 3; escríbelo primero.');
+    const source = lines.join('\n');
+    const cached = readCache(doc.id, lang.code).thumb;
+    if (cached && cached.source === source && normText(cached.text)) return cached.text;
+    if (job) job.step = `Traduciendo el texto de la miniatura a ${lang.name}…`;
+    const prompt = oneLine([
+      `Translate into ${lang.english} the headline written on the YouTube thumbnail of the Spanish history documentary "${String(doc.title || doc.topic || '')}".`,
+      `It has ${lines.length} line(s) of big text. Keep exactly ${lines.length} line(s), as short and striking as the original (a thumbnail hook, never a full sentence, never more words than the original needs), in capital letters where the script has them. Proper names stay as they are usually written in ${lang.english}.`,
+      `Answer ONLY with the lines, each one after its marker: ${lines.map((_, i) => `[[${i + 1}]]`).join(' ')}. No notes.`,
+      `TEXT:`,
+      ...lines.map((l, i) => `[[${i + 1}]] ${l}`),
+    ]);
+    const outcome = await askGeminiQueued(prompt, 180000);
+    if (!outcome.ok || !String(outcome.response || '').trim()) {
+      throw new Error(outcome.error || 'Gemini Web no respondió a la traducción del texto de la miniatura.');
+    }
+    const got = parseMarked(String(outcome.response));
+    const out = lines.map((_, i) => got.get(i + 1) || '').filter(Boolean);
+    if (out.length !== lines.length) throw new Error('Gemini no devolvió todas las líneas del texto de la miniatura. Vuelve a pulsar.');
+    const text = out.join('\n');
+    patchCache(doc.id, lang.code, (c) => {
+      c.thumb = { source, text };
+    });
+    return text;
+  };
+
+  /** The official (Spanish) thumbnail, small enough to hand to Gemini as the picture to edit */
+  const officialThumbAsDataUrl = (root: string, orientation: 'horizontal' | 'vertical'): string => {
+    const src = path.join(root, '03_Miniaturas', orientation === 'vertical' ? 'Miniatura_Vertical_9x16.png' : 'Miniatura_Horizontal_16x9.png');
+    if (!fs.existsSync(src)) return '';
+    const tmpOut = path.join(os.tmpdir(), `huellas_lang_thumb_${process.pid}_${Date.now()}.jpg`);
+    try {
+      execFileSync('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '88', '-Z', '2048', src, '--out', tmpOut], {
+        stdio: 'ignore',
+        timeout: 120000,
+      });
+      const buf = fs.readFileSync(tmpOut);
+      return buf.length > 5000 ? `data:image/jpeg;base64,${buf.toString('base64')}` : '';
+    } catch {
+      return '';
+    } finally {
+      try {
+        fs.unlinkSync(tmpOut);
+      } catch {}
+    }
+  };
+
+  const runThumbnail = async (doc: any, lang: LangVersionDef, orientation: 'horizontal' | 'vertical', job: LangJob) => {
+    const root = docRoot(doc);
+    if (!root) throw new Error('No se encontró la carpeta del documental en este Mac.');
+    job.total = 3;
+    job.step = 'Preparando la miniatura oficial…';
+    const baseDataUrl = officialThumbAsDataUrl(root, orientation);
+    if (!baseDataUrl) {
+      throw new Error(
+        `No está la miniatura oficial ${orientation === 'vertical' ? 'vertical (9:16)' : 'horizontal (16:9)'} en 03_Miniaturas. Créala primero en español.`
+      );
+    }
+    const text = await ensureThumbText(doc, lang, job);
+    job.done = 1;
+    const lines = text.split('\n').map((l) => normText(l)).filter(Boolean);
+    const prompt = oneLine([
+      `Edit the attached image and return the edited image. It is a YouTube thumbnail.`,
+      `Keep the picture exactly as it is: the same scene, composition, framing, people, objects, colours and lighting, and also the small channel logo in the top-left corner and the gold badge in the top-right corner, untouched.`,
+      `Change ONLY the large headline text: replace it with this text in ${lang.english}, written exactly as given in ${lines.length} line(s), with the same lettering style, colour, size, effects and position as the original headline: ${lines.map((l) => `"${l}"`).join(' / ')}.`,
+      lang.rtl ? `It is Arabic script: written right to left with correctly joined letters.` : `Spell every character exactly as given.`,
+      `Do not add any other text, subtitles, watermarks or borders. Same aspect ratio (${orientation === 'vertical' ? '9:16' : '16:9'}), 8k resolution, sharp focus.`,
+      `Generate this image with the Nano Banana 2.1 image model.`,
+    ]);
+    const now = Date.now();
+    const commandId = `langthumb-${now}-${Math.random().toString(36).slice(2, 7)}`;
+    const markedId = `${doc.id}${THUMB_ID_MARK}${lang.code}_${orientation === 'vertical' ? 'v' : 'h'}`;
+    // A newer order for the same thumbnail replaces the one still waiting
+    for (const [k, v] of pendingThumbs.entries()) {
+      if ((v.docId === doc.id && v.lang === lang.code && v.orientation === orientation) || now - v.at > 60 * 60 * 1000) pendingThumbs.delete(k);
+    }
+    pendingThumbs.set(markedId, { docId: doc.id, lang: lang.code, orientation, text, at: now });
+    deps.enqueueGeminiOrder({
+      commandId,
+      docId: markedId,
+      action: 'SEND_PROMPT',
+      prompt,
+      // The picture to edit travels where the logo used to (the extension attaches it to the order)
+      logoDataUrl: baseDataUrl,
+      aspectRatio: orientation === 'vertical' ? '9:16' : '16:9',
+      stageNumber: 505,
+      taskType: 'THUMBNAIL_IMAGE_GENERATION',
+      enableHighModel: false,
+      enableArgonLow: true,
+      enableCarbonLow: true,
+      preferredModel: 'NEON',
+      thinkingLevel: 'LOW',
+      enableDeepResearch: false,
+      enableCreateImage: true,
+      standaloneNewChat: true,
+      noNotebook: true,
+      mediaType: 'THUMBNAILS',
+      option: 'A',
+      optionLabel: 'A',
+      skipModelSwitch: false,
+      autoSubmit: true,
+      focusTab: false,
+      videoName: '',
+      deepResearchVideoName: '',
+      geminiChatUrl: '',
+      geminiDeepResearchChatUrl: '',
+      notebookName: '',
+      createdAt: now,
+      remoteStage: false,
+      noReclaim: true,
+      remoteCommandId: commandId,
+    });
+    job.done = 2;
+    job.step = `Gemini está cambiando el texto de la miniatura a ${lang.name}…`;
+    // The image comes back through the extension (handleCapturedThumbnail); the job waits for it here
+    const key = jobKey(doc.id, lang.code, 'thumbnail');
+    const deadline = Date.now() + 9 * 60 * 1000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1500));
+      if (job.cancel) {
+        pendingThumbs.delete(markedId);
+        throw new Error('Cancelado.');
+      }
+      const state = thumbOutcome.get(key);
+      if (state && state.at >= now) {
+        thumbOutcome.delete(key);
+        if (!state.ok) throw new Error(state.error || 'Gemini Web no devolvió la imagen de la miniatura.');
+        job.done = 3;
+        job.step = 'Listo: miniatura guardada con el logo y el sello.';
+        return;
+      }
+    }
+    pendingThumbs.delete(markedId);
+    throw new Error('Gemini Web no devolvió la miniatura en 9 minutos. Comprueba que Chrome está abierto en la Mac y vuelve a pulsar.');
+  };
+
+  const parseMarkedDocId = (raw: string): { docId: string; lang: LangVersionDef; orientation: 'horizontal' | 'vertical'; markedId: string } | null => {
+    const markedId = String(raw || '').trim();
+    const at = markedId.lastIndexOf(THUMB_ID_MARK);
+    if (at <= 0) return null;
+    const m = markedId.slice(at + THUMB_ID_MARK.length).match(/^([a-z]{2,8})_(h|v)$/);
+    const lang = m ? langByCode(m[1]) : null;
+    if (!m || !lang) return null;
+    return { docId: markedId.slice(0, at), lang, orientation: m[2] === 'v' ? 'vertical' : 'horizontal', markedId };
+  };
+
+  /**
+   * A thumbnail captured from Gemini that belongs to another language (its documentary id carries the mark).
+   * Returns the answer for the extension, or null when the capture is the official thumbnail's.
+   */
+  const handleCapturedThumbnail = (body: any): Record<string, any> | null => {
+    const parsed = parseMarkedDocId(body?.docId);
+    if (!parsed) return null;
+    const key = jobKey(parsed.docId, parsed.lang.code, 'thumbnail');
+    const fail = (error: string) => {
+      thumbOutcome.set(key, { ok: false, error, at: Date.now() });
+      return { ok: false, error, langVersion: parsed.lang.code };
+    };
+    try {
+      const pending = pendingThumbs.get(parsed.markedId);
+      pendingThumbs.delete(parsed.markedId);
+      const imageDataUrl = String(body?.imageDataUrl || '').trim();
+      if (!imageDataUrl.startsWith('data:image/')) return fail('La imagen de la miniatura llegó vacía.');
+      const doc = findDoc(parsed.docId);
+      const root = doc ? docRoot(doc) : '';
+      if (!root) return fail('No se encontró la carpeta del documental en este Mac.');
+      const raw = Buffer.from(imageDataUrl.replace(/^data:[^;]+;base64,/, ''), 'base64');
+      const stamped = deps.stampThumbnail(raw, parsed.orientation);
+      // The stamping returns the same buffer when it could not finish: nothing is saved then
+      if (stamped === raw) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello.');
+      const dest = outFile(root, parsed.lang, 'thumbnail', parsed.orientation);
+      writeFileWhole(dest, stamped);
+      patchCache(parsed.docId, parsed.lang.code, (c) => {
+        c.thumbFiles = { ...(c.thumbFiles || {}), [parsed.orientation]: { at: Date.now(), text: pending?.text || c.thumb?.text || '' } };
+      });
+      thumbOutcome.set(key, { ok: true, at: Date.now() });
+      console.log(`[LangVersions] Miniatura ${parsed.lang.name} guardada: ${dest}`);
+      return { ok: true, langVersion: parsed.lang.code, savedPaths: [dest] };
+    } catch (e: any) {
+      return fail(String(e?.message || e || 'No se pudo guardar la miniatura.'));
+    }
+  };
+  /** Gemini refused or failed a thumbnail of another language. True when the failure was one of these. */
+  const handleFailedThumbnail = (body: any): boolean => {
+    const parsed = parseMarkedDocId(body?.docId);
+    if (!parsed) return false;
+    pendingThumbs.delete(parsed.markedId);
+    thumbOutcome.set(jobKey(parsed.docId, parsed.lang.code, 'thumbnail'), {
+      ok: false,
+      error: String(body?.error || body?.errorText || 'Gemini Web no devolvió la imagen de la miniatura.').slice(0, 320),
+      at: Date.now(),
+    });
+    return true;
+  };
+
+  // -- routes ----------------------------------------------------------------------------------------------
+
+  const publicJob = (j: LangJob | undefined) =>
+    j
+      ? {
+          status: j.status,
+          step: j.step,
+          done: j.done,
+          total: j.total,
+          error: j.error || '',
+          startedAt: j.startedAt,
+          finishedAt: j.finishedAt || 0,
+        }
+      : null;
+
+  app.get('/api/lang-versions', (req: any, res: any) => {
+    try {
+      const docId = String(req.query.docId || '').trim();
+      const doc = findDoc(docId);
+      if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+      const root = docRoot(doc);
+      const { base, error: baseError } = loadBase(doc);
+      const segments = base ? buildVoiceSegments(base.sentences) : [];
+      const voice = String(doc.selectedVoice || 'Charon');
+      const style = String(doc.selectedStyle || 'dramatic');
+      const speed = String(doc.selectedSpeed || 'medium');
+      const thumbLines = thumbSourceText(doc);
+      const officialThumb = (o: 'horizontal' | 'vertical') =>
+        Boolean(root) && fs.existsSync(path.join(root, '03_Miniaturas', o === 'vertical' ? 'Miniatura_Vertical_9x16.png' : 'Miniatura_Horizontal_16x9.png'));
+      const languages = LANG_VERSIONS.map((lang) => {
+        const cache = readCache(docId, lang.code);
+        const fileInfo = (kind: LangKind, o: 'horizontal' | 'vertical' = 'horizontal') => {
+          if (!root) return null;
+          const f = outFile(root, lang, kind, o);
+          const st = statOrNull(f);
+          return st ? { name: path.basename(f), size: st.size, mtimeMs: st.mtimeMs } : null;
+        };
+        const translated = base ? base.sentences.filter((s) => normText(cache.sentences[s.key] || '')).length : 0;
+        // Recordings still to make: the stretches whose take is not kept yet (only known once translated)
+        let voiceCallsLeft = segments.length;
+        if (base && translated === base.sentences.length) {
+          const ttsDir = path.join(docWorkDir(docId), `${lang.code}_tts`);
+          voiceCallsLeft = segments.filter((seg) => {
+            const text = seg.sentences.map((s) => normText(cache.sentences[s.key] || '')).filter(Boolean).join(lang.cjk ? '' : ' ');
+            return !fs.existsSync(path.join(ttsDir, `${sha1([lang.code, voice, style, speed, text].join('|')).slice(0, 24)}.wav`));
+          }).length;
+        }
+        const srtFile = fileInfo('srt');
+        const voiceFile = fileInfo('voice');
+        return {
+          code: lang.code,
+          name: lang.name,
+          kinds: lang.kinds,
+          rtl: Boolean(lang.rtl),
+          folder: root ? path.join(path.basename(root), LANG_OUTPUT_FOLDER, `${lang.name} (${lang.code})`) : '',
+          translated,
+          srt: srtFile
+            ? { ...srtFile, cues: cache.srt?.cues || 0, stale: Boolean(base && cache.srt && cache.srt.baseMtimeMs !== base.mtimeMs) }
+            : null,
+          voice: voiceFile
+            ? {
+                ...voiceFile,
+                durationSec: cache.voice?.durationSec || 0,
+                segments: cache.voice?.segments || 0,
+                spedUp: cache.voice?.spedUp || 0,
+                maxLateSec: cache.voice?.maxLateSec || 0,
+                videoDurationSec: cache.voice?.videoDurationSec || 0,
+                stale: Boolean(base && cache.voice && cache.voice.baseMtimeMs !== base.mtimeMs),
+              }
+            : null,
+          voiceCallsLeft,
+          thumbText: cache.thumb && cache.thumb.source === thumbLines.join('\n') ? cache.thumb.text : '',
+          thumbnail: { horizontal: fileInfo('thumbnail', 'horizontal'), vertical: fileInfo('thumbnail', 'vertical') },
+          jobs: {
+            srt: publicJob(jobs.get(jobKey(docId, lang.code, 'srt'))),
+            voice: publicJob(jobs.get(jobKey(docId, lang.code, 'voice'))),
+            thumbnail: publicJob(jobs.get(jobKey(docId, lang.code, 'thumbnail'))),
+          },
+        };
+      });
+      res.json({
+        ok: true,
+        docId,
+        hasFolder: Boolean(root),
+        base: base
+          ? {
+              fileName: base.fileName,
+              mtimeMs: base.mtimeMs,
+              cues: base.cues.length,
+              sentences: base.sentences.length,
+              segments: segments.length,
+              hookLines: base.hookLines,
+              endSec: base.cues[base.cues.length - 1].end,
+            }
+          : null,
+        baseError,
+        thumbSource: thumbLines.join('\n'),
+        officialThumb: { horizontal: officialThumb('horizontal'), vertical: officialThumb('vertical') },
+        extensionSeenAgoMs: deps.extensionSeenAgoMs(),
+        languages,
+      });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'No se pudo leer el estado de los idiomas.' });
+    }
+  });
+
+  app.post('/api/lang-versions/start', (req: any, res: any) => {
+    try {
+      const docId = String(req.body?.docId || '').trim();
+      const lang = langByCode(req.body?.lang);
+      const kind = String(req.body?.kind || '') as LangKind;
+      const orientation: 'horizontal' | 'vertical' = String(req.body?.orientation || '') === 'vertical' ? 'vertical' : 'horizontal';
+      const doc = findDoc(docId);
+      if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+      if (!lang || !lang.kinds.includes(kind)) return res.status(400).json({ ok: false, error: 'Ese idioma no lleva esa pieza.' });
+      const key = jobKey(docId, lang.code, kind);
+      const job =
+        kind === 'srt'
+          ? startJob(key, 0, (j) => runSrt(doc, lang, j))
+          : kind === 'voice'
+            ? startJob(key, 0, (j) => runVoice(doc, lang, j))
+            : startJob(key, 3, (j) => runThumbnail(doc, lang, orientation, j));
+      res.json({ ok: true, job: publicJob(job) });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'No se pudo empezar.' });
+    }
+  });
+
+  app.post('/api/lang-versions/cancel', (req: any, res: any) => {
+    const docId = String(req.body?.docId || '').trim();
+    const lang = langByCode(req.body?.lang);
+    const kind = String(req.body?.kind || '') as LangKind;
+    const job = lang ? jobs.get(jobKey(docId, lang.code, kind)) : undefined;
+    if (job && job.status === 'running') job.cancel = true;
+    res.json({ ok: true });
+  });
+
+  // The translated thumbnail text, written or corrected by hand (it is what the next thumbnail will carry)
+  app.post('/api/lang-versions/thumb-text', (req: any, res: any) => {
+    try {
+      const docId = String(req.body?.docId || '').trim();
+      const lang = langByCode(req.body?.lang);
+      const doc = findDoc(docId);
+      if (!doc || !lang) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+      const text = String(req.body?.text || '')
+        .split(/\r?\n/)
+        .map((l: string) => normText(l))
+        .filter(Boolean)
+        .join('\n')
+        .slice(0, 300);
+      const source = thumbSourceText(doc).join('\n');
+      patchCache(docId, lang.code, (c) => {
+        if (text) c.thumb = { source, text, edited: true };
+        else delete c.thumb;
+      });
+      res.json({ ok: true, text });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar el texto.' });
+    }
+  });
+
+  app.get('/api/lang-versions/file', (req: any, res: any) => {
+    try {
+      const docId = String(req.query.docId || '').trim();
+      const lang = langByCode(String(req.query.lang || ''));
+      const kind = String(req.query.kind || '') as LangKind;
+      const orientation: 'horizontal' | 'vertical' = String(req.query.orientation || '') === 'vertical' ? 'vertical' : 'horizontal';
+      const doc = findDoc(docId);
+      const root = doc ? docRoot(doc) : '';
+      // Spanish: the subtitles of the finished video themselves (with the gancho's lines in front when it has one)
+      if (doc && kind === 'srt' && String(req.query.lang || '') === 'es') {
+        const { base } = loadBase(doc);
+        if (!base) return res.status(404).end();
+        res.setHeader('Content-Type', 'application/x-subrip; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Content-Disposition', 'attachment; filename="Subtitulos_es.srt"');
+        return res.end(serializeSrtCues(base.cues));
+      }
+      if (!doc || !lang || !root || !['srt', 'voice', 'thumbnail'].includes(kind)) return res.status(404).end();
+      const file = outFile(root, lang, kind, orientation);
+      if (!fs.existsSync(file)) return res.status(404).end();
+      if (String(req.query.preview || '') === '1' && kind === 'thumbnail') {
+        // A light copy for the page (the file itself is an 8K PNG of tens of MB)
+        const tmpOut = path.join(os.tmpdir(), `huellas_lang_prev_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`);
+        try {
+          execFileSync('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '960', file, '--out', tmpOut], {
+            stdio: 'ignore',
+            timeout: 60000,
+          });
+          res.setHeader('Content-Type', 'image/jpeg');
+          res.setHeader('Cache-Control', 'no-store');
+          return res.end(fs.readFileSync(tmpOut));
+        } finally {
+          try {
+            fs.unlinkSync(tmpOut);
+          } catch {}
+        }
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      if (String(req.query.download || '') === '1') return res.download(file, path.basename(file));
+      res.sendFile(file);
+    } catch {
+      res.status(500).end();
+    }
+  });
+
+  return { handleCapturedThumbnail, handleFailedThumbnail };
+}

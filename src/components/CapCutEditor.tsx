@@ -924,6 +924,21 @@ export function resolveDocCaptionLength16x9(cfg: Record<string, any> | null | un
   };
 }
 
+/**
+ * Subtitles written on the picture (the editor's viewer and the exported video), per documentary and format.
+ * 16:9: OFF unless turned on by hand in that documentary (CAPTIONS_ON_16X9): the documentary goes to YouTube
+ * with its subtitles as separate files (.srt, one per language), so nothing is burnt into the picture. A locked
+ * (finished) documentary stays as it was produced, with them. 9:16: ON unless turned off (CAPTIONS_ON_9X16);
+ * the word-by-word subtitles are that format's look.
+ */
+export function resolveDocCaptionsOn(cfg: Record<string, any> | null | undefined, ratio: '16:9' | '9:16'): boolean {
+  const c: Record<string, any> = cfg || {};
+  if (ratio === '9:16') return c.CAPTIONS_ON_9X16 !== 'NO';
+  if (c.CAPTIONS_ON_16X9 === 'YES') return true;
+  if (c.CAPTIONS_ON_16X9 === 'NO') return false;
+  return c.PRODUCTION_LOCKED === 'YES';
+}
+
 export interface VoiceAlignmentSidecarV2 {
   version: 2;
   engine: 'vosk-es-0.42-nw-v2';
@@ -1970,13 +1985,23 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       ? initialSessionState.burnInHook
       : true
   );
-  const [burnInCaptions, setBurnInCaptions] = useState<boolean>(() =>
-    typeof initialDocStateForInit?.burnInCaptions === 'boolean'
-      ? initialDocStateForInit.burnInCaptions
-      : typeof initialSessionState?.burnInCaptions === 'boolean'
-      ? initialSessionState.burnInCaptions
-      : true
-  );
+  // Subtitles on the picture: read from the documentary itself, so the Mac and the iPhone agree and the
+  // export follows it (resolveDocCaptionsOn). Off by default in 16:9.
+  const burnInCaptions = resolveDocCaptionsOn(activeDoc?.promptConfig, aspectRatio === '9:16' ? '9:16' : '16:9');
+  const handleSetCaptionsOn = (on: boolean) => {
+    if (!activeDoc) return;
+    updateActiveDoc({
+      promptConfig: {
+        ...(activeDoc.promptConfig || {}),
+        ...(aspectRatio === '9:16' ? { CAPTIONS_ON_9X16: on ? 'YES' : 'NO' } : { CAPTIONS_ON_16X9: on ? 'YES' : 'NO' }),
+      },
+    });
+    setStatusMessage(
+      on
+        ? `💬 Subtítulos ENCENDIDOS en ${aspectRatio}: se ven en el visor y salen escritos en el video exportado.`
+        : `💬 Subtítulos APAGADOS en ${aspectRatio}: no se ven en el visor ni salen en el video exportado (el archivo .srt se sigue creando).`
+    );
+  };
   const [renderStageLabel, setRenderStageLabel] = useState<string>('');
   const [renderStartedAtMs, setRenderStartedAtMs] = useState<number>(0);
   const [renderElapsedSec, setRenderElapsedSec] = useState<number>(0);
@@ -5620,9 +5645,6 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         );
         setBurnInHook(
           typeof savedDoc?.burnInHook === 'boolean' ? savedDoc.burnInHook : true
-        );
-        setBurnInCaptions(
-          typeof savedDoc?.burnInCaptions === 'boolean' ? savedDoc.burnInCaptions : true
         );
         setDefaultTransition(savedDoc?.defaultTransition || 'direct');
 
@@ -20658,7 +20680,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 )}
 
               {/* Layer 4: Dynamic Captions (.SRT) — 100% Real-Time WYSIWYG (never changes appearance when selected; non-selectable in fullscreen) */}
-              {(activeCaptionAtPlayhead ||
+              {/* (not drawn while the subtitles are turned off: the viewer shows what the export will carry) */}
+              {burnInCaptions &&
+                (activeCaptionAtPlayhead ||
                 (!isViewerFullscreen &&
                   !isPlaying &&
                   selectedCanvasObject === 'captions' &&
@@ -23209,6 +23233,39 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           {/* TAB 4: AUTO-CAPTIONS (.SRT) + FONT, SIZE, SHADOW & BACKGROUND */}
           {activeInspectorTab === 'captions' && (
             <div className="space-y-3 text-xs flex-1 min-h-0 overflow-y-auto pr-1">
+              {/* Subtitles on the picture: viewer and exported video (off by default in 16:9; the .srt is always made) */}
+              <div
+                className={`flex items-center justify-between gap-3 rounded-xl p-3 border ${
+                  burnInCaptions ? 'bg-emerald-950/40 border-emerald-500/40' : 'bg-slate-950/90 border-slate-700'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className={`font-bold ${burnInCaptions ? 'text-emerald-300' : 'text-slate-200'}`}>
+                    Subtítulos en el video ({aspectRatio}): {burnInCaptions ? 'ENCENDIDOS' : 'APAGADOS'}
+                  </div>
+                  <div className="text-[11px] text-slate-400 leading-snug">
+                    {burnInCaptions
+                      ? 'Se ven en el visor y salen escritos en el video exportado.'
+                      : 'No se ven en el visor ni salen en el video exportado. El archivo .srt se crea igual, para subirlo a YouTube.'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={burnInCaptions}
+                  aria-label="Encender o apagar los subtítulos en el video"
+                  onClick={() => handleSetCaptionsOn(!burnInCaptions)}
+                  className={`relative w-12 h-6 rounded-full shrink-0 cursor-pointer transition-colors ${
+                    burnInCaptions ? 'bg-emerald-500' : 'bg-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      burnInCaptions ? 'translate-x-6' : ''
+                    }`}
+                  />
+                </button>
+              </div>
               <div className="flex items-center justify-between gap-2 flex-wrap bg-slate-950/90 border border-slate-800 rounded-xl p-3">
                 <div>
                   <div className="font-bold text-emerald-300">
@@ -24354,6 +24411,19 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             <div className={`flex items-center gap-2 ${isFitEntireProject ? 'w-full' : 'min-w-max'}`}>
               <div className="w-24 sm:w-36 shrink-0 sticky left-0 z-[35] self-stretch shadow-[0_0_0_4px_#0e0c09,-8px_0_0_4px_#0e0c09,4px_0_6px_-2px_rgba(0,0,0,0.7)] px-1.5 sm:px-2 py-1 rounded bg-slate-900 border border-slate-800 text-[9px] sm:text-[10px] font-bold text-sky-300 truncate flex items-center">
                 2. 💬 Captions ({captions.length})
+                {!burnInCaptions && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveInspectorTab('captions');
+                      setIsRightPanelCollapsed(false);
+                    }}
+                    className="ml-1 shrink-0 text-[9px] font-black text-amber-300 cursor-pointer underline decoration-dotted"
+                    title="Los subtítulos están apagados: no se ven en el visor ni salen en el video exportado. Pulsa para abrir su interruptor."
+                  >
+                    OFF
+                  </button>
+                )}
               </div>
               <div
                 style={

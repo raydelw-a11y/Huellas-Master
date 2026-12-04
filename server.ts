@@ -171,6 +171,7 @@ import {
 } from './src/utils/audioMix';
 import { getOrQueueClipLoudness, measureClipLoudness, type ClipLoudnessResult } from './server/clipLoudness';
 import { isRangeHidden, remapSrtToFinalVideo } from './src/utils/brandClips';
+import { registerLangVersionRoutes } from './server/langVersions';
 
 // Ensure sufficient libuv I/O worker threads for local + iCloud operations
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '32';
@@ -3840,6 +3841,8 @@ async function synthesizeSpeechCore({
   language = 'es-la',
   consistencyMode = true,
   customStyleDescription,
+  languageInstruction,
+  paceWordCount,
 }: {
   text: string;
   voice?: string;
@@ -3848,6 +3851,11 @@ async function synthesizeSpeechCore({
   language?: string;
   consistencyMode?: boolean;
   customStyleDescription?: string;
+  /** How to speak a language that is not in the list below (the other-language voices, server/langVersions.ts) */
+  languageInstruction?: string;
+  /** Words of the Spanish paragraph a translated take stands for: the check for a take recorded twice is
+   *  calibrated on the Spanish pace, and a language without spaces has no word count of its own */
+  paceWordCount?: number;
 }): Promise<{ buffer: Buffer; providerUsed: string }> {
   const cleanText = text
     .replace(new RegExp(UNIVERSAL_PAUSE_REGEX.source, 'gi'), '')
@@ -3855,6 +3863,8 @@ async function synthesizeSpeechCore({
   if (!cleanText) {
     return { buffer: pcmToWav(Buffer.alloc(4800), 24000), providerUsed: 'Silencio' };
   }
+  const paceWords = (fallbackText: string) =>
+    Number(paceWordCount) > 0 ? Math.round(Number(paceWordCount)) : fallbackText.split(/\s+/).filter(Boolean).length;
 
   const ai = getGeminiClient();
   const physicalVoices: Record<string, string> = {
@@ -3887,7 +3897,7 @@ async function synthesizeSpeechCore({
     fast: 'Speak at a brisk, dynamic pace while keeping every word clear.',
   };
 
-  const langInstr = languageInstructions[language] || languageInstructions['es-la'];
+  const langInstr = String(languageInstruction || '').trim() || languageInstructions[language] || languageInstructions['es-la'];
   const speedInstr = speedDescriptions[speed] || speedDescriptions.medium;
   const styleInstr = customStyleDescription || styleDescriptions[style] || styleDescriptions.dramatic;
 
@@ -3967,7 +3977,7 @@ ${cleanText}`;
         const tempBuffer = Buffer.from(rawData, 'base64');
         const tempExtracted = extractCleanPcmFromGeminiAudio(tempBuffer, 24000);
         const srCheck = tempExtracted.sampleRate || 24000;
-        const wCount = cleanText.split(/\s+/).filter(Boolean).length;
+        const wCount = paceWords(cleanText);
         const primaryDedup = trimDuplicatedTakeInPcm(tempExtracted.pcmBytes, srCheck, wCount);
         const dedupCheck = trimShortTerminalEchoInPcm(primaryDedup.pcmBytes, srCheck);
         const tempSec = dedupCheck.pcmBytes.byteLength / Math.max(16000, srCheck * 2);
@@ -4039,7 +4049,7 @@ ${cleanText}`;
   const rawAudioBuffer = Buffer.from(base64Audio, 'base64');
   const extracted = extractCleanPcmFromGeminiAudio(rawAudioBuffer, 24000);
   const finalSr = extracted.sampleRate || 24000;
-  const finalWordCount = cleanText.split(/\s+/).filter(Boolean).length;
+  const finalWordCount = paceWords(cleanText);
   const primaryDedup = trimDuplicatedTakeInPcm(extracted.pcmBytes, finalSr, finalWordCount);
   const deduped = trimShortTerminalEchoInPcm(primaryDedup.pcmBytes, finalSr);
   if (primaryDedup.wasTrimmed) {
@@ -12752,6 +12762,16 @@ function stampBrandMarksOnThumbnailServer(img: Buffer, orientation: 'vertical' |
 
 app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
   try {
+    // A thumbnail in another language (its order carries its own mark in the documentary id): saved in
+    // 08_Idiomas by server/langVersions.ts; the official thumbnail and the documentary are not touched.
+    const langThumbAnswer = langVersionHandlers.handleCapturedThumbnail(req.body);
+    if (langThumbAnswer) {
+      for (const [k, v] of pendingGeminiCommands.entries()) {
+        if (v.docId === String(req.body?.docId || '').trim()) pendingGeminiCommands.delete(k);
+      }
+      res.json(langThumbAnswer);
+      return;
+    }
     const docId = String(req.body?.docId || '').trim();
     const rawOpt = String(req.body?.option || req.body?.optionLabel || 'A').trim().toUpperCase();
     const opt: 'A' | 'B' | 'C' = rawOpt === 'B' ? 'B' : rawOpt === 'C' ? 'C' : 'A';
@@ -12990,6 +13010,13 @@ app.post('/api/thumbnail/find-original', async (req, res) => {
 
 app.post('/api/gemini-web/fail-captured-thumbnail', async (req, res) => {
   try {
+    if (langVersionHandlers.handleFailedThumbnail(req.body)) {
+      for (const [k, v] of pendingGeminiCommands.entries()) {
+        if (v.docId === String(req.body?.docId || '').trim()) pendingGeminiCommands.delete(k);
+      }
+      res.json({ ok: true, langVersion: true });
+      return;
+    }
     const docId = String(req.body?.docId || '').trim();
     const remoteCommandId = String(req.body?.remoteCommandId || '').trim();
     const errorText = String(req.body?.error || 'Gemini Web no devolvió imagen para la miniatura.').trim().slice(0, 320);
@@ -33167,6 +33194,29 @@ function runInternalSilentGeminiCarbonLow(
     }, 2800);
   });
 }
+
+// Other-language versions for YouTube (thumbnail, .srt and narrator's voice): server/langVersions.ts.
+// Extra files made by hand and saved in the documentary's 08_Idiomas folder; never part of the editor or the export.
+const langVersionHandlers = registerLangVersionRoutes(app, {
+  dataDir: DATA_DIR,
+  readDocumentaries: () => readDocumentaries(),
+  resolveDocFolder: (doc: any) =>
+    resolveLocalDocumentaryFolder(
+      doc?.downloadFolderPath || '',
+      doc?.downloadFolderName || '',
+      `${doc?.title || ''} ${doc?.topic || ''}`.trim()
+    ),
+  askGemini: (prompt, timeoutMs) => runInternalSilentGeminiCarbonLow(prompt, timeoutMs),
+  synthesize: (opts) => synthesizeSpeechCore({ ...opts, consistencyMode: true }),
+  ffmpegPath: () => getFfmpegPath(),
+  stampThumbnail: (img, orientation) => stampBrandMarksOnThumbnailServer(img, orientation),
+  enqueueGeminiOrder: (cmd) => {
+    pendingGeminiCommands.set(String(cmd.commandId), cmd as PendingGeminiCommandItem);
+    if (Date.now() - lastHuellasAppWindowPollAt > 5000) wakeExtensionInHuellasAppBrowser();
+  },
+  readHookBlock: (docId) => readHookBlock(docId),
+  extensionSeenAgoMs: () => (lastExtensionOrderPollAt ? Date.now() - lastExtensionOrderPollAt : null),
+});
 
 app.post('/api/stage5-triggers/generate', async (req, res) => {
   const docId = String(req.body?.docId || '').trim();
