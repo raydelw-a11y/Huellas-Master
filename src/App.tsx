@@ -212,6 +212,8 @@ import {
   getBrowserGeminiKey,
   getBrowserGitHubToken,
   saveBrowserCredentials,
+  addBrowserTtsExtraKeys,
+  getBrowserTtsExtraKeys,
   buildMobileSetupLink,
   loadLocalCachedDocumentaries,
   saveLocalCachedDocumentaries,
@@ -268,6 +270,7 @@ import {
   getStoredStudioAccessKeyB64,
   hasValidStoredStudioAccessKey,
   verifyAndStoreStudioAccessPassword,
+  getTunnelAccessToken,
 } from './utils/mediaBridge';
 import { useNoticeStack } from './utils/noticeStack';
 import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './utils/hdBadge';
@@ -275,7 +278,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:32 AM - 12/04/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '01:17 AM - 12/04/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -2108,6 +2111,8 @@ export default function App() {
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [ghTokenInput, setGhTokenInput] = useState('');
+  // A second voice key (another Google project): it takes over when the main one reaches its daily cap
+  const [ttsExtraKeyInput, setTtsExtraKeyInput] = useState('');
   const [savingStatus, setSavingStatus] = useState<'saved' | 'saving' | 'idle'>('idle');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -2325,7 +2330,10 @@ export default function App() {
             setBgExport({
               state: 'done',
               pct: 100,
-              label: String(st.fileName || st.outputPath || ''),
+              // (a "solo audio" run for the other languages leaves no video file)
+              label: st.langStemOnly
+                ? 'Solo audio: música y efectos guardados para los otros idiomas'
+                : String(st.fileName || st.outputPath || ''),
               remainingSec: 0,
             });
           }
@@ -9152,6 +9160,51 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
   // Resolve ordered local/tunnel server base URLs for 4K media polling and folder endpoints
   const getMacMediaBridgeBases = (): string[] => getOrderedMediaBridgeBases();
+
+  // The Mac's extra voice keys are copied to this browser: the page published on GitHub Pages records the voice
+  // itself, and with them it moves on to the next key when the main one reaches its daily cap (later with the
+  // Mac off too). The Mac only hands them over to the Acceso Privado token, sent in a header.
+  const syncTtsExtraKeysFromMac = async (knownBase?: string): Promise<boolean> => {
+    const token = getTunnelAccessToken();
+    if (!token) return false;
+    for (const base of knownBase ? [knownBase] : getOrderedMediaBridgeBases()) {
+      try {
+        const ctl = new AbortController();
+        const timer = window.setTimeout(() => ctl.abort(), 6000);
+        const res = await fetch(`${base}/api/tts/extra-keys`, {
+          cache: 'no-store',
+          headers: { 'X-Huellas-Access': token },
+          signal: ctl.signal,
+        });
+        window.clearTimeout(timer);
+        if (!res.ok || !(res.headers.get('content-type') || '').includes('application/json')) continue;
+        const j = await res.json();
+        if (j?.ok && Array.isArray(j.keys)) {
+          addBrowserTtsExtraKeys(j.keys);
+          return true;
+        }
+      } catch {}
+    }
+    return false;
+  };
+  const syncTtsExtraKeysFromMacRef = useRef(syncTtsExtraKeysFromMac);
+  syncTtsExtraKeysFromMacRef.current = syncTtsExtraKeysFromMac;
+  // Published page: asked a little after opening and then every 10 minutes until the Mac answers once
+  useEffect(() => {
+    if (!isCloudMode || !isAuthenticated) return;
+    let stopped = false;
+    let timer: number | null = null;
+    const attempt = async () => {
+      if (stopped) return;
+      const done = await syncTtsExtraKeysFromMacRef.current().catch(() => false);
+      if (!stopped && !done) timer = window.setTimeout(attempt, 10 * 60 * 1000);
+    };
+    timer = window.setTimeout(attempt, 12000);
+    return () => {
+      stopped = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [isCloudMode, isAuthenticated]);
 
   const resolveRemoteFolderMediaUrl = (rawUrl: string | undefined): string | undefined => {
     void mediaBridgeGen;
@@ -17545,6 +17598,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             }
           } catch {}
         }
+        // (and the Mac's extra voice keys, in case this browser does not have them yet)
+        if (macCutBase) await syncTtsExtraKeysFromMac(macCutBase).catch(() => false);
       }
       if (!data) {
         data = await synthesizeTtsClientSide({
@@ -18611,6 +18666,23 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             </div>
             <div className="space-y-2">
               <label className="block text-[11px] text-slate-400 font-semibold">
+                Segunda clave de voz (opcional — otra API Key de otro proyecto de Google: la voz pasa a ella sola
+                cuando la principal llega a su límite diario):
+              </label>
+              <input
+                type="password"
+                placeholder={
+                  getBrowserTtsExtraKeys().length > 0
+                    ? `Ya hay ${getBrowserTtsExtraKeys().length} clave(s) de voz adicional(es) en este navegador`
+                    : 'Pega aquí la segunda clave'
+                }
+                value={ttsExtraKeyInput}
+                onChange={(e) => setTtsExtraKeyInput(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="block text-[11px] text-slate-400 font-semibold">
                 GitHub Personal Access Token (Opcional en móvil — para guardar cambios desde el teléfono a GitHub):
               </label>
               <input
@@ -18632,6 +18704,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 onClick={async () => {
                   const g = apiKeyInput.trim();
                   const h = ghTokenInput.trim();
+                  const x = ttsExtraKeyInput.trim();
                   saveBrowserCredentials(g, h);
                   if (g && !isCloudMode) {
                     try {
@@ -18642,8 +18715,22 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       });
                     } catch {}
                   }
+                  if (x) {
+                    addBrowserTtsExtraKeys([x]);
+                    // (on the Mac it is also kept for the server, which records the voice there)
+                    if (!isCloudMode) {
+                      try {
+                        await fetch('/api/settings/gemini-tts-extra-key', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ key: x }),
+                        });
+                      } catch {}
+                    }
+                  }
                   setApiKeyInput('');
                   setGhTokenInput('');
+                  setTtsExtraKeyInput('');
                   await fetchAllData();
                   setShowKeyModal(false);
                 }}

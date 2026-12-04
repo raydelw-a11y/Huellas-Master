@@ -625,6 +625,8 @@ export interface LangBaseStemInfo {
   finalGainDb: number;
   /** Linear gain the export gave the Spanish voice file */
   voiceGain: number;
+  /** The Spanish voice file that export mixed (its name changes from one documentary to another) */
+  voiceFile?: string;
 }
 
 export const langBaseStemDir = (dataDir: string, docId: string) => path.join(dataDir, 'lang-versions', safeLangDocId(docId), 'base');
@@ -640,7 +642,7 @@ export function clearLangBaseStem(dataDir: string, docId: string): void {
 
 export function saveLangBaseStem(
   dataDir: string,
-  opts: { docId: string; stemFile: string; hookStemFile?: string; hookSec?: number; finalGainDb?: number; voiceGain?: number; videoFile?: string }
+  opts: { docId: string; stemFile: string; hookStemFile?: string; hookSec?: number; finalGainDb?: number; voiceGain?: number; videoFile?: string; voiceFile?: string }
 ): LangBaseStemInfo {
   const dir = langBaseStemDir(dataDir, opts.docId);
   fs.mkdirSync(dir, { recursive: true });
@@ -658,6 +660,8 @@ export function saveLangBaseStem(
     hasHookStem,
     finalGainDb: Number.isFinite(Number(opts.finalGainDb)) ? Number(opts.finalGainDb) : 0,
     voiceGain: Number(opts.voiceGain) > 0 ? Number(opts.voiceGain) : 1,
+    // (never a file of the export's own work folder, which is gone by now)
+    ...(opts.voiceFile && !String(opts.voiceFile).startsWith(os.tmpdir()) ? { voiceFile: String(opts.voiceFile) } : {}),
   };
   fs.writeFileSync(path.join(dir, LANG_STEM_INFO_FILE), JSON.stringify(info), 'utf8');
   return info;
@@ -1005,8 +1009,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     return m ? Number(m[1]) : NaN;
   };
   const STEREO = 'aresample=44100,aformat=sample_fmts=fltp,pan=stereo|FL=FL+FC|FR=FR+FC';
-  const spanishVoiceFile = (root: string): string => {
-    for (const f of [path.join(root, '02_Audio', 'Voz_Narrativa.mp3'), path.join(root, 'Audio', 'Voz_Narrativa.mp3')]) {
+  const spanishVoiceFile = (root: string, usedByExport = ''): string => {
+    for (const f of [usedByExport, path.join(root, '02_Audio', 'Voz_Narrativa.mp3'), path.join(root, 'Audio', 'Voz_Narrativa.mp3')]) {
+      if (!f) continue;
       const st = statOrNull(f);
       // (a file iCloud has taken off this Mac is not asked for)
       if (st && st.size > 20000 && st.blocks * 512 >= st.size * 0.9) return f;
@@ -1017,11 +1022,11 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   const baseStemProblem = (docId: string, base: BaseTiming | null): string => {
     const stem = readLangBaseStem(deps.dataDir, docId);
     if (!stem) {
-      return 'Este video se exportó antes de que existiera esta función. Exporta el video 16:9 una vez más desde el editor (sin cambiar nada): esa exportación guarda la música y los efectos sin la voz. Después pulsa «Volver a crear la voz»: las grabaciones ya hechas se reutilizan y no gastan cuota.';
+      return 'Este video se exportó antes de que existiera esta función. No hace falta exportarlo otra vez: abre el editor de este documental, pulsa Export y luego «🎧 Solo audio (otros idiomas)». En unos minutos guarda la música y los efectos sin la voz, sin tocar el video. Después pulsa aquí «Volver a crear la voz»: las grabaciones ya hechas se reutilizan y no gastan cuota.';
     }
     // Subtitulos.srt is written when an export starts and this track when it ends: an older track is another export's
     if (base && stem.info.at < base.mtimeMs - 5000) {
-      return 'La música y los efectos guardados son de una exportación anterior a los subtítulos actuales. Exporta el video 16:9 otra vez y pulsa «Volver a crear la voz» (las grabaciones ya hechas se reutilizan).';
+      return 'La música y los efectos guardados son de una exportación anterior a los subtítulos actuales. En el editor pulsa Export y luego «🎧 Solo audio (otros idiomas)» (unos minutos, no toca el video), y después aquí «Volver a crear la voz» (las grabaciones ya hechas se reutilizan).';
     }
     return '';
   };
@@ -1046,7 +1051,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const stem = readLangBaseStem(deps.dataDir, doc.id)!;
     job.step = 'Mezclando la voz con la música y los efectos del video…';
     // 1. How loud the Spanish voice is inside the video's mix (before the export's final gain)
-    const esFile = spanishVoiceFile(root);
+    const esFile = spanishVoiceFile(root, String(stem.info.voiceFile || ''));
     let target = -14.5;
     if (esFile) {
       const esLufs = await measureLufs(

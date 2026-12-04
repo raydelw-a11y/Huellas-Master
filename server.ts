@@ -178,7 +178,8 @@ import {
 } from './src/utils/audioMix';
 import { getOrQueueClipLoudness, measureClipLoudness, type ClipLoudnessResult } from './server/clipLoudness';
 import { isRangeHidden, remapSrtToFinalVideo } from './src/utils/brandClips';
-import { registerLangVersionRoutes, saveLangBaseStem, clearLangBaseStem } from './server/langVersions';
+import { registerLangVersionRoutes, saveLangBaseStem, clearLangBaseStem, parseSrtCues } from './server/langVersions';
+import { compareAudioAtPoints } from './server/audioMatch';
 
 // Ensure sufficient libuv I/O worker threads for local + iCloud operations
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '32';
@@ -463,6 +464,25 @@ function getGeminiTtsKeys(): string[] {
     .forEach(add);
   return keys;
 }
+/** The voice keys beyond the main one. */
+function getGeminiTtsExtraKeys(): string[] {
+  const main = getSavedGeminiKey();
+  return getGeminiTtsKeys().filter((k) => k !== main);
+}
+/** Keeps one more voice key in config.json (false = it was already there, or it is the main key). */
+function addGeminiTtsExtraKey(key: string): boolean {
+  const clean = String(key || '').trim();
+  if (clean.length < 20 || /\s/.test(clean) || getGeminiTtsKeys().includes(clean)) return false;
+  let cfg: any = {};
+  if (fs.existsSync(CONFIG_FILE)) {
+    try {
+      cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) || {};
+    } catch {}
+  }
+  cfg.geminiTtsExtraKeys = [...(Array.isArray(cfg.geminiTtsExtraKeys) ? cfg.geminiTtsExtraKeys : []), clean];
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), 'utf8');
+  return true;
+}
 /** Key → moment its daily cap resets (midnight in California, where Google counts the day) */
 const geminiTtsKeyCappedUntil = new Map<string, number>();
 function nextGeminiQuotaResetMs(now = Date.now()): number {
@@ -537,6 +557,38 @@ app.get('/api/health', (req, res) => {
     ffprobe_available: ffprobeAvailable,
     model_available: !!(getSavedGeminiKey() || process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON),
   });
+});
+
+// One more voice key (another Google project, with its own daily cap), typed in the 🔑 window on this Mac
+app.post('/api/settings/gemini-tts-extra-key', (req, res) => {
+  try {
+    const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+    if (key.length < 20 || /\s/.test(key)) {
+      res.status(400).json({ ok: false, error: 'La clave de voz no es válida.' });
+      return;
+    }
+    const added = addGeminiTtsExtraKey(key);
+    res.json({ ok: true, added, ttsKeyCount: getGeminiTtsKeys().length });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: err?.message || 'No se pudo guardar la clave de voz.' });
+  }
+});
+
+// The page published on GitHub Pages records the voice itself, with the keys kept in its browser. This hands it
+// the extra voice keys so it can move on to them like this server does. They are only given to a caller that
+// presents the Acceso Privado token in the header — from this Mac too, so that no other page open in a browser
+// here can read them — and never through an address (no ?hk=, no cookie).
+app.get('/api/tts/extra-keys', (req, res) => {
+  const expected = getExpectedTunnelAccessToken();
+  const provided = String(req.headers['x-huellas-access'] || '').trim();
+  const allowed =
+    !!expected && provided.length === expected.length && crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+  if (!allowed) {
+    res.status(401).json({ ok: false, error: 'Acceso no autorizado.' });
+    return;
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, keys: getGeminiTtsExtraKeys() });
 });
 
 app.post('/api/settings/gemini-key', async (req, res) => {
@@ -2772,7 +2824,9 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
 app.get('/api/cloud/setup-link', (req, res) => {
   const g = getSavedGeminiKey();
   const h = getLocalGitHubToken();
-  const payload = Buffer.from(JSON.stringify({ g, h }), 'utf8').toString('base64');
+  // (x: the extra voice keys, so the page opened with this link can also move on when the main one hits its cap)
+  const x = getGeminiTtsExtraKeys();
+  const payload = Buffer.from(JSON.stringify({ g, h, ...(x.length > 0 ? { x } : {}) }), 'utf8').toString('base64');
   const url = `https://${GITHUB_OWNER}.github.io/${GITHUB_REPO}/#setup=${payload}`;
   res.json({
     url,
@@ -6715,6 +6769,9 @@ let activeRenderJobState: {
   error8K?: boolean;
   cancelling?: boolean;
   cancelledAt?: number;
+  /** A "solo audio" run (other languages) finished: it leaves no video file */
+  langStemOnly?: boolean;
+  langStemNote?: string;
 } = {
   running: false,
   progressPct: 0,
@@ -7481,12 +7538,148 @@ function exportClipOutsideWindows(
   return skipped || !timeRangeTouchesWindows(slot.start, end, windows);
 }
 
+// -- Solo audio (other languages): the documentary's finished 16:9 video and the check against it -----------
+interface ExportedMasterRef {
+  file: string;
+  fileName: string;
+  /** Frame rate written in the file's name by the exporter (0 = not there) */
+  fps: number;
+  /** false = the file is only in iCloud: it is never opened (that would download all of it) */
+  onMac: boolean;
+  mtimeMs: number;
+}
+function findExported16x9Master(targetRoot: string): ExportedMasterRef | null {
+  const found: ExportedMasterRef[] = [];
+  for (const dir of [path.join(targetRoot, '06_Video_Final'), targetRoot]) {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const n of names) {
+      // (".__gancho" / ".__trim916" are an export's own half-made files)
+      if (n.startsWith('.') || n.includes('.__') || !/\.mp4$/i.test(n) || !/16x9/i.test(n)) continue;
+      try {
+        const st = fs.statSync(path.join(dir, n));
+        if (!st.isFile() || st.size < 100000) continue;
+        const fpsM = n.match(/_(\d{2,3})fps[_.]/i);
+        found.push({ file: path.join(dir, n), fileName: n, fps: fpsM ? Number(fpsM[1]) : 0, onMac: isMaterializedLocalFile(st), mtimeMs: st.mtimeMs });
+      } catch {}
+    }
+    if (found.length > 0) break;
+  }
+  found.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return found[0] || null;
+}
+function findDocSubtitlesFile(targetRoot: string, name: string): string {
+  for (const dir of [path.join(targetRoot, '01_Guion_y_SEO'), targetRoot]) {
+    const f = path.join(dir, name);
+    if (fs.existsSync(f)) return f;
+  }
+  return '';
+}
+function probeMediaDurationSec(ffmpegBin: string, file: string): Promise<number> {
+  return new Promise((resolve) => {
+    execFile(ffmpegBin, ['-hide_banner', '-i', file], { timeout: 60000 }, (_e, _so, se) => {
+      const m = String(se || '').match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+      resolve(m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0);
+    });
+  });
+}
+interface LangStemCheck {
+  ok: boolean;
+  /** What the run was compared with: the exported video's own sound, or only the subtitles' times */
+  compared: 'audio' | 'subtitles';
+  note: string;
+  detail?: string;
+}
+/**
+ * Is the sound just made the sound of the exported video? `referenceFile` is the run's own finished mix (voice
+ * included, without the gancho); the exported video carries the gancho's `hookSec` in front of it.
+ */
+async function checkLangStemAgainstExport(opts: {
+  ffmpegBin: string;
+  referenceFile: string;
+  master: ExportedMasterRef;
+  hookSec: number;
+  editorSrt: string;
+  targetRoot: string;
+}): Promise<LangStemCheck> {
+  const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  const changedHint =
+    'Algo del montaje cambió después de exportar el video (clips, voz, música, gancho o los interruptores de Intro/Outro). Para tener el audio de los otros idiomas hay que exportar el video completo otra vez.';
+  const refSec = await probeMediaDurationSec(opts.ffmpegBin, opts.referenceFile);
+  if (opts.master.onMac && refSec > 20) {
+    const masterSec = await probeMediaDurationSec(opts.ffmpegBin, opts.master.file);
+    if (masterSec > 0 && Math.abs(masterSec - (refSec + opts.hookSec)) > 1) {
+      return {
+        ok: false,
+        compared: 'audio',
+        note: `Solo audio: el montaje actual dura ${clock(refSec + opts.hookSec)} y el video exportado ${clock(masterSec)}. ${changedHint} No se guardó nada.`,
+      };
+    }
+    const match = await compareAudioAtPoints({
+      ffmpegBin: opts.ffmpegBin,
+      mine: opts.referenceFile,
+      other: opts.master.file,
+      otherOffsetSec: opts.hookSec,
+      totalSec: refSec,
+    });
+    const detail = `[${match.points.map((p) => `${clock(p.atSec)}=${p.corr}`).join(' ')}; desfase ${match.lagSec} s]`;
+    if (match.verdict === 'same') {
+      return {
+        ok: true,
+        compared: 'audio',
+        note: `Comprobado contra el sonido del video exportado: ${match.alike} de ${match.checked} puntos iguales.`,
+        detail,
+      };
+    }
+    if (match.verdict === 'different') {
+      return {
+        ok: false,
+        compared: 'audio',
+        note: `Solo audio: el sonido del montaje actual no es el del video exportado (solo ${match.alike} de ${match.checked} puntos iguales). ${changedHint} No se guardó nada.`,
+        detail,
+      };
+    }
+  }
+  // The video cannot be listened to (only in iCloud, or too little sound read): the subtitles' times are what is
+  // left to compare — the editor's now against the ones the export wrote
+  let diskCues: Array<{ start: number; end: number }> = [];
+  try {
+    diskCues = parseSrtCues(fs.readFileSync(findDocSubtitlesFile(opts.targetRoot, 'Subtitulos.srt'), 'utf8'));
+  } catch {}
+  const nowCues = parseSrtCues(opts.editorSrt);
+  const sameTimes =
+    nowCues.length > 0 &&
+    nowCues.length === diskCues.length &&
+    nowCues.every((c, i) => Math.abs(c.start - diskCues[i].start) <= 0.06 && Math.abs(c.end - diskCues[i].end) <= 0.06);
+  const why = opts.master.onMac ? 'no se pudo leer su sonido' : 'el video está solo en iCloud, no en esta Mac';
+  if (sameTimes) {
+    return {
+      ok: true,
+      compared: 'subtitles',
+      note: `Sin comparar con el sonido del video (${why}); los tiempos de los ${nowCues.length} subtítulos sí coinciden con los de la exportación.`,
+    };
+  }
+  return {
+    ok: false,
+    compared: 'subtitles',
+    note: `Solo audio: no se pudo comprobar que el montaje actual sea el del video exportado (${why}, y los subtítulos del editor no coinciden con los que dejó la exportación). Descarga el video de iCloud y vuelve a pulsar, o exporta el video completo. No se guardó nada.`,
+  };
+}
+
 app.post('/api/editor/render-ffmpeg', async (req, res) => {
   const startedAt = Date.now();
   let render8KRequested = false;
   const workDir = path.join(os.tmpdir(), `huellas_ffmpeg_render_${startedAt}`);
   // Background export of a viral clip's 9:16 stretch (only the server itself can ask for it)
   const isBackgroundMaster = Boolean(req.body?.viralMasterExport) && isInternalRenderRequest(req);
+  // Other languages, "solo audio": the same export run with a small, fast picture and kept only for its sound —
+  // the music and effects without the Spanish voice of a documentary whose video is already exported. Nothing
+  // in the documentary's folder is written or removed, and the video in 06_Video_Final is not touched.
+  const langStemOnly = req.body?.langStemOnly === true && !isBackgroundMaster;
   // One export at a time: the editor can be minimized while rendering, so a second request must be refused.
   // A background master is the exception: it gives way to the user's export at once.
   if (activeRenderJobState.running) {
@@ -7513,7 +7706,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     progressPct: 1,
     currentStep: 0,
     totalSteps: 1,
-    stageLabel: 'Preparando exportación...',
+    stageLabel: langStemOnly ? 'Solo audio: preparando...' : 'Preparando exportación...',
     startedAt,
   };
   renderCancelRequested = false;
@@ -7596,10 +7789,31 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       fs.mkdirSync(workDir, { recursive: true });
     }
 
+    // Solo audio: it only makes sense for a documentary that already has its 16:9 video, and it runs at the
+    // frame rate of that video (every clip is cut to whole frames, so another rate would move the sound)
+    let langStemRef: ExportedMasterRef | null = null;
+    if (langStemOnly) {
+      if (!docId) throw new Error('Solo audio: falta el documental.');
+      if (aspectRatio === '9:16') {
+        throw new Error('Solo audio: se hace con el formato 16:9, que es el video que se sube a YouTube. Cambia a 16:9 y vuelve a pulsar.');
+      }
+      langStemRef = findExported16x9Master(targetRoot);
+      if (!langStemRef) {
+        throw new Error(
+          'Solo audio: este documental todavía no tiene un video 16:9 en 06_Video_Final. Usa «Renderizar y Exportar»: esa exportación ya guarda la música y los efectos para los otros idiomas.'
+        );
+      }
+      if (!findDocSubtitlesFile(targetRoot, 'Subtitulos.srt')) {
+        throw new Error(
+          'Solo audio: falta Subtitulos.srt en 01_Guion_y_SEO (lo deja la exportación del video). Sin él no hay tiempos para los otros idiomas: usa «Renderizar y Exportar».'
+        );
+      }
+    }
+
     // Automatic macOS iCloud Drive storage guard: if free SSD space < 45 GB, evict local cache of older sibling episodes in both Videos/ and Reels/ already uploaded to iCloud
     // (never for a background stretch of a viral clip: it writes little, outside iCloud, and this step holds the
     // whole server for about a minute while it runs)
-    if (!isBackgroundMaster && process.platform === 'darwin' && targetRoot.includes('com~apple~CloudDocs')) {
+    if (!isBackgroundMaster && !langStemOnly && process.platform === 'darwin' && targetRoot.includes('com~apple~CloudDocs')) {
       try {
         const dfOut = execSync('df -k /', { encoding: 'utf8' });
         const dfLines = dfOut.trim().split('\n');
@@ -7677,7 +7891,10 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       '4K_2160P': { w169: 3840, h169: 2160, label: '4K_2160p', defaultBitrateMbps: 65 },
       '8K_4320P': { w169: 7680, h169: 4320, label: '8K_4320p', defaultBitrateMbps: 140 },
     };
-    const preset = resMap[resolution] || resMap.HD_1080P;
+    // (solo audio: the picture is thrown away, so it is made small — the sound does not depend on its size)
+    const preset = langStemOnly
+      ? { w169: 1280, h169: 720, label: 'solo_audio_720p', defaultBitrateMbps: 4 }
+      : resMap[resolution] || resMap.HD_1080P;
     const isIntelMac = (os.cpus()[0]?.model || '').includes('Intel');
     const rawOutW = aspectRatio === '9:16' ? preset.h169 : preset.w169;
     const rawOutH = aspectRatio === '9:16' ? preset.w169 : preset.h169;
@@ -7712,11 +7929,11 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     const outW = capTo4K ? (aspectRatio === '9:16' ? 2160 : 3840) : rawOutW;
     const outH = capTo4K ? (aspectRatio === '9:16' ? 3840 : 2160) : rawOutH;
     const effectiveResLabel = capTo4K ? resMap['4K_2160P'].label : preset.label;
-    const safeFps = [24, 25, 30, 50, 60].includes(Number(fps)) ? Number(fps) : 30;
-    const safeBitrateMbps = Math.max(
-      4,
-      Math.min(350, Number(bitrateMbps) > 0 ? Number(bitrateMbps) : preset.defaultBitrateMbps)
-    );
+    const wantedFps = langStemRef && langStemRef.fps > 0 ? langStemRef.fps : Number(fps);
+    const safeFps = [24, 25, 30, 50, 60].includes(wantedFps) ? wantedFps : 30;
+    const safeBitrateMbps = langStemOnly
+      ? 4
+      : Math.max(4, Math.min(350, Number(bitrateMbps) > 0 ? Number(bitrateMbps) : preset.defaultBitrateMbps));
     const is8K = outW > 4096 || outH > 4096;
     // Clips are scaled to the export size with Lanczos (sharper than fast_bilinear) at every resolution.
     const clipScaleFlags = 'lanczos';
@@ -7728,7 +7945,9 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       progressPct: 2,
       currentStep: 0,
       totalSteps: Math.max(1, clips.length),
-      stageLabel: `Preparando capas visuales y ${clips.length} segmentos en ${effectiveResLabel} (${safeFps} FPS • ${safeBitrateMbps} Mbps)...`,
+      stageLabel: langStemOnly
+        ? `Solo audio: preparando ${clips.length} segmentos...`
+        : `Preparando capas visuales y ${clips.length} segmentos en ${effectiveResLabel} (${safeFps} FPS • ${safeBitrateMbps} Mbps)...`,
       startedAt,
     };
 
@@ -9289,6 +9508,42 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
 
         const hwInArgs = useHwAccelInput ? ['-hwaccel', 'videotoolbox'] : [];
 
+        // Solo audio (other languages): the picture is thrown away, so the clip's own is not even decoded — a
+        // black frame of exactly the segment's length takes its place (decoding and scaling a 4K clip was nearly
+        // all of the time). The clip's sound is made by the very same filter as in a normal export.
+        if (langStemOnly) {
+          const blackPicture = `color=c=black:s=${outW}x${outH}:r=${safeFps},trim=end_frame=${targetSegFrames},setpts=PTS-STARTPTS,format=yuv420p[vout]`;
+          const segSound = useSilentAudioInput
+            ? `anullsrc=channel_layout=stereo:sample_rate=44100,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,atrim=end_sample=${segAudioSamples},asetpts=N/SR/TB[aout]`
+            : `[0:a]${afFilter}[aout]`;
+          return [
+            '-y',
+            ...(useSilentAudioInput ? [] : [...inputTrimArgs, '-vn', '-i', sourceMp4]),
+            '-filter_complex',
+            `${blackPicture};${segSound}`,
+            '-map',
+            '[vout]',
+            '-map',
+            '[aout]',
+            '-r',
+            String(safeFps),
+            ...vCodecArgs,
+            '-c:a',
+            'aac',
+            '-ar',
+            '44100',
+            '-ac',
+            '2',
+            '-muxpreload',
+            '0',
+            '-muxdelay',
+            '0',
+            '-f',
+            'mpegts',
+            segOut,
+          ];
+        }
+
         if (!useSilentAudioInput) {
           return [
             '-y',
@@ -9587,14 +9842,16 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     const ratioSlug = aspectRatio.replace(':', 'x');
     const finalFileName = `${videoNumPrefix}_${platformSlug}_${ratioSlug}_${safeDocName}_${effectiveResLabel}_${safeFps}fps_${safeBitrateMbps}Mbps.mp4`;
     const videoFinalSubdir = path.join(targetRoot, '06_Video_Final');
-    if (!fs.existsSync(videoFinalSubdir)) {
+    if (!langStemOnly && !fs.existsSync(videoFinalSubdir)) {
       try {
         fs.mkdirSync(videoFinalSubdir, { recursive: true });
       } catch {}
     }
     // A background Viral Clips stretch goes to the app's own folder (never over the user's 06_Video_Final files)
-    const finalOutputPath =
-      isBackgroundMaster && typeof req.body?.viralMasterOutputPath === 'string' && req.body.viralMasterOutputPath
+    // and a solo-audio run stays in its own work folder, which is removed at the end
+    const finalOutputPath = langStemOnly
+      ? path.join(workDir, 'solo_audio_referencia.mp4')
+      : isBackgroundMaster && typeof req.body?.viralMasterOutputPath === 'string' && req.body.viralMasterOutputPath
         ? String(req.body.viralMasterOutputPath)
         : fs.existsSync(videoFinalSubdir)
         ? path.join(videoFinalSubdir, finalFileName)
@@ -9609,7 +9866,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       } catch {}
     }
 
-    if (srtContent && !isBackgroundMaster) {
+    if (srtContent && !isBackgroundMaster && !langStemOnly) {
       const srtFileName = aspectRatio === '9:16' ? 'Subtitulos_9x16.srt' : 'Subtitulos.srt';
       // In its own folder; loose in the documentary's root only when that folder is missing (it used to be
       // written in both places, which left a copy outside the folders after every export)
@@ -9645,6 +9902,9 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     fs.writeFileSync(concatListPath, concatContent, 'utf8');
 
     const hasVo = fs.existsSync(voPath);
+    if (langStemOnly && !hasVo) {
+      throw new Error('Solo audio: no se encontró la voz narrativa de este documental en 02_Audio. Sin ella no hay nada que separar.');
+    }
     // The segments are MPEG-TS, which carries no codec tag, so copying them into mp4 writes HEVC as 'hev1' unless
     // told otherwise, and QuickTime / Apple players only open HEVC tagged 'hvc1'. Re-apply it on every copy of the
     // 8K (HEVC) video.
@@ -10005,7 +10265,9 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
             ),
             currentStep: completedSegCount,
             totalSteps: totalSegTasks,
-            stageLabel: `Renderizando y uniendo segmento ${completedSegCount}/${totalSegTasks} (${task.label}) en ${effectiveResLabel} • ${safeFps} FPS • ${safeBitrateMbps} Mbps...`,
+            stageLabel: langStemOnly
+              ? `Solo audio: segmento ${completedSegCount}/${totalSegTasks} (${task.label})...`
+              : `Renderizando y uniendo segmento ${completedSegCount}/${totalSegTasks} (${task.label}) en ${effectiveResLabel} • ${safeFps} FPS • ${safeBitrateMbps} Mbps...`,
           };
         } catch (err) {
           workerError = err;
@@ -10071,7 +10333,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     activeRenderJobState = {
       ...activeRenderJobState,
       progressPct: 99,
-      stageLabel: 'Finalizando contenedor MP4 masterizado...',
+      stageLabel: langStemOnly ? 'Solo audio: cerrando la mezcla...' : 'Finalizando contenedor MP4 masterizado...',
     };
 
     await muxerDonePromise;
@@ -10194,6 +10456,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           videoTagArgs: copyVideoTagArgs,
           captionStyle: overlays?.burnInCaptions !== false && overlays?.captionStyle ? overlays.captionStyle : null,
           ...(langStemTmpPath ? { stemOutFile: (langStemHookTmpPath = path.join(workDir, 'lang_stem_gancho_sin_voz.m4a')) } : {}),
+          ...(langStemOnly ? { stemOnly: true } : {}),
           onStage: (label) => {
             activeRenderJobState = { ...activeRenderJobState, progressPct: 99, stageLabel: label };
           },
@@ -10208,7 +10471,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           console.log(`[render-ffmpeg] Gancho delante del documental: ${hookResult.note}`);
           // Subtitulos.srt keeps the documentary's own clock (Viral Clips read it); the file to upload with
           // this video carries the gancho's seconds in front
-          if (srtContent) {
+          if (srtContent && !langStemOnly) {
             try {
               const seoDir = path.join(targetRoot, '01_Guion_y_SEO');
               const shiftedName = aspectRatio === '9:16' ? 'Subtitulos_9x16_con_gancho.srt' : 'Subtitulos_con_gancho.srt';
@@ -10224,7 +10487,8 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           }
         }
       } catch (hookErr: any) {
-        if (renderCancelRequested) throw hookErr;
+        // (solo audio: without the gancho's sound and length the track would not match the video)
+        if (renderCancelRequested || langStemOnly) throw hookErr;
         hookBlockInfo = { error: String(hookErr?.message || hookErr).slice(0, 400) };
         console.error('[render-ffmpeg] El gancho no se pudo poner delante del documental:', hookErr?.message || hookErr);
       }
@@ -10233,7 +10497,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     // 16:9 without Intro and/or Outro: Subtitulos.srt keeps the documentary's own clock (Viral Clips read it), so
     // the subtitles that match THIS video go in a file of their own, without the seconds that were left out
     // (and with the gancho's in front, if it has one). A stale one from an earlier export is removed.
-    if (!isBackgroundMaster && !renderWindowMode && aspectRatio !== '9:16') {
+    if (!isBackgroundMaster && !renderWindowMode && !langStemOnly && aspectRatio !== '9:16') {
       try {
         const seoDirFinal = path.join(targetRoot, '01_Guion_y_SEO');
         const finalSrtPath = path.join(fs.existsSync(seoDirFinal) ? seoDirFinal : targetRoot, 'Subtitulos_video_final.srt');
@@ -10253,7 +10517,40 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
 
     // Other languages: keep this export's mix without the Spanish voice (data/lang-versions/<documentary>/base).
     // A 16:9 export that could not leave one removes the older one, which would no longer match the video.
-    if (docId && aspectRatio !== '9:16' && !isBackgroundMaster && !renderWindowMode) {
+    let langStemCheck: LangStemCheck | null = null;
+    if (langStemOnly && langStemRef) {
+      // Solo audio: this run only counts if it is the sound of the video that was exported. It is compared with
+      // that video before anything is kept; a montage changed since then is refused and nothing is replaced.
+      if (!langStemTmpPath || !fs.existsSync(langStemTmpPath) || fs.statSync(langStemTmpPath).size <= 2000) {
+        throw new Error('Solo audio: no salió la pista de música y efectos (¿el documental tiene su voz narrativa en 02_Audio?).');
+      }
+      activeRenderJobState = {
+        ...activeRenderJobState,
+        progressPct: 99,
+        stageLabel: 'Solo audio: comparando con el sonido del video exportado...',
+      };
+      langStemCheck = await checkLangStemAgainstExport({
+        ffmpegBin,
+        referenceFile: finalOutputPath,
+        master: langStemRef,
+        hookSec: hookBlockInfo && 'sec' in hookBlockInfo ? Number(hookBlockInfo.sec) || 0 : 0,
+        editorSrt: String(srtContent || ''),
+        targetRoot,
+      });
+      console.log(`[render-ffmpeg] Solo audio (${docId}): ${langStemCheck.note}${langStemCheck.detail ? ` ${langStemCheck.detail}` : ''}`);
+      if (renderCancelRequested) throw new Error(RENDER_CANCELLED_MESSAGE);
+      if (!langStemCheck.ok) throw new Error(langStemCheck.note);
+      saveLangBaseStem(DATA_DIR, {
+        docId: String(docId),
+        stemFile: langStemTmpPath,
+        hookStemFile: langStemHookTmpPath && fs.existsSync(langStemHookTmpPath) ? langStemHookTmpPath : '',
+        hookSec: hookBlockInfo && 'sec' in hookBlockInfo ? Number(hookBlockInfo.sec) || 0 : 0,
+        finalGainDb: exportLoudnessGainDb,
+        voiceGain: langStemVoiceGain,
+        videoFile: langStemRef.fileName,
+        voiceFile: voPath,
+      });
+    } else if (docId && aspectRatio !== '9:16' && !isBackgroundMaster && !renderWindowMode) {
       try {
         if (langStemTmpPath && fs.existsSync(langStemTmpPath) && fs.statSync(langStemTmpPath).size > 2000) {
           saveLangBaseStem(DATA_DIR, {
@@ -10264,6 +10561,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
             finalGainDb: exportLoudnessGainDb,
             voiceGain: langStemVoiceGain,
             videoFile: finalFileName,
+            voiceFile: voPath,
           });
           console.log('[render-ffmpeg] Música y efectos sin voz guardados para los otros idiomas.');
         } else {
@@ -10293,11 +10591,25 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       progressPct: 100,
       currentStep: clips.length,
       totalSteps: clips.length,
-      stageLabel: `✅ ¡Exportación completada en ${elapsedLabel}!`,
+      stageLabel: langStemOnly
+        ? `✅ Música y efectos guardados para los otros idiomas en ${elapsedLabel}.`
+        : `✅ ¡Exportación completada en ${elapsedLabel}!`,
       startedAt,
-      outputPath: finalOutputPath,
-      fileName: finalFileName,
+      // (a solo-audio run leaves no video: there is no file to point at)
+      ...(langStemOnly ? { langStemOnly: true, langStemNote: langStemCheck?.note || '' } : { outputPath: finalOutputPath, fileName: finalFileName }),
     };
+    if (langStemOnly) {
+      res.json({
+        ok: true,
+        langStemOnly: true,
+        elapsedSec: elapsedTotalSec,
+        elapsedLabel,
+        check: langStemCheck,
+        videoFile: langStemRef?.fileName || '',
+        ...(hookBlockInfo ? { hookBlock: hookBlockInfo } : {}),
+      });
+      return;
+    }
 
     if (!isBackgroundMaster && aspectRatio === '9:16' && docId) {
       try {
@@ -30518,10 +30830,47 @@ async function prependHookBlockToExport(opts: {
   captionStyle?: any;
   /** Other languages: where to leave the gancho's sound without its spoken lines (optional) */
   stemOutFile?: string;
+  /** Solo audio: only that sound and the gancho's length are made; `finalPath` is neither read nor changed */
+  stemOnly?: boolean;
 }): Promise<{ hookSec: number; note: string }> {
   const hook = readHookBlock(opts.docId);
   if (!hook || hook.video.length === 0) return { hookSec: 0, note: 'sin gancho' };
   const ffmpegBin = getFfmpegPath();
+  const run = (args: string[], label: string) =>
+    new Promise<void>((resolve, reject) => {
+      const proc = spawn(ffmpegBin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+      opts.onChild(proc);
+      let tail = '';
+      proc.stderr?.on('data', (d) => {
+        tail = (tail + d.toString()).slice(-2000);
+      });
+      proc.on('error', reject);
+      proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${label} (salida ${code}): ${tail.slice(-500)}`))));
+    });
+  // Other languages (server/langVersions.ts): the gancho's music, effects and scene sound without its spoken
+  // lines, at the same level they have in the video. Answers how long the gancho lasts at the export's rate.
+  const makeStem = async (outFile: string): Promise<number> => {
+    const stemWork = path.join(opts.workDir, 'gancho_sin_voz');
+    fs.mkdirSync(stemWork, { recursive: true });
+    const prep = await prepareHookSound(opts.docId, hook, stemWork);
+    const silentVoice = path.join(stemWork, 'sin_voz.wav');
+    fs.writeFileSync(silentVoice, pcmToWav(Buffer.alloc(4800), 24000));
+    const built = buildHookFfmpeg(
+      { ...prep.graphBase, voiceFile: silentVoice, outW: 1280, outH: 720, fps: HOOK_FPS, mixGainDb: prep.mixGainDb },
+      true
+    );
+    await run(
+      ['-hide_banner', '-v', 'error', '-y', ...built.args, '-filter_complex', built.graph, '-map', '[aout]', '-c:a', 'aac', '-b:a', '256k', outFile],
+      'No se pudo hacer el sonido del gancho sin voz'
+    );
+    return buildHookFfmpeg({ ...prep.graphBase, outW: opts.outW, outH: opts.outH, fps: opts.fps, mixGainDb: prep.mixGainDb }, true).totalSec;
+  };
+  if (opts.stemOnly) {
+    if (!opts.stemOutFile) return { hookSec: 0, note: 'sin gancho' };
+    opts.onStage('Solo audio: sonido del gancho de apertura…');
+    const sec = await makeStem(opts.stemOutFile);
+    return { hookSec: sec, note: `${sec.toFixed(1)} s (solo sonido)` };
+  }
   opts.onStage('Montando el gancho de apertura…');
   // The documentary's own sound format decides the gancho's (they are joined without re-encoding)
   const probeText = await new Promise<string>((resolve) => {
@@ -30569,34 +30918,10 @@ async function prependHookBlockToExport(opts: {
   const q = (p: string) => p.replace(/'/g, "'\\''");
   fs.writeFileSync(listFile, `file '${q(hookTs)}'\nfile '${q(docFifo)}'\n`, 'utf8');
   const joined = opts.finalPath.replace(/\.mp4$/i, '') + '.__gancho.mp4';
-  const run = (args: string[], label: string) =>
-    new Promise<void>((resolve, reject) => {
-      const proc = spawn(ffmpegBin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-      opts.onChild(proc);
-      let tail = '';
-      proc.stderr?.on('data', (d) => {
-        tail = (tail + d.toString()).slice(-2000);
-      });
-      proc.on('error', reject);
-      proc.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${label} (salida ${code}): ${tail.slice(-500)}`))));
-    });
-  // Other languages (server/langVersions.ts): the gancho's music, effects and scene sound without its spoken
-  // lines, at the same level they have in the video. A failure here never stops the export.
+  // (the gancho's sound without voice: a failure here never stops the export)
   if (opts.stemOutFile) {
     try {
-      const stemWork = path.join(opts.workDir, 'gancho_sin_voz');
-      fs.mkdirSync(stemWork, { recursive: true });
-      const prep = await prepareHookSound(opts.docId, hook, stemWork);
-      const silentVoice = path.join(stemWork, 'sin_voz.wav');
-      fs.writeFileSync(silentVoice, pcmToWav(Buffer.alloc(4800), 24000));
-      const built = buildHookFfmpeg(
-        { ...prep.graphBase, voiceFile: silentVoice, outW: 1280, outH: 720, fps: HOOK_FPS, mixGainDb: prep.mixGainDb },
-        true
-      );
-      await run(
-        ['-hide_banner', '-v', 'error', '-y', ...built.args, '-filter_complex', built.graph, '-map', '[aout]', '-c:a', 'aac', '-b:a', '256k', opts.stemOutFile],
-        'No se pudo hacer el sonido del gancho sin voz'
-      );
+      await makeStem(opts.stemOutFile);
     } catch (stemErr: any) {
       console.warn('[render-ffmpeg] Gancho sin voz (otros idiomas) no disponible:', stemErr?.message || stemErr);
       try {

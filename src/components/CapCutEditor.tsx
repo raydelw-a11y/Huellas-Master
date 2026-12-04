@@ -2124,6 +2124,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           setRenderRemainingSec(0);
           setLastExportedOutputPath(st.outputPath);
           if (st.stageLabel) setRenderStageLabel(st.stageLabel);
+        } else if (st && st.progressPct === 100 && st.langStemOnly) {
+          // A "solo audio" run (other languages) finished: it leaves no video file to point at
+          setIsRenderingVideo(false);
+          setRenderProgressPct(100);
+          setRenderRemainingSec(0);
+          if (st.stageLabel) setRenderStageLabel(st.stageLabel);
         } else if (st && Number(st.cancelledAt) > Date.now() - 60 * 1000) {
           // The export was cancelled (from this or another open editor): stop showing it as running everywhere.
           setIsRenderingVideo(false);
@@ -16522,8 +16528,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     return missing;
   };
 
-  const handleExportMasterVideo = async () => {
-    const missingForExport = getExportMissingItems();
+  // `mode === 'solo-audio'` (other languages): the same export, run small and fast by the Mac and kept only for
+  // its sound — the music and effects without the Spanish voice of a documentary whose video already exists.
+  // (as a button's onClick it receives the click event, which is not that word: a normal export)
+  const handleExportMasterVideo = async (mode?: unknown) => {
+    const stemOnly = mode === 'solo-audio';
+    // (solo audio: the picture is not used, and the Mac only keeps the result if it is the sound of the video
+    // already exported — so what a new video would still need does not hold it back)
+    const missingForExport = stemOnly ? [] : getExportMissingItems();
     if (missingForExport.length > 0) {
       const blockMsg = `⚠️ No se puede exportar: ${
         missingForExport.length === 1 ? 'falta 1 cosa' : `faltan ${missingForExport.length} cosas`
@@ -16546,7 +16558,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           .map((c) => c.clipNumber)
       )
     ).sort((a, b) => a - b);
-    if (pendingInTimeline.length > 0) {
+    if (pendingInTimeline.length > 0 && !stemOnly) {
       const proceed = window.confirm(
         `⚠️ ${pendingInTimeline.length} clip(s) del timeline todavía se están preparando: ${pendingInTimeline.join(', ')}.\n\n` +
           'Lo recomendable es esperar a que terminen.\n\n' +
@@ -16570,7 +16582,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     }
 
     // 1. Mandatory Global Official Logo Check before rendering/downloading
-    if (!officialLogoUrl || !officialLogoUrl.trim()) {
+    if (!stemOnly && (!officialLogoUrl || !officialLogoUrl.trim())) {
       setActiveInspectorTab('branding');
       alert(
         '🔒 Obligatorio: Primero debes subir el Logo Oficial de "Huellas de la Humanidad" (es el mismo para todos los documentales) en la pestaña "Logo y Textos" o en la Etapa 5 antes de renderizar y descargar el video.'
@@ -16605,7 +16617,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         ? 1.5
         : 1.0;
     const fpsFactor = exportFps === 60 ? 1.45 : exportFps === 24 ? 0.9 : 1.0;
-    const initialEtaSec = Math.max(15, Math.round(totalSegs * baseSecPerSeg * fpsFactor + 12));
+    const initialEtaSec = stemOnly
+      ? Math.max(20, Math.round(totalSegs * 0.9 + 25))
+      : Math.max(15, Math.round(totalSegs * baseSecPerSeg * fpsFactor + 12));
     const localStartMs = Date.now();
 
     setIsRenderingVideo(true);
@@ -16616,10 +16630,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     setRenderStepInfo({ current: 0, total: totalSegs });
     setLastExportedOutputPath('');
     setRenderStageLabel(
-      `Preparando capas visuales (Logo, Gancho y Subtítulos) en ${preset.badge} • ${exportFps} FPS • ${exportBitrateMbps} Mbps...`
+      stemOnly
+        ? 'Solo audio: preparando...'
+        : `Preparando capas visuales (Logo, Gancho y Subtítulos) en ${preset.badge} • ${exportFps} FPS • ${exportBitrateMbps} Mbps...`
     );
     setStatusMessage(
-      `🎬 Renderizando y preparando descarga del video en ${preset.badge} (${width}×${height}, ${exportFps} FPS, ${exportBitrateMbps} Mbps)...`
+      stemOnly
+        ? '🎧 Solo audio: rehaciendo la música y los efectos sin voz para los otros idiomas (el video exportado no se toca)...'
+        : `🎬 Renderizando y preparando descarga del video en ${preset.badge} (${width}×${height}, ${exportFps} FPS, ${exportBitrateMbps} Mbps)...`
     );
 
     try {
@@ -17133,6 +17151,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               folderPath: effectiveFolderPath,
               folderName: effectiveFolderName,
               docTitle: activeDoc.title,
+              ...(stemOnly ? { langStemOnly: true } : {}),
               aspectRatio,
               resolution: exportResolution,
               fps: exportFps,
@@ -17255,6 +17274,20 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           }
           if (resp.ok && (resp.headers.get('content-type') || '').includes('application/json')) {
             const data = await resp.json();
+            if (data.ok && data.langStemOnly) {
+              // Solo audio: no video was written; the Mac kept the music and effects for the other languages
+              const checkNote = String(data.check?.note || '').trim();
+              setRenderProgressPct(100);
+              setRenderRemainingSec(0);
+              setRenderStageLabel(
+                `✅ Música y efectos guardados (${data.elapsedLabel || `${data.elapsedSec}s`}). Ya puedes crear el «Audio completo» en Otros idiomas.`
+              );
+              setStatusMessage(
+                `✅ Solo audio listo en ${data.elapsedLabel || `${data.elapsedSec}s`}: la música y los efectos sin voz quedaron guardados para los otros idiomas. ${checkNote} En la Etapa 2, pulsa «Volver a crear la voz» del idioma: las grabaciones ya hechas se reutilizan.`
+              );
+              setIsRenderingVideo(false);
+              return;
+            }
             if (data.ok) {
               setRenderProgressPct(100);
               setRenderRemainingSec(0);
@@ -17324,7 +17357,19 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 secTimer = null;
               }
               const finishedOk =
-                Number(outcome.progressPct) >= 100 && outcome.outputPath && !(Number(outcome.errorAt) > Number(outcome.startedAt));
+                Number(outcome.progressPct) >= 100 &&
+                (outcome.outputPath || outcome.langStemOnly) &&
+                !(Number(outcome.errorAt) > Number(outcome.startedAt));
+              if (finishedOk && outcome.langStemOnly) {
+                setRenderProgressPct(100);
+                setRenderRemainingSec(0);
+                setRenderStageLabel(String(outcome.stageLabel || '✅ Música y efectos guardados para los otros idiomas.'));
+                setStatusMessage(
+                  `✅ Solo audio listo: la música y los efectos sin voz quedaron guardados para los otros idiomas. ${String(outcome.langStemNote || '')}`
+                );
+                setIsRenderingVideo(false);
+                return;
+              }
               if (finishedOk) {
                 setRenderProgressPct(100);
                 setRenderRemainingSec(0);
@@ -17360,10 +17405,22 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           }
           console.error('Error en renderizado nativo FFmpeg:', ffErr);
           setRenderStageLabel(`⚠️ ${ffErr?.message || 'Error en FFmpeg'}`);
-          setStatusMessage(`⚠️ Error en renderizado FFmpeg: ${ffErr?.message || ffErr}`);
+          setStatusMessage(
+            stemOnly
+              ? `⚠️ ${ffErr?.message || ffErr}`
+              : `⚠️ Error en renderizado FFmpeg: ${ffErr?.message || ffErr}`
+          );
           setIsRenderingVideo(false);
           return;
         }
+      }
+      // Solo audio is the Mac's work only: it never falls back to recording the picture in the browser
+      if (stemOnly) {
+        setRenderProgressPct(0);
+        setRenderStageLabel('⚠️ Solo audio: la Mac no respondió. Vuelve a intentarlo.');
+        setStatusMessage('⚠️ Solo audio: la Mac no respondió. Vuelve a intentarlo.');
+        setIsRenderingVideo(false);
+        return;
       }
 
       const canvas = document.createElement('canvas');
@@ -18893,6 +18950,17 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   title="Detener la exportación en curso (pide confirmación)"
                 >
                   {isCancellingRender ? 'Cancelando...' : '🛑 Cancelar exportación'}
+                </button>
+              )}
+              {/* Other languages: the documentary already has its 16:9 video — only its music and effects are redone */}
+              {!isRenderingVideo && aspectRatio === '16:9' && exportedMasterVideos['16:9'] && (
+                <button
+                  type="button"
+                  onClick={() => void handleExportMasterVideo('solo-audio')}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/50 text-indigo-100 font-bold text-xs cursor-pointer transition"
+                  title="Para un documental que ya tiene su video 16:9: rehace en unos minutos la música y los efectos sin la voz en español, que es lo que necesita el «Audio completo» de los otros idiomas. No vuelve a exportar el video ni toca el de 06_Video_Final. Antes de guardar, lo compara con el sonido de ese video."
+                >
+                  🎧 Solo audio (otros idiomas)
                 </button>
               )}
               <button

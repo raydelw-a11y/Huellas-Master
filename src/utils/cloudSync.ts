@@ -1393,6 +1393,8 @@ export function checkUrlHashSetup(): boolean {
         localStorage.setItem('huellas_master_gh_token', h);
         localStorage.setItem('rs_apps_studio_gh_token', h);
       }
+      // (extra voice keys, for when the main one reaches its daily cap)
+      if (Array.isArray(data.x)) addBrowserTtsExtraKeys(data.x);
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
       return true;
     }
@@ -1412,6 +1414,108 @@ export function getBrowserGeminiKey(): string {
   } catch {
     return '';
   }
+}
+
+// -- Voice keys in this browser -----------------------------------------------------------------------------
+// The narrator voice (Gemini TTS) has a daily request cap per Google project. Extra keys from other projects
+// take over when the main one reaches its cap, exactly as the Mac does (server.ts, getGeminiTtsKeys). They live
+// in this browser like the main key: typed in the 🔑 window, brought by the magic link, or copied from the Mac
+// whenever it can be reached. Only the voice uses them.
+const TTS_EXTRA_KEYS_STORAGE = 'huellas_master_gemini_tts_extra_keys';
+const TTS_CAPPED_KEYS_STORAGE = 'huellas_master_gemini_tts_capped_until';
+const MAX_TTS_EXTRA_KEYS = 6;
+
+export function getBrowserTtsExtraKeys(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TTS_EXTRA_KEYS_STORAGE) || '[]');
+    const main = getBrowserGeminiKey();
+    const out: string[] = [];
+    for (const k of Array.isArray(raw) ? raw : []) {
+      const clean = typeof k === 'string' ? k.trim() : '';
+      if (clean && clean !== main && !out.includes(clean)) out.push(clean);
+    }
+    return out.slice(0, MAX_TTS_EXTRA_KEYS);
+  } catch {
+    return [];
+  }
+}
+
+/** Adds extra voice keys to the ones this browser already keeps (never removes one). Answers the list kept. */
+export function addBrowserTtsExtraKeys(keys: unknown): string[] {
+  const merged = getBrowserTtsExtraKeys();
+  const main = getBrowserGeminiKey();
+  for (const k of Array.isArray(keys) ? keys : []) {
+    const clean = typeof k === 'string' ? k.trim() : '';
+    // (a real key is one unbroken word; anything else is a typing slip)
+    if (clean.length >= 20 && !/\s/.test(clean) && clean !== main && !merged.includes(clean)) merged.push(clean);
+  }
+  const kept = merged.slice(0, MAX_TTS_EXTRA_KEYS);
+  try {
+    localStorage.setItem(TTS_EXTRA_KEYS_STORAGE, JSON.stringify(kept));
+  } catch (e) {
+    console.warn('Could not save the extra voice keys:', e);
+  }
+  return kept;
+}
+
+/** Every voice key of this browser, the main one first. */
+export function getBrowserTtsKeys(): string[] {
+  const main = getBrowserGeminiKey();
+  return [...(main ? [main] : []), ...getBrowserTtsExtraKeys()];
+}
+
+// (a key is remembered as capped by a short tag, never by its text)
+const ttsKeyTag = (key: string) => `${key.length}:${key.slice(-6)}`;
+/** When Google's daily cap resets: midnight in California, where it counts the day. */
+function nextGeminiQuotaResetMs(now = Date.now()): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Los_Angeles',
+      hourCycle: 'h23',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(new Date(now));
+    const get = (t: string) => Number(parts.find((x) => x.type === t)?.value || 0);
+    const secs = (get('hour') % 24) * 3600 + get('minute') * 60 + get('second');
+    return now + (86400 - secs) * 1000 + 60000;
+  } catch {
+    return now + 6 * 3600 * 1000;
+  }
+}
+// (also kept in memory: a browser that refuses to store it must still move on to the next key)
+const cappedTtsKeysInMemory = new Map<string, number>();
+function readCappedTtsKeys(): Record<string, number> {
+  const now = Date.now();
+  const out: Record<string, number> = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(TTS_CAPPED_KEYS_STORAGE) || '{}');
+    for (const [tag, until] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+      if (Number(until) > now) out[tag] = Number(until);
+    }
+  } catch {}
+  cappedTtsKeysInMemory.forEach((until, tag) => {
+    if (until > now) out[tag] = until;
+  });
+  return out;
+}
+function markBrowserTtsKeyCapped(key: string): void {
+  const until = nextGeminiQuotaResetMs();
+  cappedTtsKeysInMemory.set(ttsKeyTag(key), until);
+  try {
+    const capped = readCappedTtsKeys();
+    capped[ttsKeyTag(key)] = until;
+    localStorage.setItem(TTS_CAPPED_KEYS_STORAGE, JSON.stringify(capped));
+  } catch {}
+}
+/** The voice key to use now: the first one that has not reached its daily cap (null when every key has). */
+export function pickBrowserTtsKey(): { key: string; position: number; total: number } | null {
+  const keys = getBrowserTtsKeys();
+  const capped = readCappedTtsKeys();
+  for (let i = 0; i < keys.length; i++) {
+    if (!capped[ttsKeyTag(keys[i])]) return { key: keys[i], position: i + 1, total: keys.length };
+  }
+  return null;
 }
 
 export const REMOTE_MAC_RELAY_URL = 'https://ntfy.sh/huellas_master_mac_relay_v77_9a8b7c';
@@ -1462,12 +1566,14 @@ export function saveBrowserCredentials(geminiKey?: string, ghToken?: string) {
 }
 
 export function buildMobileSetupLink(geminiKey: string, ghToken: string): string {
+  const extraVoiceKeys = getBrowserTtsExtraKeys();
   const payload = btoa(
     unescape(
       encodeURIComponent(
         JSON.stringify({
           g: (geminiKey || '').trim(),
           h: (ghToken || '').trim(),
+          ...(extraVoiceKeys.length > 0 ? { x: extraVoiceKeys } : {}),
         })
       )
     )
@@ -5374,8 +5480,7 @@ export async function synthesizeTtsClientSide(params: {
    */
   cutTakeAtParagraphs?: (pcm: Uint8Array, paragraphs: string[]) => Promise<Array<{ start: number; end: number }> | null>;
 }): Promise<TTSRecord & { audioBlob?: Blob }> {
-  const apiKey = getBrowserGeminiKey();
-  if (!apiKey) {
+  if (getBrowserTtsKeys().length === 0) {
     throw new Error('Configura primero tu Gemini API Key para generar audio TTS.');
   }
   const durationTarget = params.docContext || params.targetDurationSeconds;
@@ -5508,9 +5613,9 @@ ACTOR INSTRUCTION: Deliver the exact text inside [TEXT] once from beginning to e
 [TEXT]
 ${segText}`;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(
-      apiKey
-    )}`;
+    // The key is chosen for every request: the first one that has not reached its daily cap
+    const ttsUrlFor = (key: string) =>
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(key)}`;
 
     let lastErrorMsg = '';
     const maxHardAttempts = 6;
@@ -5530,10 +5635,13 @@ ${segText}`;
         );
       }
 
+      const allTtsKeys = getBrowserTtsKeys();
+      // (every key at its cap: the first one is asked anyway, and Google's own answer is what gets reported)
+      const ttsKey = pickBrowserTtsKey() || { key: allTtsKeys[0] || '', position: 1, total: allTtsKeys.length };
       let res: Response;
       let data: any = null;
       try {
-        res = await fetch(url, {
+        res = await fetch(ttsUrlFor(ttsKey.key), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -5575,8 +5683,22 @@ ${segText}`;
           /per_day|RequestsPerDay|GenerateRequestsPerDay/i.test(errMsg);
 
         if (isDailyHardCap) {
+          // This key is done for today: the next one takes over and the same block is asked again
+          markBrowserTtsKeyCapped(ttsKey.key);
+          const nextKey = pickBrowserTtsKey();
+          if (nextKey) {
+            console.warn(`[VoxFlow Client] La clave ${ttsKey.position} de ${ttsKey.total} llegó a su límite diario; sigue la clave ${nextKey.position}.`);
+            if (params.onProgress) {
+              params.onProgress(
+                `🔑 La clave ${ttsKey.position} llegó a su límite diario: el bloque ${blockNum}/${totalTextBlocks} sigue con la clave ${nextKey.position} de ${nextKey.total}...`
+              );
+            }
+            continue;
+          }
           throw new Error(
-            'Se alcanzó el límite diario (RPD) de Gemini 3.8 Flash TTS en esta API Key. Espera al reinicio diario de cuota en Google AI Studio o cambia la API Key en el botón 🔑.'
+            ttsKey.total > 1
+              ? `Se alcanzó el límite diario (RPD) de Gemini 3.8 Flash TTS en las ${ttsKey.total} API Keys de este navegador. Espera al reinicio diario de cuota (medianoche de California) o añade otra clave en el botón 🔑.`
+              : 'Se alcanzó el límite diario (RPD) de Gemini 3.8 Flash TTS en esta API Key. Espera al reinicio diario de cuota en Google AI Studio, o añade una segunda clave de voz en el botón 🔑.'
           );
         }
 
