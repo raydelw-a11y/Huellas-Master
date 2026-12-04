@@ -145,13 +145,18 @@ export default function LanguageVersionsPanel({
       const data = await resp.json().catch(() => null);
       if (docIdRef.current !== askedFor) return;
       if (!resp.ok || !data?.ok) {
-        setLoadError(data?.error || 'No se pudo leer el estado de los idiomas en la Mac.');
+        // No JSON at all: the request did not reach the Mac's server (its link changes when it restarts)
+        setLoadError(
+          data?.error
+            ? `${data.error} Reintentando…`
+            : 'La Mac todavía no responde por la conexión remota (se acaba de reiniciar o su enlace cambió). Reintentando solo cada pocos segundos…'
+        );
         return;
       }
       setLoadError('');
       setStatus(data as LangStatus);
     } catch {
-      if (docIdRef.current === askedFor) setLoadError('No se pudo hablar con la Mac. Comprueba que está encendida y vuelve a intentarlo.');
+      if (docIdRef.current === askedFor) setLoadError('No se pudo hablar con la Mac. Comprueba que está encendida; se reintenta solo cada pocos segundos.');
     }
   }, [docId]);
 
@@ -169,6 +174,13 @@ export default function LanguageVersionsPanel({
     const id = window.setInterval(() => void load(), 3000);
     return () => window.clearInterval(id);
   }, [anyRunning, load]);
+
+  // A failed read is retried by itself: after the Mac restarts its remote link takes a while to come back
+  useEffect(() => {
+    if (!loadError) return;
+    const id = window.setInterval(() => void load(), 5000);
+    return () => window.clearInterval(id);
+  }, [loadError, load]);
 
   const start = async (lang: LangRow) => {
     const key = `${lang.code}`;
