@@ -275,7 +275,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:16 AM - 12/04/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:32 AM - 12/04/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -16259,6 +16259,39 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   };
 
   // Persist client-synthesized or uploaded audio blob to permanent tts-files/*.mp3 when server is reachable
+  /**
+   * Where the Mac says a recording of several paragraphs must be cut (one silence per paragraph break). null = it
+   * could not tell with certainty; it throws when the Mac does not answer.
+   */
+  const cutTtsTakeOnMac = async (
+    base: string,
+    pcm: Uint8Array,
+    paragraphs: string[]
+  ): Promise<Array<{ start: number; end: number }> | null> => {
+    let binary = '';
+    for (let i = 0; i < pcm.byteLength; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, Array.from(pcm.subarray(i, i + 0x8000)));
+    }
+    const ctl = new AbortController();
+    const timer = window.setTimeout(() => ctl.abort(), 90000);
+    try {
+      const res = await fetch(`${base}/api/tts/paragraph-cuts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pcmBase64: btoa(binary), paragraphs }),
+        signal: ctl.signal,
+      });
+      if (!(res.headers.get('content-type') || '').includes('application/json')) {
+        throw new Error('La Mac no respondió al corte de párrafos.');
+      }
+      const j = await res.json();
+      if (res.status === 401 || res.status >= 500) throw new Error(j?.error || 'La Mac no pudo calcular el corte.');
+      return j?.ok && Array.isArray(j.cuts) ? j.cuts : null;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
   const persistAudioBlobPermanently = async (
     blob: Blob,
     label: string,
@@ -17497,6 +17530,22 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         } catch {}
       }
 
+      // Fewer voice requests need the Mac's word aligner: which of its addresses answers right now ('' = none)
+      let macCutBase = '';
+      if (!data) {
+        for (const base of getMacMediaBridgeBases()) {
+          try {
+            const ctl = new AbortController();
+            const timer = window.setTimeout(() => ctl.abort(), 5000);
+            const ping = await fetch(`${base}/api/health`, { cache: 'no-store', signal: ctl.signal });
+            window.clearTimeout(timer);
+            if (ping.ok) {
+              macCutBase = base;
+              break;
+            }
+          } catch {}
+        }
+      }
       if (!data) {
         data = await synthesizeTtsClientSide({
           text: sanitizedScript,
@@ -17507,6 +17556,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           label: labelTitle || getVoiceoverAudioName(activeDoc.title),
           ...(isFullDocScript ? { docContext: activeDoc } : {}),
           onProgress: (msg) => setTtsProgressMsg(msg),
+          // With the Mac on, several paragraphs go in one recording and the Mac says where to cut them
+          ...(macCutBase ? { cutTakeAtParagraphs: (pcm, paragraphs) => cutTtsTakeOnMac(macCutBase, pcm, paragraphs) } : {}),
         });
       }
 

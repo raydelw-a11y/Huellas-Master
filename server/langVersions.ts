@@ -1016,10 +1016,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   /** Why this documentary has no usable music-and-effects track ('' = it has one) */
   const baseStemProblem = (docId: string, base: BaseTiming | null): string => {
     const stem = readLangBaseStem(deps.dataDir, docId);
-    if (!stem) return 'Falta la pista de música y efectos sin voz: se guarda sola al exportar el video 16:9 en el editor. Exporta el video otra vez y vuelve a pulsar.';
+    if (!stem) {
+      return 'Este video se exportó antes de que existiera esta función. Exporta el video 16:9 una vez más desde el editor (sin cambiar nada): esa exportación guarda la música y los efectos sin la voz. Después pulsa «Volver a crear la voz»: las grabaciones ya hechas se reutilizan y no gastan cuota.';
+    }
     // Subtitulos.srt is written when an export starts and this track when it ends: an older track is another export's
     if (base && stem.info.at < base.mtimeMs - 5000) {
-      return 'La pista de música y efectos es de una exportación anterior a los subtítulos actuales. Exporta el video otra vez y vuelve a pulsar.';
+      return 'La música y los efectos guardados son de una exportación anterior a los subtítulos actuales. Exporta el video 16:9 otra vez y pulsa «Volver a crear la voz» (las grabaciones ya hechas se reutilizan).';
     }
     return '';
   };
@@ -1306,7 +1308,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     job.done = job.total;
     job.step =
       `Listo: ${takes.length} grabaciones, cada una en su segundo del video${spedUp > 0 ? `, ${spedUp} algo más rápidas para caber` : ''}. ` +
-      (mixProblem ? `Solo la voz, sin mezcla completa: ${mixProblem}` : 'Mezcla completa con la música y los efectos guardada.');
+      (mixProblem ? 'Por ahora solo la voz: el audio completo saldrá cuando el video 16:9 se exporte otra vez.' : 'Audio completo con la música y los efectos guardado.');
   };
 
   // -- thumbnail -------------------------------------------------------------------------------------------

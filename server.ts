@@ -75,6 +75,13 @@ import {
   cleanMasterWavEmbeddedC2paInPlace,
   trimDuplicatedTakeInPcm,
 } from './src/utils/geminiTtsAudioClean';
+import {
+  groupTtsSegments,
+  joinParagraphsForTake,
+  paragraphCutsFromWords,
+  silencesOfPcm16,
+  slicePcm16AtCuts,
+} from './src/utils/ttsParagraphCuts';
 import { buildSegmentAss, resolveExportFont, type ExportHookConfig } from './server/exportOverlayAss';
 import {
   buildDocGraphicsAssEvents,
@@ -4160,6 +4167,73 @@ function convertWavToMp3(wavPath: string, mp3Path: string): Promise<boolean> {
   });
 }
 
+/**
+ * A take of several paragraphs cut back into its paragraphs (src/utils/ttsParagraphCuts.ts): the word aligner says
+ * where each paragraph ends and the cut goes on the silence found there. Spanish only (the aligner's language).
+ */
+async function cutTtsTakeAtParagraphsOnServer(
+  pcm: Buffer,
+  paragraphs: string[]
+): Promise<{ pieces: Buffer[]; cuts: Array<{ start: number; end: number }>; anchorHitRate: number } | { error: string }> {
+  if (paragraphs.length <= 1) return { pieces: [pcm], cuts: [], anchorHitRate: 1 };
+  const tmpBase = path.join(os.tmpdir(), `huellas_tts_cut_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+  const tmpWav = `${tmpBase}.wav`;
+  const tmpTxt = `${tmpBase}.txt`;
+  const tmpOut = `${tmpBase}.align.json`;
+  try {
+    const alignScriptPy = path.join(process.cwd(), 'scripts', 'align_voiceover_vosk.py');
+    if (!fs.existsSync(alignScriptPy)) return { error: 'falta el alineador de palabras' };
+    const { pythonBin, modelDir } = await ensureVoskAlignerRuntime();
+    fs.writeFileSync(tmpWav, pcmToWav(pcm, 24000));
+    fs.writeFileSync(tmpTxt, joinParagraphsForTake(paragraphs), 'utf8');
+    await runExecFileAsync(
+      pythonBin,
+      [alignScriptPy, '--audio', tmpWav, '--script-file', tmpTxt, '--model-dir', modelDir, '--output', tmpOut],
+      { timeout: 240000, maxBuffer: 16 * 1024 * 1024 }
+    );
+    const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf8'));
+    const hit = Number(parsed?.anchorHitRate) || 0;
+    if (!Array.isArray(parsed?.words) || parsed.words.length === 0) return { error: 'el alineador no devolvió palabras' };
+    if (hit < 0.8) return { error: `el alineador solo reconoció el ${Math.round(hit * 100)} % de las palabras` };
+    const found = paragraphCutsFromWords(parsed.words, paragraphs.length, silencesOfPcm16(pcm, 24000));
+    if ('error' in found) return found;
+    const pieces = slicePcm16AtCuts(pcm, 24000, found.cuts).map((u) => Buffer.from(u.buffer, u.byteOffset, u.byteLength));
+    if (pieces.some((b) => b.length < 24000)) return { error: 'un párrafo quedó con menos de medio segundo de voz' };
+    return { pieces, cuts: found.cuts, anchorHitRate: hit };
+  } catch (e: any) {
+    return { error: String(e?.message || e || 'no se pudo alinear').slice(0, 240) };
+  } finally {
+    for (const f of [tmpWav, tmpTxt, tmpOut]) {
+      try {
+        if (fs.existsSync(f)) fs.unlinkSync(f);
+      } catch {}
+    }
+  }
+}
+
+// The page records the voice itself when it runs from GitHub Pages; it sends each take of several paragraphs
+// here to know where to cut it (24 kHz 16-bit mono PCM in base64).
+app.post('/api/tts/paragraph-cuts', async (req, res) => {
+  try {
+    const paragraphs: string[] = Array.isArray(req.body?.paragraphs)
+      ? req.body.paragraphs.map((t: any) => String(t || '')).filter((t: string) => t.trim())
+      : [];
+    const b64 = String(req.body?.pcmBase64 || '');
+    if (paragraphs.length < 2 || b64.length < 1000) {
+      res.status(400).json({ ok: false, error: 'Faltan el audio o los párrafos.' });
+      return;
+    }
+    const cut = await cutTtsTakeAtParagraphsOnServer(Buffer.from(b64, 'base64'), paragraphs);
+    if ('error' in cut) {
+      res.json({ ok: false, error: cut.error });
+      return;
+    }
+    res.json({ ok: true, cuts: cut.cuts, anchorHitRate: cut.anchorHitRate });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudo calcular el corte.' });
+  }
+});
+
 app.post('/api/tts', async (req, res) => {
   try {
     const {
@@ -4233,9 +4307,45 @@ app.post('/api/tts', async (req, res) => {
       console.log(
         `[TTS Pauses] Detectadas ${pauseCount} pausas (${totalPauseSec.toFixed(1)}s totales). Sintetizando segmentos con silencios PCM exactos...`
       );
+      // Fewer requests: consecutive paragraphs joined by short pauses are recorded in one take and cut back into
+      // paragraphs by the word aligner (Spanish). What cannot be cut with certainty is recorded one by one below.
+      const takeOfSegment = new Map<number, Buffer>();
+      if (/^es/i.test(String(language || 'es-la'))) {
+        for (const group of groupTtsSegments(segments)) {
+          if (group.textIdx.length < 2) continue;
+          const paragraphs = group.textIdx.map((ix) => String(segments[ix].text || ''));
+          try {
+            const result = await synthesizeSpeechCore({
+              text: joinParagraphsForTake(paragraphs),
+              voice,
+              style,
+              speed,
+              language,
+              consistencyMode,
+              customStyleDescription,
+            });
+            const cut = await cutTtsTakeAtParagraphsOnServer(extractPcmFromWav(result.buffer), paragraphs);
+            if ('error' in cut) {
+              console.warn(`[TTS Bloques] ${paragraphs.length} párrafos juntos sin corte seguro (${cut.error}); se graban uno por uno.`);
+            } else {
+              cut.pieces.forEach((piece, k) => takeOfSegment.set(group.textIdx[k], piece));
+              providerUsed = result.providerUsed;
+            }
+          } catch (groupErr: any) {
+            // (the daily cap ends everything; anything else falls back to one paragraph per request)
+            if (/l[ií]mite diario/i.test(String(groupErr?.message || ''))) throw groupErr;
+            console.warn('[TTS Bloques] La grabación conjunta falló; se graban uno por uno:', groupErr?.message || groupErr);
+          }
+        }
+        if (takeOfSegment.size > 0) {
+          const textCount = segments.filter((s) => s.type === 'text' && s.text).length;
+          console.log(`[TTS Bloques] ${takeOfSegment.size} de ${textCount} párrafos salieron de grabaciones conjuntas.`);
+        }
+      }
       const pcmBuffers: Buffer[] = [];
       let runningSec = 0;
-      for (const seg of segments) {
+      for (let segIdx = 0; segIdx < segments.length; segIdx++) {
+        const seg = segments[segIdx];
         if (seg.type === 'pause' && seg.duration) {
           const pauseSamples = Math.round(24000 * seg.duration);
           const pauseBuf = Buffer.alloc(pauseSamples * 2);
@@ -4249,17 +4359,21 @@ app.post('/api/tts', async (req, res) => {
           });
           runningSec += dSec;
         } else if (seg.type === 'text' && seg.text) {
-          const result = await synthesizeSpeechCore({
-            text: seg.text,
-            voice,
-            style,
-            speed,
-            language,
-            consistencyMode,
-            customStyleDescription,
-          });
-          providerUsed = result.providerUsed;
-          const pcm = applyMicroFade(extractPcmFromWav(result.buffer), 288);
+          let rawPcm = takeOfSegment.get(segIdx) || null;
+          if (!rawPcm) {
+            const result = await synthesizeSpeechCore({
+              text: seg.text,
+              voice,
+              style,
+              speed,
+              language,
+              consistencyMode,
+              customStyleDescription,
+            });
+            providerUsed = result.providerUsed;
+            rawPcm = extractPcmFromWav(result.buffer);
+          }
+          const pcm = applyMicroFade(rawPcm, 288);
           pcmBuffers.push(pcm);
           const dSec = Number((pcm.length / 48000).toFixed(3));
           segmentTimings.push({

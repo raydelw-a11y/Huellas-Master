@@ -57,6 +57,7 @@ import {
   cleanMasterWavEmbeddedC2paInPlace,
   trimDuplicatedTakeInPcm,
 } from './geminiTtsAudioClean';
+import { groupTtsSegments, joinParagraphsForTake, slicePcm16AtCuts, type TtsSegmentGroup } from './ttsParagraphCuts';
 import { HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './hdBadge';
 import {
   STAGE1_PASO3_STAGE,
@@ -5365,6 +5366,13 @@ export async function synthesizeTtsClientSide(params: {
   docContext?: any;
   targetDurationSeconds?: number;
   onProgress?: (msg: string) => void;
+  /**
+   * Fewer requests: with this, consecutive paragraphs joined by short pauses are recorded in ONE take, and the
+   * Mac's word aligner says where to cut it back into paragraphs (silences in seconds, one per paragraph break).
+   * It answers null when a take cannot be cut with certainty and throws when the Mac cannot be reached; without
+   * it (Mac off) every paragraph is its own request, as before.
+   */
+  cutTakeAtParagraphs?: (pcm: Uint8Array, paragraphs: string[]) => Promise<Array<{ start: number; end: number }> | null>;
 }): Promise<TTSRecord & { audioBlob?: Blob }> {
   const apiKey = getBrowserGeminiKey();
   if (!apiKey) {
@@ -5478,7 +5486,15 @@ export async function synthesizeTtsClientSide(params: {
     }
   }
 
-  const totalTextBlocks = segments.filter((s) => s.type === 'text' && s.text).length;
+  // Takes of several paragraphs (Spanish only: it is the aligner's language), by the index of their first paragraph
+  let groupingOn = Boolean(params.cutTakeAtParagraphs) && /^es/i.test(String(params.language || 'es-la'));
+  const groupByFirstIdx = new Map<number, TtsSegmentGroup>();
+  if (groupingOn) {
+    for (const g of groupTtsSegments(segments)) if (g.textIdx.length >= 2) groupByFirstIdx.set(g.textIdx[0], g);
+  }
+  const groupedParagraphs = Array.from(groupByFirstIdx.values()).reduce((n, g) => n + g.textIdx.length, 0);
+  // Requests this voice needs (it grows again if a take has to be recorded paragraph by paragraph)
+  let totalTextBlocks = segments.filter((s) => s.type === 'text' && s.text).length - groupedParagraphs + groupByFirstIdx.size;
 
   const synthOneSegment = async (segText: string, blockNum: number): Promise<Uint8Array> => {
     const fullPrompt = `[DIRECTOR_INSTRUCTION]
@@ -5643,13 +5659,51 @@ ${segText}`;
   const segmentTimings: TTSSegmentTiming[] = [];
   let runningCursorSec = 0;
   let currentTextBlock = 0;
+  // Paragraphs already cut out of a take of several
+  const cutPieces = new Map<number, Uint8Array>();
   for (let idx = 0; idx < segments.length; idx++) {
     const seg = segments[idx];
     if (seg.type === 'pause' && seg.duration) {
       pcmResults[idx] = new Uint8Array(Math.round(24000 * seg.duration) * 2);
     } else if (seg.type === 'text' && seg.text) {
-      currentTextBlock++;
-      pcmResults[idx] = await synthOneSegment(seg.text, currentTextBlock);
+      const group = groupingOn ? groupByFirstIdx.get(idx) : undefined;
+      if (group && params.cutTakeAtParagraphs) {
+        const paragraphs = group.textIdx.map((ix) => String(segments[ix].text || ''));
+        currentTextBlock++;
+        try {
+          const take = await synthOneSegment(joinParagraphsForTake(paragraphs), currentTextBlock);
+          if (params.onProgress) {
+            params.onProgress(`✂️ Separando los ${paragraphs.length} párrafos de la grabación ${currentTextBlock}/${totalTextBlocks} en la Mac...`);
+          }
+          let cuts: Array<{ start: number; end: number }> | null = null;
+          try {
+            cuts = await params.cutTakeAtParagraphs(take, paragraphs);
+          } catch {
+            // The Mac stopped answering: the rest of the voice goes paragraph by paragraph
+            groupingOn = false;
+          }
+          if (cuts && cuts.length === paragraphs.length - 1) {
+            const pieces = slicePcm16AtCuts(take, 24000, cuts);
+            if (pieces.length === paragraphs.length && pieces.every((pc) => pc.byteLength >= 24000)) {
+              pieces.forEach((pc, k) => cutPieces.set(group.textIdx[k], polishCleanTtsPcmBlock(pc, 24000)));
+            }
+          }
+        } catch (groupErr: any) {
+          // (the daily cap ends everything; anything else falls back to one paragraph per request)
+          if (/l[ií]mite diario/i.test(String(groupErr?.message || ''))) throw groupErr;
+        }
+        if (!cutPieces.has(idx)) {
+          console.warn(`[VoxFlow Client] Grabación de ${paragraphs.length} párrafos sin corte seguro: se graban uno por uno.`);
+          totalTextBlocks += paragraphs.length;
+        }
+      }
+      const readyPiece = cutPieces.get(idx);
+      if (readyPiece) {
+        pcmResults[idx] = readyPiece;
+      } else {
+        currentTextBlock++;
+        pcmResults[idx] = await synthOneSegment(seg.text, currentTextBlock);
+      }
     } else {
       pcmResults[idx] = new Uint8Array(0);
     }

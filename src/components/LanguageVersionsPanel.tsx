@@ -304,9 +304,9 @@ export default function LanguageVersionsPanel({
                   párrafo en español, así el audio dura lo mismo que el video y el reloj se vuelve a clavar en cada grabación.
                   Cada una gasta una de la cuota diaria de voz (la misma del español).{' '}
                   {status?.baseStemProblem ? (
-                    <span className="text-amber-300 font-semibold">
-                      ⚠️ Audio completo para YouTube (voz + música y efectos): {status.baseStemProblem} Mientras tanto sale solo la
-                      voz.
+                    <span className="text-amber-200">
+                      ℹ️ <strong>Audio completo para YouTube</strong> (voz + música y efectos del video): todavía no se puede hacer
+                      para este documental. {status.baseStemProblem} Mientras tanto se crea solo la voz; no es un fallo.
                     </span>
                   ) : (
                     <span className="text-emerald-300">
@@ -524,7 +524,7 @@ export default function LanguageVersionsPanel({
                   <div className="text-[10px] text-slate-400">
                     {lang.mix
                       ? '🔊 Audio completo (voz + música y efectos del video):'
-                      : `🔊 Solo la voz${lang.mixMissing ? ` — ${lang.mixMissing}` : ''}`}
+                      : '🔊 Solo la voz (el audio completo saldrá cuando el video se exporte otra vez; ver la nota de arriba)'}
                   </div>
                   <audio
                     controls
