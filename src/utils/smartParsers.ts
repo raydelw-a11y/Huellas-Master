@@ -719,6 +719,27 @@ const BRAND_SAFE_EDITORIAL_RULES: Array<[RegExp, string]> = [
   [buildEsBoundaryRegex('suicida'), 'sin retorno'],
 ];
 
+const MATANZAS_WORD_REGEX = new RegExp(`${ES_WORD_PRE}matanzas${ES_WORD_POST}`, 'gi');
+
+// Whether this «matanzas» is the place and not the common noun: inside a link; written «Matanzas» anywhere but
+// opening a sentence that goes on in lowercase («Matanzas como aquella…»); or in capitals after «BAHÍA DE»,
+// «PUERTO DE», «CIUDAD DE», «PROVINCIA DE».
+function isMatanzasPlaceName(word: string, before: string, after: string): boolean {
+  const tokenStart = before.match(/\S*$/)?.[0] || '';
+  if (/^(?:https?:\/\/|www\.)/i.test(tokenStart) || /https?:\/\/\S*$/i.test(before)) return true;
+  if (word === 'Matanzas') {
+    // «las Matanzas de…» is the noun used as the name of an event, not the place
+    if (/(?:^|[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ])(?:las|unas|estas|esas|aquellas|grandes|nuevas|otras)\s+$/i.test(before)) return false;
+    const opensSentence = /(?:^|[.!?…\n])[ \t«"“(¿¡*_\-•·#]*$/.test(before);
+    const goesOnInLowercase = /^\s+[a-záéíóúüñ]/.test(after);
+    return !(opensSentence && goesOnInLowercase);
+  }
+  if (word === 'MATANZAS') {
+    return /(?:BAH[IÍ]A|PUERTO|CIUDAD|PROVINCIA)\s+DE\s+$/.test(before);
+  }
+  return false;
+}
+
 /**
  * Sanitizador léxico determinista de respaldo para próximos videos:
  * Sustituye cualquier aparición residual de "muerte", "asesino" y todos sus derivados
@@ -746,9 +767,22 @@ export function sanitizeBrandSafeEditorialText(rawText: string): string {
     return `#${cleanedBody}`;
   });
 
+  // 1b. «Matanzas» is also a place (the Cuban bay and city, Piet Hein 1628): written as a name, or inside a
+  // link, it is kept. Only the common noun is reworded.
+  const keptPlaces: string[] = [];
+  out = out.replace(MATANZAS_WORD_REGEX, (matched: string, offset: number, full: string) => {
+    if (!isMatanzasPlaceName(matched, full.slice(0, offset), full.slice(offset + matched.length))) return matched;
+    keptPlaces.push(matched);
+    return `\uE000${keptPlaces.length - 1}\uE001`;
+  });
+
   // 2. Aplicar reemplazos gramaticales respetando mayúsculas/minúsculas originales
   for (const [regex, replacement] of BRAND_SAFE_EDITORIAL_RULES) {
     out = out.replace(regex, (matched) => matchSpanishEditorialCase(matched, replacement));
+  }
+
+  if (keptPlaces.length > 0) {
+    out = out.replace(/\uE000(\d+)\uE001/g, (_full, n: string) => keptPlaces[Number(n)] ?? '');
   }
 
   return out;

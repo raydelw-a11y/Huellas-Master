@@ -258,8 +258,9 @@ import { useNoticeStack } from './utils/noticeStack';
 import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './utils/hdBadge';
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
+type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:35 PM - 12/03/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:18 PM - 12/03/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -2176,6 +2177,28 @@ export default function App() {
     return 'WEB_FREE';
   });
   const [bridgeStatusMsg, setBridgeStatusMsg] = useState<string>('');
+  // Etapa 1: an order to Gemini that ended in error stays written on its step until that step is asked again
+  // or its answer arrives (the passing notice lasts 30 s and the failure can come minutes after sending).
+  const [stage1StepFailure, setStage1StepFailureState] = useState<Stage1StepFailure | null>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('huellas_stage1_step_failure') || 'null');
+      return saved && saved.docId && saved.stage ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+  const setStage1StepFailure = (
+    next: Stage1StepFailure | null | ((prev: Stage1StepFailure | null) => Stage1StepFailure | null)
+  ) => {
+    setStage1StepFailureState((prev) => {
+      const value = typeof next === 'function' ? next(prev) : next;
+      try {
+        if (value) localStorage.setItem('huellas_stage1_step_failure', JSON.stringify(value));
+        else localStorage.removeItem('huellas_stage1_step_failure');
+      } catch {}
+      return value;
+    });
+  };
   const [bridgeStatusType, setBridgeStatusType] = useState<'IDLE' | 'WORKING' | 'SUCCESS' | 'ERROR'>('IDLE');
   const [geminiTabs, setGeminiTabs] = useState<ConnectedAiTab[]>([]);
   const [flowTabs, setFlowTabs] = useState<ConnectedAiTab[]>([]);
@@ -6175,6 +6198,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     images: string[] = []
   ) => {
     if (!activeDoc) return;
+    setStage1StepFailure((prev) => (prev && prev.stage === stageNum && prev.docId === activeDoc.id ? null : prev));
     const text = stageNum === 9 ? rawStageText : sanitizeBrandSafeEditorialText(rawStageText);
     const orientationForThumb = getDefaultThumbnailOrientation(activeDoc);
 
@@ -14030,6 +14054,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         }
         if (msg.status === 'ERROR') {
           setBridgeStatusType('ERROR');
+          const failedStage = Number(msg.stageNumber) || 0;
+          if (msg.service === 'GEMINI' && [10, 1, 2, 3, STAGE1_PASO3_STAGE, STAGE1_PASO4_STAGE].includes(failedStage)) {
+            const failedDocId = String(msg.docId || activeDocRef.current?.id || '');
+            if (failedDocId) {
+              setStage1StepFailure({
+                docId: failedDocId,
+                stage: failedStage,
+                message: String(msg.message || 'Gemini no respondió a esta orden.'),
+                at: Date.now(),
+              });
+            }
+          }
           try {
             sessionStorage.removeItem('huellas_ai_busy_until');
           } catch {}
@@ -15216,6 +15252,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           updatedAt: new Date().toISOString(),
         };
         updateActiveDoc(remotePatch);
+        setStage1StepFailure((prev) => (prev && prev.stage === stageNum ? null : prev));
         setAiGeneratingStage(stageNum);
         setAiGenerating(true);
         setBridgeStatusType('WORKING');
@@ -15371,6 +15408,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         sessionStorage.setItem(`huellas_stage5_sent_${currentDoc.id}`, String(Date.now()));
       } catch {}
     }
+    setStage1StepFailure((prev) => (prev && prev.stage === stageNum ? null : prev));
     setAiGeneratingStage(stageNum);
     setAiGenerating(true);
     try {
@@ -21210,6 +21248,33 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       .map((x) => x.trim())
                       .filter(Boolean).length;
                     const runningStage = aiGenerating ? aiGeneratingStage : null;
+                    const stepFailureNote = (stages: number[]) => {
+                      const f = stage1StepFailure;
+                      if (!f || f.docId !== activeDoc.id || !stages.includes(f.stage)) return null;
+                      if (runningStage != null && stages.includes(runningStage)) return null;
+                      const when = new Date(f.at).toLocaleTimeString('en-US', {
+                        timeZone: 'America/New_York',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      });
+                      return (
+                        <div
+                          role="alert"
+                          className="mt-2 flex items-start justify-between gap-3 rounded-xl border border-red-500/50 bg-red-950/40 px-3 py-2 text-xs text-red-200"
+                        >
+                          <span className="min-w-0 break-words">
+                            <strong>La última orden de este paso falló ({when}).</strong> {f.message}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setStage1StepFailure(null)}
+                            className="shrink-0 rounded-md border border-red-400/40 px-2 py-0.5 text-red-200 hover:bg-red-900/50"
+                          >
+                            Entendido
+                          </button>
+                        </div>
+                      );
+                    };
                     const setDesign = (patch: Record<string, string>) =>
                       updateActiveDoc({ promptConfig: { ...(activeDoc.promptConfig || {}), ...patch } });
                     const paso4Refs = parseStage1Check(
@@ -21243,6 +21308,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             open={isStage1StepOpen('paso1')}
                             onToggle={() => toggleStage1Step('paso1')}
                           />
+                          {stepFailureNote([10])}
                         </div>
                         <div style={{ order: 30 }} className="min-w-0 max-w-full">
                           <Stage1StepHeader
@@ -21255,6 +21321,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             open={isStage1StepOpen('paso2')}
                             onToggle={() => toggleStage1Step('paso2')}
                           />
+                          {stepFailureNote([1, 2, 3])}
                         </div>
                         <div style={{ order: 40 }} className="min-w-0 max-w-full">
                           <Stage1StepHeader
@@ -21267,6 +21334,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             open={isStage1StepOpen('paso3')}
                             onToggle={() => toggleStage1Step('paso3')}
                           />
+                          {stepFailureNote([STAGE1_PASO3_STAGE])}
                         </div>
                         <div style={stage1Slot(42, 'paso3')} className="min-w-0 max-w-full">
                           <Stage1DesignPanel
@@ -21299,6 +21367,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             open={isStage1StepOpen('paso4')}
                             onToggle={() => toggleStage1Step('paso4')}
                           />
+                          {stepFailureNote([STAGE1_PASO4_STAGE])}
                         </div>
                         <div style={stage1Slot(51, 'paso4')} className="min-w-0 max-w-full">
                           <Stage1CheckPanel
