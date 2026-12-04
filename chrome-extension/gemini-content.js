@@ -1789,6 +1789,10 @@
               trigger,
               sentTurnText: String(sentTurnText || '').slice(0, 300),
               promptFingerprint,
+              // The answer that was already in the chat before this order (see the resume: an order that
+              // repeats an earlier one must never take that earlier answer as its own)
+              previousAnswerLen: String(initialLastText || '').length,
+              previousAnswerHead: normalizeCompareText(String(initialLastText || '').slice(0, 200)),
               modelWarning: currentOrderModelWarning,
               meta: metaToKeep,
             },
@@ -6544,6 +6548,25 @@
         turns.lastUserTurn.compareDocumentPosition(lastResponse) & Node.DOCUMENT_POSITION_FOLLOWING
     );
     const answerNow = answered ? extractLatestGeminiResponse().text || '' : '';
+    // The same order asked twice in one chat (Stage 6 regenerated) starts with the same words, so the last
+    // user turn can be the EARLIER order and its reply the EARLIER answer: the new order was never stored by
+    // Gemini. On Video 33 (12/04/2026) that old answer was handed over as the new one. An answer that was
+    // already there before the order is not an answer to it.
+    const previousAnswerLen = Number(rec.previousAnswerLen) || 0;
+    if (
+      answered &&
+      previousAnswerLen > 40 &&
+      Math.abs(answerNow.length - previousAnswerLen) <= Math.max(60, previousAnswerLen * 0.02) &&
+      normalizeCompareText(answerNow.slice(0, 200)) === String(rec.previousAnswerHead || '')
+    ) {
+      giveUp('only-the-previous-answer', {
+        userQueries: turns.userTurns.length,
+        answerLen: answerNow.length,
+        awake: awake && awake.method,
+        ms: Date.now() - startedAt,
+      });
+      return;
+    }
     logResume({
       stage: meta.stageNumber,
       matched: true,

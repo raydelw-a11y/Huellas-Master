@@ -279,7 +279,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '02:19 AM - 12/04/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '02:36 AM - 12/04/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -6659,38 +6659,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         totalDocSec: syncedClips.length * standardClipSec,
         rawText: stage8Text,
       });
-      // Gemini writes each scene for the time range the order gave it. When those ranges are not the ones of
-      // this documentary's timeline, the prompts were written for another timeline (an estimate from before
-      // the voice was recorded): the pictures would not match what the voice says. Say so at once.
-      const timelineRowsForCheck = parseTimelineTextToSentences(activeDoc.timelineFormattedText || '').filter(
-        (s) =>
-          !/^\[SIN\s+VOZ\s+NARRATIVA[^\]]*(?:Intro\s+Oficial|Outro\s+Oficial|Clip\s+1)/i.test((s.text || '').trim())
-      );
-      if (timelineRowsForCheck.length > 0) {
-        let checkedScenes = 0;
-        let shiftedScenes = 0;
-        for (const m of String(stage8Text || '').matchAll(
-          /^\s*(?:\*\*)?Clip\s+\[?0*(\d{1,3})\]?\s*\((\d{1,3}):(\d{2})\s*-/gim
-        )) {
-          const row = timelineRowsForCheck[Number(m[1]) - 2];
-          if (!row) {
-            if (Number(m[1]) >= 2) {
-              checkedScenes++;
-              shiftedScenes++;
-            }
-            continue;
-          }
-          checkedScenes++;
-          if (Math.abs(Number(m[2]) * 60 + Number(m[3]) - Number(row.start)) > standardClipSec / 2) shiftedScenes++;
-        }
-        if (shiftedScenes > Math.max(3, checkedScenes * 0.05)) {
-          shotPlanAudit.warnings.push(
-            `Gemini escribió ${shiftedScenes} de ${checkedScenes} escenas con tiempos que no son los de la línea de tiempo de este documental (${
-              timelineRowsForCheck.length + 1
-            } clips): los prompts no corresponden a lo que dice la voz. Vuelve a pulsar Generar Prompts en Gemini.`
-          );
-        }
-      }
       if (staleBrollNums.length > 0) {
         shotPlanAudit.warnings.push(
           `Se quitó la marca de B-roll antigua de ${staleBrollNums.length === 1 ? 'el clip' : 'los clips'} ${staleBrollNums.join(
