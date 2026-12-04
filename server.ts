@@ -163,10 +163,12 @@ import {
   INTRO_MUSIC_FADE_SEC,
   MID_INTRO_FADE_IN_SEC,
   PRE_INTRO_CLIP_FADE_OUT_SEC,
+  END_WITHOUT_OUTRO_FADE_OUT_SEC,
   VOICE_PREVIEW_MAKEUP_DB,
   type FoleyLevelSegment,
 } from './src/utils/audioMix';
 import { getOrQueueClipLoudness, measureClipLoudness, type ClipLoudnessResult } from './server/clipLoudness';
+import { isRangeHidden, remapSrtToFinalVideo } from './src/utils/brandClips';
 
 // Ensure sufficient libuv I/O worker threads for local + iCloud operations
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '32';
@@ -7340,6 +7342,40 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     // Only the server itself asks for a window render (the piece of the documentary a viral clip needs)
     const renderWindows = isBackgroundMaster ? normalizeRenderWindows(req.body?.renderWindows) : [];
     const renderWindowMode = renderWindows.length > 0;
+    // 16:9 of a documentary without Intro and/or Outro (the editor's two switches, utils/brandClips): those clips
+    // keep their place on the documentary's clock but are not part of the video. They are not encoded, and voice,
+    // music and effects, mixed on that clock, are cut to what is left, exactly as a window render does. (9:16
+    // keeps its own way of taking them out, skipRanges916.)
+    const brandSkipRanges: RenderTimeRange[] =
+      !isBackgroundMaster && !renderWindowMode && aspectRatio !== '9:16'
+        ? normalizeRenderWindows(req.body?.hiddenBrandRanges)
+        : [];
+    const brandSkipMode = brandSkipRanges.length > 0;
+    // Which entries of the clip list those are (decided on the clock the editor sent, before any file is opened)
+    const brandLeftOutByIndex: boolean[] = [];
+    if (brandSkipMode) {
+      let slotClockSec = 0;
+      (Array.isArray(clips) ? clips : []).forEach((cc: any, ix: number) => {
+        const sl = exportClipSlot(cc, slotClockSec);
+        brandLeftOutByIndex[ix] =
+          (sl.isIntro || sl.isOutro) && sl.dur > 0 && isRangeHidden(sl.start, sl.start + sl.dur, brandSkipRanges);
+        slotClockSec = sl.start + sl.dur;
+      });
+    }
+    // The mix is laid on the documentary's clock and then cut to the stretches that were encoded
+    const cutMixToRenderedRanges = renderWindowMode || brandSkipMode;
+    // true when the Intro/Outro at that second is left out of the final file, whichever way
+    const isBrandRangeLeftOut = (startSec: number, endSec: number): boolean =>
+      isRangeHidden(startSec, endSec, brandSkipRanges) ||
+      (aspectRatio === '9:16' &&
+        isRangeHidden(
+          startSec,
+          endSec,
+          (Array.isArray(skipRanges916) ? skipRanges916 : []).map((r: any) => ({
+            start: Number(r?.start),
+            end: Number(r?.end),
+          }))
+        ));
     const renderedRanges: RenderTimeRange[] = [];
     const renderedSources: Array<{ index: number; clipNumber: number; path: string; mtimeMs: number; size: number }> = [];
 
@@ -7890,9 +7926,13 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
 
       // Window render: a clip outside the windows is not encoded, but the timeline keeps running through it (the
       // clips after it, and an Intro in the middle of the voice, must stay where a full export puts them)
-      if (renderWindowMode) {
+      // The same for an Intro or an Outro the documentary does not carry (16:9)
+      if (renderWindowMode || brandSkipMode) {
         const slot = exportClipSlot(c, runningTimelineSec);
-        if (exportClipOutsideWindows(slot, renderWindows, skipRanges916, aspectRatio)) {
+        const leftOut = renderWindowMode
+          ? exportClipOutsideWindows(slot, renderWindows, skipRanges916, aspectRatio)
+          : brandLeftOutByIndex[i] === true;
+        if (leftOut) {
           runningTimelineSec = slot.start + slot.dur;
           const slotStartFrame = Math.round(slot.start * safeFps);
           const slotEndFrame = Math.max(slotStartFrame + 1, Math.round((slot.start + slot.dur) * safeFps));
@@ -8207,10 +8247,22 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       // of the final file: there the clip would fade to black in front of nothing.
       const midIntroStartsAfterVoiceSec = Math.max(0, Number(voiceoverStartSec || 0)) + 0.08;
       const isSkippedIn916 = (atSec: number) =>
-        aspectRatio === '9:16' &&
-        (Array.isArray(skipRanges916) ? skipRanges916 : []).some(
-          (r: any) => Number(r?.start) <= atSec && Number(r?.end) > atSec
-        );
+        (aspectRatio === '9:16' &&
+          (Array.isArray(skipRanges916) ? skipRanges916 : []).some(
+            (r: any) => Number(r?.start) <= atSec && Number(r?.end) > atSec
+          )) ||
+        // ...or the documentary does not carry that Intro / Outro (16:9)
+        brandSkipRanges.some((r) => r.start <= atSec && r.end > atSec);
+      // The Outro is left out of the final file: the video ends on this clip, whose own sound fades out with
+      // its picture instead of stopping dead (the editor preview does the same)
+      const isLastClipBeforeLeftOutOutro =
+        !isIntroClip &&
+        !isOutroClip &&
+        i === clips.length - 2 &&
+        (Number(nextClipInList?.clipNumber) === 999 ||
+          nextClipInList?.id === 'fixed-doc-outro' ||
+          /outro_huellas/i.test(String(nextClipInList?.fileName || ''))) &&
+        isSkippedIn916(segEndSec + 0.5);
       const isMidIntroWithFadeIn =
         isIntroClip && i > 0 && segStartSec > midIntroStartsAfterVoiceSec && !isSkippedIn916(segStartSec + 0.5);
       const isClipBeforeMidIntro =
@@ -8246,6 +8298,8 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       // hand on that clip is kept)
       const audioFadeOutSec = isClipBeforeMidIntro
         ? Math.min(effectiveClipDur, Math.max(PRE_INTRO_CLIP_FADE_OUT_SEC, ownAudioFadeOutSec))
+        : isLastClipBeforeLeftOutOutro
+        ? Math.min(effectiveClipDur, Math.max(END_WITHOUT_OUTRO_FADE_OUT_SEC, ownAudioFadeOutSec))
         : ownAudioFadeOutSec;
       const afFades: string[] = [];
       if (audioFadeInSec > 0.01) {
@@ -8925,8 +8979,11 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           Number(cc?.clipNumber) === 999 ||
           cc?.id === 'fixed-doc-intro' ||
           cc?.id === 'fixed-doc-outro';
+        // (16:9 without Intro or without Outro: the same, on the first and the last clip that are encoded)
         const bodyClipIdx = logoSkipsBrandClips
           ? clips.map((cc: any, ix: number) => (isBrandClipEntry(cc) ? -1 : ix)).filter((ix: number) => ix >= 0)
+          : brandSkipMode
+          ? clips.map((_cc: any, ix: number) => (brandLeftOutByIndex[ix] ? -1 : ix)).filter((ix: number) => ix >= 0)
           : [];
         const logoFadeInIdx = bodyClipIdx.length > 0 ? bodyClipIdx[0] : 0;
         const logoFadeOutIdx = bodyClipIdx.length > 0 ? bodyClipIdx[bodyClipIdx.length - 1] : clips.length - 1;
@@ -9112,7 +9169,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         });
 
       const segLabel = isIntroClip ? 'Intro' : isOutroClip ? 'Outro' : `Clip ${c.clipNumber || i}`;
-      if (renderWindowMode) {
+      if (cutMixToRenderedRanges) {
         const lastRange = renderedRanges[renderedRanges.length - 1];
         if (lastRange && Math.abs(lastRange.end - segStartSec) < 0.002) lastRange.end = segEndSec;
         else renderedRanges.push({ start: segStartSec, end: segEndSec });
@@ -9397,7 +9454,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       const summedSegmentsSec = segmentEncodeTasks.reduce((acc, t) => acc + (Number(t?.durationSec) || 0), 0);
       // Window render: the picture is only the rendered clips laid end to end, so their sound lasts their sum
       const totalTimelineDurStr = (
-        renderWindowMode ? Math.max(0.2, summedSegmentsSec) : Math.max(1, runningTimelineSec, summedSegmentsSec)
+        cutMixToRenderedRanges ? Math.max(0.2, summedSegmentsSec) : Math.max(1, runningTimelineSec, summedSegmentsSec)
       ).toFixed(3);
       const filterParts: string[] = [
         `[0:a]asetpts=N/SR/TB,atrim=start_sample=1024,asetpts=N/SR/TB,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,apad=whole_dur=${totalTimelineDurStr},atrim=0:${totalTimelineDurStr}[clip_a]`,
@@ -9559,7 +9616,9 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           const F = INTRO_MUSIC_FADE_SEC.toFixed(3);
           const S = introS.toFixed(4);
           const E = introE.toFixed(4);
-          if (introS - INTRO_MUSIC_FADE_SEC < dur && introE + INTRO_MUSIC_FADE_SEC > 0) {
+          // (not when the Intro is left out of the final file: the song then carries straight on across the cut)
+          const introLeftOut = isBrandRangeLeftOut(midTimelineIntroBounds.startSec, midTimelineIntroBounds.endSec);
+          if (!introLeftOut && introS - INTRO_MUSIC_FADE_SEC < dur && introE + INTRO_MUSIC_FADE_SEC > 0) {
             introGainFilter = `,volume='if(lt(t,${S}),min(1,((${S})-t)/${F}),if(lt(t,${E}),0,min(1,(t-(${E}))/${F})))':eval=frame`;
           }
         }
@@ -9584,7 +9643,8 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       // could pass 0 dBFS and clip in the AAC encoder. It only acts on those peaks (-1 dBFS ceiling).
       // Window render: voice, music and effects were placed on the documentary's clock. They are summed there,
       // over the whole timeline, and then cut to the rendered ranges and laid end to end like the picture.
-      if (renderWindowMode && mixLabels.length > 1 && renderedRanges.length > 0) {
+      // (the same for a documentary exported without its Intro or its Outro)
+      if (cutMixToRenderedRanges && mixLabels.length > 1 && renderedRanges.length > 0) {
         const bedLabels = mixLabels.slice(1);
         const fullTimelineDurStr = Math.max(
           1,
@@ -9914,7 +9974,14 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
             try {
               const seoDir = path.join(targetRoot, '01_Guion_y_SEO');
               const shiftedName = aspectRatio === '9:16' ? 'Subtitulos_9x16_con_gancho.srt' : 'Subtitulos_con_gancho.srt';
-              fs.writeFileSync(path.join(fs.existsSync(seoDir) ? seoDir : targetRoot, shiftedName), shiftSrtText(String(srtContent), hookResult.hookSec), 'utf8');
+              fs.writeFileSync(
+                path.join(fs.existsSync(seoDir) ? seoDir : targetRoot, shiftedName),
+                // (without the seconds of an Intro / Outro the documentary does not carry)
+                brandSkipMode
+                  ? remapSrtToFinalVideo(String(srtContent), brandSkipRanges, hookResult.hookSec)
+                  : shiftSrtText(String(srtContent), hookResult.hookSec),
+                'utf8'
+              );
             } catch {}
           }
         }
@@ -9923,6 +9990,22 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         hookBlockInfo = { error: String(hookErr?.message || hookErr).slice(0, 400) };
         console.error('[render-ffmpeg] El gancho no se pudo poner delante del documental:', hookErr?.message || hookErr);
       }
+    }
+
+    // 16:9 without Intro and/or Outro: Subtitulos.srt keeps the documentary's own clock (Viral Clips read it), so
+    // the subtitles that match THIS video go in a file of their own, without the seconds that were left out
+    // (and with the gancho's in front, if it has one). A stale one from an earlier export is removed.
+    if (!isBackgroundMaster && !renderWindowMode && aspectRatio !== '9:16') {
+      try {
+        const seoDirFinal = path.join(targetRoot, '01_Guion_y_SEO');
+        const finalSrtPath = path.join(fs.existsSync(seoDirFinal) ? seoDirFinal : targetRoot, 'Subtitulos_video_final.srt');
+        if (brandSkipMode && srtContent) {
+          const hookSecForSrt = hookBlockInfo && 'sec' in hookBlockInfo ? Number(hookBlockInfo.sec) || 0 : 0;
+          fs.writeFileSync(finalSrtPath, remapSrtToFinalVideo(String(srtContent), brandSkipRanges, hookSecForSrt), 'utf8');
+        } else if (fs.existsSync(finalSrtPath)) {
+          fs.unlinkSync(finalSrtPath);
+        }
+      } catch {}
     }
 
     try {

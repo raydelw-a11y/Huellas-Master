@@ -1,3 +1,4 @@
+import { isOfficialIntroShown } from '../utils/brandClips';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntimeOrigin, withTunnelAccessParam } from '../utils/mediaBridge';
@@ -1109,7 +1110,8 @@ export function HookBlockPanel(props: {
         <span className="text-rose-300">La Mac no responde: el gancho se edita con la Mac encendida.</span>
       ) : hasHook ? (
         <span className="text-slate-300">
-          {formatHookClock(total)} · {hook!.video.length} planos · va delante del Intro; el documental empieza después
+          {formatHookClock(total)} · {hook!.video.length} planos ·{' '}
+          {isOfficialIntroShown(props.doc) ? 'va delante del Intro; el documental empieza después' : 'va delante del documental (sin Intro)'}
         </span>
       ) : (
         <span className="text-slate-300">Opción C: este documental abre con un gancho y todavía no lo tiene.</span>
@@ -1180,7 +1182,7 @@ export function HookBlockPanel(props: {
           <div className="px-3 py-2 bg-[#15100a] border-b border-slate-800 flex items-center gap-2 flex-wrap">
             <span className="text-sm font-black text-amber-300">🎣 Gancho de apertura</span>
             <span className="text-[11px] text-slate-400">
-              {hasHook ? `${formatHookClock(total)} · apertura tranquila: imagen sola, tres frases y la palabra final; se va a negro y entra el Intro` : 'todavía sin piezas'}
+              {hasHook ? `${formatHookClock(total)} · apertura tranquila: imagen sola, tres frases y la palabra final; se va a negro y entra ${isOfficialIntroShown(props.doc) ? 'el Intro' : 'el documental (sin Intro)'}` : 'todavía sin piezas'}
             </span>
             <div className="ml-auto flex items-center gap-1.5 flex-wrap">
               <button type="button" className={tab === 'pieces' ? btnAmber : btnDark} onClick={() => setTab('pieces')} disabled={!hasHook}>

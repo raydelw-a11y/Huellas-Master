@@ -1,6 +1,7 @@
 import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START } from './docGraphics';
 import { buildShotDirectionClause } from './shotCatalogue';
 import { isHookIntroPlacement } from './hookBlock';
+import { isOfficialIntroShown } from './brandClips';
 import {
   DocumentaryProject,
   DEFAULT_OPERATIONAL_HEADER,
@@ -4615,7 +4616,7 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
             .join('\n')
         : '';
     // Opción C: the published video carries the hook trailer in front, so its chapters run that much later
-    const chaptersTimelineGuide =
+    const chaptersTimelineGuideWithHook =
       chaptersTimelineGuideBase && introIsHook
         ? `${chaptersTimelineGuideBase}\nIMPORTANT — OPENING HOOK TRAILER: the published video opens with a hook trailer of ${
             hookTrailerSec > 0 ? `${hookTrailerSec} seconds` : 'about 45 seconds'
@@ -4623,6 +4624,19 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
             hookTrailerSec > 0 ? `${hookTrailerSec} seconds` : 'that length'
           } to every timestamp above when you write the chapters; the chapter at 00:00 covers the trailer and the opening.`
         : chaptersTimelineGuideBase;
+    // Intro unticked in the editor (utils/brandClips): the guide still counts its 8 seconds (the documentary's
+    // clock does not move), but the published video does not have them, so the chapters run 8 seconds earlier
+    // from the Intro's place on.
+    const chaptersTimelineGuide =
+      chaptersTimelineGuideWithHook && !isOfficialIntroShown(doc)
+        ? `${chaptersTimelineGuideWithHook}\nIMPORTANT — NO BRAND INTRO IN THE PUBLISHED VIDEO: the ${fixedIntroSec}-second Official Brand Intro counted in this guide is NOT in the published video. ${
+            introIsPostSlogan
+              ? `SUBTRACT ${fixedIntroSec} seconds from every timestamp above that comes AFTER the opening Slogan (where the Intro was); the timestamps before it stay as they are.`
+              : `SUBTRACT ${fixedIntroSec} seconds from every timestamp above${
+                  introIsHook ? ' (after adding the hook trailer\'s seconds)' : ''
+                }; never write a negative time, and keep the first chapter at 00:00.`
+          }`
+        : chaptersTimelineGuideWithHook;
 
     if (stageNumber === 11) {
       stagePrompt = `[STAGE_11_ALL_METADATA]

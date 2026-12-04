@@ -28,6 +28,16 @@ import {
   Scissors,
 } from 'lucide-react';
 import { INTRO_PLACEMENT_HOOK, isHookIntroPlacement } from '../utils/hookBlock';
+import {
+  SHOW_INTRO_KEY,
+  SHOW_OUTRO_KEY,
+  isOfficialIntroShown,
+  isOfficialOutroShown,
+  isOfficialIntroClip,
+  isOfficialOutroClip,
+  hiddenBrandClipRanges,
+  isRangeHidden,
+} from '../utils/brandClips';
 import { HookBlockPanel } from './HookBlockPanel';
 import {
   DocumentaryProject,
@@ -128,6 +138,7 @@ import {
   INTRO_MUSIC_FADE_SEC,
   MID_INTRO_FADE_IN_SEC,
   PRE_INTRO_CLIP_FADE_OUT_SEC,
+  END_WITHOUT_OUTRO_FADE_OUT_SEC,
   type ClipLoudness,
   type FoleyLevelSettings,
 } from '../utils/audioMix';
@@ -2303,6 +2314,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // silent Clip 1 and its text, and the voice enters right after the Intro. The gancho itself is a block of its
   // own in front of the documentary (HookBlockPanel), outside the documentary's clock.
   const isHookDoc = isHookIntroPlacement(activeDoc);
+  // Intro / Outro oficiales puestos o quitados en este documental (utils/brandClips). Quitarlos no mueve el reloj
+  // del documental: siguen en la línea de tiempo, la vista previa los salta y la exportación no los codifica.
+  const showOfficialIntro = isOfficialIntroShown(activeDoc);
+  const showOfficialOutro = isOfficialOutroShown(activeDoc);
+  // The Reel's own switch (9:16 only) takes both out as well
+  const brandClipsOffIn916 = aspectRatio === '9:16' && activeDoc?.promptConfig?.MOSTRAR_INTRO_OUTRO_9X16 === false;
+  const introHidden = !showOfficialIntro || brandClipsOffIn916;
+  const outroHidden = !showOfficialOutro || brandClipsOffIn916;
 
   // 3. Clip 1 Hook Overlay Text (00:08 - 00:16, right after the 8s Intro) + Typography, Size, Shadow, Background, Position & Animations
   const [clip1Line1, setClip1Line1] = useState<string>(() => {
@@ -10705,12 +10724,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   );
 
   // Opción B: the clip in front of the mid-timeline Intro fades out and the Intro fades in, picture and sound
-  // (utils/audioMix; the export applies the same rule in render-ffmpeg). Not while 9:16 hides the Intro: the
-  // clip would fade to black in front of nothing.
-  const introHiddenIn916 =
-    aspectRatio === '9:16' && activeDoc?.promptConfig?.MOSTRAR_INTRO_OUTRO_9X16 === false;
+  // (utils/audioMix; the export applies the same rule in render-ffmpeg). Not while the Intro is left out (this
+  // documentary without Intro, or a Reel without intro/outro): the clip would fade to black in front of nothing.
   const introBFadeClips = useMemo(() => {
-    if (introHiddenIn916) return null;
+    if (introHidden) return null;
     const introIndex = clipsWithTimelineBounds.findIndex(
       (c) => (c.id === 'fixed-doc-intro' || c.clipNumber === 0) && c.start > 2
     );
@@ -10719,18 +10736,34 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const prevIsBrandClip =
       prev.id === 'fixed-doc-intro' || prev.clipNumber === 0 || prev.id === 'fixed-doc-outro' || prev.clipNumber === 999;
     return { introIndex, preIntroIndex: prevIsBrandClip ? -1 : introIndex - 1 };
-  }, [clipsWithTimelineBounds, introHiddenIn916]);
-  // Seconds of those two fades for a clip (null where the rule does not touch it). The clip in front of the Intro
-  // keeps a longer fade-out of its own if it has one.
+  }, [clipsWithTimelineBounds, introHidden]);
+  // Outro left out: the video ends on the last clip, so its own sound fades out with its picture instead of
+  // stopping dead (the export applies the same rule). -1 when the Outro is there.
+  const lastClipBeforeHiddenOutroIndex = useMemo(() => {
+    if (!outroHidden) return -1;
+    const outroIndex = clipsWithTimelineBounds.findIndex((c) => isOfficialOutroClip(c));
+    if (outroIndex < 1 || outroIndex !== clipsWithTimelineBounds.length - 1) return -1;
+    return isBrandClip(clipsWithTimelineBounds[outroIndex - 1]) ? -1 : outroIndex - 1;
+  }, [clipsWithTimelineBounds, outroHidden]);
+  // Seconds of those fades for a clip (null where no rule touches it). The clip in front of the Intro, and the
+  // last one of a video without Outro, keep a longer fade-out of their own if they have one.
   const getIntroBClipFades = (
     clip?: { index: number; audioFadeOutSec?: number } | null
   ): { fadeInSec: number | null; fadeOutSec: number | null } | null => {
-    if (!clip || !introBFadeClips) return null;
-    if (clip.index === introBFadeClips.introIndex) return { fadeInSec: MID_INTRO_FADE_IN_SEC, fadeOutSec: null };
-    if (clip.index === introBFadeClips.preIntroIndex) {
+    if (!clip) return null;
+    if (introBFadeClips) {
+      if (clip.index === introBFadeClips.introIndex) return { fadeInSec: MID_INTRO_FADE_IN_SEC, fadeOutSec: null };
+      if (clip.index === introBFadeClips.preIntroIndex) {
+        return {
+          fadeInSec: null,
+          fadeOutSec: Math.max(PRE_INTRO_CLIP_FADE_OUT_SEC, Number(clip.audioFadeOutSec) || 0),
+        };
+      }
+    }
+    if (clip.index === lastClipBeforeHiddenOutroIndex) {
       return {
         fadeInSec: null,
-        fadeOutSec: Math.max(PRE_INTRO_CLIP_FADE_OUT_SEC, Number(clip.audioFadeOutSec) || 0),
+        fadeOutSec: Math.max(END_WITHOUT_OUTRO_FADE_OUT_SEC, Number(clip.audioFadeOutSec) || 0),
       };
     }
     return null;
@@ -11821,7 +11854,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const fadeEnvelope = Math.max(0, Math.min(fadeInFactor, fadeOutFactor));
 
     return Number(Math.max(0, Math.min(100, baseFoleyVol * fadeEnvelope)).toFixed(3));
-  }, [activeClipAtPlayhead, foleyLevelSettings, currentTime, introBFadeClips]);
+  }, [activeClipAtPlayhead, foleyLevelSettings, currentTime, introBFadeClips, lastClipBeforeHiddenOutroIndex]);
 
   // Clip levelling gain of the clip under the playhead (dB), applied in the preview deck before its level
   const activeClipNormGainDb = getClipNormGainDb(activeClipAtPlayhead);
@@ -11900,13 +11933,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     );
     const fadeInFactor = fadeInSec > 0 ? Math.min(1, elapsedInTrack / fadeInSec) : 1;
     const fadeOutFactor = fadeOutSec > 0 ? Math.min(1, remainingInTrack / fadeOutSec) : 1;
-    // Intro Opción B: fade out before the Intro and fade back in after it
-    const introGain = introMusicGainAtTimeline(currentTime, musicIntroWindow);
+    // Intro Opción B: fade out before the Intro and fade back in after it. Not when the Intro is left out: the
+    // song then carries straight on across the place where the Intro was.
+    const introGain = introHidden ? 1 : introMusicGainAtTimeline(currentTime, musicIntroWindow);
     const fadeEnvelope = Math.max(0, Math.min(fadeInFactor, fadeOutFactor)) * introGain;
 
     return Number(Math.max(0, Math.min(100, targetBasePct * fadeEnvelope)).toFixed(2));
   }, [
     musicIntroWindow,
+    introHidden,
     activeMusicAtPlayhead,
     activeClipAtPlayhead?.id,
     activeClipAtPlayhead?.clipNumber,
@@ -12580,30 +12615,31 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   isViewerFullscreenRef.current = isViewerFullscreen;
   const totalDurationSecRef = useRef(totalDurationSec);
   totalDurationSecRef.current = totalDurationSec;
-  // 9:16: intro/outro opcionales por documental (promptConfig.MOSTRAR_INTRO_OUTRO_9X16, por defecto visibles).
-  // No afecta a 16:9: los rangos solo se omiten en vista previa y exportación cuando el formato es 9:16.
+  // Intro y Outro que no van en el video: los que el documental tiene quitados (MOSTRAR_INTRO / MOSTRAR_OUTRO,
+  // en 16:9 y en 9:16) y, solo en 9:16, los dos a la vez con el interruptor del Reel (MOSTRAR_INTRO_OUTRO_9X16).
+  // Siguen en la línea de tiempo; estos rangos se saltan en la vista previa y no se exportan.
   const showIntroOutro916 = activeDoc?.promptConfig?.MOSTRAR_INTRO_OUTRO_9X16 !== false;
-  const hiddenIntroOutroRanges916 = useMemo(() => {
-    if (aspectRatio !== '9:16' || showIntroOutro916) return [] as { start: number; end: number }[];
-    return clipsWithTimelineBounds
-      .filter(
-        (c) =>
-          c.id === 'fixed-doc-intro' ||
-          c.id === 'fixed-doc-outro' ||
-          c.clipNumber === 0 ||
-          c.clipNumber === 999
-      )
-      .map((c) => ({ start: c.start, end: c.end }))
-      .filter((r) => r.end > r.start + 0.05)
-      .sort((x, y) => x.start - y.start);
-  }, [aspectRatio, showIntroOutro916, clipsWithTimelineBounds]);
-  const hiddenIntroOutroRanges916Ref = useRef(hiddenIntroOutroRanges916);
-  hiddenIntroOutroRanges916Ref.current = hiddenIntroOutroRanges916;
+  const hiddenIntroOutroRanges = useMemo(
+    () => hiddenBrandClipRanges(clipsWithTimelineBounds, introHidden, outroHidden),
+    [clipsWithTimelineBounds, introHidden, outroHidden]
+  );
+  const hiddenIntroOutroRangesRef = useRef(hiddenIntroOutroRanges);
+  hiddenIntroOutroRangesRef.current = hiddenIntroOutroRanges;
+  // A paused playhead never rests on an Intro or Outro that is left out (when one is unticked, or when the
+  // documentary opens at 00:00 with its Intro off): it moves to the first picture that is part of the video.
+  useEffect(() => {
+    if (isPlayingRef.current || hiddenIntroOutroRanges.length === 0) return;
+    const t = currentTimeRef.current;
+    const inside = hiddenIntroOutroRanges.find((r) => t >= r.start - 0.001 && t < r.end - 0.02);
+    if (!inside) return;
+    const total = totalDurationSecRef.current;
+    seekToTimeRef.current(inside.end >= total - 0.1 ? Math.max(0, inside.start - 1) : inside.end);
+  }, [hiddenIntroOutroRanges]);
   // 9:16 without intro/outro: the Reel starts at its first real clip, so the timeline and every time readout
   // count from there. `tlLeadSec` = seconds of hidden intro at the very start; `tlHiddenTotalSec` = all hidden time.
   const tlLeadSec =
-    hiddenIntroOutroRanges916[0] && hiddenIntroOutroRanges916[0].start <= 0.05 ? hiddenIntroOutroRanges916[0].end : 0;
-  const tlHiddenTotalSec = hiddenIntroOutroRanges916.reduce((acc, r) => acc + (r.end - r.start), 0);
+    hiddenIntroOutroRanges[0] && hiddenIntroOutroRanges[0].start <= 0.05 ? hiddenIntroOutroRanges[0].end : 0;
+  const tlHiddenTotalSec = hiddenIntroOutroRanges.reduce((acc, r) => acc + (r.end - r.start), 0);
   const tlVisibleTotalSec = Math.max(0, totalDurationSec - tlHiddenTotalSec);
   // The tracks are slid left by the hidden intro (not in "see everything" mode, which lays tracks out in percent)
   const tlShiftSec = isFitEntireProject ? 0 : tlLeadSec;
@@ -12756,7 +12792,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       }
 
       // 9:16 sin intro/outro: saltar por encima de esos rangos en la reproducción
-      const hiddenRange = hiddenIntroOutroRanges916Ref.current.find(
+      const hiddenRange = hiddenIntroOutroRangesRef.current.find(
         (r) => next >= r.start && next < r.end - 0.02
       );
       if (hiddenRange) {
@@ -16228,19 +16264,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             }
           }
         }
-        const skip916 = showIntroOutro916
-          ? []
-          : clipsWithTimelineBounds
-              .filter(
-                (c) =>
-                  c.id === 'fixed-doc-intro' ||
-                  c.id === 'fixed-doc-outro' ||
-                  c.clipNumber === 0 ||
-                  c.clipNumber === 999
-              )
-              .map((c) => ({ start: c.start, end: c.end }))
-              .filter((r) => r.end > r.start + 0.05)
-              .sort((x, y) => x.start - y.start);
+        // The Reel's own switch takes both out; a documentary without Intro or without Outro, that one
+        const skip916 = hiddenBrandClipRanges(
+          clipsWithTimelineBounds,
+          !showOfficialIntro || !showIntroOutro916,
+          !showOfficialOutro || !showIntroOutro916
+        );
         const body = {
           docId: docAtSchedule.id,
           folderPath: downloadFolderPath || docAtSchedule.downloadFolderPath || '',
@@ -16324,6 +16353,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     logoOpacity,
     aspectRatio,
     showIntroOutro916,
+    showOfficialIntro,
+    showOfficialOutro,
     clipAnimIn,
     clipAnimOut,
     clipAnimDur,
@@ -16340,6 +16371,56 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   // Everything the documentary still lacks to be exported, each as one exact line. The export does not start while
   // this list has anything in it (shown inside the export window, and checked again on the Export button).
+  // Intro / Outro on or off in this documentary (saved in the documentary, so every device sees the same)
+  const setOfficialBrandClipShown = (which: 'intro' | 'outro', next: boolean) => {
+    if (!activeDoc) return;
+    updateActiveDoc({
+      promptConfig: {
+        ...(activeDoc.promptConfig || {}),
+        [which === 'intro' ? SHOW_INTRO_KEY : SHOW_OUTRO_KEY]: next,
+      } as any,
+    });
+    const name = which === 'intro' ? 'Intro' : 'Outro';
+    setStatusMessage(
+      next
+        ? `🎬 ${name} activado en este documental (vista previa y exportación).`
+        : `✂️ ${name} quitado de este documental (vista previa y exportación). La voz, los subtítulos y la música no se mueven.`
+    );
+  };
+  const renderBrandClipSwitches = () => (
+    <div className="flex items-center gap-1.5 shrink-0" data-brand-clip-switches="true">
+      {(
+        [
+          { which: 'intro', label: 'Intro', shown: showOfficialIntro },
+          { which: 'outro', label: 'Outro', shown: showOfficialOutro },
+        ] as const
+      ).map((opt) => (
+        <label
+          key={opt.which}
+          title={
+            opt.shown
+              ? `El ${opt.label} oficial sale en el video de este documental. Desmárcalo para quitarlo.`
+              : `El ${opt.label} oficial no sale en el video de este documental. Márcalo para ponerlo.`
+          }
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-black cursor-pointer select-none transition ${
+            opt.shown
+              ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 hover:bg-emerald-900/80'
+              : 'bg-slate-950 border-slate-700 text-slate-400 hover:border-slate-500'
+          }`}
+        >
+          <input
+            type="checkbox"
+            checked={opt.shown}
+            disabled={!activeDoc}
+            onChange={(e) => setOfficialBrandClipShown(opt.which, e.target.checked)}
+            className="accent-emerald-500 cursor-pointer"
+          />
+          {opt.label}
+        </label>
+      ))}
+    </div>
+  );
+
   const getExportMissingItems = (): string[] => {
     const missing: string[] = [];
     const listNums = (nums: number[]) => {
@@ -16399,10 +16480,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     if (aspectRatio === '16:9') {
       const intro = clipsWithTimelineBounds.find((c) => c.id === 'fixed-doc-intro' || c.clipNumber === 0);
       const outro = clipsWithTimelineBounds.find((c) => c.id === 'fixed-doc-outro' || c.clipNumber === 999);
-      if (!intro || !String(intro.videoUrl || intro.fileName || '').trim()) {
+      // Only the ones this documentary carries (an unticked Intro or Outro is not missing)
+      if (showOfficialIntro && (!intro || !String(intro.videoUrl || intro.fileName || '').trim())) {
         missing.push('🎬 Intro: falta el Intro oficial en el timeline.');
       }
-      if (!outro || !String(outro.videoUrl || outro.fileName || '').trim()) {
+      if (showOfficialOutro && (!outro || !String(outro.videoUrl || outro.fileName || '').trim())) {
         missing.push('🎬 Outro: falta el Outro oficial al final del timeline.');
       }
     }
@@ -17044,7 +17126,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               sunoSilenceGapSec: 15,
               sunoMasterVolume: masterMusicVolume / 100,
               musicTracks: buildExportMusicEntries(),
-              skipRanges916: aspectRatio === '9:16' ? hiddenIntroOutroRanges916 : [],
+              skipRanges916: aspectRatio === '9:16' ? hiddenIntroOutroRanges : [],
+              // 16:9 without Intro and/or Outro: those clips are not encoded and their time is taken out of the mix
+              hiddenBrandRanges: aspectRatio === '9:16' ? [] : hiddenIntroOutroRanges,
               srtContent: srtText,
               srtCoordinateSpace: 'timeline',
               // Opción C: the Mac puts the gancho de apertura in front of the finished documentary
@@ -17900,8 +17984,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   // 9:16 without intro/outro: the logo fades in on the first real clip and out on the last one, because the
   // intro and the outro (where it used to fade) are skipped in the preview and cut from the export.
-  const firstHidden916 = hiddenIntroOutroRanges916[0];
-  const lastHidden916 = hiddenIntroOutroRanges916[hiddenIntroOutroRanges916.length - 1];
+  const firstHidden916 = hiddenIntroOutroRanges[0];
+  const lastHidden916 = hiddenIntroOutroRanges[hiddenIntroOutroRanges.length - 1];
   const logoOverlayStartSec = firstHidden916 && firstHidden916.start <= 0.05 ? firstHidden916.end : 0;
   const logoOverlayEndSec =
     lastHidden916 && lastHidden916.end >= totalDurationSec - 0.05 && lastHidden916.start > logoOverlayStartSec
@@ -18441,8 +18525,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     Configuración de Exportación Master
                   </h3>
                   <p className="text-[10px] text-slate-400">
-                    {clipsWithTimelineBounds.length} segmentos • Duración total:{' '}
-                    {formatTimeMMSS(totalDurationSec)}
+                    {
+                      clipsWithTimelineBounds.filter(
+                        (c) => !isRangeHidden(c.start, c.end, hiddenIntroOutroRanges)
+                      ).length
+                    }{' '}
+                    segmentos • Duración total: {formatTimeMMSS(tlVisibleTotalSec)}
                   </p>
                 </div>
               </div>
@@ -18459,6 +18547,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
             {/* Body */}
             <div className="p-4 space-y-3.5 text-xs">
+              {/* Intro / Outro on or off in this documentary (the same two switches of «Logo y Textos») */}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-black text-amber-300 uppercase tracking-wider">
+                  Intro y Outro en el video
+                </span>
+                {renderBrandClipSwitches()}
+              </div>
               {/* 0. Formato Dual (16:9 Horizontal ⇄ 9:16 Vertical Auto-Reframe) */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
@@ -20704,7 +20799,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   type="button"
                   onClick={() => {
                     // 9:16 without intro: the start is the first real clip
-                    const h0 = hiddenIntroOutroRanges916[0];
+                    const h0 = hiddenIntroOutroRanges[0];
                     const target = h0 && h0.start <= 0.05 ? h0.end : 0;
                     seekToTime(target);
                     scrollTimelineToTime(target);
@@ -20745,7 +20840,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   type="button"
                   onClick={() => {
                     // 9:16 without outro: the end is the last real clip
-                    const hN = hiddenIntroOutroRanges916[hiddenIntroOutroRanges916.length - 1];
+                    const hN = hiddenIntroOutroRanges[hiddenIntroOutroRanges.length - 1];
                     const endSec = hN && hN.end >= totalDurationSec - 0.05 ? hN.start : totalDurationSec;
                     const target = Math.max(0, endSec - 1);
                     seekToTime(target);
@@ -22438,6 +22533,19 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       className="hidden"
                     />
                   </label>
+                </div>
+
+                {/* Intro / Outro on or off in this documentary */}
+                <div className="bg-slate-900/90 border border-amber-500/30 rounded-lg p-2.5 mt-2 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="min-w-0">
+                    <div className="font-bold text-amber-300 text-[11px]">🎬 Intro y Outro en este documental</div>
+                    <div className="text-[10px] text-slate-400">
+                      Lo que desmarques no sale en la vista previa ni en el video exportado. La voz, los subtítulos
+                      y la música no se mueven.
+                      {brandClipsOffIn916 && ' En este Reel 9:16 están quitados los dos con «Intro/Outro: No».'}
+                    </div>
+                  </div>
+                  {renderBrandClipSwitches()}
                 </div>
 
                 {/* PERMANENT OFFICIAL 8-SECOND INTRO ("MINIMALISMO EN PIEDRA Y ORO" — Intro.mp4) */}
@@ -24133,13 +24241,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                         seekToTime(postSloganIntroBounds.start);
                         setSelectedClipId('fixed-doc-intro');
                       }}
-                      style={
-                        isFitEntireProject
+                      style={{
+                        ...(isFitEntireProject
                           ? {
                               width: `${(postSloganIntroBounds.duration / Math.max(1, totalDurationSec)) * 100}%`,
                             }
-                          : { width: `${postSloganIntroBounds.duration * timelineZoom}px` }
-                      }
+                          : { width: `${postSloganIntroBounds.duration * timelineZoom}px` }),
+                        // Intro left out of the video: its place stays empty
+                        ...(introHidden ? { visibility: 'hidden' as const, pointerEvents: 'none' as const } : {}),
+                      }}
                       className="px-2 py-0.5 bg-amber-600/25 hover:bg-amber-600/35 border-r border-amber-500/40 text-[10px] text-amber-300 font-black truncate cursor-pointer shrink-0"
                       title={`Ir al Intro Oficial Post-Slogan (${formatTimeMMSS(postSloganIntroBounds.start)} - ${formatTimeMMSS(postSloganIntroBounds.end)})`}
                     >
@@ -24184,9 +24294,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                               width: `${(8 / Math.max(1, totalDurationSec)) * 100}%`,
                             }
                           : { width: `${8 * timelineZoom}px` }),
-                        ...(hiddenIntroOutroRanges916.length > 0
-                          ? { visibility: 'hidden' as const, pointerEvents: 'none' as const }
-                          : {}),
+                        ...(introHidden ? { visibility: 'hidden' as const, pointerEvents: 'none' as const } : {}),
                       }}
                       className="px-2 py-0.5 rounded-l bg-amber-600/25 hover:bg-amber-600/35 border-r border-amber-500/40 text-[10px] text-amber-300 font-black truncate cursor-pointer shrink-0"
                       title="Ir al Intro Oficial de Huellas de la Humanidad (00:00 - 00:08)"
@@ -24545,13 +24653,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                               width: `${(clip.duration / Math.max(1, totalDurationSec)) * 100}%`,
                             }
                           : { width: `${slotWidthPx}px` }),
-                        // 9:16 without intro/outro: they are not part of the Reel, so they are not shown here
-                        // either (their slot stays empty so every other clip keeps its place under the ruler)
-                        ...(hiddenIntroOutroRanges916.length > 0 &&
-                        (clip.id === 'fixed-doc-intro' ||
-                          clip.id === 'fixed-doc-outro' ||
-                          clip.clipNumber === 0 ||
-                          clip.clipNumber === 999)
+                        // An Intro or Outro left out of the video is not shown here either (its slot stays
+                        // empty so every other clip keeps its place under the ruler)
+                        ...((introHidden && isOfficialIntroClip(clip)) || (outroHidden && isOfficialOutroClip(clip))
                           ? { visibility: 'hidden' as const, pointerEvents: 'none' as const }
                           : {}),
                       }}

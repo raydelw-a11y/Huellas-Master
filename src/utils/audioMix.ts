@@ -308,6 +308,12 @@ export const INTRO_MUSIC_FADE_SEC = 1.5;
 export const PRE_INTRO_CLIP_FADE_OUT_SEC = 1;
 export const MID_INTRO_FADE_IN_SEC = 1;
 
+/**
+ * A documentary without Outro ends on its last clip: that clip's own sound fades out over this long, together
+ * with its picture, instead of stopping dead. The editor preview and the export (render-ffmpeg) both use it.
+ */
+export const END_WITHOUT_OUTRO_FADE_OUT_SEC = 1;
+
 export type MidTimelineIntroWindow = { startSec: number; endSec: number } | null | undefined;
 
 const isUsableIntroWindow = (intro: MidTimelineIntroWindow): intro is { startSec: number; endSec: number } =>
