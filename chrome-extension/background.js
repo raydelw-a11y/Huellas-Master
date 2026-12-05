@@ -2748,10 +2748,63 @@ async function huellasReleaseAwakeHold(tabId, why) {
   return true;
 }
 
-// Every order to Gemini Web shows its Gemini tab: the tab becomes the one in view in its window and stays
-// there (it is not sent back afterwards). The window itself is not raised over other apps.
+// A Gemini/Suno tab brought to the front for an order remembers the tab that was in view, and that tab is
+// shown again once the order ends (answer captured, song saved or error). A new order to the same tab within
+// a few seconds cancels the return, so a queue of songs or of parts does not flicker between tabs.
+const huellasReturnTabs = new Map(); // order tabId -> { prevTabId, timer }
+const HUELLAS_RETURN_TABS_KEY = 'huellasReturnTabs';
+const HUELLAS_RETURN_TAB_DELAY_MS = 4000;
+async function huellasRememberTabBeforeFront(tabId) {
+  try {
+    const pending = huellasReturnTabs.get(tabId);
+    if (pending && pending.timer) {
+      clearTimeout(pending.timer);
+      pending.timer = null;
+    }
+    const tab = await chrome.tabs.get(tabId);
+    if (!tab || tab.active) return;
+    const [cur] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
+    if (!cur || cur.id === tabId) return;
+    huellasReturnTabs.set(tabId, { prevTabId: cur.id, timer: null });
+    const st = await chrome.storage.session.get(HUELLAS_RETURN_TABS_KEY).catch(() => ({}));
+    const saved = { ...((st && st[HUELLAS_RETURN_TABS_KEY]) || {}), [tabId]: cur.id };
+    await chrome.storage.session.set({ [HUELLAS_RETURN_TABS_KEY]: saved }).catch(() => {});
+  } catch {}
+}
+async function huellasReturnToPreviousTab(tabId, reason) {
+  try {
+    let entry = huellasReturnTabs.get(tabId);
+    if (!entry) {
+      // The service worker may have restarted while the order was running
+      const st = await chrome.storage.session.get(HUELLAS_RETURN_TABS_KEY).catch(() => ({}));
+      const prev = st && st[HUELLAS_RETURN_TABS_KEY] && st[HUELLAS_RETURN_TABS_KEY][tabId];
+      if (!prev) return;
+      entry = { prevTabId: prev, timer: null };
+      huellasReturnTabs.set(tabId, entry);
+    }
+    if (entry.timer) return;
+    entry.timer = setTimeout(async () => {
+      huellasReturnTabs.delete(tabId);
+      try {
+        const st = await chrome.storage.session.get(HUELLAS_RETURN_TABS_KEY).catch(() => ({}));
+        const saved = { ...((st && st[HUELLAS_RETURN_TABS_KEY]) || {}) };
+        delete saved[tabId];
+        await chrome.storage.session.set({ [HUELLAS_RETURN_TABS_KEY]: saved }).catch(() => {});
+        const tab = await chrome.tabs.get(tabId);
+        if (!tab || !tab.active) return; // the user already moved to another tab
+        await chrome.tabs.get(entry.prevTabId);
+        await chrome.tabs.update(entry.prevTabId, { active: true });
+        huellasDebugLog('bg:order-tab-returned', { tabId, prevTabId: entry.prevTabId, reason });
+      } catch {}
+    }, HUELLAS_RETURN_TAB_DELAY_MS);
+  } catch {}
+}
+
+// Every order to Gemini Web shows its Gemini tab: the tab becomes the one in view in its window, and the tab
+// that was in view comes back when the order ends. The window itself is not raised over other apps.
 async function huellasShowGeminiOrderTab(tabId, stage) {
   try {
+    await huellasRememberTabBeforeFront(tabId);
     const tab = await chrome.tabs.get(tabId);
     if (!tab || tab.active) return false;
     await chrome.tabs.update(tabId, { active: true });
@@ -2903,6 +2956,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     !/^(?:AUTO_RECOVER|MANUAL_GRAB)/.test(String(message.taskType || ''))
   ) {
     huellasGeminiTickTabs.delete(sender.tab.id);
+  }
+  // The order of this tab ended: show again the tab that was in view before it was brought to the front
+  if (sender?.tab?.id) {
+    const orderEnded =
+      (message.type === 'GEMINI_RESPONSE_READY' &&
+        !/THUMBNAIL|IMAGE/i.test(String(message.taskType || ''))) ||
+      message.type === 'GEMINI_THUMBNAIL_CAPTURED' ||
+      (message.type === 'SUNO_AUDIO_CAPTURED' && !message.fromPassiveScan) ||
+      (message.type === 'BRIDGE_STATUS' && message.status === 'ERROR');
+    if (orderEnded) huellasReturnToPreviousTab(sender.tab.id, message.type);
   }
   if (message.type === 'HUELLAS_DEBUG_LOG') {
     huellasDebugLog(message.event, { ...(message.data || {}), tabUrl: sender?.tab?.url || '' });
@@ -3192,6 +3255,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (targetTab && targetTab.id) {
         if (shouldFocusTargetTab) {
+          await huellasRememberTabBeforeFront(targetTab.id);
           await chrome.tabs.update(targetTab.id, { active: true }).catch(() => {});
         }
         await ensureScriptInjected(targetTab.id, contentScriptFile);
@@ -4429,7 +4493,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     fetch('http://localhost:4200/api/extension/mac-unattended', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
-        if (d && d.unattended) chrome.tabs.update(focusTabId, { active: true }).catch(() => {});
+        if (d && d.unattended) {
+          huellasRememberTabBeforeFront(focusTabId).finally(() =>
+            chrome.tabs.update(focusTabId, { active: true }).catch(() => {})
+          );
+        }
       })
       .catch(() => {});
     return false;
@@ -7236,7 +7304,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'SUNO_BRING_TO_FRONT' && sender?.tab?.id) {
     const sunoTabId = sender.tab.id;
     const sunoWindowId = sender.tab.windowId;
-    chrome.tabs.update(sunoTabId, { active: true }).catch(() => {});
+    huellasRememberTabBeforeFront(sunoTabId).finally(() =>
+      chrome.tabs.update(sunoTabId, { active: true }).catch(() => {})
+    );
     if (typeof sunoWindowId === 'number') {
       chrome.windows.update(sunoWindowId, { focused: true, drawAttention: true }).catch(() => {});
     }
