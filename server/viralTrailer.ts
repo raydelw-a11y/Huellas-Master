@@ -14,7 +14,7 @@ export interface TrailerRecipeLine {
   clips: number[];
   /**
    * «Línea del tiempo» only: the year shown big when this line comes in ("1521"; "-480" before Christ).
-   * The dates and the climax have one; the question has "HOY"; the closing line none.
+   * The dates and the climax have one; the question has "HOY" (or the epilogue's year when the documentary does not reach the present); the closing line none.
    */
   year?: string;
 }
@@ -601,7 +601,7 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     }
     years.push({ text: trailerYearText(lines[climax].year), startSec: freezeStart, endSec: t, cornerAtSec: climaxAt, kind: 'freeze' });
 
-    // 6. The counter jumps to «HOY»: the music drops, a shot of what remains and the question
+    // 6. The counter jumps to «HOY» (or the epilogue's year): the music drops, a shot of what remains and the question
     {
       const blockStart = t;
       sfx.push({ kind: 'boom', t: blockStart, gain: 1 }, { kind: 'toll', t: blockStart, gain: 0.9 });

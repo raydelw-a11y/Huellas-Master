@@ -149,7 +149,14 @@ export function ViralTrailerPanel(props: {
   /** What the clip list shows of the trailer (null while there is none made) */
   onSummary?: (summary: TrailerSummary | null) => void;
 }) {
-  const { docId, api, media, notify } = props;
+  const { docId, api, media } = props;
+  // The studio's notices show at the top of Viral Clips, out of sight while this panel is in view: the last
+  // one is also shown here, under the panel's buttons
+  const [note, setNote] = useState('');
+  const notify = (text: string) => {
+    setNote(text);
+    props.notify(text);
+  };
   const [info, setInfo] = useState<TrailerInfo | null>(null);
   const [recipe, setRecipe] = useState<TrailerRecipe | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -240,6 +247,7 @@ export function ViralTrailerPanel(props: {
     setTextsDirty(false);
     setEditTexts(false);
     setOffline(false);
+    setNote('');
     setChosenTemplate('');
     setPub({ published: false, at: 0 });
     loadedDraftAtRef.current = 0;
@@ -577,7 +585,7 @@ export function ViralTrailerPanel(props: {
         Un clip de más de un minuto (lo que TikTok pide para pagar) con las mejores escenas y narración propia, que manda a ver el
         documental completo. Hay dos plantillas y se turnan de un documental al siguiente: <b className="text-slate-300">Épico</b>{' '}
         (pantallas negras, ráfaga y pregunta) y <b className="text-slate-300">Línea del tiempo</b> (la historia por sus fechas, un
-        contador que corre hasta el año clave, el clímax y «HOY»). Va en dos pasos: primero el guion, para que lo revises; después se
+        contador que corre hasta el año clave, el clímax y «HOY», o el epílogo con su año si el documental no llega al presente). Va en dos pasos: primero el guion, para que lo revises; después se
         crea todo lo demás.
       </p>
 
@@ -781,7 +789,7 @@ export function ViralTrailerPanel(props: {
                 className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold disabled:opacity-50 ${
                   nextTemplate === tpl ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
                 }`}
-                title={tpl === 'epic' ? 'Pantallas negras, ráfaga de planos y pregunta' : 'Fechas con su año en grande, contador hasta el año clave, clímax y «HOY»'}
+                title={tpl === 'epic' ? 'Pantallas negras, ráfaga de planos y pregunta' : 'Fechas con su año en grande, contador hasta el año clave, clímax y «HOY» o epílogo con su año'}
               >
                 {tpl === 'epic' ? '💥 Épico' : '⏳ Línea del tiempo'}
               </button>
@@ -836,6 +844,18 @@ export function ViralTrailerPanel(props: {
         )}
       </div>
       )}
+      {note && (
+        <div
+          className={`flex items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+            note.startsWith('⚠️') ? 'border-rose-500/40 bg-rose-500/10 text-rose-200' : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+          }`}
+        >
+          <span>{note}</span>
+          <button type="button" onClick={() => setNote('')} className="shrink-0 opacity-70 hover:opacity-100" title="Cerrar el aviso">
+            ✕
+          </button>
+        </div>
+      )}
       {!offline && recipe && estimateTrailerSec(recipe) < TIKTOK_MIN_SEC && (
         <p className="text-[11px] text-amber-300">
           ⚠️ Este guion da menos de 1 minuto, y TikTok solo paga a partir de 1 minuto. La Mac alargará los planos hasta {TIKTOK_MIN_SEC} s,
@@ -860,7 +880,7 @@ export function ViralTrailerPanel(props: {
               ? last
                 ? 'Cierre'
                 : question
-                  ? 'Hoy · pregunta'
+                  ? line.year && line.year !== 'HOY' ? 'Epílogo · pregunta' : 'Hoy · pregunta'
                   : climax
                     ? 'Clímax · el año clave'
                     : i === 0
@@ -874,7 +894,7 @@ export function ViralTrailerPanel(props: {
                     ? 'Pregunta'
                     : `Frase ${i + 1}`;
             const cardIdx = recipe.cards.findIndex((c) => Number(c.afterLine) === i + 1);
-            // A date can be taken out while three remain; the climax, «HOY» and the closing line always stay
+            // A date can be taken out while three remain; the climax, «HOY» (or the epilogue) and the closing line always stay
             const removable = timeline ? i < n - 3 && n > 6 : !last && n > 4;
             return (
               <div key={i} className="space-y-1 border-l-2 border-amber-500/30 pl-2">
@@ -886,7 +906,7 @@ export function ViralTrailerPanel(props: {
                         value={line.year || ''}
                         onChange={(e) => edit((r) => void (r.lines[i].year = e.target.value.toUpperCase().slice(0, 14)))}
                         placeholder={question ? 'HOY' : 'Año'}
-                        title={question ? 'Lo que aparece en grande en lugar de un año (normalmente «HOY»)' : 'El año en cifras (antes de Cristo: -480)'}
+                        title={question ? '«HOY» si el documental habla de lo que queda hoy; si no llega al presente, el año del epílogo' : 'El año en cifras (antes de Cristo: -480)'}
                       />
                     )}
                     <span>
