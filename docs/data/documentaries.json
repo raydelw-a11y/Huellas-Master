@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T16:17:45.004Z",
+    "updatedAt": "2026-12-05T16:18:17.440Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796487465004",
+      "PROMPTS_RESTORED_AT": "1796487497440",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -4915,12 +4915,18 @@
         "videoPrompt": "Clip 93: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at low angle with a handheld immersive movement swaying gently inside the cramped dark wooden below-deck hold of a sixteenth-century Spanish galleon lit by a single swinging lantern. Smooth controlled motion, rigid timber beams, steady warm lantern light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of loud groaning oak timbers, splashing bilge water, creaking hammock ropes. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_93_generate_a_video_in_16_9",
         "narrationSegment": "y los Países Bajos. [pausa: 1.5s] Sin embargo, lejos del glamour épico que imagina el cine, vivir dentro de",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "93_generate_a_video_in_16_9_97eb6328_4K.mp4",
+        "videoSavedAt": 1796487390054,
+        "videoDiscardOverriddenAt": 1796487390054,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-94-1796349473976-94",
@@ -4932,12 +4938,18 @@
         "videoPrompt": "Clip 94: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot at eye-level with a slow dolly-in as the 43-year-old Spanish magistrate in a damp black robe steadies his 36-year-old wife in a dark wool shawl against the wet oak rail of a pitching sixteenth-century galleon. Smooth fluid-head motion, fixed subject count of 2, rigid deck railing, anonymous historical reenactment actors, steady overcast light, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rushing ocean wind, wet wool robes flapping, wooden deck creaking underfoot. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_94_generate_a_video_in_16_9",
         "narrationSegment": "aquella fortaleza de madera era una prueba de resistencia física. En 1573, al embarcarse rumbo a Santo Domingo junto a su",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "94_generate_a_video_in_16_9_98107caf_4K.mp4",
+        "videoSavedAt": 1796487392271,
+        "videoDiscardOverriddenAt": 1796487392271,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-95-1796349473976-95",
@@ -4949,12 +4961,18 @@
         "videoPrompt": "Clip 95: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at over-the-shoulder angle with a static locked-off tripod shot as the 43-year-old Spanish magistrate in a rumpled black robe writes steadily with a goose quill on rag paper inside the dim pitching cabin. Smooth motion, fixed subject count, gravity-locked inkwell and chest, anonymous historical reenactment actor, steady warm candlelight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quill nib scratching paper, muffled timber hull groans, swaying cabin lantern. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_95_generate_a_video_in_16_9",
         "narrationSegment": "esposa doña Catalina y sus dos hijos, el oidor madrileño Eugenio de Salazar escribió a su amigo el licenciado Miranda",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "95_generate_a_video_in_16_9_7715b0a2_4K.mp4",
+        "videoSavedAt": 1796487427399,
+        "videoDiscardOverriddenAt": 1796487427399,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-96-1796349473976-96",
@@ -4966,12 +4984,18 @@
         "videoPrompt": "Clip 96: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up at high angle with a slow pan across the pewter bowl of coarse hardtack mush, wooden water beaker, and flickering tallow candle resting on a damp ship cabin plank. Smooth fluid-head motion, gravity-locked dishes, steady dim warm light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy timber ship creak, muffled bilge sloshing, soft candle hiss. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_96_generate_a_video_in_16_9",
         "narrationSegment": "de Ron una célebre carta satírica donde retrató los aposentos cerrados, la falta de aire y un ambiente que describió como",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "96_generate_a_video_in_16_9_69e15a16_4K.mp4",
+        "videoSavedAt": 1796487437306,
+        "videoDiscardOverriddenAt": 1796487437306,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-97-1796349473976-97",
@@ -4983,12 +5007,18 @@
         "videoPrompt": "Clip 97: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at low angle with a lateral tracking shot keeping pace with a sixteenth-century Spanish galleon plunging into heavy gray ocean swells with sheets of white spray washing over the bow. Smooth fluid-head motion, rigid wooden hull, steady stormy daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of softly shifting Atlantic waves, howling wind in rigging, drenching spray on oak deck. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_97_generate_a_video_in_16_9",
         "narrationSegment": "hediondo como el diablo. Como resumió con lucidez el escritor y obispo Antonio de Guevara en su obra Arte de marear del",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "97_generate_a_video_in_16_9_85d4ade0_4K.mp4",
+        "videoSavedAt": 1796487482341,
+        "videoDiscardOverriddenAt": 1796487482341,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-98-1796349473977-98",
@@ -5000,12 +5030,18 @@
         "videoPrompt": "Clip 98: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at high angle with a slow dolly-out reveal pulling back from a disciplined Spanish treasure convoy gliding smoothly across sunlit Atlantic waters with escort galleons guarding each flank. Smooth fluid-head motion, rigid ship geometry, steady golden light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of calm rhythmic ocean wakes, gentle wind in canvas sails, distant creaking spars. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_98_generate_a_video_in_16_9",
         "narrationSegment": "siglo XVI: «La humidad es dañosa y el navegar es peligroso.» [pausa: 1.5s] Aun con sus incomodidades, el diseño del",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "98_generate_a_video_in_16_9_1e0a6a1f_4K.mp4",
+        "videoSavedAt": 1796487482341,
+        "videoDiscardOverriddenAt": 1796487482341,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-99-1796349473977-99",
@@ -8732,6 +8768,12 @@
         "h": 720,
         "boxes": [],
         "at": 1796487267912
+      },
+      "87_generate_a_video_in_16_9_c5b76f8d_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796487497356
       }
     }
   },
