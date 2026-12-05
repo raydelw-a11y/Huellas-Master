@@ -11426,6 +11426,32 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       }
       auto.datesSig = sig;
     }
+    // Opción C: the opening sentence ("Año 1637, Portobelo, Panamá.") has no Clip 1 text on screen (Clip 1 went
+    // to the gancho), so its date and place card is made here, once, in the lower left corner
+    if (isHookIntroPlacement(activeDoc) && !auto.openingDateCard) {
+      const opening = detectDateCardSuggestions(timed, { skipBeforeSec: Math.max(0, voiceStartOffsetSec - 1), max: 3 }).find(
+        (f) => f.startSec <= voiceStartOffsetSec + 20 && /^\s*a[ñn]o\b/i.test(f.spoken)
+      );
+      if (opening) {
+        if (!next.some((g) => g.kind === 'date_card' && Math.abs(g.startSec - opening.startSec) < 3)) {
+          next = [
+            ...next,
+            {
+              id: newDocGraphicId('date_card'),
+              kind: 'date_card',
+              startSec: opening.startSec,
+              durationSec: DOC_GRAPHIC_DEFAULT_DURATION.date_card,
+              line1: `Año ${opening.line1}`,
+              line2: opening.line2,
+              position: 'lower_left',
+              anchorSpoken: opening.spoken,
+            } as DocGraphic,
+          ];
+          added += 1;
+        }
+        auto.openingDateCard = true;
+      }
+    }
     const keys = new Set(auto.quoteKeys || []);
     let quoteSide: 'right' | 'left' = next.filter((g) => g.kind === 'quote_card').length % 2 ? 'left' : 'right';
     for (const q of parseResearchScreenQuotes(String(activeDoc.deepResearchResult || ''))) {
@@ -11526,6 +11552,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const prev = docGraphicsAutoRef.current.state;
     const stateChanged =
       prev.datesSig !== auto.datesSig ||
+      Boolean(prev.openingDateCard) !== Boolean(auto.openingDateCard) ||
       JSON.stringify(prev.quoteKeys || []) !== JSON.stringify(auto.quoteKeys) ||
       JSON.stringify(prev.screenKeys || []) !== JSON.stringify(auto.screenKeys);
     // Saved copies of the same card (cleaned when the graphics were read) are also removed from the documentary

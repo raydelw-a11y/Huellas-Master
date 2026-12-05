@@ -81,6 +81,8 @@ export interface DocGraphicsAutoState {
   routeFiles?: string[];
   /** Name / thesis / stamp moments from Stage 8 already placed (key: kind|spoken words). */
   screenKeys?: string[];
+  /** Opción C: the date and place card of the opening sentence was already made (deleted, it does not come back). */
+  openingDateCard?: boolean;
 }
 
 /** Short fingerprint of a text (dates are searched again only when the narration text changes). */
