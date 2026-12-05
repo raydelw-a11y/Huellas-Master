@@ -1257,7 +1257,7 @@ export function ViralTrailerPanel(props: {
             className="w-40 rounded-xl border border-slate-800 bg-black"
             style={{ aspectRatio: '9 / 16' }}
           />
-          <div className="space-y-1.5 min-w-[180px] flex-1">
+          <div className="space-y-1.5 min-w-[180px] max-w-sm">
             <p className="font-bold text-amber-200">{String(trailer.recipe?.title || '')}</p>
             <p className="text-[11px] text-slate-400">
               {TEMPLATE_NAME[templateOf(trailer.recipe)]} · {Math.round(Number(trailer.durationSec) || 0)} s ·{' '}
@@ -1285,7 +1285,7 @@ export function ViralTrailerPanel(props: {
             </a>
           </div>
           {!offline && (
-            <div className="w-full space-y-2">
+            <div className="flex-1 min-w-[320px] space-y-2">
               <button
                 type="button"
                 onClick={() => setCoverOpen((o) => !o)}
