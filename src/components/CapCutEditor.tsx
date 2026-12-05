@@ -11640,13 +11640,38 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const graphicsSfxCtxRef = useRef<AudioContext | null>(null);
   const graphicsSfxBuffersRef = useRef<Map<string, AudioBuffer>>(new Map());
   const graphicsSfxLastTimeRef = useRef<number>(0);
+  // The playhead reaches React only ~5 times a second: each sound is scheduled ahead at its exact instant (one key
+  // per letter, as in the export) instead of firing together every sound that fell between two updates.
+  const graphicsSfxScheduledUntilRef = useRef<number>(-1);
+  const graphicsSfxPendingRef = useRef<AudioBufferSourceNode[]>([]);
+  const stopScheduledGraphicsSfx = () => {
+    for (const s of graphicsSfxPendingRef.current) {
+      try {
+        s.stop();
+      } catch {}
+    }
+    graphicsSfxPendingRef.current = [];
+    graphicsSfxScheduledUntilRef.current = -1;
+  };
   useEffect(() => {
     const prevT = graphicsSfxLastTimeRef.current;
     graphicsSfxLastTimeRef.current = currentTime;
-    if (!isPlaying || graphicsSfxVolumePct <= 0 || graphicsSfxEvents.length === 0) return;
-    // A jump (seek) is not playback: nothing is triggered for the skipped stretch
-    if (currentTime <= prevT || currentTime - prevT > 0.5) return;
-    const due = graphicsSfxEvents.filter((e) => e.t > prevT && e.t <= currentTime);
+    if (!isPlaying || graphicsSfxVolumePct <= 0 || graphicsSfxEvents.length === 0) {
+      if (graphicsSfxPendingRef.current.length || graphicsSfxScheduledUntilRef.current >= 0) stopScheduledGraphicsSfx();
+      return;
+    }
+    // A jump (seek) is not playback: what was scheduled is dropped and nothing sounds for the skipped stretch
+    if (currentTime < prevT - 0.05 || currentTime - prevT > 0.6) {
+      stopScheduledGraphicsSfx();
+      graphicsSfxScheduledUntilRef.current = currentTime;
+    }
+    if (graphicsSfxScheduledUntilRef.current < 0) graphicsSfxScheduledUntilRef.current = Math.max(prevT, currentTime - 0.05);
+    const LOOKAHEAD_SEC = 0.45;
+    const from = graphicsSfxScheduledUntilRef.current;
+    const until = currentTime + LOOKAHEAD_SEC;
+    if (until <= from) return;
+    const due = graphicsSfxEvents.filter((e) => e.t > from && e.t <= until);
+    graphicsSfxScheduledUntilRef.current = until;
     if (due.length === 0) return;
     try {
       const Ctx: typeof AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
@@ -11668,7 +11693,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         const gain = ctx.createGain();
         gain.gain.value = (graphicsSfxVolumePct / 100) * e.gain;
         src.connect(gain).connect(ctx.destination);
-        src.start();
+        src.start(ctx.currentTime + Math.max(0, e.t - currentTime));
+        graphicsSfxPendingRef.current.push(src);
+        src.onended = () => {
+          graphicsSfxPendingRef.current = graphicsSfxPendingRef.current.filter((x) => x !== src);
+        };
       }
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps

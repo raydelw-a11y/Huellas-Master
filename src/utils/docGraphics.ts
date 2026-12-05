@@ -324,6 +324,10 @@ export function graphicShowsInAspect(g: DocGraphic, aspect: '16:9' | '9:16'): bo
 }
 
 /** Typewriter timing shared by every typed text (layout and sound): one step per visible character. */
+/** Typewriter pace: ~13 letters a second, so each key is heard on its own (a long text speeds up to fit the cap). */
+export const TYPE_STEP_SEC = 0.075;
+export const TYPE_MAX_TOTAL_SEC = 1.8;
+
 export function typewriterSteps(text: string, t0: number, maxStep: number, maxTotal: number): number[] {
   const chars = Array.from(String(text || ''));
   const visible = chars.filter((c) => !/\s/.test(c)).length || 1;
@@ -422,7 +426,7 @@ export function layoutDateCard(
   const t0 = g.startSec + 0.1;
   const typed = rows1.join(' ');
   const visibleChars = typed.replace(/\s/g, '').length || 1;
-  const step = Math.min(0.055, 0.85 / visibleChars);
+  const step = Math.min(TYPE_STEP_SEC, TYPE_MAX_TOTAL_SEC / visibleChars);
   let k = 0;
   const rows: GraphicTextRow[] = [];
   rows1.forEach((r, i) => {
@@ -883,7 +887,7 @@ export function layoutNameTag(
     y = Math.max(stageH * 0.06, y);
   }
   const t0 = g.startSec + 0.15;
-  const nameAppear = typewriterSteps(nameRows.join(' '), t0, 0.05, 0.9);
+  const nameAppear = typewriterSteps(nameRows.join(' '), t0, TYPE_STEP_SEC, TYPE_MAX_TOTAL_SEC);
   let ci = 0;
   const rows: GraphicTextRow[] = [];
   nameRows.forEach((r, i) => {
@@ -982,7 +986,7 @@ export function layoutThesisCard(
     return { x: stageW / 2 - widths[i] / 2, y: oldRows[i].yCenter + oldPx * 0.05, w: widths[i], t0: Number(t0.toFixed(3)), t1: Number(t1.toFixed(3)) };
   });
   const typeStart = s0 + sDur + 0.15;
-  const appearAll = typewriterSteps(newRowsTxt.join(' '), typeStart, 0.05, 0.9);
+  const appearAll = typewriterSteps(newRowsTxt.join(' '), typeStart, TYPE_STEP_SEC, TYPE_MAX_TOTAL_SEC);
   let ci = 0;
   const newRows: GraphicTextRow[] = newRowsTxt.map((r, i) => {
     const appear = Array.from(r).map(() => appearAll[ci++] ?? typeStart);
