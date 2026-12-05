@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T03:07:54.914Z",
+    "updatedAt": "2026-12-05T03:17:01.176Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -4005,9 +4005,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "60_generate_a_video_in_16_9_047b1319_4K.mp4",
         "videoSavedAt": 1796439188411,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-61-1796349473974-61",
@@ -7307,6 +7305,65 @@
     "geminiChatUrl": "https://gemini.google.com/app/6dc337cf727b57c1",
     "docGraphics": [
       {
+        "id": "date_card_mx9u1chr_vn0pn",
+        "startSec": 7.91,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "Año 1637",
+        "line2": "Portobelo, Panamá",
+        "position": "lower_left",
+        "anchorSpoken": "Año 1637, Portobelo, Panamá."
+      },
+      {
+        "id": "thesis_card_mx9u1ckt_rjj07",
+        "startSec": 30.28,
+        "durationSec": 7,
+        "kind": "thesis_card",
+        "oldText": "Piratas saqueaban flotas españolas a voluntad",
+        "newText": "Más del 96 % llegó a puerto",
+        "anchorSpoken": "pese a la leyenda de los piratas,"
+      },
+      {
+        "id": "name_tag_mx9u1ci5_44fl4",
+        "startSec": 99.22,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Diego Gualpa",
+        "role": "Pastor andino, Cerro Rico",
+        "target": null,
+        "anchorSpoken": "un pastor indígena llamado Diego Gualpa"
+      },
+      {
+        "id": "name_tag_mx9u1cig_pllnq",
+        "startSec": 129.4,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Juan de Tolosa",
+        "role": "Explorador minero, Zacatecas",
+        "target": null,
+        "anchorSpoken": "en 1546, Juan de Tolosa descubrió"
+      },
+      {
+        "id": "date_card_mx9u1chp_t04ro",
+        "startSec": 240.58,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "1522 – 1523",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "Entre 1522 y 1523"
+      },
+      {
+        "id": "name_tag_mx9u1cis_cxiyv",
+        "startSec": 244.91,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Jean Fleury",
+        "role": "Corsario normando, Honfleur",
+        "target": null,
+        "anchorSpoken": "el corsario francés Jean Fleury, natural"
+      },
+      {
         "id": "date_card_mx8l3n41_ejas6",
         "startSec": 290.76,
         "durationSec": 5,
@@ -7315,6 +7372,16 @@
         "line2": "",
         "position": "center",
         "anchorSpoken": "En 1553"
+      },
+      {
+        "id": "name_tag_mx9u1cj4_mz0r2",
+        "startSec": 325.09,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Pedro Menéndez de Avilés",
+        "role": "Capitán general, Flota Indias",
+        "target": null,
+        "anchorSpoken": "los barcos: Pedro Menéndez de"
       },
       {
         "id": "quote_card_mx8l3n6f_q5k0f",
@@ -7338,6 +7405,14 @@
         "anchorSpoken": "16 de julio de 1561"
       },
       {
+        "id": "stamp_mx9u1clg_23y2i",
+        "startSec": 380.6,
+        "durationSec": 3.5,
+        "kind": "stamp",
+        "text": "CONVOY OBLIGATORIO",
+        "anchorSpoken": "que prohibió de forma tajante navegar fuera"
+      },
+      {
         "id": "date_card_mx8l3n41_myu6s",
         "startSec": 442.75,
         "durationSec": 5,
@@ -7358,6 +7433,16 @@
         "anchorSpoken": "En 1592"
       },
       {
+        "id": "name_tag_mx9u1cjh_9iciv",
+        "startSec": 635.42,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Thomas Gage",
+        "role": "Cronista viajero, Portobelo",
+        "target": null,
+        "anchorSpoken": "el exdominico inglés Thomas Gage cruzó"
+      },
+      {
         "id": "date_card_mx8l3n41_mplgu",
         "startSec": 748.26,
         "durationSec": 5,
@@ -7366,6 +7451,16 @@
         "line2": "",
         "position": "center",
         "anchorSpoken": "En 1573"
+      },
+      {
+        "id": "name_tag_mx9u1cjt_a6d6a",
+        "startSec": 754.74,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Eugenio de Salazar",
+        "role": "Oidor real, Santo Domingo",
+        "target": null,
+        "anchorSpoken": "el oidor madrileño Eugenio de Salazar"
       },
       {
         "id": "quote_card_mx8l3n52_qtsb5",
@@ -7379,6 +7474,15 @@
         "anchorSpoken": "La humidad es dañosa y el navegar es peligroso."
       },
       {
+        "id": "thesis_card_mx9u1cl5_xayaw",
+        "startSec": 838.55,
+        "durationSec": 7,
+        "kind": "thesis_card",
+        "oldText": "Los piratas eran la mayor amenaza",
+        "newText": "Los huracanes causaron los peores colapsos",
+        "anchorSpoken": "el causante más recurrente no"
+      },
+      {
         "id": "date_card_mx8l3n41_28tpd",
         "startSec": 879.02,
         "durationSec": 5,
@@ -7387,6 +7491,16 @@
         "line2": "",
         "position": "center",
         "anchorSpoken": "5 de octubre"
+      },
+      {
+        "id": "name_tag_mx9u1ck5_b333x",
+        "startSec": 900.17,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Francisco Núñez Melián",
+        "role": "Capitán salvamento, La Habana",
+        "target": null,
+        "anchorSpoken": "encabezada por Francisco Núñez Melián acudió"
       },
       {
         "id": "date_card_mx8l3n41_nmii2",
@@ -7431,6 +7545,44 @@
         "anchorSpoken": "8 de enero de 1961"
       },
       {
+        "id": "date_card_mx9u1chp_kz167",
+        "startSec": 1076,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "13 de julio",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "13 de julio"
+      },
+      {
+        "id": "stamp_mx9u1clt_ggasw",
+        "startSec": 1133.96,
+        "durationSec": 3.5,
+        "kind": "stamp",
+        "text": "ÚNICA CAPTURA",
+        "anchorSpoken": "un enemigo capturó intacto el cargamento"
+      },
+      {
+        "id": "name_tag_mx9u1ckh_5xv21",
+        "startSec": 1142.96,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Piet Hein",
+        "role": "Almirante, Compañía Indias Occidentales",
+        "target": null,
+        "anchorSpoken": "sino el almirante neerlandés Piet Hein,"
+      },
+      {
+        "id": "name_tag_mx9u1cm5_w3qys",
+        "startSec": 1194.23,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Robert Blake",
+        "role": "Almirante, Marina inglesa",
+        "target": null,
+        "anchorSpoken": "la marina inglesa del almirante Robert Blake,"
+      },
+      {
         "id": "date_card_mx8l3n41_20cf9",
         "startSec": 1202.55,
         "durationSec": 5,
@@ -7451,6 +7603,46 @@
         "anchorSpoken": "20 de abril de 1657"
       },
       {
+        "id": "date_card_mx9u1chp_lgguy",
+        "startSec": 1315.68,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "23 de octubre de 1702",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "23 de octubre de 1702"
+      },
+      {
+        "id": "name_tag_mx9u1cmj_33uxf",
+        "startSec": 1342.95,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Isaac Newton",
+        "role": "Director, Casa Moneda Londres",
+        "target": null,
+        "anchorSpoken": "Londres, Isaac Newton, entonces al frente"
+      },
+      {
+        "id": "date_card_mx9u1chp_869o4",
+        "startSec": 1397.25,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "8 de junio de 1708",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "8 de junio de 1708"
+      },
+      {
+        "id": "name_tag_mx9u1cmv_75pjz",
+        "startSec": 1625.58,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Martín de Azpilcueta",
+        "role": "Jurista teólogo, Escuela Salamanca",
+        "target": null,
+        "anchorSpoken": "Escuela de Salamanca Martín de Azpilcueta"
+      },
+      {
         "id": "quote_card_mx8l3n5s_9fwzc",
         "startSec": 1635.85,
         "durationSec": 11.9,
@@ -7462,6 +7654,36 @@
         "anchorSpoken": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata."
       },
       {
+        "id": "date_card_mx9u1chp_ldqdu",
+        "startSec": 1716.47,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "1717",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "En 1717"
+      },
+      {
+        "id": "date_card_mx9u1chp_b6q09",
+        "startSec": 1741.74,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "12 de octubre de 1778",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "12 de octubre de 1778"
+      },
+      {
+        "id": "date_card_mx9u1chp_6k5gg",
+        "startSec": 1801.08,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "19 de noviembre de 2025",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "19 de noviembre de 2025"
+      },
+      {
         "id": "quote_card_mx8l3n7b_8khev",
         "startSec": 1832.68,
         "durationSec": 11.5,
@@ -7471,230 +7693,6 @@
         "source": "Alhena Caicedo Fernández, directora del ICANH, comunicado oficial del proyecto Hacia el corazón del galeón San José, 2025",
         "side": "left",
         "anchorSpoken": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José."
-      },
-      {
-        "id": "date_card_mx9u1chp_t04ro",
-        "kind": "date_card",
-        "startSec": 240.58,
-        "durationSec": 5,
-        "line1": "1522 – 1523",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "Entre 1522 y 1523"
-      },
-      {
-        "id": "date_card_mx9u1chp_kz167",
-        "kind": "date_card",
-        "startSec": 1076,
-        "durationSec": 5,
-        "line1": "13 de julio",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "13 de julio"
-      },
-      {
-        "id": "date_card_mx9u1chp_lgguy",
-        "kind": "date_card",
-        "startSec": 1315.68,
-        "durationSec": 5,
-        "line1": "23 de octubre de 1702",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "23 de octubre de 1702"
-      },
-      {
-        "id": "date_card_mx9u1chp_869o4",
-        "kind": "date_card",
-        "startSec": 1397.25,
-        "durationSec": 5,
-        "line1": "8 de junio de 1708",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "8 de junio de 1708"
-      },
-      {
-        "id": "date_card_mx9u1chp_ldqdu",
-        "kind": "date_card",
-        "startSec": 1716.47,
-        "durationSec": 5,
-        "line1": "1717",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "En 1717"
-      },
-      {
-        "id": "date_card_mx9u1chp_b6q09",
-        "kind": "date_card",
-        "startSec": 1741.74,
-        "durationSec": 5,
-        "line1": "12 de octubre de 1778",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "12 de octubre de 1778"
-      },
-      {
-        "id": "date_card_mx9u1chp_6k5gg",
-        "kind": "date_card",
-        "startSec": 1801.08,
-        "durationSec": 5,
-        "line1": "19 de noviembre de 2025",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "19 de noviembre de 2025"
-      },
-      {
-        "id": "date_card_mx9u1chr_vn0pn",
-        "kind": "date_card",
-        "startSec": 7.91,
-        "durationSec": 5,
-        "line1": "Año 1637",
-        "line2": "Portobelo, Panamá",
-        "position": "lower_left",
-        "anchorSpoken": "Año 1637, Portobelo, Panamá."
-      },
-      {
-        "id": "name_tag_mx9u1ci5_44fl4",
-        "kind": "name_tag",
-        "startSec": 99.22,
-        "durationSec": 6,
-        "name": "Diego Gualpa",
-        "role": "Pastor andino, Cerro Rico",
-        "target": null,
-        "anchorSpoken": "un pastor indígena llamado Diego Gualpa"
-      },
-      {
-        "id": "name_tag_mx9u1cig_pllnq",
-        "kind": "name_tag",
-        "startSec": 129.4,
-        "durationSec": 6,
-        "name": "Juan de Tolosa",
-        "role": "Explorador minero, Zacatecas",
-        "target": null,
-        "anchorSpoken": "en 1546, Juan de Tolosa descubrió"
-      },
-      {
-        "id": "name_tag_mx9u1cis_cxiyv",
-        "kind": "name_tag",
-        "startSec": 244.91,
-        "durationSec": 6,
-        "name": "Jean Fleury",
-        "role": "Corsario normando, Honfleur",
-        "target": null,
-        "anchorSpoken": "el corsario francés Jean Fleury, natural"
-      },
-      {
-        "id": "name_tag_mx9u1cj4_mz0r2",
-        "kind": "name_tag",
-        "startSec": 325.09,
-        "durationSec": 6,
-        "name": "Pedro Menéndez de Avilés",
-        "role": "Capitán general, Flota Indias",
-        "target": null,
-        "anchorSpoken": "los barcos: Pedro Menéndez de"
-      },
-      {
-        "id": "name_tag_mx9u1cjh_9iciv",
-        "kind": "name_tag",
-        "startSec": 635.42,
-        "durationSec": 6,
-        "name": "Thomas Gage",
-        "role": "Cronista viajero, Portobelo",
-        "target": null,
-        "anchorSpoken": "el exdominico inglés Thomas Gage cruzó"
-      },
-      {
-        "id": "name_tag_mx9u1cjt_a6d6a",
-        "kind": "name_tag",
-        "startSec": 754.74,
-        "durationSec": 6,
-        "name": "Eugenio de Salazar",
-        "role": "Oidor real, Santo Domingo",
-        "target": null,
-        "anchorSpoken": "el oidor madrileño Eugenio de Salazar"
-      },
-      {
-        "id": "name_tag_mx9u1ck5_b333x",
-        "kind": "name_tag",
-        "startSec": 900.17,
-        "durationSec": 6,
-        "name": "Francisco Núñez Melián",
-        "role": "Capitán salvamento, La Habana",
-        "target": null,
-        "anchorSpoken": "encabezada por Francisco Núñez Melián acudió"
-      },
-      {
-        "id": "name_tag_mx9u1ckh_5xv21",
-        "kind": "name_tag",
-        "startSec": 1142.96,
-        "durationSec": 6,
-        "name": "Piet Hein",
-        "role": "Almirante, Compañía Indias Occidentales",
-        "target": null,
-        "anchorSpoken": "sino el almirante neerlandés Piet Hein,"
-      },
-      {
-        "id": "thesis_card_mx9u1ckt_rjj07",
-        "kind": "thesis_card",
-        "startSec": 30.28,
-        "durationSec": 7,
-        "oldText": "Piratas saqueaban flotas españolas a voluntad",
-        "newText": "Más del 96 % llegó a puerto",
-        "anchorSpoken": "pese a la leyenda de los piratas,"
-      },
-      {
-        "id": "thesis_card_mx9u1cl5_xayaw",
-        "kind": "thesis_card",
-        "startSec": 838.55,
-        "durationSec": 7,
-        "oldText": "Los piratas eran la mayor amenaza",
-        "newText": "Los huracanes causaron los peores colapsos",
-        "anchorSpoken": "el causante más recurrente no"
-      },
-      {
-        "id": "stamp_mx9u1clg_23y2i",
-        "kind": "stamp",
-        "startSec": 380.6,
-        "durationSec": 3.5,
-        "text": "CONVOY OBLIGATORIO",
-        "anchorSpoken": "que prohibió de forma tajante navegar fuera"
-      },
-      {
-        "id": "stamp_mx9u1clt_ggasw",
-        "kind": "stamp",
-        "startSec": 1133.96,
-        "durationSec": 3.5,
-        "text": "ÚNICA CAPTURA",
-        "anchorSpoken": "un enemigo capturó intacto el cargamento"
-      },
-      {
-        "id": "name_tag_mx9u1cm5_w3qys",
-        "kind": "name_tag",
-        "startSec": 1194.23,
-        "durationSec": 6,
-        "name": "Robert Blake",
-        "role": "Almirante, Marina inglesa",
-        "target": null,
-        "anchorSpoken": "la marina inglesa del almirante Robert Blake,"
-      },
-      {
-        "id": "name_tag_mx9u1cmj_33uxf",
-        "kind": "name_tag",
-        "startSec": 1342.95,
-        "durationSec": 6,
-        "name": "Isaac Newton",
-        "role": "Director, Casa Moneda Londres",
-        "target": null,
-        "anchorSpoken": "Londres, Isaac Newton, entonces al frente"
-      },
-      {
-        "id": "name_tag_mx9u1cmv_75pjz",
-        "kind": "name_tag",
-        "startSec": 1625.58,
-        "durationSec": 6,
-        "name": "Martín de Azpilcueta",
-        "role": "Jurista teólogo, Escuela Salamanca",
-        "target": null,
-        "anchorSpoken": "Escuela de Salamanca Martín de Azpilcueta"
       }
     ],
     "docGraphicsAuto": {
@@ -7723,7 +7721,7 @@
         "name|londres isaac newton entonces al frente",
         "name|escuela de salamanca martin de azpilcueta"
       ],
-      "datesSig": "v3|25912:ezmcul",
+      "datesSig": "v2|25411:td2iy1",
       "openingDateCard": true
     }
   },
