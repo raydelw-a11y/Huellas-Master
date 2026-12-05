@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T01:45:54.034Z",
+    "updatedAt": "2026-12-05T01:46:11.331Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796435154034",
+      "PROMPTS_RESTORED_AT": "1796435171331",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -7114,12 +7114,13 @@
     "docGraphics": [
       {
         "id": "date_card_mx9r2nx0_mrjz5",
-        "startSec": 8,
+        "startSec": 7.91,
         "durationSec": 5,
         "kind": "date_card",
         "line1": "Año 1637",
         "line2": "Portobelo, Panamá",
-        "position": "lower_left"
+        "position": "lower_left",
+        "anchorSpoken": "Año 1637, Portobelo, Panamá"
       },
       {
         "id": "date_card_mx8l3n41_ejas6",
