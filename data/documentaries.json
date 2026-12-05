@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T03:25:52.572Z",
+    "updatedAt": "2026-12-05T03:31:42.734Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -4005,9 +4005,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "60_generate_a_video_in_16_9_047b1319_4K.mp4",
         "videoSavedAt": 1796439188411,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-61-1796349473974-61",
@@ -7723,7 +7721,7 @@
         "name|londres isaac newton entonces al frente",
         "name|escuela de salamanca martin de azpilcueta"
       ],
-      "datesSig": "v3|25912:ezmcul",
+      "datesSig": "v2|25411:td2iy1",
       "openingDateCard": true
     }
   },
