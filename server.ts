@@ -31005,7 +31005,29 @@ app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
     await Promise.all([worker(), worker(), worker(), worker()]);
     const order = new Map(shots.map((c: any, i: number) => [c.clip, i]));
     out.sort((a, b) => (order.get(a.clip) ?? 0) - (order.get(b.clip) ?? 0));
-    res.json({ ok: true, candidates: out, chosen: state.cover || null, coverUrl: state.coverUrl || '' });
+    // What the Viral Clips cover picker draws over the frames, as the cover has it: the title in the cover's
+    // shorter lines, the documentary's design, the logo and where it sits
+    const art = state.coverArt;
+    const W = Number(art.outW) || 1440;
+    const H = Number(art.outH) || 2560;
+    const look = getViral916Look(docId);
+    const dirUrl = `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/portada`;
+    res.json({
+      ok: true,
+      candidates: out.map((c) => {
+        const shot = shots.find((x: any) => x.clip === c.clip);
+        // The picker keys its frames by second: the second of the trailer where the shot is
+        return { ...c, trailerSec: Number(Number(shot?.startSec || 0).toFixed(2)) };
+      }),
+      chosen: state.cover || null,
+      coverUrl: state.coverUrl || '',
+      titleLines: trailerTitleLines(String(state.recipe?.title || ''), (text) => splitViralTitleLines(text, 1), 14),
+      titleTopPct: look.hookBannerTopPct ?? 13.5,
+      docStyle: viralSavedDocStyle(docId) || null,
+      logo: art.logo?.file
+        ? { url: `${dirUrl}/${art.logo.file}`, xPct: (art.logo.x / W) * 100, yPct: (art.logo.y / H) * 100, wPct: (art.logo.w / W) * 100, opacity: Number(art.logo.opacity) || 1 }
+        : null,
+    });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: String(err?.message || 'No se pudieron preparar las portadas.') });
   }

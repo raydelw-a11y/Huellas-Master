@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ViralCoverPicker } from './ViralCoverPicker';
+import type { ViralDocStyle } from '../utils/viralStyle';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 
 /**
@@ -175,10 +177,16 @@ export function ViralTrailerPanel(props: {
   // The trailer's cover (its last frame): the frames it can be taken from, as for the other viral clips
   const [coverOpen, setCoverOpen] = useState(false);
   const [coverCands, setCoverCands] = useState<{
-    candidates: Array<{ clip: number; sec: number; role: string; url: string }>;
+    candidates: Array<{ clip: number; sec: number; role: string; url: string; trailerSec: number }>;
     chosen: { clip: number; sec: number } | null;
     needsMontage?: boolean;
+    titleLines: string[];
+    titleTopPct: number;
+    docStyle: ViralDocStyle | null;
+    logo: { url: string; xPct: number; yPct: number; wPct: number; opacity: number } | null;
   } | null>(null);
+  // The frame picked in the picker and not saved yet (null: nothing picked; sec undefined: the automatic one)
+  const [coverPick, setCoverPick] = useState<{ sec?: number } | null>(null);
   const [coverLoading, setCoverLoading] = useState(false);
   const [songNote, setSongNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -607,10 +615,22 @@ export function ViralTrailerPanel(props: {
       .then((r) => r.json().catch(() => ({})))
       .then((d) => {
         if (cancelled || docIdRef.current !== docId) return;
-        if (d?.ok) setCoverCands({ candidates: Array.isArray(d.candidates) ? d.candidates : [], chosen: d.chosen || null, needsMontage: Boolean(d.needsMontage) });
-        // A trailer made before covers could be chosen gets its cover data now: the current cover shows after a reload
-        if (d?.ok && d.coverUrl && !info?.trailer?.coverUrl) void load();
-        else notify(`⚠️ ${d?.error || 'No se pudieron preparar las portadas.'}`);
+        if (!d?.ok) {
+          notify(`⚠️ ${d?.error || 'No se pudieron preparar las portadas.'}`);
+          return;
+        }
+        setCoverPick(null);
+        setCoverCands({
+          candidates: Array.isArray(d.candidates) ? d.candidates : [],
+          chosen: d.chosen || null,
+          needsMontage: Boolean(d.needsMontage),
+          titleLines: Array.isArray(d.titleLines) ? d.titleLines : [],
+          titleTopPct: Number(d.titleTopPct) || 13.5,
+          docStyle: d.docStyle || null,
+          logo: d.logo || null,
+        });
+        // A trailer made before covers could be chosen gets its cover data now: the saved cover shows after a reload
+        if (d.coverUrl && !info?.trailer?.coverUrl) void load();
       })
       .catch(() => {
         if (!cancelled) notify('⚠️ No se pudo conectar con la Mac para preparar las portadas.');
@@ -1276,59 +1296,73 @@ export function ViralTrailerPanel(props: {
               {coverOpen && (
                 <div className="space-y-2">
                   <p className="text-[11px] text-slate-400">
-                    Elige el fotograma de la portada, como en los demás Viral Clips. Lleva encima el logo, el título y la insignia HD. Se
-                    cambia sin montar el tráiler de nuevo, y se mantiene si lo vuelves a montar.
+                    Elige el fotograma de la portada, como en los demás Viral Clips, y pulsa «Guardar portada». Se cambia sin montar el
+                    tráiler de nuevo, y se mantiene si lo vuelves a montar.
                   </p>
-                  {trailer.coverUrl && (
-                    <div className="flex items-start gap-2">
-                      <img
-                        src={media(String(trailer.coverUrl))}
-                        alt="Portada actual"
-                        className="w-24 rounded-lg border border-amber-500/50 bg-black"
-                        style={{ aspectRatio: '9 / 16' }}
-                      />
-                      <p className="text-[11px] text-slate-400">
-                        Portada actual: {trailer.cover ? `escena ${trailer.cover.clip}` : 'la automática (la última escena del tráiler)'}.
-                      </p>
-                    </div>
-                  )}
                   {coverLoading && <p className="text-[11px] text-amber-200">Preparando los fotogramas…</p>}
                   {coverCands?.needsMontage && (
                     <p className="text-[11px] text-amber-300">Este tráiler se montó antes de poder elegir portada: pulsa «Montar de nuevo» una vez.</p>
                   )}
-                  {coverCands && coverCands.candidates.length > 0 && (
-                    <div className="flex gap-1.5 flex-wrap">
-                      <button
-                        type="button"
-                        disabled={working}
-                        onClick={() => void chooseCover(0, 0)}
-                        className={`w-16 rounded-lg border text-[10px] font-bold px-1 disabled:opacity-50 ${
-                          !coverCands.chosen ? 'border-amber-400 bg-amber-500/15 text-amber-200' : 'border-slate-700 text-slate-400 hover:text-slate-200'
-                        }`}
-                        style={{ aspectRatio: '9 / 16' }}
-                        title="La que monta la Mac: la última escena del tráiler, oscurecida"
-                      >
-                        Automática
-                      </button>
-                      {coverCands.candidates.map((c) => {
-                        const on = coverCands.chosen?.clip === c.clip;
-                        return (
-                          <button
-                            key={`${c.clip}_${c.sec}`}
-                            type="button"
-                            disabled={working}
-                            onClick={() => void chooseCover(c.clip, c.sec)}
-                            className={`relative w-16 rounded-lg overflow-hidden border-2 disabled:opacity-50 ${on ? 'border-amber-400' : 'border-transparent hover:border-slate-500'}`}
-                            style={{ aspectRatio: '9 / 16' }}
-                            title={`Escena ${c.clip}${c.role === 'end' ? ' · pantalla final' : ''}`}
-                          >
-                            <img src={media(c.url)} alt={`Escena ${c.clip}`} className="w-full h-full object-cover" loading="lazy" />
-                            <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[9px] text-white text-center">#{c.clip}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                  {coverCands &&
+                    coverCands.candidates.length > 0 &&
+                    (() => {
+                      // The Viral Clips picker, keyed by the second of the trailer where each shot is; ★ = the automatic one
+                      const best = coverCands.candidates.find((c) => c.role === 'end')?.trailerSec ?? null;
+                      const savedSec = coverCands.chosen ? coverCands.candidates.find((c) => c.clip === coverCands.chosen!.clip)?.trailerSec : undefined;
+                      const pickSec = coverPick ? coverPick.sec : savedSec;
+                      const dirty = coverPick !== null && pickSec !== savedSec;
+                      return (
+                        <>
+                          <ViralCoverPicker
+                            candidates={coverCands.candidates.map((c) => ({ clipSec: c.trailerSec, score: 0, faces: [], thumb: media(c.url) }))}
+                            bestClipSec={best}
+                            chosenClipSec={pickSec}
+                            onChoose={(sec) => setCoverPick({ sec })}
+                            titleLines={coverCands.titleLines}
+                            titleTopPct={coverCands.titleTopPct}
+                            loading={coverLoading}
+                            docStyle={coverCands.docStyle}
+                            logoXPct={coverCands.logo?.xPct}
+                            logoYPct={coverCands.logo?.yPct}
+                            logo={coverCands.logo ? { url: media(coverCands.logo.url), wPct: coverCands.logo.wPct, opacity: coverCands.logo.opacity } : null}
+                          />
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              disabled={!dirty || working}
+                              onClick={() => {
+                                const c = pickSec === undefined ? null : coverCands.candidates.find((x) => x.trailerSec === pickSec);
+                                void chooseCover(c ? c.clip : 0, c ? c.sec : 0);
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-black disabled:opacity-40"
+                            >
+                              {phase === 'cover' ? '⏳ Guardando la portada…' : '💾 Guardar portada'}
+                            </button>
+                            {dirty && !working && (
+                              <button type="button" onClick={() => setCoverPick(null)} className="text-[11px] text-slate-400 hover:text-slate-200">
+                                Descartar
+                              </button>
+                            )}
+                            <span className="text-[11px] text-slate-400">
+                              {dirty
+                                ? 'Sin guardar: el tráiler sigue con su portada de antes.'
+                                : `Guardada: ${coverCands.chosen ? `escena ${coverCands.chosen.clip}` : 'la automática (la última escena, oscurecida)'}.`}
+                            </span>
+                          </div>
+                          {trailer.coverUrl && (
+                            <div className="flex items-start gap-2">
+                              <img
+                                src={media(String(trailer.coverUrl))}
+                                alt="Portada guardada"
+                                className="w-16 rounded border border-slate-700 bg-black"
+                                style={{ aspectRatio: '9 / 16' }}
+                              />
+                              <p className="text-[10px] text-slate-500">Así quedó el último fotograma del tráiler guardado.</p>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                 </div>
               )}
             </div>
