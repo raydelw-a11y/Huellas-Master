@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T02:49:24.203Z",
+    "updatedAt": "2026-12-05T02:50:14.793Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -7303,30 +7303,19 @@
     "docGraphics": [
       {
         "id": "date_card_mx8l3n41_ejas6",
+        "kind": "date_card",
         "startSec": 290.76,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1553",
         "line2": "",
         "position": "center",
         "anchorSpoken": "En 1553"
       },
       {
-        "id": "quote_card_mx8l3n6f_q5k0f",
-        "startSec": 360.11,
-        "durationSec": 10.8,
-        "kind": "quote_card",
-        "quote": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra.",
-        "highlight": "",
-        "source": "Gonzalo Solís de Merás, Memorial, siglo XVI",
-        "side": "right",
-        "anchorSpoken": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra."
-      },
-      {
         "id": "date_card_mx8l3n41_rmip0",
+        "kind": "date_card",
         "startSec": 377.53,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "16 de julio de 1561",
         "line2": "",
         "position": "center",
@@ -7334,9 +7323,9 @@
       },
       {
         "id": "date_card_mx8l3n41_myu6s",
+        "kind": "date_card",
         "startSec": 442.75,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "20 de enero de 1503",
         "line2": "",
         "position": "center",
@@ -7344,9 +7333,9 @@
       },
       {
         "id": "date_card_mx8l3n41_e4e2v",
+        "kind": "date_card",
         "startSec": 610.4,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1592",
         "line2": "",
         "position": "center",
@@ -7354,30 +7343,19 @@
       },
       {
         "id": "date_card_mx8l3n41_mplgu",
+        "kind": "date_card",
         "startSec": 748.26,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1573",
         "line2": "",
         "position": "center",
         "anchorSpoken": "En 1573"
       },
       {
-        "id": "quote_card_mx8l3n52_qtsb5",
-        "startSec": 775.72,
-        "durationSec": 5.3,
-        "kind": "quote_card",
-        "quote": "La humidad es dañosa y el navegar es peligroso.",
-        "highlight": "",
-        "source": "Antonio de Guevara, Arte de marear, siglo XVI",
-        "side": "right",
-        "anchorSpoken": "La humidad es dañosa y el navegar es peligroso."
-      },
-      {
         "id": "date_card_mx8l3n41_28tpd",
+        "kind": "date_card",
         "startSec": 879.02,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "5 de octubre",
         "line2": "",
         "position": "center",
@@ -7385,19 +7363,82 @@
       },
       {
         "id": "date_card_mx8l3n41_nmii2",
+        "kind": "date_card",
         "startSec": 944.48,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "24 de julio de 1715",
         "line2": "",
         "position": "center",
         "anchorSpoken": "24 de julio de 1715"
       },
       {
+        "id": "date_card_mx8l3n41_ef5zd",
+        "kind": "date_card",
+        "startSec": 1057.58,
+        "durationSec": 5,
+        "line1": "8 de enero de 1961",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "8 de enero de 1961"
+      },
+      {
+        "id": "date_card_mx8l3n41_20cf9",
+        "kind": "date_card",
+        "startSec": 1202.55,
+        "durationSec": 5,
+        "line1": "1656",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "En 1656"
+      },
+      {
+        "id": "date_card_mx8l3n41_bl6i8",
+        "kind": "date_card",
+        "startSec": 1228.47,
+        "durationSec": 5,
+        "line1": "20 de abril de 1657",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "20 de abril de 1657"
+      },
+      {
+        "id": "quote_card_mx8l3n52_qtsb5",
+        "kind": "quote_card",
+        "startSec": 775.72,
+        "durationSec": 5.3,
+        "quote": "La humidad es dañosa y el navegar es peligroso.",
+        "highlight": "",
+        "source": "Antonio de Guevara, Arte de marear, siglo XVI",
+        "side": "right",
+        "anchorSpoken": "La humidad es dañosa y el navegar es peligroso."
+      },
+      {
+        "id": "quote_card_mx8l3n5s_9fwzc",
+        "kind": "quote_card",
+        "startSec": 1635.85,
+        "durationSec": 11.9,
+        "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
+        "highlight": "",
+        "source": "Martín de Azpilcueta, Comentario resolutorio de cambios, 1556",
+        "side": "left",
+        "anchorSpoken": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata."
+      },
+      {
+        "id": "quote_card_mx8l3n6f_q5k0f",
+        "kind": "quote_card",
+        "startSec": 360.11,
+        "durationSec": 10.8,
+        "quote": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra.",
+        "highlight": "",
+        "source": "Gonzalo Solís de Merás, Memorial, siglo XVI",
+        "side": "right",
+        "anchorSpoken": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra."
+      },
+      {
         "id": "quote_card_mx8l3n6q_kgwvp",
+        "kind": "quote_card",
         "startSec": 986.46,
         "durationSec": 8.7,
-        "kind": "quote_card",
         "quote": "El sol desapareció y el viento aumentó su velocidad soplando desde el este y el este-noreste.",
         "highlight": "",
         "source": "Relación de un capitán sobreviviente de la Flota de 1715 (traducción del archivo del Florida Bureau of Archaeological Research), 1715",
@@ -7406,9 +7447,9 @@
       },
       {
         "id": "quote_card_mx8l3n70_71y6d",
+        "kind": "quote_card",
         "startSec": 998.84,
         "durationSec": 10.5,
-        "kind": "quote_card",
         "quote": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos.",
         "highlight": "",
         "source": "Relación de un capitán sobreviviente de la Flota de 1715 (traducción del archivo del Florida Bureau of Archaeological Research), 1715",
@@ -7416,136 +7457,15 @@
         "anchorSpoken": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos."
       },
       {
-        "id": "date_card_mx8l3n41_ef5zd",
-        "startSec": 1057.58,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "8 de enero de 1961",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "8 de enero de 1961"
-      },
-      {
-        "id": "date_card_mx8l3n41_20cf9",
-        "startSec": 1202.55,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "1656",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "En 1656"
-      },
-      {
-        "id": "date_card_mx8l3n41_bl6i8",
-        "startSec": 1228.47,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "20 de abril de 1657",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "20 de abril de 1657"
-      },
-      {
-        "id": "quote_card_mx8l3n5s_9fwzc",
-        "startSec": 1635.85,
-        "durationSec": 11.9,
-        "kind": "quote_card",
-        "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
-        "highlight": "",
-        "source": "Martín de Azpilcueta, Comentario resolutorio de cambios, 1556",
-        "side": "left",
-        "anchorSpoken": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata."
-      },
-      {
         "id": "quote_card_mx8l3n7b_8khev",
+        "kind": "quote_card",
         "startSec": 1832.68,
         "durationSec": 11.5,
-        "kind": "quote_card",
         "quote": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José.",
         "highlight": "",
         "source": "Alhena Caicedo Fernández, directora del ICANH, comunicado oficial del proyecto Hacia el corazón del galeón San José, 2025",
         "side": "left",
         "anchorSpoken": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José."
-      },
-      {
-        "id": "date_card_mx9tdjt6_dijbw",
-        "kind": "date_card",
-        "startSec": 240.58,
-        "durationSec": 5,
-        "line1": "1522 – 1523",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "Entre 1522 y 1523"
-      },
-      {
-        "id": "date_card_mx9tdjt6_s47vh",
-        "kind": "date_card",
-        "startSec": 1076,
-        "durationSec": 5,
-        "line1": "13 de julio",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "13 de julio"
-      },
-      {
-        "id": "date_card_mx9tdjt6_temv4",
-        "kind": "date_card",
-        "startSec": 1315.68,
-        "durationSec": 5,
-        "line1": "23 de octubre de 1702",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "23 de octubre de 1702"
-      },
-      {
-        "id": "date_card_mx9tdjt6_n42n8",
-        "kind": "date_card",
-        "startSec": 1397.25,
-        "durationSec": 5,
-        "line1": "8 de junio de 1708",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "8 de junio de 1708"
-      },
-      {
-        "id": "date_card_mx9tdjt6_n8o2u",
-        "kind": "date_card",
-        "startSec": 1716.47,
-        "durationSec": 5,
-        "line1": "1717",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "En 1717"
-      },
-      {
-        "id": "date_card_mx9tdjt6_5ki4y",
-        "kind": "date_card",
-        "startSec": 1741.74,
-        "durationSec": 5,
-        "line1": "12 de octubre de 1778",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "12 de octubre de 1778"
-      },
-      {
-        "id": "date_card_mx9tdjt6_vn7kr",
-        "kind": "date_card",
-        "startSec": 1801.08,
-        "durationSec": 5,
-        "line1": "19 de noviembre de 2025",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "19 de noviembre de 2025"
-      },
-      {
-        "id": "date_card_mx9tdjt7_luro9",
-        "kind": "date_card",
-        "startSec": 7.91,
-        "durationSec": 5,
-        "line1": "Año 1637",
-        "line2": "Portobelo, Panamá",
-        "position": "lower_left",
-        "anchorSpoken": "Año 1637, Portobelo, Panamá."
       }
     ],
     "docGraphicsAuto": {
@@ -7558,8 +7478,7 @@
         "la recoleccion de estos objetos arqueologicos abre la posibilidad de que la ciud"
       ],
       "screenKeys": [],
-      "datesSig": "v3|25912:ezmcul",
-      "openingDateCard": true
+      "datesSig": "v2|25411:td2iy1"
     }
   },
   {
