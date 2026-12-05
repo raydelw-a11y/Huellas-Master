@@ -29,6 +29,7 @@ import {
   routeHeadAt,
   routeIconPolygons,
   assignNameTagSlots,
+  placeOverlappingGraphics,
   sanitizeDocGraphics,
   type DocGraphic,
   type DocGraphicFontName,
@@ -115,8 +116,9 @@ export interface BuildDocGraphicsInput {
 
 /** Every graphic of the export as absolute-time libass events (computed once per export). */
 export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): GraphicAssEvent[] {
-  // Same places as the viewer: name tags on screen together go one on each side (assignNameTagSlots)
-  const graphics = assignNameTagSlots(sanitizeDocGraphics(input.graphics)).filter(
+  // Same places as the viewer: name tags on screen together go one on each side (assignNameTagSlots) and graphics
+  // that would cover each other are moved apart (placeOverlappingGraphics, same default measure as the viewer)
+  const graphics = placeOverlappingGraphics(assignNameTagSlots(sanitizeDocGraphics(input.graphics)), input.aspect).filter(
     (g) => graphicShowsInAspect(g, input.aspect) && isGraphicDrawable(g)
   );
   if (graphics.length === 0) return [];

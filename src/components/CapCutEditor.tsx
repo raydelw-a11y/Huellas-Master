@@ -107,6 +107,7 @@ import {
   sanitizeDocGraphics,
   docGraphicContentSig,
   mergeDocGraphicsAuto,
+  placeOverlappingGraphics,
   textSignature,
   type DocGraphic,
   type DocGraphicsAutoState,
@@ -5378,7 +5379,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     // removed one is marked as deleted on purpose (an older copy of the documentary cannot bring it back)
     const nowMs = Date.now();
     const prevById = new Map(docGraphicsRef.current.map((g) => [g.id, g] as [string, DocGraphic]));
-    const next = nextRaw.map((g) => {
+    const next = nextRaw.map((gRaw) => {
+      // Places worked out on read (name tag slots, graphics moved apart) are never saved
+      const { placed: _placed, slot: _slot, ...plain } = gRaw as any;
+      const g = plain as DocGraphic;
       const before = prevById.get(g.id);
       return !before || docGraphicContentSig(before) !== docGraphicContentSig(g) ? ({ ...g, editedAt: nowMs } as DocGraphic) : g;
     });
@@ -11612,7 +11616,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // they follow it wherever it sits on the timeline, until the user sets their times by hand.
   const resolvedDocGraphics: DocGraphic[] = useMemo(
     () =>
-      resolveSpokenAnchors(docGraphics, timedCaptionsForGraphics).map((g) => {
+      placeOverlappingGraphics(resolveSpokenAnchors(docGraphics, timedCaptionsForGraphics).map((g) => {
         if (g.kind !== 'route_map' || !g.anchorClip || !g.clipNumber) return g;
         const clip = clipsWithTimelineBounds.find((c) => c.clipNumber === g.clipNumber);
         if (!clip) return g;
@@ -11621,8 +11625,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           startSec: Number((clip.start + 0.3).toFixed(2)),
           durationSec: Number(Math.max(3, clip.end - clip.start - 0.5).toFixed(2)),
         };
-      }),
-    [docGraphics, clipsWithTimelineBounds, timedCaptionsForGraphics]
+      }), aspectRatio === '9:16' ? '9:16' : '16:9'),
+    [docGraphics, clipsWithTimelineBounds, timedCaptionsForGraphics, aspectRatio]
   );
   // Sound effects of the graphics (typing, thuds, whooshes, pen strokes, stamps): the same synthesized samples
   // the export mixes in (server/docGraphicsAss.ts), played here while the timeline plays.

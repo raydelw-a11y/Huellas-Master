@@ -19,6 +19,11 @@ export interface DocGraphicBase {
   durationSec: number;
   /** Last time (ms) this graphic was created or changed: between two copies of the same graphic, the newer one wins. */
   editedAt?: number;
+  /**
+   * Where the graphic is drawn instead of its own place because another graphic is on screen there at the same
+   * time (worked out by placeOverlappingGraphics, never saved).
+   */
+  placed?: { position?: 'center' | 'lower_left'; side?: 'left' | 'right' | 'center'; xPct?: number; yPct?: number };
 }
 
 export interface DateCardGraphic extends DocGraphicBase {
@@ -396,7 +401,7 @@ export function layoutDateCard(
   measure: DocGraphicMeasure
 ): DateCardLayout {
   const isV = stageW < stageH;
-  const lowerLeft = g.position === 'lower_left';
+  const lowerLeft = (g.placed?.position || g.position) === 'lower_left';
   const maxW = stageW * (isV ? 0.86 : lowerLeft ? 0.6 : 0.72);
   const line1 = upperEs(g.line1);
   const line2 = upperEs(g.line2 || '');
@@ -511,7 +516,7 @@ export function layoutQuoteCard(
   measure: DocGraphicMeasure
 ): QuoteCardLayout {
   const isV = stageW < stageH;
-  const side = isV ? 'center' : g.side || 'right';
+  const side = isV ? 'center' : g.placed?.side || g.side || 'right';
   const w = isV ? stageW * 0.86 : stageW * 0.44;
   const pad = isV ? 14 : 18;
   const fontPx = isV ? 12.5 : 15;
@@ -1035,8 +1040,8 @@ export function layoutStamp(g: StampGraphic, stageW: number, stageH: number, mea
   if (textW(fontPx) > maxW) fontPx = Math.max(18, (fontPx * maxW) / textW(fontPx));
   const w = textW(fontPx) + 30;
   const h = fontPx * 1.2 + 16;
-  const cx = (clamp(Number(g.xPct ?? (isV ? 50 : 64)), 0, 100) / 100) * stageW;
-  const cy = (clamp(Number(g.yPct ?? (isV ? 40 : 38)), 0, 100) / 100) * stageH;
+  const cx = (clamp(Number(g.placed?.xPct ?? g.xPct ?? (isV ? 50 : 64)), 0, 100) / 100) * stageW;
+  const cy = (clamp(Number(g.placed?.yPct ?? g.yPct ?? (isV ? 40 : 38)), 0, 100) / 100) * stageH;
   return { cx, cy, w, h, fontPx, text, angle: -9, impactSec: g.startSec + 0.22 };
 }
 
@@ -1284,10 +1289,170 @@ export function resolveSpokenAnchors(graphics: DocGraphic[], captions: TimedCapt
     return {
       ...g,
       startSec: Number(Math.max(0, hit.startSec - 0.2).toFixed(2)),
-      durationSec: Number(Math.min(14, Math.max(6, hit.endSec - hit.startSec + 2.5)).toFixed(1)),
+      durationSec: Number(Math.min(15, Math.max(7, hit.endSec - hit.startSec + 3.5)).toFixed(1)),
     };
   });
   return assignNameTagSlots(resolved);
+}
+
+type PlacedOverride = NonNullable<DocGraphicBase['placed']>;
+interface PctBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** Rough text width when no real measure is at hand (League Gothic is narrow, Georgia / Courier wide). */
+const approxGraphicMeasure: DocGraphicMeasure = (text, font, px) =>
+  Array.from(String(text || '')).length * px * (String(font).includes('League') ? 0.42 : 0.56);
+
+/** Area (percent of the frame, with a small margin) a graphic covers, with its computed placement applied. */
+function graphicAreaPct(g: DocGraphic, aspect: '16:9' | '9:16', measure: DocGraphicMeasure): PctBox | null {
+  const W = stageWidthFor(aspect);
+  const H = DOC_GRAPHICS_STAGE_HEIGHT;
+  const toPct = (x0: number, y0: number, x1: number, y1: number, pad = 6): PctBox => ({
+    x0: ((x0 - pad) / W) * 100,
+    y0: ((y0 - pad) / H) * 100,
+    x1: ((x1 + pad) / W) * 100,
+    y1: ((y1 + pad) / H) * 100,
+  });
+  const rowsBox = (rows: GraphicTextRow[]): PctBox | null => {
+    if (!rows.length) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of rows) {
+      const w = measure(r.text, r.font, r.fontPx) * (1 + (r.letterSpacingEm || 0));
+      const left = r.anchor === 'middle' ? r.x - w / 2 : r.x;
+      x0 = Math.min(x0, left);
+      x1 = Math.max(x1, left + w);
+      y0 = Math.min(y0, r.yCenter - r.fontPx * 0.6);
+      y1 = Math.max(y1, r.yCenter + r.fontPx * 0.6);
+    }
+    return toPct(x0, y0, x1, y1, 10);
+  };
+  try {
+    if (g.kind === 'date_card') return rowsBox(layoutDateCard(g, W, H, measure).rows);
+    if (g.kind === 'quote_card') {
+      const L = layoutQuoteCard(g, W, H, measure);
+      return toPct(L.cx - L.w / 2, L.cy - L.h / 2, L.cx + L.w / 2, L.cy + L.h / 2, 12);
+    }
+    if (g.kind === 'thesis_card') {
+      const P = layoutThesisCard(g, W, H, measure).panel;
+      return toPct(P.x, P.y, P.x + P.w, P.y + P.h);
+    }
+    if (g.kind === 'stamp') {
+      const L = layoutStamp(g, W, H, measure);
+      // drawn a little bigger when it lands
+      return toPct(L.cx - L.w * 0.6, L.cy - L.h * 0.6, L.cx + L.w * 0.6, L.cy + L.h * 0.6);
+    }
+    if (g.kind === 'name_tag' && !g.target) {
+      const B = layoutNameTag(g, W, H, measure, aspect).box;
+      return toPct(B.x, B.y, B.x + B.w, B.y + B.h);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** Other places a graphic may take when its own is busy (the first is where it would normally go). */
+function placementOptions(g: DocGraphic, aspect: '16:9' | '9:16'): PlacedOverride[] {
+  const isV = aspect === '9:16';
+  if (g.kind === 'date_card') {
+    return (g.position || 'center') === 'lower_left'
+      ? [{}, { position: 'center' }]
+      : [{}, { position: 'lower_left' }];
+  }
+  if (g.kind === 'quote_card' && !isV) {
+    const side = g.side || 'right';
+    return side === 'center' ? [{}] : [{}, { side: side === 'right' ? 'left' : 'right' }];
+  }
+  if (g.kind === 'stamp') {
+    return isV
+      ? [{}, { xPct: 50, yPct: 16 }, { xPct: 50, yPct: 86 }]
+      : [{}, { xPct: 64, yPct: 15 }, { xPct: 36, yPct: 15 }, { xPct: 36, yPct: 38 }];
+  }
+  return [{}];
+}
+
+const pctBoxesOverlap = (a: PctBox, b: PctBox) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/**
+ * Graphics on screen at the same time never cover each other: when one would land on another's area, the one
+ * that can move goes to a free place (a date to the lower left or the centre, a quote to the other side, a stamp
+ * above). The newcomer moves first; when it cannot (a thesis), the earlier one is placed elsewhere from its start.
+ * Worked out on every read and never saved (the editor's viewer and the export use the same result).
+ */
+export function placeOverlappingGraphics(
+  graphics: DocGraphic[],
+  aspect: '16:9' | '9:16',
+  measure: DocGraphicMeasure = approxGraphicMeasure
+): DocGraphic[] {
+  const out = graphics.map((g) => (g.placed ? ({ ...g, placed: undefined } as DocGraphic) : g));
+  const order = out
+    .map((g, i) => ({ g, i }))
+    .filter((x) => graphicShowsInAspect(x.g, aspect))
+    .sort((a, b) => a.g.startSec - b.g.startSec);
+  const placed: number[] = [];
+  const timeOverlap = (a: DocGraphic, b: DocGraphic) =>
+    a.startSec < graphicEndSec(b) - 0.05 && b.startSec < graphicEndSec(a) - 0.05;
+  const clashes = (idx: number, cand: DocGraphic, ignore: number[] = []) => {
+    const box = graphicAreaPct(cand, aspect, measure);
+    if (!box) return [] as number[];
+    return placed.filter((j) => {
+      if (j === idx || ignore.includes(j)) return false;
+      const other = out[j];
+      if (!timeOverlap(cand, other)) return false;
+      const ob = graphicAreaPct(other, aspect, measure);
+      return !!ob && pctBoxesOverlap(box, ob);
+    });
+  };
+  const withPlaced = (g: DocGraphic, o: PlacedOverride): DocGraphic =>
+    (Object.keys(o).length ? { ...g, placed: o } : { ...g, placed: undefined }) as DocGraphic;
+  for (const { g, i } of order) {
+    if (!graphicAreaPct(g, aspect, measure)) {
+      placed.push(i);
+      continue;
+    }
+    let chosen: DocGraphic | null = null;
+    for (const o of placementOptions(g, aspect)) {
+      const cand = withPlaced(g, o);
+      if (clashes(i, cand).length === 0) {
+        chosen = cand;
+        break;
+      }
+    }
+    if (!chosen) {
+      // The newcomer has no free place: move the earlier ones it lands on, if they have one
+      const cand = withPlaced(g, {});
+      const blockers = clashes(i, cand);
+      const moves = new Map<number, DocGraphic>();
+      for (const j of blockers) {
+        const prev = out[j];
+        const opts = placementOptions(prev, aspect).slice(1);
+        for (const o of opts) {
+          const moved = withPlaced(prev, o);
+          const mb = graphicAreaPct(moved, aspect, measure);
+          const cb = graphicAreaPct(cand, aspect, measure);
+          if (mb && cb && pctBoxesOverlap(mb, cb)) continue;
+          out[j] = moved;
+          const stillClash = clashes(j, moved, [i]).length > 0;
+          out[j] = prev;
+          if (!stillClash) {
+            moves.set(j, moved);
+            break;
+          }
+        }
+      }
+      moves.forEach((m, j) => {
+        out[j] = m;
+      });
+      chosen = cand;
+    }
+    out[i] = chosen;
+    placed.push(i);
+  }
+  return out;
 }
 
 /**
@@ -1468,7 +1633,7 @@ export function sanitizeDocGraphics(raw: unknown): DocGraphic[] {
 
 /** Same graphic, ignoring when it was last stamped. */
 export function docGraphicContentSig(g: DocGraphic): string {
-  const { editedAt: _e, ...rest } = g as any;
+  const { editedAt: _e, placed: _p, slot: _s, ...rest } = g as any;
   return JSON.stringify(rest);
 }
 
