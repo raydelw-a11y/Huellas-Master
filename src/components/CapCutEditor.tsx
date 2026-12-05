@@ -11506,7 +11506,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           id: newDocGraphicId('quote_card'),
           kind: 'quote_card',
           startSec: Number(start.toFixed(2)),
-          durationSec: Number(Math.min(12, Math.max(5, hit.endSec - hit.startSec + 1.8)).toFixed(1)),
+          durationSec: Number(Math.min(13, Math.max(6, hit.endSec - hit.startSec + 2.8)).toFixed(1)),
           quote: q.quote,
           highlight: '',
           source: q.source,

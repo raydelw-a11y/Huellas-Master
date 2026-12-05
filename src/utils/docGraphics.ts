@@ -182,29 +182,32 @@ export const DOC_GRAPHIC_FADE_IN_SEC = 0.35;
 export const DOC_GRAPHIC_FADE_OUT_SEC = 0.45;
 
 export const DOC_GRAPHIC_DEFAULT_DURATION: Record<DocGraphicKind, number> = {
-  date_card: 5,
-  quote_card: 7,
-  route_map: 6,
-  circle_mark: 4,
-  name_tag: 6,
-  thesis_card: 7,
-  stamp: 3.5,
+  date_card: 6,
+  quote_card: 8,
+  route_map: 7,
+  circle_mark: 5,
+  name_tag: 7,
+  thesis_card: 8,
+  stamp: 4.5,
 };
 
 /**
  * Durations the cards were created with before they were lengthened (they left the screen too soon).
  * A saved card that still has exactly its old default gets the current one; any other value was set by hand.
  */
-const LEGACY_DOC_GRAPHIC_DEFAULT_DURATION: Partial<Record<DocGraphicKind, number>> = {
-  date_card: 3.6,
-  circle_mark: 3,
-  name_tag: 4,
-  thesis_card: 5,
-  stamp: 2.6,
+// Second lengthening (12/04/2026): every default got 1 more second; cards still at the previous default follow it.
+const LEGACY_DOC_GRAPHIC_DEFAULT_DURATION: Partial<Record<DocGraphicKind, number[]>> = {
+  date_card: [3.6, 5],
+  quote_card: [7],
+  route_map: [6],
+  circle_mark: [3, 4],
+  name_tag: [4, 6],
+  thesis_card: [5, 7],
+  stamp: [2.6, 3.5],
 };
 const upgradeLegacyGraphicDuration = (kind: unknown, durationSec: number): number => {
   const legacy = LEGACY_DOC_GRAPHIC_DEFAULT_DURATION[kind as DocGraphicKind];
-  return typeof legacy === 'number' && Math.abs(durationSec - legacy) < 0.005
+  return Array.isArray(legacy) && legacy.some((v) => Math.abs(durationSec - v) < 0.005)
     ? DOC_GRAPHIC_DEFAULT_DURATION[kind as DocGraphicKind]
     : durationSec;
 };

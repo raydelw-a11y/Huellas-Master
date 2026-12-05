@@ -315,7 +315,7 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
                   onClick={() => {
                     const start = q.hit ? Math.max(0, q.hit.startSec - 0.2) : at;
                     const dur = q.hit
-                      ? Math.min(12, Math.max(5, q.hit.endSec - q.hit.startSec + 1.8))
+                      ? Math.min(13, Math.max(6, q.hit.endSec - q.hit.startSec + 2.8))
                       : DOC_GRAPHIC_DEFAULT_DURATION.quote_card;
                     addQuote(q.quote, q.source, Number(start.toFixed(2)), Number(dur.toFixed(1)));
                     if (q.hit) onSeek(start + 1.5);
