@@ -108,19 +108,31 @@ import {
   buildTrailerFfmpeg,
   mapDisplayWords,
   mergeAssParts,
+  pickTimelineMusicFit,
   pickTrailerFocusX,
   pickTrailerShotWindow,
+  planTimelineTrailer,
   planTrailerTimeline,
   spreadWordsEvenly,
   trailerCardAss,
   trailerTitleLines,
+  trailerYearAss,
+  type TimelineMusicFit,
   type TrailerGraphInput,
   type TrailerRecipe,
   type TrailerShotSource,
+  type TrailerTemplate,
+  type TrailerTimeline,
   type TrailerVoiceLine,
   type TrailerWord,
 } from './server/viralTrailer';
-import { analyzeTrailerMusic, renderTrailerSound, writeTrailerMusicStem, type TrailerMusicAnalysis } from './server/trailerSound';
+import {
+  analyzeTrailerMusic,
+  findTrailerMusicDrops,
+  renderTrailerSound,
+  writeTrailerMusicStem,
+  type TrailerMusicAnalysis,
+} from './server/trailerSound';
 import { buildHookFfmpeg, buildHookSoundStems, hookWordsAss, type HookShotSource } from './server/hookBlock';
 import {
   HOOK_FPS,
@@ -24878,6 +24890,18 @@ app.get('/api/viral-clips/published-summary', (_req, res) => {
       }
     }
   } catch {}
+  // A published trailer moves its documentary up the list as a clip does (it is not counted among the clips)
+  try {
+    for (const d of readDocumentaries() || []) {
+      const id = String(d?.id || '');
+      if (!id) continue;
+      const mark = viralTrailerPublished(id);
+      const at = mark.published ? mark.publishedChangedAt || Date.parse(mark.publishedAt) || 0 : 0;
+      if (!at) continue;
+      const cur = docs[id] || { total: 0, published: 0, lastPublishedAt: 0 };
+      docs[id] = { ...cur, lastPublishedAt: Math.max(cur.lastPublishedAt, at) };
+    }
+  } catch {}
   res.json({ ok: true, docs });
 });
 
@@ -29333,6 +29357,63 @@ function storeViralTrailerSong(doc: any, dir: string, data: Buffer | string, ext
 
 const viralTrailerDraftFile = (docId: string) => path.join(viralTrailerDirFor(docId), 'receta.json');
 
+/** No trailer comes out shorter than this: TikTok only pays for videos longer than one minute. */
+const VIRAL_TRAILER_MIN_SEC = 62;
+const viralTrailerTemplateOfRecipe = (r: any): TrailerTemplate => (r?.template === 'timeline' ? 'timeline' : 'epic');
+// The two templates take turns from one documentary to the next. When each documentary's trailer got its
+// template is kept here (a new montage of an old trailer does not move it to the front of the line).
+const VIRAL_TRAILER_TEMPLATES_FILE = path.join(VIRAL_TRAILERS_DIR, 'plantillas.json');
+function readViralTrailerTemplates(): Record<string, { template: TrailerTemplate; at: number }> {
+  const raw = readJsonSafe(VIRAL_TRAILER_TEMPLATES_FILE);
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+}
+function noteViralTrailerTemplate(docId: string, template: TrailerTemplate): void {
+  try {
+    const all = readViralTrailerTemplates();
+    if (all[docId]?.template === template) return;
+    all[docId] = { template, at: Date.now() };
+    fs.mkdirSync(VIRAL_TRAILERS_DIR, { recursive: true });
+    writeFileAtomicUtf8(VIRAL_TRAILER_TEMPLATES_FILE, JSON.stringify(all, null, 2));
+  } catch {}
+}
+/** The template of a documentary's trailer: the script under review's, else the finished trailer's ('' when it has neither). */
+function viralTrailerTemplateOf(docId: string): TrailerTemplate | '' {
+  const draft = readJsonSafe(viralTrailerDraftFile(docId));
+  const state = readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'));
+  const r = draft?.recipe || state?.recipe;
+  return r ? viralTrailerTemplateOfRecipe(r) : '';
+}
+/**
+ * The trailer that got its template last among the other documentaries (the finished one, else its script).
+ * `docs` is the documentary list when the caller already read it.
+ */
+function viralTrailerPrevious(docId: string, docs?: any[]): { docId: string; title: string; template: TrailerTemplate; at: number } | null {
+  const noted = readViralTrailerTemplates();
+  let best: { docId: string; title: string; template: TrailerTemplate; at: number } | null = null;
+  for (const d of docs || readDocumentaries() || []) {
+    const id = String(d?.id || '');
+    if (!id || id === docId) continue;
+    const state = readJsonSafe(path.join(viralTrailerDirFor(id), 'trailer.json'));
+    const draft = readJsonSafe(viralTrailerDraftFile(id));
+    const built = Boolean(state?.recipe) && Number(state?.builtAt) > 0;
+    const recipe = built ? state.recipe : draft?.recipe;
+    if (!recipe) continue;
+    const template = viralTrailerTemplateOfRecipe(recipe);
+    // Trailers made before this was kept: the first sign of them (their script or their montage)
+    const seen = [Number(state?.builtAt) || 0, Number(draft?.at) || 0].filter((x) => x > 0);
+    const at = noted[id]?.template === template ? Number(noted[id].at) || 0 : seen.length ? Math.min(...seen) : 0;
+    if (at && (!best || at > best.at)) best = { docId: id, title: String(d?.title || ''), template, at };
+  }
+  return best;
+}
+/** The template a documentary's script is asked in: its own, or the one the last trailer made did not use. */
+function viralTrailerSuggestedTemplate(docId: string, previous?: ReturnType<typeof viralTrailerPrevious>): TrailerTemplate {
+  const own = viralTrailerTemplateOf(docId);
+  if (own) return own;
+  const prev = previous === undefined ? viralTrailerPrevious(docId) : previous;
+  return prev ? (prev.template === 'epic' ? 'timeline' : 'epic') : 'epic';
+}
+
 /** Saves a trailer script as the documentary's draft (Gemini's, or the one edited on the page). Returns its instant. */
 function saveViralTrailerDraft(docId: string, raw: any, source: 'gemini' | 'manual'): number {
   const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
@@ -29348,7 +29429,7 @@ function saveViralTrailerDraft(docId: string, raw: any, source: 'gemini' | 'manu
     (n) => numbers.has(n),
     (n) => stills.has(n)
   );
-  if (!recipe.title || recipe.lines.length < 4) throw new Error('El guion del tráiler llegó incompleto.');
+  if (!recipe.title || recipe.lines.length < (recipe.template === 'timeline' ? 6 : 4)) throw new Error('El guion del tráiler llegó incompleto.');
   // The publication texts are saved on their own (POST …/trailer/texts): a script edited on the page, or one
   // that came without them, keeps the ones the documentary already has
   const kept = viralTrailerTexts(docId);
@@ -29356,6 +29437,7 @@ function saveViralTrailerDraft(docId: string, raw: any, source: 'gemini' | 'manu
   const at = Date.now();
   fs.mkdirSync(viralTrailerDirFor(docId), { recursive: true });
   writeFileAtomicUtf8(viralTrailerDraftFile(docId), JSON.stringify({ recipe, at, source }));
+  noteViralTrailerTemplate(docId, viralTrailerTemplateOfRecipe(recipe));
   scheduleViralTrailerPublicCopy(docId);
   return at;
 }
@@ -29461,11 +29543,13 @@ function noteViralTrailerDraftError(docId: string, error: string): number {
 }
 
 /**
- * The order that asks Gemini for a documentary's trailer script: the hook, the lines with their scenes, the
- * black cards, the burst, the end card and the song's order. Every scene offered is on this Mac; still images
- * are marked so Gemini avoids them. One line (a line break in Gemini's box would send the order half written).
+ * The order that asks Gemini for a documentary's trailer script, in the given template. Epic: the hook, the
+ * lines with their scenes, the black cards, the burst, the end card and the song's order. «Línea del tiempo»:
+ * the dates with their years, the climax, «HOY», the run of years, the burst, the end card and a song with one
+ * big impact. Every scene offered is on this Mac; still images are marked so Gemini avoids them. One line (a
+ * line break in Gemini's box would send the order half written).
  */
-function buildViralTrailerOrder(doc: any): string {
+function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic'): string {
   const clipsDir = path.join(String(doc.downloadFolderPath || ''), '05_Clips_Video');
   const clean = (t: any) => String(t || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
   const scenes: string[] = [];
@@ -29487,10 +29571,32 @@ function buildViralTrailerOrder(doc: any): string {
   }
   if (scenes.length < 20) throw new Error('Las escenas de este documental no están en esta Mac: no hay con qué montar el tráiler.');
   const title = clean(doc.publishTitle || doc.title).replace(/^video\s*\d+\s*[—–:-]?\s*/i, '');
+  const publicationTexts = `PUBLICATION TEXTS (neutral Spanish, for a cold viewer who has never seen the channel): "socialCaption" is 2 or 3 short sentences: where, when and who; the strongest fact of the trailer; and an open question that makes people want the full documentary. No links and no invitations like "mira el video completo" (a fixed closing paragraph is added automatically). "hashtags" holds EXACTLY 5 hashtags about this documentary, each made of EXACTLY TWO Spanish words joined in CamelCase without accents (#NuevaYork #HistoriaReal), and no word repeated between hashtags. "pinnedComment" is 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the topic that people want to answer; it must not mention YouTube, the channel, the documentary or any link.`;
+  if (template === 'timeline') {
+    return [
+      `Act as the editor of a cinema trailer for vertical short video (Reels, Shorts, TikTok). Write a TIMELINE TRAILER SCRIPT of the documentary "${title}", in neutral Latin American Spanish, 72 to 80 seconds long (it must last more than one minute), built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it). The story is told through its DATES: each year appears big on screen with one sentence; then the years run faster and faster towards the key year, the counter freezes on it and the climax hits; then it jumps to today.`,
+      `GOAL: stop the thumb in the first two seconds, hold the viewer to the last second and leave them wanting the full documentary. Cinematic, its OWN narration (never copy the documentary's sentences), no graphics.`,
+      `LINES, in this exact order, 8 lines in all: LINES 1 TO 5 are the DATES, in chronological order, each with its "year": line 1 is the beginning (the founding, the origin, the first step) and must already intrigue; lines 2 to 5 are the turning points, each one raising the stakes. LINE 6 is the CLIMAX: the year when everything changes or breaks (the fall, the conquest, the disaster, the discovery). LINE 7 is TODAY: its "year" is exactly "HOY"; it says what remains today and ends with an open question the trailer does not answer. LINE 8 is exactly: "El documental completo, ya en YouTube." (no year).`,
+      `WORDS: one sentence per line. Dates: 10 to 15 words each. Climax: 8 to 13 words, the hardest sentence of the trailer. Today: 10 to 15 words. 95 to 115 words in all.`,
+      `YEARS: "year" holds only the year in digits ("1325"); before Christ, a minus sign ("-480"). Six years for lines 1 to 6, each the same as or later than the one before, all of them taken from the VOICE texts below. Never invent a year.`,
+      `FACTS: only facts, figures and names that appear in the VOICE texts below. Never invent.`,
+      `NUMBERS: in "text" write every number in words as it is spoken ("mil novecientos treinta"); when a line has numbers add "display" with the same sentence using digits ("1930"), without thousands separators ("3439", never "3,439"). No "display" when the line has no numbers.`,
+      `SCENES: give each line 3 or 4 scene numbers ("clips") whose IMAGE shows what the line says, most striking first. The first scene of line 1 must be a scene WITH MOVEMENT. The first scene of the climax is the most powerful image of the documentary. For today (line 7) choose scenes of what remains (ruins, the place, a monument) or, when there are none, the most evocative ones. Avoid scenes marked [STILL]: use one only when nothing else shows it. Never use a scene twice in the whole trailer. The last line has no scenes ("clips": []).`,
+      `RUN OF YEARS: "rush" is a list of 9 or 10 other scenes, in story order, for the fast montage between line 5 and the climax while the years run.`,
+      `BURST: "burst" is a list of 6 other scenes, the most visually violent or striking, for the burst right after the climax sentence.`,
+      `END CARD: "hero" is a list of 2 or 3 scenes that show the subject whole (the place, the building, the object), for the closing title.`,
+      `TITLE: "title" in capitals, at most 36 characters, as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
+      `MUSIC: "musicPrompt" is an order in English, under 300 characters, for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place: a soft, sparse opening over a ticking clock pulse, a steady build, a long riser from 0:38, ONE huge impact at 0:50 (full orchestra, war drums, brass), then a calm, melancholic ending.`,
+      publicationTexts,
+      clean(BRAND_SAFETY_LEXICAL_RULE_EN),
+      `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"timeline","title":"...","lines":[{"year":"1325","text":"...","display":"...","clips":[1,2,3]}],"rush":[...],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}}`,
+      `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
+    ].join('   |   ');
+  }
   const rules = [
-    `Act as the editor of a cinema trailer for vertical short video (Reels, Shorts, TikTok). Write the TRAILER SCRIPT of the documentary "${title}", in neutral Latin American Spanish, 60 to 70 seconds long, built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it).`,
+    `Act as the editor of a cinema trailer for vertical short video (Reels, Shorts, TikTok). Write the TRAILER SCRIPT of the documentary "${title}", in neutral Latin American Spanish, 65 to 75 seconds long (it must last more than one minute), built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it).`,
     `GOAL: stop the thumb in the first two seconds, hold the viewer to the last second and leave them wanting the full documentary. Fast cuts, cinematic, its OWN narration (never copy the documentary's sentences), no graphics.`,
-    `LINES: 7 or 8 spoken lines, 9 to 17 words each, 105 to 125 words in all. LINE 1 is the HOOK: a person in immediate danger, a brutal contradiction or a question that hurts — never a technical fact. Each following line raises the stakes. The SECOND TO LAST line ends with an open question the trailer does not answer. The LAST line is exactly: "El documental completo, ya en YouTube."`,
+    `LINES: 7 or 8 spoken lines, 9 to 17 words each, 115 to 135 words in all. LINE 1 is the HOOK: a person in immediate danger, a brutal contradiction or a question that hurts — never a technical fact. Each following line raises the stakes. The SECOND TO LAST line ends with an open question the trailer does not answer. The LAST line is exactly: "El documental completo, ya en YouTube."`,
     `FACTS: only facts, figures and names that appear in the VOICE texts below. Never invent.`,
     `NUMBERS: in "text" write every number in words as it is spoken ("mil novecientos treinta"); when a line has numbers add "display" with the same sentence using digits ("1930"), without thousands separators ("3439", never "3,439"). No "display" when the line has no numbers.`,
     `SCENES: give each line 3 to 5 scene numbers ("clips") whose IMAGE shows what the line says, most striking first. The first scene of line 1 must be a scene WITH MOVEMENT showing a person. Avoid scenes marked [STILL]: use one only when nothing else shows it. Never use a scene twice in the whole trailer. The last line has no scenes ("clips": []).`,
@@ -29499,9 +29605,9 @@ function buildViralTrailerOrder(doc: any): string {
     `BLACK CARDS: "cards" has exactly 3 texts in capitals of at most 18 characters, each shown alone on a black screen: one after line 1 with place and year ("NUEVA YORK · 1930"), one after a middle line echoing its last words, and one after the last line before the question with a figure. "afterLine" is the number of the line it follows (1-based).`,
     `TITLE: "title" in capitals, at most 36 characters, as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
     `MUSIC: "musicPrompt" is an order in English for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place, that starts sparse and tense, rises without rest to a huge climax in its last third and ends on one massive final hit.`,
-    `PUBLICATION TEXTS (neutral Spanish, for a cold viewer who has never seen the channel): "socialCaption" is 2 or 3 short sentences: where, when and who; the strongest fact of the trailer; and an open question that makes people want the full documentary. No links and no invitations like "mira el video completo" (a fixed closing paragraph is added automatically). "hashtags" holds EXACTLY 5 hashtags about this documentary, each made of EXACTLY TWO Spanish words joined in CamelCase without accents (#NuevaYork #HistoriaReal), and no word repeated between hashtags. "pinnedComment" is 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the topic that people want to answer; it must not mention YouTube, the channel, the documentary or any link.`,
+    publicationTexts,
     clean(BRAND_SAFETY_LEXICAL_RULE_EN),
-    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"title":"...","lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}}`,
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"epic","title":"...","lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}}`,
     `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
   ];
   return rules.join('   |   ');
@@ -29702,20 +29808,37 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
   };
   // The channel's word rule (no "muerte", "asesino" or their families) holds for what the trailer says and shows
   const safe = (text: any) => sanitizeBrandSafeEditorialText(String(text || '').replace(/\s+/g, ' ').trim());
-  const lines = (Array.isArray(raw?.lines) ? raw.lines : [])
+  const rawLines: any[] = Array.isArray(raw?.lines) ? raw.lines : [];
+  const yearOf = (l: any) => String(l?.year ?? '').replace(/\s+/g, ' ').trim().slice(0, 14);
+  // «Línea del tiempo» when it says so, or (a script without the field) when its lines carry years
+  const template: TrailerTemplate =
+    String(raw?.template || '').toLowerCase() === 'timeline' || (!raw?.template && rawLines.some((l) => yearOf(l))) ? 'timeline' : 'epic';
+  const lines: TrailerRecipe['lines'] = rawLines
     .map((l: any) => ({
       text: safe(l?.text),
       // Figures on screen go without thousands separators ("3439", never "3,439"): one caption word each
       display: safe(l?.display).replace(/(\d)[.,](?=\d{3}(?:\D|$))/g, '$1') || undefined,
       clips: keep(l?.clips),
+      ...(template === 'timeline' && yearOf(l) ? { year: yearOf(l) } : {}),
     }))
     .filter((l: any) => l.text);
+  if (template === 'timeline' && lines.length >= 2) {
+    // The closing line has no year; the question's is «HOY» unless it says another
+    delete lines[lines.length - 1].year;
+    if (!lines[lines.length - 2].year) lines[lines.length - 2].year = 'HOY';
+  }
   return {
+    template,
     title: safe(raw?.title).slice(0, 80),
     lines,
-    cards: (Array.isArray(raw?.cards) ? raw.cards : [])
-      .map((c: any) => ({ afterLine: Number(c?.afterLine) || 0, text: safe(c?.text).slice(0, 28) }))
-      .filter((c: any) => c.afterLine > 0 && c.text),
+    // The years take the place of the black cards in «Línea del tiempo»
+    cards:
+      template === 'timeline'
+        ? []
+        : (Array.isArray(raw?.cards) ? raw.cards : [])
+            .map((c: any) => ({ afterLine: Number(c?.afterLine) || 0, text: safe(c?.text).slice(0, 28) }))
+            .filter((c: any) => c.afterLine > 0 && c.text),
+    ...(template === 'timeline' ? { rush: keep(raw?.rush) } : {}),
     burst: keep(raw?.burst),
     hero: keep(raw?.hero),
     bpm: Number(raw?.bpm) || 100,
@@ -29751,6 +29874,7 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     throw new Error('El tráiler tiene que abrir con una escena con movimiento, no con una imagen fija.');
   }
   if (!recipe.title) throw new Error('El tráiler no tiene título.');
+  const template = viralTrailerTemplateOfRecipe(recipe);
   const dir = viralTrailerDirFor(docId);
   const workDir = path.join(dir, 'trabajo');
   fs.mkdirSync(workDir, { recursive: true });
@@ -29779,8 +29903,10 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     } catch {}
   }
   let music: { analysis: TrailerMusicAnalysis; gridBpm: number; tempo: number; sync: boolean } | null = null;
+  let songMono: Float32Array | null = null;
   if (musicFile) {
     const mono = await decodeViralTrailerAudio(ffmpegBin, ['-i', musicFile, '-ac', '1', '-ar', '11025']);
+    songMono = mono;
     if (mono.length > 11025 * 20) {
       const analysis = analyzeTrailerMusic(mono, 11025);
       const gridBpm = [14, 16, 18, 20, 22]
@@ -29802,7 +29928,53 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
       );
     }
   }
-  const timeline = planTrailerTimeline(music?.sync ? { ...recipe, bpm: music.gridBpm } : recipe, voice);
+  const planBase = music?.sync ? { ...recipe, bpm: music.gridBpm } : recipe;
+  let timeline: TrailerTimeline;
+  // «Línea del tiempo» with its song: where the song goes so its big impact falls on the climax
+  let timelineFit: (TimelineMusicFit & { onBeat: boolean }) | null = null;
+  if (template === 'timeline') {
+    timeline = planTimelineTrailer(planBase, voice, { minTotalSec: VIRAL_TRAILER_MIN_SEC });
+    if (music && songMono) {
+      const tempo = music.tempo;
+      const drops = findTrailerMusicDrops(songMono, 11025).map((d) => ({ ...d, sec: d.sec / tempo }));
+      // How far the climax can move: the dates and the run of years stretch or shrink to bring it to the impact
+      const earliest = planTimelineTrailer(planBase, voice, { climaxAtSec: 0.01, minTotalSec: VIRAL_TRAILER_MIN_SEC });
+      const latest = planTimelineTrailer(planBase, voice, { climaxAtSec: 999, minTotalSec: VIRAL_TRAILER_MIN_SEC });
+      const fit = pickTimelineMusicFit({
+        drops,
+        songSec: music.analysis.durationSec / tempo,
+        naturalClimaxSec: Number(timeline.climaxSec),
+        minClimaxSec: Number(earliest.climaxSec),
+        maxClimaxSec: Number(latest.climaxSec),
+        tailSec: timeline.totalSec - Number(timeline.climaxSec),
+      });
+      if (fit) {
+        timeline = planTimelineTrailer(planBase, voice, { climaxAtSec: fit.climaxAtSec, minTotalSec: VIRAL_TRAILER_MIN_SEC });
+        // The song is placed from where the climax really landed (whole beats). With a steady beat it also goes
+        // on the trailer's beat grid when that moves it no more than a few hundredths off the impact
+        let from = fit.drop.sec - Number(timeline.climaxSec);
+        let onBeat = false;
+        if (music.sync) {
+          const phase = music.analysis.phaseSec / tempo;
+          const snapped = phase + Math.round((from - phase) / timeline.beatSec) * timeline.beatSec;
+          if (Math.abs(snapped - from) <= 0.06) {
+            from = snapped;
+            onBeat = true;
+          }
+        }
+        timelineFit = { ...fit, fromSec: Number(from.toFixed(4)), climaxAtSec: Number(timeline.climaxSec), onBeat };
+      }
+      console.log(
+        `[Tráiler] Golpes de la canción (s, fuerza): ${drops.map((d) => `${d.sec.toFixed(2)}(${d.strength})`).join(' ') || 'ninguno'} → ` +
+          (timelineFit
+            ? `clímax en ${timelineFit.climaxAtSec.toFixed(2)} s sobre el golpe de ${timelineFit.drop.sec.toFixed(2)} s (canción desde ${timelineFit.fromSec.toFixed(2)} s${timelineFit.onBeat ? ', al compás' : ''})`
+            : `ninguno cabe: el clímax queda en ${Number(timeline.climaxSec).toFixed(2)} s`)
+      );
+    }
+  } else {
+    timeline = planTrailerTimeline(planBase, voice, { minTotalSec: VIRAL_TRAILER_MIN_SEC });
+  }
+  if (timeline.stretchedSec) console.log(`[Tráiler] Planos alargados ${timeline.stretchedSec} s para llegar a ${VIRAL_TRAILER_MIN_SEC} s`);
   const outW = 1440;
   const outH = 2560;
   const look916 = getViral916Look(docId);
@@ -29885,12 +30057,19 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   let musicFromSec = 0;
   if (musicFile) {
     // Where the song starts: its loudest eight seconds begin three seconds before the burst and, when the
-    // cuts follow its beat, one of its beats falls on the trailer's first frame
+    // cuts follow its beat, one of its beats falls on the trailer's first frame. «Línea del tiempo» puts the
+    // song's big impact on the climax instead (the song may then come in a few seconds late)
     const tempo = music ? music.tempo : 1;
     const beat = timeline.beatSec;
     const total = timeline.totalSec;
-    if (music) {
-      const burstAt = timeline.segments.find((sg) => sg.type === 'shot' && sg.role === 'burst')?.startSec ?? total * 0.7;
+    if (timelineFit) {
+      musicFromSec = timelineFit.fromSec;
+    } else if (music) {
+      // «Línea del tiempo» with no impact that fits: its loudest stretch starts on the climax
+      const burstAt =
+        template === 'timeline'
+          ? Number(timeline.climaxSec) + 3
+          : timeline.segments.find((sg) => sg.type === 'shot' && sg.role === 'burst')?.startSec ?? total * 0.7;
       const maxFrom = Math.max(0, music.analysis.durationSec / tempo - total - 0.3);
       let from = Math.max(0, Math.min(maxFrom, music.analysis.climaxSec / tempo - (burstAt - 3)));
       if (music.sync) {
@@ -29901,11 +30080,13 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
       }
       musicFromSec = from;
     }
+    // A song that comes in late: silence until then, and it enters with a short fade
+    const lateSec = Math.max(0, -musicFromSec);
     const pcm = await decodeViralTrailerAudio(ffmpegBin, [
       '-ss',
-      (musicFromSec * tempo).toFixed(4),
+      (Math.max(0, musicFromSec) * tempo).toFixed(4),
       '-t',
-      ((total + 1) * tempo).toFixed(3),
+      ((total + 1 - lateSec) * tempo).toFixed(3),
       '-i',
       musicFile,
       ...(Math.abs(tempo - 1) > 0.0005 ? ['-af', `atempo=${tempo.toFixed(5)}`] : []),
@@ -29915,11 +30096,14 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
       '48000',
     ]);
     const frames = pcm.length >> 1;
-    const left = new Float32Array(frames);
-    const right = new Float32Array(frames);
+    const pad = Math.round(lateSec * 48000);
+    const fadeIn = pad > 0 ? Math.round(0.25 * 48000) : 0;
+    const left = new Float32Array(pad + frames);
+    const right = new Float32Array(pad + frames);
     for (let i = 0; i < frames; i++) {
-      left[i] = pcm[2 * i];
-      right[i] = pcm[2 * i + 1];
+      const g = i < fadeIn ? i / fadeIn : 1;
+      left[pad + i] = pcm[2 * i] * g;
+      right[pad + i] = pcm[2 * i + 1] * g;
     }
     writeTrailerMusicStem({ left, right, durationSec: total, sections: timeline.sections, file: scoreFile });
   }
@@ -29931,6 +30115,7 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     sfxFile,
     scoreFile: musicFile ? undefined : scoreFile,
     seed: 31,
+    silences: timeline.silences,
   });
   const voiceTrack = Buffer.alloc(Math.ceil(timeline.totalSec * 24000) * 2);
   for (const v of timeline.voice) {
@@ -29957,10 +30142,21 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     outH,
     cards: timeline.segments.filter((s) => s.type === 'black').map((s: any) => ({ startSec: s.startSec, durSec: s.durSec, text: s.text })),
   });
+  // «Línea del tiempo»: the years, big in the middle and then small under the logo
+  const years =
+    template === 'timeline' && timeline.years?.length
+      ? trailerYearAss({
+          outW,
+          outH,
+          marks: timeline.years,
+          corner: { x: Math.round((outW * look916.logoXPct) / 100), y: Math.round((outH * look916.hookBannerTopPct) / 100) },
+        })
+      : { style: '', events: [] as string[] };
   const assFile = path.join(workDir, 'textos.ass');
   fs.writeFileSync(
     assFile,
     mergeAssParts(
+      mergeAssParts(
       buildOpusClipAssSubtitles({
         outW,
         outH,
@@ -29979,6 +30175,9 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
       }),
       cards.style,
       cards.events
+      ),
+      years.style,
+      years.events
     ),
     'utf8'
   );
@@ -30215,15 +30414,33 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     loudnessLufs: Number.isFinite(integrated) ? Number((integrated + graphInput.mixGainDb).toFixed(1)) : null,
     music: musicFile ? path.basename(musicFile) : 'provisional',
     musicFit: music
-      ? { cutsOnBeat: music.sync, bpm: music.analysis.bpm, playedAtBpm: music.sync ? Number(music.gridBpm.toFixed(2)) : null, fromSec: Number((musicFromSec * music.tempo).toFixed(2)) }
+      ? {
+          cutsOnBeat: timelineFit ? timelineFit.onBeat : music.sync,
+          bpm: music.analysis.bpm,
+          playedAtBpm: music.sync ? Number(music.gridBpm.toFixed(2)) : null,
+          fromSec: Number((musicFromSec * music.tempo).toFixed(2)),
+          // «Línea del tiempo»: the song's impact the climax was put on (second of the song and of the trailer)
+          ...(timelineFit
+            ? { impact: { songSec: Number((timelineFit.drop.sec * music.tempo).toFixed(2)), trailerSec: Number(timelineFit.climaxAtSec.toFixed(2)), strength: timelineFit.drop.strength } }
+            : {}),
+        }
       : null,
+    template,
     recipe,
-    timeline: { bpm: timeline.bpm, segments: timeline.segments, voice: timeline.voice, endCard: timeline.endCard },
+    timeline: {
+      bpm: timeline.bpm,
+      segments: timeline.segments,
+      voice: timeline.voice,
+      endCard: timeline.endCard,
+      ...(template === 'timeline' ? { years: timeline.years, climaxSec: timeline.climaxSec } : {}),
+      ...(timeline.stretchedSec ? { stretchedSec: timeline.stretchedSec } : {}),
+    },
   };
   writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(state));
+  noteViralTrailerTemplate(docId, template);
   scheduleViralTrailerPublicCopy(docId);
   console.log(
-    `[Tráiler] ${docId}: ${timeline.totalSec.toFixed(1)} s, ${sources.length} planos, ${timeline.sfx.length} efectos, mezcla ${
+    `[Tráiler] ${docId} (${template === 'timeline' ? 'Línea del tiempo' : 'Épico'}): ${timeline.totalSec.toFixed(1)} s, ${sources.length} planos, ${timeline.sfx.length} efectos, mezcla ${
       Number.isFinite(integrated) ? `${integrated.toFixed(1)} → ${(integrated + graphInput.mixGainDb).toFixed(1)} LUFS` : 'sin medir'
     }`
   );
@@ -30235,8 +30452,11 @@ app.get('/api/viral-clips/trailer', (req, res) => {
   if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
   const state = readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'));
   const file = state?.fileName ? path.join(viralTrailerDirFor(docId), String(state.fileName)) : '';
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  // The documentary list is read once (it is large): for this documentary and for the last trailer made
+  const docs = readDocumentaries() || [];
+  const doc = docs.find((d: any) => d && d.id === docId);
   const song = doc ? findViralTrailerSong(doc, viralTrailerDirFor(docId)) : '';
+  const previous = viralTrailerPrevious(docId, docs);
   res.json({
     ok: true,
     trailer: file && fs.existsSync(file) ? state : null,
@@ -30246,6 +30466,13 @@ app.get('/api/viral-clips/trailer', (req, res) => {
     song: song ? path.basename(song) : '',
     texts: viralTrailerTexts(docId),
     published: viralTrailerPublished(docId),
+    // The template of this documentary's script ('' with none), the one its next script is asked in (they take
+    // turns between documentaries) and the trailer made last for another documentary
+    template: {
+      current: viralTrailerTemplateOf(docId),
+      suggested: viralTrailerSuggestedTemplate(docId, previous),
+      previous: previous ? { docId: previous.docId, title: previous.title, template: previous.template } : null,
+    },
   });
 });
 
@@ -30278,7 +30505,10 @@ app.get('/api/viral-clips/trailer/order', (req, res) => {
     const docId = String(req.query.docId || '');
     const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
     if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
-    res.json({ ok: true, prompt: buildViralTrailerOrder(doc) });
+    // The template chosen on the page, or the documentary's turn
+    const asked = String(req.query.template || '');
+    const template: TrailerTemplate = asked === 'timeline' || asked === 'epic' ? asked : viralTrailerSuggestedTemplate(docId);
+    res.json({ ok: true, template, prompt: buildViralTrailerOrder(doc, template) });
   } catch (err: any) {
     res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo preparar el pedido del guion.') });
   }

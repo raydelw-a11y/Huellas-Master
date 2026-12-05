@@ -36,6 +36,7 @@ import {
 import { DocumentaryProject } from '../types';
 import {
   reportViralPublishedCount,
+  reportViralTrailerPublished,
   useDocsByLastViralPublished,
   useViralFullyPublishedDocIds,
   viralLastPublishedAt,
@@ -1288,6 +1289,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const [trailerRemoteMark, setTrailerRemoteMark] = useState<{ docId: string; mark: TrailerPublishedMark } | null>(null);
   // The finished trailer of the documentary on screen: it has its own row in the clip list
   const [trailerSummary, setTrailerSummary] = useState<TrailerSummary | null>(null);
+  // Its "published" mark counts for the order of the documentary list, as a clip's does
+  useEffect(() => {
+    if (!trailerSummary) return;
+    reportViralTrailerPublished(trailerSummary.docId, trailerSummary.published ? trailerSummary.publishedAt : 0);
+  }, [trailerSummary]);
   useEffect(() => {
     if (!selectedDocId) return;
     let cancelled = false;
@@ -3815,6 +3821,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             onPublished={(mark) => {
               // As with a clip: the mark waits on this device until the Mac has it, or GitHub with the Mac off
               const docId = selectedDocId;
+              // A published trailer moves its documentary to the top of the list at once
+              reportViralTrailerPublished(docId, mark.published ? mark.at : 0);
               const q = readViralPublishedQueue();
               q[docId] = { ...(q[docId] || {}), [VIRAL_TRAILER_MARK_ID]: mark };
               writeViralPublishedQueue(q);
@@ -3860,7 +3868,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span className="text-xs font-black text-slate-100 leading-snug">
-                      🎬 Tráiler{trailerSummary.title ? ` • ${trailerSummary.title}` : ' del documental'}
+                      🎬 Tráiler{trailerSummary.template === 'timeline' ? ' · Línea del tiempo' : ' · Épico'}
+                      {trailerSummary.title ? ` • ${trailerSummary.title}` : ''}
                       <span className="ml-1.5 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/50 text-[10px] font-bold text-sky-300 whitespace-nowrap">
                         ⬇ Descargado
                       </span>

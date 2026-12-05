@@ -19,8 +19,20 @@ export function viralLastPublishedAt(clips: any[]): number {
     .reduce((m, c) => Math.max(m, Number(c?.publishedChangedAt) || Date.parse(String(c?.publishedAt || '')) || 0), 0);
 }
 const counts = new Map<string, ViralPublishedCount>();
+// When each documentary's trailer was marked as published, as this page knows it (0: not published). A
+// published trailer moves its documentary up the list as a clip does; it is not counted among the clips.
+const trailerMarks = new Map<string, number>();
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
+
+/** Viral Clips tells when the trailer on screen was marked as published (0: it is not), so the list moves at once. */
+export function reportViralTrailerPublished(docId: string, at: number): void {
+  if (!docId) return;
+  const v = Math.max(0, Number(at) || 0);
+  if (trailerMarks.get(docId) === v) return;
+  trailerMarks.set(docId, v);
+  notify();
+}
 
 function macOrigin(): string {
   if (typeof window === 'undefined' || isLocalMediaRuntimeOrigin()) return '';
@@ -59,11 +71,11 @@ async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
         counts.set(docId, { total: Number(c?.total) || 0, published: Number(c?.published) || 0, lastPublishedAt: Number(c?.lastPublishedAt) || 0 });
       }
     } else if (!isLocalMediaRuntimeOrigin()) {
-      // Mac off: the copies of the texts on GitHub Pages carry each clip's "published" mark
+      // Mac off: the copies of the texts on GitHub Pages carry each clip's "published" mark (and the trailer's)
       await Promise.all(
         docIds.map(async (docId) => {
+          const safeId = docId.replace(/[^a-zA-Z0-9_-]+/g, '_');
           try {
-            const safeId = docId.replace(/[^a-zA-Z0-9_-]+/g, '_');
             const resp = await fetch(`${import.meta.env.BASE_URL}data/viral_clips_${safeId}.json?t=${Date.now()}`, {
               cache: 'no-store',
             });
@@ -74,6 +86,13 @@ async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
             if (!counts.has(docId)) {
               counts.set(docId, { total: clips.length, published: clips.filter((c) => c?.published).length, lastPublishedAt: viralLastPublishedAt(clips) });
             }
+          } catch {}
+          try {
+            if (trailerMarks.has(docId)) return;
+            const resp = await fetch(`${import.meta.env.BASE_URL}data/viral_trailer_${safeId}.json?t=${Date.now()}`, { cache: 'no-store' });
+            if (!resp.ok) return;
+            const copy = await resp.json();
+            if (copy?.published) trailerMarks.set(docId, Number(copy.publishedChangedAt) || Date.parse(String(copy.publishedAt || '')) || 0);
           } catch {}
         })
       );
@@ -110,12 +129,12 @@ export function useViralFullyPublishedDocIds(docIds: string[]): Set<string> {
 }
 
 /**
- * The documentaries for a selector: the one whose viral clip was marked as published last goes first, then the
- * other ones with published clips (newest mark first), then the rest in their usual order.
+ * The documentaries for a selector: the one whose viral clip (or trailer) was marked as published last goes
+ * first, then the other ones with something published (newest mark first), then the rest in their usual order.
  */
 export function useDocsByLastViralPublished<T extends { id: string }>(docs: T[]): T[] {
   useViralFullyPublishedDocIds(docs.map((d) => d.id));
-  const at = (d: T) => counts.get(d.id)?.lastPublishedAt || 0;
+  const at = (d: T) => Math.max(counts.get(d.id)?.lastPublishedAt || 0, trailerMarks.get(d.id) || 0);
   return docs
     .map((d, i) => ({ d, i }))
     .sort((a, b) => at(b.d) - at(a.d) || a.i - b.i)

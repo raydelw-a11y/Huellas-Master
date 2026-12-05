@@ -1,4 +1,4 @@
-import type { TrailerScoreSection, TrailerSfxEvent } from './trailerSound';
+import type { TrailerMusicDrop, TrailerScoreSection, TrailerSfxEvent } from './trailerSound';
 
 // Trailer of a documentary for Viral Clips: its own narration over fast cuts of the documentary's best scenes,
 // black cards between blocks, a burst of very short shots, a question and an end card with the title.
@@ -12,9 +12,25 @@ export interface TrailerRecipeLine {
   display?: string;
   /** Scenes of the documentary shown under this line, the strongest first */
   clips: number[];
+  /**
+   * «Línea del tiempo» only: the year shown big when this line comes in ("1521"; "-480" before Christ).
+   * The dates and the climax have one; the question has "HOY"; the closing line none.
+   */
+  year?: string;
 }
 
+/**
+ * The two kinds of trailer. 'epic': cards, burst, question and end card (the first one made). 'timeline': the
+ * story told by its dates, a counter that runs to the key year and freezes there, the climax and «HOY».
+ * Documentaries take turns, so two in a row never get the same one.
+ */
+export type TrailerTemplate = 'epic' | 'timeline';
+
 export interface TrailerRecipe {
+  /** Which kind of trailer this script is for (none: 'epic', the scripts made before there were two) */
+  template?: TrailerTemplate;
+  /** «Línea del tiempo» only: scenes of the run of years before the climax, in story order */
+  rush?: number[];
   /** Title of the end card */
   title: string;
   /**
@@ -62,6 +78,18 @@ export type TrailerSegment =
     }
   | { type: 'black'; startSec: number; durSec: number; text: string };
 
+/** A year on screen in a «Línea del tiempo» trailer */
+export interface TrailerYearMark {
+  /** What is written ("1521", "480 A. C.", "HOY") */
+  text: string;
+  startSec: number;
+  endSec: number;
+  /** Big in the middle until this second, then it shrinks into the corner and stays there (none: big throughout) */
+  cornerAtSec?: number;
+  /** 'mark': a date's year · 'step': one value of the running counter (cut hard) · 'freeze': the year it stops on */
+  kind: 'mark' | 'step' | 'freeze';
+}
+
 export interface TrailerTimeline {
   bpm: number;
   beatSec: number;
@@ -72,6 +100,15 @@ export interface TrailerTimeline {
   sfx: TrailerSfxEvent[];
   sections: TrailerScoreSection[];
   endCard: { startSec: number; durSec: number; titleAtSec: number; noticeAtSec: number };
+  template?: TrailerTemplate;
+  /** «Línea del tiempo»: the years on screen */
+  years?: TrailerYearMark[];
+  /** «Línea del tiempo»: the second the climax hits (the boom after the frozen counter) */
+  climaxSec?: number;
+  /** Stretches of total silence (no effect, no score, not even a reverb tail): the frozen counter */
+  silences?: Array<{ startSec: number; endSec: number }>;
+  /** Seconds the shots were lengthened so the trailer reaches its minimum length */
+  stretchedSec?: number;
 }
 
 export const TRAILER_FPS = 30;
@@ -94,10 +131,24 @@ const uniqueClips = (list: number[] | undefined, used: Set<number>): number[] =>
 };
 
 /**
- * Lays the trailer out on its beat grid. Every cut falls on a beat (or half a beat in the burst), so the
- * score, the impacts and the picture move together.
+ * Lays the epic trailer out on its beat grid. Every cut falls on a beat (or half a beat in the burst), so the
+ * score, the impacts and the picture move together. With `minTotalSec`, a trailer that would come out shorter
+ * gets longer shots in its body (one beat more per block, in turn, the hook last); the voice never changes.
  */
-export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLine[]): TrailerTimeline {
+export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLine[], opts: { minTotalSec?: number } = {}): TrailerTimeline {
+  const first = planEpicTrailer(recipe, voice, []);
+  const min = Number(opts.minTotalSec) || 0;
+  if (!(min > 0) || first.totalSec >= min - 1e-6) return first;
+  const nBody = recipe.lines.length - 2;
+  const deficit = Math.ceil((min - first.totalSec) / first.beatSec - 1e-6);
+  const extra: number[] = new Array(nBody).fill(0);
+  const order = nBody > 1 ? [...Array.from({ length: nBody - 1 }, (_, k) => k + 1), 0] : [0];
+  for (let k = 0; k < deficit; k++) extra[order[k % order.length]]++;
+  const longer = planEpicTrailer(recipe, voice, extra);
+  return { ...longer, stretchedSec: Number((longer.totalSec - first.totalSec).toFixed(3)) };
+}
+
+function planEpicTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeats: number[]): TrailerTimeline {
   const beat = trailerBeatSec(recipe.bpm);
   const bpm = 60 / beat;
   const lines = recipe.lines;
@@ -138,7 +189,7 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
   for (let i = 0; i < nBody; i++) {
     const blockStart = t;
     const lead = i === 0 ? 0.5 : 0.25;
-    const beats = Math.max(4, Math.ceil((lead + voice[i].durSec + 0.3) / beat - 1e-6));
+    const beats = Math.max(4, Math.ceil((lead + voice[i].durSec + 0.3) / beat - 1e-6)) + Math.max(0, Math.round(extraBeats[i] || 0));
     const p = nBody > 1 ? i / (nBody - 1) : 0;
     const per = p < 0.3 ? 4 : p < 0.7 ? 3 : 2;
     const clips = uniqueClips(lines[i].clips, used);
@@ -246,6 +297,493 @@ export function planTrailerTimeline(recipe: TrailerRecipe, voice: TrailerVoiceLi
     sfx,
     sections,
     endCard: { startSec: endStart, durSec: endDur, titleAtSec: endStart + 0.1, noticeAtSec: endStart + endLead },
+    template: 'epic',
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------
+// «Línea del tiempo»
+// The story told by its dates: the first year alone on black with a slow clock; each date with its year big
+// on screen (it then shrinks into the corner), two or three shots and one sentence; the years then run faster
+// and faster towards the key year while the clock speeds up; the counter freezes on that year over black with
+// a second of total silence; the climax hits (a boom, the strongest shot and the key sentence, then a short
+// burst with a boom on every shot); the counter jumps to «HOY» for the question; the end card closes.
+// ---------------------------------------------------------------------------------------------------
+
+/** A year as a number, for the counter (negative before Christ), or null when it is not one ("HOY"). */
+export function trailerYearNumber(year: unknown): number | null {
+  const s = String(year ?? '').replace(/\s+/g, ' ').trim();
+  const m = s.match(/^(-)?\s*(\d{1,4})(?:\s*(a\.?\s*(?:de\s*)?c\.?|d\.?\s*(?:de\s*)?c\.?))?$/i);
+  if (!m) return null;
+  const n = Number(m[2]);
+  return m[1] || /^a/i.test(m[3] || '') ? -n : n;
+}
+
+/** A year as it is written on screen: its digits ("480 A. C." before Christ); anything else in capitals. */
+export function trailerYearText(year: unknown): string {
+  const n = typeof year === 'number' ? year : trailerYearNumber(year);
+  if (n !== null && Number.isFinite(n)) return n < 0 ? `${-n} A. C.` : String(n);
+  return String(year ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLocaleUpperCase('es-ES')
+    .slice(0, 12);
+}
+
+/** Ticks of a clock that speeds up exponentially over `durSec`: from one every `firstGapSec` to one every `lastGapSec`. */
+function acceleratingTicks(durSec: number, firstGapSec: number, lastGapSec = 0.075): number[] {
+  if (!(durSec > 0.3)) return [];
+  const r0 = 1 / Math.max(lastGapSec, firstGapSec);
+  const r1 = 1 / lastGapSec;
+  const out: number[] = [];
+  if (r1 <= r0 * 1.01) {
+    for (let t = 0; t < durSec - 0.03; t += 1 / r0) out.push(Number(t.toFixed(4)));
+    return out;
+  }
+  const lambda = Math.log(r1 / r0) / durSec;
+  for (let k = 0; k < 600; k++) {
+    const t = Math.log(1 + (k * lambda) / r0) / lambda;
+    if (t > durSec - 0.03) break;
+    out.push(Number(t.toFixed(4)));
+  }
+  return out;
+}
+
+/** Lengths (in beats, whole or half) of the run of years' shots: ever shorter, adding up to `beats`. */
+function rushShotBeats(count: number, beats: number): number[] {
+  const halves = Math.max(1, Math.round(beats * 2));
+  const m = Math.max(1, Math.min(count, halves));
+  const w = Array.from({ length: m }, (_, k) => Math.pow(1 - k / m, 1.4) + 0.15);
+  const sw = w.reduce((a, b) => a + b, 0);
+  const d = w.map((x) => Math.max(1, Math.round((x / sw) * halves)));
+  let diff = halves - d.reduce((a, b) => a + b, 0);
+  // The difference goes to (or comes from) the first, longest shots
+  for (let k = 0; diff !== 0 && k < 10000; k++) {
+    const j = k % m;
+    if (diff > 0) {
+      d[j]++;
+      diff--;
+    } else if (d[j] > 1) {
+      d[j]--;
+      diff++;
+    }
+  }
+  return d.map((h) => h / 2);
+}
+
+export interface TimelinePlanOptions {
+  /**
+   * Second where the climax should hit (the song's big impact). The dates and the run of years stretch or
+   * shrink, in whole beats, to bring it there; `climaxSec` in the result says where it landed.
+   */
+  climaxAtSec?: number;
+  /** The trailer never comes out shorter than this: what comes after the climax gets longer first, then the dates */
+  minTotalSec?: number;
+  /** Bringing the climax later never makes the trailer longer than this (Facebook takes reels of up to 90 s) */
+  maxTotalSec?: number;
+}
+
+/** Lays a «Línea del tiempo» trailer out on its beat grid. */
+export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLine[], opts: TimelinePlanOptions = {}): TrailerTimeline {
+  const beat = trailerBeatSec(recipe.bpm);
+  const bpm = 60 / beat;
+  const lines = recipe.lines;
+  if (lines.length < 6) throw new Error('El tráiler «Línea del tiempo» necesita al menos tres fechas, el clímax, la pregunta y el cierre.');
+  if (voice.length !== lines.length) throw new Error('Falta la voz de alguna línea del tráiler.');
+  const closing = lines.length - 1;
+  const question = lines.length - 2;
+  const climax = lines.length - 3;
+  const nDates = climax;
+  for (let i = 0; i <= climax; i++) {
+    if (!String(lines[i].year || '').trim()) throw new Error(`A la línea ${i + 1} del tráiler le falta su año.`);
+  }
+  const hero = uniqueClips(recipe.hero, new Set())[0];
+  if (hero === undefined) throw new Error('El tráiler no tiene escena para la pantalla final.');
+  // The climax's and the question's scenes are never taken by the run of years
+  const reserved = new Set<number>([hero, ...lines[climax].clips, ...lines[question].clips]);
+
+  const openBeats = 3;
+  // Close to one second of silence, in whole beats
+  const freezeBeats = Math.max(1, Math.round(1 / beat));
+  const dateLead = (i: number) => (i === 0 ? 0.25 : 0.9);
+  const dateNeed = lines.slice(0, nDates).map((_, i) => Math.ceil((dateLead(i) + voice[i].durSec + 0.35) / beat - 1e-6));
+  const dateWant = dateNeed.map((need, i) => Math.max(need, i === 0 ? 8 : 11, Math.ceil((dateLead(i) + voice[i].durSec + 1.1) / beat - 1e-6)));
+  const rushCount = uniqueClips(recipe.rush, new Set([...reserved, ...lines.slice(0, nDates).flatMap((l) => l.clips)])).length;
+  const rushWant = rushCount >= 8 ? 20 : Math.max(12, Math.round(rushCount * 2.5));
+  const dateBeats = [...dateWant];
+  let rushBeats = rushWant;
+
+  let hoyExtra = 0;
+  let endExtra = 0;
+  let climaxExtra = 0;
+  const r6 = (x: number) => Number(x.toFixed(6));
+  const spread = (beats: number, n: number): number[] => {
+    const base = Math.floor(beats / n);
+    const extra = beats - base * n;
+    return Array.from({ length: n }, (_, k) => base + (k < extra ? 1 : 0));
+  };
+
+  // The climax brought to its second: more (or less) run of years and air in the dates, taking turns
+  const flexToward = (target: number, naturalTotal: number) => {
+    const maxTotal = Number(opts.maxTotalSec) || 88;
+    const pre = () => openBeats + dateBeats.reduce((a, b) => a + b, 0) + rushBeats + freezeBeats;
+    let delta = Math.round(target / beat) - pre();
+    let turn = 0;
+    let grown = 0;
+    while (delta > 0) {
+      // Never past the longest a reel may last
+      if (naturalTotal + (grown + 1) * beat > maxTotal + 1e-6) break;
+      const rushRoom = rushBeats < 26;
+      let date = -1;
+      for (let i = 1; i < nDates; i++) {
+        if (dateBeats[i] - dateWant[i] >= 4) continue;
+        if (date < 0 || dateBeats[i] - dateWant[i] < dateBeats[date] - dateWant[date]) date = i;
+      }
+      if (date < 0 && dateBeats[0] - dateWant[0] < 3) date = 0;
+      if (!rushRoom && date < 0) break;
+      if (rushRoom && (turn % 2 === 0 || date < 0)) rushBeats++;
+      else dateBeats[date]++;
+      grown++;
+      delta--;
+      turn++;
+    }
+    while (delta < 0) {
+      let date = -1;
+      for (let i = 0; i < nDates; i++) {
+        if (dateBeats[i] <= dateNeed[i]) continue;
+        if (date < 0 || dateBeats[i] - dateNeed[i] > dateBeats[date] - dateNeed[date]) date = i;
+      }
+      const rushRoom = rushBeats > 12;
+      if (!rushRoom && date < 0) break;
+      if (date >= 0 && (turn % 2 === 0 || !rushRoom)) dateBeats[date]--;
+      else rushBeats--;
+      delta++;
+      turn++;
+    }
+  };
+
+  const build = (): TrailerTimeline => {
+    const segments: TrailerSegment[] = [];
+    const voiceAt: TrailerTimeline['voice'] = [];
+    const sfx: TrailerSfxEvent[] = [];
+    const sections: TrailerScoreSection[] = [];
+    const years: TrailerYearMark[] = [];
+    const used = new Set<number>([hero]);
+    let t = 0;
+    let side = 1;
+    let tickN = 0;
+    const tick = (at: number, gain: number) => sfx.push({ kind: 'tick', t: at, gain, tock: tickN++ % 2 === 1 });
+    const pushShots = (clips: number[], beatsList: number[], role: 'body' | 'burst' | 'question', zoomOf?: (k: number) => number) => {
+      clips.forEach((clip, k) => {
+        const durSec = beatsList[k] * beat;
+        segments.push({ type: 'shot', clip, startSec: t, durSec, role, zoom: zoomOf ? zoomOf(k) : 1 });
+        used.add(clip);
+        t = r6(t + durSec);
+      });
+    };
+
+    // 1. The first year, alone on black, over a slow clock
+    const openDur = openBeats * beat;
+    segments.push({ type: 'black', startSec: 0, durSec: openDur, text: '' });
+    sections.push({ startSec: 0, endSec: openDur, level: 1 });
+    sfx.push({ kind: 'toll', t: 0.25, gain: 0.85 });
+    for (let k = 0; k * 2 * beat < openDur - 1e-6; k++) tick(k * 2 * beat, 0.62);
+    t = r6(openDur);
+
+    // 2. The dates: the year (with its low note), two or three shots and the sentence
+    for (let i = 0; i < nDates; i++) {
+      const blockStart = t;
+      const beats = dateBeats[i];
+      const clips = uniqueClips(lines[i].clips, used);
+      if (clips.length === 0) throw new Error(`La fecha ${i + 1} del tráiler no tiene escenas disponibles.`);
+      const n = Math.max(1, Math.min(clips.length, 3, Math.max(2, Math.round(beats / 4.5))));
+      const beatsList = spread(beats, n);
+      if (i > 0) sfx.push({ kind: 'toll', t: blockStart, gain: 0.8 });
+      let cutT = blockStart;
+      for (let k = 0; k < n; k++) {
+        if (k > 0) {
+          sfx.push({ kind: 'whoosh', t: cutT, gain: 0.3, pan: side });
+          side = -side;
+        }
+        cutT += beatsList[k] * beat;
+      }
+      pushShots(clips.slice(0, n), beatsList, 'body');
+      voiceAt.push({ line: i, startSec: blockStart + dateLead(i), durSec: voice[i].durSec });
+      // The clock: a tick every two beats in the first dates, every beat in the later ones
+      const gap = i < Math.ceil(nDates / 2) ? 2 : 1;
+      for (let at = blockStart; at < t - 1e-6; at = r6(at + gap * beat)) tick(at, 0.45 + 0.12 * (i / Math.max(1, nDates - 1)));
+      const p = nDates > 1 ? i / (nDates - 1) : 0;
+      sections.push({ startSec: blockStart, endSec: t, level: i === 0 ? 1 : p < 0.55 ? 2 : 3 });
+      years.push({
+        text: trailerYearText(lines[i].year),
+        // The first year already came in on black
+        startSec: i === 0 ? 0.25 : blockStart,
+        endSec: t,
+        cornerAtSec: i === 0 ? blockStart + 0.1 : blockStart + Math.min(1.3, (t - blockStart) * 0.35),
+        kind: 'mark',
+      });
+    }
+
+    // 3. The run of years: ever shorter shots, the clock speeding up, the counter running towards the key year
+    const rushStart = t;
+    const pool = uniqueClips(recipe.rush, new Set([...used, ...reserved]));
+    // Too few scenes of its own: the ones the dates did not show
+    for (let i = 0; i < nDates && pool.length < 8; i++) {
+      for (const c of uniqueClips(lines[i].clips, new Set([...used, ...reserved]))) if (!pool.includes(c) && pool.length < 8) pool.push(c);
+    }
+    if (pool.length < 3) throw new Error('La carrera de años necesita al menos tres escenas más (campo «Carrera de años» del guion).');
+    const rushClips = pool.slice(0, Math.min(12, rushBeats * 2));
+    pushShots(rushClips, rushShotBeats(rushClips.length, rushBeats), 'burst', (k) => (k % 2 === 1 ? 1.08 : 1));
+    const rushDur = t - rushStart;
+    // The riser stops dead where the silence begins
+    sfx.push({ kind: 'riser', t: rushStart, dur: rushDur, gain: 0.95 });
+    sections.push({ startSec: rushStart, endSec: t, level: 4 });
+    const ticks = acceleratingTicks(rushDur, beat);
+    for (const at of ticks) tick(rushStart + at, 0.54 + 0.42 * (at / rushDur));
+    // The counter runs some twenty years up to the key year: from the last date when that is far enough back,
+    // otherwise from earlier (never from before the first date), so it always looks like time running
+    const yLast = trailerYearNumber(lines[nDates - 1].year);
+    const y1 = trailerYearNumber(lines[climax].year);
+    const dateYears = lines
+      .slice(0, nDates)
+      .map((l) => trailerYearNumber(l.year))
+      .filter((y): y is number => y !== null);
+    const y0 = yLast !== null && y1 !== null ? (y1 - yLast >= 20 ? yLast : Math.max(Math.min(...dateYears), y1 - 20)) : null;
+    if (y0 !== null && y1 !== null && y1 - y0 >= 2 && ticks.length >= 2) {
+      // The counter changes on the clock's ticks, so it speeds up with them
+      const K = Math.min(y1 - y0 - 1, 28, ticks.length);
+      for (let k = 0; k < K; k++) {
+        const from = ticks[Math.floor((k * ticks.length) / K)];
+        const to = k + 1 < K ? ticks[Math.floor(((k + 1) * ticks.length) / K)] : rushDur;
+        years.push({
+          text: trailerYearText(y0 + Math.round(((k + 1) * (y1 - y0)) / (K + 1))),
+          startSec: r6(rushStart + from),
+          endSec: r6(rushStart + to),
+          kind: 'step',
+        });
+      }
+    }
+
+    // 4. The counter stops on the key year: black and total silence
+    const freezeStart = t;
+    const freezeDur = freezeBeats * beat;
+    segments.push({ type: 'black', startSec: t, durSec: freezeDur, text: '' });
+    sections.push({ startSec: t, endSec: t + freezeDur, level: 0 });
+    t = r6(t + freezeDur);
+    const climaxAt = t;
+
+    // 5. The climax: a boom, the strongest shot and the key sentence; then a short burst, a boom on every shot
+    sfx.push({ kind: 'boom', t: climaxAt, gain: 1.15 }, { kind: 'subdrop', t: climaxAt + 0.04, dur: 1.8, gain: 0.8 });
+    {
+      const blockStart = t;
+      const beats = Math.max(4, Math.ceil((0.35 + voice[climax].durSec + 0.35) / beat - 1e-6)) + climaxExtra;
+      const clips = uniqueClips(lines[climax].clips, used);
+      if (clips.length === 0) throw new Error('El clímax del tráiler no tiene escenas disponibles.');
+      const n = Math.max(1, Math.min(clips.length, beats >= 7 ? 2 : 1));
+      pushShots(clips.slice(0, n), spread(beats, n), 'body');
+      voiceAt.push({ line: climax, startSec: blockStart + 0.35, durSec: voice[climax].durSec });
+      sections.push({ startSec: blockStart, endSec: t, level: 5 });
+    }
+    const burst = uniqueClips(recipe.burst, used).slice(0, 6);
+    if (burst.length >= 3) {
+      const burstStart = t;
+      // Whole beats in all (an even number of half-beat shots), so what follows stays on the grid
+      let nShort = Math.floor(burst.length / 2);
+      if (nShort % 2 === 1) nShort--;
+      const list = burst.map((_, k) => (k < burst.length - nShort ? 1 : 0.5));
+      let cutT = burstStart;
+      burst.forEach((_, k) => {
+        sfx.push({ kind: 'boom', t: cutT, gain: 0.55 + 0.45 * (k / Math.max(1, burst.length - 1)) });
+        cutT += list[k] * beat;
+      });
+      pushShots(burst, list, 'burst', (k) => (k % 2 === 1 ? 1.12 : 1));
+      sections.push({ startSec: burstStart, endSec: t, level: 5 });
+    }
+    years.push({ text: trailerYearText(lines[climax].year), startSec: freezeStart, endSec: t, cornerAtSec: climaxAt, kind: 'freeze' });
+
+    // 6. The counter jumps to «HOY»: the music drops, a shot of what remains and the question
+    {
+      const blockStart = t;
+      sfx.push({ kind: 'boom', t: blockStart, gain: 1 }, { kind: 'toll', t: blockStart, gain: 0.9 });
+      const lead = 1.0;
+      const beats = Math.max(8, Math.ceil((lead + voice[question].durSec + 0.7) / beat - 1e-6)) + hoyExtra;
+      const clips = uniqueClips(lines[question].clips, used);
+      if (clips.length === 0) throw new Error('La pregunta del tráiler no tiene escenas disponibles.');
+      const n = Math.max(1, Math.min(clips.length, 3, Math.round(beats / 5.5)));
+      pushShots(clips.slice(0, n), spread(beats, n), 'question');
+      voiceAt.push({ line: question, startSec: blockStart + lead, durSec: voice[question].durSec });
+      sections.push({ startSec: blockStart, endSec: t, level: 1 });
+      years.push({
+        text: trailerYearText(String(lines[question].year || '').trim() || 'HOY'),
+        startSec: blockStart,
+        endSec: t,
+        cornerAtSec: blockStart + 1.3,
+        kind: 'mark',
+      });
+      const riserDur = Math.min(t - blockStart - 0.2, 2 * beat);
+      if (riserDur > 0.6) sfx.push({ kind: 'riser', t: t - riserDur, dur: riserDur, gain: 0.6 });
+    }
+
+    // 7. End card: the title with the low note and a boom; the closing line waits for them to pass
+    const endStart = t;
+    const endLead = 1.6;
+    const endBeats = Math.ceil((endLead + voice[closing].durSec + 1.6) / beat - 1e-6) + endExtra;
+    const endDur = endBeats * beat;
+    segments.push({ type: 'shot', clip: hero, startSec: endStart, durSec: endDur, role: 'end', zoom: 1 });
+    voiceAt.push({ line: closing, startSec: endStart + endLead, durSec: voice[closing].durSec });
+    sfx.push(
+      { kind: 'toll', t: endStart, gain: 1 },
+      { kind: 'boom', t: endStart, gain: 0.8 },
+      { kind: 'boom', t: Math.min(endStart + endDur - 1.3, endStart + endLead + voice[closing].durSec + 0.15), gain: 1 }
+    );
+    sections.push({ startSec: endStart, endSec: endStart + endDur, level: 1 });
+    t = r6(endStart + endDur);
+
+    return {
+      bpm,
+      beatSec: beat,
+      totalSec: t,
+      segments,
+      voice: voiceAt,
+      sfx,
+      sections,
+      endCard: { startSec: endStart, durSec: endDur, titleAtSec: endStart + 0.1, noticeAtSec: endStart + endLead },
+      template: 'timeline',
+      years,
+      climaxSec: climaxAt,
+      silences: [{ startSec: freezeStart, endSec: climaxAt }],
+    };
+  };
+
+  let timeline = build();
+  const target = Number(opts.climaxAtSec);
+  if (Number.isFinite(target) && target > 0 && Math.abs(target - Number(timeline.climaxSec)) > beat / 2) {
+    flexToward(target, timeline.totalSec);
+    timeline = build();
+  }
+  const min = Number(opts.minTotalSec) || 0;
+  if (min > 0 && timeline.totalSec < min - 1e-6) {
+    const before = timeline.totalSec;
+    let deficit = Math.ceil((min - timeline.totalSec) / beat - 1e-6);
+    // After the climax first, so it keeps its place on the song's impact; the dates only when that is not enough
+    while (deficit > 0 && (hoyExtra < 6 || endExtra < 4 || climaxExtra < 3)) {
+      if (hoyExtra < 6) {
+        hoyExtra++;
+        deficit--;
+      }
+      if (deficit > 0 && endExtra < 4) {
+        endExtra++;
+        deficit--;
+      }
+      if (deficit > 0 && climaxExtra < 3) {
+        climaxExtra++;
+        deficit--;
+      }
+    }
+    for (let k = 0; deficit > 0 && k < 400; k++) {
+      dateBeats[nDates > 1 ? 1 + (k % (nDates - 1)) : 0]++;
+      deficit--;
+    }
+    timeline = build();
+    timeline.stretchedSec = Number((timeline.totalSec - before).toFixed(3));
+  }
+  return timeline;
+}
+
+export interface TimelineMusicFit {
+  /** Second of the song (at the trailer's speed) under the trailer's first frame; negative: the song comes in that late */
+  fromSec: number;
+  /** Where the climax should hit in the trailer */
+  climaxAtSec: number;
+  drop: TrailerMusicDrop;
+}
+
+/**
+ * Where the song goes under a «Línea del tiempo» trailer, so that its big impact falls on the climax. Of the
+ * song's impacts (`drops`, in seconds at the trailer's speed) the best one is picked: strong, close to where the
+ * climax falls by itself, and reachable by moving the climax within [minClimaxSec, maxClimaxSec] and letting the
+ * song come in up to `maxLateSec` after the first frame — always with song left for everything after the
+ * climax (`tailSec`). Null when none fits.
+ */
+export function pickTimelineMusicFit(opts: {
+  drops: TrailerMusicDrop[];
+  songSec: number;
+  naturalClimaxSec: number;
+  minClimaxSec: number;
+  maxClimaxSec: number;
+  tailSec: number;
+  maxLateSec?: number;
+}): TimelineMusicFit | null {
+  const maxLate = opts.maxLateSec ?? 6;
+  let best: TimelineMusicFit | null = null;
+  let bestCost = Infinity;
+  for (const d of opts.drops) {
+    // Song left after the impact for the climax, the burst, «HOY» and the end card
+    if (d.sec + opts.tailSec > opts.songSec + 0.5) continue;
+    const climaxAtSec = Math.max(opts.minClimaxSec, Math.min(opts.maxClimaxSec, d.sec));
+    const fromSec = d.sec - climaxAtSec;
+    if (fromSec < -maxLate) continue;
+    const cost = -d.strength + 0.25 * Math.abs(climaxAtSec - opts.naturalClimaxSec) + (fromSec < 0 ? 0.6 * -fromSec : 0.08 * fromSec);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = { fromSec: Number(fromSec.toFixed(4)), climaxAtSec: Number(climaxAtSec.toFixed(4)), drop: d };
+    }
+  }
+  return best;
+}
+
+/**
+ * The years of a «Línea del tiempo» trailer as an ASS style and its events (added to the captions' file): big
+ * in the middle of the picture, then small in the corner under the logo; the counter's values cut hard.
+ */
+export function trailerYearAss(opts: {
+  outW: number;
+  outH: number;
+  marks: TrailerYearMark[];
+  /** Top-left corner of the small year, in pixels */
+  corner: { x: number; y: number };
+}): { style: string; events: string[] } {
+  const { outW, outH } = opts;
+  const big = Math.round(outH * 0.16);
+  const small = 0.34;
+  const cx = Math.round(outW / 2);
+  const cy = Math.round(outH * 0.44);
+  // League Gothic is narrow: a digit or a capital takes about 0.42 of the letter size
+  const widthOf = (text: string, size: number) =>
+    [...text].reduce((w, ch) => w + (/\s/.test(ch) ? 0.2 : ch === '.' ? 0.16 : 0.42), 0) * size;
+  const events: string[] = [];
+  for (const m of opts.marks) {
+    const text = String(m.text || '')
+      .replace(/[{}\\]/g, '')
+      .trim();
+    if (!text || !(m.endSec > m.startSec + 0.02)) continue;
+    // A long one ("480 A. C.") is made smaller, never wider than 80% of the picture
+    const size = Math.round(Math.min(m.kind === 'freeze' ? big * 1.12 : big, (outW * 0.8) / Math.max(0.5, widthOf(text, 1))));
+    let tags = `\\an5\\fs${size}\\blur1.5`;
+    if (m.kind === 'step') {
+      tags += `\\pos(${cx},${cy})`;
+    } else {
+      const fadeIn = m.kind === 'freeze' ? 0 : 140;
+      const pop = m.kind === 'freeze' ? '' : `\\fscx92\\fscy92\\t(0,260,\\fscx100\\fscy100)`;
+      if (m.cornerAtSec !== undefined && m.cornerAtSec < m.endSec - 0.25) {
+        const t1 = Math.max(0, Math.round((m.cornerAtSec - m.startSec) * 1000));
+        const t2 = t1 + 380;
+        const kx = Math.round(opts.corner.x + (widthOf(text, size) * small) / 2);
+        const ky = Math.round(opts.corner.y + size * small * 0.5);
+        tags +=
+          `\\move(${cx},${cy},${kx},${ky},${t1},${t2})\\fad(${fadeIn},160)${pop}` +
+          (m.kind === 'freeze' && t1 > 0 ? `\\t(0,${t1},\\fscx106\\fscy106)` : '') +
+          `\\t(${t1},${t2},\\fscx${Math.round(small * 100)}\\fscy${Math.round(small * 100)})`;
+      } else {
+        const dur = Math.round((m.endSec - m.startSec) * 1000);
+        tags += `\\pos(${cx},${cy})\\fad(${fadeIn},160)${pop || `\\t(0,${dur},\\fscx106\\fscy106)`}`;
+      }
+    }
+    events.push(`Dialogue: 7,${assTime(m.startSec)},${assTime(m.endSec)},TrailerYear,,0,0,0,,{${tags}}${text}`);
+  }
+  return {
+    style: `Style: TrailerYear,League Gothic,${big},&H00E9F1F6,&H00E9F1F6,&H5A000000,&H00000000,0,0,0,0,100,100,4,0,1,4,0,5,40,40,40,1`,
+    events,
   };
 }
 

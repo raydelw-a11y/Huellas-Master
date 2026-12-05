@@ -7,7 +7,7 @@ import fs from 'fs';
 
 export const TRAILER_SR = 48000;
 
-export type TrailerSfxKind = 'boom' | 'hit' | 'riser' | 'whoosh' | 'braam' | 'subdrop';
+export type TrailerSfxKind = 'boom' | 'hit' | 'riser' | 'whoosh' | 'braam' | 'subdrop' | 'tick' | 'toll';
 
 export interface TrailerSfxEvent {
   kind: TrailerSfxKind;
@@ -19,6 +19,8 @@ export interface TrailerSfxEvent {
   pan?: number;
   /** Impacts only: ring of struck steel on top of the drum */
   metal?: boolean;
+  /** Clock ticks only: the "tock", a little lower and softer than the tick */
+  tock?: boolean;
 }
 
 /**
@@ -273,6 +275,63 @@ function addBraam(out: Stereo, t: number, dur: number, gain: number, rnd: () => 
       const y = lp2[ch].run(Math.tanh(3.2 * lp1[ch].run(sum * 0.11))) * 0.42;
       if (i >= 0) out[ch][i] += gain * amp * (y + sub);
     }
+  }
+}
+
+/** Clock tick: a short, dry click of wood and metal (the part a phone speaker plays well). */
+function addTick(out: Stereo, t: number, gain: number, tock: boolean, rnd: () => number) {
+  const start = Math.round(t * TRAILER_SR);
+  const len = Math.round(0.1 * TRAILER_SR);
+  const f0 = tock ? 1650 : 2300;
+  const bp = new Biquad().set('bp', f0 * 1.45, 2.2);
+  const mk = noiseMakeup((f0 * 1.45) / 2.2);
+  const ph = rnd() * Math.PI;
+  const bodyF = tock ? 430 : 560;
+  for (let n = 0; n < len; n++) {
+    const i = start + n;
+    if (i < 0) continue;
+    if (i >= out[0].length) break;
+    const tt = n / TRAILER_SR;
+    const click = bp.run(rnd()) * mk * 0.24 * Math.exp(-tt / 0.0045);
+    const ring = Math.sin(2 * Math.PI * f0 * tt + ph) * 0.17 * (1 - Math.exp(-tt / 0.0006)) * Math.exp(-tt / 0.013);
+    const body = Math.sin(2 * Math.PI * bodyF * tt) * 0.11 * (1 - Math.exp(-tt / 0.001)) * Math.exp(-tt / 0.02);
+    const v = (click + ring + body) * (tock ? 0.82 : 1);
+    out[0][i] += gain * v;
+    out[1][i] += gain * v;
+  }
+}
+
+/**
+ * Low note on a change of year: a deep struck tone (a sub, a few low partials and the felt of the hammer). Its
+ * root is low enough that its pitch hardly fights the song's key; the upper partials are what a phone plays.
+ */
+function addToll(out: Stereo, t: number, gain: number, rnd: () => number) {
+  const start = Math.round(t * TRAILER_SR);
+  const len = Math.round(3.4 * TRAILER_SR);
+  const f0 = 49;
+  const partials = [
+    { m: 1, a: 0.42, d: 1.7 },
+    { m: 2, a: 0.32, d: 1.2 },
+    { m: 3.01, a: 0.24, d: 0.8 },
+    { m: 4.03, a: 0.16, d: 0.55 },
+    { m: 5.08, a: 0.1, d: 0.38 },
+    { m: 6.2, a: 0.06, d: 0.26 },
+  ];
+  const ph = partials.map(() => rnd() * Math.PI);
+  const felt = new Biquad().set('lp', 900, 0.7);
+  const feltMk = noiseMakeup(900);
+  for (let n = 0; n < len; n++) {
+    const i = start + n;
+    if (i < 0) continue;
+    if (i >= out[0].length) break;
+    const tt = n / TRAILER_SR;
+    let v = 0;
+    for (let k = 0; k < partials.length; k++) v += partials[k].a * Math.sin(2 * Math.PI * f0 * partials[k].m * tt + ph[k]) * Math.exp(-tt / partials[k].d);
+    v *= 1 - Math.exp(-tt / 0.004);
+    v += felt.run(rnd()) * feltMk * 0.07 * Math.exp(-tt / 0.03);
+    const y = Math.tanh(1.3 * v) * 0.8;
+    out[0][i] += gain * y;
+    out[1][i] += gain * y;
   }
 }
 
@@ -564,6 +623,25 @@ function shapeScoreArc(buf: Stereo, sections: TrailerScoreSection[]) {
   }
 }
 
+/** Total silence over the given stretches: a quick fade into each one; what starts at its end is left whole. */
+function applySilences(buf: Stereo, silences?: Array<{ startSec: number; endSec: number }>) {
+  if (!silences?.length) return;
+  const total = buf[0].length;
+  const fade = Math.round(0.015 * TRAILER_SR);
+  for (const s of silences) {
+    const a = Math.max(0, Math.round(s.startSec * TRAILER_SR));
+    const b = Math.min(total, Math.round(s.endSec * TRAILER_SR));
+    if (b <= a) continue;
+    for (let i = Math.max(0, a - fade); i < a; i++) {
+      const g = (a - i) / fade;
+      buf[0][i] *= g;
+      buf[1][i] *= g;
+    }
+    buf[0].fill(0, a, b);
+    buf[1].fill(0, a, b);
+  }
+}
+
 /**
  * Writes the two stems of a trailer's sound. Both are as long as the trailer; anything still ringing at the
  * end is faded over the last 60 ms.
@@ -577,6 +655,8 @@ export function renderTrailerSound(opts: {
   /** Left out (no score stem is written) when the trailer has a real music track */
   scoreFile?: string;
   seed?: number;
+  /** Stretches of total silence: not even the room's tail of what came before rings there */
+  silences?: Array<{ startSec: number; endSec: number }>;
 }): TrailerSoundResult {
   const total = Math.ceil(opts.durationSec * TRAILER_SR);
   const rnd = mulberry32(opts.seed ?? 31);
@@ -592,8 +672,11 @@ export function renderTrailerSound(opts: {
     else if (e.kind === 'whoosh') addWhoosh(sfx, t, g, e.pan ?? 1, rnd);
     else if (e.kind === 'braam') addBraam(sfx, t, Math.max(0.8, e.dur ?? 2.8), g, rnd);
     else if (e.kind === 'subdrop') addSubDrop(sfx, t, Math.max(0.5, e.dur ?? 1.6), g);
+    else if (e.kind === 'tick') addTick(sfx, t, g, Boolean(e.tock), rnd);
+    else if (e.kind === 'toll') addToll(sfx, t, g, rnd);
   }
   addReverb(sfx, 0.5);
+  applySilences(sfx, opts.silences);
   const finish = (buf: Stereo, ceiling: number) => {
     const peak = peakOf(buf);
     const k = peak > ceiling ? ceiling / peak : 1;
@@ -611,6 +694,7 @@ export function renderTrailerSound(opts: {
     renderScore(score, opts.durationSec, opts.bpm, opts.sections, rnd);
     addReverb(score, 0.4);
     shapeScoreArc(score, opts.sections);
+    applySilences(score, opts.silences);
     scorePeak = finish(score, 0.85);
     writeStereoWav(opts.scoreFile, score);
   }
@@ -771,6 +855,110 @@ export function analyzeTrailerMusic(x: Float32Array, sr: number): TrailerMusicAn
     durationSec: Number(durationSec.toFixed(3)),
     beatStrength: Number((best / envMean).toFixed(2)),
   };
+}
+
+export interface TrailerMusicDrop {
+  /** Second of the track where the impact hits */
+  sec: number;
+  /** How much louder the track is after it than before it (dB, low end counted half again) */
+  strength: number;
+}
+
+/**
+ * The impacts a song builds up to (its "drops"): where it jumps from a quieter stretch into a loud one that
+ * lasts. `x` is the track in mono. Up to `max` of them, at least 4 s apart, strongest first; `sec` is the
+ * attack of the hit itself (the steepest rise, read to 5 ms).
+ */
+export function findTrailerMusicDrops(x: Float32Array, sr: number, max = 6): TrailerMusicDrop[] {
+  const hop = Math.max(1, Math.round(sr * 0.05));
+  const hopSec = hop / sr;
+  const n = Math.floor(x.length / hop);
+  if (n < 200) return [];
+  const lp = new Biquad().set('lp', 220, 0.7);
+  const db = new Float64Array(n);
+  const dbLow = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let a = 0;
+    let b = 0;
+    for (let j = i * hop; j < (i + 1) * hop; j++) {
+      const v = x[j];
+      const l = lp.run(v);
+      a += v * v;
+      b += l * l;
+    }
+    db[i] = 10 * Math.log10(1e-10 + a / hop);
+    dbLow[i] = 10 * Math.log10(1e-10 + b / hop);
+  }
+  // Running sums, so the mean of any stretch is one subtraction
+  const sum = new Float64Array(n + 1);
+  const sumLow = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    sum[i + 1] = sum[i] + db[i];
+    sumLow[i + 1] = sumLow[i] + dbLow[i];
+  }
+  const mean = (s: Float64Array, a: number, b: number) => {
+    const lo = Math.max(0, a);
+    const hi = Math.min(n, b);
+    return hi > lo ? (s[hi] - s[lo]) / (hi - lo) : -100;
+  };
+  // What "loud" means in this song: its 90th percentile
+  const sorted = Array.from(db).sort((p, q) => p - q);
+  const loud = sorted[Math.floor(sorted.length * 0.9)];
+  const after = Math.round(3 / hopSec);
+  const before = Math.round(4 / hopSec);
+  const gap = Math.round(0.25 / hopSec);
+  const score = new Float64Array(n);
+  for (let i = before; i + after < n; i++) {
+    const a = mean(sum, i, i + after);
+    // The impact leads into one of the song's loud stretches
+    if (a < loud - 6) continue;
+    // What counts is the jump that lasts (a drum hit inside a loud passage is not an impact): the attack
+    // right at the hit only helps choose between two equal jumps
+    const jump = a - mean(sum, i - before, i - gap);
+    if (jump < 2) continue;
+    const lowJump = mean(sumLow, i, i + after) - mean(sumLow, i - before, i - gap);
+    const attack = db[Math.min(n - 1, i + 1)] - db[Math.max(0, i - 2)];
+    score[i] = jump + 0.5 * Math.max(0, lowJump) + 0.15 * Math.max(0, Math.min(15, attack));
+  }
+  const candidates = Array.from(score.keys())
+    .filter((i) => score[i] > 2.5)
+    .sort((p, q) => score[q] - score[p]);
+  const picked: Array<{ i: number; sec: number; strength: number }> = [];
+  const sep = Math.round(4 / hopSec);
+  const reach = Math.round(0.4 / hopSec);
+  for (const i of candidates) {
+    if (picked.some((p) => Math.abs(p.i - i) < sep)) continue;
+    // The hit itself: the steepest rise within 0.4 s…
+    let best = i;
+    let bestRise = -Infinity;
+    for (let k = Math.max(1, i - reach); k <= Math.min(n - 1, i + reach); k++) {
+      const r = db[k] - db[k - 1];
+      if (r > bestRise) {
+        bestRise = r;
+        best = k;
+      }
+    }
+    // …and then to 5 ms inside that step
+    const fine = Math.max(1, Math.round(sr * 0.005));
+    const from = Math.max(0, (best - 1) * hop);
+    const to = Math.min(x.length - fine, (best + 1) * hop);
+    let prev = -100;
+    let hitSample = best * hop;
+    let hitRise = -Infinity;
+    for (let s = from; s < to; s += fine) {
+      let e = 0;
+      for (let j = s; j < s + fine; j++) e += x[j] * x[j];
+      const d = 10 * Math.log10(1e-10 + e / fine);
+      if (s > from && d - prev > hitRise) {
+        hitRise = d - prev;
+        hitSample = s;
+      }
+      prev = d;
+    }
+    picked.push({ i, sec: hitSample / sr, strength: score[i] });
+    if (picked.length >= max) break;
+  }
+  return picked.map((p) => ({ sec: Number(p.sec.toFixed(3)), strength: Number(p.strength.toFixed(2)) }));
 }
 
 /**

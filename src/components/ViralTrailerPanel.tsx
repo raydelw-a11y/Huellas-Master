@@ -14,12 +14,23 @@ interface TrailerLine {
   text: string;
   display?: string;
   clips: number[];
+  /** «Línea del tiempo»: the year shown big when the line comes in ("HOY" on the question) */
+  year?: string;
 }
+/**
+ * The two kinds of trailer: 'epic' (black cards, burst, question) and 'timeline' (the story told by its dates,
+ * a counter that runs to the key year and freezes, the climax and «HOY»). Documentaries take turns.
+ */
+type TrailerTemplate = 'epic' | 'timeline';
+const TEMPLATE_NAME: Record<TrailerTemplate, string> = { epic: 'Épico', timeline: 'Línea del tiempo' };
 interface TrailerRecipe {
+  template?: TrailerTemplate;
   title: string;
   lines: TrailerLine[];
   cards: Array<{ afterLine: number; text: string }>;
   burst: number[];
+  /** «Línea del tiempo»: scenes of the run of years before the climax */
+  rush?: number[];
   hero: number[];
   bpm?: number;
   notice?: string;
@@ -30,7 +41,12 @@ interface TrailerInfo {
   job: { status: string; step: string; pct: number; error?: string } | null;
   draft: { recipe?: TrailerRecipe; at?: number; source?: string; error?: string; errorAt?: number } | null;
   song: string;
+  /** This documentary's template ('' with no script), the one its next script is asked in, and the last trailer made */
+  template: { current: TrailerTemplate | ''; suggested: TrailerTemplate; previous: { docId: string; title: string; template: TrailerTemplate } | null } | null;
 }
+/** TikTok only pays for videos longer than one minute: the Mac never makes a trailer shorter than this */
+const TIKTOK_MIN_SEC = 62;
+const templateOf = (r: { template?: string } | null | undefined): TrailerTemplate => (r?.template === 'timeline' ? 'timeline' : 'epic');
 /** Publication texts of the trailer, as every viral clip has them */
 interface TrailerTexts {
   title: string;
@@ -50,6 +66,9 @@ export interface TrailerSummary {
   title: string;
   durationSec: number;
   published: boolean;
+  /** When it was marked as published (ms; 0 when it is not): it moves its documentary up the list */
+  publishedAt: number;
+  template: TrailerTemplate;
 }
 const markOf = (raw: any): TrailerPublishedMark => ({
   published: Boolean(raw?.published),
@@ -79,6 +98,22 @@ const wordsOf = (text: string): number => String(text || '').trim().split(/\s+/)
 
 /** Length of the trailer a script gives, in seconds (the voice at trailer pace plus cards, burst and end card). */
 function estimateTrailerSec(r: TrailerRecipe): number {
+  if (templateOf(r) === 'timeline') {
+    // As the Mac lays it out: the first year on black, each date with its air, the run of years, the frozen
+    // counter, the climax and its burst, «HOY» and the end card
+    const n = r.lines.length;
+    if (n < 6) return 0;
+    const say = (i: number) => wordsOf(r.lines[i].text) / 2.6;
+    let s = 1.8;
+    for (let i = 0; i < n - 3; i++) s += Math.max(i === 0 ? 4.8 : 6.6, (i === 0 ? 0.25 : 0.9) + say(i) + 1.1);
+    const rush = (r.rush || []).length;
+    s += rush >= 8 ? 12 : Math.max(7.2, rush * 1.5);
+    s += 1.2;
+    s += Math.max(2.4, 0.7 + say(n - 3)) + Math.min(6, r.burst.length) * 0.5;
+    s += Math.max(4.8, 1.7 + say(n - 2));
+    s += 3.2 + say(n - 1);
+    return Math.round(s);
+  }
   const words = r.lines.reduce((sum, l) => sum + wordsOf(l.text), 0);
   const cards = r.cards.filter((c) => c.text.trim()).length;
   return Math.round(words / 2.6 + r.lines.length * 0.55 + cards * 1.2 + Math.min(14, r.burst.length) * 0.4 + 1.7 + 4);
@@ -127,6 +162,10 @@ export function ViralTrailerPanel(props: {
   const [textsDirty, setTextsDirty] = useState(false);
   const [editTexts, setEditTexts] = useState(false);
   const [offline, setOffline] = useState(false);
+  // The template chosen by hand for the next script ('': the documentary's turn, as the Mac says)
+  const [chosenTemplate, setChosenTemplate] = useState<TrailerTemplate | ''>('');
+  // The template the next script is asked in: the one chosen by hand, or the documentary's turn
+  const nextTemplate: TrailerTemplate = chosenTemplate || info?.template?.suggested || 'epic';
   const [pub, setPub] = useState<TrailerPublishedMark>({ published: false, at: 0 });
   // The newest mark wins, wherever it comes from
   const takeMark = (m: TrailerPublishedMark) => setPub((prev) => (m.at > prev.at ? m : prev));
@@ -147,7 +186,13 @@ export function ViralTrailerPanel(props: {
       setOffline(false);
       if (!textsDirtyRef.current) setTexts(textsOf(data.texts));
       takeMark(markOf(data.published));
-      const next: TrailerInfo = { trailer: data.trailer || null, job: data.job || null, draft: data.draft || null, song: String(data.song || '') };
+      const next: TrailerInfo = {
+        trailer: data.trailer || null,
+        job: data.job || null,
+        draft: data.draft || null,
+        song: String(data.song || ''),
+        template: data.template && typeof data.template === 'object' ? data.template : null,
+      };
       setInfo(next);
       // The script on screen follows the saved one unless it is being edited
       const saved = next.draft?.recipe || next.trailer?.recipe || null;
@@ -195,6 +240,7 @@ export function ViralTrailerPanel(props: {
     setTextsDirty(false);
     setEditTexts(false);
     setOffline(false);
+    setChosenTemplate('');
     setPub({ published: false, at: 0 });
     loadedDraftAtRef.current = 0;
     void load();
@@ -212,10 +258,22 @@ export function ViralTrailerPanel(props: {
   const summaryBuiltAt = info?.trailer ? Number(info.trailer.builtAt) || 1 : 0;
   const summaryDur = Math.round(Number(info?.trailer?.durationSec) || 0);
   const summaryTitle = String(texts?.title || '');
+  const summaryTemplate = templateOf(info?.trailer?.recipe);
   useEffect(() => {
-    props.onSummary?.(summaryBuiltAt ? { docId, title: summaryTitle, durationSec: summaryDur, published: pub.published } : null);
+    props.onSummary?.(
+      summaryBuiltAt
+        ? {
+            docId,
+            title: summaryTitle,
+            durationSec: summaryDur,
+            published: pub.published,
+            publishedAt: pub.published ? pub.at || Date.parse(pub.publishedAt || '') || 0 : 0,
+            template: summaryTemplate,
+          }
+        : null
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId, summaryBuiltAt, summaryDur, summaryTitle, pub.published]);
+  }, [docId, summaryBuiltAt, summaryDur, summaryTitle, pub.published, pub.at, summaryTemplate]);
 
   // While something is on its way (Gemini's script, the montage) the Mac is asked every few seconds
   const jobRunning = info?.job?.status === 'running';
@@ -357,7 +415,10 @@ export function ViralTrailerPanel(props: {
     if (dirty && !window.confirm('Tienes cambios sin guardar en el guion. Si pides uno nuevo a Gemini, se pierden. ¿Seguir?')) return;
     setBusy(true);
     try {
-      const resp = await fetch(api(`/api/viral-clips/trailer/order?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' });
+      const resp = await fetch(
+        api(`/api/viral-clips/trailer/order?docId=${encodeURIComponent(docId)}&template=${encodeURIComponent(nextTemplate)}`),
+        { cache: 'no-store' }
+      );
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok || !data.prompt) {
         notify(`⚠️ ${data.error || 'No se pudo preparar el pedido del guion.'}`);
@@ -366,7 +427,9 @@ export function ViralTrailerPanel(props: {
       setDirty(false);
       setWaitingScriptSince(Date.now());
       props.onAskGemini(String(data.prompt));
-      notify('🎬 Pedido a Gemini: el guion del tráiler. Cuando responda, aparecerá aquí para que lo revises.');
+      notify(
+        `🎬 Pedido a Gemini: el guion del tráiler (${TEMPLATE_NAME[templateOf({ template: data.template || nextTemplate })]}). Cuando responda, aparecerá aquí para que lo revises.`
+      );
     } catch {
       notify('⚠️ No se pudo conectar con la Mac para pedir el guion.');
     } finally {
@@ -385,7 +448,11 @@ export function ViralTrailerPanel(props: {
       notify('⚠️ Suno está creando ahora una canción del documental (Etapa 8). Cuando termine, vuelve a pulsar «Crear el tráiler».');
       return false;
     }
-    const styles = String(recipe?.musicPrompt || '').trim() || 'Epic cinematic trailer score, instrumental, no vocals, 100 BPM, tense sparse intro rising to a huge climax and one massive final hit';
+    const styles =
+      String(recipe?.musicPrompt || '').trim() ||
+      (templateOf(recipe) === 'timeline'
+        ? 'Cinematic documentary trailer score, instrumental, no vocals, 100 BPM, soft sparse opening over a ticking clock pulse, steady build, long riser from 0:38, one huge orchestral impact at 0:50, calm melancholic ending'
+        : 'Epic cinematic trailer score, instrumental, no vocals, 100 BPM, tense sparse intro rising to a huge climax and one massive final hit');
     setSongNote('Pidiendo la canción a Suno…');
     const safeName = String(props.docTitle || 'Documental')
       .normalize('NFD')
@@ -507,8 +574,11 @@ export function ViralTrailerPanel(props: {
         </span>
       </div>
       <p className="text-[11px] text-slate-400">
-        Un clip de 60 a 70 segundos con las mejores escenas, narración propia, pantallas negras y efectos de cine, que manda a ver el
-        documental completo. Va en dos pasos: primero el guion, para que lo revises; después se crea todo lo demás.
+        Un clip de más de un minuto (lo que TikTok pide para pagar) con las mejores escenas y narración propia, que manda a ver el
+        documental completo. Hay dos plantillas y se turnan de un documental al siguiente: <b className="text-slate-300">Épico</b>{' '}
+        (pantallas negras, ráfaga y pregunta) y <b className="text-slate-300">Línea del tiempo</b> (la historia por sus fechas, un
+        contador que corre hasta el año clave, el clímax y «HOY»). Va en dos pasos: primero el guion, para que lo revises; después se
+        crea todo lo demás.
       </p>
 
       {/* Description and comment: what gets copied when posting (also with the Mac off, from the copy on GitHub) */}
@@ -697,6 +767,46 @@ export function ViralTrailerPanel(props: {
         </div>
       )}
 
+      {/* The template of the next script: the documentary's turn (they alternate), or the one chosen here */}
+      {!offline && info && (
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[11px] font-bold text-slate-300">🎞️ Plantilla:</span>
+            {(['epic', 'timeline'] as const).map((tpl) => (
+              <button
+                key={tpl}
+                type="button"
+                onClick={() => setChosenTemplate(tpl)}
+                disabled={Boolean(waitingScriptSince) || busy || working}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold disabled:opacity-50 ${
+                  nextTemplate === tpl ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
+                }`}
+                title={tpl === 'epic' ? 'Pantallas negras, ráfaga de planos y pregunta' : 'Fechas con su año en grande, contador hasta el año clave, clímax y «HOY»'}
+              >
+                {tpl === 'epic' ? '💥 Épico' : '⏳ Línea del tiempo'}
+              </button>
+            ))}
+          </div>
+          {(() => {
+            const prev = info.template?.previous || null;
+            const prevName = prev ? String(prev.title).match(/video\s*\d+/i)?.[0] || String(prev.title).slice(0, 40) : '';
+            // A documentary that already has its trailer keeps its template; the turn only decides new ones
+            const own = recipe ? templateOf(recipe) : info.template?.current || '';
+            return (
+              <p className="text-[10px] text-slate-500">
+                {own
+                  ? `Este tráiler es ${TEMPLATE_NAME[own]}.${own !== nextTemplate ? ` Para cambiarlo a ${TEMPLATE_NAME[nextTemplate]}, pide otro guion a Gemini.` : ''}`
+                  : prev
+                    ? prev.template === nextTemplate
+                      ? `⚠️ El último tráiler hecho (${prevName}) también fue ${TEMPLATE_NAME[prev.template]}: saldrían dos seguidos iguales.`
+                      : `El último tráiler hecho (${prevName}) fue ${TEMPLATE_NAME[prev.template]}: a este le toca ${TEMPLATE_NAME[nextTemplate]}.`
+                    : `Primer tráiler: ${TEMPLATE_NAME[nextTemplate]}.`}
+              </p>
+            );
+          })()}
+        </div>
+      )}
+
       {/* Step 1 (needs the Mac) */}
       {!offline && (
       <div className="flex items-center gap-2 flex-wrap">
@@ -720,10 +830,17 @@ export function ViralTrailerPanel(props: {
         )}
         {recipe && (
           <span className="text-[11px] text-slate-400">
-            {recipe.lines.reduce((sum, l) => sum + wordsOf(l.text), 0)} palabras · unos {estimateTrailerSec(recipe)} s
+            {TEMPLATE_NAME[templateOf(recipe)]} · {recipe.lines.reduce((sum, l) => sum + wordsOf(l.text), 0)} palabras · unos{' '}
+            {estimateTrailerSec(recipe)} s
           </span>
         )}
       </div>
+      )}
+      {!offline && recipe && estimateTrailerSec(recipe) < TIKTOK_MIN_SEC && (
+        <p className="text-[11px] text-amber-300">
+          ⚠️ Este guion da menos de 1 minuto, y TikTok solo paga a partir de 1 minuto. La Mac alargará los planos hasta {TIKTOK_MIN_SEC} s,
+          pero queda mejor con otra frase o pidiendo otro guion.
+        </p>
       )}
 
       {/* The script, to review and edit */}
@@ -734,17 +851,49 @@ export function ViralTrailerPanel(props: {
             <input className={`${field} font-bold text-amber-200`} value={recipe.title} onChange={(e) => edit((r) => void (r.title = e.target.value))} />
           </label>
           {recipe.lines.map((line, i) => {
-            const last = i === recipe.lines.length - 1;
-            const question = i === recipe.lines.length - 2;
-            const name = i === 0 ? 'Gancho' : last ? 'Cierre' : question ? 'Pregunta' : `Frase ${i + 1}`;
+            const timeline = templateOf(recipe) === 'timeline';
+            const n = recipe.lines.length;
+            const last = i === n - 1;
+            const question = i === n - 2;
+            const climax = timeline && i === n - 3;
+            const name = timeline
+              ? last
+                ? 'Cierre'
+                : question
+                  ? 'Hoy · pregunta'
+                  : climax
+                    ? 'Clímax · el año clave'
+                    : i === 0
+                      ? 'Fecha 1 · el inicio'
+                      : `Fecha ${i + 1}`
+              : i === 0
+                ? 'Gancho'
+                : last
+                  ? 'Cierre'
+                  : question
+                    ? 'Pregunta'
+                    : `Frase ${i + 1}`;
             const cardIdx = recipe.cards.findIndex((c) => Number(c.afterLine) === i + 1);
+            // A date can be taken out while three remain; the climax, «HOY» and the closing line always stay
+            const removable = timeline ? i < n - 3 && n > 6 : !last && n > 4;
             return (
               <div key={i} className="space-y-1 border-l-2 border-amber-500/30 pl-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-amber-300">
-                    {i + 1} · {name} <span className="font-normal text-slate-500">({wordsOf(line.text)} palabras)</span>
+                  <span className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
+                    {timeline && !last && (
+                      <input
+                        className="w-[4.5rem] bg-slate-900 border border-amber-500/40 rounded px-1.5 py-0.5 text-xs font-black text-amber-200 text-center"
+                        value={line.year || ''}
+                        onChange={(e) => edit((r) => void (r.lines[i].year = e.target.value.toUpperCase().slice(0, 14)))}
+                        placeholder={question ? 'HOY' : 'Año'}
+                        title={question ? 'Lo que aparece en grande en lugar de un año (normalmente «HOY»)' : 'El año en cifras (antes de Cristo: -480)'}
+                      />
+                    )}
+                    <span>
+                      {i + 1} · {name} <span className="font-normal text-slate-500">({wordsOf(line.text)} palabras)</span>
+                    </span>
                   </span>
-                  {!last && recipe.lines.length > 4 && (
+                  {removable && (
                     <button
                       type="button"
                       className="text-[10px] text-slate-500 hover:text-rose-300"
@@ -785,7 +934,7 @@ export function ViralTrailerPanel(props: {
                     />
                   </div>
                 )}
-                {!last && !question && (
+                {!last && !question && templateOf(recipe) !== 'timeline' && (
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] text-slate-500 shrink-0">Pantalla negra después:</span>
                     <input
@@ -809,23 +958,50 @@ export function ViralTrailerPanel(props: {
               </div>
             );
           })}
-          <button
-            type="button"
-            className="text-[11px] text-amber-300 hover:text-amber-200"
-            onClick={() =>
-              edit((r) => {
-                // A new line goes before the question; the cards after it move with their lines
-                const at = Math.max(1, r.lines.length - 2);
-                r.lines.splice(at, 0, { text: '', clips: [] });
-                r.cards = r.cards.map((c) => (Number(c.afterLine) > at ? { ...c, afterLine: Number(c.afterLine) + 1 } : c));
-              })
-            }
-          >
-            ＋ Añadir una frase antes de la pregunta
-          </button>
+          {templateOf(recipe) === 'timeline' ? (
+            <button
+              type="button"
+              className="text-[11px] text-amber-300 hover:text-amber-200"
+              onClick={() =>
+                edit((r) => {
+                  // A new date goes right before the climax
+                  r.lines.splice(Math.max(1, r.lines.length - 3), 0, { text: '', clips: [], year: '' });
+                })
+              }
+            >
+              ＋ Añadir una fecha antes del clímax
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="text-[11px] text-amber-300 hover:text-amber-200"
+              onClick={() =>
+                edit((r) => {
+                  // A new line goes before the question; the cards after it move with their lines
+                  const at = Math.max(1, r.lines.length - 2);
+                  r.lines.splice(at, 0, { text: '', clips: [] });
+                  r.cards = r.cards.map((c) => (Number(c.afterLine) > at ? { ...c, afterLine: Number(c.afterLine) + 1 } : c));
+                })
+              }
+            >
+              ＋ Añadir una frase antes de la pregunta
+            </button>
+          )}
+          {templateOf(recipe) === 'timeline' && (
+            <label className="block space-y-1">
+              <span className="text-[11px] text-slate-400">Carrera de años: escenas mientras el contador corre hasta el año clave (9 o 10)</span>
+              <input
+                className={`${field} font-mono`}
+                value={(recipe.rush || []).join(', ')}
+                onChange={(e) => edit((r) => void (r.rush = numbersOf(e.target.value)))}
+              />
+            </label>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             <label className="block space-y-1">
-              <span className="text-[11px] text-slate-400">Ráfaga del clímax (12 a 14 escenas)</span>
+              <span className="text-[11px] text-slate-400">
+                {templateOf(recipe) === 'timeline' ? 'Ráfaga después del clímax (6 escenas)' : 'Ráfaga del clímax (12 a 14 escenas)'}
+              </span>
               <input className={`${field} font-mono`} value={recipe.burst.join(', ')} onChange={(e) => edit((r) => void (r.burst = numbersOf(e.target.value)))} />
             </label>
             <label className="block space-y-1">
@@ -930,9 +1106,20 @@ export function ViralTrailerPanel(props: {
           <div className="space-y-1.5 min-w-[180px] flex-1">
             <p className="font-bold text-amber-200">{String(trailer.recipe?.title || '')}</p>
             <p className="text-[11px] text-slate-400">
-              {Math.round(Number(trailer.durationSec) || 0)} s · {trailer.music === 'provisional' ? 'música provisional (sin canción)' : 'con canción de Suno'}
+              {TEMPLATE_NAME[templateOf(trailer.recipe)]} · {Math.round(Number(trailer.durationSec) || 0)} s ·{' '}
+              {trailer.music === 'provisional' ? 'música provisional (sin canción)' : 'con canción de Suno'}
               {Number.isFinite(Number(trailer.loudnessLufs)) ? ` · ${Number(trailer.loudnessLufs).toFixed(0)} LUFS` : ''}
             </p>
+            {Number(trailer.musicFit?.impact?.trailerSec) > 0 && (
+              <p className="text-[11px] text-slate-400">
+                El clímax cae en el segundo {Number(trailer.musicFit.impact.trailerSec).toFixed(1)}, sobre el golpe de la canción.
+              </p>
+            )}
+            {Number(trailer.durationSec) > 0 && Number(trailer.durationSec) < 60 && (
+              <p className="text-[11px] text-amber-300">
+                ⚠️ Dura menos de 1 minuto: TikTok no lo paga. Pulsa «Montar de nuevo» y la Mac lo alargará hasta {TIKTOK_MIN_SEC} s.
+              </p>
+            )}
             {trailer.savedInDocFolder && <p className="text-[11px] text-slate-400">Guardado en 07_Viral_Clips: {String(trailer.savedInDocFolder).split('/').pop()}</p>}
             {scriptNewerThanTrailer && <p className="text-[11px] text-amber-300">El guion cambió después de este montaje: pulsa «Montar de nuevo» para aplicarlo.</p>}
             <a
