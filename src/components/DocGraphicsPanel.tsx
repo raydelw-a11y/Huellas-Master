@@ -3,6 +3,7 @@ import {
   DOC_GRAPHIC_DEFAULT_DURATION,
   DOC_GRAPHIC_KIND_LABEL,
   detectDateCardSuggestions,
+  maxAutoDateCards,
   findQuoteInCaptions,
   graphicEndSec,
   newDocGraphicId,
@@ -199,7 +200,8 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
     } as StampGraphic);
 
   const detectDates = () => {
-    const found = detectDateCardSuggestions(captions, { skipBeforeSec });
+    const lastEnd = captions.reduce((m, c) => Math.max(m, Number(c.end) || 0), 0);
+    const found = detectDateCardSuggestions(captions, { skipBeforeSec, max: maxAutoDateCards(lastEnd - skipBeforeSec) });
     const existing = graphics.filter((g) => g.kind === 'date_card');
     const fresh = found.filter((f) => !existing.some((g) => Math.abs(g.startSec - f.startSec) < 3));
     if (fresh.length === 0) {

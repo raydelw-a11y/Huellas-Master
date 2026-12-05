@@ -92,6 +92,7 @@ import {
   DOC_GRAPHIC_KIND_LABEL,
   DEFAULT_GRAPHICS_SFX_VOLUME_PCT,
   detectDateCardSuggestions,
+  maxAutoDateCards,
   docGraphicSfxEvents,
   findSpokenInCaptions,
   screenPlanKey,
@@ -11377,10 +11378,21 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     }));
     let next = docGraphicsRef.current;
     let added = 0;
-    const sig = `v2|${textSignature(spoken.map((c) => c.text).join(' '))}`;
+    const textSig = textSignature(spoken.map((c) => c.text).join(' '));
+    const sig = `v3|${textSig}`;
     if (auto.datesSig !== sig) {
       // The opening sentence ("Año 1930, ...") is already on screen in the Clip 1 text: start after it
-      const found = detectDateCardSuggestions(timed, { skipBeforeSec: voiceStartOffsetSec + 20 });
+      const voiceSeconds = Math.max(0, Math.max(...spoken.map((c) => Number(c.end) || 0)) - voiceStartOffsetSec);
+      let found = detectDateCardSuggestions(timed, {
+        skipBeforeSec: voiceStartOffsetSec + 20,
+        max: maxAutoDateCards(voiceSeconds),
+      });
+      // The same narration was already searched with the older rules: the cards that search made (or that were
+      // deleted after it) stay as they are, and only what the new rules find is added
+      if (auto.datesSig === `v2|${textSig}`) {
+        const before = detectDateCardSuggestions(timed, { skipBeforeSec: voiceStartOffsetSec + 20, legacy: true });
+        found = found.filter((f) => !before.some((b) => b.spoken === f.spoken && Math.abs(b.startSec - f.startSec) < 15));
+      }
       const foldDate = (t: string) => String(t || '').toLocaleLowerCase('es-ES').replace(/\s+/g, ' ').trim();
       // Cards made before they kept their words: the same date close by is taken over (anchored) instead of doubled
       for (const f of found) {

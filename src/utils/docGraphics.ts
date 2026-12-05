@@ -85,6 +85,14 @@ export interface DocGraphicsAutoState {
   openingDateCard?: boolean;
 }
 
+/**
+ * Most date cards the narration search places in a documentary: one every two minutes of voice, never fewer
+ * than 10 (a fixed 10 left the second half of a long documentary without dates).
+ */
+export function maxAutoDateCards(voiceSeconds: number): number {
+  return Math.max(10, Math.round((Number(voiceSeconds) || 0) / 120));
+}
+
 /** Short fingerprint of a text (dates are searched again only when the narration text changes). */
 export function textSignature(text: string): string {
   let h = 5381;
@@ -1109,7 +1117,7 @@ export interface DateCardSuggestion {
  */
 export function detectDateCardSuggestions(
   captions: TimedCaptionLike[],
-  opts: { skipBeforeSec?: number; minGapSec?: number; max?: number } = {}
+  opts: { skipBeforeSec?: number; minGapSec?: number; max?: number; legacy?: boolean } = {}
 ): DateCardSuggestion[] {
   const { text, tokens } = buildTokenStream(captions);
   if (!text) return [];
@@ -1137,11 +1145,22 @@ export function detectDateCardSuggestions(
     const line1 = `${day} de ${m[2]}${m[3] ? ` de ${m[3]}${bc(m[4])}` : ''}`;
     push(m.index || 0, line1, '', m[0], m[3] ? 2 : 1);
   }
-  // 3) "En 1520," at the start of a sentence
-  const yearLead = /(?:^|[.?!]\s+)((?:En|Hacia|Para|Desde)\s+(?:el\s+a[ñn]o\s+)?(\d{3,4})(\s+(?:antes|despu[eé]s)\s+de\s+Cristo)?)\b/g;
+  // 3) "En 1520," at the start of a sentence (also "Durante", "Hasta", "A partir de" since v3; `legacy` is the
+  // older search, used to tell which cards an earlier search already made)
+  const yearLead = opts.legacy
+    ? /(?:^|[.?!]\s+)((?:En|Hacia|Para|Desde)\s+(?:el\s+a[ñn]o\s+)?(\d{3,4})(\s+(?:antes|despu[eé]s)\s+de\s+Cristo)?)\b/g
+    : /(?:^|[.?!]\s+)((?:En|Hacia|Para|Desde|Durante|Hasta|A\s+partir\s+de)\s+(?:el\s+a[ñn]o\s+)?(\d{3,4})(\s+(?:antes|despu[eé]s)\s+de\s+Cristo)?)\b/g;
   for (const m of text.matchAll(yearLead)) {
     const idx = (m.index || 0) + m[0].indexOf(m[1]);
     push(idx, `${m[2]}${bc(m[3])}`, '', m[1], 0);
+  }
+  // 4) "Entre 1522 y 1523," at the start of a sentence: a span of years
+  if (!opts.legacy) {
+    const span = /(?:^|[.?!]\s+)((?:Entre|De)\s+(?:los\s+a[ñn]os\s+)?(\d{3,4})\s+(?:y|a)\s+(\d{3,4}))\b/g;
+    for (const m of text.matchAll(span)) {
+      const idx = (m.index || 0) + m[0].indexOf(m[1]);
+      push(idx, `${m[2]} – ${m[3]}`, '', m[1], 0);
+    }
   }
   const skipBefore = Number(opts.skipBeforeSec) || 0;
   const gap = Number(opts.minGapSec) > 0 ? Number(opts.minGapSec) : 25;
@@ -1162,9 +1181,14 @@ export function detectDateCardSuggestions(
     }
     out.push(f);
     lastAt = f.startSec;
-    if (out.length >= max) break;
+    if (opts.legacy && out.length >= max) break;
   }
-  return out.map(({ startSec, line1, line2, spoken }) => ({ startSec, line1, line2, spoken }));
+  // More dates than cards: spread over the whole narration (the first ones alone left the end without any)
+  const kept =
+    out.length > max
+      ? Array.from({ length: max }, (_, i) => out[Math.round((i * (out.length - 1)) / Math.max(1, max - 1))])
+      : out;
+  return kept.map(({ startSec, line1, line2, spoken }) => ({ startSec, line1, line2, spoken }));
 }
 
 const foldForMatch = (s: string) =>
