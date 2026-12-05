@@ -153,6 +153,8 @@ export function ViralTrailerPanel(props: {
   // The studio's notices show at the top of Viral Clips, out of sight while this panel is in view: the last
   // one is also shown here, under the panel's buttons
   const [note, setNote] = useState('');
+  const docIdRef = useRef(docId);
+  docIdRef.current = docId;
   const notify = (text: string) => {
     setNote(text);
     props.notify(text);
@@ -231,8 +233,6 @@ export function ViralTrailerPanel(props: {
   };
   const infoRef = useRef<TrailerInfo | null>(null);
   infoRef.current = info;
-  const docIdRef = useRef(docId);
-  docIdRef.current = docId;
   const youtubeUrlRef = useRef(props.youtubeUrl);
   youtubeUrlRef.current = props.youtubeUrl;
 
@@ -422,13 +422,24 @@ export function ViralTrailerPanel(props: {
     if (waitingScriptSince || busy) return;
     if (dirty && !window.confirm('Tienes cambios sin guardar en el guion. Si pides uno nuevo a Gemini, se pierden. ¿Seguir?')) return;
     setBusy(true);
+    const askedFor = docId;
     try {
-      const resp = await fetch(
-        api(`/api/viral-clips/trailer/order?docId=${encodeURIComponent(docId)}&template=${encodeURIComponent(nextTemplate)}`),
-        { cache: 'no-store' }
-      );
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data.ok || !data.prompt) {
+      let data: any = {};
+      let ok = false;
+      // Scenes that live only in iCloud: the Mac brings them down and the page asks again until they are here
+      for (let tries = 0; ; tries++) {
+        const resp = await fetch(
+          api(`/api/viral-clips/trailer/order?docId=${encodeURIComponent(docId)}&template=${encodeURIComponent(nextTemplate)}`),
+          { cache: 'no-store' }
+        );
+        data = await resp.json().catch(() => ({}));
+        ok = resp.ok && Boolean(data.ok);
+        if (!data.downloading || tries >= 120 || docIdRef.current !== askedFor) break;
+        notify(`☁️ ${data.error} Cuando estén todas, se pide el guion a Gemini solo.`);
+        await new Promise((r) => window.setTimeout(r, 10000));
+      }
+      if (docIdRef.current !== askedFor) return;
+      if (!ok || !data.prompt) {
         notify(`⚠️ ${data.error || 'No se pudo preparar el pedido del guion.'}`);
         return;
       }

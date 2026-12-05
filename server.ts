@@ -29301,11 +29301,71 @@ function viralTrailerFileHere(file: string): boolean {
 }
 
 /**
+ * A documentary's folder on this Mac: the saved path or, for a documentary saved without one (the Video 30),
+ * the folder of its number in iCloud Drive's «Videos».
+ */
+function viralTrailerDocRoot(doc: any): string {
+  const saved = String(doc?.downloadFolderPath || '');
+  try {
+    if (saved && fs.existsSync(saved)) return saved;
+    const m = String(doc?.title || '').match(/\bvideo[_\-\s]*0*(\d+)/i) || String(doc?.downloadFolderName || '').match(/\bvideo[_\-\s]*0*(\d+)/i);
+    if (!m) return saved;
+    const base = path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube', 'Huellas de la Humanidad', 'Videos');
+    const re = new RegExp(`^video[_\\-\\s]*0*${m[1]}(?!\\d)`, 'i');
+    const hit = fs.readdirSync(base).find((n) => re.test(n.normalize('NFC')) && fs.statSync(path.join(base, n)).isDirectory());
+    return hit ? path.join(base, hit) : saved;
+  } catch {
+    return saved;
+  }
+}
+
+// When each scene that lived only in iCloud was asked to come down (so it is asked once every 10 minutes)
+const viralTrailerIcloudAsked = new Map<string, number>();
+/**
+ * A documentary's scene videos by clip number: the ones on this Mac and the ones that live only in iCloud.
+ * Those are asked to iCloud at once ("brctl download" returns at once; macOS downloads them in the background).
+ * `waitedMin` is how long the oldest of them has been asked for.
+ */
+function viralTrailerSceneFiles(doc: any): { here: Map<number, string>; away: Map<number, string>; waitedMin: number } {
+  const clipsDir = path.join(viralTrailerDocRoot(doc), '05_Clips_Video');
+  const here = new Map<number, string>();
+  const away = new Map<number, string>();
+  for (const c of Array.isArray(doc?.clips) ? doc.clips : []) {
+    const n = Number(c?.clipNumber);
+    const name = String(c?.videoSavedFileName || '');
+    if (!(n > 0) || !name) continue;
+    const f = path.join(clipsDir, name);
+    if (viralTrailerFileHere(f)) here.set(n, f);
+    else if (fs.existsSync(f) || fs.existsSync(path.join(clipsDir, `.${name}.icloud`))) away.set(n, f);
+  }
+  const now = Date.now();
+  let oldest = now;
+  const ask: string[] = [];
+  for (const f of away.values()) {
+    const at = viralTrailerIcloudAsked.get(f) || 0;
+    if (now - at > 10 * 60 * 1000) {
+      ask.push(f);
+      viralTrailerIcloudAsked.set(f, now);
+    }
+    oldest = Math.min(oldest, viralTrailerIcloudAsked.get(f) || now);
+  }
+  if (ask.length && process.platform === 'darwin') {
+    let idx = 0;
+    const worker = () => {
+      const f = ask[idx++];
+      if (f) execFile('brctl', ['download', f], { timeout: 20000 }, () => worker());
+    };
+    for (let i = 0; i < Math.min(4, ask.length); i++) worker();
+  }
+  return { here, away, waitedMin: (now - oldest) / 60000 };
+}
+
+/**
  * Where a trailer's files belong inside its documentary's folder: the finished video with the other viral
  * clips (07_Viral_Clips), the song and the voice with the documentary's audio (02_Audio). `tag` is "Video_31".
  */
 function viralTrailerPlaces(doc: any): { audioDir: string; clipsDir: string; tag: string } {
-  const root = String(doc?.downloadFolderPath || '');
+  const root = viralTrailerDocRoot(doc);
   const has = Boolean(root) && fs.existsSync(root);
   const m =
     String(doc?.title || '').match(/\bvideo[_\-\s]*0*(\d+)/i) ||
@@ -29550,13 +29610,20 @@ function noteViralTrailerDraftError(docId: string, error: string): number {
  * line break in Gemini's box would send the order half written).
  */
 function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic'): string {
-  const clipsDir = path.join(String(doc.downloadFolderPath || ''), '05_Clips_Video');
+  // Scenes that live only in iCloud come down first (the page asks again until they are here); after 15
+  // minutes a scene that has not come is left out
+  const files = viralTrailerSceneFiles(doc);
+  if (files.away.size > 0 && (files.here.size < 20 || files.waitedMin < 15)) {
+    const total = files.here.size + files.away.size;
+    const err: any = new Error(`Bajando de iCloud las escenas del documental: ${files.here.size} de ${total} ya en esta Mac.`);
+    err.downloading = { ready: files.here.size, total };
+    throw err;
+  }
   const clean = (t: any) => String(t || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
   const scenes: string[] = [];
   for (const c of Array.isArray(doc.clips) ? doc.clips : []) {
     const n = Number(c?.clipNumber);
-    const name = String(c?.videoSavedFileName || '');
-    if (!(n > 0) || !name || !viralTrailerFileHere(path.join(clipsDir, name))) continue;
+    if (!(n > 0) || !files.here.has(n)) continue;
     // What the scene shows, without the order's own boilerplate
     const image = clean(c.imagePrompt || c.videoPrompt)
       .replace(/^image\s*\d+\s*:\s*/i, '')
@@ -29855,18 +29922,22 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   };
   const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
   if (!doc) throw new Error('No se encontró el documental.');
-  const clipsDir = path.join(String(doc.downloadFolderPath || ''), '05_Clips_Video');
-  // The documentary's scenes that are on this Mac (a file that lives only in iCloud is never read)
-  const fileOf = new Map<number, string>();
-  for (const c of Array.isArray(doc.clips) ? doc.clips : []) {
-    const name = String(c?.videoSavedFileName || '');
-    if (!name) continue;
-    const f = path.join(clipsDir, name);
-    try {
-      const st = fs.statSync(f);
-      if (st.isFile() && st.size > 0 && st.blocks > 0) fileOf.set(Number(c.clipNumber), f);
-    } catch {}
+  // The documentary's scenes that are on this Mac (a file that lives only in iCloud is never read). The ones
+  // the script uses that live only in iCloud are brought down first: up to 15 minutes, then it goes on without them
+  let scenes = viralTrailerSceneFiles(doc);
+  const used = new Set<number>(
+    [
+      ...(Array.isArray(rawRecipe?.lines) ? rawRecipe.lines.flatMap((l: any) => (Array.isArray(l?.clips) ? l.clips : [])) : []),
+      ...['rush', 'burst', 'hero'].flatMap((k) => (Array.isArray(rawRecipe?.[k]) ? rawRecipe[k] : [])),
+    ].map(Number)
+  );
+  const awayUsed = () => [...scenes.away.keys()].filter((n) => used.has(n)).length;
+  for (const until = Date.now() + 15 * 60 * 1000; awayUsed() > 0 && Date.now() < until; ) {
+    setStep(`Bajando de iCloud ${awayUsed()} escenas del guion…`, 1);
+    await new Promise((r) => setTimeout(r, 5000));
+    scenes = viralTrailerSceneFiles(doc);
   }
+  const fileOf = scenes.here;
   if (fileOf.size === 0) throw new Error('Las escenas del documental no están en esta Mac.');
   const stills = new Set<number>((Array.isArray(doc.clips) ? doc.clips : []).filter((c: any) => c?.isStaticBroll).map((c: any) => Number(c.clipNumber)));
   const recipe = normalizeViralTrailerRecipe(rawRecipe, (n) => fileOf.has(n), (n) => stills.has(n));
@@ -29987,7 +30058,7 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   }
   const reframe = new Map<number, any>();
   try {
-    const cached = readJsonSafe(path.join(clipsDir, '.reframe_9x16_cache.json')) || {};
+    const cached = readJsonSafe(path.join(viralTrailerDocRoot(doc), '05_Clips_Video', '.reframe_9x16_cache.json')) || {};
     for (const v of Object.values(cached) as any[]) if (v && typeof v.clipNumber === 'number') reframe.set(v.clipNumber, v);
   } catch {}
   const probes = new Map<number, { dur: number; hasAudio: boolean; lead: number; tail: number }>();
@@ -30510,7 +30581,11 @@ app.get('/api/viral-clips/trailer/order', (req, res) => {
     const template: TrailerTemplate = asked === 'timeline' || asked === 'epic' ? asked : viralTrailerSuggestedTemplate(docId);
     res.json({ ok: true, template, prompt: buildViralTrailerOrder(doc, template) });
   } catch (err: any) {
-    res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo preparar el pedido del guion.') });
+    res.status(err?.downloading ? 202 : 400).json({
+      ok: false,
+      error: String(err?.message || 'No se pudo preparar el pedido del guion.'),
+      ...(err?.downloading ? { downloading: err.downloading } : {}),
+    });
   }
 });
 
