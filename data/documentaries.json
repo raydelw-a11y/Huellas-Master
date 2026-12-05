@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T01:25:11.535Z",
+    "updatedAt": "2026-12-05T01:26:07.354Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796433911535",
+      "PROMPTS_RESTORED_AT": "1796433967354",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -3377,12 +3377,18 @@
         "videoPrompt": "Clip 38: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot at low angle with a lateral tracking shot following 7 armored sixteenth-century French arquebusiers in leather coats and iron helmets advancing along a smoke-veiled 1555 Havana stone jetty as distant wooden warehouses burn. Smooth fluid-head motion, fixed subject count of 7, rigid stone pier, anonymous historical reenactment actors, steady firelight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crackling timber fires, heavy boots marching on stone, clinking matchlock arquebuses. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_38_generate_a_video_in_16_9",
         "narrationSegment": "Jacques de Sores tomó Santiago de Cuba en 1554, incendió Santa Marta en 1555 y ocupó La Habana",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "videoSavedFileName": "38_generate_a_video_in_16_9_4aaaa693_4K.mp4",
+        "videoSavedAt": 1796433943507,
+        "videoDiscardOverriddenAt": 1796433943507,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-39-1796349473973-39",
@@ -3394,12 +3400,18 @@
         "videoPrompt": "Clip 39: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at high angle with a slow tilt downward from drifting morning smoke above a scorched colonial stone watchtower to the deserted Caribbean harbor below. Smooth fluid-head motion, rigid stonework, steady dawn light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint crackling embers, lonely harbor waves, morning sea breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_39_generate_a_video_in_16_9",
         "narrationSegment": "ese mismo año tras desembarcar 400 arcabuceros. Las rutas comerciales de la Monarquía",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "videoSavedFileName": "39_generate_a_video_in_16_9_028f735c_4K.mp4",
+        "videoSavedAt": 1796433956771,
+        "videoDiscardOverriddenAt": 1796433956771,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-40-1796349473973-40",
