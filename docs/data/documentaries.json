@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T01:16:11.819Z",
+    "updatedAt": "2026-12-05T01:20:39.280Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796433371819",
+      "PROMPTS_RESTORED_AT": "1796433639280",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -3194,11 +3194,11 @@
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
-        "videoSavedFileName": "30_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796433296457,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoSavedFileName": "30_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796433296457
       },
       {
         "id": "clip-31-1796349473973-31",
@@ -3227,12 +3227,18 @@
         "videoPrompt": "Clip 32: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot at low angle with a handheld immersive movement across the wet deck of a seized 1522 caravel as 6 armed French corsairs in leather jerkins pry open heavy ironbound chests. Smooth controlled motion, fixed subject count of 6, gravity-locked deck props, anonymous historical reenactment actors, steady lighting, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of iron crowbar snapping lock, heavy boots on wet oak deck, flapping canvas sails. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_32_generate_a_video_in_16_9",
         "narrationSegment": "Jean Florin, interceptó en el Atlántico oriental dos de las tres carabelas que enviaba Hernán Cortés al emperador",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "videoSavedFileName": "32_generate_a_video_in_16_9_fc138ac9_4K.mp4",
+        "videoSavedAt": 1796433628492,
+        "videoDiscardOverriddenAt": 1796433628492,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-33-1796349473973-33",
