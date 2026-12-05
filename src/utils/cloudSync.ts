@@ -1,4 +1,4 @@
-import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START, maxScreenNames } from './docGraphics';
+import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START, maxScreenNames, mergeDocGraphicsAuto, mergeDocGraphicsLists } from './docGraphics';
 import { buildShotDirectionClause } from './shotCatalogue';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
@@ -1867,13 +1867,21 @@ function mergeTwoDocumentaryObjects(
     masterAudioUrl: mergedMasterAudio,
     audioTracks: mergedAudioTracks,
   };
-  // Editor graphics (date cards, quotes, routes): a copy saved by a page that did not know them yet
-  // must not wipe them (an empty array saved on purpose is kept).
-  if (!Array.isArray(baseWinner.docGraphics) && Array.isArray(oNorm.docGraphics)) {
-    baseWinner = { ...baseWinner, docGraphics: oNorm.docGraphics };
-  }
-  if (!baseWinner.docGraphicsAuto && oNorm.docGraphicsAuto) {
-    baseWinner = { ...baseWinner, docGraphicsAuto: oNorm.docGraphicsAuto };
+  // Editor graphics (date cards, quotes, names, routes): a copy saved by a page that did not know some of them yet
+  // must not wipe them. Both lists are joined by id: the newer edit of each graphic wins and only graphics deleted
+  // on purpose (docGraphicsAuto.deletedIds) leave.
+  if (
+    Array.isArray(baseWinner.docGraphics) ||
+    Array.isArray(oNorm.docGraphics) ||
+    baseWinner.docGraphicsAuto ||
+    oNorm.docGraphicsAuto
+  ) {
+    const mergedAuto = mergeDocGraphicsAuto(baseWinner.docGraphicsAuto, oNorm.docGraphicsAuto);
+    baseWinner = {
+      ...baseWinner,
+      ...(mergedAuto ? { docGraphicsAuto: mergedAuto } : {}),
+      docGraphics: mergeDocGraphicsLists(baseWinner.docGraphics, oNorm.docGraphics, mergedAuto?.deletedIds),
+    };
   }
 
   // Preserve long text fields (Deep Research, scripts…) when the winner has them blank,

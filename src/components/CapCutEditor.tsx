@@ -105,6 +105,8 @@ import {
   quoteKey,
   resolveSpokenAnchors,
   sanitizeDocGraphics,
+  docGraphicContentSig,
+  mergeDocGraphicsAuto,
   textSignature,
   type DocGraphic,
   type DocGraphicsAutoState,
@@ -5363,10 +5365,35 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   if (docGraphicsAutoRef.current.docId !== (activeDoc?.id || '')) {
     docGraphicsAutoRef.current = { docId: activeDoc?.id || '', state: { ...(activeDoc?.docGraphicsAuto || {}) } };
   }
-  const commitDocGraphics = (next: DocGraphic[], autoState?: DocGraphicsAutoState) => {
+  // Deletions and placed keys saved by another page or device are learned too (this page's next save keeps them)
+  useEffect(() => {
+    const incomingAuto = activeDoc?.docGraphicsAuto;
+    if (!incomingAuto || docGraphicsAutoRef.current.docId !== (activeDoc?.id || '')) return;
+    const st = docGraphicsAutoRef.current.state;
+    const merged = mergeDocGraphicsAuto(st, incomingAuto) || st;
+    if (JSON.stringify(merged) !== JSON.stringify(st)) docGraphicsAutoRef.current = { docId: activeDoc?.id || '', state: merged };
+  }, [activeDoc?.id, activeDoc?.docGraphicsAuto]);
+  const commitDocGraphics = (nextRaw: DocGraphic[], autoState?: DocGraphicsAutoState) => {
+    // Each new or changed graphic is stamped (the newer copy wins when two pages save the same documentary) and each
+    // removed one is marked as deleted on purpose (an older copy of the documentary cannot bring it back)
+    const nowMs = Date.now();
+    const prevById = new Map(docGraphicsRef.current.map((g) => [g.id, g] as [string, DocGraphic]));
+    const next = nextRaw.map((g) => {
+      const before = prevById.get(g.id);
+      return !before || docGraphicContentSig(before) !== docGraphicContentSig(g) ? ({ ...g, editedAt: nowMs } as DocGraphic) : g;
+    });
+    const keptIds = new Set(next.map((g) => g.id));
+    const removed = docGraphicsRef.current.filter((g) => !keptIds.has(g.id)).map((g) => `${g.id}|${nowMs}`);
     setDocGraphics(next);
     docGraphicsRef.current = next;
     if (autoState) docGraphicsAutoRef.current = { docId: activeDoc?.id || '', state: autoState };
+    if (removed.length) {
+      const st = docGraphicsAutoRef.current.state;
+      docGraphicsAutoRef.current = {
+        docId: activeDoc?.id || '',
+        state: mergeDocGraphicsAuto({ ...st, deletedIds: removed }, st) || st,
+      };
+    }
     const savedAuto = docGraphicsAutoRef.current.state;
     if (docGraphicsSaveTimerRef.current) clearTimeout(docGraphicsSaveTimerRef.current);
     docGraphicsSaveTimerRef.current = setTimeout(() => {
@@ -11363,12 +11390,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     // every open window add the same Stage 8 cards again)
     const savedAuto: DocGraphicsAutoState = activeDoc.docGraphicsAuto || {};
     const localAuto = docGraphicsAutoRef.current.state;
-    const unionKeys = (x?: string[], y?: string[]) => Array.from(new Set([...(x || []), ...(y || [])]));
+    const merged = mergeDocGraphicsAuto(savedAuto, localAuto) || {};
     const auto: DocGraphicsAutoState = {
-      ...localAuto,
-      ...savedAuto,
-      quoteKeys: unionKeys(savedAuto.quoteKeys, localAuto.quoteKeys),
-      screenKeys: unionKeys(savedAuto.screenKeys, localAuto.screenKeys),
+      ...merged,
+      quoteKeys: merged.quoteKeys || [],
+      screenKeys: merged.screenKeys || [],
     };
     const timed: TimedCaptionLike[] = spoken.map((c) => ({
       start: c.start,

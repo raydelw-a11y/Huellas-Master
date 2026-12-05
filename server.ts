@@ -93,7 +93,7 @@ import {
   makeServerGraphicMeasure,
   type GraphicAssEvent,
 } from './server/docGraphicsAss';
-import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT } from './src/utils/docGraphics';
+import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists } from './src/utils/docGraphics';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
@@ -1977,6 +1977,12 @@ function mergeServerClipsPreservingAuthored(
 function mergeServerDocObjects(winner: any, other: any) {
   if (!winner || !other) return winner || other;
   let baseWinner = { ...winner };
+  // Editor graphics: joined by id (newer edit wins; only graphics deleted on purpose leave)
+  if (Array.isArray(winner.docGraphics) || Array.isArray(other.docGraphics) || winner.docGraphicsAuto || other.docGraphicsAuto) {
+    const mergedAuto = mergeDocGraphicsAuto(winner.docGraphicsAuto, other.docGraphicsAuto);
+    if (mergedAuto) baseWinner.docGraphicsAuto = mergedAuto;
+    baseWinner.docGraphics = mergeDocGraphicsLists(winner.docGraphics, other.docGraphics, mergedAuto?.deletedIds);
+  }
   let outerRawClipsLegitimatelyTombstoned = false;
   try {
     const wCmdRaw = winner.promptConfig?.REMOTE_RENAME_COMMAND_JSON;
@@ -3286,6 +3292,19 @@ app.put('/api/documentaries/:id', (req, res) => {
       id: currentDiskDoc.id,
       updatedAt: new Date().toISOString(),
     };
+  }
+
+  // DOC GRAPHICS GUARD: a page holding an older copy of the documentary's graphics list sent it back with any other
+  // change and wiped cards on Video 33 (12/04/2026). Both lists are joined by id: the newer edit of each graphic
+  // wins and only graphics deleted on purpose (docGraphicsAuto.deletedIds) leave.
+  if (
+    updated &&
+    ('docGraphics' in incomingBody || 'docGraphicsAuto' in incomingBody) &&
+    (Array.isArray(currentDiskDoc?.docGraphics) || currentDiskDoc?.docGraphicsAuto)
+  ) {
+    const mergedAuto = mergeDocGraphicsAuto(updated.docGraphicsAuto, currentDiskDoc.docGraphicsAuto);
+    if (mergedAuto) updated.docGraphicsAuto = mergedAuto;
+    updated.docGraphics = mergeDocGraphicsLists(updated.docGraphics, currentDiskDoc.docGraphics, mergedAuto?.deletedIds);
   }
 
   // NARRATION SCRIPT GUARD: when the script was matched to the recorded voice

@@ -17,6 +17,8 @@ export interface DocGraphicBase {
   /** Timeline second at which the graphic starts (same clock as the editor playhead). */
   startSec: number;
   durationSec: number;
+  /** Last time (ms) this graphic was created or changed: between two copies of the same graphic, the newer one wins. */
+  editedAt?: number;
 }
 
 export interface DateCardGraphic extends DocGraphicBase {
@@ -83,6 +85,8 @@ export interface DocGraphicsAutoState {
   screenKeys?: string[];
   /** Opción C: the date and place card of the opening sentence was already made (deleted, it does not come back). */
   openingDateCard?: boolean;
+  /** Graphics deleted on purpose, as "id|ms deleted": an older copy of the documentary cannot bring them back. */
+  deletedIds?: string[];
 }
 
 /**
@@ -1358,7 +1362,12 @@ export function sanitizeDocGraphics(raw: unknown): DocGraphic[] {
     const startSec = Number(it.startSec);
     const durationSec = Number(it.durationSec);
     if (!Number.isFinite(startSec) || !Number.isFinite(durationSec) || durationSec <= 0) continue;
-    const base = { id: String(it.id || newDocGraphicId(it.kind)), startSec: Math.max(0, startSec), durationSec: clamp(upgradeLegacyGraphicDuration(it.kind, durationSec), 0.5, 60) };
+    const base = {
+      id: String(it.id || newDocGraphicId(it.kind)),
+      startSec: Math.max(0, startSec),
+      durationSec: clamp(upgradeLegacyGraphicDuration(it.kind, durationSec), 0.5, 60),
+      ...(Number(it.editedAt) > 0 ? { editedAt: Number(it.editedAt) } : {}),
+    };
     // Graphics still being written (empty text) are kept: they are simply not drawn (isGraphicDrawable)
     if (it.kind === 'date_card') {
       out.push({
@@ -1441,13 +1450,104 @@ export function sanitizeDocGraphics(raw: unknown): DocGraphic[] {
   // same documentary once created the Stage 8 cards twelve times over.
   const seenCopies = new Set<string>();
   const unique = out.filter((g) => {
-    const { id: _id, ...rest } = g as any;
+    const { id: _id, editedAt: _editedAt, ...rest } = g as any;
     const sig = JSON.stringify(rest);
     if (seenCopies.has(sig)) return false;
     seenCopies.add(sig);
     return true;
   });
   return unique.sort((a, b) => a.startSec - b.startSec);
+}
+
+/** Same graphic, ignoring when it was last stamped. */
+export function docGraphicContentSig(g: DocGraphic): string {
+  const { editedAt: _e, ...rest } = g as any;
+  return JSON.stringify(rest);
+}
+
+const MAX_DELETED_GRAPHIC_IDS = 600;
+
+/** "id|ms" deletion marks → id → newest deletion time. */
+export function deletedGraphicIdsMap(list?: string[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const raw of Array.isArray(list) ? list : []) {
+    const s = String(raw || '');
+    const cut = s.lastIndexOf('|');
+    const id = cut > 0 ? s.slice(0, cut) : s;
+    const ms = cut > 0 ? Number(s.slice(cut + 1)) || 0 : 0;
+    if (!id) continue;
+    if (!out.has(id) || (out.get(id) as number) < ms) out.set(id, ms);
+  }
+  return out;
+}
+
+function deletedGraphicIdsList(map: Map<string, number>): string[] {
+  return Array.from(map.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_DELETED_GRAPHIC_IDS)
+    .map(([id, ms]) => `${id}|${ms}`);
+}
+
+/**
+ * Joins two copies of a documentary's "created by itself" state: keys already placed in either copy stay placed,
+ * deletions in either copy stay deleted. `a` (the newer save) decides `off` and `datesSig`.
+ */
+export function mergeDocGraphicsAuto(a?: DocGraphicsAutoState | null, b?: DocGraphicsAutoState | null): DocGraphicsAutoState | undefined {
+  if (!a && !b) return undefined;
+  const x = a || {};
+  const y = b || {};
+  const union = <T,>(p?: T[], q?: T[]) => Array.from(new Set([...(p || []), ...(q || [])]));
+  const deleted = deletedGraphicIdsMap(y.deletedIds);
+  deletedGraphicIdsMap(x.deletedIds).forEach((ms, id) => {
+    if (!deleted.has(id) || (deleted.get(id) as number) < ms) deleted.set(id, ms);
+  });
+  const out: DocGraphicsAutoState = { ...y, ...x };
+  if (!x.datesSig && y.datesSig) out.datesSig = y.datesSig;
+  if (x.quoteKeys || y.quoteKeys) out.quoteKeys = union(x.quoteKeys, y.quoteKeys);
+  if (x.screenKeys || y.screenKeys) out.screenKeys = union(x.screenKeys, y.screenKeys);
+  if (x.routeClips || y.routeClips) out.routeClips = union(x.routeClips, y.routeClips);
+  if (x.routeFiles || y.routeFiles) out.routeFiles = union(x.routeFiles, y.routeFiles);
+  if (x.openingDateCard || y.openingDateCard) out.openingDateCard = true;
+  if (deleted.size) out.deletedIds = deletedGraphicIdsList(deleted);
+  else delete out.deletedIds;
+  return out;
+}
+
+/**
+ * Joins two copies of a documentary's graphics list. A copy saved by a page that did not know some graphics yet
+ * cannot wipe them: every graphic of either copy is kept, the newer `editedAt` wins between two versions of the same
+ * graphic (`a`, the newer save, on a tie), and a graphic deleted on purpose (`deletedIds`) after its last change
+ * stays deleted.
+ */
+export function mergeDocGraphicsLists(a: unknown, b: unknown, deletedIds?: string[]): DocGraphic[] {
+  const listA = Array.isArray(a) ? (a as any[]) : [];
+  const listB = Array.isArray(b) ? (b as any[]) : [];
+  const deleted = deletedGraphicIdsMap(deletedIds);
+  const byId = new Map<string, any>();
+  const order: string[] = [];
+  const withoutId: any[] = [];
+  for (const it of [...listA, ...listB]) {
+    if (!it || typeof it !== 'object') continue;
+    if (!it.id) {
+      withoutId.push(it);
+      continue;
+    }
+    const id = String(it.id);
+    const prev = byId.get(id);
+    if (!prev) {
+      byId.set(id, it);
+      order.push(id);
+    } else if ((Number(it.editedAt) || 0) > (Number(prev.editedAt) || 0)) {
+      byId.set(id, it);
+    }
+  }
+  const kept = order
+    .map((id) => byId.get(id))
+    .filter((it) => {
+      const delAt = deleted.get(String(it.id));
+      return delAt === undefined || (Number(it.editedAt) || 0) > delAt;
+    });
+  return sanitizeDocGraphics([...kept, ...withoutId]);
 }
 
 // ---------------------------------------------------------------------------------------------------
