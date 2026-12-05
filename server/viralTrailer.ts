@@ -1177,3 +1177,116 @@ export function pickTrailerFocusX(subjects: Array<{ x: number; w: number; h: num
   }
   return Number((best / span).toFixed(4));
 }
+
+// ---------------------------------------------------------------------------------------------------
+// The song's own hits against the trailer's cuts. A Suno song lands its big hits (booms, war drums) where
+// it likes, off any steady beat: the song is laid where the most of them meet a cut, each one that falls
+// close to a cut takes that cut (and the boom and whoosh on it) onto itself, and the ones left alone are
+// returned so the music can be softened there.
+// ---------------------------------------------------------------------------------------------------
+
+export interface TrailerHitOnTimeline {
+  /** Second of the trailer */
+  sec: number;
+  strength: number;
+}
+
+/** The trailer's cuts that may be moved: every change of segment, except inside or at a silence. */
+function trailerMovableCuts(timeline: TrailerTimeline, keepAwayFrom: number[]): number[] {
+  const out: number[] = [];
+  for (let k = 1; k < timeline.segments.length; k++) {
+    const c = timeline.segments[k].startSec;
+    if ((timeline.silences || []).some((s) => c >= s.startSec - 0.05 && c <= s.endSec + 0.05)) continue;
+    if (keepAwayFrom.some((t) => Math.abs(t - c) < 0.5)) continue;
+    out.push(k);
+  }
+  return out;
+}
+
+/**
+ * How well the song's hits meet the cuts: a hit within `reach` of a cut counts (more the closer it is); a big
+ * hit with no cut near it counts against. Used to choose where the song starts.
+ */
+export function scoreTrailerHitFit(timeline: TrailerTimeline, hits: TrailerHitOnTimeline[], reach = 0.3): number {
+  const cuts = timeline.segments.slice(1).map((s) => s.startSec);
+  let score = 0;
+  for (const h of hits) {
+    if (h.sec < 0.3 || h.sec > timeline.totalSec - 0.2) continue;
+    let d = Infinity;
+    for (const c of cuts) d = Math.min(d, Math.abs(c - h.sec));
+    score += d <= reach ? h.strength * (1 - d / (2 * reach)) : -0.6 * h.strength;
+  }
+  return score;
+}
+
+/**
+ * Moves each cut that falls within `reach` of one of the song's hits onto the hit (the strongest hits first,
+ * one hit per cut), with the effects on that cut, the year that comes in on it and the end card. The shots on
+ * both sides keep at least `minSegSec`. Changes the timeline in place; returns the cuts moved and the hits
+ * that met no cut.
+ */
+export function alignTrailerCutsToHits(
+  timeline: TrailerTimeline,
+  hits: TrailerHitOnTimeline[],
+  opts: { reach?: number; minSegSec?: number; keepAwayFrom?: number[] } = {}
+): { moved: Array<{ from: number; to: number }>; alone: TrailerHitOnTimeline[] } {
+  const reach = opts.reach ?? 0.3;
+  const minSeg = opts.minSegSec ?? 0.45;
+  const movable = new Set(trailerMovableCuts(timeline, opts.keepAwayFrom || []));
+  const used = new Set<number>();
+  const moved: Array<{ from: number; to: number }> = [];
+  const alone: TrailerHitOnTimeline[] = [];
+  const inside = hits.filter((h) => h.sec >= 0.3 && h.sec <= timeline.totalSec - 0.2);
+  for (const h of [...inside].sort((a, b) => b.strength - a.strength)) {
+    // The climax of «Línea del tiempo» is already on the song's impact: never moved, never softened
+    if ((opts.keepAwayFrom || []).some((t) => Math.abs(t - h.sec) < 0.5)) continue;
+    // Already on a cut (another hit moved it there, or it fell there by itself)
+    if (timeline.segments.some((s, k) => k > 0 && Math.abs(s.startSec - h.sec) <= 0.04)) continue;
+    let best = -1;
+    let bestD = Infinity;
+    for (const k of movable) {
+      if (used.has(k)) continue;
+      const d = Math.abs(timeline.segments[k].startSec - h.sec);
+      if (d <= reach && d < bestD) {
+        best = k;
+        bestD = d;
+      }
+    }
+    if (best < 0) {
+      alone.push(h);
+      continue;
+    }
+    const prev = timeline.segments[best - 1];
+    const seg = timeline.segments[best];
+    const from = seg.startSec;
+    const delta = Number((Math.round(h.sec * TRAILER_FPS) / TRAILER_FPS - from).toFixed(4));
+    // A shot already shorter than the minimum (the burst's) may not get shorter still
+    if (prev.durSec + delta < Math.min(minSeg, prev.durSec) || seg.durSec - delta < Math.min(minSeg, seg.durSec)) {
+      alone.push(h);
+      continue;
+    }
+    const to = Number((from + delta).toFixed(4));
+    prev.durSec = Number((prev.durSec + delta).toFixed(4));
+    seg.startSec = to;
+    seg.durSec = Number((seg.durSec - delta).toFixed(4));
+    for (const e of timeline.sfx) {
+      if (Math.abs(e.t - from) < 0.03) e.t = Number((e.t + delta).toFixed(4));
+      else if (e.kind === 'riser' && e.dur && Math.abs(e.t + e.dur - from) < 0.03) e.t = Number((e.t + delta).toFixed(4));
+    }
+    for (const sec of timeline.sections) {
+      if (Math.abs(sec.startSec - from) < 0.03) sec.startSec = to;
+      if (Math.abs(sec.endSec - from) < 0.03) sec.endSec = to;
+    }
+    for (const y of timeline.years || []) {
+      if (Math.abs(y.startSec - from) < 0.03) y.startSec = to;
+      if (Math.abs(y.endSec - from) < 0.03) y.endSec = to;
+    }
+    if (Math.abs(timeline.endCard.startSec - from) < 0.03) {
+      timeline.endCard.durSec = Number((timeline.endCard.durSec - delta).toFixed(4));
+      timeline.endCard.startSec = to;
+    }
+    used.add(best);
+    moved.push({ from, to });
+  }
+  return { moved, alone: alone.sort((a, b) => a.sec - b.sec) };
+}

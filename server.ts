@@ -110,6 +110,8 @@ import {
   mapDisplayWords,
   mergeAssParts,
   pickTimelineMusicFit,
+  scoreTrailerHitFit,
+  alignTrailerCutsToHits,
   pickTrailerFocusX,
   pickTrailerShotWindow,
   planTimelineTrailer,
@@ -130,6 +132,7 @@ import {
 import {
   analyzeTrailerMusic,
   findTrailerMusicDrops,
+  findTrailerMusicHits,
   renderTrailerSound,
   writeTrailerMusicStem,
   type TrailerMusicAnalysis,
@@ -29698,7 +29701,7 @@ function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic'): s
       `BURST: "burst" is a list of 6 other scenes, the most visually violent or striking, for the burst right after the climax sentence.`,
       `END CARD: "hero" is a list of 2 or 3 scenes that show the subject whole (the place, the building, the object), for the closing title.`,
       `TITLE: "title" in capitals, at most 36 characters, as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
-      `MUSIC: "musicPrompt" is an order in English, under 300 characters, for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place: a soft, sparse opening over a ticking clock pulse, a steady build, a long riser from 0:38, ONE huge impact at 0:50 (full orchestra, war drums, brass), then a calm, melancholic ending.`,
+      `MUSIC: "musicPrompt" is an order in English, under 300 characters, for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place: a soft, sparse opening over a ticking clock pulse, a steady build, a long riser from 0:38, ONE huge orchestral swell peaking at 0:50 (full strings, brass and choir), then a calm, melancholic ending. It must say NO drums, NO percussion, NO booms or hits anywhere: the trailer adds its own on its cuts.`,
       publicationTexts,
       clean(BRAND_SAFETY_LEXICAL_RULE_EN),
       `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"timeline","title":"...","lines":[{"year":"1325","text":"...","display":"...","clips":[1,2,3]}],"rush":[...],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}}`,
@@ -29716,7 +29719,7 @@ function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic'): s
     `END CARD: "hero" is a list of 2 or 3 scenes that show the subject whole (the place, the building, the object), for the closing title.`,
     `BLACK CARDS: "cards" has exactly 3 texts in capitals of at most 18 characters, each shown alone on a black screen: one after line 1 with place and year ("NUEVA YORK · 1930"), one after a middle line echoing its last words, and one after the last line before the question with a figure. "afterLine" is the number of the line it follows (1-based).`,
     `TITLE: "title" in capitals, at most 36 characters, as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
-    `MUSIC: "musicPrompt" is an order in English for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place, that starts sparse and tense, rises without rest to a huge climax in its last third and ends on one massive final hit.`,
+    `MUSIC: "musicPrompt" is an order in English for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place, that starts sparse and tense, rises without rest to a huge climax in its last third (strings, brass and choir) and ends on a long sustained chord. It must say NO drums, NO percussion, NO booms or hits anywhere: the trailer adds its own on its cuts.`,
     publicationTexts,
     clean(BRAND_SAFETY_LEXICAL_RULE_EN),
     `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"epic","title":"...","lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}}`,
@@ -30091,6 +30094,70 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     timeline = planTrailerTimeline(planBase, voice, { minTotalSec: VIRAL_TRAILER_MIN_SEC });
   }
   if (timeline.stretchedSec) console.log(`[Tráiler] Planos alargados ${timeline.stretchedSec} s para llegar a ${VIRAL_TRAILER_MIN_SEC} s`);
+
+  // Where the song starts, decided before the shots are taken from their scenes: the cuts may still move onto
+  // the song's own hits. «Épico»: its loudest eight seconds begin three seconds before the burst, then the
+  // start that puts the most of its hits on cuts, within 3 s of that. «Línea del tiempo»: its big impact on
+  // the climax (the song may then come in a few seconds late). With a steady beat, one of its beats falls on
+  // the trailer's first frame
+  let musicFromSec = 0;
+  let softHits: Array<{ sec: number; strength: number }> = [];
+  if (musicFile && songMono) {
+    const tempo = music ? music.tempo : 1;
+    const beat = timeline.beatSec;
+    const total = timeline.totalSec;
+    const songSec = songMono.length / 11025;
+    const maxFrom = Math.max(0, songSec / tempo - total - 0.3);
+    const hitsInSong = findTrailerMusicHits(songMono, 11025);
+    const onTrailer = (from: number) =>
+      hitsInSong.map((h) => ({ sec: h.sec / tempo - from, strength: h.strength })).filter((h) => h.sec > -1 && h.sec < total + 1);
+    if (timelineFit) {
+      musicFromSec = timelineFit.fromSec;
+    } else if (music) {
+      // «Línea del tiempo» with no impact that fits: its loudest stretch starts on the climax
+      const burstAt =
+        template === 'timeline'
+          ? Number(timeline.climaxSec) + 3
+          : timeline.segments.find((sg) => sg.type === 'shot' && sg.role === 'burst')?.startSec ?? total * 0.7;
+      const base = Math.max(0, Math.min(maxFrom, music.analysis.climaxSec / tempo - (burstAt - 3)));
+      const snap = (f: number) => {
+        if (!music.sync) return f;
+        const phase = music.analysis.phaseSec / tempo;
+        let g = phase + Math.round((f - phase) / beat) * beat;
+        while (g < 0) g += beat;
+        while (g > maxFrom && g - beat >= 0) g -= beat;
+        return g;
+      };
+      let from = snap(base);
+      if (template === 'epic' && hitsInSong.length) {
+        let bestScore = scoreTrailerHitFit(timeline, onTrailer(from));
+        const step = music.sync ? beat : 0.02;
+        for (let d = -3; d <= 3 + 1e-9; d += step) {
+          const f = snap(base + d);
+          if (f < 0 || f > maxFrom) continue;
+          const sc = scoreTrailerHitFit(timeline, onTrailer(f)) - 0.05 * Math.abs(f - base);
+          if (sc > bestScore + 1e-6) {
+            bestScore = sc;
+            from = f;
+          }
+        }
+      }
+      musicFromSec = from;
+    }
+    // Each hit near a cut takes the cut onto itself; the climax of «Línea del tiempo» is already on its impact
+    if (hitsInSong.length) {
+      const aligned = alignTrailerCutsToHits(timeline, onTrailer(musicFromSec), {
+        keepAwayFrom: template === 'timeline' && Number(timeline.climaxSec) > 0 ? [Number(timeline.climaxSec)] : [],
+      });
+      softHits = aligned.alone;
+      console.log(
+        `[Tráiler] Golpes propios de la canción: ${hitsInSong.length}; en el tráiler (desde ${musicFromSec.toFixed(2)} s): ` +
+          `${onTrailer(musicFromSec).filter((h) => h.sec >= 0 && h.sec <= total).length}, ${aligned.moved.length} cortes llevados a un golpe ` +
+          `(${aligned.moved.map((m) => `${m.from.toFixed(2)}→${m.to.toFixed(2)}`).join(' ') || '—'}), ${softHits.length} suavizados (${softHits.map((h) => h.sec.toFixed(2)).join(' ') || '—'})`
+      );
+    }
+  }
+
   const outW = 1440;
   const outH = 2560;
   const look916 = getViral916Look(docId);
@@ -30170,32 +30237,10 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   setStep('Sonido del tráiler', 38);
   const sfxFile = path.join(workDir, 'efectos.wav');
   const scoreFile = path.join(workDir, 'base.wav');
-  let musicFromSec = 0;
   if (musicFile) {
-    // Where the song starts: its loudest eight seconds begin three seconds before the burst and, when the
-    // cuts follow its beat, one of its beats falls on the trailer's first frame. «Línea del tiempo» puts the
-    // song's big impact on the climax instead (the song may then come in a few seconds late)
+    // Where the song starts was decided with the plan (above)
     const tempo = music ? music.tempo : 1;
-    const beat = timeline.beatSec;
     const total = timeline.totalSec;
-    if (timelineFit) {
-      musicFromSec = timelineFit.fromSec;
-    } else if (music) {
-      // «Línea del tiempo» with no impact that fits: its loudest stretch starts on the climax
-      const burstAt =
-        template === 'timeline'
-          ? Number(timeline.climaxSec) + 3
-          : timeline.segments.find((sg) => sg.type === 'shot' && sg.role === 'burst')?.startSec ?? total * 0.7;
-      const maxFrom = Math.max(0, music.analysis.durationSec / tempo - total - 0.3);
-      let from = Math.max(0, Math.min(maxFrom, music.analysis.climaxSec / tempo - (burstAt - 3)));
-      if (music.sync) {
-        const phase = music.analysis.phaseSec / tempo;
-        from = phase + Math.round((from - phase) / beat) * beat;
-        while (from < 0) from += beat;
-        while (from > maxFrom && from - beat >= 0) from -= beat;
-      }
-      musicFromSec = from;
-    }
     // A song that comes in late: silence until then, and it enters with a short fade
     const lateSec = Math.max(0, -musicFromSec);
     const pcm = await decodeViralTrailerAudio(ffmpegBin, [
@@ -30220,6 +30265,19 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
       const g = i < fadeIn ? i / fadeIn : 1;
       left[pad + i] = pcm[2 * i] * g;
       right[pad + i] = pcm[2 * i + 1] * g;
+    }
+    // The song's hits that met no cut are softened (7 dB for a third of a second), so a boom never lands
+    // hard on a picture that does not change
+    for (const h of softHits) {
+      const a = Math.round((h.sec - 0.05) * 48000);
+      const b = Math.round((h.sec + 0.35) * 48000);
+      const ramp = Math.round(0.04 * 48000);
+      const low = Math.pow(10, -7 / 20);
+      for (let i = Math.max(0, a - ramp); i < Math.min(left.length, b + ramp); i++) {
+        const g = i < a ? 1 - ((i - (a - ramp)) / ramp) * (1 - low) : i > b ? low + ((i - b) / ramp) * (1 - low) : low;
+        left[i] *= g;
+        right[i] *= g;
+      }
     }
     writeTrailerMusicStem({ left, right, durationSec: total, sections: timeline.sections, file: scoreFile });
   }
@@ -30535,6 +30593,8 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
           bpm: music.analysis.bpm,
           playedAtBpm: music.sync ? Number(music.gridBpm.toFixed(2)) : null,
           fromSec: Number((musicFromSec * music.tempo).toFixed(2)),
+          // The song's own hits: how many met a cut and how many were softened
+          softenedHits: softHits.length,
           // «Línea del tiempo»: the song's impact the climax was put on (second of the song and of the trailer)
           ...(timelineFit
             ? { impact: { songSec: Number((timelineFit.drop.sec * music.tempo).toFixed(2)), trailerSec: Number(timelineFit.climaxAtSec.toFixed(2)), strength: timelineFit.drop.strength } }

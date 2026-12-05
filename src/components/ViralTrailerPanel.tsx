@@ -502,11 +502,17 @@ export function ViralTrailerPanel(props: {
       notify('⚠️ Suno está creando ahora una canción del documental (Etapa 8). Cuando termine, vuelve a pulsar «Crear el tráiler».');
       return false;
     }
-    const styles =
+    // The song carries no hits of its own: its booms landed off the cuts (Suno keeps no strict beat), so the
+    // trailer's own effects are the only hits. Older scripts asked for war drums: the request says no to them
+    const NO_HITS = 'no drums, no percussion, no booms, no hits';
+    const asked =
       String(recipe?.musicPrompt || '').trim() ||
       (templateOf(recipe) === 'timeline'
-        ? 'Cinematic documentary trailer score, instrumental, no vocals, 100 BPM, soft sparse opening over a ticking clock pulse, steady build, long riser from 0:38, one huge orchestral impact at 0:50, calm melancholic ending'
-        : 'Epic cinematic trailer score, instrumental, no vocals, 100 BPM, tense sparse intro rising to a huge climax and one massive final hit');
+        ? 'Cinematic documentary trailer score, instrumental, no vocals, 100 BPM, soft sparse opening over a ticking clock pulse, steady build, long riser from 0:38, one huge orchestral swell of strings, brass and choir peaking at 0:50, calm melancholic ending'
+        : 'Epic cinematic trailer score, instrumental, no vocals, 100 BPM, tense sparse intro, strings, brass and choir rising to a huge climax, ending on a long sustained chord');
+    const styles = /no drums/i.test(asked)
+      ? asked
+      : `${asked.replace(/[.\s]+$/, '').replace(/,?\s*(and\s+)?(war\s+)?drums?\b/gi, '').replace(/\b(massive|huge|one)?\s*(brass and )?(percussion|drum)\s+hits?\b/gi, 'sustained chord')}. ${NO_HITS}`;
     setSongNote('Pidiendo la canción a Suno…');
     const safeName = String(props.docTitle || 'Documental')
       .normalize('NFD')

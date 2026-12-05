@@ -857,6 +857,55 @@ export function analyzeTrailerMusic(x: Float32Array, sr: number): TrailerMusicAn
   };
 }
 
+export interface TrailerMusicHit {
+  /** Second of the track where the hit lands (its attack, read to 10 ms) */
+  sec: number;
+  /** How hard it lands: its jump over the moment before (dB / 10), more when it is among the song's loudest */
+  strength: number;
+}
+
+/**
+ * The song's own big hits (booms, war drums, orchestral stabs): where the low end jumps hard over the 300 ms
+ * before it, among the loudest moments of the song. Suno songs do not keep a strict beat (the Video 30 song
+ * drifted between 97 and 116 BPM after its first 24 s), so the hits are found one by one instead of from a
+ * grid. At least 250 ms apart, in time order.
+ */
+export function findTrailerMusicHits(x: Float32Array, sr: number): TrailerMusicHit[] {
+  const hop = Math.max(1, Math.round(sr * 0.01));
+  const n = Math.floor(x.length / hop);
+  if (n < 100) return [];
+  // Low end under ~150 Hz, two one-pole stages (at the track's own rate)
+  const k = Math.exp((-2 * Math.PI * 150) / sr);
+  let l1 = 0;
+  let l2 = 0;
+  const eL = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let a = 0;
+    for (let j = i * hop; j < (i + 1) * hop; j++) {
+      l1 = (1 - k) * x[j] + k * l1;
+      l2 = (1 - k) * l1 + k * l2;
+      a += l2 * l2;
+    }
+    eL[i] = 10 * Math.log10(1e-12 + a / hop);
+  }
+  const sorted = Float64Array.from(eL).sort();
+  const ref = sorted[Math.floor(sorted.length * 0.99)];
+  const raw: TrailerMusicHit[] = [];
+  for (let i = 30; i < n - 4; i++) {
+    let prev = 0;
+    for (let j = i - 30; j < i - 2; j++) prev += Math.pow(10, eL[j] / 10);
+    const before = 10 * Math.log10(prev / 28 + 1e-12);
+    let now = -300;
+    for (let j = i; j < i + 4; j++) now = Math.max(now, eL[j]);
+    const jump = now - before;
+    if (jump < 9 || now < ref - 6) continue;
+    raw.push({ sec: i * 0.01, strength: Number(((jump / 10) * (1 + (now - ref) / 20)).toFixed(2)) });
+  }
+  const kept: TrailerMusicHit[] = [];
+  for (const h of raw.sort((a, b) => b.strength - a.strength)) if (!kept.some((q) => Math.abs(q.sec - h.sec) < 0.25)) kept.push(h);
+  return kept.sort((a, b) => a.sec - b.sec).map((h) => ({ sec: Number(h.sec.toFixed(2)), strength: h.strength }));
+}
+
 export interface TrailerMusicDrop {
   /** Second of the track where the impact hits */
   sec: number;
