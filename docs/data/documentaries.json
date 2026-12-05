@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T01:44:57.589Z",
+    "updatedAt": "2026-12-05T01:45:31.840Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796435097589",
+      "PROMPTS_RESTORED_AT": "1796435131840",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -7113,6 +7113,15 @@
     "geminiChatUrl": "https://gemini.google.com/app/6dc337cf727b57c1",
     "docGraphics": [
       {
+        "id": "date_card_mx9r2nx0_mrjz5",
+        "startSec": 13.39,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "Año 1637",
+        "line2": "",
+        "position": "center"
+      },
+      {
         "id": "date_card_mx8l3n41_ejas6",
         "startSec": 290.76,
         "durationSec": 5,
@@ -7287,15 +7296,6 @@
         "source": "Alhena Caicedo Fernández, directora del ICANH, comunicado oficial del proyecto Hacia el corazón del galeón San José, 2025",
         "side": "left",
         "anchorSpoken": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José."
-      },
-      {
-        "id": "date_card_mx9r2nx0_mrjz5",
-        "kind": "date_card",
-        "startSec": 13.39,
-        "durationSec": 5,
-        "line1": "",
-        "line2": "",
-        "position": "center"
       }
     ],
     "docGraphicsAuto": {
