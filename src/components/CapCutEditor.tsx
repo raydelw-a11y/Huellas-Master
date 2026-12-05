@@ -12940,11 +12940,54 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       }
 
       // 3. Smooth PLL video playbackRate synchronization & Dual-deck pre-roll
-      const vid = previewVideoRef.current;
-      const standbyVid = preloadNextVideoRef.current;
       const currentBoundsClips = clipsWithTimelineBoundsRef.current;
       const curClip = currentBoundsClips.find((c) => next >= c.start && next < c.end);
       const curClipId = curClip?.id || null;
+
+      // Cut on the very frame the playhead crosses into the next clip. Until now the two decks only swapped when
+      // React re-rendered the whole editor (70-200 ms, more on a busy Chrome); meanwhile the outgoing clip ran out
+      // of picture (it is stretched to end ~0.12 s before its last frame) and its last frame stayed frozen on screen.
+      // The swap is done here on the deck elements; the render that follows finds the decks already in place.
+      if (curClipId && curClipId !== lastFlushedClipIdRef.current) {
+        const da = deckAssignRef.current;
+        const standbySlot: 0 | 1 = da.activeSlot === 0 ? 1 : 0;
+        const outgoingEl = da.activeSlot === 0 ? deckAVideoRef.current : deckBVideoRef.current;
+        const incomingEl = standbySlot === 0 ? deckAVideoRef.current : deckBVideoRef.current;
+        if (
+          curClip?.videoUrl &&
+          outgoingEl &&
+          incomingEl &&
+          outgoingEl !== incomingEl &&
+          da.slotClipIds[standbySlot] === curClipId &&
+          incomingEl.readyState >= 2 &&
+          !incomingEl.seeking
+        ) {
+          try {
+            da.activeSlot = standbySlot;
+            previewVideoRef.current = incomingEl;
+            preloadNextVideoRef.current = outgoingEl;
+            if (incomingEl.paused) {
+              const inSync = computeClipVideoSyncParams(incomingEl, curClip, next);
+              incomingEl.defaultPlaybackRate = inSync.effectiveRate;
+              incomingEl.playbackRate = inSync.effectiveRate;
+              if (Math.abs(incomingEl.currentTime - inSync.clampedOffset) > 0.12) {
+                incomingEl.currentTime = inSync.clampedOffset;
+              }
+              incomingEl.play().catch(() => {});
+            }
+            incomingEl.style.opacity = '1';
+            incomingEl.style.zIndex = '20';
+            incomingEl.style.pointerEvents = 'auto';
+            outgoingEl.style.opacity = '0';
+            outgoingEl.style.zIndex = '10';
+            outgoingEl.style.pointerEvents = 'none';
+            outgoingEl.pause();
+          } catch {}
+        }
+      }
+
+      const vid = previewVideoRef.current;
+      const standbyVid = preloadNextVideoRef.current;
 
       // En el fotograma del corte React aún no ha girado los decks: `vid` sigue cargado con el clip anterior.
       // Nunca corregir deriva ni hacer seek sobre un deck que no contiene el clip actual (evita el destello del primer fotograma del clip saliente).
