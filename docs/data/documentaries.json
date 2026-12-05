@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T22:40:36.216Z",
+    "updatedAt": "2026-12-05T22:41:11.043Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -2350,9 +2350,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-2-1796349473971-2",
@@ -2380,9 +2378,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-3-1796349473971-3",
@@ -2410,9 +2406,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-4-1796349473971-4",
@@ -2440,9 +2434,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Clip con corte en 4.33 s: plano 1 al 50% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-5-1796349473971-5",
@@ -2470,9 +2462,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Clip con corte en 3.50 s: plano 1 al 50% y plano 2 al 51% (ventana fija en cada plano, cambia en el corte)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-6-1796349473971-6",
@@ -2500,9 +2490,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-7-1796349473971-7",
@@ -2530,9 +2518,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-8-1796349473971-8",
@@ -2585,9 +2571,7 @@
           }
         ],
         "frameTransformAt": 1796428476134,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-9-1796349473971-9",
@@ -2615,9 +2599,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-10-1796349473971-10",
@@ -2645,9 +2627,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-11-1796349473972-11",
@@ -2675,9 +2655,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-12-1796349473972-12",
@@ -2705,9 +2683,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-13-1796349473972-13",
@@ -2735,9 +2711,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Paneo dinámico IA (22% → 66%) entre dos sujetos (Izq → Der)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-14-1796349473972-14",
@@ -2765,9 +2739,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (67% → 84%) siguiendo acción/sujeto",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-15-1796349473972-15",
@@ -2795,9 +2767,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.61,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (30%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-16-1796349473972-16",
@@ -2826,9 +2796,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-17-1796349473972-17",
@@ -2856,9 +2824,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-18-1796349473972-18",
@@ -2886,9 +2852,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-19-1796349473972-19",
@@ -2916,9 +2880,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-20-1796349473972-20",
@@ -2946,9 +2908,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-21-1796349473972-21",
@@ -2976,9 +2936,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (36%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-22-1796349473972-22",
@@ -3006,9 +2964,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-23-1796349473972-23",
@@ -3036,9 +2992,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-24-1796349473972-24",
@@ -3066,9 +3020,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.9,
         "reframeReason": "El clip ya trae paneo de cámara hacia la derecha (28% del ancho): encuadre central fijo, sin paneo añadido",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-25-1796349473972-25",
@@ -3096,9 +3048,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-26-1796349473972-26",
@@ -3126,9 +3076,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-27-1796349473972-27",
@@ -3156,9 +3104,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-28-1796349473972-28",
@@ -3186,9 +3132,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-29-1796349473972-29",
@@ -3216,9 +3160,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-30-1796349473972-30",
@@ -3247,9 +3189,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-31-1796349473973-31",
@@ -3277,9 +3217,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-32-1796349473973-32",
@@ -3307,9 +3245,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (24% → 39%) siguiendo acción/sujeto",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-33-1796349473973-33",
@@ -3337,9 +3273,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-34-1796349473973-34",
@@ -3367,9 +3301,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-35-1796349473973-35",
@@ -3397,9 +3329,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-36-1796349473973-36",
@@ -3427,9 +3357,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-37-1796349473973-37",
@@ -3457,9 +3385,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-38-1796349473973-38",
@@ -3487,9 +3413,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-39-1796349473973-39",
@@ -3517,9 +3441,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-40-1796349473973-40",
@@ -3547,9 +3469,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-41-1796349473973-41",
@@ -3577,9 +3497,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "reviewedUpdatedAt": 1796444009221,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-42-1796349473973-42",
@@ -3607,9 +3525,7 @@
         "reframeConfidence": 0.94,
         "reframeReason": "Paneo dinámico IA (22% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-43-1796349473973-43",
@@ -3637,9 +3553,7 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-44-1796349473973-44",
@@ -3668,9 +3582,7 @@
         "reframeConfidence": 0.88,
         "reframeReason": "Enfoque inteligente IA en objeto principal (58%)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-45-1796349473973-45",
@@ -3698,9 +3610,7 @@
         "reframeConfidence": 0.9,
         "reframeReason": "El clip ya trae paneo de cámara hacia la izquierda (14% del ancho): encuadre central fijo, sin paneo añadido",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-46-1796349473974-46",
@@ -3728,9 +3638,7 @@
         "reframeConfidence": 0.99,
         "reframeReason": "Paneo dinámico IA (22% → 78%) entre dos sujetos (Izq → Der)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-47-1796349473974-47",
@@ -3758,9 +3666,7 @@
         "reframeReason": "Enfoque inteligente IA en tercio derecho (61%)",
         "videoDiscardOverriddenAt": 1796437218093,
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-48-1796349473974-48",
@@ -3788,9 +3694,7 @@
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoDiscardOverriddenAt": 1796437207597,
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-49-1796349473974-49",
@@ -3818,9 +3722,7 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-50-1796349473974-50",
@@ -3848,9 +3750,7 @@
         "reframeConfidence": 0.95,
         "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-51-1796349473974-51",
@@ -3878,9 +3778,7 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-52-1796349473974-52",
@@ -3908,9 +3806,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (84% → 39%) siguiendo acción/sujeto",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-53-1796349473974-53",
@@ -3938,9 +3834,7 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-54-1796349473974-54",
@@ -3968,9 +3862,7 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-55-1796349473974-55",
@@ -3998,9 +3890,7 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-56-1796349473974-56",
@@ -4028,9 +3918,7 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-57-1796349473974-57",
@@ -4058,9 +3946,7 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-58-1796349473974-58",
@@ -4088,9 +3974,7 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-59-1796349473974-59",
@@ -4120,9 +4004,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-60-1796349473974-60",
@@ -4149,9 +4031,7 @@
         "reframeConfidence": 0.82,
         "reframeReason": "Paneo dinámico IA (82% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-61-1796349473974-61",
@@ -4173,9 +4053,7 @@
         "videoDiscardOverriddenAt": 1796447792317,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-62-1796349473974-62",
@@ -4197,9 +4075,7 @@
         "videoDiscardOverriddenAt": 1796448310208,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-63-1796349473975-63",
@@ -4221,9 +4097,7 @@
         "videoDiscardOverriddenAt": 1796447873650,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-64-1796349473975-64",
@@ -4245,9 +4119,7 @@
         "videoDiscardOverriddenAt": 1796448245949,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-65-1796349473975-65",
@@ -4269,9 +4141,7 @@
         "videoDiscardOverriddenAt": 1796447986060,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-66-1796349473975-66",
@@ -4293,9 +4163,7 @@
         "videoDiscardOverriddenAt": 1796448270951,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-67-1796349473975-67",
@@ -4317,9 +4185,7 @@
         "videoDiscardOverriddenAt": 1796448270951,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-68-1796349473975-68",
@@ -4341,9 +4207,7 @@
         "videoDiscardOverriddenAt": 1796448335950,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-69-1796349473975-69",
@@ -4365,9 +4229,7 @@
         "videoDiscardOverriddenAt": 1796448335950,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-70-1796349473975-70",
@@ -4389,9 +4251,7 @@
         "videoDiscardOverriddenAt": 1796448348320,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-71-1796349473975-71",
@@ -4413,9 +4273,7 @@
         "videoDiscardOverriddenAt": 1796448408496,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-72-1796349473975-72",
@@ -4437,9 +4295,7 @@
         "videoDiscardOverriddenAt": 1796448440699,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-73-1796349473975-73",
@@ -4461,9 +4317,7 @@
         "videoDiscardOverriddenAt": 1796448456169,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-74-1796349473975-74",
@@ -4485,9 +4339,7 @@
         "videoDiscardOverriddenAt": 1796448628937,
         "videoSavedAt": 1796448628937,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-75-1796349473975-75",
@@ -4509,9 +4361,7 @@
         "videoDiscardOverriddenAt": 1796448628937,
         "videoSavedAt": 1796448628937,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-76-1796349473975-76",
@@ -4534,9 +4384,7 @@
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-77-1796349473975-77",
@@ -4558,9 +4406,7 @@
         "videoDiscardOverriddenAt": 1796448628937,
         "videoSavedAt": 1796448628937,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-78-1796349473975-78",
@@ -4582,9 +4428,7 @@
         "videoDiscardOverriddenAt": 1796448628937,
         "videoSavedAt": 1796448628937,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-79-1796349473975-79",
@@ -4606,9 +4450,7 @@
         "videoDiscardOverriddenAt": 1796448628937,
         "videoSavedAt": 1796448628937,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-80-1796349473976-80",
@@ -4630,9 +4472,7 @@
         "videoSavedFileName": "80_generate_a_video_in_16_9_1a87fa55_4K.mp4",
         "videoDiscardOverriddenAt": 1796449352874,
         "videoSavedAt": 1796449365683,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-81-1796349473976-81",
@@ -4654,9 +4494,7 @@
         "videoDiscardOverriddenAt": 1796486998153,
         "videoSavedAt": 1796487041059,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-82-1796349473976-82",
@@ -4678,9 +4516,7 @@
         "videoDiscardOverriddenAt": 1796487044984,
         "videoSavedAt": 1796487044984,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-83-1796349473976-83",
@@ -4702,9 +4538,7 @@
         "videoDiscardOverriddenAt": 1796487057028,
         "videoSavedAt": 1796487089686,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-84-1796349473976-84",
@@ -4725,9 +4559,7 @@
         "videoSavedFileName": "84_generate_a_video_in_16_9_34c28ee2_4K.mp4",
         "videoSavedAt": 1796487089686,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-85-1796349473976-85",
@@ -4749,9 +4581,7 @@
         "videoDiscardOverriddenAt": 1796487121891,
         "videoSavedAt": 1796487121891,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-86-1796349473976-86",
@@ -4773,9 +4603,7 @@
         "videoDiscardOverriddenAt": 1796487148086,
         "videoSavedAt": 1796487148086,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-87-1796349473976-87",
@@ -4797,9 +4625,7 @@
         "videoDiscardOverriddenAt": 1796487339655,
         "videoSavedAt": 1796487339655,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-88-1796349473976-88",
@@ -4821,9 +4647,7 @@
         "videoDiscardOverriddenAt": 1796487318453,
         "videoSavedAt": 1796487318453,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-89-1796349473976-89",
@@ -4847,9 +4671,7 @@
         "videoDiscardOverriddenAt": 1796487321345,
         "videoSavedAt": 1796487321345,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-90-1796349473976-90",
@@ -4867,12 +4689,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "90_generate_a_video_in_16_9_21da8730_4K.mp4",
-        "videoSavedAt": 1796490798342,
-        "videoDiscardOverriddenAt": 1796490798342,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "90_generate_a_video_in_16_9_21da8730_4K.mp4",
+        "videoDiscardOverriddenAt": 1796490798342,
+        "videoSavedAt": 1796490798342
       },
       {
         "id": "clip-91-1796349473976-91",
@@ -4894,9 +4714,7 @@
         "videoDiscardOverriddenAt": 1796487352074,
         "videoSavedAt": 1796487352074,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-92-1796349473976-92",
@@ -4918,9 +4736,7 @@
         "videoDiscardOverriddenAt": 1796487366992,
         "videoSavedAt": 1796487366992,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-93-1796349473976-93",
@@ -4940,11 +4756,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoSavedFileName": "93_generate_a_video_in_16_9_97eb6328_4K.mp4",
-        "videoSavedAt": 1796487390054,
         "videoDiscardOverriddenAt": 1796487390054,
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796487390054,
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-94-1796349473976-94",
@@ -4964,11 +4778,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoSavedFileName": "94_generate_a_video_in_16_9_98107caf_4K.mp4",
-        "videoSavedAt": 1796487392271,
         "videoDiscardOverriddenAt": 1796487392271,
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796487392271,
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-95-1796349473976-95",
@@ -4988,11 +4800,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoSavedFileName": "95_generate_a_video_in_16_9_7715b0a2_4K.mp4",
-        "videoSavedAt": 1796487427399,
         "videoDiscardOverriddenAt": 1796487427399,
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796487427399,
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-96-1796349473976-96",
@@ -5012,11 +4822,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoSavedFileName": "96_generate_a_video_in_16_9_69e15a16_4K.mp4",
-        "videoSavedAt": 1796487437306,
         "videoDiscardOverriddenAt": 1796487437306,
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796487437306,
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-97-1796349473976-97",
@@ -5036,11 +4844,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoSavedFileName": "97_generate_a_video_in_16_9_85d4ade0_4K.mp4",
-        "videoSavedAt": 1796487482341,
         "videoDiscardOverriddenAt": 1796487482341,
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796487482341,
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-98-1796349473977-98",
@@ -5060,11 +4866,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoSavedFileName": "98_generate_a_video_in_16_9_1e0a6a1f_4K.mp4",
-        "videoSavedAt": 1796487482341,
         "videoDiscardOverriddenAt": 1796487482341,
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796487482341,
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-99-1796349473977-99",
@@ -5084,11 +4888,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoSavedFileName": "99_generate_a_video_in_16_9_63c8b07d_4K.mp4",
-        "videoSavedAt": 1796487615109,
         "videoDiscardOverriddenAt": 1796487615109,
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796487615109,
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-100-1796349473977-100",
@@ -5108,11 +4910,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoSavedFileName": "100_generate_a_video_in_16_9_db205c95_4K.mp4",
-        "videoSavedAt": 1796487561324,
         "videoDiscardOverriddenAt": 1796487561324,
-        "reviewedUpdatedAt": 1796490708036,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796487561324,
+        "reviewedUpdatedAt": 1796490708036
       },
       {
         "id": "clip-101-1796349473977-101",
@@ -5130,12 +4930,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "101_generate_a_video_in_16_9_7b35b35d_4K.mp4",
-        "videoSavedAt": 1796491340883,
-        "videoDiscardOverriddenAt": 1796491340883,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "101_generate_a_video_in_16_9_7b35b35d_4K.mp4",
+        "videoDiscardOverriddenAt": 1796491340883,
+        "videoSavedAt": 1796491340883
       },
       {
         "id": "clip-102-1796349473977-102",
@@ -5153,12 +4951,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "102_generate_a_video_in_16_9_84eeec09_4K.mp4",
-        "videoSavedAt": 1796491421113,
-        "videoDiscardOverriddenAt": 1796491421113,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "102_generate_a_video_in_16_9_84eeec09_4K.mp4",
+        "videoDiscardOverriddenAt": 1796491421113,
+        "videoSavedAt": 1796491421113
       },
       {
         "id": "clip-103-1796349473977-103",
@@ -5176,12 +4972,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "103_generate_a_video_in_16_9_fce55c0d_4K.mp4",
-        "videoSavedAt": 1796491421113,
-        "videoDiscardOverriddenAt": 1796491421113,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "103_generate_a_video_in_16_9_fce55c0d_4K.mp4",
+        "videoDiscardOverriddenAt": 1796491421113,
+        "videoSavedAt": 1796491421113
       },
       {
         "id": "clip-104-1796349473977-104",
@@ -5218,12 +5012,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "105_generate_a_video_in_16_9_8d3a8a94_4K.mp4",
-        "videoSavedAt": 1796491421113,
-        "videoDiscardOverriddenAt": 1796491421113,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "105_generate_a_video_in_16_9_8d3a8a94_4K.mp4",
+        "videoDiscardOverriddenAt": 1796491421113,
+        "videoSavedAt": 1796491421113
       },
       {
         "id": "clip-106-1796349473977-106",
@@ -5241,12 +5033,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "106_generate_a_video_in_16_9_972f8130_4K.mp4",
-        "videoSavedAt": 1796510184343,
-        "videoDiscardOverriddenAt": 1796510184343,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "106_generate_a_video_in_16_9_972f8130_4K.mp4",
+        "videoDiscardOverriddenAt": 1796510184343,
+        "videoSavedAt": 1796510184343
       },
       {
         "id": "clip-107-1796349473977-107",
@@ -5264,12 +5054,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "107_generate_a_video_in_16_9_a4df8aa6_4K.mp4",
-        "videoSavedAt": 1796510210327,
-        "videoDiscardOverriddenAt": 1796510210327,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "107_generate_a_video_in_16_9_a4df8aa6_4K.mp4",
+        "videoDiscardOverriddenAt": 1796510210327,
+        "videoSavedAt": 1796510210327
       },
       {
         "id": "clip-108-1796349473977-108",
@@ -5287,12 +5075,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "108_generate_a_video_in_16_9_381c835d_4K.mp4",
-        "videoSavedAt": 1796510226506,
-        "videoDiscardOverriddenAt": 1796510226506,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "108_generate_a_video_in_16_9_381c835d_4K.mp4",
+        "videoDiscardOverriddenAt": 1796510226506,
+        "videoSavedAt": 1796510226506
       },
       {
         "id": "clip-109-1796349473977-109",
@@ -5310,12 +5096,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "109_generate_a_video_in_16_9_42985493_4K.mp4",
-        "videoSavedAt": 1796510248714,
-        "videoDiscardOverriddenAt": 1796510248714,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "109_generate_a_video_in_16_9_42985493_4K.mp4",
+        "videoDiscardOverriddenAt": 1796510248714,
+        "videoSavedAt": 1796510248714
       },
       {
         "id": "clip-110-1796349473977-110",
@@ -5333,12 +5117,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "110_generate_a_video_in_16_9_134a54c9_4K.mp4",
-        "videoSavedAt": 1796510256811,
-        "videoDiscardOverriddenAt": 1796510256811,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "110_generate_a_video_in_16_9_134a54c9_4K.mp4",
+        "videoDiscardOverriddenAt": 1796510256811,
+        "videoSavedAt": 1796510256811
       },
       {
         "id": "clip-111-1796349473977-111",
@@ -5356,12 +5138,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "111_generate_a_video_in_16_9_348c9ad6_4K.mp4",
-        "videoSavedAt": 1796510289642,
-        "videoDiscardOverriddenAt": 1796510289642,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "111_generate_a_video_in_16_9_348c9ad6_4K.mp4",
+        "videoDiscardOverriddenAt": 1796510289642,
+        "videoSavedAt": 1796510289642
       },
       {
         "id": "clip-112-1796349473977-112",
@@ -5379,12 +5159,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "112_generate_a_video_in_16_9_7d3888fa_4K.mp4",
-        "videoSavedAt": 1796510381255,
-        "videoDiscardOverriddenAt": 1796510381255,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "112_generate_a_video_in_16_9_7d3888fa_4K.mp4",
+        "videoDiscardOverriddenAt": 1796510381255,
+        "videoSavedAt": 1796510381255
       },
       {
         "id": "clip-113-1796349473977-113",
@@ -5436,12 +5214,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "115_generate_a_video_in_16_9_0c361956_4K.mp4",
-        "videoSavedAt": 1796510370563,
-        "videoDiscardOverriddenAt": 1796510370563,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "115_generate_a_video_in_16_9_0c361956_4K.mp4",
+        "videoDiscardOverriddenAt": 1796510370563,
+        "videoSavedAt": 1796510370563
       },
       {
         "id": "clip-116-1796349473978-116",
@@ -5459,12 +5235,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "116_generate_a_video_in_16_9_0192afa7_4K.mp4",
-        "videoSavedAt": 1796510414310,
-        "videoDiscardOverriddenAt": 1796510414310,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "116_generate_a_video_in_16_9_0192afa7_4K.mp4",
+        "videoDiscardOverriddenAt": 1796510414310,
+        "videoSavedAt": 1796510414310
       },
       {
         "id": "clip-117-1796349473978-117",
@@ -5482,12 +5256,10 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "117_generate_a_video_in_16_9_d2c28b20_4K.mp4",
-        "videoSavedAt": 1796510429812,
-        "videoDiscardOverriddenAt": 1796510429812,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedFileName": "117_generate_a_video_in_16_9_d2c28b20_4K.mp4",
+        "videoDiscardOverriddenAt": 1796510429812,
+        "videoSavedAt": 1796510429812
       },
       {
         "id": "clip-118-1796349473978-118",
@@ -8235,7 +8007,7 @@
         "name|londres isaac newton entonces al frente",
         "name|escuela de salamanca martin de azpilcueta"
       ],
-      "datesSig": "v3|25912:ezmcul",
+      "datesSig": "v2|25411:td2iy1",
       "openingDateCard": true
     },
     "clipFaces": {
