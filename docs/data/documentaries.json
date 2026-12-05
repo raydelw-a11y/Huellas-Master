@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T16:06:09.510Z",
+    "updatedAt": "2026-12-05T16:10:44.985Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -4644,12 +4644,15 @@
         "videoPrompt": "Clip 81: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot at over-the-shoulder angle with a slow dolly-in past the 35-year-old English chronicler watching 6 colonial merchants conducting lively trade beneath sunlit canvas awnings in the Portobelo plaza. Smooth fluid-head motion, fixed subject count of 7, gravity-locked market crates, anonymous historical reenactment actors, steady bright sunlight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of muffled lively trade voices, silver coins clinking, fluttering canvas awnings. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_81_generate_a_video_in_16_9",
         "narrationSegment": "testimonio asombroso de lo que encontró. La localidad se colmó de golpe con entre 4 mil y 5 mil asistentes; una sola",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "",
+        "videoSavedFileName": "81_generate_a_video_in_16_9_299006b3_4K.mp4",
+        "videoSavedAt": 1796486998153,
+        "videoDiscardOverriddenAt": 1796486998153
       },
       {
         "id": "clip-82-1796349473976-82",
@@ -4661,12 +4664,15 @@
         "videoPrompt": "Clip 82: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at eye-level with a static locked-off tripod shot as the 35-year-old English chronicler in a dark broadcloth coat writes briskly in his leather notebook beside a sunlit colonial food stall. Smooth motion, fixed subject count, gravity-locked stall goods, anonymous historical reenactment actor, steady sunlight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of pen scratching paper, rustling canvas awning, distant harbor bells. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_82_generate_a_video_in_16_9",
         "narrationSegment": "libra de alimento se disparó hasta los dos reales, ocho veces su precio ordinario, mientras las barras de plata se pesaban",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "",
+        "videoSavedFileName": "82_generate_a_video_in_16_9_b59b7ebb_4K.mp4",
+        "videoSavedAt": 1796487044984,
+        "videoDiscardOverriddenAt": 1796487044984
       },
       {
         "id": "clip-83-1796349473976-83",
