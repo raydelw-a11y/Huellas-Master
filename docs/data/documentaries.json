@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T22:39:41.738Z",
+    "updatedAt": "2026-12-05T22:40:36.216Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796510381738",
+      "PROMPTS_RESTORED_AT": "1796510436216",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -5453,12 +5453,18 @@
         "videoPrompt": "Clip 116: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at ground-level underwater with a slow pan across a tranquil sunlit sandy seabed where coral-encrusted seventeenth-century ship timbers lie half-hidden beneath drifting pale sand. Smooth fluid-head motion, rigid seabed contours, steady dappled sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet underwater current, faint rustle of shifting sand, muffled surface swell. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_116_generate_a_video_in_16_9",
         "narrationSegment": "permaneció oculto bajo la arena durante más de tres siglos, hasta que el cazatesoros Mel Fisher, tras iniciar su",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "116_generate_a_video_in_16_9_0192afa7_4K.mp4",
+        "videoSavedAt": 1796510414310,
+        "videoDiscardOverriddenAt": 1796510414310,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-117-1796349473978-117",
@@ -5470,12 +5476,18 @@
         "videoPrompt": "Clip 117: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up at overhead top-down angle with a lateral tracking shot gliding over recovered seventeenth-century silver bars, gleaming uncut emeralds, and gold chains laid out on dark velvet. Smooth fluid-head motion, gravity-locked artifacts, steady crisp studio lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet conservation room tone, faint subtle hum of overhead lamps. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_117_generate_a_video_in_16_9",
         "narrationSegment": "búsqueda en 1969, recuperó entre 1984 y 1985 piezas tasadas en torno a 400 millones de dólares. [pausa: 1.5s]",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "117_generate_a_video_in_16_9_d2c28b20_4K.mp4",
+        "videoSavedAt": 1796510429812,
+        "videoDiscardOverriddenAt": 1796510429812,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-118-1796349473978-118",
