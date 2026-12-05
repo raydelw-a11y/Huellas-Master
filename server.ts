@@ -3209,6 +3209,27 @@ app.put('/api/documentaries/:id', (req, res) => {
         for (const k of Object.keys(nextPc)) if (k.startsWith('CAPTION_') && !(k in diskPc)) delete nextPc[k];
         for (const k of Object.keys(diskPc)) if (k.startsWith('CAPTION_')) nextPc[k] = diskPc[k];
       }
+      // The on-screen graphics plan (names, theses, stamps) only grows. A tab that loaded the documentary before
+      // the plan was written sends it back empty or shorter with any other setting, and that wiped it twice on
+      // Video 33 (12/04/2026): the disk's items are kept.
+      if (surgicalPatch.promptConfig) {
+        const planItems = (raw: any): any[] => {
+          try {
+            const a = JSON.parse(String(raw || '[]'));
+            return Array.isArray(a) ? a : [];
+          } catch {
+            return [];
+          }
+        };
+        const diskPlan = planItems(diskPc.SCREEN_GRAPHICS_PLAN);
+        if (diskPlan.length > 0) {
+          const incPlan = planItems(nextPc.SCREEN_GRAPHICS_PLAN);
+          const planKey = (it: any) => `${it?.kind}|${String(it?.spoken || '').toLowerCase().replace(/\s+/g, ' ').trim()}`;
+          const seen = new Set(incPlan.map(planKey));
+          const merged = [...incPlan, ...diskPlan.filter((it) => !seen.has(planKey(it)))];
+          if (merged.length > incPlan.length) nextPc.SCREEN_GRAPHICS_PLAN = JSON.stringify(merged);
+        }
+      }
       surgicalPatch.promptConfig = nextPc;
     }
 
