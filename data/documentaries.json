@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T03:07:43.970Z",
+    "updatedAt": "2026-12-05T03:07:50.088Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796439332458",
+      "PROMPTS_RESTORED_AT": "1796440070088",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -4277,7 +4277,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Tilt Abajo) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "tilt_down"
       },
@@ -4500,7 +4500,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -4757,7 +4757,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Derecha) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "pan_right"
       },
@@ -5048,7 +5048,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -5339,7 +5339,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -5596,7 +5596,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -5802,7 +5802,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -6059,7 +6059,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -6333,7 +6333,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -6641,7 +6641,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -6847,7 +6847,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -7070,7 +7070,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
