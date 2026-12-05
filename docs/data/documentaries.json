@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T01:27:01.977Z",
+    "updatedAt": "2026-12-05T01:27:50.401Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796434021977",
+      "PROMPTS_RESTORED_AT": "1796434070401",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -3052,7 +3052,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -3067,7 +3067,8 @@
         "videoAuditStatus": "approved",
         "videoDiscardOverriddenAt": 1796432891715,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796434070400
       },
       {
         "id": "clip-25-1796349473972-25",
@@ -3434,8 +3435,6 @@
         "videoSavedFileName": "40_generate_a_video_in_16_9_4915383b_4K.mp4",
         "videoSavedAt": 1796433996004,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1796433983391
       },
       {
