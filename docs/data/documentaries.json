@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T01:32:28.371Z",
+    "updatedAt": "2026-12-05T01:32:43.357Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796434348371",
+      "PROMPTS_RESTORED_AT": "1796434363357",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -3297,14 +3297,15 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
         "videoSavedFileName": "38_generate_a_video_in_16_9_4aaaa693_4K.mp4",
         "videoDiscardOverriddenAt": 1796433943507,
         "videoSavedAt": 1796433943507,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "reviewedUpdatedAt": 1796434351397
       },
       {
         "id": "clip-39-1796349473973-39",
@@ -3318,14 +3319,15 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
         "videoSavedFileName": "39_generate_a_video_in_16_9_028f735c_4K.mp4",
         "videoDiscardOverriddenAt": 1796433956771,
         "videoSavedAt": 1796433956771,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "reviewedUpdatedAt": 1796434363356
       },
       {
         "id": "clip-40-1796349473973-40",
