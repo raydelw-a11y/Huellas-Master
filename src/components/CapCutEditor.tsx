@@ -963,7 +963,7 @@ export interface TimelineCaptionItem {
   alignSource?: 'vosk-v2' | 'webaudio-v2' | 'video76-srt' | 'manual';
 }
 
-// Volumen por defecto de cada canción (porcentaje lineal guardado; -10 dB). Un volumen que el usuario fijó a mano
+// Volumen por defecto de cada canción (porcentaje lineal guardado; -18 dB). Un volumen que el usuario fijó a mano
 // se respeta siempre.
 const DEFAULT_MUSIC_TRACK_VOLUME_PCT = DEFAULT_MUSIC_VOLUME_PCT;
 /**

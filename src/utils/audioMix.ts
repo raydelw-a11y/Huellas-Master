@@ -68,10 +68,10 @@ export function formatGainDb(db: number): string {
 // Default levels (stored percentages)
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Music under the narration: -10 dB. */
-export const DEFAULT_MUSIC_VOLUME_PCT = 31.623;
-/** Earlier music defaults: a song still carrying one of them was never set by hand. */
-export const LEGACY_MUSIC_DEFAULT_PCTS: readonly number[] = [10, 20, 24];
+/** Music under the narration: -18 dB (user request 2026-12-04; it was -10 dB until then). */
+export const DEFAULT_MUSIC_VOLUME_PCT = 12.589;
+/** Earlier music defaults (31.623 = the -10 dB one): a song still carrying one of them was never set by hand. */
+export const LEGACY_MUSIC_DEFAULT_PCTS: readonly number[] = [10, 20, 24, 31.623];
 /** Clip audio while the narrator speaks: -14 dB. */
 export const DEFAULT_FOLEY_DUCKED_PCT = 20;
 /** Clip audio without narration (Clip 1 and pauses): -1.9 dB. */
