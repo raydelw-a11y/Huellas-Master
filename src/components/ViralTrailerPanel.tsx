@@ -1313,6 +1313,8 @@ export function ViralTrailerPanel(props: {
                       const dirty = coverPick !== null && pickSec !== savedSec;
                       return (
                         <>
+                          {/* As wide as in Viral Clips: in this wide panel the frames would come out huge */}
+                          <div className="max-w-2xl">
                           <ViralCoverPicker
                             candidates={coverCands.candidates.map((c) => ({ clipSec: c.trailerSec, score: 0, faces: [], thumb: media(c.url) }))}
                             bestClipSec={best}
@@ -1326,6 +1328,7 @@ export function ViralTrailerPanel(props: {
                             logoYPct={coverCands.logo?.yPct}
                             logo={coverCands.logo ? { url: media(coverCands.logo.url), wPct: coverCands.logo.wPct, opacity: coverCands.logo.opacity } : null}
                           />
+                          </div>
                           <div className="flex items-center gap-2 flex-wrap">
                             <button
                               type="button"
