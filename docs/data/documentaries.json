@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T03:17:01.176Z",
+    "updatedAt": "2026-12-05T03:17:05.552Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796440074914",
+      "PROMPTS_RESTORED_AT": "1796440625552",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -14194,6 +14194,65 @@
     "thumbnailPsychVariant": "B",
     "docGraphics": [
       {
+        "id": "name_tag_mx3v0lab_svatv",
+        "startSec": 57.09,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Paul y William Starrett",
+        "role": "Constructores generales, Empire State",
+        "target": null,
+        "anchorSpoken": "bajo el mando de los hermanos Starrett"
+      },
+      {
+        "id": "thesis_card_mx3v0lbr_938j1",
+        "startSec": 227.78,
+        "durationSec": 7,
+        "kind": "thesis_card",
+        "oldText": "Acero soldado con sopletes eléctricos",
+        "newText": "Millones de remaches forjados en caliente",
+        "anchorSpoken": "No hay soldadura estructural en la armazón"
+      },
+      {
+        "id": "name_tag_mx3v0lah_62uj1",
+        "startSec": 357.45,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Alfred E. «Al» Smith",
+        "role": "Exgobernador, Nueva York",
+        "target": null,
+        "anchorSpoken": "El exgobernador Al Smith anuncia el proyecto"
+      },
+      {
+        "id": "name_tag_mx3v0lao_tkdm2",
+        "startSec": 364.84,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "John J. Raskob",
+        "role": "Principal financista",
+        "target": null,
+        "anchorSpoken": "Detrás de Smith empuja John Raskob"
+      },
+      {
+        "id": "name_tag_mx3v0lau_awsod",
+        "startSec": 371.56,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Walter P. Chrysler",
+        "role": "Industrial automotriz, rival",
+        "target": null,
+        "anchorSpoken": "superar la torre que Walter Chrysler levanta"
+      },
+      {
+        "id": "name_tag_mx3v0lb1_lbusi",
+        "startSec": 388.35,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "William F. Lamb",
+        "role": "Arquitecto jefe",
+        "target": null,
+        "anchorSpoken": "Raskob llama al arquitecto William Lamb"
+      },
+      {
         "id": "date_card_mwwuu62x_o6v9i",
         "startSec": 420,
         "durationSec": 5,
@@ -14214,6 +14273,26 @@
         "anchorSpoken": "24 de octubre de 1929"
       },
       {
+        "id": "name_tag_mx3v0lb8_8iond",
+        "startSec": 735.28,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Joseph «Joe» Jocks",
+        "role": "Conector mohawk, Kahnawake",
+        "target": null,
+        "anchorSpoken": "El montador Joe Jocks recordó que los"
+      },
+      {
+        "id": "name_tag_mx3v0lbe_ipmaf",
+        "startSec": 864.04,
+        "durationSec": 6,
+        "kind": "name_tag",
+        "name": "Lewis Wickes Hine",
+        "role": "Fotógrafo documental",
+        "target": null,
+        "anchorSpoken": "El fotógrafo Lewis Hine se asoma en"
+      },
+      {
         "id": "date_card_mwwuu62x_2mhrr",
         "startSec": 941.51,
         "durationSec": 5,
@@ -14222,6 +14301,23 @@
         "line2": "",
         "position": "center",
         "anchorSpoken": "19 de septiembre de 1930"
+      },
+      {
+        "id": "stamp_mx3v0lc5_nd60l",
+        "startSec": 1000.9,
+        "durationSec": 3.5,
+        "kind": "stamp",
+        "text": "INVIABLE",
+        "anchorSpoken": "el puerto aéreo en el cielo nunca funciona"
+      },
+      {
+        "id": "thesis_card_mx3v0lby_e7xnp",
+        "startSec": 1045.72,
+        "durationSec": 7,
+        "kind": "thesis_card",
+        "oldText": "Solo cinco bajas oficiales en obra",
+        "newText": "Al menos ocho personas perdieron la vida",
+        "anchorSpoken": "Un parte de octubre de 1930 registró cinco"
       },
       {
         "id": "date_card_mwwuu62x_ifm1o",
@@ -14234,116 +14330,20 @@
         "anchorSpoken": "primero de mayo de 1931"
       },
       {
-        "id": "name_tag_mx3v0lab_svatv",
-        "kind": "name_tag",
-        "startSec": 57.09,
-        "durationSec": 6,
-        "name": "Paul y William Starrett",
-        "role": "Constructores generales, Empire State",
-        "target": null,
-        "anchorSpoken": "bajo el mando de los hermanos Starrett"
-      },
-      {
-        "id": "name_tag_mx3v0lah_62uj1",
-        "kind": "name_tag",
-        "startSec": 357.45,
-        "durationSec": 6,
-        "name": "Alfred E. «Al» Smith",
-        "role": "Exgobernador, Nueva York",
-        "target": null,
-        "anchorSpoken": "El exgobernador Al Smith anuncia el proyecto"
-      },
-      {
-        "id": "name_tag_mx3v0lao_tkdm2",
-        "kind": "name_tag",
-        "startSec": 364.84,
-        "durationSec": 6,
-        "name": "John J. Raskob",
-        "role": "Principal financista",
-        "target": null,
-        "anchorSpoken": "Detrás de Smith empuja John Raskob"
-      },
-      {
-        "id": "name_tag_mx3v0lau_awsod",
-        "kind": "name_tag",
-        "startSec": 371.56,
-        "durationSec": 6,
-        "name": "Walter P. Chrysler",
-        "role": "Industrial automotriz, rival",
-        "target": null,
-        "anchorSpoken": "superar la torre que Walter Chrysler levanta"
-      },
-      {
-        "id": "name_tag_mx3v0lb1_lbusi",
-        "kind": "name_tag",
-        "startSec": 388.35,
-        "durationSec": 6,
-        "name": "William F. Lamb",
-        "role": "Arquitecto jefe",
-        "target": null,
-        "anchorSpoken": "Raskob llama al arquitecto William Lamb"
-      },
-      {
-        "id": "name_tag_mx3v0lb8_8iond",
-        "kind": "name_tag",
-        "startSec": 735.28,
-        "durationSec": 6,
-        "name": "Joseph «Joe» Jocks",
-        "role": "Conector mohawk, Kahnawake",
-        "target": null,
-        "anchorSpoken": "El montador Joe Jocks recordó que los"
-      },
-      {
-        "id": "name_tag_mx3v0lbe_ipmaf",
-        "kind": "name_tag",
-        "startSec": 864.04,
-        "durationSec": 6,
-        "name": "Lewis Wickes Hine",
-        "role": "Fotógrafo documental",
-        "target": null,
-        "anchorSpoken": "El fotógrafo Lewis Hine se asoma en"
-      },
-      {
         "id": "name_tag_mx3v0lbl_uy046",
-        "kind": "name_tag",
         "startSec": 1135.33,
         "durationSec": 6,
+        "kind": "name_tag",
         "name": "Herbert Hoover",
         "role": "Presidente, Estados Unidos",
         "target": null,
         "anchorSpoken": "mientras Herbert Hoover enciende las luces desde"
       },
       {
-        "id": "thesis_card_mx3v0lbr_938j1",
-        "kind": "thesis_card",
-        "startSec": 227.78,
-        "durationSec": 7,
-        "oldText": "Acero soldado con sopletes eléctricos",
-        "newText": "Millones de remaches forjados en caliente",
-        "anchorSpoken": "No hay soldadura estructural en la armazón"
-      },
-      {
-        "id": "thesis_card_mx3v0lby_e7xnp",
-        "kind": "thesis_card",
-        "startSec": 1045.72,
-        "durationSec": 7,
-        "oldText": "Solo cinco bajas oficiales en obra",
-        "newText": "Al menos ocho personas perdieron la vida",
-        "anchorSpoken": "Un parte de octubre de 1930 registró cinco"
-      },
-      {
-        "id": "stamp_mx3v0lc5_nd60l",
-        "kind": "stamp",
-        "startSec": 1000.9,
-        "durationSec": 3.5,
-        "text": "INVIABLE",
-        "anchorSpoken": "el puerto aéreo en el cielo nunca funciona"
-      },
-      {
         "id": "stamp_mx3v0lcc_7l538",
-        "kind": "stamp",
         "startSec": 1142.87,
         "durationSec": 3.5,
+        "kind": "stamp",
         "text": "VACÍO",
         "anchorSpoken": "tres cuartas partes de las oficinas quedan vacías"
       }
@@ -20323,7 +20323,7 @@
       {
         "id": "date_card_mwx241yg_d2f6n",
         "startSec": 57.03,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "13 de marzo de 1325",
         "line2": "",
@@ -20333,7 +20333,7 @@
       {
         "id": "name_tag_mwx241yl_k28u9",
         "startSec": 114.94,
-        "durationSec": 4,
+        "durationSec": 6,
         "kind": "name_tag",
         "name": "Alexander von Humboldt",
         "role": "Naturalista y geógrafo prusiano",
@@ -20343,7 +20343,7 @@
       {
         "id": "thesis_card_mwx241zf_4t1ku",
         "startSec": 144.48,
-        "durationSec": 5,
+        "durationSec": 7,
         "kind": "thesis_card",
         "oldText": "Las chinampas eran huertos flotantes",
         "newText": "Islas artificiales ancladas al fondo del lago",
@@ -20352,7 +20352,7 @@
       {
         "id": "date_card_mwx241yg_gvi55",
         "startSec": 174.37,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "1519",
         "line2": "",
@@ -20362,7 +20362,7 @@
       {
         "id": "name_tag_mwx241yo_j74cy",
         "startSec": 202.19,
-        "durationSec": 4,
+        "durationSec": 6,
         "kind": "name_tag",
         "name": "Moctezuma Ilhuicamina",
         "role": "Quinto gobernante, Tenochtitlan",
@@ -20372,7 +20372,7 @@
       {
         "id": "name_tag_mwx241ys_d107r",
         "startSec": 203.34,
-        "durationSec": 4,
+        "durationSec": 6,
         "kind": "name_tag",
         "name": "Nezahualcóyotl",
         "role": "Gobernante e ingeniero, Texcoco",
@@ -20382,7 +20382,7 @@
       {
         "id": "date_card_mwx241yg_xvyhd",
         "startSec": 211.81,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "1449",
         "line2": "",
@@ -20392,7 +20392,7 @@
       {
         "id": "date_card_mwx241yg_pihtp",
         "startSec": 244.46,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "1499",
         "line2": "",
@@ -20402,7 +20402,7 @@
       {
         "id": "name_tag_mwx241yw_fbqh2",
         "startSec": 244.46,
-        "durationSec": 4,
+        "durationSec": 6,
         "kind": "name_tag",
         "name": "Ahuízotl",
         "role": "Octavo gobernante, Tenochtitlan",
@@ -20412,7 +20412,7 @@
       {
         "id": "name_tag_mwx241yz_2gmtx",
         "startSec": 303.09,
-        "durationSec": 4,
+        "durationSec": 6,
         "kind": "name_tag",
         "name": "Hernán Cortés",
         "role": "Conquistador español",
@@ -20433,7 +20433,7 @@
       {
         "id": "date_card_mwx241yg_905ny",
         "startSec": 333.78,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "26 de mayo de 1521",
         "line2": "",
@@ -20443,7 +20443,7 @@
       {
         "id": "stamp_mwx241zm_43ylk",
         "startSec": 341.91,
-        "durationSec": 2.6,
+        "durationSec": 3.5,
         "kind": "stamp",
         "text": "AGUA CORTADA",
         "anchorSpoken": "marcharon a Chapultepec para quebrar los caños."
@@ -20462,7 +20462,7 @@
       {
         "id": "date_card_mwx241yg_zuymn",
         "startSec": 375.9,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "13 de agosto de 1521",
         "line2": "",
@@ -20472,7 +20472,7 @@
       {
         "id": "name_tag_mwx241z3_kymlz",
         "startSec": 411.48,
-        "durationSec": 4,
+        "durationSec": 6,
         "kind": "name_tag",
         "name": "Enrico Martínez",
         "role": "Cosmógrafo, desagüe colonial",
@@ -20482,7 +20482,7 @@
       {
         "id": "date_card_mwx241yg_30lh1",
         "startSec": 421.95,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "1 de junio de 1613",
         "line2": "",
@@ -20492,7 +20492,7 @@
       {
         "id": "name_tag_mwx241z7_fnhmk",
         "startSec": 425.22,
-        "durationSec": 4,
+        "durationSec": 6,
         "kind": "name_tag",
         "name": "Adrian Boot",
         "role": "Ingeniero hidráulico holandés",
@@ -20502,7 +20502,7 @@
       {
         "id": "thesis_card_mwx241zj_x59jc",
         "startSec": 436.44,
-        "durationSec": 5,
+        "durationSec": 7,
         "kind": "thesis_card",
         "oldText": "Secar el lago evitaba inundaciones",
         "newText": "Regularlo con diques era la solución correcta",
@@ -20511,7 +20511,7 @@
       {
         "id": "stamp_mwx241zq_qcecb",
         "startSec": 456.24,
-        "durationSec": 2.6,
+        "durationSec": 3.5,
         "kind": "stamp",
         "text": "INUNDADA",
         "anchorSpoken": "quedó hasta dos metros bajo el agua durante"
@@ -20519,7 +20519,7 @@
       {
         "id": "date_card_mwx241yg_4j79x",
         "startSec": 522.06,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "1925",
         "line2": "",
@@ -20529,7 +20529,7 @@
       {
         "id": "name_tag_mwx241zb_1nnpp",
         "startSec": 526.71,
-        "durationSec": 4,
+        "durationSec": 6,
         "kind": "name_tag",
         "name": "Nabor Carrillo Flores",
         "role": "Científico mexicano, geotecnia",
@@ -20829,9 +20829,9 @@
     "docGraphics": [
       {
         "id": "date_card_mx7vizkw_6mf0a",
-        "kind": "date_card",
         "startSec": 230.96,
         "durationSec": 5,
+        "kind": "date_card",
         "line1": "1281",
         "line2": "",
         "position": "center",
@@ -20839,9 +20839,9 @@
       },
       {
         "id": "date_card_mx7vizkw_dod2i",
-        "kind": "date_card",
         "startSec": 322.52,
         "durationSec": 5,
+        "kind": "date_card",
         "line1": "1358",
         "line2": "",
         "position": "center",
@@ -20849,9 +20849,9 @@
       },
       {
         "id": "date_card_mx7vizkw_9hnvw",
-        "kind": "date_card",
         "startSec": 461.39,
         "durationSec": 5,
+        "kind": "date_card",
         "line1": "1381",
         "line2": "",
         "position": "center",
@@ -20859,9 +20859,9 @@
       },
       {
         "id": "date_card_mx7vizkw_tau6z",
-        "kind": "date_card",
         "startSec": 493.8,
         "durationSec": 5,
+        "kind": "date_card",
         "line1": "1305",
         "line2": "",
         "position": "center",
@@ -20869,9 +20869,9 @@
       },
       {
         "id": "date_card_mx7vizkw_2isba",
-        "kind": "date_card",
         "startSec": 539.69,
         "durationSec": 5,
+        "kind": "date_card",
         "line1": "1450",
         "line2": "",
         "position": "center",
@@ -20879,9 +20879,9 @@
       },
       {
         "id": "date_card_mx7vizkw_tu7pr",
-        "kind": "date_card",
         "startSec": 600.77,
         "durationSec": 5,
+        "kind": "date_card",
         "line1": "1212",
         "line2": "",
         "position": "center",
@@ -20889,9 +20889,9 @@
       },
       {
         "id": "date_card_mx7vizkw_csc6i",
-        "kind": "date_card",
         "startSec": 744.38,
         "durationSec": 5,
+        "kind": "date_card",
         "line1": "1633",
         "line2": "",
         "position": "center",
@@ -20899,9 +20899,9 @@
       },
       {
         "id": "date_card_mx7vizkw_sfkxx",
-        "kind": "date_card",
         "startSec": 822.09,
         "durationSec": 5,
+        "kind": "date_card",
         "line1": "1683",
         "line2": "",
         "position": "center",
@@ -20909,9 +20909,9 @@
       },
       {
         "id": "date_card_mx7vizkw_2ij6t",
-        "kind": "date_card",
         "startSec": 963.14,
         "durationSec": 5,
+        "kind": "date_card",
         "line1": "1799",
         "line2": "",
         "position": "center",
@@ -20919,9 +20919,9 @@
       },
       {
         "id": "date_card_mx7vizkw_vu49b",
-        "kind": "date_card",
         "startSec": 1073.08,
         "durationSec": 5,
+        "kind": "date_card",
         "line1": "1 de agosto de 1831",
         "line2": "",
         "position": "center",
@@ -23815,7 +23815,7 @@
       {
         "id": "date_card_mwxy3lnn_t6kq6",
         "startSec": 219.36,
-        "durationSec": 3.6,
+        "durationSec": 5,
         "kind": "date_card",
         "line1": "1200",
         "line2": "",
