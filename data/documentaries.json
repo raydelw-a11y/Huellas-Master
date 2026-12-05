@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T02:06:52.156Z",
+    "updatedAt": "2026-12-05T02:07:53.887Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796436412156",
+      "PROMPTS_RESTORED_AT": "1796436473887",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -3869,14 +3869,20 @@
         "videoPrompt": "",
         "narrationSegment": "Barrameda ponía los caudales lejos de los cañones enemigos. [pausa: 1.5s] La Casa de la Contratación",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_out"
+        "brollCameraMotion": "zoom_out",
+        "videoSavedFileName": "59_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796436473886,
+        "videoDiscardOverriddenAt": 1796436473886,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-60-1796349473974-60",
