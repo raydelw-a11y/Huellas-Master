@@ -25,6 +25,8 @@ import { createServer as createViteServer } from 'vite';
 import ffmpegStatic from 'ffmpeg-static';
 import {
   autoFitVoiceoverScriptToDuration,
+  openingSloganPausePlan,
+  openingSloganPauseSec,
   VOICEOVER_TRIM_NOTE_KEY,
   voiceoverTrimNoteJson,
   parseStage5TriggerBlocksShared,
@@ -4425,10 +4427,16 @@ app.post('/api/tts', async (req, res) => {
       }
       const pcmBuffers: Buffer[] = [];
       let runningSec = 0;
+      // The pause after the opening slogan reaches the next clip, so the story never starts over the slogan's scene
+      const sloganPause = openingSloganPausePlan(docContext, segments);
       for (let segIdx = 0; segIdx < segments.length; segIdx++) {
         const seg = segments[segIdx];
         if (seg.type === 'pause' && seg.duration) {
-          const pauseSamples = Math.round(24000 * seg.duration);
+          const pauseSec =
+            sloganPause && segIdx === sloganPause.pauseIdx
+              ? openingSloganPauseSec(runningSec, seg.duration, sloganPause.clipSec)
+              : seg.duration;
+          const pauseSamples = Math.round(24000 * pauseSec);
           const pauseBuf = Buffer.alloc(pauseSamples * 2);
           pcmBuffers.push(pauseBuf);
           const dSec = Number((pauseBuf.length / 48000).toFixed(3));

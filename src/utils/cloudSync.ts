@@ -31,6 +31,8 @@ import {
   cleanVoiceoverNarrationOnly,
   computeCalibratedVoiceoverBudget,
   autoFitVoiceoverScriptToDuration,
+  openingSloganPausePlan,
+  openingSloganPauseSec,
   normalizeClip1Line1Format,
   resolveClipFlowVideoEngine,
   applyClipFlowVideoEngineTag,
@@ -5792,10 +5794,16 @@ ${segText}`;
   let currentTextBlock = 0;
   // Paragraphs already cut out of a take of several
   const cutPieces = new Map<number, Uint8Array>();
+  // The pause after the opening slogan reaches the next clip, so the story never starts over the slogan's scene
+  const sloganPause = openingSloganPausePlan(params.docContext, segments);
   for (let idx = 0; idx < segments.length; idx++) {
     const seg = segments[idx];
     if (seg.type === 'pause' && seg.duration) {
-      pcmResults[idx] = new Uint8Array(Math.round(24000 * seg.duration) * 2);
+      const pauseSec =
+        sloganPause && idx === sloganPause.pauseIdx
+          ? openingSloganPauseSec(runningCursorSec, seg.duration, sloganPause.clipSec)
+          : seg.duration;
+      pcmResults[idx] = new Uint8Array(Math.round(24000 * pauseSec) * 2);
     } else if (seg.type === 'text' && seg.text) {
       const group = groupingOn ? groupByFirstIdx.get(idx) : undefined;
       if (group && params.cutTakeAtParagraphs) {

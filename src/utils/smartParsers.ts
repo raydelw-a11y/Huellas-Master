@@ -2974,6 +2974,56 @@ export function getStage1ClipDurations(doc?: any): {
   };
 }
 
+// The pause after the opening slogan reaches the start of the next clip. The clip where the slogan ends shows
+// the slogan's scene (the historian's desk); a story that starts inside that clip is told over the wrong
+// picture, and moving the voice later would shift every clip already made. So the voice is assembled with that
+// pause long enough for the story to open a clip of its own. Clips are cut every standard-clip seconds from the
+// first word of the voice, so the voice's own clock tells where a clip starts. Not in Opción B, where the Intro
+// itself goes after the slogan and the editor stops the voice for it.
+const DEFAULT_OPENING_SLOGAN = 'Cada historia deja una huella. Aquí seguimos sus rastros.';
+
+const plainForSloganMatch = (t: string): string =>
+  String(t || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9ñ ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * Which pause of a voice's pieces follows the opening slogan, and the clip length to stretch it to; null when
+ * there is none (no documentary, Opción B, no slogan followed by a pause and more narration).
+ */
+export function openingSloganPausePlan(
+  doc: any,
+  segments: Array<{ type: 'text' | 'pause'; text?: string; duration?: number }>
+): { pauseIdx: number; clipSec: number } | null {
+  if (!doc || typeof doc !== 'object') return null;
+  if (String(doc?.promptConfig?.UBICACION_INTRO_MARCA || '') === 'INTRO_POST_SLOGAN') return null;
+  const slogan = plainForSloganMatch(String(doc?.slogan || '').trim() || DEFAULT_OPENING_SLOGAN);
+  if (!slogan) return null;
+  const textIdx = segments.findIndex((s) => s.type === 'text' && plainForSloganMatch(s.text || '').includes(slogan));
+  if (textIdx < 0) return null;
+  const pauseIdx = textIdx + 1;
+  if (segments[pauseIdx]?.type !== 'pause') return null;
+  if (!segments.slice(pauseIdx + 1).some((s) => s.type === 'text' && String(s.text || '').trim())) return null;
+  const clipSec = getStage1ClipDurations(doc).standardClipSec;
+  return clipSec > 0 ? { pauseIdx, clipSec } : null;
+}
+
+/**
+ * Seconds the pause after the slogan lasts so the story starts in a clip of its own: unchanged when the story
+ * already starts in the next clip, else long enough to reach that clip's first frame.
+ */
+export function openingSloganPauseSec(sloganEndSec: number, pauseSec: number, clipSec: number): number {
+  if (!(clipSec > 0) || !(sloganEndSec >= 0) || !(pauseSec > 0)) return pauseSec;
+  const sloganClip = Math.floor(Math.max(0, sloganEndSec - 0.05) / clipSec);
+  const storyClip = Math.floor((sloganEndSec + pauseSec) / clipSec);
+  if (storyClip > sloganClip) return pauseSec;
+  return Number(((sloganClip + 1) * clipSec - sloganEndSec).toFixed(3));
+}
+
 // ============================================================================
 // 1. AUTO-DETECTOR DE CLIPS (ETAPA 7: Image N + Clip N)
 // ============================================================================
