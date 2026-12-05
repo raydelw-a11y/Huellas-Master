@@ -171,7 +171,15 @@ export function ViralTrailerPanel(props: {
   const [dirty, setDirty] = useState(false);
   const [open, setOpen] = useState(false);
   const [waitingScriptSince, setWaitingScriptSince] = useState(0);
-  const [phase, setPhase] = useState<'' | 'song' | 'render'>('');
+  const [phase, setPhase] = useState<'' | 'song' | 'render' | 'cover'>('');
+  // The trailer's cover (its last frame): the frames it can be taken from, as for the other viral clips
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [coverCands, setCoverCands] = useState<{
+    candidates: Array<{ clip: number; sec: number; role: string; url: string }>;
+    chosen: { clip: number; sec: number } | null;
+    needsMontage?: boolean;
+  } | null>(null);
+  const [coverLoading, setCoverLoading] = useState(false);
   const [songNote, setSongNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [texts, setTexts] = useState<TrailerTexts | null>(null);
@@ -357,6 +365,14 @@ export function ViralTrailerPanel(props: {
   const lastJobStatusRef = useRef('');
   useEffect(() => {
     const st = info?.job?.status || '';
+    if (phase === 'cover' && st === 'done') {
+      setPhase('');
+      setCoverCands(null);
+      notify('✅ Portada cambiada: ya es el último fotograma del tráiler (también en 07_Viral_Clips).');
+    } else if (phase === 'cover' && st === 'error') {
+      setPhase('');
+      notify(`⚠️ No se pudo cambiar la portada: ${String(info?.job?.error || '').slice(0, 220)}`);
+    }
     if (phase === 'render' && lastJobStatusRef.current === 'running' && st === 'done') {
       setPhase('');
       notify('✅ Tráiler listo. Ya está en la carpeta de Viral Clips del documental.');
@@ -579,8 +595,60 @@ export function ViralTrailerPanel(props: {
     }
   };
 
+  const trailerFile = String(info?.trailer?.fileName || '');
+  useEffect(() => {
+    setCoverCands(null);
+  }, [docId, trailerFile]);
+  useEffect(() => {
+    if (!coverOpen || coverCands || !trailerFile || offline) return;
+    let cancelled = false;
+    setCoverLoading(true);
+    fetch(api(`/api/viral-clips/trailer/cover-candidates?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' })
+      .then((r) => r.json().catch(() => ({})))
+      .then((d) => {
+        if (cancelled || docIdRef.current !== docId) return;
+        if (d?.ok) setCoverCands({ candidates: Array.isArray(d.candidates) ? d.candidates : [], chosen: d.chosen || null, needsMontage: Boolean(d.needsMontage) });
+        // A trailer made before covers could be chosen gets its cover data now: the current cover shows after a reload
+        if (d?.ok && d.coverUrl && !info?.trailer?.coverUrl) void load();
+        else notify(`⚠️ ${d?.error || 'No se pudieron preparar las portadas.'}`);
+      })
+      .catch(() => {
+        if (!cancelled) notify('⚠️ No se pudo conectar con la Mac para preparar las portadas.');
+      })
+      .finally(() => {
+        if (!cancelled) setCoverLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coverOpen, coverCands, trailerFile, docId, offline]);
+  const chooseCover = async (clip: number, sec: number) => {
+    if (phase || jobRunning) return;
+    setPhase('cover');
+    try {
+      const resp = await fetch(api('/api/viral-clips/trailer/cover'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, clip, sec }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        setPhase('');
+        notify(`⚠️ ${data.error || 'No se pudo cambiar la portada.'}`);
+        return;
+      }
+      notify('🖼️ Cambiando la portada del tráiler (menos de un minuto)…');
+      void load();
+    } catch {
+      setPhase('');
+      notify('⚠️ No se pudo conectar con la Mac para cambiar la portada.');
+    }
+  };
+
   const trailer = info?.trailer || null;
   const job = info?.job || null;
+  const coverJob = phase === 'cover' || /portada/i.test(job?.step || '');
   const working = Boolean(phase) || jobRunning;
   const scriptNewerThanTrailer = Boolean(trailer && info?.draft?.recipe && Number(info.draft.at) > Number(trailer.builtAt));
   const stepLabel = phase === 'song' ? songNote || 'Canción en Suno…' : job?.status === 'running' ? `${job.step} · ${job.pct}%` : '';
@@ -1128,7 +1196,7 @@ export function ViralTrailerPanel(props: {
           </div>
           {working && (
             <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className={`flex items-center gap-1.5 flex-wrap ${coverJob ? 'hidden' : ''}`}>
                 {steps.map((s) => (
                   <span
                     key={s.key}
@@ -1196,6 +1264,75 @@ export function ViralTrailerPanel(props: {
               ⬇️ Descargar
             </a>
           </div>
+          {!offline && (
+            <div className="w-full space-y-2">
+              <button
+                type="button"
+                onClick={() => setCoverOpen((o) => !o)}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-amber-500/40 text-amber-200 font-bold"
+              >
+                🖼️ Portada (último fotograma) {coverOpen ? '▲' : '▼'}
+              </button>
+              {coverOpen && (
+                <div className="space-y-2">
+                  <p className="text-[11px] text-slate-400">
+                    Elige el fotograma de la portada, como en los demás Viral Clips. Lleva encima el logo, el título y la insignia HD. Se
+                    cambia sin montar el tráiler de nuevo, y se mantiene si lo vuelves a montar.
+                  </p>
+                  {trailer.coverUrl && (
+                    <div className="flex items-start gap-2">
+                      <img
+                        src={media(String(trailer.coverUrl))}
+                        alt="Portada actual"
+                        className="w-24 rounded-lg border border-amber-500/50 bg-black"
+                        style={{ aspectRatio: '9 / 16' }}
+                      />
+                      <p className="text-[11px] text-slate-400">
+                        Portada actual: {trailer.cover ? `escena ${trailer.cover.clip}` : 'la automática (la última escena del tráiler)'}.
+                      </p>
+                    </div>
+                  )}
+                  {coverLoading && <p className="text-[11px] text-amber-200">Preparando los fotogramas…</p>}
+                  {coverCands?.needsMontage && (
+                    <p className="text-[11px] text-amber-300">Este tráiler se montó antes de poder elegir portada: pulsa «Montar de nuevo» una vez.</p>
+                  )}
+                  {coverCands && coverCands.candidates.length > 0 && (
+                    <div className="flex gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        disabled={working}
+                        onClick={() => void chooseCover(0, 0)}
+                        className={`w-16 rounded-lg border text-[10px] font-bold px-1 disabled:opacity-50 ${
+                          !coverCands.chosen ? 'border-amber-400 bg-amber-500/15 text-amber-200' : 'border-slate-700 text-slate-400 hover:text-slate-200'
+                        }`}
+                        style={{ aspectRatio: '9 / 16' }}
+                        title="La que monta la Mac: la última escena del tráiler, oscurecida"
+                      >
+                        Automática
+                      </button>
+                      {coverCands.candidates.map((c) => {
+                        const on = coverCands.chosen?.clip === c.clip;
+                        return (
+                          <button
+                            key={`${c.clip}_${c.sec}`}
+                            type="button"
+                            disabled={working}
+                            onClick={() => void chooseCover(c.clip, c.sec)}
+                            className={`relative w-16 rounded-lg overflow-hidden border-2 disabled:opacity-50 ${on ? 'border-amber-400' : 'border-transparent hover:border-slate-500'}`}
+                            style={{ aspectRatio: '9 / 16' }}
+                            title={`Escena ${c.clip}${c.role === 'end' ? ' · pantalla final' : ''}`}
+                          >
+                            <img src={media(c.url)} alt={`Escena ${c.clip}`} className="w-full h-full object-cover" loading="lazy" />
+                            <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[9px] text-white text-center">#{c.clip}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

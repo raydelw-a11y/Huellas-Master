@@ -1011,7 +1011,7 @@ export interface TrailerGraphInput {
  * the colour keeps its weight. A lookup table on the YUV picture — `colorlevels` did the same
  * on RGB, but next to `tpad` it brings ffmpeg 6.1 down with a segmentation fault.
  */
-const TRAILER_CRUSH_BLACKS =
+export const TRAILER_CRUSH_BLACKS =
   "lutyuv=y='clip(16+(val-24.76)/0.96,16,235)':u='clip(128+(val-128)/0.96,16,240)':v='clip(128+(val-128)/0.96,16,240)'";
 
 export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean): { args: string[]; graph: string; maps: string[] } {

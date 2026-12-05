@@ -105,6 +105,7 @@ import {
 } from './server/viralTitleArt';
 import {
   TRAILER_FPS,
+  TRAILER_CRUSH_BLACKS,
   buildTrailerFfmpeg,
   mapDisplayWords,
   mergeAssParts,
@@ -30535,7 +30536,75 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
       ...(timeline.stretchedSec ? { stretchedSec: timeline.stretchedSec } : {}),
     },
   };
+  // What the cover can be changed with later, without a new montage: every shot (its scene, stretch and
+  // framing), the pictures laid on the cover and the cover this montage made by itself
+  const coverDir = path.join(dir, 'portada');
+  let coverArt: any = null;
+  try {
+    fs.rmSync(coverDir, { recursive: true, force: true });
+    fs.mkdirSync(coverDir, { recursive: true });
+    const keep = (from: string | undefined, name: string) => {
+      if (!from || !fs.existsSync(from)) return '';
+      const to = path.join(coverDir, name + path.extname(from));
+      fs.copyFileSync(from, to);
+      return path.basename(to);
+    };
+    const coverTitle = endArt.find((a) => a.onlyOnCover);
+    coverArt = {
+      outW,
+      outH,
+      logo: logo
+        ? {
+            file: keep(logo.file, 'logo'),
+            x: Math.round((outW * logo.xPct) / 100),
+            y: Math.round((outH * logo.yPct) / 100),
+            w: 2 * Math.round((outW * logo.wPct) / 200),
+            opacity: logo.opacity,
+          }
+        : null,
+      title: coverTitle ? { file: keep(coverTitle.file, 'titulo'), x: Math.round(coverTitle.x), y: Math.round(coverTitle.y) } : null,
+      badge: graphInput.cover ? { file: keep(graphInput.cover.badgeFile, 'hd'), x: Math.round(graphInput.cover.x), y: Math.round(graphInput.cover.y), w: Math.round(graphInput.cover.w) } : null,
+    };
+    if (graphInput.cover) {
+      await new Promise<void>((resolve) =>
+        execFile(
+          ffmpegBin,
+          ['-hide_banner', '-v', 'error', '-y', '-sseof', '-0.25', '-i', path.join(dir, fileName), '-update', '1', path.join(coverDir, 'auto.png')],
+          { timeout: 60000 },
+          () => resolve()
+        )
+      );
+    }
+  } catch (e) {
+    console.warn('[Tráiler] No se guardó lo necesario para cambiar la portada:', e);
+  }
+  let shotN = 0;
+  const coverShots = timeline.segments
+    .filter((sg) => sg.type === 'shot')
+    .map((sg: any) => {
+      const src = sources[shotN++];
+      return src
+        ? { clip: sg.clip, role: sg.role, startSec: sg.startSec, file: src.file, fromSec: src.fromSec, srcDurSec: src.srcDurSec, focusX: src.focusX, focusY: src.focusY, zoom: sg.zoom || 1 }
+        : null;
+    })
+    .filter(Boolean);
+  const previousCover = readJsonSafe(path.join(dir, 'trailer.json'))?.cover || null;
+  Object.assign(state, {
+    coverArt,
+    coverShots,
+    cover: null,
+    coverUrl: fs.existsSync(path.join(coverDir, 'auto.png')) ? `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/portada/auto.png?v=${stamp}` : '',
+  });
   writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(state));
+  // The cover chosen for the previous montage stays, as long as its scene is still in the trailer
+  if (previousCover && coverShots.some((c: any) => c.clip === Number(previousCover.clip))) {
+    try {
+      setStep('Portada elegida', 98);
+      Object.assign(state, await applyViralTrailerCover(docId, previousCover));
+    } catch (e) {
+      console.warn('[Tráiler] No se pudo poner la portada elegida:', e);
+    }
+  }
   noteViralTrailerTemplate(docId, template);
   scheduleViralTrailerPublicCopy(docId);
   console.log(
@@ -30661,6 +30730,314 @@ app.post('/api/viral-clips/trailer/music', (req, res) => {
 
 // Builds (or builds again) a documentary's trailer from its recipe. A background job: voice, sound and export
 // take a few minutes; its progress is read with GET /api/viral-clips/trailer.
+/**
+ * A trailer montaged before covers could be chosen: what is needed to change its cover is read back from its
+ * work files (the export's inputs and graph: each shot's stretch and framing, where the logo, the cover title
+ * and the HD badge sit) and kept as a newer montage would keep it. Returns the state, or null when it cannot.
+ */
+async function backfillViralTrailerCoverData(docId: string): Promise<any | null> {
+  const dir = viralTrailerDirFor(docId);
+  const state = readJsonSafe(path.join(dir, 'trailer.json'));
+  if (!state?.fileName) return null;
+  if (state.coverArt && Array.isArray(state.coverShots)) return state;
+  const work = path.join(dir, 'trabajo');
+  const args: string[] = readJsonSafe(path.join(work, 'orden.json')) || [];
+  let graph = '';
+  try {
+    graph = fs.readFileSync(path.join(work, 'grafo.txt'), 'utf8');
+  } catch {}
+  const segs: any[] = (state.timeline?.segments || []).filter((sg: any) => sg.type === 'shot');
+  if (!args.length || !graph || !segs.length) return null;
+  const inputs: Array<{ file: string; ss: number; t: number }> = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] !== '-i') continue;
+    const ss = args[i - 4] === '-ss' ? Number(args[i - 3]) : NaN;
+    const t = args[i - 2] === '-t' ? Number(args[i - 1]) : NaN;
+    inputs.push({ file: String(args[i + 1]), ss, t });
+  }
+  const filters = graph.split(';');
+  const coverShots: any[] = [];
+  for (let k = 0; k < segs.length; k++) {
+    const inp = inputs[k];
+    const line = filters.find((f) => f.startsWith(`[${k}:v]setpts=`)) || '';
+    const m = line.match(/crop=\d+:\d+:'\(iw-ow\)\*([\d.]+)':'\(ih-oh\)\*([\d.]+)'/);
+    if (!inp || !m || !Number.isFinite(inp.ss)) return null;
+    coverShots.push({
+      clip: segs[k].clip,
+      role: segs[k].role,
+      startSec: segs[k].startSec,
+      file: inp.file,
+      fromSec: inp.ss,
+      srcDurSec: Math.max(0.1, (Number(inp.t) || 0.5) - 0.25),
+      focusX: Number(m[1]),
+      focusY: Number(m[2]),
+      zoom: segs[k].zoom || 1,
+    });
+  }
+  const inputIdx = (name: string) => inputs.findIndex((x) => path.basename(x.file) === name);
+  const scaleOf = (label: string) => filters.find((f) => f.endsWith(`[${label}]`) && /scale=\d+:-1/.test(f)) || '';
+  const coverDir = path.join(dir, 'portada');
+  fs.mkdirSync(coverDir, { recursive: true });
+  const keep = (from: string, name: string) => {
+    if (!from || !fs.existsSync(from)) return '';
+    const to = path.join(coverDir, name + path.extname(from));
+    fs.copyFileSync(from, to);
+    return path.basename(to);
+  };
+  let logo: any = null;
+  {
+    const ov = filters.find((f) => f.startsWith('[vcat][lg]overlay=')) || '';
+    const at = ov.match(/overlay=(\d+):(\d+)/);
+    const sc = scaleOf('lg').match(/scale=(\d+):-1.*aa=([\d.]+)/);
+    const li = inputs.findIndex((x) => /^logo\.(png|jpe?g|webp)$/i.test(path.basename(x.file)));
+    if (at && sc && li >= 0) logo = { file: keep(inputs[li].file, 'logo'), x: Number(at[1]), y: Number(at[2]), w: Number(sc[1]), opacity: Number(sc[2]) };
+  }
+  let title: any = null;
+  {
+    const ti = inputIdx('titulo_portada.png');
+    if (ti >= 0) {
+      const ea = (filters.find((f) => f.startsWith(`[${ti}:v]`)) || '').match(/\[(ea\d+)\]$/)?.[1];
+      const ov = ea ? filters.find((f) => f.includes(`][${ea}]overlay=`)) || '' : '';
+      const at = ov.match(/overlay=(-?\d+):(-?\d+)/);
+      if (at) title = { file: keep(inputs[ti].file, 'titulo'), x: Number(at[1]), y: Number(at[2]) };
+    }
+  }
+  let badge: any = null;
+  {
+    const ov = filters.find((f) => f.includes('][hd]overlay=')) || '';
+    const at = ov.match(/overlay=(\d+):(\d+)/);
+    const sc = scaleOf('hd').match(/scale=(\d+):-1/);
+    const bi = inputs.findIndex((x) => /hd_badge/i.test(path.basename(x.file)));
+    if (at && sc && bi >= 0) badge = { file: keep(inputs[bi].file, 'hd'), x: Number(at[1]), y: Number(at[2]), w: Number(sc[1]) };
+  }
+  const size = (filters[0] || '').match(/crop=(\d+):(\d+):/);
+  await new Promise<void>((resolve) =>
+    execFile(
+      getFfmpegPath(),
+      ['-hide_banner', '-v', 'error', '-y', '-sseof', '-0.25', '-i', path.join(dir, String(state.fileName)), '-update', '1', path.join(coverDir, 'auto.png')],
+      { timeout: 60000 },
+      () => resolve()
+    )
+  );
+  const stamp = Date.now();
+  const next = {
+    ...state,
+    coverArt: { outW: size ? Number(size[1]) : 1440, outH: size ? Number(size[2]) : 2560, logo, title, badge },
+    coverShots,
+    cover: null,
+    coverUrl: fs.existsSync(path.join(coverDir, 'auto.png')) ? `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/portada/auto.png?v=${stamp}` : '',
+  };
+  writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(next));
+  console.log(`[Tráiler] ${docId}: datos de portada recuperados de los archivos de trabajo (${coverShots.length} planos)`);
+  return next;
+}
+
+/**
+ * Changes the trailer's last frame (its cover) without a new montage: the frame of the chosen scene, framed as
+ * in the trailer, with the logo, the title and the HD badge (or, with no choice, the cover the montage made).
+ * Only the picture is encoded again; the sound is copied. Returns the trailer's new state.
+ */
+async function applyViralTrailerCover(docId: string, choice: { clip: number; sec: number } | null, job?: ViralTrailerJob): Promise<any> {
+  const dir = viralTrailerDirFor(docId);
+  const state = (await backfillViralTrailerCoverData(docId).catch(() => null)) || readJsonSafe(path.join(dir, 'trailer.json'));
+  const src = state?.fileName ? path.join(dir, String(state.fileName)) : '';
+  if (!src || !fs.existsSync(src)) throw new Error('Este documental todavía no tiene tráiler.');
+  const art = state.coverArt;
+  const coverDir = path.join(dir, 'portada');
+  if (!art || !Array.isArray(state.coverShots)) throw new Error('Este tráiler se montó antes de poder elegir portada: pulsa «Montar de nuevo» una vez.');
+  const ffmpegBin = getFfmpegPath();
+  const W = Number(art.outW) || 1440;
+  const H = Number(art.outH) || 2560;
+  const run = (args: string[], timeout: number) =>
+    new Promise<void>((resolve, reject) =>
+      execFile(ffmpegBin, ['-hide_banner', '-v', 'error', '-y', ...args], { timeout, maxBuffer: 16 * 1024 * 1024 }, (err, _o, stderr) =>
+        err ? reject(new Error(`ffmpeg: ${String(stderr || err.message).slice(-400)}`)) : resolve()
+      )
+    );
+  let coverPng = path.join(coverDir, 'auto.png');
+  let coverName = 'auto.png';
+  if (choice) {
+    const shot = state.coverShots.find((c: any) => c.clip === Number(choice.clip));
+    if (!shot) throw new Error('Esa escena no está en este tráiler.');
+    if (!viralTrailerFileHere(shot.file)) throw new Error('Esa escena no está en esta Mac (solo en iCloud).');
+    const sec = Math.max(0, Math.min(Number(shot.fromSec) + Number(shot.srcDurSec), Number(choice.sec) || Number(shot.fromSec)));
+    const z = Math.max(1, Number(shot.zoom) || 1);
+    const w2 = 2 * Math.round((W * z) / 2);
+    const h2 = 2 * Math.round((H * z) / 2);
+    const fx = Math.max(0, Math.min(1, Number(shot.focusX))).toFixed(4);
+    const fy = Math.max(0, Math.min(1, Number(shot.focusY))).toFixed(4);
+    const args = ['-ss', sec.toFixed(3), '-i', shot.file];
+    const parts = [
+      `[0:v]scale=${w2}:${h2}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',` +
+        `format=yuv420p,${TRAILER_CRUSH_BLACKS},eq=contrast=1.06:saturation=0.94,format=rgba[c0]`,
+    ];
+    let v = 'c0';
+    let i = 1;
+    const lay = (file: string, x: number, y: number, pre: string) => {
+      const f = path.join(coverDir, String(file || ''));
+      if (!file || !fs.existsSync(f)) return;
+      args.push('-i', f);
+      parts.push(`[${i}:v]${pre}format=rgba[l${i}]`, `[${v}][l${i}]overlay=${Math.round(x)}:${Math.round(y)}[c${i}]`);
+      v = `c${i}`;
+      i++;
+    };
+    if (art.logo) lay(art.logo.file, art.logo.x, art.logo.y, `scale=${art.logo.w}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${Number(art.logo.opacity).toFixed(2)},`);
+    if (art.title) lay(art.title.file, art.title.x, art.title.y, '');
+    if (art.badge) lay(art.badge.file, art.badge.x, art.badge.y, `scale=${Math.max(24, art.badge.w)}:-1:flags=lanczos,`);
+    coverName = `elegida_${Date.now()}.png`;
+    coverPng = path.join(coverDir, coverName);
+    for (const f of fs.readdirSync(coverDir)) if (/^elegida_\d+\.png$/.test(f)) fs.unlinkSync(path.join(coverDir, f));
+    if (job) job.step = 'Preparando la portada';
+    await run([...args, '-filter_complex', parts.join(';'), '-map', `[${v}]`, '-frames:v', '1', coverPng], 120000);
+  }
+  if (!fs.existsSync(coverPng)) throw new Error('No se pudo preparar la portada.');
+  // Every frame of the trailer but the last, then the cover
+  const frames = Math.round(Number(state.durationSec) * TRAILER_FPS);
+  const stamp = Date.now();
+  const tmpOut = path.join(dir, `trailer_${stamp}.encoding.mp4`);
+  if (job) {
+    job.step = 'Poniendo la portada en el tráiler';
+    job.pct = 40;
+  }
+  await run(
+    [
+      '-i',
+      src,
+      '-loop',
+      '1',
+      '-t',
+      '0.5',
+      '-i',
+      coverPng,
+      '-filter_complex',
+      `[0:v]trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p,setsar=1[a];` +
+        `[1:v]scale=${W}:${H},fps=${TRAILER_FPS},format=yuv420p,setsar=1,trim=end_frame=1,setpts=PTS-STARTPTS[b];[a][b]concat=n=2:v=1:a=0[v]`,
+      '-map',
+      '[v]',
+      '-map',
+      '0:a',
+      '-r',
+      String(TRAILER_FPS),
+      '-c:v',
+      'libx264',
+      '-preset',
+      'veryfast',
+      '-crf',
+      '18',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:a',
+      'copy',
+      '-movflags',
+      '+faststart',
+      tmpOut,
+    ],
+    600000
+  );
+  const fileName = `trailer_${stamp}.mp4`;
+  fs.renameSync(tmpOut, path.join(dir, fileName));
+  try {
+    fs.unlinkSync(src);
+  } catch {}
+  if (state.savedInDocFolder) {
+    try {
+      fs.copyFileSync(path.join(dir, fileName), String(state.savedInDocFolder));
+    } catch (e) {
+      console.warn('[Tráiler] No se pudo copiar a 07_Viral_Clips:', e);
+    }
+  }
+  const next = {
+    ...state,
+    fileName,
+    url: `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/${fileName}`,
+    cover: choice ? { clip: Number(choice.clip), sec: Number(choice.sec) } : null,
+    coverUrl: `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/portada/${coverName}?v=${stamp}`,
+  };
+  writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(next));
+  return next;
+}
+
+// Frames the trailer's cover can be taken from: one per shot, from its scene at the middle of the stretch the
+// trailer shows, framed as in the trailer (small pictures, kept next to the cover's files)
+app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
+  try {
+    const docId = String(req.query.docId || '');
+    const dir = viralTrailerDirFor(docId);
+    const state = (await backfillViralTrailerCoverData(docId).catch(() => null)) || readJsonSafe(path.join(dir, 'trailer.json'));
+    if (!state?.coverArt || !Array.isArray(state.coverShots)) return res.json({ ok: true, candidates: [], needsMontage: Boolean(state?.fileName) });
+    const thumbs = path.join(dir, 'portada', 'miniaturas');
+    fs.mkdirSync(thumbs, { recursive: true });
+    const ffmpegBin = getFfmpegPath();
+    // The end card's scenes first (the cover the montage would make), then the climax's, then the rest in order
+    const rank = (r: string) => (r === 'end' ? 0 : r === 'climax' ? 1 : 2);
+    const seen = new Set<number>();
+    const shots = [...state.coverShots]
+      .sort((a: any, b: any) => rank(a.role) - rank(b.role) || a.startSec - b.startSec)
+      .filter((c: any) => (seen.has(c.clip) ? false : (seen.add(c.clip), true)));
+    const out: Array<{ clip: number; sec: number; role: string; url: string }> = [];
+    let k = 0;
+    const worker = async () => {
+      while (k < shots.length) {
+        const c: any = shots[k++];
+        const sec = Number((Number(c.fromSec) + Number(c.srcDurSec) * 0.5).toFixed(2));
+        const name = `${c.clip}_${Math.round(sec * 100)}.jpg`;
+        const f = path.join(thumbs, name);
+        if (!fs.existsSync(f) && viralTrailerFileHere(c.file)) {
+          const z = Math.max(1, Number(c.zoom) || 1);
+          const w2 = 2 * Math.round((270 * z) / 2);
+          const h2 = 2 * Math.round((480 * z) / 2);
+          await new Promise<void>((resolve) =>
+            execFile(
+              ffmpegBin,
+              [
+                '-hide_banner', '-v', 'error', '-y', '-ss', sec.toFixed(3), '-i', c.file, '-frames:v', '1',
+                '-vf', `scale=${w2}:${h2}:force_original_aspect_ratio=increase,crop=270:480:'(iw-ow)*${Number(c.focusX).toFixed(4)}':'(ih-oh)*${Number(c.focusY).toFixed(4)}'`,
+                '-q:v', '4', f,
+              ],
+              { timeout: 30000 },
+              () => resolve()
+            )
+          );
+        }
+        if (fs.existsSync(f)) out.push({ clip: c.clip, sec, role: c.role, url: `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/portada/miniaturas/${name}` });
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    const order = new Map(shots.map((c: any, i: number) => [c.clip, i]));
+    out.sort((a, b) => (order.get(a.clip) ?? 0) - (order.get(b.clip) ?? 0));
+    res.json({ ok: true, candidates: out, chosen: state.cover || null, coverUrl: state.coverUrl || '' });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudieron preparar las portadas.') });
+  }
+});
+
+// Puts the chosen frame as the trailer's cover ({clip, sec}; clip 0 = the cover the montage made)
+app.post('/api/viral-clips/trailer/cover', (req, res) => {
+  const docId = String(req.body?.docId || '');
+  if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+  const running = viralTrailerJobs.get(docId);
+  if (running && running.status === 'running') return res.status(409).json({ ok: false, error: 'El tráiler se está montando: espera a que termine.' });
+  const clip = Number(req.body?.clip) || 0;
+  const choice = clip > 0 ? { clip, sec: Number(req.body?.sec) || 0 } : null;
+  const job: ViralTrailerJob = { docId, status: 'running', step: 'Cambiando la portada', pct: 5, startedAt: Date.now() };
+  viralTrailerJobs.set(docId, job);
+  applyViralTrailerCover(docId, choice, job)
+    .then(() => {
+      job.status = 'done';
+      job.step = 'Listo';
+      job.pct = 100;
+      job.finishedAt = Date.now();
+      scheduleViralTrailerPublicCopy(docId);
+    })
+    .catch((err: any) => {
+      job.status = 'error';
+      job.error = String(err?.message || err).slice(0, 600);
+      job.finishedAt = Date.now();
+      console.error('[Tráiler] Falló el cambio de portada:', job.error);
+    });
+  res.json({ ok: true, started: true, job });
+});
+
 app.post('/api/viral-clips/trailer/render', (req, res) => {
   const docId = String(req.body?.docId || '');
   if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
