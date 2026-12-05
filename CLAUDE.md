@@ -34,17 +34,16 @@ Antes de dar por terminado cualquier cambio de código o subir a GitHub/Render, 
 3. `git add ... && git commit -m "..." && git pull --rebase origin main && git push origin main`
 
 ## 5. Política de Effort (todas las sesiones, incluidas las de la nube)
-- **Clasificar al empezar cada tarea**: antes de trabajar, indica en una línea el effort que pide la tarea (`low` / `medium` / `high` / `extra` / `max`) y si conviene **Ultracode**:
-  - `low`: cambios mecánicos o claros.
-  - `medium`: cambios en varios archivos o comportamiento de UI poco claro.
+- **Clasificar al empezar cada tarea**: antes de trabajar, indica en una línea el effort que pide la tarea (`medium` / `high` / `extra` / `max`; `low` ya no se usa: `medium` es el mínimo desde el 12/05/2026) y si conviene **Ultracode**:
+  - `medium` (el mínimo): cambios mecánicos o claros, cambios en varios archivos o comportamiento de UI poco claro.
   - `high`: bugs sin causa conocida o que requieren análisis real.
   - `extra` (`xhigh` en `$CLAUDE_EFFORT`): cambios grandes en piezas delicadas o en varios sistemas a la vez (p. ej. el exportador `render-ffmpeg`), o investigaciones profundas.
   - `max`: solo lo crítico y muy complejo; gasta unas 3,5× o más.
   - **Ultracode** (interruptor del menú Effort: xhigh + subagentes en paralelo): solo para tareas muy grandes que se pueden repartir en partes independientes; gasta los límites más rápido, así que se recomienda activarlo solo para esa tarea.
 - **Si coincide con el effort de la sesión, continúa.** Si la tarea pide más, **detente antes de hacer el trabajo** y avisa al usuario para que lo suba en el selector (una sesión no puede cambiar su propio effort).
-- **Si la tarea pide menos que el effort de la sesión**, también **detente antes de hacer el trabajo** y pide al usuario que lo baje en el selector ("esta tarea es `low` y la sesión está en `medium`; bájalo y te sigo"); espera su respuesta antes de empezar. Si el usuario dice que siga así, continúa con el effort actual.
+- **Si la tarea pide menos que el effort de la sesión**, también **detente antes de hacer el trabajo** y pide al usuario que lo baje en el selector ("esta tarea es `medium` y la sesión está en `high`; bájalo y te sigo"); nunca por debajo de `medium`; espera su respuesta antes de empezar. Si el usuario dice que siga así, continúa con el effort actual.
 - **Al lanzar otra sesión para una tarea**, pásale el `effort` explícito según esa clasificación.
-- Niveles: `low`, `medium`, `high`, `extra` y `max`, más el interruptor Ultracode; el valor por defecto es `low`. **Nunca cambies el modelo.**
+- Niveles: `medium`, `high`, `extra` y `max`, más el interruptor Ultracode; el mínimo y valor por defecto es `medium` (`low` no se usa). **Nunca cambies el modelo.**
 
 ## 6. Turno de Publicación entre Sesiones (una sola sesión cambia la página a la vez)
 Varias sesiones trabajan sobre esta misma carpeta, y un `npm run build` o un `git push` publica todo lo que haya en disco, también lo que otra sesión dejó a medias. Por eso:
