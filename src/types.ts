@@ -394,6 +394,9 @@ export interface DocumentaryProject {
   docGraphics?: import('./utils/docGraphics').DocGraphic[];
   // What the editor already created by itself (so deleted graphics are not created again)
   docGraphicsAuto?: import('./utils/docGraphics').DocGraphicsAutoState;
+  // Faces in each clip file (found on the Mac with Apple's face detector, by /api/clip-faces/scan), keyed by the
+  // clip's file name: the editor keeps graphics off them
+  clipFaces?: Record<string, import('./utils/docGraphics').ClipFacesEntry>;
 
   // Etapa 7: Prompts de Imágenes Iniciales y Clips
   operationalHeader: string;

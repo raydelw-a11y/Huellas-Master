@@ -1,4 +1,4 @@
-import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START, maxScreenNames, mergeDocGraphicsAuto, mergeDocGraphicsLists } from './docGraphics';
+import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START, maxScreenNames, mergeClipFaces, mergeDocGraphicsAuto, mergeDocGraphicsLists } from './docGraphics';
 import { buildShotDirectionClause } from './shotCatalogue';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
@@ -1882,6 +1882,10 @@ function mergeTwoDocumentaryObjects(
       ...(mergedAuto ? { docGraphicsAuto: mergedAuto } : {}),
       docGraphics: mergeDocGraphicsLists(baseWinner.docGraphics, oNorm.docGraphics, mergedAuto?.deletedIds),
     };
+  }
+  // Faces in the clips (only the Mac writes them): a copy that does not have them yet keeps them
+  if (baseWinner.clipFaces || oNorm.clipFaces) {
+    baseWinner = { ...baseWinner, clipFaces: mergeClipFaces(baseWinner.clipFaces, oNorm.clipFaces) };
   }
 
   // Preserve long text fields (Deep Research, scripts…) when the winner has them blank,

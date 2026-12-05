@@ -108,6 +108,8 @@ import {
   docGraphicContentSig,
   mergeDocGraphicsAuto,
   placeOverlappingGraphics,
+  faceZonesForTimeline,
+  mergeClipFaces,
   textSignature,
   type DocGraphic,
   type DocGraphicsAutoState,
@@ -11614,6 +11616,91 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   // Routes created by themselves (Stage 8 ROUTE_MAP + Gemini Web, see App.tsx) are anchored to their map clip:
   // they follow it wherever it sits on the timeline, until the user sets their times by hand.
+  // Faces in the clips (doc.clipFaces, found on the Mac by /api/clip-faces/scan): the graphics keep off them
+  const clipFaceFiles = useMemo(() => {
+    const byNum = new Map<number, string>();
+    for (const c of activeDoc?.clips || []) {
+      const f = String(c?.videoSavedFileName || '').split('/').pop() || '';
+      if (/\.(mp4|mov|m4v)$/i.test(f)) byNum.set(Number(c.clipNumber), f);
+    }
+    return byNum;
+  }, [activeDoc?.clips]);
+  const clipFaceZones = useMemo(
+    () =>
+      faceZonesForTimeline(
+        clipsWithTimelineBounds.map((c) => ({ start: c.start, end: c.end, fileName: clipFaceFiles.get(Number(c.clipNumber)) })),
+        activeDoc?.clipFaces,
+        aspectRatio === '9:16' ? '9:16' : '16:9'
+      ),
+    [clipsWithTimelineBounds, clipFaceFiles, activeDoc?.clipFaces, aspectRatio]
+  );
+  const clipFaceCounts = useMemo(() => {
+    const files = Array.from(new Set(clipFaceFiles.values()));
+    const faces = activeDoc?.clipFaces || {};
+    const scanned = files.filter((f) => faces[f]);
+    return { files: files.length, scanned: scanned.length, withFaces: scanned.filter((f) => (faces[f]?.boxes || []).length > 0).length };
+  }, [clipFaceFiles, activeDoc?.clipFaces]);
+  const [faceScanState, setFaceScanState] = useState<{ docId: string; busy: boolean; done: number; total: number; error?: string } | null>(null);
+  const faceScanAutoRef = useRef<string>('');
+  const startFaceScan = async (force: boolean, quiet = false) => {
+    const docId = activeDoc?.id;
+    if (!docId) return;
+    const origin = getEditorPrimaryServerOrigin();
+    if (!origin) {
+      if (!quiet) setFaceScanState({ docId, busy: false, done: 0, total: 0, error: 'La Mac no está conectada.' });
+      return;
+    }
+    setFaceScanState({ docId, busy: true, done: 0, total: 0 });
+    try {
+      const r = await fetch(`${origin}/api/clip-faces/scan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, force }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d?.ok) throw new Error(d?.error || `HTTP ${r.status}`);
+      for (let i = 0; i < 400; i++) {
+        await new Promise((res) => setTimeout(res, 4000));
+        const st = await fetch(`${origin}/api/clip-faces/status?docId=${encodeURIComponent(docId)}`).then((x) => x.json()).catch(() => null);
+        const job = st?.job;
+        if (!job) break;
+        setFaceScanState({ docId, busy: !!job.running, done: Number(job.done) || 0, total: Number(job.total) || 0, error: job.error });
+        if (!job.running) {
+          // The faces are saved in the documentary on the Mac; this page takes them now instead of waiting for the sync
+          if (st?.clipFaces && liveActiveDocIdRef.current === docId) {
+            updateActiveDoc({ clipFaces: mergeClipFaces(st.clipFaces, activeDocRef.current?.clipFaces) });
+          }
+          break;
+        }
+      }
+    } catch (e: any) {
+      if (quiet) setFaceScanState(null);
+      else setFaceScanState({ docId, busy: false, done: 0, total: 0, error: String(e?.message || e) });
+    }
+  };
+  // A documentary with clips not looked at yet is scanned by itself (on the Mac; closed documentaries are left alone)
+  useEffect(() => {
+    if (!isEditorActive || !activeDoc?.id) return;
+    if (activeDoc?.promptConfig?.PRODUCTION_LOCKED === 'YES') return;
+    if (clipFaceCounts.files === 0 || clipFaceCounts.scanned >= clipFaceCounts.files) return;
+    if (faceScanAutoRef.current === activeDoc.id) return;
+    const docId = activeDoc.id;
+    const timer = setTimeout(() => {
+      if (liveActiveDocIdRef.current !== docId) return;
+      faceScanAutoRef.current = docId;
+      void startFaceScan(false, true);
+    }, 5000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEditorActive, activeDoc?.id, clipFaceCounts.files, clipFaceCounts.scanned]);
+  const faceScanLabel =
+    faceScanState && faceScanState.docId === activeDoc?.id && faceScanState.busy
+      ? `Revisando caras… ${faceScanState.done}/${faceScanState.total || '…'}`
+      : faceScanState && faceScanState.docId === activeDoc?.id && faceScanState.error
+      ? `⚠️ ${faceScanState.error}`
+      : clipFaceCounts.files
+      ? `${clipFaceCounts.scanned}/${clipFaceCounts.files} clips revisados · ${clipFaceCounts.withFaces} con caras`
+      : 'Sin clips todavía';
   const resolvedDocGraphics: DocGraphic[] = useMemo(
     () =>
       placeOverlappingGraphics(resolveSpokenAnchors(docGraphics, timedCaptionsForGraphics).map((g) => {
@@ -11625,8 +11712,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           startSec: Number((clip.start + 0.3).toFixed(2)),
           durationSec: Number(Math.max(3, clip.end - clip.start - 0.5).toFixed(2)),
         };
-      }), aspectRatio === '9:16' ? '9:16' : '16:9'),
-    [docGraphics, clipsWithTimelineBounds, timedCaptionsForGraphics, aspectRatio]
+      }), aspectRatio === '9:16' ? '9:16' : '16:9', undefined, clipFaceZones),
+    [docGraphics, clipsWithTimelineBounds, timedCaptionsForGraphics, aspectRatio, clipFaceZones]
   );
   // Sound effects of the graphics (typing, thuds, whooshes, pen strokes, stamps): the same synthesized samples
   // the export mixes in (server/docGraphicsAss.ts), played here while the timeline plays.
@@ -17392,6 +17479,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 },
                 // Date cards, source quotes and routes (server/docGraphicsAss.ts)
                 docGraphics: resolvedDocGraphics,
+                // Placed here with the clips' faces (the export keeps these places)
+                docGraphicsPrePlaced: true,
                 docGraphicsSfxVolume: graphicsSfxVolumePct,
                 burnInCaptions,
                 ...(karaokeCaptions
@@ -21405,6 +21494,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               onLocateRoute={requestRouteLocate}
               sfxVolumePct={graphicsSfxVolumePct}
               onSfxVolumeChange={setGraphicsSfxVolume}
+              faceScan={{
+                label: faceScanLabel,
+                busy: Boolean(faceScanState?.busy && faceScanState.docId === activeDoc?.id),
+                onScan: () => void startFaceScan(true),
+              }}
             />
           )}
 

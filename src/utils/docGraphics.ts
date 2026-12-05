@@ -533,8 +533,9 @@ export function layoutQuoteCard(
   const srcGap = sRows.length ? 10 : 0;
   const h = pad + qRows.length * lineH + srcGap + sRows.length * srcLineH + pad;
   const cx = side === 'left' ? stageW * 0.27 : side === 'right' ? stageW * 0.73 : stageW / 2;
-  const cy = Number.isFinite(Number(g.yPct))
-    ? clamp(stageH * (clamp(Number(g.yPct), 15, 85) / 100), h / 2 + 8, stageH - h / 2 - 8)
+  const quoteY = g.placed?.yPct ?? g.yPct;
+  const cy = Number.isFinite(Number(quoteY))
+    ? clamp(stageH * (clamp(Number(quoteY), 15, 85) / 100), h / 2 + 8, stageH - h / 2 - 8)
     : stageH * (isV ? 0.42 : 0.45);
   const angle = side === 'left' ? -1.6 : side === 'right' ? 1.6 : -1;
   const left = cx - w / 2;
@@ -1367,30 +1368,138 @@ function placementOptions(g: DocGraphic, aspect: '16:9' | '9:16'): PlacedOverrid
       ? [{}, { position: 'center' }]
       : [{}, { position: 'lower_left' }];
   }
-  if (g.kind === 'quote_card' && !isV) {
+  if (g.kind === 'quote_card') {
+    // A height set by hand (Altura in the panel) is kept
+    if (Number.isFinite(Number(g.yPct))) return [{}];
+    if (isV) return [{}, { yPct: 64 }, { yPct: 26 }];
     const side = g.side || 'right';
-    return side === 'center' ? [{}] : [{}, { side: side === 'right' ? 'left' : 'right' }];
+    if (side === 'center') return [{}, { yPct: 64 }, { yPct: 28 }];
+    const other = side === 'right' ? 'left' : 'right';
+    return [{}, { yPct: 64 }, { yPct: 28 }, { side: other }, { side: other, yPct: 64 }, { side: other, yPct: 28 }];
   }
   if (g.kind === 'stamp') {
     return isV
-      ? [{}, { xPct: 50, yPct: 16 }, { xPct: 50, yPct: 86 }]
-      : [{}, { xPct: 64, yPct: 15 }, { xPct: 36, yPct: 15 }, { xPct: 36, yPct: 38 }];
+      ? [{}, { xPct: 50, yPct: 16 }, { xPct: 50, yPct: 86 }, { xPct: 50, yPct: 62 }]
+      : [{}, { xPct: 64, yPct: 15 }, { xPct: 36, yPct: 15 }, { xPct: 36, yPct: 38 }, { xPct: 36, yPct: 62 }, { xPct: 64, yPct: 62 }];
   }
   return [{}];
 }
 
 const pctBoxesOverlap = (a: PctBox, b: PctBox) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+const pctOverlapArea = (a: PctBox, b: PctBox) =>
+  Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+
+// ---------------------------------------------------------------------------------------------------
+// Faces in the clips (found on the Mac with Apple's face detector): graphics keep off them
+// ---------------------------------------------------------------------------------------------------
+
+/** Faces of one clip file: the area each person's head takes during the clip, percent of the frame. */
+export interface ClipFacesEntry {
+  /** Frame size the detector saw (to know whether the clip has the documentary's shape). */
+  w: number;
+  h: number;
+  /** [x0, y0, x1, y1] in percent, top-left origin, head and beard included. */
+  boxes: number[][];
+  at?: number;
+}
+
+/** Joins two copies of a documentary's clip faces: every file of either copy, the newer scan of each file. */
+export function mergeClipFaces(
+  a?: Record<string, ClipFacesEntry> | null,
+  b?: Record<string, ClipFacesEntry> | null
+): Record<string, ClipFacesEntry> | undefined {
+  if (!a && !b) return undefined;
+  const out: Record<string, ClipFacesEntry> = { ...(b || {}) };
+  for (const [k, v] of Object.entries(a || {})) {
+    const prev = out[k];
+    if (!prev || (Number(v?.at) || 0) >= (Number(prev?.at) || 0)) out[k] = v;
+  }
+  return out;
+}
+
+/** A face on the timeline: a clip's head area while that clip is on screen. */
+export interface FaceZone {
+  t0: number;
+  t1: number;
+  box: PctBox;
+}
 
 /**
- * Graphics on screen at the same time never cover each other: when one would land on another's area, the one
- * that can move goes to a free place (a date to the lower left or the centre, a quote to the other side, a stamp
- * above). The newcomer moves first; when it cannot (a thesis), the earlier one is placed elsewhere from its start.
+ * Detector output (one box per face per sampled frame) → one area per person over the whole clip. Small faces
+ * (people far in the background) are left out; each box grows to take the hair, hat and beard.
+ */
+export function faceBoxesFromDetections(
+  faces: Array<{ x0: number; y0: number; x1: number; y1: number; c?: number }>,
+  opts: { minWidthPct?: number; minConfidence?: number } = {}
+): number[][] {
+  const minW = opts.minWidthPct ?? 4.5;
+  const minC = opts.minConfidence ?? 0.5;
+  const grown: PctBox[] = (Array.isArray(faces) ? faces : [])
+    .filter((f) => [f.x0, f.y0, f.x1, f.y1].every((v) => Number.isFinite(Number(v))))
+    .filter((f) => Number(f.x1) - Number(f.x0) >= minW && (f.c === undefined || Number(f.c) >= minC))
+    .map((f) => {
+      const w = Number(f.x1) - Number(f.x0);
+      const h = Number(f.y1) - Number(f.y0);
+      return {
+        x0: clamp(Number(f.x0) - w * 0.25, 0, 100),
+        y0: clamp(Number(f.y0) - h * 0.45, 0, 100),
+        x1: clamp(Number(f.x1) + w * 0.25, 0, 100),
+        y1: clamp(Number(f.y1) + h * 0.3, 0, 100),
+      };
+    });
+  // The same person in several frames: boxes that touch are one area
+  const groups: PctBox[] = [];
+  for (const b of grown) {
+    let merged = { ...b };
+    for (let k = groups.length - 1; k >= 0; k--) {
+      if (pctBoxesOverlap(groups[k], merged)) {
+        const gk = groups[k];
+        merged = { x0: Math.min(gk.x0, merged.x0), y0: Math.min(gk.y0, merged.y0), x1: Math.max(gk.x1, merged.x1), y1: Math.max(gk.y1, merged.y1) };
+        groups.splice(k, 1);
+      }
+    }
+    groups.push(merged);
+  }
+  return groups.slice(0, 8).map((b) => [b.x0, b.y0, b.x1, b.y1].map((v) => Math.round(v * 10) / 10));
+}
+
+/**
+ * Face areas on the timeline, from each clip's saved faces. A clip whose frame does not have the documentary's
+ * shape (a 16:9 shot reframed into 9:16) is skipped: its faces do not sit where the graphics are drawn.
+ */
+export function faceZonesForTimeline(
+  clips: Array<{ start: number; end: number; fileName?: string }>,
+  clipFaces: Record<string, ClipFacesEntry> | undefined | null,
+  aspect: '16:9' | '9:16'
+): FaceZone[] {
+  if (!clipFaces || typeof clipFaces !== 'object') return [];
+  const want = aspect === '9:16' ? 9 / 16 : 16 / 9;
+  const out: FaceZone[] = [];
+  for (const c of clips) {
+    const e = c.fileName ? clipFaces[c.fileName] : undefined;
+    if (!e || !Array.isArray(e.boxes) || !(Number(e.w) > 0) || !(Number(e.h) > 0)) continue;
+    if (Math.abs(Number(e.w) / Number(e.h) - want) > 0.08) continue;
+    for (const b of e.boxes) {
+      if (!Array.isArray(b) || b.length < 4) continue;
+      out.push({ t0: Number(c.start), t1: Number(c.end), box: { x0: b[0], y0: b[1], x1: b[2], y1: b[3] } });
+    }
+  }
+  return out;
+}
+
+/**
+ * Graphics on screen at the same time never cover each other, and they keep off the faces of the clips under them:
+ * when one would land on another graphic or on a face, it goes to a free place (a date to the lower left or the
+ * centre, a quote lower, higher or to the other side, a stamp elsewhere). Another graphic always weighs more than a
+ * face; when no place is free of faces, the one that covers the least is taken. The newcomer moves first; when it
+ * cannot (a thesis), the earlier one is placed elsewhere from its start.
  * Worked out on every read and never saved (the editor's viewer and the export use the same result).
  */
 export function placeOverlappingGraphics(
   graphics: DocGraphic[],
   aspect: '16:9' | '9:16',
-  measure: DocGraphicMeasure = approxGraphicMeasure
+  measure: DocGraphicMeasure = approxGraphicMeasure,
+  faces: FaceZone[] = []
 ): DocGraphic[] {
   const out = graphics.map((g) => (g.placed ? ({ ...g, placed: undefined } as DocGraphic) : g));
   const order = out
@@ -1411,6 +1520,22 @@ export function placeOverlappingGraphics(
       return !!ob && pctBoxesOverlap(box, ob);
     });
   };
+  // How much face the graphic covers, weighted by how long both are on screen together
+  const faceCost = (cand: DocGraphic) => {
+    if (!faces.length) return 0;
+    const box = graphicAreaPct(cand, aspect, measure);
+    if (!box) return 0;
+    const s = cand.startSec;
+    const e = graphicEndSec(cand);
+    let cost = 0;
+    for (const f of faces) {
+      const shared = Math.min(e, f.t1) - Math.max(s, f.t0);
+      if (shared <= 0.05) continue;
+      const a = pctOverlapArea(box, f.box);
+      if (a > 0) cost += a * shared;
+    }
+    return cost;
+  };
   const withPlaced = (g: DocGraphic, o: PlacedOverride): DocGraphic =>
     (Object.keys(o).length ? { ...g, placed: o } : { ...g, placed: undefined }) as DocGraphic;
   for (const { g, i } of order) {
@@ -1419,12 +1544,18 @@ export function placeOverlappingGraphics(
       continue;
     }
     let chosen: DocGraphic | null = null;
+    let bestCost = Infinity;
     for (const o of placementOptions(g, aspect)) {
       const cand = withPlaced(g, o);
-      if (clashes(i, cand).length === 0) {
+      if (clashes(i, cand).length > 0) continue;
+      const cost = faceCost(cand);
+      // Another place is taken only when it clearly covers less face (a small gain is not worth the move)
+      if (!chosen || cost < bestCost * 0.7) {
         chosen = cand;
-        break;
+        bestCost = cost;
       }
+      // A graze (a corner on a hat for a moment) is fine where it is
+      if (bestCost <= 20) break;
     }
     if (!chosen) {
       // The newcomer has no free place: move the earlier ones it lands on, if they have one
@@ -1434,6 +1565,8 @@ export function placeOverlappingGraphics(
       for (const j of blockers) {
         const prev = out[j];
         const opts = placementOptions(prev, aspect).slice(1);
+        let best: DocGraphic | null = null;
+        let bestMoveCost = Infinity;
         for (const o of opts) {
           const moved = withPlaced(prev, o);
           const mb = graphicAreaPct(moved, aspect, measure);
@@ -1442,11 +1575,14 @@ export function placeOverlappingGraphics(
           out[j] = moved;
           const stillClash = clashes(j, moved, [i]).length > 0;
           out[j] = prev;
-          if (!stillClash) {
-            moves.set(j, moved);
-            break;
+          if (stillClash) continue;
+          const c = faceCost(moved);
+          if (c < bestMoveCost) {
+            best = moved;
+            bestMoveCost = c;
           }
         }
+        if (best) moves.set(j, best);
       }
       moves.forEach((m, j) => {
         out[j] = m;
@@ -1530,6 +1666,16 @@ export function parseResearchScreenQuotes(research: string): ResearchScreenQuote
 }
 
 /** Keeps only well-formed graphics (data saved by older or newer versions of the page). */
+/** A placement worked out by the editor (faces and other graphics), passed to the export as it is. */
+function sanitizePlaced(p: any): DocGraphicBase['placed'] {
+  const out: NonNullable<DocGraphicBase['placed']> = {};
+  if (p.position === 'center' || p.position === 'lower_left') out.position = p.position;
+  if (p.side === 'left' || p.side === 'right' || p.side === 'center') out.side = p.side;
+  if (Number.isFinite(Number(p.xPct)) && p.xPct !== null) out.xPct = clamp(Number(p.xPct), 0, 100);
+  if (Number.isFinite(Number(p.yPct)) && p.yPct !== null) out.yPct = clamp(Number(p.yPct), 0, 100);
+  return out;
+}
+
 export function sanitizeDocGraphics(raw: unknown): DocGraphic[] {
   if (!Array.isArray(raw)) return [];
   const out: DocGraphic[] = [];
@@ -1543,6 +1689,7 @@ export function sanitizeDocGraphics(raw: unknown): DocGraphic[] {
       startSec: Math.max(0, startSec),
       durationSec: clamp(upgradeLegacyGraphicDuration(it.kind, durationSec), 0.5, 60),
       ...(Number(it.editedAt) > 0 ? { editedAt: Number(it.editedAt) } : {}),
+      ...(it.placed && typeof it.placed === 'object' ? { placed: sanitizePlaced(it.placed) } : {}),
     };
     // Graphics still being written (empty text) are kept: they are simply not drawn (isGraphicDrawable)
     if (it.kind === 'date_card') {

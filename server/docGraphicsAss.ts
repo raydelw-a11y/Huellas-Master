@@ -112,13 +112,16 @@ export interface BuildDocGraphicsInput {
   outH: number;
   aspect: '16:9' | '9:16';
   fontsDir: string;
+  /** The editor already placed the graphics (other graphics and the clips' faces): their places are kept. */
+  prePlaced?: boolean;
 }
 
 /** Every graphic of the export as absolute-time libass events (computed once per export). */
 export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): GraphicAssEvent[] {
   // Same places as the viewer: name tags on screen together go one on each side (assignNameTagSlots) and graphics
   // that would cover each other are moved apart (placeOverlappingGraphics, same default measure as the viewer)
-  const graphics = placeOverlappingGraphics(assignNameTagSlots(sanitizeDocGraphics(input.graphics)), input.aspect).filter(
+  const slotted = assignNameTagSlots(sanitizeDocGraphics(input.graphics));
+  const graphics = (input.prePlaced ? slotted : placeOverlappingGraphics(slotted, input.aspect)).filter(
     (g) => graphicShowsInAspect(g, input.aspect) && isGraphicDrawable(g)
   );
   if (graphics.length === 0) return [];

@@ -41,6 +41,8 @@ export interface DocGraphicsPanelProps {
   /** Level of the graphics' sound effects (0 = off). */
   sfxVolumePct?: number;
   onSfxVolumeChange?: (pct: number) => void;
+  /** Faces in the clips (graphics keep off them): how many clips are scanned and a button to scan them again. */
+  faceScan?: { label: string; busy: boolean; onScan: () => void };
 }
 
 const fmt = (sec: number) => {
@@ -101,6 +103,7 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
     onLocateRoute,
     sfxVolumePct,
     onSfxVolumeChange,
+    faceScan,
   } = props;
   const [notice, setNotice] = useState('');
   const sorted = useMemo(() => [...graphics].sort((a, b) => a.startSec - b.startSec), [graphics]);
@@ -285,6 +288,20 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
             />
             <span className="w-8 text-right font-mono">{(sfxVolumePct ?? DEFAULT_GRAPHICS_SFX_VOLUME_PCT) === 0 ? 'off' : `${sfxVolumePct ?? DEFAULT_GRAPHICS_SFX_VOLUME_PCT}%`}</span>
           </label>
+        )}
+        {faceScan && (
+          <div className="flex items-center gap-2 text-[10px] text-slate-400">
+            <button
+              type="button"
+              className={btnCls}
+              disabled={faceScan.busy}
+              onClick={faceScan.onScan}
+              title="La Mac busca las caras de cada clip (detector de Apple) y los gráficos se apartan de ellas"
+            >
+              🙂 Revisar caras
+            </button>
+            <span className="flex-1">{faceScan.label}</span>
+          </div>
         )}
         <button type="button" className={btnCls} onClick={detectDates} title="Busca en los subtítulos fechas y años dichos por el narrador">
           🔎 Buscar fechas en la narración

@@ -93,7 +93,7 @@ import {
   makeServerGraphicMeasure,
   type GraphicAssEvent,
 } from './server/docGraphicsAss';
-import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists } from './src/utils/docGraphics';
+import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections } from './src/utils/docGraphics';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
@@ -1983,6 +1983,8 @@ function mergeServerDocObjects(winner: any, other: any) {
     if (mergedAuto) baseWinner.docGraphicsAuto = mergedAuto;
     baseWinner.docGraphics = mergeDocGraphicsLists(winner.docGraphics, other.docGraphics, mergedAuto?.deletedIds);
   }
+  // Clip faces (only the Mac writes them): a copy that does not have them yet keeps them
+  if (winner.clipFaces || other.clipFaces) baseWinner.clipFaces = mergeClipFaces(winner.clipFaces, other.clipFaces);
   let outerRawClipsLegitimatelyTombstoned = false;
   try {
     const wCmdRaw = winner.promptConfig?.REMOTE_RENAME_COMMAND_JSON;
@@ -3305,6 +3307,10 @@ app.put('/api/documentaries/:id', (req, res) => {
     const mergedAuto = mergeDocGraphicsAuto(updated.docGraphicsAuto, currentDiskDoc.docGraphicsAuto);
     if (mergedAuto) updated.docGraphicsAuto = mergedAuto;
     updated.docGraphics = mergeDocGraphicsLists(updated.docGraphics, currentDiskDoc.docGraphics, mergedAuto?.deletedIds);
+  }
+  // CLIP FACES GUARD: only /api/clip-faces/scan writes them; no page's copy removes them
+  if (updated && currentDiskDoc?.clipFaces) {
+    updated.clipFaces = mergeClipFaces(updated.clipFaces, currentDiskDoc.clipFaces);
   }
 
   // NARRATION SCRIPT GUARD: when the script was matched to the recorded voice
@@ -5697,6 +5703,141 @@ Return EXCLUSIVELY a valid JSON object with the "audits" array property:
 // ============================================================================
 // AI VISUAL VIDEO AUDITOR: VERIFY GOOGLE FLOW VIDEO FRAMES vs PROMPT & VOICEOVER
 // ============================================================================
+// Faces in the clips: Apple's face detector (Vision, scripts/detect-faces.swift) looks at 8 frames of each clip file
+// and the head area of each person is saved in the documentary (doc.clipFaces, keyed by file name). The editor
+// keeps the graphics off them, on the Mac, GitHub Pages and the iPhone alike. Runs in the background, one
+// documentary at a time; only clips not scanned yet unless `force`.
+const FACE_DETECTOR_SRC = path.join(process.cwd(), 'scripts', 'detect-faces.swift');
+const FACE_DETECTOR_BIN = path.join(os.homedir(), 'Library', 'Caches', 'huellas-master', 'detect-faces');
+let faceDetectorBuild: Promise<string> | null = null;
+function ensureFaceDetector(): Promise<string> {
+  try {
+    if (
+      fs.existsSync(FACE_DETECTOR_BIN) &&
+      fs.statSync(FACE_DETECTOR_BIN).mtimeMs >= fs.statSync(FACE_DETECTOR_SRC).mtimeMs
+    ) {
+      return Promise.resolve(FACE_DETECTOR_BIN);
+    }
+  } catch {}
+  if (!faceDetectorBuild) {
+    faceDetectorBuild = new Promise<string>((resolve, reject) => {
+      fs.mkdirSync(path.dirname(FACE_DETECTOR_BIN), { recursive: true });
+      execFile('swiftc', ['-O', '-o', FACE_DETECTOR_BIN, FACE_DETECTOR_SRC], { timeout: 240000 }, (err, _o, stderr) => {
+        faceDetectorBuild = null;
+        if (err || !fs.existsSync(FACE_DETECTOR_BIN)) reject(new Error(String(stderr || err?.message || 'swiftc falló').slice(-400)));
+        else resolve(FACE_DETECTOR_BIN);
+      });
+    });
+  }
+  return faceDetectorBuild;
+}
+interface FaceScanJob {
+  running: boolean;
+  done: number;
+  total: number;
+  withFaces: number;
+  failed: number;
+  error?: string;
+  startedAt: number;
+  finishedAt?: number;
+}
+const faceScanJobs = new Map<string, FaceScanJob>();
+function runFaceDetector(bin: string, file: string): Promise<any> {
+  return new Promise((resolve) => {
+    execFile(bin, [file, '8'], { timeout: 120000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+      if (err) return resolve(null);
+      try {
+        resolve(JSON.parse(String(stdout || '').trim().split('\n').pop() || 'null'));
+      } catch {
+        resolve(null);
+      }
+    });
+  });
+}
+async function runFaceScan(docId: string, force: boolean, job: FaceScanJob) {
+  try {
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc) throw new Error('Documental no encontrado.');
+    const root = resolveLocalDocumentaryFolder(doc.downloadFolderPath || '', doc.downloadFolderName || '', doc.title || '');
+    if (!root || !fs.existsSync(root)) throw new Error('No se encontró la carpeta del documental en este Mac.');
+    const dirs = [path.join(root, '05_Clips_Video'), root, path.join(root, 'Clips_Aprobados')];
+    const files = Array.from(
+      new Set(
+        (Array.isArray(doc.clips) ? doc.clips : [])
+          .map((c: any) => path.basename(String(c?.videoSavedFileName || '')))
+          .filter((f: string) => /\.(mp4|mov|m4v)$/i.test(f))
+      )
+    ) as string[];
+    const known = doc.clipFaces || {};
+    const todo = files
+      .filter((f) => force || !known[f])
+      .map((f) => ({ f, full: dirs.map((d) => path.join(d, f)).find((p) => fs.existsSync(p)) || '' }))
+      .filter((x) => x.full);
+    job.total = todo.length;
+    if (!todo.length) return;
+    const bin = await ensureFaceDetector();
+    let pending: Record<string, any> = {};
+    let lastFlush = Date.now();
+    const flush = () => {
+      if (!Object.keys(pending).length) return;
+      const list = readDocumentaries();
+      const idx = list.findIndex((d: any) => d && d.id === docId);
+      if (idx === -1) return;
+      list[idx] = {
+        ...list[idx],
+        clipFaces: mergeClipFaces(pending, list[idx].clipFaces),
+        updatedAt: new Date().toISOString(),
+      };
+      writeDocumentaries(list);
+      pending = {};
+      lastFlush = Date.now();
+    };
+    for (const { f, full } of todo) {
+      const r = await runFaceDetector(bin, full);
+      if (r && r.ok && Number(r.w) > 0) {
+        const boxes = faceBoxesFromDetections(Array.isArray(r.faces) ? r.faces : []);
+        pending[f] = { w: Number(r.w), h: Number(r.h), boxes, at: Date.now() };
+        if (boxes.length) job.withFaces += 1;
+      } else {
+        job.failed += 1;
+      }
+      job.done += 1;
+      if (Date.now() - lastFlush > 30000) flush();
+    }
+    flush();
+  } catch (e: any) {
+    job.error = String(e?.message || e);
+    console.warn('[clip-faces] ', job.error);
+  } finally {
+    job.running = false;
+    job.finishedAt = Date.now();
+  }
+}
+app.post('/api/clip-faces/scan', (req, res) => {
+  const docId = String(req.body?.docId || '');
+  if (!docId) {
+    res.status(400).json({ ok: false, error: 'Falta docId.' });
+    return;
+  }
+  const prev = faceScanJobs.get(docId);
+  if (prev?.running) {
+    res.json({ ok: true, alreadyRunning: true, job: prev });
+    return;
+  }
+  const job: FaceScanJob = { running: true, done: 0, total: 0, withFaces: 0, failed: 0, startedAt: Date.now() };
+  faceScanJobs.set(docId, job);
+  void runFaceScan(docId, req.body?.force === true, job);
+  res.json({ ok: true, job });
+});
+app.get('/api/clip-faces/status', (req, res) => {
+  const docId = String(req.query.docId || '');
+  const job = faceScanJobs.get(docId) || null;
+  // Finished: the faces go back with the answer, so the page uses them without waiting for the sync
+  const clipFaces =
+    job && !job.running ? (readDocumentaries() || []).find((d: any) => d && d.id === docId)?.clipFaces || null : null;
+  res.json({ ok: true, job, clipFaces });
+});
+
 // Documentary graphics: one frame of the ROUTE_MAP support shot made in Flow. The page sends it to Gemini Web
 // (free, through the Chrome extension) so Gemini points at the places of the journey on the map.
 app.get('/api/editor/route-map-frame', async (req, res) => {
@@ -8320,6 +8461,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           outH,
           aspect: aspectRatio === '9:16' ? '9:16' : '16:9',
           fontsDir: path.join(process.cwd(), 'data', 'fonts'),
+          prePlaced: overlays?.docGraphicsPrePlaced === true,
         });
       } catch (gErr: any) {
         console.warn('[render-ffmpeg] Gráficos documentales omitidos:', gErr?.message || gErr);
