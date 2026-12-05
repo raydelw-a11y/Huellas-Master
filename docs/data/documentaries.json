@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T00:48:28.009Z",
+    "updatedAt": "2026-12-05T00:48:34.600Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796431289634",
+      "PROMPTS_RESTORED_AT": "1796431714600",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -2928,8 +2928,8 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoSavedFileName": "21_generate_a_video_in_16_9_55465e7f_4K.mp4",
-        "videoDiscardOverriddenAt": 1796431210756,
-        "videoSavedAt": 1796431229956
+        "videoSavedAt": 1796431229956,
+        "videoDiscardOverriddenAt": 1796431210756
       },
       {
         "id": "clip-22-1796349473972-22",
@@ -2949,8 +2949,8 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoSavedFileName": "22_generate_a_video_in_16_9_24844663_4K.mp4",
-        "videoDiscardOverriddenAt": 1796431210756,
-        "videoSavedAt": 1796431229956
+        "videoSavedAt": 1796431229956,
+        "videoDiscardOverriddenAt": 1796431210756
       },
       {
         "id": "clip-23-1796349473972-23",
@@ -2970,8 +2970,8 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoSavedFileName": "23_generate_a_video_in_16_9_0bf311fb_4K.mp4",
-        "videoDiscardOverriddenAt": 1796431280459,
-        "videoSavedAt": 1796431280459
+        "videoSavedAt": 1796431280459,
+        "videoDiscardOverriddenAt": 1796431280459
       },
       {
         "id": "clip-24-1796349473972-24",
