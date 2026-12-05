@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T02:18:52.122Z",
+    "updatedAt": "2026-12-05T02:21:06.555Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -2350,9 +2350,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-2-1796349473971-2",
@@ -2380,9 +2378,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-3-1796349473971-3",
@@ -2410,9 +2406,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-4-1796349473971-4",
@@ -2440,9 +2434,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Clip con corte en 4.33 s: plano 1 al 50% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-5-1796349473971-5",
@@ -2470,9 +2462,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Clip con corte en 3.50 s: plano 1 al 50% y plano 2 al 51% (ventana fija en cada plano, cambia en el corte)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-6-1796349473971-6",
@@ -2500,9 +2490,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-7-1796349473971-7",
@@ -2530,9 +2518,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-8-1796349473971-8",
@@ -2585,9 +2571,7 @@
           }
         ],
         "frameTransformAt": 1796428476134,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-9-1796349473971-9",
@@ -2615,9 +2599,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-10-1796349473971-10",
@@ -2645,9 +2627,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-11-1796349473972-11",
@@ -2675,9 +2655,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-12-1796349473972-12",
@@ -2705,9 +2683,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-13-1796349473972-13",
@@ -2735,9 +2711,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Paneo dinámico IA (22% → 66%) entre dos sujetos (Izq → Der)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-14-1796349473972-14",
@@ -2765,9 +2739,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (67% → 84%) siguiendo acción/sujeto",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-15-1796349473972-15",
@@ -2795,9 +2767,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.61,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (30%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-16-1796349473972-16",
@@ -2826,9 +2796,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-17-1796349473972-17",
@@ -2856,9 +2824,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-18-1796349473972-18",
@@ -2886,9 +2852,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-19-1796349473972-19",
@@ -2916,9 +2880,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-20-1796349473972-20",
@@ -2946,9 +2908,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-21-1796349473972-21",
@@ -2976,9 +2936,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (36%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-22-1796349473972-22",
@@ -3006,9 +2964,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-23-1796349473972-23",
@@ -3036,9 +2992,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-24-1796349473972-24",
@@ -3066,9 +3020,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.9,
         "reframeReason": "El clip ya trae paneo de cámara hacia la derecha (28% del ancho): encuadre central fijo, sin paneo añadido",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-25-1796349473972-25",
@@ -3096,9 +3048,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-26-1796349473972-26",
@@ -3126,9 +3076,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-27-1796349473972-27",
@@ -3156,9 +3104,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-28-1796349473972-28",
@@ -3186,9 +3132,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-29-1796349473972-29",
@@ -3216,9 +3160,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-30-1796349473972-30",
@@ -3247,9 +3189,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-31-1796349473973-31",
@@ -3277,9 +3217,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-32-1796349473973-32",
@@ -3307,9 +3245,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (24% → 39%) siguiendo acción/sujeto",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-33-1796349473973-33",
@@ -3337,9 +3273,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-34-1796349473973-34",
@@ -3367,9 +3301,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-35-1796349473973-35",
@@ -3397,9 +3329,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-36-1796349473973-36",
@@ -3427,9 +3357,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-37-1796349473973-37",
@@ -3457,9 +3385,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-38-1796349473973-38",
@@ -3487,9 +3413,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-39-1796349473973-39",
@@ -3517,9 +3441,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-40-1796349473973-40",
@@ -3547,9 +3469,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-41-1796349473973-41",
@@ -3568,11 +3488,9 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "41_generate_a_video_in_16_9_f4f1b996_4K.mp4",
-        "videoSavedAt": 1796436998573,
         "videoDiscardOverriddenAt": 1796436998573,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796436998573,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-42-1796349473973-42",
@@ -3591,11 +3509,9 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "42_generate_a_video_in_16_9_8ef87681_4K.mp4",
-        "videoSavedAt": 1796437001977,
         "videoDiscardOverriddenAt": 1796437001977,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796437001977,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-43-1796349473973-43",
@@ -3614,11 +3530,9 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "43_generate_a_video_in_16_9_ca46a948_4K.mp4",
-        "videoSavedAt": 1796437024757,
         "videoDiscardOverriddenAt": 1796437024757,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796437024757,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-44-1796349473973-44",
@@ -3636,13 +3550,11 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
+        "videoSavedFileName": "44_Create_an_image_in_16_Broll_4K.mp4",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": [],
-        "videoSavedFileName": "44_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796436502919
+        "videoSavedAt": 1796436502919,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-45-1796349473973-45",
@@ -3661,11 +3573,9 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "45_generate_a_video_in_16_9_34aedaab_4K.mp4",
-        "videoSavedAt": 1796437094826,
         "videoDiscardOverriddenAt": 1796437094826,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796437094826,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-46-1796349473974-46",
@@ -3684,11 +3594,9 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "46_generate_a_video_in_16_9_dd29b804_4K.mp4",
-        "videoSavedAt": 1796437121837,
         "videoDiscardOverriddenAt": 1796437121837,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoSavedAt": 1796437121837,
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-47-1796349473974-47",
@@ -3700,12 +3608,14 @@
         "videoPrompt": "Clip 47: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at over-the-shoulder angle with a static locked-off tripod shot as the 34-year-old Spanish monarch in black velvet presses a heavy royal signet seal firmly into warm red wax on a 1561 parchment decree. Smooth motion, fixed subject count, gravity-locked desk props, anonymous historical reenactment actor, steady candlelight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of brass seal compressing warm wax, crisp paper settling, soft candle crackle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_47_generate_a_video_in_16_9",
         "narrationSegment": "dende la Coruña á Inglaterra.» Siguiendo sus recomendaciones técnicas, Felipe II cerró la era de la navegación",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "47_generate_a_video_in_16_9_1a086c53_4K.mp4",
+        "videoSavedAt": 1796437223616
       },
       {
         "id": "clip-48-1796349473974-48",
@@ -3717,12 +3627,14 @@
         "videoPrompt": "Clip 48: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at aerial bird's-eye view with a crane up over two disciplined columns of sixteenth-century Spanish merchant ships and war galleons sailing out from the river mouth into the open Atlantic. Smooth fluid-head motion, rigid ship geometry, steady bright sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of billowing sails, synchronized ocean wakes, bright coastal wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_48_generate_a_video_in_16_9",
         "narrationSegment": "dispersa mediante la Real Provisión del 16 de julio de 1561, que prohibió de forma tajante navegar fuera de",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "48_generate_a_video_in_16_9_60a2aed4_4K.mp4",
+        "videoSavedAt": 1796437223616
       },
       {
         "id": "clip-49-1796349473974-49",
@@ -3915,9 +3827,7 @@
         "brollCameraMotion": "zoom_out",
         "videoDiscardOverriddenAt": 1796436473886,
         "videoSavedAt": 1796436473886,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-60-1796349473974-60",
@@ -7235,30 +7145,19 @@
     "docGraphics": [
       {
         "id": "date_card_mx8l3n41_ejas6",
+        "kind": "date_card",
         "startSec": 290.76,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1553",
         "line2": "",
         "position": "center",
         "anchorSpoken": "En 1553"
       },
       {
-        "id": "quote_card_mx8l3n6f_q5k0f",
-        "startSec": 360.11,
-        "durationSec": 10.8,
-        "kind": "quote_card",
-        "quote": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra.",
-        "highlight": "",
-        "source": "Gonzalo Solís de Merás, Memorial, siglo XVI",
-        "side": "right",
-        "anchorSpoken": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra."
-      },
-      {
         "id": "date_card_mx8l3n41_rmip0",
+        "kind": "date_card",
         "startSec": 377.53,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "16 de julio de 1561",
         "line2": "",
         "position": "center",
@@ -7266,9 +7165,9 @@
       },
       {
         "id": "date_card_mx8l3n41_myu6s",
+        "kind": "date_card",
         "startSec": 442.75,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "20 de enero de 1503",
         "line2": "",
         "position": "center",
@@ -7276,9 +7175,9 @@
       },
       {
         "id": "date_card_mx8l3n41_e4e2v",
+        "kind": "date_card",
         "startSec": 610.4,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1592",
         "line2": "",
         "position": "center",
@@ -7286,30 +7185,19 @@
       },
       {
         "id": "date_card_mx8l3n41_mplgu",
+        "kind": "date_card",
         "startSec": 748.26,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1573",
         "line2": "",
         "position": "center",
         "anchorSpoken": "En 1573"
       },
       {
-        "id": "quote_card_mx8l3n52_qtsb5",
-        "startSec": 775.72,
-        "durationSec": 5.3,
-        "kind": "quote_card",
-        "quote": "La humidad es dañosa y el navegar es peligroso.",
-        "highlight": "",
-        "source": "Antonio de Guevara, Arte de marear, siglo XVI",
-        "side": "right",
-        "anchorSpoken": "La humidad es dañosa y el navegar es peligroso."
-      },
-      {
         "id": "date_card_mx8l3n41_28tpd",
+        "kind": "date_card",
         "startSec": 879.02,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "5 de octubre",
         "line2": "",
         "position": "center",
@@ -7317,19 +7205,82 @@
       },
       {
         "id": "date_card_mx8l3n41_nmii2",
+        "kind": "date_card",
         "startSec": 944.48,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "24 de julio de 1715",
         "line2": "",
         "position": "center",
         "anchorSpoken": "24 de julio de 1715"
       },
       {
+        "id": "date_card_mx8l3n41_ef5zd",
+        "kind": "date_card",
+        "startSec": 1057.58,
+        "durationSec": 5,
+        "line1": "8 de enero de 1961",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "8 de enero de 1961"
+      },
+      {
+        "id": "date_card_mx8l3n41_20cf9",
+        "kind": "date_card",
+        "startSec": 1202.55,
+        "durationSec": 5,
+        "line1": "1656",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "En 1656"
+      },
+      {
+        "id": "date_card_mx8l3n41_bl6i8",
+        "kind": "date_card",
+        "startSec": 1228.47,
+        "durationSec": 5,
+        "line1": "20 de abril de 1657",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "20 de abril de 1657"
+      },
+      {
+        "id": "quote_card_mx8l3n52_qtsb5",
+        "kind": "quote_card",
+        "startSec": 775.72,
+        "durationSec": 5.3,
+        "quote": "La humidad es dañosa y el navegar es peligroso.",
+        "highlight": "",
+        "source": "Antonio de Guevara, Arte de marear, siglo XVI",
+        "side": "right",
+        "anchorSpoken": "La humidad es dañosa y el navegar es peligroso."
+      },
+      {
+        "id": "quote_card_mx8l3n5s_9fwzc",
+        "kind": "quote_card",
+        "startSec": 1635.85,
+        "durationSec": 11.9,
+        "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
+        "highlight": "",
+        "source": "Martín de Azpilcueta, Comentario resolutorio de cambios, 1556",
+        "side": "left",
+        "anchorSpoken": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata."
+      },
+      {
+        "id": "quote_card_mx8l3n6f_q5k0f",
+        "kind": "quote_card",
+        "startSec": 360.11,
+        "durationSec": 10.8,
+        "quote": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra.",
+        "highlight": "",
+        "source": "Gonzalo Solís de Merás, Memorial, siglo XVI",
+        "side": "right",
+        "anchorSpoken": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra."
+      },
+      {
         "id": "quote_card_mx8l3n6q_kgwvp",
+        "kind": "quote_card",
         "startSec": 986.46,
         "durationSec": 8.7,
-        "kind": "quote_card",
         "quote": "El sol desapareció y el viento aumentó su velocidad soplando desde el este y el este-noreste.",
         "highlight": "",
         "source": "Relación de un capitán sobreviviente de la Flota de 1715 (traducción del archivo del Florida Bureau of Archaeological Research), 1715",
@@ -7338,9 +7289,9 @@
       },
       {
         "id": "quote_card_mx8l3n70_71y6d",
+        "kind": "quote_card",
         "startSec": 998.84,
         "durationSec": 10.5,
-        "kind": "quote_card",
         "quote": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos.",
         "highlight": "",
         "source": "Relación de un capitán sobreviviente de la Flota de 1715 (traducción del archivo del Florida Bureau of Archaeological Research), 1715",
@@ -7348,136 +7299,15 @@
         "anchorSpoken": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos."
       },
       {
-        "id": "date_card_mx8l3n41_ef5zd",
-        "startSec": 1057.58,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "8 de enero de 1961",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "8 de enero de 1961"
-      },
-      {
-        "id": "date_card_mx8l3n41_20cf9",
-        "startSec": 1202.55,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "1656",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "En 1656"
-      },
-      {
-        "id": "date_card_mx8l3n41_bl6i8",
-        "startSec": 1228.47,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "20 de abril de 1657",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "20 de abril de 1657"
-      },
-      {
-        "id": "quote_card_mx8l3n5s_9fwzc",
-        "startSec": 1635.85,
-        "durationSec": 11.9,
-        "kind": "quote_card",
-        "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
-        "highlight": "",
-        "source": "Martín de Azpilcueta, Comentario resolutorio de cambios, 1556",
-        "side": "left",
-        "anchorSpoken": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata."
-      },
-      {
         "id": "quote_card_mx8l3n7b_8khev",
+        "kind": "quote_card",
         "startSec": 1832.68,
         "durationSec": 11.5,
-        "kind": "quote_card",
         "quote": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José.",
         "highlight": "",
         "source": "Alhena Caicedo Fernández, directora del ICANH, comunicado oficial del proyecto Hacia el corazón del galeón San José, 2025",
         "side": "left",
         "anchorSpoken": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José."
-      },
-      {
-        "id": "date_card_mx9rx6z6_mo0ox",
-        "kind": "date_card",
-        "startSec": 240.58,
-        "durationSec": 5,
-        "line1": "1522 – 1523",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "Entre 1522 y 1523"
-      },
-      {
-        "id": "date_card_mx9rx6z6_120dw",
-        "kind": "date_card",
-        "startSec": 1076,
-        "durationSec": 5,
-        "line1": "13 de julio",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "13 de julio"
-      },
-      {
-        "id": "date_card_mx9rx6z6_p8b63",
-        "kind": "date_card",
-        "startSec": 1315.68,
-        "durationSec": 5,
-        "line1": "23 de octubre de 1702",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "23 de octubre de 1702"
-      },
-      {
-        "id": "date_card_mx9rx6z6_wtwq8",
-        "kind": "date_card",
-        "startSec": 1397.25,
-        "durationSec": 5,
-        "line1": "8 de junio de 1708",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "8 de junio de 1708"
-      },
-      {
-        "id": "date_card_mx9rx6z6_ajmzx",
-        "kind": "date_card",
-        "startSec": 1716.47,
-        "durationSec": 5,
-        "line1": "1717",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "En 1717"
-      },
-      {
-        "id": "date_card_mx9rx6z6_t07sv",
-        "kind": "date_card",
-        "startSec": 1741.74,
-        "durationSec": 5,
-        "line1": "12 de octubre de 1778",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "12 de octubre de 1778"
-      },
-      {
-        "id": "date_card_mx9rx6z6_k9g7k",
-        "kind": "date_card",
-        "startSec": 1801.08,
-        "durationSec": 5,
-        "line1": "19 de noviembre de 2025",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "19 de noviembre de 2025"
-      },
-      {
-        "id": "date_card_mx9rx6z7_8zk5y",
-        "kind": "date_card",
-        "startSec": 7.91,
-        "durationSec": 5,
-        "line1": "Año 1637",
-        "line2": "Portobelo, Panamá",
-        "position": "lower_left",
-        "anchorSpoken": "Año 1637, Portobelo, Panamá."
       }
     ],
     "docGraphicsAuto": {
@@ -7490,8 +7320,7 @@
         "la recoleccion de estos objetos arqueologicos abre la posibilidad de que la ciud"
       ],
       "screenKeys": [],
-      "datesSig": "v3|25912:ezmcul",
-      "openingDateCard": true
+      "datesSig": "v2|25411:td2iy1"
     }
   },
   {
