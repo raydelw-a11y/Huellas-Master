@@ -93,6 +93,14 @@ export function maxAutoDateCards(voiceSeconds: number): number {
   return Math.max(10, Math.round((Number(voiceSeconds) || 0) / 120));
 }
 
+/**
+ * Most people the on-screen graphics plan names in a documentary: one every three minutes of narration, never
+ * fewer than 8 (a fixed 8 left most of the people of a long documentary without their name card).
+ */
+export function maxScreenNames(narrationSeconds: number): number {
+  return Math.max(8, Math.round((Number(narrationSeconds) || 0) / 180));
+}
+
 /** Short fingerprint of a text (dates are searched again only when the narration text changes). */
 export function textSignature(text: string): string {
   let h = 5381;
@@ -1491,7 +1499,7 @@ export function splitScreenGraphicsBlock(raw: string): { body: string; items: Sc
       items.push({ kind: 'stamp', spoken: parts[1], a: parts[2] });
     }
   }
-  return { body: `${text.slice(0, sm.index).trimEnd()}${rest ? `\n${rest}` : ''}`, items: items.slice(0, 24) };
+  return { body: `${text.slice(0, sm.index).trimEnd()}${rest ? `\n${rest}` : ''}`, items: items.slice(0, 48) };
 }
 
 /** Keeps every moment of earlier answers (Stage 8 may come in batches) and adds the new ones. */

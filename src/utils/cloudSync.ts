@@ -1,4 +1,4 @@
-import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START } from './docGraphics';
+import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START, maxScreenNames } from './docGraphics';
 import { buildShotDirectionClause } from './shotCatalogue';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
@@ -4598,7 +4598,9 @@ NAME | <4 to 8 consecutive Spanish words copied exactly from the narration table
 THESIS | <4 to 8 consecutive Spanish words copied exactly from the narration, where the narration overturns a common belief> | <the old belief, at most 8 Spanish words> | <what really happened, at most 8 Spanish words>
 STAMP | <4 to 8 consecutive Spanish words copied exactly from the narration, at a verdict or turning point> | <1 or 2 Spanish words in capitals, e.g. DENEGADO, FRACASÓ, CONDENADO>
 ${SCREEN_GRAPHICS_BLOCK_END}
-Rules: a NAME line only for real historical people the narration names (at most 8, the first mention of each); at most 2 THESIS lines, only where the narration truly corrects a belief; at most 2 STAMP lines, only at a real verdict, refusal, failure or decision. Every narration excerpt must be copied word for word from the Spanish narration table above, so the editor can find the second it is spoken. If nothing qualifies, still write the two marker lines with nothing between them.`;
+Rules: a NAME line only for real historical people the narration names (at most ${maxScreenNames(
+      Number(doc.audioTracks?.[0]?.duration) || Number(doc.targetDurationSeconds) || 0
+    )}, the first mention of each); at most 2 THESIS lines, only where the narration truly corrects a belief; at most 2 STAMP lines, only at a real verdict, refusal, failure or decision. Every narration excerpt must be copied word for word from the Spanish narration table above, so the editor can find the second it is spoken. If nothing qualifies, still write the two marker lines with nothing between them.`;
   } else if (stageNumber === 80) {
     // Compute exact documentary duration from last clip, voiceover audio, or confirmed duration
     const parseMmSsToSec = (str?: string): number => {
