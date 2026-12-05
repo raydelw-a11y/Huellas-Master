@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T02:45:00.788Z",
+    "updatedAt": "2026-12-05T02:45:05.762Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796438616774",
+      "PROMPTS_RESTORED_AT": "1796438705762",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -3707,6 +3707,12 @@
         "videoSavedFileName": "49_generate_a_video_in_16_9_d35f7a83_4K.mp4",
         "videoDiscardOverriddenAt": 1796437447941,
         "videoSavedAt": 1796437914408,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved"
       },
       {
@@ -3728,6 +3734,12 @@
         "videoSavedFileName": "50_generate_a_video_in_16_9_917feb15_4K.mp4",
         "videoDiscardOverriddenAt": 1796437452514,
         "videoSavedAt": 1796437914408,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.95,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)",
         "videoAuditStatus": "approved"
       },
       {
@@ -3749,6 +3761,12 @@
         "videoSavedFileName": "51_generate_a_video_in_16_9_7bc4bece_4K.mp4",
         "videoDiscardOverriddenAt": 1796437543449,
         "videoSavedAt": 1796437914408,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved"
       },
       {
@@ -3770,6 +3788,12 @@
         "videoSavedFileName": "52_generate_a_video_in_16_9_92750c35_4K.mp4",
         "videoDiscardOverriddenAt": 1796437543449,
         "videoSavedAt": 1796437914408,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 39,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Paneo dinámico IA (84% → 39%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved"
       },
       {
@@ -3791,6 +3815,12 @@
         "videoSavedFileName": "53_generate_a_video_in_16_9_78d27110_4K.mp4",
         "videoDiscardOverriddenAt": 1796437596888,
         "videoSavedAt": 1796437914408,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved"
       },
       {
@@ -3812,6 +3842,12 @@
         "videoSavedFileName": "54_generate_a_video_in_16_9_42bcb988_4K.mp4",
         "videoDiscardOverriddenAt": 1796437621550,
         "videoSavedAt": 1796437914408,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved"
       },
       {
@@ -3833,6 +3869,12 @@
         "videoSavedFileName": "55_generate_a_video_in_16_9_54d5cc9c_4K.mp4",
         "videoDiscardOverriddenAt": 1796437621550,
         "videoSavedAt": 1796437914408,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved"
       },
       {
@@ -3854,6 +3896,12 @@
         "videoSavedFileName": "56_generate_a_video_in_16_9_de042bc3_4K.mp4",
         "videoDiscardOverriddenAt": 1796437646179,
         "videoSavedAt": 1796437914408,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved"
       },
       {
@@ -3875,6 +3923,12 @@
         "videoSavedFileName": "57_generate_a_video_in_16_9_f2f89e9d_4K.mp4",
         "videoDiscardOverriddenAt": 1796437842959,
         "videoSavedAt": 1796437914408,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved"
       },
       {
@@ -3896,6 +3950,12 @@
         "videoSavedFileName": "58_generate_a_video_in_16_9_35600482_4K.mp4",
         "videoDiscardOverriddenAt": 1796437852227,
         "videoSavedAt": 1796437914408,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved"
       },
       {
