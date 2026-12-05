@@ -48,7 +48,7 @@
     "_v10_9x16_captionBottom20": true,
     "_v11_profile_ratio_repair": true
   },
-  "updatedAt": "2026-12-05T00:23:10.945Z",
+  "updatedAt": "2026-12-05T00:42:03.237Z",
   "overlayStyles": {
     "logoScalePct": 5,
     "logoOpacity": 95,
@@ -72,7 +72,7 @@
     "hookLeftPct": 50,
     "hookTopPct": 48,
     "hookBoxWidthPct": 96,
-    "hookLine1StartSec": 8,
+    "hookLine1StartSec": 9,
     "hookLine1AnimIn": "fade",
     "hookLine1AnimInDur": 1,
     "hookLine1AnimOut": "fade",
@@ -149,6 +149,21 @@
       "customVolumeSet": true
     },
     "num_5": {
+      "foleyVolume": 0,
+      "audioMuted": true,
+      "customVolumeSet": true
+    },
+    "clip-9-1796349473971-9": {
+      "foleyVolume": 0,
+      "audioMuted": true,
+      "customVolumeSet": true
+    },
+    "num_9_full": {
+      "foleyVolume": 0,
+      "audioMuted": true,
+      "customVolumeSet": true
+    },
+    "num_9": {
       "foleyVolume": 0,
       "audioMuted": true,
       "customVolumeSet": true
@@ -287,9 +302,9 @@
       "trimEnd": 8,
       "speed": 1,
       "smoothSlowMo": false,
-      "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false,
+      "foleyVolume": 0,
+      "customVolumeSet": true,
+      "audioMuted": true,
       "reframe9x16Mode": "auto_center",
       "reframeFocusXStart": 50,
       "reframeFocusXEnd": 50,
@@ -321,7 +336,11 @@
       "smoothSlowMo": false,
       "foleyVolume": 0,
       "customVolumeSet": true,
-      "audioMuted": true
+      "audioMuted": true,
+      "reframe9x16Mode": "auto_center",
+      "reframeFocusXStart": 50,
+      "reframeFocusXEnd": 50,
+      "reframeFocusY": 50
     },
     {
       "id": "clip-12-1796349473972-12",
