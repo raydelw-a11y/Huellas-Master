@@ -3497,7 +3497,9 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "reviewedUpdatedAt": 1796444009221,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-42-1796349473973-42",
@@ -3525,7 +3527,9 @@
         "reframeConfidence": 0.94,
         "reframeReason": "Paneo dinámico IA (22% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-43-1796349473973-43",
@@ -3553,7 +3557,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-44-1796349473973-44",
@@ -3582,7 +3588,9 @@
         "reframeConfidence": 0.88,
         "reframeReason": "Enfoque inteligente IA en objeto principal (58%)",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-45-1796349473973-45",
@@ -3610,7 +3618,9 @@
         "reframeConfidence": 0.9,
         "reframeReason": "El clip ya trae paneo de cámara hacia la izquierda (14% del ancho): encuadre central fijo, sin paneo añadido",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-46-1796349473974-46",
@@ -3638,7 +3648,9 @@
         "reframeConfidence": 0.99,
         "reframeReason": "Paneo dinámico IA (22% → 78%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-47-1796349473974-47",
@@ -3666,7 +3678,9 @@
         "reframeReason": "Enfoque inteligente IA en tercio derecho (61%)",
         "videoDiscardOverriddenAt": 1796437218093,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-48-1796349473974-48",
@@ -3694,7 +3708,9 @@
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoDiscardOverriddenAt": 1796437207597,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-49-1796349473974-49",
@@ -3722,7 +3738,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-50-1796349473974-50",
@@ -3750,7 +3768,9 @@
         "reframeConfidence": 0.95,
         "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-51-1796349473974-51",
@@ -3778,7 +3798,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-52-1796349473974-52",
@@ -3806,7 +3828,9 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (84% → 39%) siguiendo acción/sujeto",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-53-1796349473974-53",
@@ -3834,7 +3858,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-54-1796349473974-54",
@@ -3862,7 +3888,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-55-1796349473974-55",
@@ -3890,7 +3918,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-56-1796349473974-56",
@@ -3918,7 +3948,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-57-1796349473974-57",
@@ -3946,7 +3978,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-58-1796349473974-58",
@@ -3974,7 +4008,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-59-1796349473974-59",
@@ -4004,7 +4040,9 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-60-1796349473974-60",
@@ -4031,7 +4069,9 @@
         "reframeConfidence": 0.82,
         "reframeReason": "Paneo dinámico IA (82% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796444375749
+        "reviewedUpdatedAt": 1796444375749,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-61-1796349473974-61",
