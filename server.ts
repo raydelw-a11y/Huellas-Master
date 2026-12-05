@@ -629,13 +629,29 @@ app.post('/api/settings/gemini-key', async (req, res) => {
 // ============================================================================
 // DOCUMENTARIES DATABASE CRUD (/api/documentaries)
 // ============================================================================
+// Flow works in batches of 10 scenes: the 10 initial images, then their 10 clips, then the next 10 images
+// and their clips, and so on, without stopping to ask whether to go on (user decision 12/05/2026).
+// Applied to every operational header, also to the ones saved with the older wording.
+const FLOW_BATCH_CREATE_LINE =
+  'Work in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a "Clip XX:" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes.';
+const FLOW_BATCH_DIVIDE_LINE =
+  'Divide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Never stop to ask me whether to continue between batches: go straight on to the next batch until every scene is done.';
+function applyFlowBatchOrder(header: string): string {
+  return String(header || '')
+    .replace(
+      /Create the images first and then create video clips ONLY for scenes that include a "Clip XX:" prompt \(using each corresponding image as the starting frame\)\./g,
+      FLOW_BATCH_CREATE_LINE
+    )
+    .replace(/^Divide (?:creation|the generation) into batches of \d+[^\n]*$/gim, FLOW_BATCH_DIVIDE_LINE);
+}
+
 const DEFAULT_OPERATIONAL_HEADER_SERVER = `Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 2.1), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 2.1 still image and ZERO video clip generation, and only after delivering that report proceed with generation.
 Rename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with "Inicial_##_" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with "Broll_##_" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with "Clip_##_" (e.g., Clip_01_generate_a_video_in_16_9).
 Use Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 2.1 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.
-Create the images first and then create video clips ONLY for scenes that include a "Clip XX:" prompt (using each corresponding image as the starting frame). STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an "Image XX:" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no "Clip XX:" prompt), generate ONLY the still image with Nano Banana 2.1 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).
+Work in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a "Clip XX:" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an "Image XX:" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no "Clip XX:" prompt), generate ONLY the still image with Nano Banana 2.1 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).
 Use the @Reference images of locations and anonymous role sheets ONLY when generating the initial images ("Inicial_##") with Nano Banana 2.1 to maintain visual fidelity; when generating each video clip ("Clip_##")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image ("Inicial_##") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).
 Never make shot changes in any clip (except in a clip the prompt explicitly writes as a two-shot clip — two shots joined by one hard cut — because that row's narration moves to another place, subject or moment; Static B-Roll plates, historical support shots and Clip 1 are always a single shot) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.
-Divide creation into batches of 10. Pause 20 seconds between batches.
+Divide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Never stop to ask me whether to continue between batches: go straight on to the next batch until every scene is done.
 rename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)
 from 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)`;
 
@@ -729,7 +745,7 @@ function sanitizeOperationalHeaderServer(
     .replace(engineLineRegex, engineLine)
     .replace(refClauseRegex, startingFrameClause);
 
-  return outHeader.replace(/\bnano\s+banana\s+2\.1\b/gi, 'Nano Banana 2.1');
+  return applyFlowBatchOrder(outHeader).replace(/\bnano\s+banana\s+2\.1\b/gi, 'Nano Banana 2.1');
 }
 
 function ensureOperationalHeaderText(
