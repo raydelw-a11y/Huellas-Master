@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T03:25:14.924Z",
+    "updatedAt": "2026-12-05T03:25:39.520Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -7721,7 +7721,7 @@
         "name|londres isaac newton entonces al frente",
         "name|escuela de salamanca martin de azpilcueta"
       ],
-      "datesSig": "v3|25912:ezmcul",
+      "datesSig": "v2|25411:td2iy1",
       "openingDateCard": true
     }
   },
