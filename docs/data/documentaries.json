@@ -2606,7 +2606,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "09_generate_a_video_in_16_9_bf34801a_4K.mp4",
-        "videoDiscardOverriddenAt": 1796433284067,
+        "videoDiscardOverriddenAt": 1796433335409,
         "videoSavedAt": 1796433347752,
         "reviewedUpdatedAt": 1796433371817,
         "reframe9x16Mode": "auto_center",
@@ -3191,11 +3191,14 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
         "videoSavedFileName": "30_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796433296457
+        "videoSavedAt": 1796433296457,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-31-1796349473973-31",
