@@ -324,9 +324,9 @@ export function graphicShowsInAspect(g: DocGraphic, aspect: '16:9' | '9:16'): bo
 }
 
 /** Typewriter timing shared by every typed text (layout and sound): one step per visible character. */
-/** Typewriter pace: ~13 letters a second, so each key is heard on its own (a long text speeds up to fit the cap). */
-export const TYPE_STEP_SEC = 0.075;
-export const TYPE_MAX_TOTAL_SEC = 1.8;
+/** Typewriter pace: 10 letters a second, so each key is heard on its own (a long text speeds up to fit the cap). */
+export const TYPE_STEP_SEC = 0.1;
+export const TYPE_MAX_TOTAL_SEC = 2.4;
 
 export function typewriterSteps(text: string, t0: number, maxStep: number, maxTotal: number): number[] {
   const chars = Array.from(String(text || ''));
