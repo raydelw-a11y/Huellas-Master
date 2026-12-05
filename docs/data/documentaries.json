@@ -4005,7 +4005,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "60_generate_a_video_in_16_9_047b1319_4K.mp4",
         "videoSavedAt": 1796439188411,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-61-1796349473974-61",
