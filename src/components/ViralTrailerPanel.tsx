@@ -419,7 +419,7 @@ export function ViralTrailerPanel(props: {
       trackNumber: TRAILER_SONG_TRACK,
       trackTitle: 'Tráiler',
       autoSubmit: true,
-      focusTab: false,
+      focusTab: true,
     } as any);
     try {
       const dataUrl = await wait;

@@ -927,7 +927,7 @@ export function HookBlockPanel(props: {
       trackNumber: HOOK_SONG_TRACK,
       trackTitle: 'Gancho',
       autoSubmit: true,
-      focusTab: false,
+      focusTab: true,
     } as any);
     try {
       const dataUrl = await wait;
