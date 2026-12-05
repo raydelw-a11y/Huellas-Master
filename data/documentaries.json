@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T03:33:45.773Z",
+    "updatedAt": "2026-12-05T03:40:15.441Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796441625773",
+      "PROMPTS_RESTORED_AT": "1796442015441",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -4123,7 +4123,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "60_generate_a_video_in_16_9_047b1319_4K.mp4",
         "videoSavedAt": 1796439188411,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-61-1796349473974-61",
@@ -7425,7 +7427,7 @@
       {
         "id": "date_card_mx9u1chr_vn0pn",
         "startSec": 7.91,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "Año 1637",
         "line2": "Portobelo, Panamá",
@@ -7435,7 +7437,7 @@
       {
         "id": "thesis_card_mx9u1ckt_rjj07",
         "startSec": 30.28,
-        "durationSec": 7,
+        "durationSec": 8,
         "kind": "thesis_card",
         "oldText": "Piratas saqueaban flotas españolas a voluntad",
         "newText": "Más del 96 % llegó a puerto",
@@ -7444,7 +7446,7 @@
       {
         "id": "name_tag_mx9u1ci5_44fl4",
         "startSec": 99.22,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Diego Gualpa",
         "role": "Pastor andino, Cerro Rico",
@@ -7454,7 +7456,7 @@
       {
         "id": "name_tag_mx9u1cig_pllnq",
         "startSec": 129.4,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Juan de Tolosa",
         "role": "Explorador minero, Zacatecas",
@@ -7464,7 +7466,7 @@
       {
         "id": "date_card_mx9u1chp_t04ro",
         "startSec": 240.58,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1522 – 1523",
         "line2": "",
@@ -7474,7 +7476,7 @@
       {
         "id": "name_tag_mx9u1cis_cxiyv",
         "startSec": 244.91,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Jean Fleury",
         "role": "Corsario normando, Honfleur",
@@ -7484,7 +7486,7 @@
       {
         "id": "date_card_mx8l3n41_ejas6",
         "startSec": 290.76,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1553",
         "line2": "",
@@ -7494,7 +7496,7 @@
       {
         "id": "name_tag_mx9u1cj4_mz0r2",
         "startSec": 325.09,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Pedro Menéndez de Avilés",
         "role": "Capitán general, Flota Indias",
@@ -7504,7 +7506,8 @@
       {
         "id": "quote_card_mx8l3n6f_q5k0f",
         "startSec": 360.11,
-        "durationSec": 10.8,
+        "durationSec": 11.8,
+        "editedAt": 1796442015049,
         "kind": "quote_card",
         "quote": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra.",
         "highlight": "",
@@ -7515,7 +7518,7 @@
       {
         "id": "date_card_mx8l3n41_rmip0",
         "startSec": 377.53,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "16 de julio de 1561",
         "line2": "",
@@ -7525,7 +7528,7 @@
       {
         "id": "stamp_mx9u1clg_23y2i",
         "startSec": 380.6,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "CONVOY OBLIGATORIO",
         "anchorSpoken": "que prohibió de forma tajante navegar fuera"
@@ -7533,7 +7536,7 @@
       {
         "id": "date_card_mx8l3n41_myu6s",
         "startSec": 442.75,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "20 de enero de 1503",
         "line2": "",
@@ -7543,7 +7546,7 @@
       {
         "id": "date_card_mx8l3n41_e4e2v",
         "startSec": 610.4,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1592",
         "line2": "",
@@ -7553,7 +7556,7 @@
       {
         "id": "name_tag_mx9u1cjh_9iciv",
         "startSec": 635.42,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Thomas Gage",
         "role": "Cronista viajero, Portobelo",
@@ -7563,7 +7566,7 @@
       {
         "id": "date_card_mx8l3n41_mplgu",
         "startSec": 748.26,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1573",
         "line2": "",
@@ -7573,7 +7576,7 @@
       {
         "id": "name_tag_mx9u1cjt_a6d6a",
         "startSec": 754.74,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Eugenio de Salazar",
         "role": "Oidor real, Santo Domingo",
@@ -7583,7 +7586,8 @@
       {
         "id": "quote_card_mx8l3n52_qtsb5",
         "startSec": 775.72,
-        "durationSec": 5.3,
+        "durationSec": 6.3,
+        "editedAt": 1796442015049,
         "kind": "quote_card",
         "quote": "La humidad es dañosa y el navegar es peligroso.",
         "highlight": "",
@@ -7594,7 +7598,7 @@
       {
         "id": "thesis_card_mx9u1cl5_xayaw",
         "startSec": 838.55,
-        "durationSec": 7,
+        "durationSec": 8,
         "kind": "thesis_card",
         "oldText": "Los piratas eran la mayor amenaza",
         "newText": "Los huracanes causaron los peores colapsos",
@@ -7603,7 +7607,7 @@
       {
         "id": "date_card_mx8l3n41_28tpd",
         "startSec": 879.02,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "5 de octubre",
         "line2": "",
@@ -7613,7 +7617,7 @@
       {
         "id": "name_tag_mx9u1ck5_b333x",
         "startSec": 900.17,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Francisco Núñez Melián",
         "role": "Capitán salvamento, La Habana",
@@ -7623,7 +7627,7 @@
       {
         "id": "date_card_mx8l3n41_nmii2",
         "startSec": 944.48,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "24 de julio de 1715",
         "line2": "",
@@ -7633,7 +7637,8 @@
       {
         "id": "quote_card_mx8l3n6q_kgwvp",
         "startSec": 986.46,
-        "durationSec": 8.7,
+        "durationSec": 9.7,
+        "editedAt": 1796442015049,
         "kind": "quote_card",
         "quote": "El sol desapareció y el viento aumentó su velocidad soplando desde el este y el este-noreste.",
         "highlight": "",
@@ -7644,7 +7649,8 @@
       {
         "id": "quote_card_mx8l3n70_71y6d",
         "startSec": 998.84,
-        "durationSec": 10.5,
+        "durationSec": 11.5,
+        "editedAt": 1796442015049,
         "kind": "quote_card",
         "quote": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos.",
         "highlight": "",
@@ -7655,7 +7661,7 @@
       {
         "id": "date_card_mx8l3n41_ef5zd",
         "startSec": 1057.58,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "8 de enero de 1961",
         "line2": "",
@@ -7665,7 +7671,7 @@
       {
         "id": "date_card_mx9u1chp_kz167",
         "startSec": 1076,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "13 de julio",
         "line2": "",
@@ -7675,7 +7681,7 @@
       {
         "id": "stamp_mx9u1clt_ggasw",
         "startSec": 1133.96,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "ÚNICA CAPTURA",
         "anchorSpoken": "un enemigo capturó intacto el cargamento"
@@ -7683,7 +7689,7 @@
       {
         "id": "name_tag_mx9u1ckh_5xv21",
         "startSec": 1142.96,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Piet Hein",
         "role": "Almirante, Compañía Indias Occidentales",
@@ -7693,7 +7699,7 @@
       {
         "id": "name_tag_mx9u1cm5_w3qys",
         "startSec": 1194.23,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Robert Blake",
         "role": "Almirante, Marina inglesa",
@@ -7703,7 +7709,7 @@
       {
         "id": "date_card_mx8l3n41_20cf9",
         "startSec": 1202.55,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1656",
         "line2": "",
@@ -7713,7 +7719,7 @@
       {
         "id": "date_card_mx8l3n41_bl6i8",
         "startSec": 1228.47,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "20 de abril de 1657",
         "line2": "",
@@ -7723,7 +7729,7 @@
       {
         "id": "date_card_mx9u1chp_lgguy",
         "startSec": 1315.68,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "23 de octubre de 1702",
         "line2": "",
@@ -7733,7 +7739,7 @@
       {
         "id": "name_tag_mx9u1cmj_33uxf",
         "startSec": 1342.95,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Isaac Newton",
         "role": "Director, Casa Moneda Londres",
@@ -7743,7 +7749,7 @@
       {
         "id": "date_card_mx9u1chp_869o4",
         "startSec": 1397.25,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "8 de junio de 1708",
         "line2": "",
@@ -7753,7 +7759,7 @@
       {
         "id": "name_tag_mx9u1cmv_75pjz",
         "startSec": 1625.58,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Martín de Azpilcueta",
         "role": "Jurista teólogo, Escuela Salamanca",
@@ -7763,7 +7769,8 @@
       {
         "id": "quote_card_mx8l3n5s_9fwzc",
         "startSec": 1635.85,
-        "durationSec": 11.9,
+        "durationSec": 12.9,
+        "editedAt": 1796442015049,
         "kind": "quote_card",
         "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
         "highlight": "",
@@ -7774,7 +7781,7 @@
       {
         "id": "date_card_mx9u1chp_ldqdu",
         "startSec": 1716.47,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1717",
         "line2": "",
@@ -7784,7 +7791,7 @@
       {
         "id": "date_card_mx9u1chp_b6q09",
         "startSec": 1741.74,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "12 de octubre de 1778",
         "line2": "",
@@ -7794,7 +7801,7 @@
       {
         "id": "date_card_mx9u1chp_6k5gg",
         "startSec": 1801.08,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "19 de noviembre de 2025",
         "line2": "",
@@ -7804,7 +7811,8 @@
       {
         "id": "quote_card_mx8l3n7b_8khev",
         "startSec": 1832.68,
-        "durationSec": 11.5,
+        "durationSec": 12.5,
+        "editedAt": 1796442015049,
         "kind": "quote_card",
         "quote": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José.",
         "highlight": "",
@@ -14314,7 +14322,7 @@
       {
         "id": "name_tag_mx3v0lab_svatv",
         "startSec": 57.09,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Paul y William Starrett",
         "role": "Constructores generales, Empire State",
@@ -14324,7 +14332,7 @@
       {
         "id": "thesis_card_mx3v0lbr_938j1",
         "startSec": 227.78,
-        "durationSec": 7,
+        "durationSec": 8,
         "kind": "thesis_card",
         "oldText": "Acero soldado con sopletes eléctricos",
         "newText": "Millones de remaches forjados en caliente",
@@ -14333,7 +14341,7 @@
       {
         "id": "name_tag_mx3v0lah_62uj1",
         "startSec": 357.45,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Alfred E. «Al» Smith",
         "role": "Exgobernador, Nueva York",
@@ -14343,7 +14351,7 @@
       {
         "id": "name_tag_mx3v0lao_tkdm2",
         "startSec": 364.84,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "John J. Raskob",
         "role": "Principal financista",
@@ -14353,7 +14361,7 @@
       {
         "id": "name_tag_mx3v0lau_awsod",
         "startSec": 371.56,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Walter P. Chrysler",
         "role": "Industrial automotriz, rival",
@@ -14363,7 +14371,7 @@
       {
         "id": "name_tag_mx3v0lb1_lbusi",
         "startSec": 388.35,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "William F. Lamb",
         "role": "Arquitecto jefe",
@@ -14373,7 +14381,7 @@
       {
         "id": "date_card_mwwuu62x_o6v9i",
         "startSec": 420,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1 de mayo de 1931",
         "line2": "",
@@ -14383,7 +14391,7 @@
       {
         "id": "date_card_mwwuu62x_haz5f",
         "startSec": 454.35,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "24 de octubre de 1929",
         "line2": "",
@@ -14393,7 +14401,7 @@
       {
         "id": "name_tag_mx3v0lb8_8iond",
         "startSec": 735.28,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Joseph «Joe» Jocks",
         "role": "Conector mohawk, Kahnawake",
@@ -14403,7 +14411,7 @@
       {
         "id": "name_tag_mx3v0lbe_ipmaf",
         "startSec": 864.04,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Lewis Wickes Hine",
         "role": "Fotógrafo documental",
@@ -14413,7 +14421,7 @@
       {
         "id": "date_card_mwwuu62x_2mhrr",
         "startSec": 941.51,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "19 de septiembre de 1930",
         "line2": "",
@@ -14423,7 +14431,7 @@
       {
         "id": "stamp_mx3v0lc5_nd60l",
         "startSec": 1000.9,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "INVIABLE",
         "anchorSpoken": "el puerto aéreo en el cielo nunca funciona"
@@ -14431,7 +14439,7 @@
       {
         "id": "thesis_card_mx3v0lby_e7xnp",
         "startSec": 1045.72,
-        "durationSec": 7,
+        "durationSec": 8,
         "kind": "thesis_card",
         "oldText": "Solo cinco bajas oficiales en obra",
         "newText": "Al menos ocho personas perdieron la vida",
@@ -14440,7 +14448,7 @@
       {
         "id": "date_card_mwwuu62x_ifm1o",
         "startSec": 1129.58,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1 de mayo de 1931",
         "line2": "",
@@ -14450,7 +14458,7 @@
       {
         "id": "name_tag_mx3v0lbl_uy046",
         "startSec": 1135.33,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Herbert Hoover",
         "role": "Presidente, Estados Unidos",
@@ -14460,7 +14468,7 @@
       {
         "id": "stamp_mx3v0lcc_7l538",
         "startSec": 1142.87,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "VACÍO",
         "anchorSpoken": "tres cuartas partes de las oficinas quedan vacías"
@@ -16701,7 +16709,7 @@
       {
         "id": "g74_01_thesis",
         "startSec": 58.27,
-        "durationSec": 7,
+        "durationSec": 8,
         "kind": "thesis_card",
         "oldText": "La dama mandaba sobre el caballero",
         "newText": "Su cuerpo pertenecía a la Corona",
@@ -16710,7 +16718,7 @@
       {
         "id": "g74_02_date",
         "startSec": 151.93,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "Primavera de 1200",
         "line2": "Castilla",
@@ -16720,7 +16728,7 @@
       {
         "id": "g74_03_name",
         "startSec": 157.63,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Leonor de Aquitania",
         "role": "Reina madre, Inglaterra",
@@ -16730,7 +16738,7 @@
       {
         "id": "g74_04_name",
         "startSec": 167.93,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Blanca de Castilla",
         "role": "Infanta, Castilla. Futura reina",
@@ -16740,7 +16748,7 @@
       {
         "id": "g74_05_stamp",
         "startSec": 222.7,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "PLOMO",
         "anchorSpoken": "albayalde de carbonato básico de plomo"
@@ -16748,7 +16756,7 @@
       {
         "id": "g74_06_stamp",
         "startSec": 250.06,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "ARSÉNICO",
         "anchorSpoken": "mineral amarillo de trisulfuro de arsénico"
@@ -16756,7 +16764,7 @@
       {
         "id": "g74_07_thesis",
         "startSec": 289.3,
-        "durationSec": 7,
+        "durationSec": 8,
         "kind": "thesis_card",
         "oldText": "La Edad Media ignoraba la higiene",
         "newText": "Aseo regio vigilado por médicos",
@@ -16765,7 +16773,7 @@
       {
         "id": "g74_08_stamp",
         "startSec": 337.03,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "42% EN PIELES",
         "anchorSpoken": "la peletería absorbía hasta el 42"
@@ -16773,7 +16781,7 @@
       {
         "id": "g74_09_date",
         "startSec": 423.03,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "14-15 de agosto de 1193",
         "line2": "Amiens",
@@ -16783,7 +16791,7 @@
       {
         "id": "g74_11_name",
         "startSec": 429.49,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Ingeborg de Dinamarca",
         "role": "Princesa danesa, 20 años",
@@ -16793,7 +16801,7 @@
       {
         "id": "g74_10_name",
         "startSec": 436.37,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Felipe II Augusto",
         "role": "Rey, Francia",
@@ -16803,7 +16811,7 @@
       {
         "id": "g74_12_stamp",
         "startSec": 526.9,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "PRISIÓN",
         "anchorSpoken": "el palacio se transformaba en prisión"
@@ -16811,7 +16819,7 @@
       {
         "id": "g74_13_name",
         "startSec": 549.85,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Inocencio III",
         "role": "Papa, Roma",
@@ -16821,7 +16829,7 @@
       {
         "id": "g74_14_date",
         "startSec": 571.78,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1203",
         "line2": "Torre real, Étampes",
@@ -16831,7 +16839,7 @@
       {
         "id": "g74_15_stamp",
         "startSec": 601.7,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "BAJO COACCIÓN",
         "anchorSpoken": "sería únicamente bajo coacción"
@@ -16839,7 +16847,7 @@
       {
         "id": "g74_16_date",
         "startSec": 641.33,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1174-1189",
         "line2": "15 años cautiva",
@@ -16849,7 +16857,7 @@
       {
         "id": "g74_17_date",
         "startSec": 662.1,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "Noviembre de 1226",
         "line2": "Francia",
@@ -16859,7 +16867,7 @@
       {
         "id": "g74_18_stamp",
         "startSec": 670.93,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "LA LOBA",
         "anchorSpoken": "la llamaban con desprecio la loba"
@@ -16867,7 +16875,7 @@
       {
         "id": "g74_19_date",
         "startSec": 692.21,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1248-1252",
         "line2": "Séptima cruzada",
@@ -20441,7 +20449,7 @@
       {
         "id": "date_card_mwx241yg_d2f6n",
         "startSec": 57.03,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "13 de marzo de 1325",
         "line2": "",
@@ -20451,7 +20459,7 @@
       {
         "id": "name_tag_mwx241yl_k28u9",
         "startSec": 114.94,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Alexander von Humboldt",
         "role": "Naturalista y geógrafo prusiano",
@@ -20461,7 +20469,7 @@
       {
         "id": "thesis_card_mwx241zf_4t1ku",
         "startSec": 144.48,
-        "durationSec": 7,
+        "durationSec": 8,
         "kind": "thesis_card",
         "oldText": "Las chinampas eran huertos flotantes",
         "newText": "Islas artificiales ancladas al fondo del lago",
@@ -20470,7 +20478,7 @@
       {
         "id": "date_card_mwx241yg_gvi55",
         "startSec": 174.37,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1519",
         "line2": "",
@@ -20480,7 +20488,7 @@
       {
         "id": "name_tag_mwx241yo_j74cy",
         "startSec": 202.19,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Moctezuma Ilhuicamina",
         "role": "Quinto gobernante, Tenochtitlan",
@@ -20490,7 +20498,7 @@
       {
         "id": "name_tag_mwx241ys_d107r",
         "startSec": 203.34,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Nezahualcóyotl",
         "role": "Gobernante e ingeniero, Texcoco",
@@ -20500,7 +20508,7 @@
       {
         "id": "date_card_mwx241yg_xvyhd",
         "startSec": 211.81,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1449",
         "line2": "",
@@ -20510,7 +20518,7 @@
       {
         "id": "date_card_mwx241yg_pihtp",
         "startSec": 244.46,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1499",
         "line2": "",
@@ -20520,7 +20528,7 @@
       {
         "id": "name_tag_mwx241yw_fbqh2",
         "startSec": 244.46,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Ahuízotl",
         "role": "Octavo gobernante, Tenochtitlan",
@@ -20530,7 +20538,7 @@
       {
         "id": "name_tag_mwx241yz_2gmtx",
         "startSec": 303.09,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Hernán Cortés",
         "role": "Conquistador español",
@@ -20551,7 +20559,7 @@
       {
         "id": "date_card_mwx241yg_905ny",
         "startSec": 333.78,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "26 de mayo de 1521",
         "line2": "",
@@ -20561,7 +20569,7 @@
       {
         "id": "stamp_mwx241zm_43ylk",
         "startSec": 341.91,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "AGUA CORTADA",
         "anchorSpoken": "marcharon a Chapultepec para quebrar los caños."
@@ -20580,7 +20588,7 @@
       {
         "id": "date_card_mwx241yg_zuymn",
         "startSec": 375.9,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "13 de agosto de 1521",
         "line2": "",
@@ -20590,7 +20598,7 @@
       {
         "id": "name_tag_mwx241z3_kymlz",
         "startSec": 411.48,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Enrico Martínez",
         "role": "Cosmógrafo, desagüe colonial",
@@ -20600,7 +20608,7 @@
       {
         "id": "date_card_mwx241yg_30lh1",
         "startSec": 421.95,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1 de junio de 1613",
         "line2": "",
@@ -20610,7 +20618,7 @@
       {
         "id": "name_tag_mwx241z7_fnhmk",
         "startSec": 425.22,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Adrian Boot",
         "role": "Ingeniero hidráulico holandés",
@@ -20620,7 +20628,7 @@
       {
         "id": "thesis_card_mwx241zj_x59jc",
         "startSec": 436.44,
-        "durationSec": 7,
+        "durationSec": 8,
         "kind": "thesis_card",
         "oldText": "Secar el lago evitaba inundaciones",
         "newText": "Regularlo con diques era la solución correcta",
@@ -20629,7 +20637,7 @@
       {
         "id": "stamp_mwx241zq_qcecb",
         "startSec": 456.24,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "INUNDADA",
         "anchorSpoken": "quedó hasta dos metros bajo el agua durante"
@@ -20637,7 +20645,7 @@
       {
         "id": "date_card_mwx241yg_4j79x",
         "startSec": 522.06,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1925",
         "line2": "",
@@ -20647,7 +20655,7 @@
       {
         "id": "name_tag_mwx241zb_1nnpp",
         "startSec": 526.71,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Nabor Carrillo Flores",
         "role": "Científico mexicano, geotecnia",
@@ -20948,7 +20956,7 @@
       {
         "id": "date_card_mx7vizkw_6mf0a",
         "startSec": 230.96,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1281",
         "line2": "",
@@ -20958,7 +20966,7 @@
       {
         "id": "date_card_mx7vizkw_dod2i",
         "startSec": 322.52,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1358",
         "line2": "",
@@ -20968,7 +20976,7 @@
       {
         "id": "date_card_mx7vizkw_9hnvw",
         "startSec": 461.39,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1381",
         "line2": "",
@@ -20978,7 +20986,7 @@
       {
         "id": "date_card_mx7vizkw_tau6z",
         "startSec": 493.8,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1305",
         "line2": "",
@@ -20988,7 +20996,7 @@
       {
         "id": "date_card_mx7vizkw_2isba",
         "startSec": 539.69,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1450",
         "line2": "",
@@ -20998,7 +21006,7 @@
       {
         "id": "date_card_mx7vizkw_tu7pr",
         "startSec": 600.77,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1212",
         "line2": "",
@@ -21008,7 +21016,7 @@
       {
         "id": "date_card_mx7vizkw_csc6i",
         "startSec": 744.38,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1633",
         "line2": "",
@@ -21018,7 +21026,7 @@
       {
         "id": "date_card_mx7vizkw_sfkxx",
         "startSec": 822.09,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1683",
         "line2": "",
@@ -21028,7 +21036,7 @@
       {
         "id": "date_card_mx7vizkw_2ij6t",
         "startSec": 963.14,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1799",
         "line2": "",
@@ -21038,7 +21046,7 @@
       {
         "id": "date_card_mx7vizkw_vu49b",
         "startSec": 1073.08,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1 de agosto de 1831",
         "line2": "",
@@ -23933,7 +23941,7 @@
       {
         "id": "date_card_mwxy3lnn_t6kq6",
         "startSec": 219.36,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1200",
         "line2": "",
@@ -29804,7 +29812,7 @@
       {
         "id": "viral_v77_08_name",
         "startSec": 68.85,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Charles Fletcher",
         "role": "Médico, Enfermería Radcliffe",
@@ -29814,7 +29822,7 @@
       {
         "id": "viral_v77_09_name",
         "startSec": 81.45,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Albert Alexander",
         "role": "Policía, 43 años. Primer paciente",
@@ -29824,7 +29832,7 @@
       {
         "id": "viral_v77_10_thesis",
         "startSec": 98.73,
-        "durationSec": 7,
+        "durationSec": 8,
         "kind": "thesis_card",
         "oldText": "Se hirió cuidando flores",
         "newText": "Herido en un ataque aéreo alemán",
@@ -29833,7 +29841,7 @@
       {
         "id": "viral_v77_11_name",
         "startSec": 130.87,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Edward Abraham",
         "role": "Químico, Escuela Dunn, Oxford",
@@ -29843,7 +29851,7 @@
       {
         "id": "viral_v77_16_name",
         "startSec": 173.37,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Alexander Fleming",
         "role": "Bacteriólogo, Hospital St. Mary",
@@ -29853,7 +29861,7 @@
       {
         "id": "viral_v77_17_stamp",
         "startSec": 203.19,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "PENICILLIUM NOTATUM",
         "anchorSpoken": "del hongo Penicillium notatum había"
@@ -29861,7 +29869,7 @@
       {
         "id": "viral_v77_18_date",
         "startSec": 216.13,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "28 de septiembre de 1928",
         "line2": "Paddington, Londres",
@@ -29871,7 +29879,7 @@
       {
         "id": "viral_v77_19_date",
         "startSec": 345.65,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "2 de octubre de 1939",
         "line2": "Oxford",
@@ -29881,7 +29889,7 @@
       {
         "id": "viral_v77_20_name",
         "startSec": 354.69,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Norman George Heatley",
         "role": "Bioquímico e ingeniero, 28 años",
@@ -29891,7 +29899,7 @@
       {
         "id": "viral_v77_21_stamp",
         "startSec": 373.56,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "UNIDAD OXFORD",
         "anchorSpoken": "conocido como la Unidad Oxford"
@@ -29899,7 +29907,7 @@
       {
         "id": "viral_v77_01_stamp",
         "startSec": 474.29,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "LAS CHICAS DE LA PENICILINA",
         "anchorSpoken": "Conocidas como las Chicas de la Penicilina"
@@ -29907,7 +29915,7 @@
       {
         "id": "viral_v77_02_date",
         "startSec": 489.03,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "Febrero de 1941",
         "line2": "Oxford",
@@ -29917,7 +29925,7 @@
       {
         "id": "viral_v77_03_name",
         "startSec": 500.38,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Charles Fletcher",
         "role": "Médico, Enfermería Radcliffe",
@@ -29927,7 +29935,7 @@
       {
         "id": "viral_v77_04_name",
         "startSec": 504.66,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Norman Heatley",
         "role": "Bioquímico, equipo Florey",
@@ -29937,7 +29945,7 @@
       {
         "id": "viral_v77_22_stamp",
         "startSec": 534.47,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "TRES PORTAZOS",
         "anchorSpoken": "recibió tres portazos en la"
@@ -29945,7 +29953,7 @@
       {
         "id": "viral_v77_23_stamp",
         "startSec": 589.08,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "INVIABLE",
         "anchorSpoken": "declarando inviable cualquier intento de"
@@ -29953,7 +29961,7 @@
       {
         "id": "viral_v77_24_stamp",
         "startSec": 610.41,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "MÉTODO ARCAICO",
         "anchorSpoken": "calificándola de método arcaico propio"
@@ -29961,7 +29969,7 @@
       {
         "id": "viral_v77_05_name",
         "startSec": 682.79,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Andrew Jackson Moyer",
         "role": "Micólogo, laboratorio Peoria",
@@ -29971,7 +29979,7 @@
       {
         "id": "viral_v77_06_date",
         "startSec": 716.33,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "Verano de 1943",
         "line2": "Peoria, Illinois",
@@ -29981,7 +29989,7 @@
       {
         "id": "viral_v77_07_name",
         "startSec": 720.77,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Mary Hunt",
         "role": "Asistente técnica, Peoria",
@@ -29991,7 +29999,7 @@
       {
         "id": "viral_v77_25_date",
         "startSec": 764.49,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "Marzo de 1942",
         "line2": "Connecticut",
@@ -30001,7 +30009,7 @@
       {
         "id": "viral_v77_26_name",
         "startSec": 768.83,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Anne Miller",
         "role": "Primera paciente salvada, EE. UU.",
@@ -30011,7 +30019,7 @@
       {
         "id": "viral_v77_27_name",
         "startSec": 781.28,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Jasper Kane",
         "role": "Ingeniero químico, Pfizer",
@@ -30021,7 +30029,7 @@
       {
         "id": "viral_v77_28_stamp",
         "startSec": 821.96,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "650 MIL MILLONES",
         "anchorSpoken": "más de 650 mil millones"
@@ -30029,7 +30037,7 @@
       {
         "id": "viral_v77_12_date",
         "startSec": 1034.03,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "11 de diciembre de 1945",
         "line2": "Estocolmo, Suecia",
@@ -30039,7 +30047,7 @@
       {
         "id": "viral_v77_13_stamp",
         "startSec": 1046.72,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "SIN RECETA",
         "anchorSpoken": "con penicilina sin receta"
@@ -30047,7 +30055,7 @@
       {
         "id": "viral_v77_14_name",
         "startSec": 1048.71,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Alexander Fleming",
         "role": "Nobel Medicina 1945",
@@ -30057,7 +30065,7 @@
       {
         "id": "viral_v77_15_name",
         "startSec": 1096.1,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Mary Barber",
         "role": "Bacterióloga, Hospital Hammersmith",
@@ -33198,7 +33206,7 @@
       {
         "id": "viral_v76_16_stamp",
         "startSec": 123.38,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "MENOS DE MEDIA HECTÁREA",
         "anchorSpoken": "ni siquiera alcanzaba la media hectárea"
@@ -33206,7 +33214,7 @@
       {
         "id": "viral_v76_17_stamp",
         "startSec": 157.44,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "1 A 1,50 PESETAS AL DÍA",
         "anchorSpoken": "oscilaba apenas entre 1 peseta"
@@ -33214,7 +33222,7 @@
       {
         "id": "viral_v76_03_date",
         "startSec": 178.13,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "11 de julio de 1885",
         "line2": "Ley de Reclutamiento",
@@ -33224,7 +33232,7 @@
       {
         "id": "viral_v76_04_stamp",
         "startSec": 191.27,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "2.000 PESETAS",
         "anchorSpoken": "ascendía a 2 mil pesetas"
@@ -33232,7 +33240,7 @@
       {
         "id": "viral_v76_05_stamp",
         "startSec": 202.95,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "1.330 DÍAS",
         "anchorSpoken": "días completos de trabajo físico"
@@ -33240,7 +33248,7 @@
       {
         "id": "viral_v76_09_stamp",
         "startSec": 305.51,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "500.000 PASAJEROS",
         "anchorSpoken": "cerca de 500 mil pasajeros"
@@ -33248,7 +33256,7 @@
       {
         "id": "viral_v76_10_stamp",
         "startSec": 337.66,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "SIN CAMAROTES",
         "anchorSpoken": "Allí no había camarotes"
@@ -33256,7 +33264,7 @@
       {
         "id": "viral_v76_11_stamp",
         "startSec": 347.78,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "MÁS DE 20 DÍAS",
         "anchorSpoken": "más de 20 días de travesía"
@@ -33264,7 +33272,7 @@
       {
         "id": "viral_v76_06_date",
         "startSec": 441.69,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "Noviembre de 1900",
         "line2": "Casablanca, La Habana",
@@ -33274,7 +33282,7 @@
       {
         "id": "viral_v76_07_stamp",
         "startSec": 463.45,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "35.000 ROSALES",
         "anchorSpoken": "jardines con 35 mil rosales"
@@ -33282,7 +33290,7 @@
       {
         "id": "viral_v76_08_name",
         "startSec": 468.39,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Frank Menocal",
         "role": "Médico director, Triscornia",
@@ -33292,7 +33300,7 @@
       {
         "id": "viral_v76_01_thesis",
         "startSec": 625.6,
-        "durationSec": 7,
+        "durationSec": 8,
         "kind": "thesis_card",
         "oldText": "El indiano amasaba fortuna al instante",
         "newText": "Rígido sistema de dependientes",
@@ -33301,7 +33309,7 @@
       {
         "id": "viral_v76_02_stamp",
         "startSec": 666.39,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "PROHIBIDO VIVIR FUERA",
         "anchorSpoken": "tenían prohibido vivir fuera de la tienda"
@@ -33309,7 +33317,7 @@
       {
         "id": "viral_v76_12_date",
         "startSec": 773.12,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "1921",
         "line2": "Desplome del azúcar",
@@ -33319,7 +33327,7 @@
       {
         "id": "viral_v76_13_stamp",
         "startSec": 791.36,
-        "durationSec": 3.5,
+        "durationSec": 4.5,
         "kind": "stamp",
         "text": "REPATRIADOS",
         "anchorSpoken": "o repatriados por caridad"
@@ -33327,7 +33335,7 @@
       {
         "id": "viral_v76_14_date",
         "startSec": 815.99,
-        "durationSec": 5,
+        "durationSec": 6,
         "kind": "date_card",
         "line1": "13 de junio de 1939",
         "line2": "Veracruz, México",
@@ -33337,7 +33345,7 @@
       {
         "id": "viral_v76_15_name",
         "startSec": 841.8,
-        "durationSec": 6,
+        "durationSec": 7,
         "kind": "name_tag",
         "name": "Pedro Garfias Zurita",
         "role": "Poeta, Generación del 27",
