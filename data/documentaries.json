@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T01:09:58.031Z",
+    "updatedAt": "2026-12-05T01:09:29.449Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796432998031",
+      "PROMPTS_RESTORED_AT": "1796432958222",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -2590,9 +2590,9 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "09_generate_a_video_in_16_9_bf34801a_4K.mp4",
-        "videoDiscardOverriddenAt": 1796408146763,
-        "videoSavedAt": 1796432990673,
-        "reviewedUpdatedAt": 1796432998029,
+        "videoDiscardOverriddenAt": 1796432969449,
+        "videoSavedAt": 1796432969449,
+        "reviewedUpdatedAt": 1796432900734,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
@@ -2796,7 +2796,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-17-1796349473972-17",
@@ -2929,13 +2931,9 @@
         "videoSavedFileName": "21_generate_a_video_in_16_9_55465e7f_4K.mp4",
         "videoDiscardOverriddenAt": 1796431210756,
         "videoSavedAt": 1796431722371,
-        "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 36,
-        "reframeFocusXEnd": 36,
-        "reframeFocusY": 50,
-        "reframeConfidence": 0.55,
-        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (36%)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-22-1796349473972-22",
@@ -2956,13 +2954,9 @@
         "videoSavedFileName": "22_generate_a_video_in_16_9_24844663_4K.mp4",
         "videoDiscardOverriddenAt": 1796431210756,
         "videoSavedAt": 1796431722371,
-        "reframe9x16Mode": "auto_center",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 50,
-        "reframeFocusY": 50,
-        "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-23-1796349473972-23",
@@ -2983,13 +2977,9 @@
         "videoSavedFileName": "23_generate_a_video_in_16_9_0bf311fb_4K.mp4",
         "videoDiscardOverriddenAt": 1796431280459,
         "videoSavedAt": 1796431722371,
-        "reframe9x16Mode": "auto_center",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 50,
-        "reframeFocusY": 50,
-        "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-24-1796349473972-24",
@@ -3006,15 +2996,13 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
         "videoSavedFileName": "24_generate_a_video_in_16_9_40c23c05_4K.mp4",
         "videoSavedAt": 1796432929655,
-        "reframe9x16Mode": "auto_center",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 50,
-        "reframeFocusY": 50,
-        "reframeConfidence": 0.9,
-        "reframeReason": "El clip ya trae paneo de cámara hacia la derecha (28% del ancho): encuadre central fijo, sin paneo añadido"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796432891715
       },
       {
         "id": "clip-25-1796349473972-25",
@@ -3031,9 +3019,13 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "25_generate_a_video_in_16_9_776b01db_4K.mp4",
-        "videoSavedAt": 1796432990673
+        "videoSavedAt": 1796432958222,
+        "videoDiscardOverriddenAt": 1796432958222,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-26-1796349473972-26",
@@ -3118,7 +3110,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -3358,7 +3350,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -3615,7 +3607,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -3906,7 +3898,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "tilt_down"
       },
@@ -4129,7 +4121,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -4386,7 +4378,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "pan_right"
       },
@@ -4677,7 +4669,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -4968,7 +4960,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -5225,7 +5217,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -5431,7 +5423,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -5688,7 +5680,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -5962,7 +5954,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -6270,7 +6262,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -6476,7 +6468,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -6699,7 +6691,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -6935,30 +6927,19 @@
     "docGraphics": [
       {
         "id": "date_card_mx8l3n41_ejas6",
+        "kind": "date_card",
         "startSec": 290.76,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1553",
         "line2": "",
         "position": "center",
         "anchorSpoken": "En 1553"
       },
       {
-        "id": "quote_card_mx8l3n6f_q5k0f",
-        "startSec": 360.11,
-        "durationSec": 10.8,
-        "kind": "quote_card",
-        "quote": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra.",
-        "highlight": "",
-        "source": "Gonzalo Solís de Merás, Memorial, siglo XVI",
-        "side": "right",
-        "anchorSpoken": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra."
-      },
-      {
         "id": "date_card_mx8l3n41_rmip0",
+        "kind": "date_card",
         "startSec": 377.53,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "16 de julio de 1561",
         "line2": "",
         "position": "center",
@@ -6966,9 +6947,9 @@
       },
       {
         "id": "date_card_mx8l3n41_myu6s",
+        "kind": "date_card",
         "startSec": 442.75,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "20 de enero de 1503",
         "line2": "",
         "position": "center",
@@ -6976,9 +6957,9 @@
       },
       {
         "id": "date_card_mx8l3n41_e4e2v",
+        "kind": "date_card",
         "startSec": 610.4,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1592",
         "line2": "",
         "position": "center",
@@ -6986,30 +6967,19 @@
       },
       {
         "id": "date_card_mx8l3n41_mplgu",
+        "kind": "date_card",
         "startSec": 748.26,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "1573",
         "line2": "",
         "position": "center",
         "anchorSpoken": "En 1573"
       },
       {
-        "id": "quote_card_mx8l3n52_qtsb5",
-        "startSec": 775.72,
-        "durationSec": 5.3,
-        "kind": "quote_card",
-        "quote": "La humidad es dañosa y el navegar es peligroso.",
-        "highlight": "",
-        "source": "Antonio de Guevara, Arte de marear, siglo XVI",
-        "side": "right",
-        "anchorSpoken": "La humidad es dañosa y el navegar es peligroso."
-      },
-      {
         "id": "date_card_mx8l3n41_28tpd",
+        "kind": "date_card",
         "startSec": 879.02,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "5 de octubre",
         "line2": "",
         "position": "center",
@@ -7017,19 +6987,82 @@
       },
       {
         "id": "date_card_mx8l3n41_nmii2",
+        "kind": "date_card",
         "startSec": 944.48,
         "durationSec": 5,
-        "kind": "date_card",
         "line1": "24 de julio de 1715",
         "line2": "",
         "position": "center",
         "anchorSpoken": "24 de julio de 1715"
       },
       {
+        "id": "date_card_mx8l3n41_ef5zd",
+        "kind": "date_card",
+        "startSec": 1057.58,
+        "durationSec": 5,
+        "line1": "8 de enero de 1961",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "8 de enero de 1961"
+      },
+      {
+        "id": "date_card_mx8l3n41_20cf9",
+        "kind": "date_card",
+        "startSec": 1202.55,
+        "durationSec": 5,
+        "line1": "1656",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "En 1656"
+      },
+      {
+        "id": "date_card_mx8l3n41_bl6i8",
+        "kind": "date_card",
+        "startSec": 1228.47,
+        "durationSec": 5,
+        "line1": "20 de abril de 1657",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "20 de abril de 1657"
+      },
+      {
+        "id": "quote_card_mx8l3n52_qtsb5",
+        "kind": "quote_card",
+        "startSec": 775.72,
+        "durationSec": 5.3,
+        "quote": "La humidad es dañosa y el navegar es peligroso.",
+        "highlight": "",
+        "source": "Antonio de Guevara, Arte de marear, siglo XVI",
+        "side": "right",
+        "anchorSpoken": "La humidad es dañosa y el navegar es peligroso."
+      },
+      {
+        "id": "quote_card_mx8l3n5s_9fwzc",
+        "kind": "quote_card",
+        "startSec": 1635.85,
+        "durationSec": 11.9,
+        "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
+        "highlight": "",
+        "source": "Martín de Azpilcueta, Comentario resolutorio de cambios, 1556",
+        "side": "left",
+        "anchorSpoken": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata."
+      },
+      {
+        "id": "quote_card_mx8l3n6f_q5k0f",
+        "kind": "quote_card",
+        "startSec": 360.11,
+        "durationSec": 10.8,
+        "quote": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra.",
+        "highlight": "",
+        "source": "Gonzalo Solís de Merás, Memorial, siglo XVI",
+        "side": "right",
+        "anchorSpoken": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra."
+      },
+      {
         "id": "quote_card_mx8l3n6q_kgwvp",
+        "kind": "quote_card",
         "startSec": 986.46,
         "durationSec": 8.7,
-        "kind": "quote_card",
         "quote": "El sol desapareció y el viento aumentó su velocidad soplando desde el este y el este-noreste.",
         "highlight": "",
         "source": "Relación de un capitán sobreviviente de la Flota de 1715 (traducción del archivo del Florida Bureau of Archaeological Research), 1715",
@@ -7038,9 +7071,9 @@
       },
       {
         "id": "quote_card_mx8l3n70_71y6d",
+        "kind": "quote_card",
         "startSec": 998.84,
         "durationSec": 10.5,
-        "kind": "quote_card",
         "quote": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos.",
         "highlight": "",
         "source": "Relación de un capitán sobreviviente de la Flota de 1715 (traducción del archivo del Florida Bureau of Archaeological Research), 1715",
@@ -7048,66 +7081,15 @@
         "anchorSpoken": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos."
       },
       {
-        "id": "date_card_mx8l3n41_ef5zd",
-        "startSec": 1057.58,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "8 de enero de 1961",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "8 de enero de 1961"
-      },
-      {
-        "id": "date_card_mx8l3n41_20cf9",
-        "startSec": 1202.55,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "1656",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "En 1656"
-      },
-      {
-        "id": "date_card_mx8l3n41_bl6i8",
-        "startSec": 1228.47,
-        "durationSec": 5,
-        "kind": "date_card",
-        "line1": "20 de abril de 1657",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "20 de abril de 1657"
-      },
-      {
-        "id": "quote_card_mx8l3n5s_9fwzc",
-        "startSec": 1635.85,
-        "durationSec": 11.9,
-        "kind": "quote_card",
-        "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
-        "highlight": "",
-        "source": "Martín de Azpilcueta, Comentario resolutorio de cambios, 1556",
-        "side": "left",
-        "anchorSpoken": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata."
-      },
-      {
         "id": "quote_card_mx8l3n7b_8khev",
+        "kind": "quote_card",
         "startSec": 1832.68,
         "durationSec": 11.5,
-        "kind": "quote_card",
         "quote": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José.",
         "highlight": "",
         "source": "Alhena Caicedo Fernández, directora del ICANH, comunicado oficial del proyecto Hacia el corazón del galeón San José, 2025",
         "side": "left",
         "anchorSpoken": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José."
-      },
-      {
-        "id": "date_card_mx9pskbn_mx97r",
-        "kind": "date_card",
-        "startSec": 1076,
-        "durationSec": 5,
-        "line1": "13 de julio",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "13 de julio"
       }
     ],
     "docGraphicsAuto": {
@@ -7120,7 +7102,7 @@
         "la recoleccion de estos objetos arqueologicos abre la posibilidad de que la ciud"
       ],
       "screenKeys": [],
-      "datesSig": "v2|25912:ezmcul"
+      "datesSig": "v2|25411:td2iy1"
     }
   },
   {
