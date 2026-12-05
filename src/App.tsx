@@ -279,7 +279,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:53 PM - 12/04/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:16 PM - 12/04/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -24896,6 +24896,52 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               </button>
                             );
                           })}
+                          {(() => {
+                            // Next to "Por Revisar": marks as Revisado every clip that filter shows (created and not
+                            // reviewed yet). Read from the latest copy of the documentary so a fresh change is kept.
+                            const pendingReviewCount = allClipsList.filter(
+                              (c) => isClipCreated(c) && !c.reviewedForEditor
+                            ).length;
+                            return (
+                              <button
+                                type="button"
+                                disabled={pendingReviewCount === 0}
+                                onClick={() => {
+                                  const latestDoc = activeDocRef.current || activeDoc;
+                                  const latestClips = latestDoc?.clips || [];
+                                  const toMark = new Set(
+                                    latestClips
+                                      .filter((c) => isClipCreated(c) && !c.reviewedForEditor)
+                                      .map((c) => Number(c.clipNumber))
+                                  );
+                                  if (toMark.size === 0) return;
+                                  const markTs = Date.now();
+                                  updateActiveDoc({
+                                    clips: latestClips.map((c) =>
+                                      toMark.has(Number(c.clipNumber))
+                                        ? {
+                                            ...c,
+                                            reviewedForEditor: true,
+                                            reviewedUpdatedAt: Math.max(markTs, Number(c.reviewedUpdatedAt || 0) + 1),
+                                          }
+                                        : c
+                                    ),
+                                  });
+                                  setFlowStatusLog(
+                                    `☑️ ${toMark.size} ${toMark.size === 1 ? 'clip marcado' : 'clips marcados'} como Revisado.`
+                                  );
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                                  pendingReviewCount === 0
+                                    ? 'bg-slate-900/60 text-slate-600 border-slate-800 cursor-not-allowed'
+                                    : 'bg-emerald-950/40 text-emerald-200 border-emerald-500/50 hover:bg-emerald-900/60 cursor-pointer'
+                                }`}
+                                title="Marca como Revisados todos los clips que están Por Revisar"
+                              >
+                                ☑️ Marcar Por Revisar como Revisados ({pendingReviewCount})
+                              </button>
+                            );
+                          })()}
                         </div>
 
                         {/* Horizontal Scrollable / Grid Timeline Track */}
