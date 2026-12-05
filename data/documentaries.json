@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T02:17:14.825Z",
+    "updatedAt": "2026-12-05T02:18:52.122Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796437034825",
+      "PROMPTS_RESTORED_AT": "1796437132122",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -3654,12 +3654,18 @@
         "videoPrompt": "Clip 45: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at eye-level with a lateral tracking shot past the 52-year-old Spanish chronicler in a dark wool robe carefully writing with a quill pen into a thick bound chronicle beside an arched stone window. Smooth fluid-head motion, fixed subject count, gravity-locked books, anonymous historical reenactment actor, steady daylight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quill scratching thick paper, soft page rustle, faint afternoon breeze outside. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_45_generate_a_video_in_16_9",
         "narrationSegment": "criterio quedó registrado por el cronista Gonzalo Solís de Merás, quien escribió en su Memorial del siglo XVI:",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "45_generate_a_video_in_16_9_34aedaab_4K.mp4",
+        "videoSavedAt": 1796437094826,
+        "videoDiscardOverriddenAt": 1796437094826,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-46-1796349473974-46",
@@ -3671,12 +3677,18 @@
         "videoPrompt": "Clip 46: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot at low angle with a slow dolly-in as the 34-year-old Spanish monarch in black velvet hands a crimson-ribboned parchment commission to the 37-year-old Asturian naval commander in steel breastplate inside a grand stone hall. Smooth fluid-head motion, fixed subject count of 2, rigid stone pillars, anonymous historical reenactment actors, steady lighting, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of silk ribbon rustling, leather boots shifting on marble floor, quiet vaulted echo. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_46_generate_a_video_in_16_9",
         "narrationSegment": "«Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "46_generate_a_video_in_16_9_dd29b804_4K.mp4",
+        "videoSavedAt": 1796437121837,
+        "videoDiscardOverriddenAt": 1796437121837,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-47-1796349473974-47",
