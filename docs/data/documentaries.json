@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T00:13:53.397Z",
+    "updatedAt": "2026-12-05T00:20:40.799Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796429135513",
+      "PROMPTS_RESTORED_AT": "1796430040799",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -6764,7 +6764,101 @@
     "srtFileName": "captions_corregidos",
     "confirmedFinalDuration": "32:31",
     "rawSunoText": "Track 1\nTrack Title: Silver of the High Andes\nDuration: 3:44\nVideo Time Range: 00:08 - 03:52 (Clip 1 to Clip 29)\nLyrics Prompt:\n[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Solo Spanish vihuela and low bowed cello drone]\n[01:12 Subtle Highland Shift — Distant Andean wooden flute harmonics and soft frame drum pulse]\n[02:30 Subtle Emotional Swell — Layered baroque strings and deep double bass undertones]\n[03:41 Gentle 3s Fade-Out Outro]\n[End - 3:44]\nStyle Prompt: 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, sixteenth-century Spanish vihuela, warm cello, viola da gamba, subtle low Andean wooden flute texture, slow measured 74 BPM tempo, evocative historical wonder and vast imperial scale.\nScene Explanation: Acompaña la apertura en Portobelo y el ascenso inicial hacia el Cerro Rico de Potosí, Zacatecas y Guanajuato; se retira en 03:52 para dejar un silencio musical de 48 segundos sobre la vulnerabilidad de los barcos aislados y el primer asalto corsario de Jean Fleury.\nTrack 2\nTrack Title: The Atlantic Vault\nDuration: 4:16\nVideo Time Range: 04:40 - 08:56 (Clip 36 to Clip 67)\nLyrics Prompt:\n[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Rhythmic baroque guitar ostinato and muted low strings]\n[01:40 Strategic Resolve — Steady maritime frame drum and warm low brass chords]\n[03:00 Institutional Majesty — Subtle harpsichord arpeggios and sustained viola da gamba harmony]\n[04:13 Gentle 3s Fade-Out Outro]\n[End - 4:16]\nStyle Prompt: 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, baroque Spanish guitar, viola da gamba, muted low horns, soft wooden frame drum, subtle harpsichord, steady 86 BPM tempo, disciplined naval strategy and bureaucratic precision.\nScene Explanation: Precedido por un respiro de 48 segundos sin música (03:52 - 04:40) durante el golpe de Fleury, este tema impulsa la respuesta estratégica de Pedro Menéndez de Avilés, las leyes de convoyes obligatorios de 1561–1564 y la maquinaria de la Casa de la Contratación en Sevilla.\nTrack 3\nTrack Title: Crossing the Isthmus and the Trade Winds\nDuration: 4:00\nVideo Time Range: 09:44 - 13:44 (Clip 74 to Clip 103)\nLyrics Prompt:\n[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Deep earthy percussion and plucked Spanish lute]\n[01:20 Portobelo Fair Energy — Measured baroque string pulse and warm acoustic guitar]\n[02:45 Open Ocean Watch — Sustained low cellos and steady nautical snare brush]\n[03:57 Gentle 3s Fade-Out Outro]\n[End - 4:00]\nStyle Prompt: 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, plucked Spanish lute, deep wooden hand percussion, warm baroque cello ensemble, soft brushed nautical snare, 82 BPM tempo, adventurous yet grounded colonial logistics and ocean endurance.\nScene Explanation: Entra tras una pausa musical de 48 segundos (08:56 - 09:44) al cruzar hacia el Caribe y el istmo de Panamá, acompañando las recuas de mulas, la feria de Portobelo, la Armada de la Guardia y la dureza cotidiana a bordo.\nTrack 4\nTrack Title: Tempest in the Florida Strait\nDuration: 4:16\nVideo Time Range: 14:32 - 18:48 (Clip 110 to Clip 141)\nLyrics Prompt:\n[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Low rumbling double bass tremolo and somber cello]\n[01:30 Subtle Emotional Swell — Deep timpani swells and dark minor-key viola chords]\n[03:00 Salvage and Resilience — Restrained baroque guitar motif over sustained low strings]\n[04:13 Gentle 3s Fade-Out Outro]\n[End - 4:16]\nStyle Prompt: 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, deep double bass, dark baroque cello, soft rolling timpani, somber Spanish guitar, 70 BPM tempo, ominous maritime tension and dramatic storm gravity.\nScene Explanation: Precedido por un silencio de 48 segundos (13:44 - 14:32) donde el narrador desmonta el mito pirata y presenta a los huracanes como el gran enemigo invisible, esta pieza sostiene los naufragios de 1622, 1715 y 1733 junto a las misiones de salvamento.\nTrack 5\nTrack Title: Cannons of Rival Crowns\nDuration: 4:32\nVideo Time Range: 19:36 - 24:08 (Clip 148 to Clip 181)\nLyrics Prompt:\n[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Tense low-string staccato and muffled military drum]\n[01:50 Naval Blockade Tension — Deep brass swells and driving baroque cello bassline]\n[03:30 Climax of Barú — Dramatic low-register orchestral surge and resonant timpani]\n[04:29 Gentle 3s Fade-Out Outro]\n[End - 4:32]\nStyle Prompt: 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, tense baroque cello staccato, muffled military field drum, dark low trombones, deep timpani, 92 BPM tempo, high-stakes state naval warfare and geopolitical rivalry.\nScene Explanation: Arranca tras una pausa de 48 segundos sin música (18:48 - 19:36) en el cierre de la captura de Matanzas, elevando la tensión marcial para los combates de Cádiz, Santa Cruz de Tenerife, la Batalla de Rande y el clímax del hundimiento del galeón San José.\nTrack 6\nTrack Title: The Silver Paradox\nDuration: 5:20\nVideo Time Range: 24:56 - 30:16 (Clip 188 to Clip 227)\nLyrics Prompt:\n[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Contemplative baroque harpsichord and warm solo cello]\n[02:00 Global Currents — Subtle low-register plucked strings and flowing viola harmony]\n[04:00 Deep-Sea Rediscovery — Ethereal low string harmonics and soft resonant bass pulse]\n[05:17 Gentle 3s Fade-Out Outro]\n[End - 5:20]\nStyle Prompt: 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, warm solo cello, understated harpsichord, plucked baroque guitar, subtle low ambient string harmonics, 76 BPM tempo, investigative, ironic, and globally expansive mood.\nScene Explanation: Precedido por un respiro de 48 segundos (24:08 - 24:56) sobre la gran paradoja económica y el contrabando interno, acompaña las bancarrotas de Felipe II, la Escuela de Salamanca, el viaje de la plata hacia China, el fin del sistema en Cádiz y el hallazgo arqueológico moderno del San José.\nTrack 7\nTrack Title: Echoes Beneath the Caribbean\nDuration: 1:30\nVideo Time Range: 31:09 - 32:39 (Clip 235 to Clip 245)\nLyrics Prompt:\n[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Solemn solo cello and gentle Spanish guitar arpeggios]\n[00:45 Subtle Emotional Swell — Warm sustained low strings and distant resonant bass harmony]\n[01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]\nStyle Prompt: 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, solemn solo cello, delicate Spanish classical guitar, warm sustained low strings, slow reflective 68 BPM tempo, elegiac, thought-provoking historical legacy.\nScene Explanation: Precedido por un silencio de 53 segundos (30:16 - 31:09) mientras se expone la disputa legal y diplomática por el pecio, este tema final de 1:30 envuelve el reclamo del pueblo Qhara Qhara, la pregunta abierta a la audiencia y el cierre emblemático del canal.",
-    "sunoTracks": [],
+    "sunoTracks": [
+      {
+        "id": "suno-1796429640583-1",
+        "trackNumber": 1,
+        "title": "Silver of the High Andes",
+        "duration": "3:44",
+        "videoTimeRange": "00:08 - 03:52 (Clip 1 to Clip 29)",
+        "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Solo Spanish vihuela and low bowed cello drone]\n[01:12 Subtle Highland Shift — Distant Andean wooden flute harmonics and soft frame drum pulse]\n[02:30 Subtle Emotional Swell — Layered baroque strings and deep double bass undertones]\n[03:41 Gentle 3s Fade-Out Outro]\n[End - 3:44]",
+        "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, sixteenth-century Spanish vihuela, warm cello, viola da gamba, subtle low Andean wooden flute texture, slow measured 74 BPM tempo, evocative historical wonder and vast imperial scale.",
+        "explanation": "Acompaña la apertura en Portobelo y el ascenso inicial hacia el Cerro Rico de Potosí, Zacatecas y Guanajuato; se retira en 03:52 para dejar un silencio musical de 48 segundos sobre la vulnerabilidad de los barcos aislados y el primer asalto corsario de Jean Fleury.",
+        "isGenerated": false
+      },
+      {
+        "id": "suno-1796429640583-2",
+        "trackNumber": 2,
+        "title": "The Atlantic Vault",
+        "duration": "4:16",
+        "videoTimeRange": "04:40 - 08:56 (Clip 36 to Clip 67)",
+        "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Rhythmic baroque guitar ostinato and muted low strings]\n[01:40 Strategic Resolve — Steady maritime frame drum and warm low brass chords]\n[03:00 Institutional Majesty — Subtle harpsichord arpeggios and sustained viola da gamba harmony]\n[04:13 Gentle 3s Fade-Out Outro]\n[End - 4:16]",
+        "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, baroque Spanish guitar, viola da gamba, muted low horns, soft wooden frame drum, subtle harpsichord, steady 86 BPM tempo, disciplined naval strategy and bureaucratic precision.",
+        "explanation": "Precedido por un respiro de 48 segundos sin música (03:52 - 04:40) durante el golpe de Fleury, este tema impulsa la respuesta estratégica de Pedro Menéndez de Avilés, las leyes de convoyes obligatorios de 1561–1564 y la maquinaria de la Casa de la Contratación en Sevilla.",
+        "isGenerated": false
+      },
+      {
+        "id": "suno-1796429640583-3",
+        "trackNumber": 3,
+        "title": "Crossing the Isthmus and the Trade Winds",
+        "duration": "4:00",
+        "videoTimeRange": "09:44 - 13:44 (Clip 74 to Clip 103)",
+        "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Deep earthy percussion and plucked Spanish lute]\n[01:20 Portobelo Fair Energy — Measured baroque string pulse and warm acoustic guitar]\n[02:45 Open Ocean Watch — Sustained low cellos and steady nautical snare brush]\n[03:57 Gentle 3s Fade-Out Outro]\n[End - 4:00]",
+        "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, plucked Spanish lute, deep wooden hand percussion, warm baroque cello ensemble, soft brushed nautical snare, 82 BPM tempo, adventurous yet grounded colonial logistics and ocean endurance.",
+        "explanation": "Entra tras una pausa musical de 48 segundos (08:56 - 09:44) al cruzar hacia el Caribe y el istmo de Panamá, acompañando las recuas de mulas, la feria de Portobelo, la Armada de la Guardia y la dureza cotidiana a bordo.",
+        "isGenerated": false
+      },
+      {
+        "id": "suno-1796429640583-4",
+        "trackNumber": 4,
+        "title": "Tempest in the Florida Strait",
+        "duration": "4:16",
+        "videoTimeRange": "14:32 - 18:48 (Clip 110 to Clip 141)",
+        "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Low rumbling double bass tremolo and somber cello]\n[01:30 Subtle Emotional Swell — Deep timpani swells and dark minor-key viola chords]\n[03:00 Salvage and Resilience — Restrained baroque guitar motif over sustained low strings]\n[04:13 Gentle 3s Fade-Out Outro]\n[End - 4:16]",
+        "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, deep double bass, dark baroque cello, soft rolling timpani, somber Spanish guitar, 70 BPM tempo, ominous maritime tension and dramatic storm gravity.",
+        "explanation": "Precedido por un silencio de 48 segundos (13:44 - 14:32) donde el narrador desmonta el mito pirata y presenta a los huracanes como el gran enemigo invisible, esta pieza sostiene los naufragios de 1622, 1715 y 1733 junto a las misiones de salvamento.",
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_04_Tempest_in_the_Florida_Strait.mp3",
+        "musicEngine": "SUNO"
+      },
+      {
+        "id": "suno-1796429640583-5",
+        "trackNumber": 5,
+        "title": "Cannons of Rival Crowns",
+        "duration": "4:32",
+        "videoTimeRange": "19:36 - 24:08 (Clip 148 to Clip 181)",
+        "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Tense low-string staccato and muffled military drum]\n[01:50 Naval Blockade Tension — Deep brass swells and driving baroque cello bassline]\n[03:30 Climax of Barú — Dramatic low-register orchestral surge and resonant timpani]\n[04:29 Gentle 3s Fade-Out Outro]\n[End - 4:32]",
+        "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, tense baroque cello staccato, muffled military field drum, dark low trombones, deep timpani, 92 BPM tempo, high-stakes state naval warfare and geopolitical rivalry.",
+        "explanation": "Arranca tras una pausa de 48 segundos sin música (18:48 - 19:36) en el cierre de la captura de Matanzas, elevando la tensión marcial para los combates de Cádiz, Santa Cruz de Tenerife, la Batalla de Rande y el clímax del hundimiento del galeón San José.",
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_05_Cannons_of_Rival_Crowns.mp3",
+        "musicEngine": "SUNO"
+      },
+      {
+        "id": "suno-1796429640583-6",
+        "trackNumber": 6,
+        "title": "The Silver Paradox",
+        "duration": "5:20",
+        "videoTimeRange": "24:56 - 30:16 (Clip 188 to Clip 227)",
+        "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Contemplative baroque harpsichord and warm solo cello]\n[02:00 Global Currents — Subtle low-register plucked strings and flowing viola harmony]\n[04:00 Deep-Sea Rediscovery — Ethereal low string harmonics and soft resonant bass pulse]\n[05:17 Gentle 3s Fade-Out Outro]\n[End - 5:20]",
+        "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, warm solo cello, understated harpsichord, plucked baroque guitar, subtle low ambient string harmonics, 76 BPM tempo, investigative, ironic, and globally expansive mood.",
+        "explanation": "Precedido por un respiro de 48 segundos (24:08 - 24:56) sobre la gran paradoja económica y el contrabando interno, acompaña las bancarrotas de Felipe II, la Escuela de Salamanca, el viaje de la plata hacia China, el fin del sistema en Cádiz y el hallazgo arqueológico moderno del San José.",
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_06_The_Silver_Paradox.mp3",
+        "musicEngine": "SUNO"
+      },
+      {
+        "id": "suno-1796429640583-7",
+        "trackNumber": 7,
+        "title": "Echoes Beneath the Caribbean",
+        "duration": "1:30",
+        "videoTimeRange": "31:09 - 32:39 (Clip 235 to Clip 245)",
+        "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice — Solemn solo cello and gentle Spanish guitar arpeggios]\n[00:45 Subtle Emotional Swell — Warm sustained low strings and distant resonant bass harmony]\n[01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]",
+        "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, solemn solo cello, delicate Spanish classical guitar, warm sustained low strings, slow reflective 68 BPM tempo, elegiac, thought-provoking historical legacy.",
+        "explanation": "Precedido por un silencio de 53 segundos (30:16 - 31:09) mientras se expone la disputa legal y diplomática por el pecio, este tema final de 1:30 envuelve el reclamo del pueblo Qhara Qhara, la pregunta abierta a la audiencia y el cierre emblemático del canal.",
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_07_Echoes_Beneath_the_Caribbean.mp3",
+        "musicEngine": "SUNO"
+      }
+    ],
     "thumbnailOrientation": "HORIZONTAL_16X9",
     "thumbnailTextOptions": [],
     "thumbnailPrompt": "",
@@ -6794,131 +6888,19 @@
     "docGraphics": [
       {
         "id": "date_card_mx8l3n41_ejas6",
-        "kind": "date_card",
         "startSec": 290.76,
         "durationSec": 5,
+        "kind": "date_card",
         "line1": "1553",
         "line2": "",
         "position": "center",
         "anchorSpoken": "En 1553"
       },
       {
-        "id": "date_card_mx8l3n41_rmip0",
-        "kind": "date_card",
-        "startSec": 377.53,
-        "durationSec": 5,
-        "line1": "16 de julio de 1561",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "16 de julio de 1561"
-      },
-      {
-        "id": "date_card_mx8l3n41_myu6s",
-        "kind": "date_card",
-        "startSec": 442.75,
-        "durationSec": 5,
-        "line1": "20 de enero de 1503",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "20 de enero de 1503"
-      },
-      {
-        "id": "date_card_mx8l3n41_e4e2v",
-        "kind": "date_card",
-        "startSec": 610.4,
-        "durationSec": 5,
-        "line1": "1592",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "En 1592"
-      },
-      {
-        "id": "date_card_mx8l3n41_mplgu",
-        "kind": "date_card",
-        "startSec": 748.26,
-        "durationSec": 5,
-        "line1": "1573",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "En 1573"
-      },
-      {
-        "id": "date_card_mx8l3n41_28tpd",
-        "kind": "date_card",
-        "startSec": 879.02,
-        "durationSec": 5,
-        "line1": "5 de octubre",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "5 de octubre"
-      },
-      {
-        "id": "date_card_mx8l3n41_nmii2",
-        "kind": "date_card",
-        "startSec": 944.48,
-        "durationSec": 5,
-        "line1": "24 de julio de 1715",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "24 de julio de 1715"
-      },
-      {
-        "id": "date_card_mx8l3n41_ef5zd",
-        "kind": "date_card",
-        "startSec": 1057.58,
-        "durationSec": 5,
-        "line1": "8 de enero de 1961",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "8 de enero de 1961"
-      },
-      {
-        "id": "date_card_mx8l3n41_20cf9",
-        "kind": "date_card",
-        "startSec": 1202.55,
-        "durationSec": 5,
-        "line1": "1656",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "En 1656"
-      },
-      {
-        "id": "date_card_mx8l3n41_bl6i8",
-        "kind": "date_card",
-        "startSec": 1228.47,
-        "durationSec": 5,
-        "line1": "20 de abril de 1657",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "20 de abril de 1657"
-      },
-      {
-        "id": "quote_card_mx8l3n52_qtsb5",
-        "kind": "quote_card",
-        "startSec": 775.72,
-        "durationSec": 5.3,
-        "quote": "La humidad es dañosa y el navegar es peligroso.",
-        "highlight": "",
-        "source": "Antonio de Guevara, Arte de marear, siglo XVI",
-        "side": "right",
-        "anchorSpoken": "La humidad es dañosa y el navegar es peligroso."
-      },
-      {
-        "id": "quote_card_mx8l3n5s_9fwzc",
-        "kind": "quote_card",
-        "startSec": 1635.85,
-        "durationSec": 11.9,
-        "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
-        "highlight": "",
-        "source": "Martín de Azpilcueta, Comentario resolutorio de cambios, 1556",
-        "side": "left",
-        "anchorSpoken": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata."
-      },
-      {
         "id": "quote_card_mx8l3n6f_q5k0f",
-        "kind": "quote_card",
         "startSec": 360.11,
         "durationSec": 10.8,
+        "kind": "quote_card",
         "quote": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra.",
         "highlight": "",
         "source": "Gonzalo Solís de Merás, Memorial, siglo XVI",
@@ -6926,10 +6908,81 @@
         "anchorSpoken": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra."
       },
       {
-        "id": "quote_card_mx8l3n6q_kgwvp",
+        "id": "date_card_mx8l3n41_rmip0",
+        "startSec": 377.53,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "16 de julio de 1561",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "16 de julio de 1561"
+      },
+      {
+        "id": "date_card_mx8l3n41_myu6s",
+        "startSec": 442.75,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "20 de enero de 1503",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "20 de enero de 1503"
+      },
+      {
+        "id": "date_card_mx8l3n41_e4e2v",
+        "startSec": 610.4,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "1592",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "En 1592"
+      },
+      {
+        "id": "date_card_mx8l3n41_mplgu",
+        "startSec": 748.26,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "1573",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "En 1573"
+      },
+      {
+        "id": "quote_card_mx8l3n52_qtsb5",
+        "startSec": 775.72,
+        "durationSec": 5.3,
         "kind": "quote_card",
+        "quote": "La humidad es dañosa y el navegar es peligroso.",
+        "highlight": "",
+        "source": "Antonio de Guevara, Arte de marear, siglo XVI",
+        "side": "right",
+        "anchorSpoken": "La humidad es dañosa y el navegar es peligroso."
+      },
+      {
+        "id": "date_card_mx8l3n41_28tpd",
+        "startSec": 879.02,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "5 de octubre",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "5 de octubre"
+      },
+      {
+        "id": "date_card_mx8l3n41_nmii2",
+        "startSec": 944.48,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "24 de julio de 1715",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "24 de julio de 1715"
+      },
+      {
+        "id": "quote_card_mx8l3n6q_kgwvp",
         "startSec": 986.46,
         "durationSec": 8.7,
+        "kind": "quote_card",
         "quote": "El sol desapareció y el viento aumentó su velocidad soplando desde el este y el este-noreste.",
         "highlight": "",
         "source": "Relación de un capitán sobreviviente de la Flota de 1715 (traducción del archivo del Florida Bureau of Archaeological Research), 1715",
@@ -6938,9 +6991,9 @@
       },
       {
         "id": "quote_card_mx8l3n70_71y6d",
-        "kind": "quote_card",
         "startSec": 998.84,
         "durationSec": 10.5,
+        "kind": "quote_card",
         "quote": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos.",
         "highlight": "",
         "source": "Relación de un capitán sobreviviente de la Flota de 1715 (traducción del archivo del Florida Bureau of Archaeological Research), 1715",
@@ -6948,15 +7001,66 @@
         "anchorSpoken": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos."
       },
       {
-        "id": "quote_card_mx8l3n7b_8khev",
+        "id": "date_card_mx8l3n41_ef5zd",
+        "startSec": 1057.58,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "8 de enero de 1961",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "8 de enero de 1961"
+      },
+      {
+        "id": "date_card_mx8l3n41_20cf9",
+        "startSec": 1202.55,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "1656",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "En 1656"
+      },
+      {
+        "id": "date_card_mx8l3n41_bl6i8",
+        "startSec": 1228.47,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "20 de abril de 1657",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "20 de abril de 1657"
+      },
+      {
+        "id": "quote_card_mx8l3n5s_9fwzc",
+        "startSec": 1635.85,
+        "durationSec": 11.9,
         "kind": "quote_card",
+        "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
+        "highlight": "",
+        "source": "Martín de Azpilcueta, Comentario resolutorio de cambios, 1556",
+        "side": "left",
+        "anchorSpoken": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata."
+      },
+      {
+        "id": "quote_card_mx8l3n7b_8khev",
         "startSec": 1832.68,
         "durationSec": 11.5,
+        "kind": "quote_card",
         "quote": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José.",
         "highlight": "",
         "source": "Alhena Caicedo Fernández, directora del ICANH, comunicado oficial del proyecto Hacia el corazón del galeón San José, 2025",
         "side": "left",
         "anchorSpoken": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José."
+      },
+      {
+        "id": "date_card_mx9o2ag5_092ia",
+        "kind": "date_card",
+        "startSec": 1076,
+        "durationSec": 5,
+        "line1": "13 de julio",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "13 de julio"
       }
     ],
     "docGraphicsAuto": {
@@ -6969,7 +7073,7 @@
         "la recoleccion de estos objetos arqueologicos abre la posibilidad de que la ciud"
       ],
       "screenKeys": [],
-      "datesSig": "v2|25411:td2iy1"
+      "datesSig": "v2|25912:ezmcul"
     }
   },
   {
