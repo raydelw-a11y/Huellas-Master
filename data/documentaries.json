@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T01:44:12.705Z",
+    "updatedAt": "2026-12-05T01:44:57.589Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796435052705",
+      "PROMPTS_RESTORED_AT": "1796435097589",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -7125,7 +7125,7 @@
       {
         "id": "quote_card_mx8l3n6f_q5k0f",
         "startSec": 360.11,
-        "durationSec": 10.8,
+        "durationSec": 11.5,
         "kind": "quote_card",
         "quote": "Felipe nombró a Menéndez Capitán General de la flota de Indias é por su Consejer, para que fuese sirviendo dende la Coruña á Inglaterra.",
         "highlight": "",
@@ -7176,7 +7176,7 @@
       {
         "id": "quote_card_mx8l3n52_qtsb5",
         "startSec": 775.72,
-        "durationSec": 5.3,
+        "durationSec": 6,
         "kind": "quote_card",
         "quote": "La humidad es dañosa y el navegar es peligroso.",
         "highlight": "",
@@ -7207,7 +7207,7 @@
       {
         "id": "quote_card_mx8l3n6q_kgwvp",
         "startSec": 986.46,
-        "durationSec": 8.7,
+        "durationSec": 9.4,
         "kind": "quote_card",
         "quote": "El sol desapareció y el viento aumentó su velocidad soplando desde el este y el este-noreste.",
         "highlight": "",
@@ -7218,7 +7218,7 @@
       {
         "id": "quote_card_mx8l3n70_71y6d",
         "startSec": 998.84,
-        "durationSec": 10.5,
+        "durationSec": 11.2,
         "kind": "quote_card",
         "quote": "Habiendo perdido entonces todos nuestros mástiles, todos los navíos naufragaron en la costa y, con excepción del mío, se hicieron pedazos.",
         "highlight": "",
@@ -7235,6 +7235,16 @@
         "line2": "",
         "position": "center",
         "anchorSpoken": "8 de enero de 1961"
+      },
+      {
+        "id": "date_card_mx9r1pnu_yurcw",
+        "startSec": 1076,
+        "durationSec": 5,
+        "kind": "date_card",
+        "line1": "13 de julio",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "13 de julio"
       },
       {
         "id": "date_card_mx8l3n41_20cf9",
@@ -7259,7 +7269,7 @@
       {
         "id": "quote_card_mx8l3n5s_9fwzc",
         "startSec": 1635.85,
-        "durationSec": 11.9,
+        "durationSec": 12.6,
         "kind": "quote_card",
         "quote": "Por mucho menos se daban las cosas vendibles, las manos y trabajos de los hombres, que después que las Indias descubiertas la cubrieron de oro y plata.",
         "highlight": "",
@@ -7270,7 +7280,7 @@
       {
         "id": "quote_card_mx8l3n7b_8khev",
         "startSec": 1832.68,
-        "durationSec": 11.5,
+        "durationSec": 12.2,
         "kind": "quote_card",
         "quote": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José.",
         "highlight": "",
@@ -7279,14 +7289,13 @@
         "anchorSpoken": "La recolección de estos objetos arqueológicos abre la posibilidad de que la ciudadanía pueda aproximarse, a través del testimonio material, a la historia del galeón San José."
       },
       {
-        "id": "date_card_mx9r1pnu_yurcw",
+        "id": "date_card_mx9r2nx0_mrjz5",
         "kind": "date_card",
-        "startSec": 1076,
+        "startSec": 13.39,
         "durationSec": 5,
-        "line1": "13 de julio",
+        "line1": "",
         "line2": "",
-        "position": "center",
-        "anchorSpoken": "13 de julio"
+        "position": "center"
       }
     ],
     "docGraphicsAuto": {
