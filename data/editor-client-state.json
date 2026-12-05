@@ -48,7 +48,7 @@
     "_v10_9x16_captionBottom20": true,
     "_v11_profile_ratio_repair": true
   },
-  "updatedAt": "2026-12-05T03:08:02.584Z",
+  "updatedAt": "2026-12-05T03:17:08.236Z",
   "overlayStyles": {
     "logoScalePct": 5,
     "logoOpacity": 95,
@@ -1150,11 +1150,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_pan",
-      "reframeFocusXStart": 82,
-      "reframeFocusXEnd": 28,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-61-1796349473974-61",
