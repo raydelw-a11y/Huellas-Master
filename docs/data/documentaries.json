@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T02:16:49.302Z",
+    "updatedAt": "2026-12-05T02:17:14.825Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796437009302",
+      "PROMPTS_RESTORED_AT": "1796437034825",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -3607,12 +3607,18 @@
         "videoPrompt": "Clip 43: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at overhead top-down angle with a slow pan across the thick bound sixteenth-century parchment manuscript and crimson wax seal resting on a stone archive table. Smooth fluid-head motion, gravity-locked manuscript, steady natural sidelight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet stone archive silence, soft dry paper settling, distant footsteps in stone corridor. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_43_generate_a_video_in_16_9",
         "narrationSegment": "de las Indias, conservado en el Archivo General de Simancas, donde diagnosticó con frialdad el fallo estructural",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "43_generate_a_video_in_16_9_ca46a948_4K.mp4",
+        "videoSavedAt": 1796437024757,
+        "videoDiscardOverriddenAt": 1796437024757,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-44-1796349473973-44",
