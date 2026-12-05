@@ -500,6 +500,17 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
                   </select>
                 </label>
               )}
+              <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
+                Altura (para no tapar caras): {Math.round(Number(selected.yPct ?? (aspect === '9:16' ? 42 : 45)))} %
+                <input
+                  type="range"
+                  min={20}
+                  max={80}
+                  step={1}
+                  value={Number(selected.yPct ?? (aspect === '9:16' ? 42 : 45))}
+                  onChange={(e) => replace(selected.id, { yPct: Number(e.target.value) })}
+                />
+              </label>
             </>
           )}
 

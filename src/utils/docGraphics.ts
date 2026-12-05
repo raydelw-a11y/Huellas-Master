@@ -46,6 +46,8 @@ export interface QuoteCardGraphic extends DocGraphicBase {
   /** Who wrote it and where: "Bartolomé de las Casas, Historia de las Indias, 1527". */
   source: string;
   side?: 'left' | 'right' | 'center';
+  /** Height of the card's centre, percent of the frame (default 45; 42 in 9:16): lower it to clear a face. */
+  yPct?: number;
   /** Words of the narration it was created from: its time follows them (removed when set by hand). */
   anchorSpoken?: string;
 }
@@ -531,7 +533,9 @@ export function layoutQuoteCard(
   const srcGap = sRows.length ? 10 : 0;
   const h = pad + qRows.length * lineH + srcGap + sRows.length * srcLineH + pad;
   const cx = side === 'left' ? stageW * 0.27 : side === 'right' ? stageW * 0.73 : stageW / 2;
-  const cy = stageH * (isV ? 0.42 : 0.45);
+  const cy = Number.isFinite(Number(g.yPct))
+    ? clamp(stageH * (clamp(Number(g.yPct), 15, 85) / 100), h / 2 + 8, stageH - h / 2 - 8)
+    : stageH * (isV ? 0.42 : 0.45);
   const angle = side === 'left' ? -1.6 : side === 'right' ? 1.6 : -1;
   const left = cx - w / 2;
   const top = cy - h / 2;
@@ -1558,6 +1562,7 @@ export function sanitizeDocGraphics(raw: unknown): DocGraphic[] {
         highlight: String(it.highlight || ''),
         source: String(it.source || ''),
         side: it.side === 'left' || it.side === 'center' ? it.side : 'right',
+        ...(Number.isFinite(Number(it.yPct)) && it.yPct !== null && it.yPct !== '' ? { yPct: clamp(Number(it.yPct), 15, 85) } : {}),
         ...(it.anchorSpoken ? { anchorSpoken: String(it.anchorSpoken) } : {}),
       });
     } else if (it.kind === 'route_map' && Array.isArray(it.points)) {
