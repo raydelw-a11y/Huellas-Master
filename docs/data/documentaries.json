@@ -3430,9 +3430,13 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "",
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
         "videoSavedFileName": "40_generate_a_video_in_16_9_4915383b_4K.mp4",
-        "videoSavedAt": 1796433996004
+        "videoSavedAt": 1796433996004,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796433983391
       },
       {
         "id": "clip-41-1796349473973-41",
