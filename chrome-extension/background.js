@@ -9586,28 +9586,9 @@ async function ensureResidentGeminiAndChatGptTabs(presence) {
 
     // 2. ChatGPT is NOT kept resident: its tab is opened on demand by acquireChatGptTabForExternalAsk and closed when the call ends
 
-    // 3. Always keep at least 1 Claude tab open and alive (autoDiscardable: false)
-    const claudeTabs = await chrome.tabs
-      .query({ url: ['https://claude.ai/*', 'https://*.claude.ai/*'] })
-      .catch(() => []);
-    if (claudeTabs.length === 0) {
-      const createdClaude = await chrome.tabs
-        .create({
-          url: 'https://claude.ai/new',
-          active: false,
-          ...winOpt,
-        })
-        .catch(() => null);
-      if (createdClaude && createdClaude.id) {
-        reusedExternalTabIds.add(createdClaude.id);
-        await chrome.tabs.update(createdClaude.id, { autoDiscardable: false }).catch(() => {});
-      }
-    } else if (claudeTabs[0] && claudeTabs[0].id) {
-      reusedExternalTabIds.add(claudeTabs[0].id);
-      if (claudeTabs[0].autoDiscardable !== false) {
-        await chrome.tabs.update(claudeTabs[0].id, { autoDiscardable: false }).catch(() => {});
-      }
-    }
+    // 3. Claude Web is NOT kept resident either (user decision 12/05/2026: the tab no longer has to stay open):
+    // acquireClaudeTabForExternalAsk opens it on demand and closes it when the call ends; a Claude tab the user
+    // opened is reused and left open.
 
     // 4-5. Grok and Copilot are NOT kept resident either: opened on demand by their acquire*TabForExternalAsk and closed when the call ends
 
