@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-05T01:22:51.068Z",
+    "updatedAt": "2026-12-05T01:24:02.512Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796433771068",
+      "PROMPTS_RESTORED_AT": "1796433842512",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -3262,12 +3262,18 @@
         "videoPrompt": "Clip 33: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at overhead top-down angle with a slow dolly-in over intricately worked Mesoamerican gold disks and emerald ornaments gleaming inside an open wooden sea chest on a rolling deck. Smooth fluid-head motion, gravity-locked gold artifacts, steady moody daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking oak planks, gentle sea spray, metallic clink of heavy gold pieces. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_33_generate_a_video_in_16_9",
         "narrationSegment": "Carlos V con parte del llamado tesoro de Moctezuma. La Corona reaccionó impulsando las primeras",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "videoSavedFileName": "33_generate_a_video_in_16_9_808771ef_4K.mp4",
+        "videoSavedAt": 1796433831639,
+        "videoDiscardOverriddenAt": 1796433831639,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-34-1796349473973-34",
@@ -3279,12 +3285,18 @@
         "videoPrompt": "Clip 34: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at high angle with a lateral tracking shot gliding parallel to a tight formation of ten armed Spanish merchant ships escorted closely by two heavy war galleons. Smooth fluid-head motion, rigid ship geometry, steady bright daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rhythmic bow wakes, chorus of creaking masts, crisp ocean breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_34_generate_a_video_in_16_9",
         "narrationSegment": "disposiciones de navegación en conserva, agrupaciones de al menos diez mercantes artillados acompañados por buques",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "videoSavedFileName": "34_generate_a_video_in_16_9_96106590_4K.mp4",
+        "videoSavedAt": 1796433841788,
+        "videoDiscardOverriddenAt": 1796433841788,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-35-1796349473973-35",
