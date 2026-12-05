@@ -1283,10 +1283,20 @@
     // 1. Ir a Create
     reportStatus('WORKING', `🎵 ${label}: abriendo Create...`, { trackNumber: trackNum });
     if (!/^\/create/.test(location.pathname)) {
-      const createLink = document.querySelector('a[href="/create"]');
-      if (!createLink) return musicFail(trackNum, `⚠️ ${label}: no encontré "Create" en el menú. ¿Iniciaste sesión en suno.com?`);
-      createLink.click();
-      await musicWaitFor(() => /^\/create/.test(location.pathname), 15000, 400, alive);
+      // A Suno tab that Chrome had put to sleep reloads when the order arrives, and its menu only appears once
+      // the page has loaded: wait for it (or for the page to land on Create by itself) instead of failing at once
+      const createLink = await musicWaitFor(
+        () => (/^\/create/.test(location.pathname) ? 'here' : document.querySelector('a[href="/create"]')),
+        30000,
+        500,
+        alive
+      );
+      if (!alive()) return;
+      if (!createLink) return musicFail(trackNum, `${label}: no encontré "Create" en el menú tras esperar 30 s a que cargue Suno. ¿Iniciaste sesión en suno.com?`);
+      if (createLink !== 'here') {
+        createLink.click();
+        await musicWaitFor(() => /^\/create/.test(location.pathname), 15000, 400, alive);
+      }
     }
 
     if (!(await musicEnsureVisible(label, trackNum, alive))) {

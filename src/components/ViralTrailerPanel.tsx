@@ -532,7 +532,7 @@ export function ViralTrailerPanel(props: {
       return true;
     } catch (why) {
       setSongNote('');
-      notify(`⚠️ ${String(why)}`);
+      notify(`⚠️ ${String(why).replace(/^\s*(⚠️|🛑)\s*/u, "")}`);
       return false;
     } finally {
       songWaitRef.current = null;
