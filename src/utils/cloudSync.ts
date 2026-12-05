@@ -2393,6 +2393,33 @@ function mergeTwoDocumentaryObjects(
     baseWinner = { ...baseWinner, promptConfig: pc };
   }
 
+  // The on-screen graphics plan (names, theses, stamps) only grows: the copy this browser keeps from before the
+  // plan was written carries it empty, and winning on updatedAt it hid the plan from the editor (Video 33,
+  // 12/04/2026). Both copies' items are kept.
+  {
+    const planItems = (raw: any): any[] => {
+      try {
+        const a = JSON.parse(String(raw || '[]'));
+        return Array.isArray(a) ? a : [];
+      } catch {
+        return [];
+      }
+    };
+    const wPlan = planItems(baseWinner.promptConfig?.SCREEN_GRAPHICS_PLAN);
+    const oPlan = planItems(oNorm.promptConfig?.SCREEN_GRAPHICS_PLAN);
+    if (oPlan.length > 0) {
+      const planKey = (it: any) => `${it?.kind}|${String(it?.spoken || '').toLowerCase().replace(/\s+/g, ' ').trim()}`;
+      const seen = new Set(wPlan.map(planKey));
+      const merged = [...wPlan, ...oPlan.filter((it) => !seen.has(planKey(it)))];
+      if (merged.length > wPlan.length) {
+        baseWinner = {
+          ...baseWinner,
+          promptConfig: { ...(baseWinner.promptConfig || {}), SCREEN_GRAPHICS_PLAN: JSON.stringify(merged) },
+        };
+      }
+    }
+  }
+
   const wWasHybrid =
     (wNorm.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER') ===
     'HYBRID_PEOPLE_OMNI_REST_LOWER';
