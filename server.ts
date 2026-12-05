@@ -29467,7 +29467,29 @@ function viralTrailerPrevious(docId: string, docs?: any[]): { docId: string; tit
   return best;
 }
 /** The template a documentary's script is asked in: its own, or the one the last trailer made did not use. */
-function viralTrailerSuggestedTemplate(docId: string, previous?: ReturnType<typeof viralTrailerPrevious>): TrailerTemplate {
+/**
+ * The different years the documentary's narration names (four digits, or three after «año»). «Línea del
+ * tiempo» tells the story by its dates: it needs at least VIRAL_TRAILER_TIMELINE_MIN_YEARS of them (the Video 30
+ * all happens in 1200, and Gemini repeated that year on every date).
+ */
+const VIRAL_TRAILER_TIMELINE_MIN_YEARS = 4;
+function viralTrailerVoiceYears(doc: any): number[] {
+  const years = new Set<number>();
+  for (const c of Array.isArray(doc?.clips) ? doc.clips : []) {
+    const t = String(c?.narrationSegment || '');
+    for (const m of t.matchAll(/(?<![\d.,])(1\d{3}|20\d{2})(?![\d.,]\d)/g)) years.add(Number(m[1]));
+    for (const m of t.matchAll(/\baños?\s+(\d{3})\b/gi)) years.add(Number(m[1]));
+  }
+  return [...years].sort((a, b) => a - b);
+}
+
+function viralTrailerSuggestedTemplate(
+  docId: string,
+  previous?: ReturnType<typeof viralTrailerPrevious>,
+  doc?: any
+): TrailerTemplate {
+  // A documentary without enough dates of its own always goes «Épico»
+  if (doc && viralTrailerVoiceYears(doc).length < VIRAL_TRAILER_TIMELINE_MIN_YEARS) return 'epic';
   const own = viralTrailerTemplateOf(docId);
   if (own) return own;
   const prev = previous === undefined ? viralTrailerPrevious(docId) : previous;
@@ -29640,16 +29662,22 @@ function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic'): s
   const title = clean(doc.publishTitle || doc.title).replace(/^video\s*\d+\s*[—–:-]?\s*/i, '');
   const publicationTexts = `PUBLICATION TEXTS (neutral Spanish, for a cold viewer who has never seen the channel): "socialCaption" is 2 or 3 short sentences: where, when and who; the strongest fact of the trailer; and an open question that makes people want the full documentary. No links and no invitations like "mira el video completo" (a fixed closing paragraph is added automatically). "hashtags" holds EXACTLY 5 hashtags about this documentary, each made of EXACTLY TWO Spanish words joined in CamelCase without accents (#NuevaYork #HistoriaReal), and no word repeated between hashtags. "pinnedComment" is 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the topic that people want to answer; it must not mention YouTube, the channel, the documentary or any link.`;
   if (template === 'timeline') {
+    // As many dates as the narration has years for (3 to 5), each a different year, plus the climax's
+    const voiceYears = viralTrailerVoiceYears(doc);
+    const dates = Math.max(3, Math.min(5, voiceYears.length - 1));
+    const climaxN = dates + 1;
+    const todayN = dates + 2;
+    const words = `${dates * 12 + 25} to ${dates * 12 + 40}`;
     return [
       `Act as the editor of a cinema trailer for vertical short video (Reels, Shorts, TikTok). Write a TIMELINE TRAILER SCRIPT of the documentary "${title}", in neutral Latin American Spanish, 72 to 80 seconds long (it must last more than one minute), built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it). The story is told through its DATES: each year appears big on screen with one sentence; then the years run faster and faster towards the key year, the counter freezes on it and the climax hits; then it jumps to today (or, when the documentary does not reach the present, to its epilogue).`,
       `GOAL: stop the thumb in the first two seconds, hold the viewer to the last second and leave them wanting the full documentary. Cinematic, its OWN narration (never copy the documentary's sentences), no graphics.`,
-      `LINES, in this exact order, 8 lines in all: LINES 1 TO 5 are the DATES, in chronological order, each with its "year": line 1 is the beginning (the founding, the origin, the first step) and must already intrigue; lines 2 to 5 are the turning points, each one raising the stakes. LINE 6 is the CLIMAX: the year when everything changes or breaks (the fall, the conquest, the disaster, the discovery). LINE 7 is TODAY or the EPILOGUE, and ends with an open question the trailer does not answer: when the VOICE texts speak of what remains today (ruins, the place now, a monument, a legacy that lasts), it is TODAY, its "year" is exactly "HOY" and it says what remains; when they do not reach the present, it is the EPILOGUE, its "year" is the year of the last event the documentary tells (later than the climax, taken from the VOICE texts) and it says how the story ended. Never write "HOY" if the documentary does not speak of the present. LINE 8 is exactly: "El documental completo, ya en YouTube." (no year).`,
-      `WORDS: one sentence per line. Dates: 10 to 15 words each. Climax: 8 to 13 words, the hardest sentence of the trailer. Today or epilogue: 10 to 15 words. 95 to 115 words in all.`,
-      `YEARS: "year" holds only the year in digits ("1325"); before Christ, a minus sign ("-480"). Six years for lines 1 to 6, each the same as or later than the one before, all of them taken from the VOICE texts below. Line 7: "HOY" for today, or the epilogue's year (later than the climax's). Never invent a year.`,
+      `LINES, in this exact order, ${dates + 3} lines in all: LINES 1 TO ${dates} are the DATES, in chronological order, each with its "year": line 1 is the beginning (the founding, the origin, the first step) and must already intrigue; lines 2 to ${dates} are the turning points, each one raising the stakes. LINE ${climaxN} is the CLIMAX: the year when everything changes or breaks (the fall, the conquest, the disaster, the discovery). LINE ${todayN} is TODAY or the EPILOGUE, and ends with an open question the trailer does not answer: when the VOICE texts speak of what remains today (ruins, the place now, a monument, a legacy that lasts), it is TODAY, its "year" is exactly "HOY" and it says what remains; when they do not reach the present, it is the EPILOGUE, its "year" is the year of the last event the documentary tells (later than the climax, taken from the VOICE texts) and it says how the story ended. Never write "HOY" if the documentary does not speak of the present. LINE ${dates + 3} is exactly: "El documental completo, ya en YouTube." (no year).`,
+      `WORDS: one sentence per line. Dates: 10 to 15 words each. Climax: 8 to 13 words, the hardest sentence of the trailer. Today or epilogue: 10 to 15 words. ${words} words in all.`,
+      `YEARS: "year" holds only the year in digits ("1325"); before Christ, a minus sign ("-480"). ${climaxN} DIFFERENT years for lines 1 to ${climaxN}, each one LATER than the one before: never the same year on two lines (an event with no year of its own is left out, never given the previous line's year). All of them taken from the VOICE texts below, which name these years: ${voiceYears.join(', ')}. Line ${todayN}: "HOY" for today, or the epilogue's year (later than the climax's). Never invent a year.`,
       `FACTS: only facts, figures and names that appear in the VOICE texts below. Never invent.`,
       `NUMBERS: in "text" write every number in words as it is spoken ("mil novecientos treinta"); when a line has numbers add "display" with the same sentence using digits ("1930"), without thousands separators ("3439", never "3,439"). No "display" when the line has no numbers.`,
-      `SCENES: give each line 3 or 4 scene numbers ("clips") whose IMAGE shows what the line says, most striking first. The first scene of line 1 must be a scene WITH MOVEMENT. The first scene of the climax is the most powerful image of the documentary. For today (line 7) choose scenes of what remains (ruins, the place, a monument) or, when there are none, the most evocative ones; for an epilogue, scenes of how the story ended. Avoid scenes marked [STILL]: use one only when nothing else shows it. Never use a scene twice in the whole trailer. The last line has no scenes ("clips": []).`,
-      `RUN OF YEARS: "rush" is a list of 9 or 10 other scenes, in story order, for the fast montage between line 5 and the climax while the years run.`,
+      `SCENES: give each line 3 or 4 scene numbers ("clips") whose IMAGE shows what the line says, most striking first. The first scene of line 1 must be a scene WITH MOVEMENT. The first scene of the climax is the most powerful image of the documentary. For today (line ${todayN}) choose scenes of what remains (ruins, the place, a monument) or, when there are none, the most evocative ones; for an epilogue, scenes of how the story ended. Avoid scenes marked [STILL]: use one only when nothing else shows it. Never use a scene twice in the whole trailer. The last line has no scenes ("clips": []).`,
+      `RUN OF YEARS: "rush" is a list of 9 or 10 other scenes, in story order, for the fast montage between line ${dates} and the climax while the years run.`,
       `BURST: "burst" is a list of 6 other scenes, the most visually violent or striking, for the burst right after the climax sentence.`,
       `END CARD: "hero" is a list of 2 or 3 scenes that show the subject whole (the place, the building, the object), for the closing title.`,
       `TITLE: "title" in capitals, at most 36 characters, as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
@@ -30541,7 +30569,10 @@ app.get('/api/viral-clips/trailer', (req, res) => {
     // turns between documentaries) and the trailer made last for another documentary
     template: {
       current: viralTrailerTemplateOf(docId),
-      suggested: viralTrailerSuggestedTemplate(docId, previous),
+      suggested: viralTrailerSuggestedTemplate(docId, previous, doc),
+      // The years the narration names: «Línea del tiempo» needs VIRAL_TRAILER_TIMELINE_MIN_YEARS different ones
+      voiceYears: doc ? viralTrailerVoiceYears(doc) : [],
+      timelineMinYears: VIRAL_TRAILER_TIMELINE_MIN_YEARS,
       previous: previous ? { docId: previous.docId, title: previous.title, template: previous.template } : null,
     },
   });
@@ -30578,7 +30609,16 @@ app.get('/api/viral-clips/trailer/order', (req, res) => {
     if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     // The template chosen on the page, or the documentary's turn
     const asked = String(req.query.template || '');
-    const template: TrailerTemplate = asked === 'timeline' || asked === 'epic' ? asked : viralTrailerSuggestedTemplate(docId);
+    const template: TrailerTemplate = asked === 'timeline' || asked === 'epic' ? asked : viralTrailerSuggestedTemplate(docId, undefined, doc);
+    if (template === 'timeline') {
+      const years = viralTrailerVoiceYears(doc);
+      if (years.length < VIRAL_TRAILER_TIMELINE_MIN_YEARS) {
+        return res.status(400).json({
+          ok: false,
+          error: `La «Línea del tiempo» cuenta la historia por sus fechas y necesita al menos ${VIRAL_TRAILER_TIMELINE_MIN_YEARS} años distintos en la narración; este documental solo nombra ${years.length ? years.join(', ') : 'ninguno'}. Usa «Épico».`,
+        });
+      }
+    }
     res.json({ ok: true, template, prompt: buildViralTrailerOrder(doc, template) });
   } catch (err: any) {
     res.status(err?.downloading ? 202 : 400).json({

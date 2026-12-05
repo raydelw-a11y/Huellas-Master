@@ -42,7 +42,14 @@ interface TrailerInfo {
   draft: { recipe?: TrailerRecipe; at?: number; source?: string; error?: string; errorAt?: number } | null;
   song: string;
   /** This documentary's template ('' with no script), the one its next script is asked in, and the last trailer made */
-  template: { current: TrailerTemplate | ''; suggested: TrailerTemplate; previous: { docId: string; title: string; template: TrailerTemplate } | null } | null;
+  template: {
+    current: TrailerTemplate | '';
+    suggested: TrailerTemplate;
+    previous: { docId: string; title: string; template: TrailerTemplate } | null;
+    /** The years the narration names; «Línea del tiempo» needs timelineMinYears different ones */
+    voiceYears?: number[];
+    timelineMinYears?: number;
+  } | null;
 }
 /** TikTok only pays for videos longer than one minute: the Mac never makes a trailer shorter than this */
 const TIKTOK_MIN_SEC = 62;
@@ -174,7 +181,11 @@ export function ViralTrailerPanel(props: {
   // The template chosen by hand for the next script ('': the documentary's turn, as the Mac says)
   const [chosenTemplate, setChosenTemplate] = useState<TrailerTemplate | ''>('');
   // The template the next script is asked in: the one chosen by hand, or the documentary's turn
-  const nextTemplate: TrailerTemplate = chosenTemplate || info?.template?.suggested || 'epic';
+  // «Línea del tiempo» tells the story by its dates: a documentary whose narration names too few years (the
+  // Video 30 all happens in 1200) can only go «Épico»
+  const voiceYears = info?.template?.voiceYears;
+  const timelineFits = !Array.isArray(voiceYears) || voiceYears.length >= (info?.template?.timelineMinYears || 4);
+  const nextTemplate: TrailerTemplate = (timelineFits ? chosenTemplate : '') || info?.template?.suggested || 'epic';
   const [pub, setPub] = useState<TrailerPublishedMark>({ published: false, at: 0 });
   // The newest mark wins, wherever it comes from
   const takeMark = (m: TrailerPublishedMark) => setPub((prev) => (m.at > prev.at ? m : prev));
@@ -796,11 +807,17 @@ export function ViralTrailerPanel(props: {
                 key={tpl}
                 type="button"
                 onClick={() => setChosenTemplate(tpl)}
-                disabled={Boolean(waitingScriptSince) || busy || working}
+                disabled={Boolean(waitingScriptSince) || busy || working || (tpl === 'timeline' && !timelineFits)}
                 className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold disabled:opacity-50 ${
                   nextTemplate === tpl ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
                 }`}
-                title={tpl === 'epic' ? 'Pantallas negras, ráfaga de planos y pregunta' : 'Fechas con su año en grande, contador hasta el año clave, clímax y «HOY» o epílogo con su año'}
+                title={
+                  tpl === 'epic'
+                    ? 'Pantallas negras, ráfaga de planos y pregunta'
+                    : timelineFits
+                      ? 'Fechas con su año en grande, contador hasta el año clave, clímax y «HOY» o epílogo con su año'
+                      : 'Este documental no tiene fechas suficientes para contarlo por años'
+                }
               >
                 {tpl === 'epic' ? '💥 Épico' : '⏳ Línea del tiempo'}
               </button>
@@ -820,6 +837,10 @@ export function ViralTrailerPanel(props: {
                       ? `⚠️ El último tráiler hecho (${prevName}) también fue ${TEMPLATE_NAME[prev.template]}: saldrían dos seguidos iguales.`
                       : `El último tráiler hecho (${prevName}) fue ${TEMPLATE_NAME[prev.template]}: a este le toca ${TEMPLATE_NAME[nextTemplate]}.`
                     : `Primer tráiler: ${TEMPLATE_NAME[nextTemplate]}.`}
+                {!timelineFits &&
+                  ` La «Línea del tiempo» no sirve aquí: la narración solo nombra ${
+                    voiceYears && voiceYears.length ? voiceYears.join(', ') : 'ningún año'
+                  } y hacen falta al menos ${info.template?.timelineMinYears || 4} años distintos.`}
               </p>
             );
           })()}
@@ -867,6 +888,20 @@ export function ViralTrailerPanel(props: {
           </button>
         </div>
       )}
+      {!offline &&
+        recipe &&
+        templateOf(recipe) === 'timeline' &&
+        (() => {
+          // The dates and the climax (every line but the last two) must each be a later year than the one before
+          const nums = recipe.lines.slice(0, -2).map((l) => Number(String(l.year || '').trim()));
+          return nums.some((y, i) => !Number.isFinite(y) || (i > 0 && y <= nums[i - 1]));
+        })() && (
+          <p className="text-[11px] text-rose-300">
+            ⚠️ Hay años repetidos o fuera de orden en las fechas: en la «Línea del tiempo» cada fecha debe ser un año posterior a la
+            anterior. Corrígelos abajo o pide otro guion
+            {timelineFits ? '' : ' en «Épico» (este documental no tiene fechas suficientes)'}.
+          </p>
+        )}
       {!offline && recipe && estimateTrailerSec(recipe) < TIKTOK_MIN_SEC && (
         <p className="text-[11px] text-amber-300">
           ⚠️ Este guion da menos de 1 minuto, y TikTok solo paga a partir de 1 minuto. La Mac alargará los planos hasta {TIKTOK_MIN_SEC} s,
