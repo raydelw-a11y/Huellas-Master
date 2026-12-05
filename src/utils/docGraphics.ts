@@ -892,8 +892,9 @@ export function layoutNameTag(
   } else {
     // Names said close together share the screen: one on each side, further ones stacked above (16:9);
     // a single stacked column in 9:16, where a tag can take most of the width
-    const side = !isV && g.slot?.side === 'right' ? 'right' : 'left';
-    const level = Math.max(0, Number(isV ? g.slot?.column : g.slot?.level) || 0);
+    const side = !isV && (g.placed?.side || g.slot?.side) === 'right' ? 'right' : 'left';
+    // Moved to the other corner (a face was under its own): it sits at the bottom there
+    const level = g.placed?.side ? 0 : Math.max(0, Number(isV ? g.slot?.column : g.slot?.level) || 0);
     const margin = stageW * (isV ? 0.07 : 0.06);
     x = side === 'right' ? stageW - margin - w : margin;
     y = stageH * (isV ? 0.7 : 0.74) - h - level * stageH * (isV ? 0.13 : 0.16);
@@ -1376,6 +1377,11 @@ function placementOptions(g: DocGraphic, aspect: '16:9' | '9:16'): PlacedOverrid
     if (side === 'center') return [{}, { yPct: 64 }, { yPct: 28 }];
     const other = side === 'right' ? 'left' : 'right';
     return [{}, { yPct: 64 }, { yPct: 28 }, { side: other }, { side: other, yPct: 64 }, { side: other, yPct: 28 }];
+  }
+  if (g.kind === 'name_tag') {
+    // A tag pointing at a person (red line) keeps its place; the others may go to the other bottom corner
+    if (g.target || isV) return [{}];
+    return [{}, { side: g.slot?.side === 'right' ? 'left' : 'right' }];
   }
   if (g.kind === 'stamp') {
     return isV
