@@ -2546,9 +2546,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     e.preventDefault();
     const startY = e.clientY;
     const startH = dock.getBoundingClientRect().height;
-    // The viewer column keeps at least ~220 px
+    // The viewer keeps room for a picture about 210 px tall (the column also holds the size and control bars)
     const upperH = editorUpperWorkspaceRef.current?.getBoundingClientRect().height || 0;
-    const maxH = Math.max(startH, startH + upperH - 220);
+    const maxH = Math.max(startH, startH + upperH - 320);
     let lastH = Math.round(startH);
     // While dragging, only the dock's height changes (no editor re-render per pointer move); saved on release
     dock.style.transition = 'none';
@@ -24353,7 +24353,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 height: `${timelineDockHeightPx}px`,
                 minHeight: `${TIMELINE_DOCK_MIN_PX}px`,
                 // A height saved on a taller window never squeezes the viewer away
-                maxHeight: 'calc(100dvh - 300px)',
+                maxHeight: 'calc(100dvh - 420px)',
               }
             : undefined
         }
