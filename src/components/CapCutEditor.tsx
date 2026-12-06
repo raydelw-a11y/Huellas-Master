@@ -21134,10 +21134,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               </div>
             </div>
 
-            {/* CapCut-Style Compact Bottom Player Bar: Timecode (Left), Transport & Scrubber (Center), Ratio & Fullscreen (Right) */}
+            {/* CapCut-Style Compact Bottom Player Bar: Timecode (Left), Transport & Scrubber (Center), Ratio & Fullscreen (Right).
+                It wraps whenever it does not fit (narrow window, side panels open, proxy label growing while proxies are
+                made): a single forced line pushed the fullscreen button out of view. */}
             <div
               data-keep-clip-selection="true"
-              className={`w-full bg-[#110e0b] border-t border-slate-800/90 px-3 py-1.5 flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1 transition-all duration-300 shrink-0 ${
+              className={`w-full bg-[#110e0b] border-t border-slate-800/90 px-3 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 transition-all duration-300 shrink-0 ${
                 isViewerFullscreen
                   ? `absolute inset-x-0 bottom-0 z-30 bg-[#110e0b]/95 backdrop-blur-md ${
                       showFullscreenControls
