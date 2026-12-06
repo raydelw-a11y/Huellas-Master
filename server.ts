@@ -199,7 +199,16 @@ import {
 import { getOrQueueClipLoudness, measureClipLoudness, type ClipLoudnessResult } from './server/clipLoudness';
 import { isRangeHidden, remapSrtToFinalVideo } from './src/utils/brandClips';
 import { fieldsOwnedByRecordedVoice, VOICEOVER_SCRIPT_EDITED_AT_KEY } from './src/utils/recordedVoiceGuard';
-import { registerLangVersionRoutes, saveLangBaseStem, clearLangBaseStem, parseSrtCues } from './server/langVersions';
+import {
+  registerLangVersionRoutes,
+  saveLangBaseStem,
+  clearLangBaseStem,
+  parseSrtCues,
+  readLangBaseStem,
+  readLangBaseTiming,
+  saveLangBaseTiming,
+  langMontageKey,
+} from './server/langVersions';
 import { compareAudioAtPoints } from './server/audioMatch';
 
 // Ensure sufficient libuv I/O worker threads for local + iCloud operations
@@ -7929,6 +7938,68 @@ async function checkLangStemAgainstExport(opts: {
   };
 }
 
+/**
+ * Other languages: the key of a montage's sound and clock — what the editor sends to export it (clips with their
+ * cuts, speeds and volumes, music, voice, Intro / Outro left out, subtitles) and the gancho when it is on. Links
+ * (which change with the tunnel and the proxies) are left out. The same montage always gives the same key, so
+ * the music and effects without voice are only made again when the montage really changed.
+ */
+function langMontageSig(body: any, docId: string): { sig: string; hook: HookBlock | null } {
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  let hook: HookBlock | null = null;
+  try {
+    hook = body?.includeHookBlock === true && isHookBlockShown(doc) ? readHookBlock(docId) : null;
+  } catch {}
+  if (hook && hook.video.length === 0) hook = null;
+  const preview = hook ? readJsonSafe(path.join(hookBlockDirFor(docId), 'vista.json')) : null;
+  return { sig: langMontageKey(body, hook ? `${hook.updatedAt || 0}|${Number(preview?.builtAt) || 0}` : ''), hook };
+}
+
+// Other languages: the editor sends its current montage (the same pieces it sends to export) and the Mac keeps
+// its clock — the subtitles on the finished video's clock, Intro / Outro left out and the gancho in front when it
+// is on — so subtitles and audio in other languages never need the video to be exported. Nothing is rewritten
+// when the montage did not change.
+app.post('/api/lang-versions/base', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    const srt = String(req.body?.srtContent || '');
+    if (parseSrtCues(srt).length === 0) {
+      return res.status(400).json({ ok: false, error: 'El editor todavía no tiene subtítulos de este documental (Pista 2).' });
+    }
+    const { sig, hook } = langMontageSig(req.body, docId);
+    const kept = readLangBaseTiming(DATA_DIR, docId);
+    if (kept && kept.info.sig === sig) return res.json({ ok: true, unchanged: true, at: kept.info.at });
+    const ranges = normalizeRenderWindows(req.body?.hiddenBrandRanges);
+    let hookSec = 0;
+    if (hook) {
+      // The exact length when the music and effects of this same montage were already made; else the montado's
+      const stem = readLangBaseStem(DATA_DIR, docId);
+      const preview = readJsonSafe(path.join(hookBlockDirFor(docId), 'vista.json'));
+      hookSec =
+        stem && stem.info.montageSig === sig && stem.info.hookSec > 0
+          ? stem.info.hookSec
+          : Number(preview?.durationSec) > 0
+            ? Number(preview.durationSec)
+            : hookDurationSec(hook);
+    }
+    const endSec = Math.max(0, Number(req.body?.timelineEndSec) || 0);
+    const hiddenSec = ranges.reduce((acc, r) => acc + Math.max(0, Math.min(endSec, r.end) - Math.max(0, r.start)), 0);
+    const info = saveLangBaseTiming(DATA_DIR, {
+      docId,
+      srt: remapSrtToFinalVideo(srt, ranges, hookSec),
+      sig,
+      hookSec,
+      totalSec: endSec > 0 ? Math.max(0, endSec - hiddenSec) + hookSec : 0,
+      source: 'editor',
+    });
+    res.json({ ok: true, unchanged: false, at: info.at, hookSec: info.hookSec });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudieron guardar los tiempos del montaje.') });
+  }
+});
+
 app.post('/api/editor/render-ffmpeg', async (req, res) => {
   const startedAt = Date.now();
   let render8KRequested = false;
@@ -8048,28 +8119,23 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       fs.mkdirSync(workDir, { recursive: true });
     }
 
-    // Solo audio: it only makes sense for a documentary that already has its 16:9 video, and it runs at the
-    // frame rate of that video (every clip is cut to whole frames, so another rate would move the sound)
+    // Solo audio: the music and effects without the Spanish voice of the montage the editor has NOW (with its
+    // gancho when it is on), for the other languages. No exported video is needed; when the documentary has one
+    // in 06_Video_Final it only decides the frame rate and is compared with at the end, and a montage that is not
+    // that video's is kept all the same with a note that says so (its audio will not fit that video).
     let langStemRef: ExportedMasterRef | null = null;
+    let langStemDiffNote = '';
     if (langStemOnly) {
       if (!docId) throw new Error('Solo audio: falta el documental.');
       if (aspectRatio === '9:16') {
         throw new Error('Solo audio: se hace con el formato 16:9, que es el video que se sube a YouTube. Cambia a 16:9 y vuelve a pulsar.');
       }
+      if (parseSrtCues(String(srtContent || '')).length === 0) {
+        throw new Error('Solo audio: el editor todavía no tiene los subtítulos de este documental (Pista 2); sin ellos no hay tiempos para los otros idiomas.');
+      }
       langStemRef = findExported16x9Master(targetRoot);
-      if (!langStemRef) {
-        throw new Error(
-          'Solo audio: este documental todavía no tiene un video 16:9 en 06_Video_Final. Usa «Renderizar y Exportar»: esa exportación ya guarda la música y los efectos para los otros idiomas.'
-        );
-      }
-      if (!findDocSubtitlesFile(targetRoot, 'Subtitulos.srt')) {
-        throw new Error(
-          'Solo audio: falta Subtitulos.srt en 01_Guion_y_SEO (lo deja la exportación del video). Sin él no hay tiempos para los otros idiomas: usa «Renderizar y Exportar».'
-        );
-      }
-      // Said at once, before minutes of work: a montage that does not even last what the exported video lasts
-      // cannot be its sound (the full comparison of the sound itself comes at the end)
-      if (langStemRef.onMac) {
+      // Said at once: a montage that does not last what the exported video lasts is not that video's
+      if (langStemRef?.onMac) {
         const masterSec = await probeMediaDurationSec(getFfmpegPath(), langStemRef.file);
         let montageEndSec = 0;
         let slotClock = 0;
@@ -8088,9 +8154,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         const montageSec = montageEndSec - leftOutSec + hookSecGuess;
         if (masterSec > 20 && montageEndSec > 20 && Math.abs(montageSec - masterSec) > 2) {
           const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
-          throw new Error(
-            `el montaje que tiene este navegador dura ${mmss(montageSec)} y el video exportado ${mmss(masterSec)}. ${LANG_STEM_MONTAGE_HINT}`
-          );
+          langStemDiffNote = `el montaje actual dura ${mmss(montageSec)} y el video exportado ${mmss(masterSec)}`;
         }
       }
     }
@@ -8214,7 +8278,8 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     const outW = capTo4K ? (aspectRatio === '9:16' ? 2160 : 3840) : rawOutW;
     const outH = capTo4K ? (aspectRatio === '9:16' ? 3840 : 2160) : rawOutH;
     const effectiveResLabel = capTo4K ? resMap['4K_2160P'].label : preset.label;
-    const wantedFps = langStemRef && langStemRef.fps > 0 ? langStemRef.fps : Number(fps);
+    // (solo audio: the exported video's rate while the montage can still be that video's; the editor's otherwise)
+    const wantedFps = langStemRef && langStemRef.fps > 0 && !langStemDiffNote ? langStemRef.fps : Number(fps);
     const safeFps = [24, 25, 30, 50, 60].includes(wantedFps) ? wantedFps : 30;
     const safeBitrateMbps = langStemOnly
       ? 4
@@ -10809,53 +10874,97 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       execSync(`chflags nohidden "${finalOutputPath.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
     } catch {}
 
-    // Other languages: keep this export's mix without the Spanish voice (data/lang-versions/<documentary>/base).
-    // A 16:9 export that could not leave one removes the older one, which would no longer match the video.
+    // Other languages: keep this montage's mix without the Spanish voice and its clock
+    // (data/lang-versions/<documentary>/base). A 16:9 export that could not leave the mix removes the older one,
+    // which would no longer match; its clock is kept all the same (the subtitles in other languages need no mix).
     let langStemCheck: LangStemCheck | null = null;
-    if (langStemOnly && langStemRef) {
-      // Solo audio: this run only counts if it is the sound of the video that was exported. It is compared with
-      // that video before anything is kept; a montage changed since then is refused and nothing is replaced.
+    let langStemNote = '';
+    const langHookSec = hookBlockInfo && 'sec' in hookBlockInfo ? Number(hookBlockInfo.sec) || 0 : 0;
+    const keepLangTiming = async (source: 'export' | 'solo-audio', totalSec: number, sig: string) => {
+      if (!srtContent || parseSrtCues(String(srtContent)).length === 0) return;
+      saveLangBaseTiming(DATA_DIR, {
+        docId: String(docId),
+        srt: remapSrtToFinalVideo(String(srtContent), brandSkipRanges, langHookSec),
+        sig,
+        hookSec: langHookSec,
+        totalSec,
+        source,
+      });
+    };
+    if (langStemOnly) {
       if (!langStemTmpPath || !fs.existsSync(langStemTmpPath) || fs.statSync(langStemTmpPath).size <= 2000) {
         throw new Error('Solo audio: no salió la pista de música y efectos (¿el documental tiene su voz narrativa en 02_Audio?).');
       }
-      activeRenderJobState = {
-        ...activeRenderJobState,
-        progressPct: 99,
-        stageLabel: 'Solo audio: comparando con el sonido del video exportado...',
-      };
-      langStemCheck = await checkLangStemAgainstExport({
-        ffmpegBin,
-        referenceFile: finalOutputPath,
-        master: langStemRef,
-        hookSec: hookBlockInfo && 'sec' in hookBlockInfo ? Number(hookBlockInfo.sec) || 0 : 0,
-        editorSrt: String(srtContent || ''),
-        targetRoot,
-      });
-      console.log(`[render-ffmpeg] Solo audio (${docId}): ${langStemCheck.note}${langStemCheck.detail ? ` ${langStemCheck.detail}` : ''}`);
-      if (renderCancelRequested) throw new Error(RENDER_CANCELLED_MESSAGE);
-      if (!langStemCheck.ok) throw new Error(langStemCheck.note);
+      // Compared with the exported video when there is one: the montage's sound is kept either way, with a note
+      // when it is not that video's
+      let differsFromExport = langStemDiffNote;
+      if (langStemRef && !differsFromExport) {
+        activeRenderJobState = {
+          ...activeRenderJobState,
+          progressPct: 99,
+          stageLabel: 'Solo audio: comparando con el sonido del video exportado...',
+        };
+        langStemCheck = await checkLangStemAgainstExport({
+          ffmpegBin,
+          referenceFile: finalOutputPath,
+          master: langStemRef,
+          hookSec: langHookSec,
+          editorSrt: String(srtContent || ''),
+          targetRoot,
+        });
+        console.log(`[render-ffmpeg] Solo audio (${docId}): ${langStemCheck.note}${langStemCheck.detail ? ` ${langStemCheck.detail}` : ''}`);
+        if (renderCancelRequested) throw new Error(RENDER_CANCELLED_MESSAGE);
+        if (!langStemCheck.ok) {
+          differsFromExport = langStemCheck.note
+            .replace(LANG_STEM_MONTAGE_HINT, '')
+            .replace(/No se guardó nada\.?/g, '')
+            .replace(/^Solo audio:\s*/i, '')
+            .trim();
+        }
+      }
+      const refSec = await probeMediaDurationSec(ffmpegBin, finalOutputPath);
+      const totalSec = refSec > 0 ? refSec + langHookSec : 0;
+      const { sig } = langMontageSig(req.body, String(docId));
       saveLangBaseStem(DATA_DIR, {
         docId: String(docId),
         stemFile: langStemTmpPath,
         hookStemFile: langStemHookTmpPath && fs.existsSync(langStemHookTmpPath) ? langStemHookTmpPath : '',
-        hookSec: hookBlockInfo && 'sec' in hookBlockInfo ? Number(hookBlockInfo.sec) || 0 : 0,
+        hookSec: langHookSec,
         finalGainDb: exportLoudnessGainDb,
         voiceGain: langStemVoiceGain,
-        videoFile: langStemRef.fileName,
+        videoFile: langStemRef?.fileName || '',
         voiceFile: voPath,
+        montageSig: sig,
+        totalSec,
+        differsFromExport,
       });
+      await keepLangTiming('solo-audio', totalSec, sig);
+      langStemNote = differsFromExport
+        ? `Música y efectos sin voz preparados con el montaje actual${langHookSec > 0 ? ' (con el gancho)' : ''}. Ojo: no es el montaje del video exportado (${differsFromExport.replace(/\.$/, '')}); el audio en otros idiomas irá con el montaje actual.`
+        : langStemCheck
+          ? `Música y efectos sin voz preparados con el montaje actual${langHookSec > 0 ? ' (con el gancho)' : ''}. ${langStemCheck.note}`
+          : `Música y efectos sin voz preparados con el montaje actual${langHookSec > 0 ? ' (con el gancho)' : ''}, sin necesidad de exportar el video.`;
+      console.log(`[render-ffmpeg] Solo audio (${docId}): ${langStemNote}`);
     } else if (docId && aspectRatio !== '9:16' && !isBackgroundMaster && !renderWindowMode) {
+      let exportSig = '';
+      let exportTotalSec = 0;
+      try {
+        exportSig = langMontageSig(req.body, String(docId)).sig;
+        exportTotalSec = await probeMediaDurationSec(ffmpegBin, finalOutputPath);
+      } catch {}
       try {
         if (langStemTmpPath && fs.existsSync(langStemTmpPath) && fs.statSync(langStemTmpPath).size > 2000) {
           saveLangBaseStem(DATA_DIR, {
             docId: String(docId),
             stemFile: langStemTmpPath,
             hookStemFile: langStemHookTmpPath && fs.existsSync(langStemHookTmpPath) ? langStemHookTmpPath : '',
-            hookSec: hookBlockInfo && 'sec' in hookBlockInfo ? Number(hookBlockInfo.sec) || 0 : 0,
+            hookSec: langHookSec,
             finalGainDb: exportLoudnessGainDb,
             voiceGain: langStemVoiceGain,
             videoFile: finalFileName,
             voiceFile: voPath,
+            montageSig: exportSig,
+            totalSec: exportTotalSec,
           });
           console.log('[render-ffmpeg] Música y efectos sin voz guardados para los otros idiomas.');
         } else {
@@ -10863,6 +10972,11 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         }
       } catch (stemErr: any) {
         console.warn('[render-ffmpeg] No se pudo guardar la música y los efectos sin voz:', stemErr?.message || stemErr);
+      }
+      try {
+        if (exportSig) await keepLangTiming('export', exportTotalSec, exportSig);
+      } catch (timingErr: any) {
+        console.warn('[render-ffmpeg] No se pudieron guardar los tiempos para los otros idiomas:', timingErr?.message || timingErr);
       }
     }
 
@@ -10890,7 +11004,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         : `✅ ¡Exportación completada en ${elapsedLabel}!`,
       startedAt,
       // (a solo-audio run leaves no video: there is no file to point at)
-      ...(langStemOnly ? { langStemOnly: true, langStemNote: langStemCheck?.note || '' } : { outputPath: finalOutputPath, fileName: finalFileName }),
+      ...(langStemOnly ? { langStemOnly: true, langStemNote } : { outputPath: finalOutputPath, fileName: finalFileName }),
     };
     if (langStemOnly) {
       res.json({
@@ -10899,6 +11013,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         elapsedSec: elapsedTotalSec,
         elapsedLabel,
         check: langStemCheck,
+        note: langStemNote,
         videoFile: langStemRef?.fileName || '',
         ...(hookBlockInfo ? { hookBlock: hookBlockInfo } : {}),
       });

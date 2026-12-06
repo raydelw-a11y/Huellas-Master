@@ -280,7 +280,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '2:38 PM - 12/06/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '3:21 PM - 12/06/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -2125,6 +2125,8 @@ export default function App() {
   // Other languages: the editor (always mounted) leaves here its "solo audio" run, and Etapa 2 uses it inside
   // each language's button to prepare the documentary's music and effects without the Spanish voice
   const langStemRunnerRef = useRef<(() => Promise<{ ok: boolean; message: string }>) | null>(null);
+  // Other languages: the editor sends its current montage as their clock (no exported video needed)
+  const langBaseRunnerRef = useRef<(() => Promise<{ ok: boolean; message: string }>) | null>(null);
   const [savingStatus, setSavingStatus] = useState<'saved' | 'saving' | 'idle'>('idle');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -19300,6 +19302,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           isEditorActive={mainView === 'capcut_editor'}
           focusClipRequest={editorFocusClipReq}
           langStemRunnerRef={langStemRunnerRef}
+          langBaseRunnerRef={langBaseRunnerRef}
           onOpenStage6Review={() => {
             setMainView('studio');
             setActiveStage(8);
@@ -29659,6 +29662,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 prepareBaseStem={() =>
                   langStemRunnerRef.current
                     ? langStemRunnerRef.current()
+                    : Promise.resolve({ ok: false, message: 'El editor todavía no está listo. Espera unos segundos y vuelve a pulsar.' })
+                }
+                prepareBaseTiming={() =>
+                  langBaseRunnerRef.current
+                    ? langBaseRunnerRef.current()
                     : Promise.resolve({ ok: false, message: 'El editor todavía no está listo. Espera unos segundos y vuelve a pulsar.' })
                 }
               />

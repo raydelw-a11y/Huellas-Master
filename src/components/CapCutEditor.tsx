@@ -1848,6 +1848,11 @@ interface CapCutEditorProps {
    * effects without the Spanish voice ("solo audio"), so the languages panel can run it as part of its own button.
    */
   langStemRunnerRef?: React.MutableRefObject<(() => Promise<{ ok: boolean; message: string }>) | null>;
+  /**
+   * Sends the montage the editor has now (subtitles, clips, music, voice, Intro / Outro and gancho) to the Mac as
+   * the clock of the other languages, so their subtitles and audio never need an exported video.
+   */
+  langBaseRunnerRef?: React.MutableRefObject<(() => Promise<{ ok: boolean; message: string }>) | null>;
 }
 
 export const PERMANENT_LOGO_STORAGE_KEY = 'huellas_permanent_official_logo_v1';
@@ -1943,6 +1948,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   isEditorActive = true,
   focusClipRequest = null,
   langStemRunnerRef,
+  langBaseRunnerRef,
 }) => {
   // Every save made by this editor is bound to the documentary that was active when the calling code
   // was created. A slow task (auto-reframe, folder scan, B-roll render) that finishes after the user
@@ -17132,6 +17138,59 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // (as a button's onClick it receives the click event, which is not that word: a normal export)
   // How the last "solo audio" run ended (read by the languages panel through langStemRunnerRef)
   const langStemResultRef = useRef<{ ok: boolean; message: string }>({ ok: false, message: '' });
+  /** The subtitles of the montage on the timeline's clock (what the export and the other languages receive) */
+  const buildTimelineSrtText = () =>
+    captions
+      .map((c, idx) => {
+        const fmt = (sec: number) => {
+          // Redondear a milisegundos enteros primero para no producir ",1000"
+          const totalMs = Math.max(0, Math.round(sec * 1000));
+          const h = Math.floor(totalMs / 3600000);
+          const m = Math.floor((totalMs % 3600000) / 60000);
+          const s = Math.floor((totalMs % 60000) / 1000);
+          const ms = totalMs % 1000;
+          return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+        };
+        return `${idx + 1}\n${fmt(c.start)} --> ${fmt(c.end)}\n${formatCaptionTextCase(c.text)}`;
+      })
+      .join('\n\n');
+
+  // Other languages: the montage the editor has now, sent with exactly the pieces a 16:9 "solo audio" run sends
+  // (the Mac compares the two to know whether the music and effects without voice still belong to it)
+  const sendLangBaseTiming = async (): Promise<{ ok: boolean; message: string }> => {
+    if (!activeDoc?.id) return { ok: false, message: 'No hay un documental abierto en el editor.' };
+    if (captions.length === 0) {
+      return { ok: false, message: 'El editor todavía no tiene los subtítulos de este documental (Pista 2).' };
+    }
+    try {
+      const resp = await fetch(`${getEditorPrimaryServerOrigin()}/api/lang-versions/base`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          docId: activeDoc.id,
+          clips: clipsWithTimelineBounds.map((c) => buildExportClipEntry(c, '16:9')),
+          voiceoverStartSec: voiceStartOffsetSec,
+          voiceoverVolume: voiceVolume / 100,
+          voiceoverGainDb: voiceGainDb,
+          sunoSilenceGapSec: 15,
+          sunoMasterVolume: masterMusicVolume / 100,
+          musicTracks: buildExportMusicEntries(),
+          hiddenBrandRanges: hiddenBrandClipRanges(clipsWithTimelineBounds, !showOfficialIntro, !showOfficialOutro),
+          srtContent: buildTimelineSrtText(),
+          includeHookBlock: isHookDoc && hookShown,
+          timelineEndSec: totalDurationSec,
+        }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) return { ok: false, message: String(data?.error || 'La Mac no pudo guardar los tiempos del montaje.') };
+      return { ok: true, message: data.unchanged ? 'El montaje no cambió.' : 'Tiempos del montaje actual guardados.' };
+    } catch (e: any) {
+      return { ok: false, message: `No se pudo hablar con la Mac: ${String(e?.message || e)}` };
+    }
+  };
+  const sendLangBaseTimingRef = useRef(sendLangBaseTiming);
+  sendLangBaseTimingRef.current = sendLangBaseTiming;
+
   const handleExportMasterVideo = async (mode?: unknown) => {
     const stemOnly = mode === 'solo-audio';
     const stemDone = (ok: boolean, message: string) => {
@@ -17684,22 +17743,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             }
           }
 
-          const srtText = captions
-            .map((c, idx) => {
-              const fmt = (sec: number) => {
-                // Redondear a milisegundos enteros primero para no producir ",1000"
-                const totalMs = Math.max(0, Math.round(sec * 1000));
-                const h = Math.floor(totalMs / 3600000);
-                const m = Math.floor((totalMs % 3600000) / 60000);
-                const s = Math.floor((totalMs % 60000) / 1000);
-                const ms = totalMs % 1000;
-                return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(
-                  s
-                ).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
-              };
-              return `${idx + 1}\n${fmt(c.start)} --> ${fmt(c.end)}\n${formatCaptionTextCase(c.text)}`;
-            })
-            .join('\n\n');
+          const srtText = buildTimelineSrtText();
 
           const serverOrigin = getEditorPrimaryServerOrigin();
 
@@ -17894,15 +17938,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             const data = await resp.json();
             if (data.ok && data.langStemOnly) {
               // Solo audio: no video was written; the Mac kept the music and effects for the other languages
-              const checkNote = String(data.check?.note || '').trim();
+              const checkNote = String(data.note || data.check?.note || '').trim();
               stemDone(true, checkNote);
               setRenderProgressPct(100);
               setRenderRemainingSec(0);
               setRenderStageLabel(
-                `✅ Música y efectos del video guardados para los otros idiomas (${data.elapsedLabel || `${data.elapsedSec}s`}).`
+                `✅ Música y efectos del montaje actual guardados para los otros idiomas (${data.elapsedLabel || `${data.elapsedSec}s`}).`
               );
               setStatusMessage(
-                `✅ Música y efectos del video guardados para los otros idiomas en ${data.elapsedLabel || `${data.elapsedSec}s`}. ${checkNote}`
+                `✅ Música y efectos del montaje actual guardados para los otros idiomas en ${data.elapsedLabel || `${data.elapsedSec}s`}. ${checkNote}`
               );
               setIsRenderingVideo(false);
               return;
@@ -18629,6 +18673,21 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       langStemRunnerRef.current = null;
     };
   }, [langStemRunnerRef]);
+  useEffect(() => {
+    if (!langBaseRunnerRef) return;
+    langBaseRunnerRef.current = async () => {
+      // The shared montage (the Mac's) first: a browser that has just opened the documentary may be on an older copy
+      const docIdNow = montageActiveDocIdRef.current;
+      if (docIdNow) {
+        await syncMontageWithMacRef.current(docIdNow).catch(() => {});
+        await new Promise((r) => window.setTimeout(r, 1500));
+      }
+      return sendLangBaseTimingRef.current();
+    };
+    return () => {
+      langBaseRunnerRef.current = null;
+    };
+  }, [langBaseRunnerRef]);
 
   const activePreset = RESOLUTION_PRESETS[exportResolution];
   const clipProgressRatio = activeClipAtPlayhead

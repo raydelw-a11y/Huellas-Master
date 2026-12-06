@@ -159,6 +159,12 @@ interface BaseTiming {
   cues: Cue[];
   sentences: Sentence[];
   hookLines: number;
+  /** The montage's own clock (saveLangBaseTiming) and not an export's subtitles file */
+  fromMontage?: boolean;
+  /** Key of that montage (compared with the one the music and effects were made from) */
+  sig?: string;
+  /** Seconds of the whole finished video, gancho included (0 = not known) */
+  totalSec?: number;
 }
 interface VoiceSegment {
   idx: number;
@@ -655,6 +661,12 @@ export interface LangBaseStemInfo {
   voiceGain: number;
   /** The Spanish voice file that export mixed (its name changes from one documentary to another) */
   voiceFile?: string;
+  /** Montage these sounds were made from (the same key as the timing's: see saveLangBaseTiming) */
+  montageSig?: string;
+  /** Seconds of the finished sound, gancho included */
+  totalSec?: number;
+  /** Set when that montage is not the one of the video in 06_Video_Final (what differs) */
+  differsFromExport?: string;
 }
 
 export const langBaseStemDir = (dataDir: string, docId: string) => path.join(dataDir, 'lang-versions', safeLangDocId(docId), 'base');
@@ -670,7 +682,19 @@ export function clearLangBaseStem(dataDir: string, docId: string): void {
 
 export function saveLangBaseStem(
   dataDir: string,
-  opts: { docId: string; stemFile: string; hookStemFile?: string; hookSec?: number; finalGainDb?: number; voiceGain?: number; videoFile?: string; voiceFile?: string }
+  opts: {
+    docId: string;
+    stemFile: string;
+    hookStemFile?: string;
+    hookSec?: number;
+    finalGainDb?: number;
+    voiceGain?: number;
+    videoFile?: string;
+    voiceFile?: string;
+    montageSig?: string;
+    totalSec?: number;
+    differsFromExport?: string;
+  }
 ): LangBaseStemInfo {
   const dir = langBaseStemDir(dataDir, opts.docId);
   fs.mkdirSync(dir, { recursive: true });
@@ -690,9 +714,109 @@ export function saveLangBaseStem(
     voiceGain: Number(opts.voiceGain) > 0 ? Number(opts.voiceGain) : 1,
     // (never a file of the export's own work folder, which is gone by now)
     ...(opts.voiceFile && !String(opts.voiceFile).startsWith(os.tmpdir()) ? { voiceFile: String(opts.voiceFile) } : {}),
+    ...(opts.montageSig ? { montageSig: String(opts.montageSig) } : {}),
+    ...(Number(opts.totalSec) > 0 ? { totalSec: Number(opts.totalSec) } : {}),
+    ...(opts.differsFromExport ? { differsFromExport: String(opts.differsFromExport).slice(0, 400) } : {}),
   };
   fs.writeFileSync(path.join(dir, LANG_STEM_INFO_FILE), JSON.stringify(info), 'utf8');
   return info;
+}
+
+// -- the clock of the other languages -------------------------------------------------------------------------
+
+/**
+ * Key of a montage's sound and clock, from what the editor sends to export it: clips with their cuts, speeds and
+ * volumes, music, voice, Intro / Outro left out and subtitles, plus the gancho's version when it goes in front
+ * ('' = no gancho). Links (they change with the tunnel and the proxies) are left out and numbers are rounded to
+ * the millisecond, so the same montage always gives the same key.
+ */
+export function langMontageKey(body: any, hookVersion: string): string {
+  const clean = (v: any): any => {
+    if (Array.isArray(v)) return v.map(clean);
+    if (v && typeof v === 'object') {
+      const out: Record<string, any> = {};
+      for (const k of Object.keys(v).sort()) {
+        const x = v[k];
+        if (/url|src/i.test(k) || x === undefined) continue;
+        if (typeof x === 'string' && /^(https?:|data:|blob:)/i.test(x)) continue;
+        out[k] = clean(x);
+      }
+      return out;
+    }
+    if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : 0;
+    return v;
+  };
+  const key = JSON.stringify(
+    clean({
+      clips: Array.isArray(body?.clips) ? body.clips : [],
+      musicTracks: Array.isArray(body?.musicTracks) ? body.musicTracks : [],
+      voiceoverStartSec: Number(body?.voiceoverStartSec) || 0,
+      voiceoverVolume: Number(body?.voiceoverVolume) || 0,
+      voiceoverGainDb: Number(body?.voiceoverGainDb) || 0,
+      sunoSilenceGapSec: Number(body?.sunoSilenceGapSec) || 0,
+      sunoMasterVolume: Number(body?.sunoMasterVolume) || 0,
+      hiddenBrandRanges: Array.isArray(body?.hiddenBrandRanges) ? body.hiddenBrandRanges : [],
+      srt: String(body?.srtContent || '').replace(/\r/g, '').trim(),
+      hook: hookVersion || 'sin-gancho',
+    })
+  );
+  return crypto.createHash('sha1').update(key, 'utf8').digest('hex');
+}
+// The subtitles of the documentary as it is montado NOW, on the finished video's clock (Intro / Outro left out,
+// the gancho in front when it is on). The editor sends them whenever the languages panel makes something, and
+// every 16:9 export and "solo audio" run leaves them too, so the other languages never depend on an export.
+
+const LANG_TIMING_SRT = 'subtitulos_montaje.srt';
+const LANG_TIMING_INFO = 'tiempos.json';
+
+export interface LangBaseTimingInfo {
+  version: 1;
+  /** When this clock was saved (it is only rewritten when the montage changes) */
+  at: number;
+  /** Key of the montage's sound and clock: subtitles, clips, music, voice, Intro / Outro and gancho */
+  sig: string;
+  /** Seconds of gancho in front (0 = none) */
+  hookSec: number;
+  /** Seconds of the whole finished video, gancho included */
+  totalSec: number;
+  source: 'editor' | 'export' | 'solo-audio';
+}
+
+export function saveLangBaseTiming(
+  dataDir: string,
+  opts: { docId: string; srt: string; sig: string; hookSec: number; totalSec: number; source: LangBaseTimingInfo['source'] }
+): LangBaseTimingInfo {
+  const dir = langBaseStemDir(dataDir, opts.docId);
+  fs.mkdirSync(dir, { recursive: true });
+  const info: LangBaseTimingInfo = {
+    version: 1,
+    at: Date.now(),
+    sig: String(opts.sig || ''),
+    hookSec: Math.max(0, Number(opts.hookSec) || 0),
+    totalSec: Math.max(0, Number(opts.totalSec) || 0),
+    source: opts.source,
+  };
+  // Both files whole or not at all; the description last (it is what says the subtitles are there)
+  const put = (name: string, data: string) => {
+    const tmp = path.join(dir, `.${name}.${process.pid}.tmp`);
+    fs.writeFileSync(tmp, data, 'utf8');
+    fs.renameSync(tmp, path.join(dir, name));
+  };
+  put(LANG_TIMING_SRT, String(opts.srt || ''));
+  put(LANG_TIMING_INFO, JSON.stringify(info));
+  return info;
+}
+
+export function readLangBaseTiming(dataDir: string, docId: string): { info: LangBaseTimingInfo; srtFile: string } | null {
+  try {
+    const dir = langBaseStemDir(dataDir, docId);
+    const info = JSON.parse(fs.readFileSync(path.join(dir, LANG_TIMING_INFO), 'utf8')) as LangBaseTimingInfo;
+    const srtFile = path.join(dir, LANG_TIMING_SRT);
+    if (!info || !(Number(info.at) > 0) || !fs.existsSync(srtFile) || fs.statSync(srtFile).size < 10) return null;
+    return { info, srtFile };
+  } catch {
+    return null;
+  }
 }
 
 export function readLangBaseStem(dataDir: string, docId: string): { info: LangBaseStemInfo; stemFile: string; hookStemFile: string } | null {
@@ -783,9 +907,69 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
 
   // -- the video's clock -----------------------------------------------------------------------------------
 
+  /** The gancho's spoken lines (on its own clock, which is the finished video's: it goes first), in order */
+  const hookVoiceLines = (doc: any): Cue[] => {
+    if (!deps.readHookBlock) return [];
+    try {
+      const hook = deps.readHookBlock(doc.id);
+      const lines: Cue[] = [];
+      for (const p of Array.isArray(hook?.audio) ? hook.audio : []) {
+        if (p?.kind !== 'voice' || !(Number(p.volume) > 0.001) || !(Number(p.durSec) > 0.2)) continue;
+        const text = normText(p.display || p.text || '');
+        if (!text) continue;
+        const start = Math.max(0, Number(p.startSec) || 0);
+        lines.push({ start, end: start + Number(p.durSec), text });
+      }
+      return lines.sort((a, b) => a.start - b.start);
+    } catch {
+      return [];
+    }
+  };
+  /** Sentences of a clock whose first `hookLines` cues are the gancho's lines (each one a sentence of its own) */
+  const baseFromCues = (cues: Cue[], hookLines: number) => {
+    const hookCueSet = new Set(cues.slice(0, hookLines));
+    return [
+      ...cues.slice(0, hookLines).map((c) => ({ start: c.start, end: c.end, text: c.text, cues: [c] })),
+      ...groupCuesIntoSentences(cues.filter((c) => !hookCueSet.has(c))),
+    ].map((s, idx) => ({ idx, start: s.start, end: s.end, text: s.text, key: sentenceKey(s.text), cues: s.cues }));
+  };
+
   const loadBase = (doc: any): { base: BaseTiming | null; error: string } => {
     const root = docRoot(doc);
     if (!root) return { base: null, error: 'No se encontró la carpeta del documental en este Mac.' };
+    // 1. The montage's own clock (the editor's current montage, or the last export / "solo audio" run that left it)
+    const timing = readLangBaseTiming(deps.dataDir, doc.id);
+    if (timing) {
+      let cues: Cue[] = [];
+      try {
+        cues = parseSrtCues(fs.readFileSync(timing.srtFile, 'utf8'));
+      } catch {}
+      if (cues.length > 0) {
+        let hookLines = 0;
+        if (timing.info.hookSec > 0) {
+          const lines = hookVoiceLines(doc);
+          if (lines.length > 0 && lines[lines.length - 1].end <= cues[0].start + 0.5) {
+            hookLines = lines.length;
+            cues = [...lines, ...cues];
+          }
+        }
+        return {
+          base: {
+            file: timing.srtFile,
+            fileName: 'Montaje actual',
+            mtimeMs: timing.info.at,
+            cues,
+            sentences: baseFromCues(cues, hookLines),
+            hookLines,
+            fromMontage: true,
+            sig: timing.info.sig,
+            totalSec: timing.info.totalSec,
+          },
+          error: '',
+        };
+      }
+    }
+    // 2. A documentary exported before the montage's clock was kept: the subtitles that export left
     const find = (name: string) => {
       for (const dir of [path.join(root, '01_Guion_y_SEO'), root]) {
         const f = path.join(dir, name);
@@ -806,7 +990,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       return {
         base: null,
         error:
-          'Todavía no hay subtítulos del video final. Exporta el video en el editor: al empezar deja Subtitulos.srt en 01_Guion_y_SEO, y de ahí salen los tiempos.',
+          'Todavía no hay tiempos del montaje. Pulsa «Crear .srt» o «Crear audio completo» en un idioma: se toman del montaje que tiene ahora el editor (no hace falta exportar el video).',
       };
     }
     let cues: Cue[] = [];
@@ -822,30 +1006,15 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     // a gancho switched off, or turned on after that export, is not in the video, its music or its clock.
     let hookLines = 0;
     const exportHadHook = finals.some((f) => path.basename(f) === 'Subtitulos_con_gancho.srt');
-    if (path.basename(file) !== 'Subtitulos.srt' && exportHadHook && deps.readHookBlock) {
-      try {
-        const hook = deps.readHookBlock(doc.id);
-        const lines: Cue[] = [];
-        for (const p of Array.isArray(hook?.audio) ? hook.audio : []) {
-          if (p?.kind !== 'voice' || !(Number(p.volume) > 0.001) || !(Number(p.durSec) > 0.2)) continue;
-          const text = normText(p.display || p.text || '');
-          if (!text) continue;
-          const start = Math.max(0, Number(p.startSec) || 0);
-          lines.push({ start, end: start + Number(p.durSec), text });
-        }
-        lines.sort((a, b) => a.start - b.start);
-        if (lines.length > 0 && lines[lines.length - 1].end <= cues[0].start + 0.5) {
-          hookLines = lines.length;
-          cues = [...lines, ...cues];
-        }
-      } catch {}
+    if (path.basename(file) !== 'Subtitulos.srt' && exportHadHook) {
+      const lines = hookVoiceLines(doc);
+      if (lines.length > 0 && lines[lines.length - 1].end <= cues[0].start + 0.5) {
+        hookLines = lines.length;
+        cues = [...lines, ...cues];
+      }
     }
-    const hookCueSet = new Set(cues.slice(0, hookLines));
     // Each gancho line is a sentence of its own, whatever its punctuation
-    const sentences = [
-      ...cues.slice(0, hookLines).map((c) => ({ start: c.start, end: c.end, text: c.text, cues: [c] })),
-      ...groupCuesIntoSentences(cues.filter((c) => !hookCueSet.has(c))),
-    ].map((s, idx) => ({ idx, start: s.start, end: s.end, text: s.text, key: sentenceKey(s.text), cues: s.cues }));
+    const sentences = baseFromCues(cues, hookLines);
     return {
       base: { file, fileName: path.basename(file), mtimeMs: mt(file), cues, sentences, hookLines },
       error: '',
@@ -984,7 +1153,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       c.srt = { cues: cues.length, baseFile: base.fileName, baseMtimeMs: base.mtimeMs, at: Date.now() };
     });
     job.done = job.total;
-    job.step = `Listo: ${cues.length} subtítulos con los tiempos de ${base.fileName}.`;
+    job.step = `Listo: ${cues.length} subtítulos con los tiempos ${base.fromMontage ? 'del montaje actual' : `de ${base.fileName}`}.`;
   };
 
   /** Length of the finished video, when its file is on this Mac (never asks iCloud for a file it has evicted) */
@@ -1056,7 +1225,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   const baseStemProblem = (docId: string, base: BaseTiming | null): string => {
     const stem = readLangBaseStem(deps.dataDir, docId);
     if (!stem) {
-      return 'Todavía no están guardados la música y los efectos de este video sin la voz en español. Pulsa «Crear audio completo» en el idioma: se preparan solos (unos minutos, sin volver a exportar el video) y después se mezcla la voz.';
+      return 'Todavía no están guardados la música y los efectos de este montaje sin la voz en español. Pulsa «Crear audio completo» en el idioma: se preparan solos (unos minutos, sin exportar el video) y después se mezcla la voz.';
+    }
+    // The montage's own clock: the music and effects belong to it only if they were made from that same montage
+    if (base?.fromMontage) {
+      if (stem.info.montageSig && stem.info.montageSig === base.sig) return '';
+      return 'El montaje cambió desde que se prepararon la música y los efectos sin voz (clips, música, voz, Intro / Outro o gancho). Pulsa «Crear audio completo» en el idioma: se preparan de nuevo solos (unos minutos) y después se mezcla la voz.';
     }
     // Subtitulos.srt is written when an export starts and this track when it ends: an older track is another export's
     if (base && stem.info.at < base.mtimeMs - 5000) {
@@ -1259,7 +1433,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const plan = planVoicePlacement(
       takes.map((t) => ({ start: t.seg.start, esDur: t.seg.end - t.seg.start, dur: t.pcm.length / SR }))
     );
-    const videoSec = await probeFinalVideoSec(root);
+    // The montage's own length when it is known (gancho included); otherwise the exported video's
+    const videoSec = base.totalSec && base.totalSec > 0 ? base.totalSec : await probeFinalVideoSec(root);
     const lastEnd = plan[plan.length - 1].at + plan[plan.length - 1].outDur;
     const totalSec = Math.max(lastEnd + 0.5, videoSec);
     const master = new Float32Array(Math.ceil(totalSec * SR));
@@ -1829,17 +2004,24 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
               voiceBlocks: voiceBlockCount,
               hookLines: base.hookLines,
               endSec: base.cues[base.cues.length - 1].end,
+              fromMontage: Boolean(base.fromMontage),
+              totalSec: base.totalSec || 0,
             }
           : null,
         baseError,
         // '' = the export left the music and effects without voice, so a voice comes out as a full mix too
         baseStemProblem: baseStemProblem(docId, base),
+        // The music and effects were made from a montage that is not the one of the exported video
+        stemDiffersFromExport: (() => {
+          const stem = readLangBaseStem(deps.dataDir, docId);
+          return stem && !baseStemProblem(docId, base) ? String(stem.info.differsFromExport || '') : '';
+        })(),
         thumbSource: thumbLines.join('\n'),
         seoSource: { title: seo.title, descriptionChars: seo.description.length },
         // Where the Spanish pieces are in the documentary's folder (they stay in their own folders)
         spanishFiles: root
           ? {
-              srt: base ? path.join(path.basename(root), path.relative(root, base.file)) : '',
+              srt: base && !base.fromMontage ? path.join(path.basename(root), path.relative(root, base.file)) : '',
               thumbnails: (['horizontal', 'vertical'] as const)
                 .filter((o) => officialThumb(o))
                 .map((o) => path.join(path.basename(root), path.relative(root, officialThumbFile(root, o)))),

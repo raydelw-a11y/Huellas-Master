@@ -76,10 +76,15 @@ interface LangStatus {
     voiceBlocks?: number;
     hookLines: number;
     endSec: number;
+    /** The clock is the montage's own (sent by the editor, or left by the last export / solo audio run) */
+    fromMontage?: boolean;
+    totalSec?: number;
   } | null;
   baseError: string;
-  /** '' = the last export left the music and effects without the Spanish voice */
+  /** '' = the music and effects without the Spanish voice of this montage are kept */
   baseStemProblem?: string;
+  /** The kept music and effects are of a montage that is not the exported video's (what differs) */
+  stemDiffersFromExport?: string;
   thumbSource: string;
   seoSource?: { title: string; descriptionChars: number };
   spanishFiles?: { srt: string; thumbnails: string[] } | null;
@@ -224,8 +229,14 @@ const Chip = ({ tone, children }: { tone: 'done' | 'todo' | 'warn' | 'busy'; chi
 export default function LanguagesStage({
   docId,
   prepareBaseStem,
+  prepareBaseTiming,
 }: {
   docId: string;
+  /**
+   * Sends the montage the editor has now to the Mac as the clock of subtitles and audio (with the gancho when it
+   * is on), so nothing here needs the video to be exported. Called before every subtitles or audio piece.
+   */
+  prepareBaseTiming?: () => Promise<{ ok: boolean; message: string }>;
   /**
    * Redoes the documentary's music and effects without the Spanish voice (the editor's "solo audio" run). The
    * audio button of a language calls it first whenever that track is missing.
@@ -247,12 +258,12 @@ export default function LanguagesStage({
   const docIdRef = useRef(docId);
   docIdRef.current = docId;
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<LangStatus | null> => {
     const askedFor = docId;
     try {
       const resp = await fetch(langApi(`/api/lang-versions?docId=${encodeURIComponent(askedFor)}`), { cache: 'no-store' });
       const data = await resp.json().catch(() => null);
-      if (docIdRef.current !== askedFor) return;
+      if (docIdRef.current !== askedFor) return null;
       if (!resp.ok || !data?.ok) {
         // No JSON at all: the request did not reach the Mac's server (its link changes when it restarts)
         setLoadError(
@@ -260,14 +271,42 @@ export default function LanguagesStage({
             ? `${data.error} Reintentando…`
             : 'La Mac todavía no responde por la conexión remota (se acaba de reiniciar o su enlace cambió). Reintentando solo cada pocos segundos…'
         );
-        return;
+        return null;
       }
       setLoadError('');
       setStatus(data as LangStatus);
+      return data as LangStatus;
     } catch {
       if (docIdRef.current === askedFor) setLoadError('No se pudo hablar con la Mac. Comprueba que está encendida; se reintenta solo cada pocos segundos.');
+      return null;
     }
   }, [docId]);
+
+  /**
+   * Subtitles and audio follow the montage the editor has now (not the last exported video): it is sent to the
+   * Mac first. Answers the fresh state, or null when there is no clock to work with.
+   */
+  const refreshBaseTiming = async (code: string): Promise<LangStatus | null> => {
+    if (!prepareBaseTiming) return status;
+    setNotice(code, '⏱️ Tomando los tiempos del montaje actual del editor…');
+    let r: { ok: boolean; message: string };
+    try {
+      r = await prepareBaseTiming();
+    } catch (e: any) {
+      r = { ok: false, message: String(e?.message || e || 'No se pudieron tomar los tiempos del montaje.') };
+    }
+    const fresh = (await load()) || status;
+    if (!r.ok) {
+      if (!fresh?.base) {
+        setNotice(code, `⚠️ ${r.message}`);
+        return null;
+      }
+      setNotice(code, `⚠️ No se pudieron tomar los tiempos del montaje actual (${r.message}); se usan los últimos guardados.`);
+    } else {
+      setNotice(code, '');
+    }
+    return fresh;
+  };
 
   useEffect(() => {
     setStatus(null);
@@ -328,10 +367,15 @@ export default function LanguagesStage({
     setBusy((b) => ({ ...b, [key]: true }));
     setNotice(lang.code, '');
     try {
-      // One button for the whole audio: when the video's music and effects without the Spanish voice are not
-      // kept yet (or belong to an older export), they are made first, and the voice and the mix follow.
-      if (kind === 'voice' && status?.baseStemProblem && prepareBaseStem) {
-        setStemPrep({ lang: lang.code, label: 'Preparando la música y los efectos del video (unos 8 minutos para un video de 20, una sola vez)…' });
+      let current = status;
+      if (kind === 'srt' || kind === 'voice') {
+        current = await refreshBaseTiming(lang.code);
+        if (!current?.base) return;
+      }
+      // One button for the whole audio: when this montage's music and effects without the Spanish voice are not
+      // kept yet (or belong to another montage), they are made first, and the voice and the mix follow.
+      if (kind === 'voice' && current?.baseStemProblem && prepareBaseStem) {
+        setStemPrep({ lang: lang.code, label: 'Preparando la música y los efectos del montaje actual (unos 8 minutos para un video de 20, una sola vez)…' });
         const poll = window.setInterval(async () => {
           try {
             const r = await fetch(langApi('/api/editor/render-status'), { cache: 'no-store' });
@@ -385,6 +429,8 @@ export default function LanguagesStage({
   // Nothing is downloaded and no folder is opened: the Mac writes the Spanish pieces into their folder and says where
   const reveal = async (code: string, kind: LangKind | 'mix', orientation?: Orientation) => {
     setNotice(code, '');
+    // The Spanish subtitles too: those of the montage the editor has now
+    if (code === 'es' && kind === 'srt' && !(await refreshBaseTiming('es'))?.base) return;
     try {
       const resp = await post('/api/lang-versions/reveal', { docId, lang: code, kind, orientation });
       const data = await resp.json().catch(() => null);
@@ -459,7 +505,7 @@ export default function LanguagesStage({
               <Chip tone="done">✓ El del documental</Chip>
               <span className="text-[11px] text-slate-400">Se crea en sus etapas (2, 3, 7 y 9); de él salen los demás idiomas.</span>
             </div>
-            {base && !isPhone() && (
+            {(base || prepareBaseTiming) && !isPhone() && (
               <button
                 type="button"
                 onClick={() => void reveal('es', 'srt')}
@@ -471,18 +517,39 @@ export default function LanguagesStage({
             )}
           </div>
           {notices.es && <div className="text-[11px] font-semibold text-emerald-300 break-all">{notices.es}</div>}
-          <div className={`text-[11px] leading-snug ${base ? 'text-slate-400' : 'text-amber-300 font-semibold'}`}>
+          <div className={`text-[11px] leading-snug ${base || prepareBaseTiming ? 'text-slate-400' : 'text-amber-300 font-semibold'}`}>
             {base ? (
+              base.fromMontage ? (
+                <>
+                  ⏱️ Subtítulos y audio usan los tiempos del <strong className="text-sky-200">montaje actual del editor</strong>{' '}
+                  (sin necesidad de exportar el video; se vuelven a tomar al crear cada pieza, último cambio{' '}
+                  {whenLabel(base.mtimeMs)}): {base.cues} subtítulos, {base.sentences} frases, hasta el minuto {clock(base.endSec)}
+                  {base.hookLines > 0 ? `, con las ${base.hookLines} líneas del gancho de apertura delante` : ''}.
+                </>
+              ) : (
+                <>
+                  ⏱️ Subtítulos y audio usan por ahora los tiempos de <strong className="text-sky-200">{base.fileName}</strong> (del
+                  video exportado el {whenLabel(base.mtimeMs)}): {base.cues} subtítulos, {base.sentences} frases, hasta el minuto{' '}
+                  {clock(base.endSec)}
+                  {base.hookLines > 0 ? `, con las ${base.hookLines} líneas del gancho de apertura delante` : ''}. Al crear una pieza
+                  se toman los del montaje actual del editor.
+                </>
+              )
+            ) : prepareBaseTiming ? (
               <>
-                ⏱️ Subtítulos y audio usan los tiempos de <strong className="text-sky-200">{base.fileName}</strong> (del video
-                exportado el {whenLabel(base.mtimeMs)}): {base.cues} subtítulos, {base.sentences} frases, hasta el minuto{' '}
-                {clock(base.endSec)}
-                {base.hookLines > 0 ? `, con las ${base.hookLines} líneas del gancho de apertura delante` : ''}.
+                ⏱️ Subtítulos y audio se harán con los tiempos del montaje actual del editor (con el gancho si está activado): se
+                toman al pulsar «Crear .srt» o «Crear audio completo». No hace falta exportar el video.
               </>
             ) : (
               <>⚠️ Subtítulos y audio: {status.baseError}</>
             )}
           </div>
+          {status.stemDiffersFromExport && (
+            <div className="text-[11px] leading-snug text-amber-300 font-semibold">
+              ⚠️ El audio en otros idiomas va con el montaje actual, que no es el del video exportado ({status.stemDiffersFromExport.replace(/\.$/, '')}).
+              Si ese video ya está en YouTube, su audio en otros idiomas no coincidirá: exporta y sube el video de nuevo.
+            </div>
+          )}
           {status.spanishFiles && (status.spanishFiles.srt || status.spanishFiles.thumbnails.length > 0) && (
             <div className="text-[10px] text-slate-500 break-all leading-snug">
               📁 En la Mac, en sus carpetas de siempre:{' '}
@@ -765,10 +832,10 @@ export default function LanguagesStage({
                         ) : (
                           <button
                             type="button"
-                            disabled={!status?.hasFolder || !base || Boolean(busy[`${lang.code}|srt`])}
+                            disabled={!status?.hasFolder || (!base && !prepareBaseTiming) || Boolean(busy[`${lang.code}|srt`])}
                             onClick={() => void start(lang, 'srt')}
                             className={BTN_MAKE}
-                            title="Los mismos subtítulos y tiempos que el español, traducidos"
+                            title="Los mismos subtítulos y tiempos que el español del montaje actual (con el gancho si está activado), traducidos"
                           >
                             {lang.srt ? '🔁 Volver a crear el .srt' : '✨ Crear .srt'}
                           </button>
@@ -817,13 +884,13 @@ export default function LanguagesStage({
                         ) : (
                           <button
                             type="button"
-                            disabled={!status?.hasFolder || !base || Boolean(busy[`${lang.code}|voice`]) || Boolean(stemPrep)}
+                            disabled={!status?.hasFolder || (!base && !prepareBaseTiming) || Boolean(busy[`${lang.code}|voice`]) || Boolean(stemPrep)}
                             onClick={() => void start(lang, 'voice')}
                             className={BTN_MAKE}
                             title={
                               base
-                                ? `Un solo paso: ${status?.baseStemProblem ? 'prepara la música y los efectos del video (unos 8 minutos para un video de 20, una sola vez), ' : ''}graba las ${lang.voiceCallsLeft} grabación(es) de voz que faltan (cada una gasta una de la cuota diaria de voz; las ya hechas se reutilizan) y lo mezcla todo en el archivo para YouTube`
-                                : undefined
+                                ? `Un solo paso con el montaje actual del editor: ${status?.baseStemProblem ? 'prepara su música y sus efectos sin voz (unos 8 minutos para un video de 20, una sola vez por montaje), ' : ''}graba las ${lang.voiceCallsLeft} grabación(es) de voz que faltan (cada una gasta una de la cuota diaria de voz; las ya hechas se reutilizan) y lo mezcla todo en el archivo para YouTube`
+                                : 'Toma los tiempos del montaje actual del editor, prepara su música y sus efectos sin voz, graba la voz y lo mezcla todo (no hace falta exportar el video)'
                             }
                           >
                             {preparingStem
