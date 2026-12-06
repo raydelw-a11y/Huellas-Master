@@ -32403,7 +32403,7 @@ app.post('/api/hook-block/render', (req, res) => {
         }
       }
       fs.renameSync(tmp, path.join(dir, fileName));
-      writeFileAtomicUtf8(path.join(dir, 'vista.json'), JSON.stringify({ fileName, builtAt: stamp, hookUpdatedAt: hook.updatedAt, durationSec: info.totalSec, lufs: info.lufs, provisionalMusic: info.provisionalMusic, missingVoice: info.missingVoice }));
+      writeFileAtomicUtf8(path.join(dir, 'vista.json'), JSON.stringify({ fileName, builtAt: stamp, hookUpdatedAt: hook.updatedAt, durationSec: info.totalSec, lufs: info.lufs, provisionalMusic: info.provisionalMusic, missingVoice: info.missingVoice, captionsOn: Boolean(captionSetup?.style) && !hook.captionsOff }));
       job.status = 'done';
       job.step = 'Listo';
       job.pct = 100;

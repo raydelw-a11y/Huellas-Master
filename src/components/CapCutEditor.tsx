@@ -12799,7 +12799,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // Opción C: the gancho montado (its own video on the Mac, data/hook-blocks) on its own track at the head of the
   // timeline (user, 12/06/2026). The documentary's clock does not move: the gancho only joins it in the export.
   // Clicking the block plays it in the viewer.
-  const [hookTrackInfo, setHookTrackInfo] = useState<{ docId: string; url: string; sec: number; builtAt: number; hook: HookBlock | null } | null>(null);
+  const [hookTrackInfo, setHookTrackInfo] = useState<{ docId: string; url: string; sec: number; builtAt: number; hook: HookBlock | null; captionsOn: boolean; rendering: boolean } | null>(null);
   const hookVideoRef = useRef<HTMLVideoElement | null>(null);
   /** The gancho's own video is playing in the viewer (Play / Pause then work on it) */
   const [hookVideoPlaying, setHookVideoPlaying] = useState<boolean>(false);
@@ -12852,6 +12852,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           sec: Number(data.preview?.durationSec) || Number(data.durationSec) || 0,
           builtAt: Number(data.preview?.builtAt) || 0,
           hook: data.hook && Array.isArray(data.hook.video) ? (data.hook as HookBlock) : null,
+          // (a montage saved before this was noted carries its subtitles)
+          captionsOn: data.preview?.captionsOn !== false,
+          rendering: data.job?.kind === 'render' && data.job?.status === 'running',
         });
       } catch {
         /* the Mac is not reachable now: read again later */
@@ -12872,6 +12875,59 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     };
   }, [isHookDoc, activeDoc?.id]);
   const hookTrack = hookTrackInfo && hookTrackInfo.docId === activeDoc?.id ? hookTrackInfo : null;
+  // The editor's captions switch (the 16:9 one: the gancho's montage is 16:9) also decides whether the gancho
+  // writes its spoken lines; the export already followed it, now its montage (timeline and Play) does too
+  const hookCaptionsWanted = resolveDocCaptionsOn(activeDoc?.promptConfig, '16:9');
+  const hookCaptionReqRef = useRef('');
+  useEffect(() => {
+    if (!hookTrack?.url || hookTrack.rendering || !hookTrack.hook) return;
+    const want = hookCaptionsWanted && !hookTrack.hook.captionsOff;
+    if (want === hookTrack.captionsOn) return;
+    const key = `${hookTrack.docId}|${hookTrack.builtAt}|${want}`;
+    if (hookCaptionReqRef.current === key) return;
+    hookCaptionReqRef.current = key;
+    const captionColorHex = captionColor === 'amber' ? '#fde047' : captionColor === 'custom' ? captionCustomColor : '#ffffff';
+    void fetch(`${getEditorPrimaryServerOrigin()}/api/hook-block/render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        docId: hookTrack.docId,
+        captions: want
+          ? {
+              style: {
+                fontFamily: captionFontFamily,
+                fontSize: captionFontSize16x9,
+                color: captionColorHex,
+                bgStyle: captionBgStyle,
+                shadowStyle: captionShadowStyle,
+                bgColor: captionBgColor,
+                bgOpacity: captionBgOpacity,
+                bottomPct: captionBottomPct,
+                animIn: captionAnimIn,
+                animOut: captionAnimOut,
+                animDur: captionAnimDur,
+              },
+              textCase: captionTextCase,
+              maxChars: 64,
+            }
+          : false,
+      }),
+    })
+      .then((r) => r.json().catch(() => null))
+      .then((d) => {
+        if (d?.ok) {
+          setStatusMessage(
+            want
+              ? '🎣 Subtítulos encendidos: la Mac vuelve a montar el gancho con sus frases escritas (un par de minutos).'
+              : '🎣 Subtítulos apagados: la Mac vuelve a montar el gancho sin subtítulos (un par de minutos).'
+          );
+        } else hookCaptionReqRef.current = '';
+      })
+      .catch(() => {
+        hookCaptionReqRef.current = '';
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hookTrack?.docId, hookTrack?.builtAt, hookTrack?.captionsOn, hookTrack?.rendering, hookTrack?.hook?.captionsOff, hookCaptionsWanted]);
   // Playing the documentary closes the gancho's player
   useEffect(() => {
     if (isPlaying) setHookPlayerOpen(false);
