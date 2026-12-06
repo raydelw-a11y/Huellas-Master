@@ -13023,6 +13023,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       const o = String(getMediaBridgeSnapshot().activeOrigin || getOrderedMediaBridgeBases()[0] || '').replace(/\/+$/, '');
       return o && o !== window.location.origin ? o : '';
     };
+    let found = false;
     const read = async () => {
       // Away from the Mac the page learns its address a few seconds after loading: wait for it
       if (!isLocalMediaRuntimeOrigin() && !macOrigin()) return;
@@ -13032,6 +13033,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         const data = await resp.json().catch(() => null);
         if (!alive || !resp.ok || !data?.ok) return;
         const url = data.preview?.url ? withTunnelAccessParam(`${origin}${String(data.preview.url)}`) : '';
+        found = true;
         setHookTrackInfo({
           docId,
           url,
@@ -13043,7 +13045,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       }
     };
     void read();
-    const timer = setInterval(read, 20_000);
+    // Every 4 s until the Mac answers the first time, then every 20 s (a new montage shows up by itself)
+    let ticks = 0;
+    const timer = setInterval(() => {
+      ticks += 1;
+      if (!found || ticks % 5 === 0) void read();
+    }, 4_000);
     const unsubscribe = subscribeMediaBridge(() => void read());
     return () => {
       alive = false;
@@ -20887,6 +20894,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     controls
                     playsInline
                     className="w-full h-full object-contain"
+                    // Starts as soon as it can (a long load over the tunnel can outlast autoplay); if the browser refuses
+                    // to start with sound, the player's own ▶ is there
+                    onCanPlay={(e) => {
+                      const v = e.currentTarget;
+                      if (v.paused && v.currentTime < 0.05 && !v.dataset.tried) {
+                        v.dataset.tried = '1';
+                        void v.play().catch(() => {});
+                      }
+                    }}
                     onEnded={() => setHookPlayerOpen(false)}
                   />
                   <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 border border-amber-500/50 text-[11px] font-bold text-amber-200">
