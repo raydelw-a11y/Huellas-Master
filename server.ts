@@ -31508,6 +31508,11 @@ const findHookSong = (docId: string) => HOOK_SONG_NAMES.map((n) => path.join(hoo
 // The gancho starts quiet and ends at full drive: the first line is spoken without hurry, the rest like a trailer
 /** Seconds the brand Intro takes to fade in (picture and sound) when a gancho plays in front of it */
 const HOOK_INTRO_FADE_IN_SEC = 1;
+// The gancho as a quick tour of the documentary (since 12/06/2026)
+const HOOK_VOICE_STYLE_TOUR =
+  'Speak as the narrator of a history documentary that opens with a quick tour of its story: a deep, warm voice full of ' +
+  'curiosity and quiet wonder, lively and engaged, keeping a steady forward pace with a short breath between phrases, as ' +
+  'someone revealing astonishing true discoveries. Never a shouting movie-trailer voice, never cheerful, never casual.';
 const HOOK_VOICE_STYLE_CALM =
   'Speak as the narrator of a history documentary in its first minute: a deep, warm, calm voice, unhurried, close to the ' +
   'microphone, leaving a short breath after every phrase, as someone who begins to tell a true story. Serious and human. ' +
@@ -31518,11 +31523,11 @@ async function ensureHookVoiceLine(
   docId: string,
   text: string,
   cfg: { voice: string; language: string },
-  mood: 'calm' | 'drive'
+  mood: 'calm' | 'drive' | 'tour'
 ): Promise<{ key: string; file: string; durSec: number; fresh: boolean }> {
   const voiceDir = path.join(hookBlockDirFor(docId), 'voz');
   fs.mkdirSync(voiceDir, { recursive: true });
-  const style = mood === 'calm' ? HOOK_VOICE_STYLE_CALM : VIRAL_TRAILER_VOICE_STYLE;
+  const style = mood === 'calm' ? HOOK_VOICE_STYLE_CALM : mood === 'tour' ? HOOK_VOICE_STYLE_TOUR : VIRAL_TRAILER_VOICE_STYLE;
   const key = sha1Of(`g2|${mood}|${cfg.voice}|${cfg.language}|${style}|${text}`).slice(0, 16);
   const wav = path.join(voiceDir, `${key}.wav`);
   const metaFile = path.join(voiceDir, `${key}.json`);
@@ -31534,7 +31539,7 @@ async function ensureHookVoiceLine(
     text,
     voice: cfg.voice,
     style: 'dramatic',
-    speed: mood === 'calm' ? 'medium' : 'fast',
+    speed: mood === 'drive' ? 'fast' : 'medium',
     language: cfg.language,
     consistencyMode: true,
     customStyleDescription: style,
@@ -31568,18 +31573,18 @@ function buildHookBlockOrder(doc: any, scenesDoc: any): string {
     .filter(Boolean)
     .slice(0, 10);
   const rules = [
-    `Act as the editor of a prestige history documentary. Write the COLD OPEN (we call it "gancho") that plays at the very start of the documentary "${title}", BEFORE the channel's brand intro, in neutral Latin American Spanish: about 45 seconds, unhurried, built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it).`,
-    `GOAL: the viewer has just clicked. Invite them in and make them want to watch to the end. It is NOT a summary and it is NOT a trailer: no rush, no shouting, no rapid cuts. It is calm, human and intriguing, like the first minute of a great documentary.`,
-    `SHAPE: (1) It opens with 4 or 5 seconds of picture alone, no voice: ONE scene of a small, concrete thing — an object, a gesture, a pair of hands at work, a face. (2) Then three spoken lines, each over one or two long shots that dissolve into each other. (3) Under the MIDDLE line the picture moves forward in time: two or three scenes of the same kind of view at different moments, each with its year shown small in a corner. (4) After the last line one single word stays on screen for a moment and the picture goes to black.`,
-    `LINES: exactly 3 spoken lines, 6 to 10 words each, 22 to 30 words in total, said slowly and with air between them. LINE 1 starts from one person or one concrete thing (never a technical fact, never a figure, never a greeting, never "en este video" or "hoy veremos"). LINE 2 is the contrast or the scale that makes it remarkable (here figures and years are welcome). LINE 3 is an open question or an unfinished promise that only the documentary answers. Plain, sober sentences: no exclamation marks, no superlatives, no trailer phrases such as "prepárate" or "nada volverá a ser igual". Write its OWN sentences: never copy the documentary's narration.`,
+    `Act as the editor of a prestige history documentary. Write the COLD OPEN (we call it "gancho") that plays at the very start of the documentary "${title}", BEFORE the channel's brand intro, in neutral Latin American Spanish: about 60 seconds, built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it).`,
+    `GOAL: a QUICK TOUR through the whole documentary that wakes up interest, curiosity and awe. In one minute the viewer glimpses the most striking places, people, moments and figures of the story, from its beginning to its biggest moment, and is left with a question that only the documentary answers. It is NOT a summary and it never tells the ending or the answer. It is NOT an aggressive trailer either: brisk and full of wonder, never shouting, no hype.`,
+    `SHAPE: (1) It opens with about 3 seconds of ONE striking scene alone, no voice. (2) Then 5 or 6 spoken lines that travel through the documentary IN ITS ORDER (the beginning, the turning points, the biggest moment); each line is said over 2 to 4 quick shots of that part of the story, which change every 2 or 3 seconds. (3) Optionally, under the second line the picture jumps forward in time: three scenes of the same subject at successive moments, each with its year shown small in a corner. (4) Before the last line, a few seconds of the most awe-inspiring scenes with only the music. (5) The last line is an open question; one single word stays on screen and the picture fades to black.`,
+    `LINES: 5 or 6 spoken lines, 6 to 12 words each, 45 to 65 words in total. Each line is one surprising, concrete discovery of the story (a person, a place, a scale, a danger, a turn of events), told so that it raises a question: contrast, scale and mystery, never the outcome. LINE 1 starts from one person, one place or one concrete thing (never a greeting, never "en este video" or "hoy veremos"). Figures and years are welcome where they astonish. The LAST line is an open question or an unfinished promise that only the documentary answers. Plain, vivid sentences: no exclamation marks, no empty superlatives, no trailer phrases such as "prepárate" or "nada volverá a ser igual". Write its OWN sentences: never copy the documentary's narration.`,
     trailerLines.length ? `DO NOT REUSE these lines of the documentary's trailer, nor their wording: ${trailerLines.map((l) => `"${l}"`).join(' ')}` : '',
     `FACTS: only facts, figures, names and years that appear in the VOICE texts below. Never invent.`,
     `NUMBERS: in "text" write every number in words as it is spoken ("mil novecientos treinta"); when a line has numbers add "display" with the same sentence using digits ("1930"), without thousands separators. No "display" when the line has no numbers.`,
-    `SCENES: "opening" is a list with ONE scene WITH MOVEMENT for the silent start (the object, gesture or face). Give LINE 1 and LINE 3 one or two scene numbers each ("clips") whose IMAGE shows what the line says; give LINE 2 an empty list. "progress" is a list of 2 or 3 objects {"clip": scene number, "label": "year"} for the middle line: scenes that show the SAME subject from a SIMILAR point of view at successive moments (for a building: the empty lot, the frame half way up, the finished tower), in chronological order; "label" is the year of that moment (four digits), or a very short date or figure of at most 10 characters, taken from the VOICE texts. "burst" is a list of 3 spare scenes, calm and beautiful. Prefer wide, steady, well lit scenes; avoid scenes marked [STILL] (use one only when nothing else shows it). Never use a scene twice in the whole gancho.`,
+    `SCENES: "opening" is a list with ONE striking scene WITH MOVEMENT for the first seconds. Give EVERY line 2 to 4 scene numbers ("clips") whose IMAGE shows what the line says, taken from the part of the documentary the line talks about, so that the gancho travels through the documentary from its start to its end. "progress" is a list of 3 objects {"clip": scene number, "label": "year"} for the second line: scenes that show the SAME subject from a SIMILAR point of view at successive moments, in chronological order; "label" is the year of that moment (four digits), or a very short date or figure of at most 10 characters, taken from the VOICE texts; use an empty list when the story has no such progression. "burst" is a list of 4 to 6 more scenes, the most spectacular and awe-inspiring of the documentary (vast views, scale, motion), for the music-only moment before the last line. Prefer wide, well lit scenes with movement; avoid scenes marked [STILL] (use one only when nothing else shows it). Never use a scene twice in the whole gancho.`,
     `WORD: "word" is ONE word or very short name in capitals (at most 16 characters) that stays on screen at the end: the subject of the documentary (a place, a name). No verbs, no questions.`,
-    `MUSIC: "musicPrompt" is an order in English for a calm instrumental cinematic piece (no vocals, no drums, no hits) of about 40 seconds, with instruments of the documentary's time and place: it starts almost silent on a soft sustained note, a simple slow melody enters, it grows very gently and ends by fading out to silence.`,
+    `MUSIC: "musicPrompt" is an order in English for an instrumental cinematic piece (no vocals, no heavy hits, no metallic impacts) of about 60 seconds, with instruments of the documentary's time and place, full of wonder and discovery: it opens softly, a steady pulse enters after a few seconds and drives a rising melody, it swells to a big awe-inspiring peak near the end and closes on a long sustained chord that fades out to silence.`,
     clean(BRAND_SAFETY_LEXICAL_RULE_EN),
-    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"gancho":{"lines":[{"text":"...","display":"...","clips":[1,2]},{"text":"...","display":"...","clips":[]},{"text":"...","clips":[3]}],"opening":[4],"progress":[{"clip":5,"label":"1929"},{"clip":6,"label":"1930"},{"clip":7,"label":"1931"}],"burst":[8,9,10],"word":"...","musicPrompt":"..."}}`,
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"gancho":{"lines":[{"text":"...","display":"...","clips":[1,2,3]},{"text":"...","clips":[4,5]},{"text":"...","clips":[6,7,8]},{"text":"...","clips":[9,10]},{"text":"...","clips":[11,12,13]},{"text":"...","clips":[14,15]}],"opening":[16],"progress":[{"clip":17,"label":"1929"},{"clip":18,"label":"1930"},{"clip":19,"label":"1931"}],"burst":[20,21,22,23],"word":"...","musicPrompt":"..."}}`,
     `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
   ].filter(Boolean);
   return rules.join('   |   ');
@@ -31655,7 +31660,7 @@ async function buildHookBlockFromRecipe(docId: string, rawRecipe: any, scenesFro
   for (let i = 0; i < recipe.lines.length; i++) {
     job.step = `Voz del gancho: frase ${i + 1} de ${recipe.lines.length}`;
     job.pct = Math.round((i / recipe.lines.length) * 70);
-    const line = await ensureHookVoiceLine(docId, recipe.lines[i].text, voiceCfg, 'calm');
+    const line = await ensureHookVoiceLine(docId, recipe.lines[i].text, voiceCfg, 'tour');
     voice.push({ key: line.key, durSec: line.durSec });
     if (line.fresh && i < recipe.lines.length - 1) await new Promise((r) => setTimeout(r, 6500));
   }
@@ -32288,7 +32293,7 @@ app.post('/api/hook-block/voice', async (req, res) => {
       docId,
       text,
       { voice: String(doc.selectedVoice || 'Charon'), language: String(doc.selectedLanguage || 'es-la') },
-      req.body?.mood === 'drive' ? 'drive' : 'calm'
+      req.body?.mood === 'drive' ? 'drive' : req.body?.mood === 'calm' ? 'calm' : 'tour'
     );
     res.json({ ok: true, voiceKey: line.key, durSec: line.durSec, text });
   } catch (err: any) {

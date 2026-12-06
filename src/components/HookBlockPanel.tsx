@@ -87,7 +87,7 @@ const LANE_LABEL: Record<string, string> = {
   sfx: '💥 Efectos',
   music: '🎵 Música',
 };
-const ACT_LABEL: Record<number, string> = { 1: 'Inicio (calma)', 2: 'Subida', 3: 'Clímax' };
+const ACT_LABEL: Record<number, string> = { 1: 'Inicio', 2: 'Recorrido', 3: 'Asombro' };
 
 const btn = 'px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed';
 const btnDark = `${btn} bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200`;
@@ -1014,7 +1014,7 @@ export function HookBlockPanel(props: {
       const resp = await fetch(hookApi('/api/hook-block/voice'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, text: clean, mood: 'calm' }),
+        body: JSON.stringify({ docId, text: clean, mood: 'tour' }),
       });
       const data = await resp.json().catch(() => null);
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'La voz no respondió.');
@@ -1240,7 +1240,7 @@ export function HookBlockPanel(props: {
           <div className="px-3 py-2 bg-[#15100a] border-b border-slate-800 flex items-center gap-2 flex-wrap">
             <span className="text-sm font-black text-amber-300">🎣 Gancho de apertura</span>
             <span className="text-[11px] text-slate-400">
-              {hasHook ? `${formatHookClock(total)} · apertura tranquila: imagen sola, tres frases y la palabra final; se va a negro y entra ${isOfficialIntroShown(props.doc) ? 'el Intro' : 'el documental (sin Intro)'}` : 'todavía sin piezas'}
+              {hasHook ? `${formatHookClock(total)} · recorrido rápido por el documental: una escena sola, las frases sobre planos que cambian cada pocos segundos, un momento de asombro con música y la pregunta final; se va a negro y entra ${isOfficialIntroShown(props.doc) ? 'el Intro' : 'el documental (sin Intro)'}` : 'todavía sin piezas'}
             </span>
             <div className="ml-auto flex items-center gap-1.5 flex-wrap">
               <button type="button" className={tab === 'pieces' ? btnAmber : btnDark} onClick={() => setTab('pieces')} disabled={!hasHook}>
@@ -1285,7 +1285,7 @@ export function HookBlockPanel(props: {
               {recipe && (
                 <div className="space-y-3">
                   <div className="space-y-2">
-                    <div className="text-[11px] font-black text-amber-300 uppercase">Frases (dichas con calma; la del medio va sobre la progresión con el año; la última, una pregunta abierta)</div>
+                    <div className="text-[11px] font-black text-amber-300 uppercase">Frases (recorren el documental en orden; la segunda va sobre la progresión con el año; la última, una pregunta abierta)</div>
                     {recipe.lines.map((line, i) => (
                       <div key={i} className="grid grid-cols-1 md:grid-cols-[1fr_220px] gap-2 bg-slate-950/60 border border-slate-800 rounded p-2">
                         <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">

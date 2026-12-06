@@ -32,7 +32,7 @@ export function isHookBlockShown(doc: any): boolean {
 
 export const HOOK_FPS = 30;
 /** Largest gancho the page lets build (seconds) */
-export const HOOK_MAX_SEC = 60;
+export const HOOK_MAX_SEC = 75;
 
 export type HookSfxKind = 'boom' | 'hit' | 'riser' | 'whoosh' | 'braam' | 'subdrop';
 export const HOOK_SFX_KINDS: HookSfxKind[] = ['boom', 'hit', 'riser', 'whoosh', 'braam', 'subdrop'];
@@ -439,19 +439,26 @@ export interface HookPlanVoice {
 }
 
 /** Seconds of only picture and ambience before the first line */
-export const HOOK_SILENT_OPEN_SEC = 6.5;
-/** Seconds a shot takes to dissolve over the one before it */
-export const HOOK_DISSOLVE_SEC = 1.2;
+export const HOOK_SILENT_OPEN_SEC = 3.5;
+/** Seconds a shot takes to dissolve over the one before it (short: the tour cuts quickly, but never jumps) */
+export const HOOK_DISSOLVE_SEC = 0.35;
 /** The end: the last shot goes to black over this long, then this much black and silence before the Intro */
 export const HOOK_END_FADE_SEC = 2.5;
 export const HOOK_END_SILENCE_SEC = 1;
+/** Seconds each quick shot of the tour stays on screen (about) */
+const HOOK_TOUR_SHOT_SEC = 2.5;
+/** Shots of the music-only moment of awe before the last line */
+const HOOK_AWE_SHOT_SEC = 1.9;
 
 /**
- * Lays a script out as pieces, the first time. The shape is fixed and calm: a few seconds of picture and
- * ambience alone, then every line over one or two long shots that dissolve into each other (the middle line
- * over the scenes that move forward in time, each with its year in a corner), and after the last line the
- * closing word over the last shot, which goes to black; a short silence, and the Intro comes next. There are
- * no hits between shots: the sound is the scenes' own ambience, the voice and the music.
+ * Lays a script out as pieces, the first time: a quick tour through the documentary of about a minute
+ * (user, 12/06/2026: "un recorrido rápido por el documental, que despierte interés, curiosidad, asombro").
+ * One striking scene alone for a few seconds; then every line over two to four quick shots of that part of the
+ * story, which change every two or three seconds with a short dissolve (the line of the years over the scenes
+ * that move forward in time, each with its year in a corner); before the last line a few seconds of the most
+ * awe-inspiring scenes with only the music; after the last line the closing word over the last shot, which goes
+ * to black; a short silence, and the Intro comes next. There are no hits between shots: the sound is the
+ * scenes' own ambience, the voice and the music.
  *
  * `voice` holds the spoken lines in order (their real length decides how long each stretch is) and
  * `windowFor` says where inside a scene's file a shot of a given length is taken from.
@@ -469,11 +476,11 @@ export function planHookBlock(
   const used = new Set<number>();
   let t = 0;
 
-  const pushShot = (clip: number, wantSec: number, act: 1 | 2 | 3, extra: Partial<HookVideoPiece> = {}) => {
+  const pushShot = (clip: number, wantSec: number, act: 1 | 2 | 3, extra: Partial<HookVideoPiece> = {}, role: 'body' | 'burst' = 'body') => {
     const durSec = hookFrameSec(wantSec);
     const dissolve = video.length > 0 && video[video.length - 1].type === 'clip' ? Math.min(HOOK_DISSOLVE_SEC, durSec / 2) : 0;
     // The window leaves room for the shot to keep running under the next one's dissolve
-    const win = windowFor(clip, durSec + HOOK_DISSOLVE_SEC, 'body');
+    const win = windowFor(clip, durSec + HOOK_DISSOLVE_SEC, role);
     // A scene shorter than the shot is slowed down to fill it
     const speed = win.srcDurSec < durSec - 0.02 ? r3(clamp(win.srcDurSec / durSec, 0.25, 1)) : 1;
     video.push({
@@ -483,8 +490,8 @@ export function planHookBlock(
       fromSec: r3(win.fromSec),
       durSec,
       speed,
-      // The scene's own sound is the gancho's ambience
-      volume: 0.35,
+      // The scene's own sound is the gancho's ambience (low: the shots change often)
+      volume: 0.3,
       act,
       ...(dissolve > 0.02 ? { mixInSec: r3(dissolve) } : {}),
       ...extra,
@@ -516,40 +523,50 @@ export function planHookBlock(
     return v.durSec;
   };
   const fresh = (list: number[]) => list.filter((n, i, a) => !used.has(n) && a.indexOf(n) === i);
-  const spare = () => fresh([...recipe.opening, ...recipe.burst, ...recipe.lines.flatMap((l) => l.clips)]);
+  const spare = () => fresh([...recipe.burst, ...recipe.opening, ...recipe.lines.flatMap((l) => l.clips)]);
+  /** Quick shots that fill `needSec`: two to four of them, about HOOK_TOUR_SHOT_SEC each */
+  const tourShots = (pool: number[], needSec: number, act: 1 | 2 | 3, maxShots = 4) => {
+    const shots = Math.max(1, Math.min(pool.length, maxShots, Math.round(needSec / HOOK_TOUR_SHOT_SEC) || 1));
+    const each = Math.max(1.6, needSec / shots);
+    for (let k = 0; k < shots; k++) pushShot(pool[k], each, act);
+  };
 
   const lineCount = Math.min(recipe.lines.length, voice.length);
-  // The scenes that move forward in time go under the middle line (under the first when there are only two)
-  const progressLine = recipe.progress.length >= 2 ? (lineCount >= 3 ? 1 : 0) : -1;
+  // The scenes that move forward in time go under a middle line (the second of the tour)
+  const progressLine = recipe.progress.length >= 2 && lineCount >= 3 ? 1 : -1;
+  // From the second half of the tour on, the music is at its fullest
+  const actOf = (i: number): 2 | 3 => (i >= Math.ceil(lineCount / 2) ? 3 : 2);
 
-  // 1. The silent start: one scene, an object or a gesture, with its own sound and the music barely there
+  // 1. The opening: one striking scene with its own sound, the music coming in
   const openClip = recipe.opening[0] ?? recipe.lines[0]?.clips[0] ?? recipe.progress[0]?.clip;
   if (openClip) {
-    pushShot(openClip, HOOK_SILENT_OPEN_SEC, 1, { fadeInSec: 1.2, volume: 0.5 });
-    audio.push({ id: newHookId('a'), kind: 'sfx', sfx: 'subdrop', startSec: 0.05, volume: 0.28, pan: 0, sfxDurSec: 2.6 });
+    pushShot(openClip, HOOK_SILENT_OPEN_SEC, 1, { fadeInSec: 0.8, volume: 0.45 });
+    audio.push({ id: newHookId('a'), kind: 'sfx', sfx: 'subdrop', startSec: 0.05, volume: 0.22, pan: 0, sfxDurSec: 2.2 });
   }
 
-  // 2. The lines, each over long shots, with air before the next one
+  // 2. The tour: every line over the quick shots of its part of the documentary
   let lastVoiceEnd = t;
   for (let i = 0; i < lineCount; i++) {
     const v = voice[i];
     const isLast = i === lineCount - 1;
+    // Before the last line: the moment of awe, the most spectacular scenes with only the music
+    if (isLast && lineCount >= 3) {
+      const awe = fresh(recipe.burst).slice(0, 4);
+      awe.forEach((clip) => pushShot(clip, HOOK_AWE_SHOT_SEC, 3, {}, 'burst'));
+    }
     const lineStart = t;
-    // Picture alone before every line (a little less on the line of the years, whose shot already carries its year)
-    const leadSec = i === progressLine ? 1.2 : 1.5;
+    const leadSec = 0.5;
     const voiceAt = lineStart + leadSec;
     say(i, voiceAt);
     lastVoiceEnd = voiceAt + v.durSec;
-    // What the picture has to hold: the line, a breath, and at the end the closing word and the way to black
-    // After the last line: two seconds of silence, then the closing word for about five and a half
-    const need = hookFrameSec(leadSec + v.durSec + (isLast ? 2 + 5.5 : 3));
+    const act = isLast ? 3 : actOf(i);
     if (i === progressLine) {
       const steps = recipe.progress.filter((s) => !used.has(s.clip)).slice(0, 3);
-      // The line is spoken over the first year alone; the years after it pass with only the music
+      // The line is spoken over the first year; the years after it pass quickly with the music
       steps.forEach((step, k) => {
-        const shot = pushShot(step.clip, k === 0 ? Math.max(4.5, leadSec + v.durSec + 1.3) : 4.5, 2);
+        const shot = pushShot(step.clip, k === 0 ? Math.max(2.6, leadSec + v.durSec + 0.4) : 2.3, act);
         if (step.label) {
-          words.push({ id: newHookId('w'), text: step.label, place: 'corner', startSec: r3(hookFrameSec(shot.at + 0.8)), durSec: r3(hookFrameSec(Math.max(1, shot.durSec - 1.1))) });
+          words.push({ id: newHookId('w'), text: step.label, place: 'corner', startSec: r3(hookFrameSec(shot.at + 0.4)), durSec: r3(hookFrameSec(Math.max(1, shot.durSec - 0.6))) });
         }
       });
       if (steps.length > 0) continue;
@@ -557,13 +574,20 @@ export function planHookBlock(
     let pool = fresh(recipe.lines[i].clips);
     if (pool.length === 0) pool = spare();
     if (pool.length === 0) pool = [recipe.lines[i].clips[0] ?? openClip ?? 0].filter((n) => n > 0);
-    // Long shots: about four seconds each, never under 2.6
-    const shots = Math.max(1, Math.min(pool.length, Math.round(need / 7) || 1));
-    const each = Math.max(3, need / shots);
-    for (let k = 0; k < shots; k++) {
-      const clip = pool[k];
-      const lastShot = isLast && k === shots - 1;
-      pushShot(clip, each, 2, lastShot ? { fadeOutSec: HOOK_END_FADE_SEC } : {});
+    if (!isLast) {
+      // The line, and a breath before the next one
+      tourShots(pool, hookFrameSec(leadSec + v.durSec + 0.9), act);
+      continue;
+    }
+    // The last line: quick shots while it is said, then one long last shot that carries the closing word and
+    // goes to black
+    const closing = pool.length > 1 ? pool[pool.length - 1] : 0;
+    const spoken = closing ? pool.slice(0, -1) : pool;
+    if (closing) {
+      tourShots(spoken, hookFrameSec(leadSec + v.durSec), 3, 3);
+      pushShot(closing, 5.5, 3, { fadeOutSec: HOOK_END_FADE_SEC });
+    } else {
+      pushShot(spoken[0], hookFrameSec(leadSec + v.durSec + 5.5), 3, { fadeOutSec: HOOK_END_FADE_SEC });
     }
   }
 
@@ -571,11 +595,11 @@ export function planHookBlock(
   const picEnd = t;
   const word = recipe.words[0];
   if (word && picEnd - lastVoiceEnd > 1.2) {
-    const at = hookFrameSec(lastVoiceEnd + 2);
+    const at = hookFrameSec(lastVoiceEnd + 1.2);
     words.push({ id: newHookId('w'), text: word, startSec: r3(at), durSec: r3(hookFrameSec(Math.max(1.2, picEnd - at - 0.5))) });
   }
   // The end: black and silence before the Intro
-  pushBlack(HOOK_END_SILENCE_SEC, 2);
+  pushBlack(HOOK_END_SILENCE_SEC, 3);
 
   audio.push({
     id: newHookId('a'),
@@ -584,7 +608,7 @@ export function planHookBlock(
     volume: 0.8,
     durSec: r3(Math.max(1, picEnd)),
     fromSec: 0,
-    fadeInSec: 4,
+    fadeInSec: 1.5,
     fadeOutSec: HOOK_END_FADE_SEC + 0.4,
   });
   return normalizeHookBlock({
