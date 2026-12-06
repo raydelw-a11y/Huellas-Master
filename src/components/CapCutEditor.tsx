@@ -21296,10 +21296,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 <span ref={viewerTimecodeRef} className="text-teal-300 font-bold">
                   {formatViewerTimecode(Math.max(0, currentTime - tlLeadSec))}
                 </span>
-                <span className="text-slate-500 font-normal">/</span>
+                <span className="text-slate-500 font-normal @max-[440px]:hidden">/</span>
                 <span
                   ref={viewerTotalDurationRef}
-                  className="text-slate-400 font-semibold"
+                  className="text-slate-400 font-semibold @max-[440px]:hidden"
                   title={`Duración total del video: ${formatViewerTimecode(tlVisibleTotalSec)} (${Math.round(tlVisibleTotalSec)}s)`}
                 >
                   {formatViewerTimecode(tlVisibleTotalSec)}
@@ -21317,7 +21317,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     seekToTime(target);
                     scrollTimelineToTime(target);
                   }}
-                  className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 cursor-pointer shrink-0"
+                  className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 cursor-pointer shrink-0 @max-[520px]:hidden"
                   title="Ir al inicio"
                 >
                   <SkipBack className="w-3.5 h-3.5" />
@@ -21359,7 +21359,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     seekToTime(target);
                     scrollTimelineToTime(target);
                   }}
-                  className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 cursor-pointer shrink-0"
+                  className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 cursor-pointer shrink-0 @max-[520px]:hidden"
                   title="Ir al final"
                 >
                   <SkipForward className="w-3.5 h-3.5" />
@@ -21398,7 +21398,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               {/* Right: Preview Quality Selector + Aspect Ratio Badge + Fullscreen Button */}
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="flex items-center gap-1 bg-slate-900 border border-slate-700/80 rounded px-1.5 py-0.5 text-[10px] font-mono shrink-0"
+                className="flex items-center gap-1 bg-slate-900 border border-slate-700/80 rounded px-1.5 py-0.5 text-[10px] font-mono shrink-0 @max-[400px]:hidden"
                 title="Calidad de reproducción en el editor (solo afecta la vista previa para evitar lentitud; la exportación final siempre usa la máxima calidad 4K/8K original)"
               >
                 <span className="text-amber-400">⚡</span>
