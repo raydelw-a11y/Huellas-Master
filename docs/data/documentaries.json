@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-06T00:44:43.444Z",
+    "updatedAt": "2026-12-06T00:48:06.421Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796517883444",
+      "PROMPTS_RESTORED_AT": "1796518086421",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -2350,7 +2350,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-2-1796349473971-2",
@@ -2378,7 +2380,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-3-1796349473971-3",
@@ -2406,7 +2410,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-4-1796349473971-4",
@@ -2434,7 +2440,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Clip con corte en 4.33 s: plano 1 al 50% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-5-1796349473971-5",
@@ -2462,7 +2470,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Clip con corte en 3.50 s: plano 1 al 50% y plano 2 al 51% (ventana fija en cada plano, cambia en el corte)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-6-1796349473971-6",
@@ -2490,7 +2500,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-7-1796349473971-7",
@@ -2518,7 +2530,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-8-1796349473971-8",
@@ -2571,7 +2585,9 @@
           }
         ],
         "frameTransformAt": 1796428476134,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-9-1796349473971-9",
@@ -2599,7 +2615,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-10-1796349473971-10",
@@ -2627,7 +2645,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-11-1796349473972-11",
@@ -2655,7 +2675,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-12-1796349473972-12",
@@ -2683,7 +2705,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-13-1796349473972-13",
@@ -2711,7 +2735,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Paneo dinámico IA (22% → 66%) entre dos sujetos (Izq → Der)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-14-1796349473972-14",
@@ -2739,7 +2765,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (67% → 84%) siguiendo acción/sujeto",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-15-1796349473972-15",
@@ -2767,7 +2795,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.61,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (30%)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-16-1796349473972-16",
@@ -2796,7 +2826,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-17-1796349473972-17",
@@ -2824,7 +2856,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-18-1796349473972-18",
@@ -2852,7 +2886,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-19-1796349473972-19",
@@ -2880,7 +2916,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-20-1796349473972-20",
@@ -2908,7 +2946,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-21-1796349473972-21",
@@ -2936,7 +2976,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (36%)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-22-1796349473972-22",
@@ -2964,7 +3006,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-23-1796349473972-23",
@@ -2992,7 +3036,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-24-1796349473972-24",
@@ -3020,7 +3066,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.9,
         "reframeReason": "El clip ya trae paneo de cámara hacia la derecha (28% del ancho): encuadre central fijo, sin paneo añadido",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-25-1796349473972-25",
@@ -3048,7 +3096,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-26-1796349473972-26",
@@ -3076,7 +3126,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-27-1796349473972-27",
@@ -3104,7 +3156,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-28-1796349473972-28",
@@ -3132,7 +3186,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-29-1796349473972-29",
@@ -3160,7 +3216,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-30-1796349473972-30",
@@ -3189,7 +3247,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-31-1796349473973-31",
@@ -3217,7 +3277,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-32-1796349473973-32",
@@ -3245,7 +3307,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (24% → 39%) siguiendo acción/sujeto",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-33-1796349473973-33",
@@ -3273,7 +3337,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-34-1796349473973-34",
@@ -3301,7 +3367,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-35-1796349473973-35",
@@ -3329,7 +3397,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-36-1796349473973-36",
@@ -3357,7 +3427,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-37-1796349473973-37",
@@ -3385,7 +3457,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-38-1796349473973-38",
@@ -3413,7 +3487,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-39-1796349473973-39",
@@ -3441,7 +3517,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-40-1796349473973-40",
@@ -3469,7 +3547,9 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-41-1796349473973-41",
@@ -3497,7 +3577,9 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "reviewedUpdatedAt": 1796444009221,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-42-1796349473973-42",
@@ -3525,7 +3607,9 @@
         "reframeConfidence": 0.94,
         "reframeReason": "Paneo dinámico IA (22% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-43-1796349473973-43",
@@ -3553,7 +3637,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-44-1796349473973-44",
@@ -3582,7 +3668,9 @@
         "reframeConfidence": 0.88,
         "reframeReason": "Enfoque inteligente IA en objeto principal (58%)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-45-1796349473973-45",
@@ -3610,7 +3698,9 @@
         "reframeConfidence": 0.9,
         "reframeReason": "El clip ya trae paneo de cámara hacia la izquierda (14% del ancho): encuadre central fijo, sin paneo añadido",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-46-1796349473974-46",
@@ -3638,7 +3728,9 @@
         "reframeConfidence": 0.99,
         "reframeReason": "Paneo dinámico IA (22% → 78%) entre dos sujetos (Izq → Der)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-47-1796349473974-47",
@@ -3666,7 +3758,9 @@
         "reframeReason": "Enfoque inteligente IA en tercio derecho (61%)",
         "videoDiscardOverriddenAt": 1796437218093,
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-48-1796349473974-48",
@@ -3694,7 +3788,9 @@
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoDiscardOverriddenAt": 1796437207597,
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-49-1796349473974-49",
@@ -3722,7 +3818,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-50-1796349473974-50",
@@ -3750,7 +3848,9 @@
         "reframeConfidence": 0.95,
         "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-51-1796349473974-51",
@@ -3778,7 +3878,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-52-1796349473974-52",
@@ -3806,7 +3908,9 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Paneo dinámico IA (84% → 39%) siguiendo acción/sujeto",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-53-1796349473974-53",
@@ -3834,7 +3938,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-54-1796349473974-54",
@@ -3862,7 +3968,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-55-1796349473974-55",
@@ -3890,7 +3998,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-56-1796349473974-56",
@@ -3918,7 +4028,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-57-1796349473974-57",
@@ -3946,7 +4058,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-58-1796349473974-58",
@@ -3974,7 +4088,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-59-1796349473974-59",
@@ -4004,7 +4120,9 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-60-1796349473974-60",
@@ -4031,7 +4149,9 @@
         "reframeConfidence": 0.82,
         "reframeReason": "Paneo dinámico IA (82% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "reviewedUpdatedAt": 1796444375749,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-61-1796349473974-61",
@@ -4053,7 +4173,9 @@
         "videoDiscardOverriddenAt": 1796447792317,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-62-1796349473974-62",
@@ -4075,7 +4197,9 @@
         "videoDiscardOverriddenAt": 1796448310208,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-63-1796349473975-63",
@@ -4097,7 +4221,9 @@
         "videoDiscardOverriddenAt": 1796447873650,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-64-1796349473975-64",
@@ -4119,7 +4245,9 @@
         "videoDiscardOverriddenAt": 1796448245949,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-65-1796349473975-65",
@@ -4141,7 +4269,9 @@
         "videoDiscardOverriddenAt": 1796447986060,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-66-1796349473975-66",
@@ -4163,7 +4293,9 @@
         "videoDiscardOverriddenAt": 1796448270951,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-67-1796349473975-67",
@@ -4185,7 +4317,9 @@
         "videoDiscardOverriddenAt": 1796448270951,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-68-1796349473975-68",
@@ -4207,7 +4341,9 @@
         "videoDiscardOverriddenAt": 1796448335950,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-69-1796349473975-69",
@@ -4229,7 +4365,9 @@
         "videoDiscardOverriddenAt": 1796448335950,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-70-1796349473975-70",
@@ -4251,7 +4389,9 @@
         "videoDiscardOverriddenAt": 1796448348320,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-71-1796349473975-71",
@@ -4273,7 +4413,9 @@
         "videoDiscardOverriddenAt": 1796448408496,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-72-1796349473975-72",
@@ -4295,7 +4437,9 @@
         "videoDiscardOverriddenAt": 1796448440699,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-73-1796349473975-73",
@@ -4317,7 +4461,9 @@
         "videoDiscardOverriddenAt": 1796448456169,
         "videoSavedAt": 1796448596537,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-74-1796349473975-74",
@@ -4339,7 +4485,9 @@
         "videoDiscardOverriddenAt": 1796448628937,
         "videoSavedAt": 1796448628937,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-75-1796349473975-75",
@@ -4361,7 +4509,9 @@
         "videoDiscardOverriddenAt": 1796448628937,
         "videoSavedAt": 1796448628937,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-76-1796349473975-76",
@@ -4384,7 +4534,9 @@
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-77-1796349473975-77",
@@ -4406,7 +4558,9 @@
         "videoDiscardOverriddenAt": 1796448628937,
         "videoSavedAt": 1796448628937,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-78-1796349473975-78",
@@ -4428,7 +4582,9 @@
         "videoDiscardOverriddenAt": 1796448628937,
         "videoSavedAt": 1796448628937,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-79-1796349473975-79",
@@ -4450,7 +4606,9 @@
         "videoDiscardOverriddenAt": 1796448628937,
         "videoSavedAt": 1796448628937,
         "reviewedUpdatedAt": 1796449380215,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-80-1796349473976-80",
@@ -4472,7 +4630,9 @@
         "videoSavedFileName": "80_generate_a_video_in_16_9_1a87fa55_4K.mp4",
         "videoDiscardOverriddenAt": 1796449352874,
         "videoSavedAt": 1796449365683,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-81-1796349473976-81",
@@ -4494,7 +4654,9 @@
         "videoDiscardOverriddenAt": 1796486998153,
         "videoSavedAt": 1796487041059,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-82-1796349473976-82",
@@ -4516,7 +4678,9 @@
         "videoDiscardOverriddenAt": 1796487044984,
         "videoSavedAt": 1796487044984,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-83-1796349473976-83",
@@ -4538,7 +4702,9 @@
         "videoDiscardOverriddenAt": 1796487057028,
         "videoSavedAt": 1796487089686,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-84-1796349473976-84",
@@ -4559,7 +4725,9 @@
         "videoSavedFileName": "84_generate_a_video_in_16_9_34c28ee2_4K.mp4",
         "videoSavedAt": 1796487089686,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-85-1796349473976-85",
@@ -4581,7 +4749,9 @@
         "videoDiscardOverriddenAt": 1796487121891,
         "videoSavedAt": 1796487121891,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-86-1796349473976-86",
@@ -4603,7 +4773,9 @@
         "videoDiscardOverriddenAt": 1796487148086,
         "videoSavedAt": 1796487148086,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-87-1796349473976-87",
@@ -4625,7 +4797,9 @@
         "videoDiscardOverriddenAt": 1796487339655,
         "videoSavedAt": 1796487339655,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-88-1796349473976-88",
@@ -4647,7 +4821,9 @@
         "videoDiscardOverriddenAt": 1796487318453,
         "videoSavedAt": 1796487318453,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-89-1796349473976-89",
@@ -4671,7 +4847,9 @@
         "videoDiscardOverriddenAt": 1796487321345,
         "videoSavedAt": 1796487321345,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-90-1796349473976-90",
@@ -4693,7 +4871,9 @@
         "videoSavedFileName": "90_generate_a_video_in_16_9_21da8730_4K.mp4",
         "videoDiscardOverriddenAt": 1796490798342,
         "videoSavedAt": 1796490809883,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-91-1796349473976-91",
@@ -4715,7 +4895,9 @@
         "videoDiscardOverriddenAt": 1796487352074,
         "videoSavedAt": 1796487352074,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-92-1796349473976-92",
@@ -4737,7 +4919,9 @@
         "videoDiscardOverriddenAt": 1796487366992,
         "videoSavedAt": 1796487366992,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-93-1796349473976-93",
@@ -4759,7 +4943,9 @@
         "videoSavedFileName": "93_generate_a_video_in_16_9_97eb6328_4K.mp4",
         "videoDiscardOverriddenAt": 1796487390054,
         "videoSavedAt": 1796487390054,
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-94-1796349473976-94",
@@ -4781,7 +4967,9 @@
         "videoSavedFileName": "94_generate_a_video_in_16_9_98107caf_4K.mp4",
         "videoDiscardOverriddenAt": 1796487392271,
         "videoSavedAt": 1796487392271,
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-95-1796349473976-95",
@@ -4803,7 +4991,9 @@
         "videoSavedFileName": "95_generate_a_video_in_16_9_7715b0a2_4K.mp4",
         "videoDiscardOverriddenAt": 1796487427399,
         "videoSavedAt": 1796487427399,
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-96-1796349473976-96",
@@ -4825,7 +5015,9 @@
         "videoSavedFileName": "96_generate_a_video_in_16_9_69e15a16_4K.mp4",
         "videoDiscardOverriddenAt": 1796487437306,
         "videoSavedAt": 1796487437306,
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-97-1796349473976-97",
@@ -4847,7 +5039,9 @@
         "videoSavedFileName": "97_generate_a_video_in_16_9_85d4ade0_4K.mp4",
         "videoDiscardOverriddenAt": 1796487482341,
         "videoSavedAt": 1796487482341,
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-98-1796349473977-98",
@@ -4869,7 +5063,9 @@
         "videoSavedFileName": "98_generate_a_video_in_16_9_1e0a6a1f_4K.mp4",
         "videoDiscardOverriddenAt": 1796487482341,
         "videoSavedAt": 1796487482341,
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-99-1796349473977-99",
@@ -4891,7 +5087,9 @@
         "videoSavedFileName": "99_generate_a_video_in_16_9_63c8b07d_4K.mp4",
         "videoDiscardOverriddenAt": 1796487615109,
         "videoSavedAt": 1796487615109,
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-100-1796349473977-100",
@@ -4913,7 +5111,9 @@
         "videoSavedFileName": "100_generate_a_video_in_16_9_db205c95_4K.mp4",
         "videoDiscardOverriddenAt": 1796487561324,
         "videoSavedAt": 1796487561324,
-        "reviewedUpdatedAt": 1796490708036
+        "reviewedUpdatedAt": 1796490708036,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-101-1796349473977-101",
@@ -4935,7 +5135,9 @@
         "videoSavedFileName": "101_generate_a_video_in_16_9_7b35b35d_4K.mp4",
         "videoDiscardOverriddenAt": 1796491340883,
         "videoSavedAt": 1796491340883,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-102-1796349473977-102",
@@ -4957,7 +5159,9 @@
         "videoSavedFileName": "102_generate_a_video_in_16_9_84eeec09_4K.mp4",
         "videoDiscardOverriddenAt": 1796491421113,
         "videoSavedAt": 1796491421113,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-103-1796349473977-103",
@@ -4979,7 +5183,9 @@
         "videoSavedFileName": "103_generate_a_video_in_16_9_fce55c0d_4K.mp4",
         "videoDiscardOverriddenAt": 1796491421113,
         "videoSavedAt": 1796491421113,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-104-1796349473977-104",
@@ -5002,7 +5208,9 @@
         "videoSavedAt": 1796515667558,
         "isStaticBroll": true,
         "brollCameraMotion": "pan_right",
-        "reviewedUpdatedAt": 1796515856312
+        "reviewedUpdatedAt": 1796515856312,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-105-1796349473977-105",
@@ -5024,7 +5232,9 @@
         "videoSavedFileName": "105_generate_a_video_in_16_9_8d3a8a94_4K.mp4",
         "videoDiscardOverriddenAt": 1796491421113,
         "videoSavedAt": 1796491421113,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-106-1796349473977-106",
@@ -5046,7 +5256,9 @@
         "videoSavedFileName": "106_generate_a_video_in_16_9_972f8130_4K.mp4",
         "videoDiscardOverriddenAt": 1796510184343,
         "videoSavedAt": 1796510184343,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-107-1796349473977-107",
@@ -5068,7 +5280,9 @@
         "videoSavedFileName": "107_generate_a_video_in_16_9_a4df8aa6_4K.mp4",
         "videoDiscardOverriddenAt": 1796510210327,
         "videoSavedAt": 1796510210327,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-108-1796349473977-108",
@@ -5090,7 +5304,9 @@
         "videoSavedFileName": "108_generate_a_video_in_16_9_381c835d_4K.mp4",
         "videoDiscardOverriddenAt": 1796510226506,
         "videoSavedAt": 1796510226506,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-109-1796349473977-109",
@@ -5112,7 +5328,9 @@
         "videoSavedFileName": "109_generate_a_video_in_16_9_42985493_4K.mp4",
         "videoDiscardOverriddenAt": 1796510248714,
         "videoSavedAt": 1796510248714,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-110-1796349473977-110",
@@ -5134,7 +5352,9 @@
         "videoSavedFileName": "110_generate_a_video_in_16_9_134a54c9_4K.mp4",
         "videoDiscardOverriddenAt": 1796510256811,
         "videoSavedAt": 1796510256811,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-111-1796349473977-111",
@@ -5156,7 +5376,9 @@
         "videoSavedFileName": "111_generate_a_video_in_16_9_348c9ad6_4K.mp4",
         "videoDiscardOverriddenAt": 1796510289642,
         "videoSavedAt": 1796510289642,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-112-1796349473977-112",
@@ -5178,7 +5400,9 @@
         "videoSavedFileName": "112_generate_a_video_in_16_9_7d3888fa_4K.mp4",
         "videoDiscardOverriddenAt": 1796510381255,
         "videoSavedAt": 1796510381255,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-113-1796349473977-113",
@@ -5200,7 +5424,9 @@
         "videoSavedFileName": "113_generate_a_video_in_16_9_6ebd47d4_4K.mp4",
         "videoDiscardOverriddenAt": 1796514984114,
         "videoSavedAt": 1796514996841,
-        "reviewedUpdatedAt": 1796515115013
+        "reviewedUpdatedAt": 1796515115013,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-114-1796349473977-114",
@@ -5226,7 +5452,9 @@
         "promptUpdatedAt": 1796510648149,
         "isStaticBroll": true,
         "brollCameraMotion": "pan_right",
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-115-1796349473977-115",
@@ -5248,7 +5476,9 @@
         "videoSavedFileName": "115_generate_a_video_in_16_9_0c361956_4K.mp4",
         "videoDiscardOverriddenAt": 1796510370563,
         "videoSavedAt": 1796510370563,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-116-1796349473978-116",
@@ -5270,7 +5500,9 @@
         "videoSavedFileName": "116_generate_a_video_in_16_9_0192afa7_4K.mp4",
         "videoDiscardOverriddenAt": 1796510414310,
         "videoSavedAt": 1796510414310,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-117-1796349473978-117",
@@ -5292,7 +5524,9 @@
         "videoSavedFileName": "117_generate_a_video_in_16_9_d2c28b20_4K.mp4",
         "videoDiscardOverriddenAt": 1796510429812,
         "videoSavedAt": 1796510429812,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-118-1796349473978-118",
@@ -5314,7 +5548,9 @@
         "videoSavedFileName": "118_generate_a_video_in_16_9_d0c79ea2_4K.mp4",
         "videoDiscardOverriddenAt": 1796510507409,
         "videoSavedAt": 1796510560696,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-119-1796349473978-119",
@@ -5336,7 +5572,9 @@
         "videoSavedFileName": "119_generate_a_video_in_16_9_7d83d2c8_4K.mp4",
         "videoDiscardOverriddenAt": 1796510521055,
         "videoSavedAt": 1796510560696,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-120-1796349473978-120",
@@ -5358,7 +5596,9 @@
         "videoSavedFileName": "120_generate_a_video_in_16_9_5244fec1_4K.mp4",
         "videoDiscardOverriddenAt": 1796510539261,
         "videoSavedAt": 1796510560696,
-        "reviewedUpdatedAt": 1796510684307
+        "reviewedUpdatedAt": 1796510684307,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-121-1796349473978-121",
@@ -5382,7 +5622,9 @@
         "videoSavedAt": 1796516010414,
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-122-1796349473978-122",
@@ -5404,7 +5646,9 @@
         "videoSavedFileName": "122_generate_a_video_in_16_9_fd598111_4K.mp4",
         "videoDiscardOverriddenAt": 1796516009490,
         "videoSavedAt": 1796516009490,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-123-1796349473978-123",
@@ -5426,7 +5670,9 @@
         "videoSavedFileName": "123_generate_a_video_in_16_9_a6d38827_4K.mp4",
         "videoDiscardOverriddenAt": 1796516009490,
         "videoSavedAt": 1796516009490,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-124-1796349473978-124",
@@ -5448,7 +5694,9 @@
         "videoSavedFileName": "124_generate_a_video_in_16_9_7e81d6d4_4K.mp4",
         "videoDiscardOverriddenAt": 1796516009490,
         "videoSavedAt": 1796516009490,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-125-1796349473978-125",
@@ -5470,7 +5718,9 @@
         "videoSavedFileName": "125_generate_a_video_in_16_9_c57ee14a_4K.mp4",
         "videoDiscardOverriddenAt": 1796516009490,
         "videoSavedAt": 1796516009490,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-126-1796349473978-126",
@@ -5492,7 +5742,9 @@
         "videoSavedFileName": "126_generate_a_video_in_16_9_3d526de3_4K.mp4",
         "videoDiscardOverriddenAt": 1796516014210,
         "videoSavedAt": 1796516014210,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-127-1796349473978-127",
@@ -5514,7 +5766,9 @@
         "videoSavedFileName": "127_generate_a_video_in_16_9_2f2bbe26_4K.mp4",
         "videoDiscardOverriddenAt": 1796516017706,
         "videoSavedAt": 1796516017706,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-128-1796349473978-128",
@@ -5536,7 +5790,9 @@
         "videoSavedFileName": "128_generate_a_video_in_16_9_3debb889_4K.mp4",
         "videoDiscardOverriddenAt": 1796516036748,
         "videoSavedAt": 1796516036748,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-129-1796349473978-129",
@@ -5558,7 +5814,9 @@
         "videoSavedFileName": "129_generate_a_video_in_16_9_f1e76f0d_4K.mp4",
         "videoDiscardOverriddenAt": 1796516059482,
         "videoSavedAt": 1796516059482,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-130-1796349473978-130",
@@ -5580,7 +5838,9 @@
         "videoSavedFileName": "130_generate_a_video_in_16_9_121be70a_4K.mp4",
         "videoDiscardOverriddenAt": 1796516084554,
         "videoSavedAt": 1796516084554,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-131-1796349473979-131",
@@ -5602,7 +5862,9 @@
         "videoSavedFileName": "131_generate_a_video_in_16_9_1d2b4e9d_4K.mp4",
         "videoDiscardOverriddenAt": 1796516385852,
         "videoSavedAt": 1796516388737,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-132-1796349473979-132",
@@ -5624,7 +5886,9 @@
         "videoSavedFileName": "132_generate_a_video_in_16_9_6aa36f3e_4K.mp4",
         "videoDiscardOverriddenAt": 1796516122567,
         "videoSavedAt": 1796516122567,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-133-1796349473979-133",
@@ -5646,7 +5910,9 @@
         "videoSavedFileName": "133_generate_a_video_in_16_9_94a4949d_4K.mp4",
         "videoDiscardOverriddenAt": 1796516148384,
         "videoSavedAt": 1796516148384,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-134-1796349473979-134",
@@ -5668,7 +5934,9 @@
         "videoSavedFileName": "134_generate_a_video_in_16_9_86faf746_4K.mp4",
         "videoDiscardOverriddenAt": 1796516173516,
         "videoSavedAt": 1796516173516,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-135-1796349473979-135",
@@ -5690,7 +5958,9 @@
         "videoSavedFileName": "135_generate_a_video_in_16_9_14f07af1_4K.mp4",
         "videoDiscardOverriddenAt": 1796516213177,
         "videoSavedAt": 1796516213177,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-136-1796349473979-136",
@@ -5712,7 +5982,9 @@
         "videoSavedFileName": "136_generate_a_video_in_16_9_024d50fe_4K.mp4",
         "videoDiscardOverriddenAt": 1796516250863,
         "videoSavedAt": 1796516250863,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-137-1796349473979-137",
@@ -5734,7 +6006,9 @@
         "videoSavedFileName": "137_generate_a_video_in_16_9_94f2deb2_4K.mp4",
         "videoDiscardOverriddenAt": 1796516254647,
         "videoSavedAt": 1796516254647,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-138-1796349473979-138",
@@ -5758,7 +6032,9 @@
         "videoSavedAt": 1796516388737,
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-139-1796349473979-139",
@@ -5780,7 +6056,9 @@
         "videoSavedFileName": "139_generate_a_video_in_16_9_5dcb8cbb_4K.mp4",
         "videoDiscardOverriddenAt": 1796516385852,
         "videoSavedAt": 1796516388737,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-140-1796349473979-140",
@@ -5802,7 +6080,9 @@
         "videoSavedFileName": "140_generate_a_video_in_16_9_4c034e07_4K.mp4",
         "videoDiscardOverriddenAt": 1796516438690,
         "videoSavedAt": 1796516452768,
-        "reviewedUpdatedAt": 1796516450643
+        "reviewedUpdatedAt": 1796516450643,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-141-1796349473979-141",
@@ -5814,12 +6094,18 @@
         "videoPrompt": "Clip 141: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at high angle with a slow pan across the sunlit Cuban bay of 1628 where a dozen Spanish treasure ships sit cornered in the shallows while Dutch warships block the entrance. Smooth fluid-head motion, rigid coastline and ships, steady tropical sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of lapping bay water, distant creaking masts, warm coastal wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_141_generate_a_video_in_16_9",
         "narrationSegment": "de una gran corporación colonial. [pausa: 1.5s] El golpe más célebre de todos ocurrió en 1628 y constituyó",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "141_generate_a_video_in_16_9_66d5a58d_4K.mp4",
+        "videoSavedAt": 1796517588698,
+        "videoDiscardOverriddenAt": 1796517588698
       },
       {
         "id": "clip-142-1796349473979-142",
@@ -5831,12 +6117,18 @@
         "videoPrompt": "Clip 142: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at eye-level with a slow dolly-in across intact stacks of raw silver bars, tied silk bales, and wooden indigo crates resting unharmed on a captured 1628 Spanish ship deck. Smooth fluid-head motion, gravity-locked cargo, rigid oak decking, steady sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle harbor ripples against hull, soft canvas rustle, creaking timber planks. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_142_generate_a_video_in_16_9",
         "narrationSegment": "el único caso documentado en más de doscientos años en que un enemigo capturó intacto el cargamento completo de una",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "142_generate_a_video_in_16_9_e2a5edc8_4K.mp4",
+        "videoSavedAt": 1796517618196,
+        "videoDiscardOverriddenAt": 1796517618196
       },
       {
         "id": "clip-143-1796349473979-143",
@@ -5848,12 +6140,18 @@
         "videoPrompt": "Clip 143: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at low angle with a slow orbit around the 50-year-old Dutch naval admiral in a dark woolen coat, lace-trimmed falling collar, and orange command sash surveying the captured fleet from his sunlit quarterdeck. Smooth fluid-head motion, fixed subject count, rigid ship rail, anonymous historical reenactment actor, steady sunlight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of fluttering orange silk sash, gentle bay breeze, distant wooden hulls creaking. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_143_generate_a_video_in_16_9",
         "narrationSegment": "flota del tesoro. El protagonista no fue un forajido caribeño, sino el almirante neerlandés Piet Hein, al mando de",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "143_generate_a_video_in_16_9_1c1047f6_4K.mp4",
+        "videoSavedAt": 1796517622452,
+        "videoDiscardOverriddenAt": 1796517622452
       },
       {
         "id": "clip-144-1796349473979-144",
@@ -5865,12 +6163,18 @@
         "videoPrompt": "Clip 144: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at high angle with a lateral tracking shot gliding alongside the advancing Dutch corporate war squadron cutting swiftly across sunlit Cuban coastal swells. Smooth fluid-head motion, rigid wooden hulls, steady bright tropical sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of foaming bow waves, snapping sails, brisk coastal trade wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_144_generate_a_video_in_16_9",
         "narrationSegment": "una escuadra de guerra de la Compañía Neerlandesa de las Indias Occidentales. Frente a las costas de Cuba, Hein",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "144_generate_a_video_in_16_9_4b7aa012_4K.mp4",
+        "videoSavedAt": 1796517661342,
+        "videoDiscardOverriddenAt": 1796517661342
       },
       {
         "id": "clip-145-1796349473979-145",
@@ -5882,12 +6186,18 @@
         "videoPrompt": "Clip 145: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot at eye-level with a slow dolly-in toward the 45-year-old Sevillian fleet commander in a dark doublet and lace collar standing tense at the quarterdeck rail watching approaching warships on the horizon. Smooth fluid-head motion, fixed subject count, rigid ship rail, anonymous historical reenactment actor, steady bright sunlight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking oak deck, snapping rigging lines, distant booming warning shot. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_145_generate_a_video_in_16_9",
         "narrationSegment": "interceptó a la Flota de Nueva España, dirigida por el marino sevillano Juan de Benavides y Bazán. Sin experiencia",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "145_generate_a_video_in_16_9_37e81889_4K.mp4",
+        "videoSavedAt": 1796517661342,
+        "videoDiscardOverriddenAt": 1796517661342
       },
       {
         "id": "clip-146-1796349473979-146",
@@ -5899,12 +6209,18 @@
         "videoPrompt": "Clip 146: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at aerial bird's-eye view with a crane down over the enclosed 1628 Cuban bay where grounded Spanish treasure vessels lie cornered behind a blockade of Dutch war galleons. Smooth fluid-head motion, rigid bay shoreline and ships, steady afternoon light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet bay swell, distant flapping sails, warm coastal wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_146_generate_a_video_in_16_9",
         "narrationSegment": "previa en combate naval, Benavides refugió sus buques en la bahía de Matanzas, donde quedaron acorralados sin",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "146_generate_a_video_in_16_9_fab9ab10_4K.mp4",
+        "videoSavedAt": 1796517685488,
+        "videoDiscardOverriddenAt": 1796517685488
       },
       {
         "id": "clip-147-1796349473979-147",
@@ -5916,12 +6232,18 @@
         "videoPrompt": "Clip 147: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at low angle with a slow pan following the Dutch corporate war fleet escorting around a dozen captured Spanish treasure vessels across sunlit open seas. Smooth fluid-head motion, rigid ships, steady bright daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of brisk ocean breeze, snapping sails, chorus of rolling bow wakes. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_147_generate_a_video_in_16_9",
         "narrationSegment": "margen de maniobra. Hein capturó alrededor de una docena de buques y un botín aproximado de 11,5 millones de florines.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "147_generate_a_video_in_16_9_5a307f5f_4K.mp4",
+        "videoSavedAt": 1796517695870,
+        "videoDiscardOverriddenAt": 1796517695870
       },
       {
         "id": "clip-148-1796349473980-148",
@@ -5933,12 +6255,18 @@
         "videoPrompt": "Clip 148: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot at eye-level with a slow dolly-in across the solemn stone tribunal hall as the 45-year-old Spanish naval commander stands silent before 3 Castilian royal judges seated behind an oak bench. Smooth fluid-head motion, fixed subject count of 4, rigid stone arches, anonymous historical reenactment actors, steady cold window light, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed echoing stone courtroom, slow rustle of judicial parchment, heavy silence. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_148_generate_a_video_in_16_9",
         "narrationSegment": "Responsabilizado del descalabro, Benavides fue encarcelado y sometido a un proceso judicial al regresar a",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "148_generate_a_video_in_16_9_4a272eb6_4K.mp4",
+        "videoSavedAt": 1796517699476,
+        "videoDiscardOverriddenAt": 1796517699476
       },
       {
         "id": "clip-149-1796349473980-149",
@@ -5950,12 +6278,18 @@
         "videoPrompt": "Clip 149: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot through a grille at low angle with a static locked-off tripod shot looking past heavy iron cell bars onto the shadowed stone floor of a seventeenth-century Spanish fortress. Smooth motion, rigid ironwork and masonry, steady cool sidelight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hollow fortress corridor echo, faint distant iron bolt clanking, cold draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_149_generate_a_video_in_16_9",
         "narrationSegment": "España. [pausa: 1.5s] Casi tres décadas después, durante la Guerra Anglo-Española, volvió a",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "149_generate_a_video_in_16_9_e60f9523_4K.mp4",
+        "videoSavedAt": 1796517723244,
+        "videoDiscardOverriddenAt": 1796517723244
       },
       {
         "id": "clip-150-1796349473980-150",
@@ -5967,12 +6301,18 @@
         "videoPrompt": "Clip 150: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at eye-level with a lateral tracking shot moving along a grim winter blockade line of seventeenth-century English naval warships rolling in dark gray swells off Cadiz. Smooth fluid-head motion, rigid hulls, steady overcast winter light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of howling winter Atlantic gale, heavy gray swells slamming hulls, creaking yards. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_150_generate_a_video_in_16_9",
         "narrationSegment": "intervenir una armada estatal: la marina inglesa del almirante Robert Blake, quien sostuvo el primer bloqueo",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "150_generate_a_video_in_16_9_d84c0c0b_4K.mp4",
+        "videoSavedAt": 1796517750730,
+        "videoDiscardOverriddenAt": 1796517750730
       },
       {
         "id": "clip-151-1796349473980-151",
@@ -5984,12 +6324,18 @@
         "videoPrompt": "Clip 151: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot at low angle with a slow dolly-in toward the 57-year-old English naval commander in a dark wool coat and black hat peering steadily through a brass spyglass toward the misty Spanish coast. Smooth fluid-head motion, fixed subject count, rigid oak deck rail, anonymous historical reenactment actor, steady cool daylight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of cold winter sea wind whipping wool coat, timber deck creaking, rolling Atlantic swells. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_151_generate_a_video_in_16_9",
         "narrationSegment": "invernal continuo frente a Cádiz. En 1656, su subordinado Richard Stayner interceptó la flota indiana",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "151_generate_a_video_in_16_9_8854826a_4K.mp4",
+        "videoSavedAt": 1796518084073,
+        "videoDiscardOverriddenAt": 1796518084073,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-152-1796349473980-152",
@@ -6001,12 +6347,18 @@
         "videoPrompt": "Clip 152: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at high angle with a handheld immersive movement across dense drifting gunsmoke off 1656 Cadiz as shattered Spanish merchant vessels burn amid advancing English warships. Smooth controlled motion, rigid vessel silhouettes, steady smoky light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of muffled distant cannon booms, crackling ship fires, rushing ocean swells. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_152_generate_a_video_in_16_9",
         "narrationSegment": "y destruyó o capturó la mayor parte de sus naves, logrando entrar maltrechas en la bahía gaditana únicamente",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "152_generate_a_video_in_16_9_0e66a57c_4K.mp4",
+        "videoSavedAt": 1796518084073,
+        "videoDiscardOverriddenAt": 1796518084073,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-153-1796349473980-153",
@@ -6018,14 +6370,20 @@
         "videoPrompt": "",
         "narrationSegment": "la capitana de Marcos del Puerto y una carabela portuguesa. [pausa: 1.5s] Pero el episodio más",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_out"
+        "brollCameraMotion": "zoom_out",
+        "videoSavedFileName": "153_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796518086420,
+        "videoDiscardOverriddenAt": 1796518086420,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-154-1796349473980-154",
@@ -6037,12 +6395,18 @@
         "videoPrompt": "Clip 154: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at aerial bird's-eye view with a slow pan across the volcanic cliffs and fortified bay of Santa Cruz de Tenerife in 1657 with anchored Spanish galleons lining the harbor. Smooth fluid-head motion, rigid volcanic terrain and forts, steady bright spring sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of island coastal breeze, rolling Atlantic surf on volcanic rock, distant harbor bells. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_154_generate_a_video_in_16_9",
         "narrationSegment": "revelador de aquella campaña tuvo lugar al año siguiente, el 20 de abril de 1657 según el calendario juliano.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "154_generate_a_video_in_16_9_00f5f1cf_4K.mp4",
+        "videoSavedAt": 1796518084073,
+        "videoDiscardOverriddenAt": 1796518084073,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-155-1796349473980-155",
@@ -6054,12 +6418,18 @@
         "videoPrompt": "Clip 155: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at eye-level with a slow dolly-in as seventeenth-century English warships press directly into the fortified bay of Santa Cruz de Tenerife while puffs of white smoke bloom from stone shore batteries. Smooth fluid-head motion, rigid stone forts and hulls, steady bright daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of echoing cannon blasts off volcanic hills, whistling shot, splashing harbor swells. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_155_generate_a_video_in_16_9",
         "narrationSegment": "Blake y Stayner forzaron la entrada en el puerto fortificado de Santa Cruz de Tenerife, defendido en tierra por",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "155_generate_a_video_in_16_9_a200eaf9_4K.mp4",
+        "videoSavedAt": 1796518084073,
+        "videoDiscardOverriddenAt": 1796518084073,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-156-1796349473980-156",
@@ -6071,12 +6441,18 @@
         "videoPrompt": "Clip 156: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot at low angle with a lateral tracking shot gliding past 7 Spanish garrison soldiers in steel helmets holding their posts behind the volcanic stone parapet overlooking the smoky Tenerife harbor. Smooth fluid-head motion, fixed subject count of 7, rigid stone battlements, anonymous historical reenactment actors, steady daylight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of distant harbor cannon fire, iron armor clinking, sea wind across stone walls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_156_generate_a_video_in_16_9",
         "narrationSegment": "el gobernador Alonso Dávila con 10 mil hombres. Hacia las tres de la tarde, los cañones ingleses habían destruido",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "156_generate_a_video_in_16_9_ffbbdde1_4K.mp4",
+        "videoSavedAt": 1796518084073,
+        "videoDiscardOverriddenAt": 1796518084073,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-157-1796349473980-157",
@@ -6088,12 +6464,18 @@
         "videoPrompt": "Clip 157: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at high angle with a slow tilt downward across smoldering empty Spanish hulls moored at Tenerife while a dismasted English frigate is towed out of the smoky bay. Smooth fluid-head motion, rigid hulls and coastline, steady late afternoon light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crackling charred timber, lapping harbor waves, distant creaking tow ropes. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_157_generate_a_video_in_16_9",
         "narrationSegment": "las naves amarradas del general Diego de Egües, a costa de 50 bajas humanas y 120 heridos ingleses. En",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "157_generate_a_video_in_16_9_b2628239_4K.mp4",
+        "videoSavedAt": 1796518084073,
+        "videoDiscardOverriddenAt": 1796518084073,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-158-1796349473980-158",
@@ -6105,12 +6487,18 @@
         "videoPrompt": "Clip 158: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a medium shot at eye-level with a slow pan across a sunlit seventeenth-century London hall hung with naval ensigns celebrating a maritime victory, then a hard cut to a second shot, a close-up at ground-level with a slow dolly-in onto heavy ironbound Spanish royal silver chests stacked untouched inside a cool inland volcanic stone vault on Tenerife. Smooth fluid-head motion, gravity-locked banners and chests, rigid stonework, steady lighting, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of distant celebratory bells in London transitioning to hushed stone vault stillness on Tenerife. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_158_generate_a_video_in_16_9",
         "narrationSegment": "Londres se celebró una gran victoria naval. Sin embargo, Blake se marchó con las manos vacías: la plata ya había",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "158_generate_a_video_in_16_9_1ca86619_4K.mp4",
+        "videoSavedAt": 1796518084073,
+        "videoDiscardOverriddenAt": 1796518084073,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-159-1796349473980-159",
@@ -6122,12 +6510,18 @@
         "videoPrompt": "Clip 159: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot through a stone doorway at low angle with a crane up revealing towering rows of sealed ironbound silver chests stored safely inside an inland Tenerife fortress vault. Smooth fluid-head motion, gravity-locked chests, rigid volcanic stone walls, steady diffused daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of calm silent stone vault ambiance, faint distant breeze outside. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_159_generate_a_video_in_16_9",
         "narrationSegment": "sido desembarcada a salvo en tierra firme. Aunque quedó inmovilizada temporalmente por falta de buques,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "159_generate_a_video_in_16_9_37f6a3e8_4K.mp4",
+        "videoSavedAt": 1796518084073,
+        "videoDiscardOverriddenAt": 1796518084073,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-160-1796349473980-160",
@@ -6139,12 +6533,18 @@
         "videoPrompt": "Clip 160: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at high angle with a lateral tracking shot following two small modest Spanish coastal vessels gliding quietly across calm twilight seas toward southern Spain. Smooth fluid-head motion, rigid wooden boats, steady soft twilight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle bow ripples, soft evening wind in lateen sails, quiet ocean expanse. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_160_generate_a_video_in_16_9",
         "narrationSegment": "en marzo de 1658 Egües logró trasladar el tesoro hasta El Puerto de Santa María en dos discretas embarcaciones de",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "160_generate_a_video_in_16_9_50b2501e_4K.mp4",
+        "videoSavedAt": 1796518084073,
+        "videoDiscardOverriddenAt": 1796518084073,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-161-1796349473981-161",
