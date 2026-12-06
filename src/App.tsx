@@ -46,6 +46,7 @@ import {
   type RouteMapGraphic,
   type ScreenGraphicPlanItem,
 } from './utils/docGraphics';
+import { makeDocGraphicsDesignUnique, normalizeDocGraphicsDesign, parseDocGraphicsDesignLine, usedDocGraphicsSignatures } from './utils/docGraphicsDesign';
 import { WebStudioDrawer } from './components/WebStudioDrawer';
 import {
   CapCutEditor,
@@ -279,7 +280,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:49 PM - 12/05/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:38 AM - 12/06/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -6540,7 +6541,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     } else if (stageNum === 8) {
       // The names / theses / stamps block Gemini writes after the last clip is not a prompt: it is split off
       // here (the prompt parser and Flow never see it) and kept in SCREEN_GRAPHICS_PLAN for the editor.
-      const { body: stage8Text, items: screenItems } = splitScreenGraphicsBlock(repairBrokenBrollTags(text));
+      const { body: stage8Text, items: screenItems, designParts } = splitScreenGraphicsBlock(repairBrokenBrollTags(text));
+      // The graphics design Gemini chose (DESIGN line). Only a documentary that has neither a design nor graphics yet
+      // takes it: documentaries that already had graphics keep their look (user, 12/06/2026); changed by hand later.
+      let designPatch: Partial<DocumentaryProject> = {};
+      {
+        const proposed = designParts ? normalizeDocGraphicsDesign(parseDocGraphicsDesignLine(designParts)) : null;
+        const hasGraphics = Array.isArray(activeDoc.docGraphics) && activeDoc.docGraphics.length > 0;
+        if (proposed && !activeDoc.docGraphicsDesign && !hasGraphics) {
+          const { design } = makeDocGraphicsDesignUnique(proposed, usedDocGraphicsSignatures(documentaries, activeDoc.id));
+          designPatch = { docGraphicsDesign: { ...design, source: 'gemini', editedAt: Date.now() } };
+        }
+      }
       let prevScreenPlan: ScreenGraphicPlanItem[] = [];
       try {
         prevScreenPlan = JSON.parse(String(activeDoc.promptConfig?.SCREEN_GRAPHICS_PLAN || '[]'));
@@ -6705,6 +6717,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           ROUTE_MAP_PLAN: JSON.stringify(stage8RoutePlans),
           SCREEN_GRAPHICS_PLAN: JSON.stringify(screenPlan),
         },
+        ...designPatch,
       });
 
       // Stage 80 (Flow Music) is never chained automatically after the clips: the user asks for it with its own

@@ -118,6 +118,13 @@ import {
   type TimedCaptionLike,
 } from '../utils/docGraphics';
 import {
+  approxDocGraphicsMeasure,
+  docGraphicsDesignOf,
+  usedDocGraphicsSignatures,
+  withDocGraphicsDesignMeasure,
+  type DocGraphicsDesign,
+} from '../utils/docGraphicsDesign';
+import {
   VOLUME_DB_FLOOR,
   VOLUME_DB_CEIL,
   VOLUME_DB_STEP,
@@ -5547,6 +5554,31 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       docGraphicsSaveTimerRef.current = null;
       updateActiveDoc({ docGraphics: next, docGraphicsAuto: savedAuto });
     }, 350);
+  };
+  // The documentary's own graphics design (colours + fonts; docGraphicsDesign.ts). Changes made by hand show at once
+  // (draft) and are saved a moment after the last one; null = today's look chosen on purpose.
+  const savedGraphicsDesign = useMemo(() => docGraphicsDesignOf(activeDoc), [activeDoc?.docGraphicsDesign]);
+  const [graphicsDesignDraft, setGraphicsDesignDraft] = useState<{ docId: string; design: DocGraphicsDesign | null } | null>(null);
+  const graphicsDesignSaveTimerRef = useRef<any>(null);
+  const graphicsDesign: DocGraphicsDesign | null =
+    graphicsDesignDraft && graphicsDesignDraft.docId === (activeDoc?.id || '') ? graphicsDesignDraft.design : savedGraphicsDesign;
+  const graphicsDesignUsedByOthers = useMemo(
+    () => usedDocGraphicsSignatures(documentaries, activeDoc?.id),
+    [documentaries, activeDoc?.id]
+  );
+  const changeGraphicsDesign = (next: DocGraphicsDesign | null) => {
+    const docId = activeDoc?.id || '';
+    if (!docId) return;
+    setGraphicsDesignDraft({ docId, design: next });
+    if (graphicsDesignSaveTimerRef.current) clearTimeout(graphicsDesignSaveTimerRef.current);
+    graphicsDesignSaveTimerRef.current = setTimeout(() => {
+      graphicsDesignSaveTimerRef.current = null;
+      if (liveActiveDocIdRef.current !== docId) return;
+      updateActiveDoc({
+        docGraphicsDesign: next ? { ...next, source: 'hand', editedAt: Date.now() } : { original: true, editedAt: Date.now() },
+      });
+      setGraphicsDesignDraft(null);
+    }, 500);
   };
   const [voiceAudioError, setVoiceAudioError] = useState<boolean>(false);
   // Voice URL whose host refused the CORS load (no Access-Control-Allow-Origin): it plays as a plain element
@@ -11853,8 +11885,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           startSec: Number((clip.start + 0.3).toFixed(2)),
           durationSec: Number(Math.max(3, clip.end - clip.start - 0.5).toFixed(2)),
         };
-      }), aspectRatio === '9:16' ? '9:16' : '16:9', undefined, clipFaceZones),
-    [docGraphics, clipsWithTimelineBounds, timedCaptionsForGraphics, aspectRatio, clipFaceZones]
+      }), aspectRatio === '9:16' ? '9:16' : '16:9', approxDocGraphicsMeasure(graphicsDesign), clipFaceZones),
+    [docGraphics, clipsWithTimelineBounds, timedCaptionsForGraphics, aspectRatio, clipFaceZones, graphicsDesign]
   );
   // Sound effects of the graphics (typing, thuds, whooshes, pen strokes, stamps): the same synthesized samples
   // the export mixes in (server/docGraphicsAss.ts), played here while the timeline plays.
@@ -11866,8 +11898,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       promptConfig: { ...(activeDoc?.promptConfig || {}), GRAPHICS_SFX_VOLUME: String(Math.round(pct)) } as any,
     });
   const graphicsSfxEvents = useMemo(
-    () => docGraphicSfxEvents(resolvedDocGraphics, aspectRatio === '9:16' ? '9:16' : '16:9', browserGraphicMeasure),
-    [resolvedDocGraphics, aspectRatio]
+    () =>
+      docGraphicSfxEvents(
+        resolvedDocGraphics,
+        aspectRatio === '9:16' ? '9:16' : '16:9',
+        withDocGraphicsDesignMeasure(browserGraphicMeasure as any, graphicsDesign)
+      ),
+    [resolvedDocGraphics, aspectRatio, graphicsDesign]
   );
   const graphicsSfxCtxRef = useRef<AudioContext | null>(null);
   const graphicsSfxBuffersRef = useRef<Map<string, AudioBuffer>>(new Map());
@@ -17623,6 +17660,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 // Placed here with the clips' faces (the export keeps these places)
                 docGraphicsPrePlaced: true,
                 docGraphicsSfxVolume: graphicsSfxVolumePct,
+                // The documentary's own graphics design (null: today's look)
+                docGraphicsDesign: graphicsDesign,
                 burnInCaptions,
                 ...(karaokeCaptions
                   ? {
@@ -20782,6 +20821,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     stageW={canonicalStageWidth}
                     stageH={CANONICAL_STAGE_HEIGHT}
                     editingRouteId={routeCaptureId}
+                    design={graphicsDesign}
                   />
                 </div>
               )}
@@ -21694,6 +21734,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               onLocateRoute={requestRouteLocate}
               sfxVolumePct={graphicsSfxVolumePct}
               onSfxVolumeChange={setGraphicsSfxVolume}
+              design={graphicsDesign}
+              onDesignChange={changeGraphicsDesign}
+              designUsedByOthers={graphicsDesignUsedByOthers}
               faceScan={{
                 label: faceScanLabel,
                 busy: Boolean(faceScanState?.busy && faceScanState.docId === activeDoc?.id),

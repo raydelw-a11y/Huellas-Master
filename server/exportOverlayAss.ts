@@ -205,6 +205,16 @@ function parseTtf(filePath: string, assName: string): FontInfo | null {
   }
 }
 
+/** A font given by its file (data/fonts or an absolute path), e.g. a documentary's graphics design. */
+export function resolveExportFontFile(file: string, assName: string, fontsDir: string): FontInfo {
+  const cacheKey = `file:${file}|${fontsDir}`;
+  const cached = fontCache.get(cacheKey);
+  if (cached) return cached;
+  const info = parseTtf(path.isAbsolute(file) ? file : path.join(fontsDir, file), assName) || resolveExportFont(assName, fontsDir);
+  fontCache.set(cacheKey, info);
+  return info;
+}
+
 export function resolveExportFont(cssFamily: string | undefined, fontsDir: string): FontInfo {
   const first = String(cssFamily || "'Cinzel', Georgia, serif")
     .split(',')[0]

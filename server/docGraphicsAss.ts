@@ -35,7 +35,17 @@ import {
   type DocGraphicFontName,
   type GraphicTextRow,
 } from '../src/utils/docGraphics';
-import { escapeAssText, formatAssTime, measureTextEm, resolveExportFont } from './exportOverlayAss';
+import { escapeAssText, formatAssTime, measureTextEm, resolveExportFont, resolveExportFontFile } from './exportOverlayAss';
+import {
+  approxDocGraphicsMeasure,
+  docGraphicPalette,
+  mapDocGraphicColor,
+  normalizeDocGraphicsDesign,
+  resolveDocGraphicFont,
+  withDocGraphicsDesignMeasure,
+  type DocGraphicsDesign,
+  type DocGraphicsFontDef,
+} from '../src/utils/docGraphicsDesign';
 import fs from 'fs';
 import {
   DEFAULT_GRAPHICS_SFX_VOLUME_PCT,
@@ -114,14 +124,24 @@ export interface BuildDocGraphicsInput {
   fontsDir: string;
   /** The editor already placed the graphics (other graphics and the clips' faces): their places are kept. */
   prePlaced?: boolean;
+  /** The documentary's own graphics design (colours + fonts); absent = today's look */
+  design?: unknown;
+}
+
+/** libass font of a catalogue font (the three classic ones resolve exactly as before). */
+function exportFontOf(f: DocGraphicsFontDef, fontsDir: string) {
+  if (f.id === 'league_gothic' || f.id === 'georgia' || f.id === 'courier_new') return resolveExportFont(f.ass, fontsDir);
+  return resolveExportFontFile(f.file, f.ass, fontsDir);
 }
 
 /** Every graphic of the export as absolute-time libass events (computed once per export). */
 export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): GraphicAssEvent[] {
   // Same places as the viewer: name tags on screen together go one on each side (assignNameTagSlots) and graphics
   // that would cover each other are moved apart (placeOverlappingGraphics, same default measure as the viewer)
+  const design: DocGraphicsDesign | null = normalizeDocGraphicsDesign(input.design);
+  const PAL = docGraphicPalette(design);
   const slotted = assignNameTagSlots(sanitizeDocGraphics(input.graphics));
-  const graphics = (input.prePlaced ? slotted : placeOverlappingGraphics(slotted, input.aspect)).filter(
+  const graphics = (input.prePlaced ? slotted : placeOverlappingGraphics(slotted, input.aspect, approxDocGraphicsMeasure(design))).filter(
     (g) => graphicShowsInAspect(g, input.aspect) && isGraphicDrawable(g)
   );
   if (graphics.length === 0) return [];
@@ -129,12 +149,12 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
   const k = outH / DOC_GRAPHICS_STAGE_HEIGHT;
   const stageW = outW / k;
   const stageH = DOC_GRAPHICS_STAGE_HEIGHT;
-  const fonts = {
-    'League Gothic': resolveExportFont('League Gothic', fontsDir),
-    Georgia: resolveExportFont('Georgia', fontsDir),
-    'Courier New': resolveExportFont('Courier New', fontsDir),
-  } as const;
-  const measure = (text: string, font: DocGraphicFontName, px: number) => measureTextEm(text, fonts[font]) * px;
+  const measure = withDocGraphicsDesignMeasure(makeServerGraphicMeasure(fontsDir) as any, design);
+  /** The libass font and real size of a layout row (role name + size) in this design */
+  const rowFont = (roleFont: DocGraphicFontName | string, px: number) => {
+    const r = resolveDocGraphicFont(roleFont, px, design);
+    return { font: exportFontOf(r.font, fontsDir), px: r.px, bold: r.font.bold ? 1 : 0 };
+  };
   const events: GraphicAssEvent[] = [];
   const finMs = Math.round(DOC_GRAPHIC_FADE_IN_SEC * 1000);
   const foutMs = Math.round(DOC_GRAPHIC_FADE_OUT_SEC * 1000);
@@ -160,11 +180,12 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
 
     /** A text row with its shadow layers; `hiddenFrom` hides the characters from that index on (typewriter). */
     const textRowEvents = (row: GraphicTextRow, s: number, e: number, lay: number, opts: { hiddenFrom?: number; fadeIn?: number; rot?: { cx: number; cy: number; angle: number }; noShadow?: boolean } = {}) => {
-      const font = fonts[row.font];
-      const fsAss = Math.max(4, Math.round(row.fontPx * k * font.heightRatio * 10) / 10);
-      const spacing = (row.letterSpacingEm * row.fontPx * k).toFixed(2);
+      const rf = rowFont(row.font, row.fontPx);
+      const font = rf.font;
+      const fsAss = Math.max(4, Math.round(rf.px * k * font.heightRatio * 10) / 10);
+      const spacing = (row.letterSpacingEm * rf.px * k).toFixed(2);
       const an = row.anchor === 'middle' ? 5 : 4;
-      const bold = row.font === 'League Gothic' ? 0 : 1;
+      const bold = rf.bold;
       const rot = opts.rot ? `\\org(${r1(opts.rot.cx * k)},${r1(opts.rot.cy * k)})\\frz${(-opts.rot.angle).toFixed(2)}` : '';
       const chars = Array.from(row.text);
       const cut = opts.hiddenFrom ?? chars.length;
@@ -187,7 +208,7 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         s,
         e,
         lay + 2,
-        `{${base}\\pos(${(row.x * k).toFixed(1)},${(row.yCenter * k).toFixed(1)})\\blur${(0.35 * Math.max(1, k)).toFixed(2)}\\1c${assHex(row.color)}\\1a&H00&}${visible}${hidden}`,
+        `{${base}\\pos(${(row.x * k).toFixed(1)},${(row.yCenter * k).toFixed(1)})\\blur${(0.35 * Math.max(1, k)).toFixed(2)}\\1c${assHex(mapDocGraphicColor(row.color, PAL))}\\1a&H00&}${visible}${hidden}`,
         opts.fadeIn
       );
     };
@@ -251,7 +272,7 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
           const e = i === steps ? gEnd : R.t0 + ((R.t1 - R.t0) * i) / steps;
           const w = (R.w * i) / steps;
           const x0 = R.anchor === 'middle' ? R.x - w / 2 : R.x;
-          push(s, e, layer + 3, `{\\an7\\pos(0,0)\\bord0\\shad0\\blur${(0.5 * k).toFixed(1)}\\1c${assHex(DOC_GRAPHIC_COLORS.dateGold)}\\1a&H00&\\p1}${rectDrawing(x0 * k, R.y * k, w * k, R.h * k)}{\\p0}`);
+          push(s, e, layer + 3, `{\\an7\\pos(0,0)\\bord0\\shad0\\blur${(0.5 * k).toFixed(1)}\\1c${assHex(PAL.dateGold)}\\1a&H00&\\p1}${rectDrawing(x0 * k, R.y * k, w * k, R.h * k)}{\\p0}`);
         }
       }
     } else if (g.kind === 'quote_card') {
@@ -262,8 +283,8 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
       const top = lay.cy - lay.h / 2;
       // Drop shadow, paper, inner frame
       push(gStart, gEnd, layer, `{\\an7\\pos(0,0)${rotTags}\\bord0\\shad0\\blur${((16 * k) / 2).toFixed(1)}\\1c&H000000&\\1a${assAlpha(0.55)}\\p1}${rectDrawing(left * k, (top + 8) * k, lay.w * k, lay.h * k)}{\\p0}`);
-      push(gStart, gEnd, layer + 1, `{\\an7\\pos(0,0)${rotTags}\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(DOC_GRAPHIC_COLORS.paper)}\\1a&H00&\\p1}${rectDrawing(left * k, top * k, lay.w * k, lay.h * k)}{\\p0}`);
-      push(gStart, gEnd, layer + 1, `{\\an7\\pos(0,0)${rotTags}\\bord${(0.8 * k).toFixed(1)}\\3c${assHex(DOC_GRAPHIC_COLORS.paperEdge)}\\3a${assAlpha(0.7)}\\shad0\\1a&HFF&\\p1}${rectDrawing((left + 5) * k, (top + 5) * k, (lay.w - 10) * k, (lay.h - 10) * k)}{\\p0}`);
+      push(gStart, gEnd, layer + 1, `{\\an7\\pos(0,0)${rotTags}\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(PAL.paper)}\\1a&H00&\\p1}${rectDrawing(left * k, top * k, lay.w * k, lay.h * k)}{\\p0}`);
+      push(gStart, gEnd, layer + 1, `{\\an7\\pos(0,0)${rotTags}\\bord${(0.8 * k).toFixed(1)}\\3c${assHex(PAL.paperEdge)}\\3a${assAlpha(0.7)}\\shad0\\1a&HFF&\\p1}${rectDrawing((left + 5) * k, (top + 5) * k, (lay.w - 10) * k, (lay.h - 10) * k)}{\\p0}`);
       // Marker highlight, drawn on in steps
       for (const hl of lay.highlights) {
         const steps = Math.max(6, Math.round((hl.t1 - hl.t0) * 30));
@@ -271,7 +292,7 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
           const s = hl.t0 + ((hl.t1 - hl.t0) * (i - 1)) / steps;
           const e = i === steps ? gEnd : hl.t0 + ((hl.t1 - hl.t0) * i) / steps;
           const w = (hl.w * i) / steps;
-          push(s, e, layer + 2, `{\\an7\\pos(0,0)${rotTags}\\bord0\\shad0\\blur${(0.8 * k).toFixed(1)}\\1c${assHex(DOC_GRAPHIC_COLORS.marker)}\\1a${assAlpha(0.62)}\\p1}${rectDrawing(hl.x * k, hl.y * k, w * k, hl.h * k)}{\\p0}`);
+          push(s, e, layer + 2, `{\\an7\\pos(0,0)${rotTags}\\bord0\\shad0\\blur${(0.8 * k).toFixed(1)}\\1c${assHex(PAL.marker)}\\1a${assAlpha(0.62)}\\p1}${rectDrawing(hl.x * k, hl.y * k, w * k, hl.h * k)}{\\p0}`);
         }
       }
       for (const row of [...lay.quoteRows, ...lay.sourceRows]) {
@@ -286,20 +307,20 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         const drawing = dash.pieces
           .map((p) => polygonDrawing(segmentQuad(p.x1 * k, p.y1 * k, p.x2 * k, p.y2 * k, lw)))
           .join(' ');
-        push(dash.appearSec, gEnd, layer, `{\\an7\\pos(0,0)\\bord${ow}\\3c${assHex(DOC_GRAPHIC_COLORS.routeOutline)}\\3a&H30&\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex(DOC_GRAPHIC_COLORS.route)}\\1a&H00&\\p1}${drawing}{\\p0}`);
+        push(dash.appearSec, gEnd, layer, `{\\an7\\pos(0,0)\\bord${ow}\\3c${assHex(PAL.routeOutline)}\\3a&H30&\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex(PAL.route)}\\1a&H00&\\p1}${drawing}{\\p0}`);
       }
       const sd = lay.startDot;
-      push(sd.appearSec, gEnd, layer + 1, `{\\an7\\pos(0,0)\\bord${(1.5 * k).toFixed(1)}\\3c${assHex(DOC_GRAPHIC_COLORS.routeOutline)}\\shad0\\1c${assHex(DOC_GRAPHIC_COLORS.routeDot)}\\1a&H00&\\p1}${circleDrawing(sd.x * k, sd.y * k, sd.r * k)}{\\p0}`);
+      push(sd.appearSec, gEnd, layer + 1, `{\\an7\\pos(0,0)\\bord${(1.5 * k).toFixed(1)}\\3c${assHex(PAL.routeOutline)}\\shad0\\1c${assHex(PAL.routeDot)}\\1a&H00&\\p1}${circleDrawing(sd.x * k, sd.y * k, sd.r * k)}{\\p0}`);
       // Moving icon: one static frame every 1/30 s while the line draws, then it rests at the end
       const headEvent = (s: number, e: number, t: number) => {
         const h = routeHeadAt(lay, t);
         if (lay.icon === 'dot') {
-          push(s, e, layer + 2, `{\\an7\\pos(0,0)\\bord${(1.5 * k).toFixed(1)}\\3c${assHex(DOC_GRAPHIC_COLORS.routeOutline)}\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(DOC_GRAPHIC_COLORS.route)}\\1a&H00&\\p1}${circleDrawing(h.x * k, h.y * k, 5 * k)}{\\p0}`);
+          push(s, e, layer + 2, `{\\an7\\pos(0,0)\\bord${(1.5 * k).toFixed(1)}\\3c${assHex(PAL.routeOutline)}\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(PAL.route)}\\1a&H00&\\p1}${circleDrawing(h.x * k, h.y * k, 5 * k)}{\\p0}`);
           return;
         }
         const polys = routeIconPolygons(lay.icon, lay.iconSize, h.x, h.y, h.angle);
         const drawing = polys.map((poly) => polygonDrawing(poly.map(([x, y]) => [x * k, y * k] as [number, number]))).join(' ');
-        push(s, e, layer + 2, `{\\an7\\pos(0,0)\\bord${(1.4 * k).toFixed(1)}\\3c${assHex(DOC_GRAPHIC_COLORS.routeOutline)}\\shad0\\blur${(0.5 * k).toFixed(1)}\\1c${assHex('#f8f1e0')}\\1a&H00&\\p1}${drawing}{\\p0}`);
+        push(s, e, layer + 2, `{\\an7\\pos(0,0)\\bord${(1.4 * k).toFixed(1)}\\3c${assHex(PAL.routeOutline)}\\shad0\\blur${(0.5 * k).toFixed(1)}\\1c${assHex('#f8f1e0')}\\1a&H00&\\p1}${drawing}{\\p0}`);
       };
       const frame = 1 / 30;
       for (let t = lay.drawStart; t < lay.drawEnd - 1e-6; t += frame) {
@@ -334,7 +355,7 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         const prog = circleProgress(C, C.t0 + ((C.t1 - C.t0) * i) / steps);
         const count = Math.max(2, Math.ceil(prog * (C.pts.length - 1)) + 1);
         const d = polylineDrawing(C.pts.slice(0, count), C.width);
-        push(st, en, layer, `{\\an7\\pos(0,0)\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(DOC_GRAPHIC_COLORS.redInk)}\\1a&H08&\\p1}${d}{\\p0}`);
+        push(st, en, layer, `{\\an7\\pos(0,0)\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(PAL.redInk)}\\1a&H08&\\p1}${d}{\\p0}`);
       }
     } else if (g.kind === 'name_tag') {
       const N = layoutNameTag(g, stageW, stageH, measure, input.aspect);
@@ -349,32 +370,31 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
           const en = i === steps ? gEnd : Ln.t0 + ((Ln.t1 - Ln.t0) * i) / steps;
           const f = i / steps;
           const d = polygonDrawing(segmentQuad(Ln.x1 * k, Ln.y1 * k, (Ln.x1 + (Ln.x2 - Ln.x1) * f) * k, (Ln.y1 + (Ln.y2 - Ln.y1) * f) * k, 2.2 * k));
-          push(st, en, layer, `{\\an7\\pos(0,0)\\bord0\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex(DOC_GRAPHIC_COLORS.redInk)}\\1a&H00&\\p1}${d}{\\p0}`);
+          push(st, en, layer, `{\\an7\\pos(0,0)\\bord0\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex(PAL.redInk)}\\1a&H00&\\p1}${d}{\\p0}`);
         }
-        push(Ln.t1, gEnd, layer, `{\\an7\\pos(0,0)\\bord0\\shad0\\1c${assHex(DOC_GRAPHIC_COLORS.redInk)}\\1a&H00&\\p1}${circleDrawing(Ln.x2 * k, Ln.y2 * k, 3.5 * k)}{\\p0}`);
+        push(Ln.t1, gEnd, layer, `{\\an7\\pos(0,0)\\bord0\\shad0\\1c${assHex(PAL.redInk)}\\1a&H00&\\p1}${circleDrawing(Ln.x2 * k, Ln.y2 * k, 3.5 * k)}{\\p0}`);
       }
       push(gStart, gEnd, layer, `{\\an7\\pos(0,0)${rotTags}\\bord0\\shad0\\blur${(5 * k).toFixed(1)}\\1c&H000000&\\1a${assAlpha(0.45)}\\p1}${rectDrawing(bx.x * k, (bx.y + 3) * k, bx.w * k, bx.h * k)}{\\p0}`);
-      push(gStart, gEnd, layer + 1, `{\\an7\\pos(0,0)${rotTags}\\bord0\\shad0\\blur${(0.5 * k).toFixed(1)}\\1c${assHex(DOC_GRAPHIC_COLORS.tape)}\\1a${assAlpha(0.92)}\\p1}${rectDrawing(bx.x * k, bx.y * k, bx.w * k, bx.h * k)}{\\p0}`);
+      push(gStart, gEnd, layer + 1, `{\\an7\\pos(0,0)${rotTags}\\bord0\\shad0\\blur${(0.5 * k).toFixed(1)}\\1c${assHex(PAL.tape)}\\1a${assAlpha(0.92)}\\p1}${rectDrawing(bx.x * k, bx.y * k, bx.w * k, bx.h * k)}{\\p0}`);
       for (const row of N.rows) rowEvents(row, layer + 1, { rot, noShadow: true });
     } else if (g.kind === 'thesis_card') {
       const T = layoutThesisCard(g, stageW, stageH, measure);
       const P = T.panel;
-      push(gStart, gEnd, layer, `{\\an7\\pos(0,0)\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(DOC_GRAPHIC_COLORS.thesisPanel)}\\1a${assAlpha(0.72)}\\p1}${rectDrawing(P.x * k, P.y * k, P.w * k, P.h * k)}{\\p0}`);
-      push(gStart, gEnd, layer, `{\\an7\\pos(0,0)\\bord${(0.8 * k).toFixed(1)}\\3c${assHex(DOC_GRAPHIC_COLORS.dateGold)}\\3a${assAlpha(0.6)}\\shad0\\1a&HFF&\\p1}${rectDrawing((P.x + 4) * k, (P.y + 4) * k, (P.w - 8) * k, (P.h - 8) * k)}{\\p0}`);
+      push(gStart, gEnd, layer, `{\\an7\\pos(0,0)\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(PAL.thesisPanel)}\\1a${assAlpha(0.72)}\\p1}${rectDrawing(P.x * k, P.y * k, P.w * k, P.h * k)}{\\p0}`);
+      push(gStart, gEnd, layer, `{\\an7\\pos(0,0)\\bord${(0.8 * k).toFixed(1)}\\3c${assHex(PAL.dateGold)}\\3a${assAlpha(0.6)}\\shad0\\1a&HFF&\\p1}${rectDrawing((P.x + 4) * k, (P.y + 4) * k, (P.w - 8) * k, (P.h - 8) * k)}{\\p0}`);
       for (const row of T.oldRows) rowEvents(row, layer + 1, { noShadow: true });
       for (const sk of T.strikes) {
         const steps = 8;
         for (let i = 1; i <= steps; i++) {
           const st = sk.t0 + ((sk.t1 - sk.t0) * (i - 1)) / steps;
           const en = i === steps ? gEnd : sk.t0 + ((sk.t1 - sk.t0) * i) / steps;
-          push(st, en, layer + 3, `{\\an7\\pos(0,0)\\bord0\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex(DOC_GRAPHIC_COLORS.redInk)}\\1a&H00&\\p1}${rectDrawing(sk.x * k, (sk.y - 1.5) * k, ((sk.w * i) / steps) * k, 3 * k)}{\\p0}`);
+          push(st, en, layer + 3, `{\\an7\\pos(0,0)\\bord0\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex(PAL.redInk)}\\1a&H00&\\p1}${rectDrawing(sk.x * k, (sk.y - 1.5) * k, ((sk.w * i) / steps) * k, 3 * k)}{\\p0}`);
         }
       }
       for (const row of T.newRows) rowEvents(row, layer + 1, { noShadow: true });
     } else if (g.kind === 'stamp') {
       const S = layoutStamp(g, stageW, stageH, measure);
       const times = stampPoseTimes(S);
-      const font = fonts['League Gothic'];
       times.forEach((tt, i) => {
         const en = i + 1 < times.length ? times[i + 1] : gEnd;
         const pose = stampPose(S, tt + 0.001);
@@ -384,10 +404,12 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         const h = S.h * pose.scale;
         const rot = `\\org(${r1(cx * k)},${r1(cy * k)})\\frz${(-S.angle).toFixed(2)}`;
         const a = assAlpha(pose.alpha);
-        push(tt, en, layer, `{\\an7\\pos(0,0)${rot}\\bord${(3 * pose.scale * k).toFixed(1)}\\3c${assHex(DOC_GRAPHIC_COLORS.stampInk)}\\3a${a}\\shad0\\blur${(0.6 * k).toFixed(1)}\\1a&HFF&\\p1}${rectDrawing((cx - w / 2) * k, (cy - h / 2) * k, w * k, h * k)}{\\p0}`);
-        push(tt, en, layer, `{\\an7\\pos(0,0)${rot}\\bord${(1.4 * pose.scale * k).toFixed(1)}\\3c${assHex(DOC_GRAPHIC_COLORS.stampInk)}\\3a${a}\\shad0\\blur${(0.5 * k).toFixed(1)}\\1a&HFF&\\p1}${rectDrawing((cx - w / 2 + 6 * pose.scale) * k, (cy - h / 2 + 6 * pose.scale) * k, (w - 12 * pose.scale) * k, (h - 12 * pose.scale) * k)}{\\p0}`);
-        const fsAss = Math.max(4, Math.round(S.fontPx * pose.scale * k * font.heightRatio * 10) / 10);
-        push(tt, en, layer + 1, `{\\an5\\pos(${(cx * k).toFixed(1)},${(cy * k).toFixed(1)})${rot}\\fn${font.assName}\\fs${fsAss}\\b0\\fsp${(0.06 * S.fontPx * pose.scale * k).toFixed(2)}\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(DOC_GRAPHIC_COLORS.stampInk)}\\1a${a}}${escapeAssText(S.text)}`);
+        push(tt, en, layer, `{\\an7\\pos(0,0)${rot}\\bord${(3 * pose.scale * k).toFixed(1)}\\3c${assHex(PAL.stampInk)}\\3a${a}\\shad0\\blur${(0.6 * k).toFixed(1)}\\1a&HFF&\\p1}${rectDrawing((cx - w / 2) * k, (cy - h / 2) * k, w * k, h * k)}{\\p0}`);
+        push(tt, en, layer, `{\\an7\\pos(0,0)${rot}\\bord${(1.4 * pose.scale * k).toFixed(1)}\\3c${assHex(PAL.stampInk)}\\3a${a}\\shad0\\blur${(0.5 * k).toFixed(1)}\\1a&HFF&\\p1}${rectDrawing((cx - w / 2 + 6 * pose.scale) * k, (cy - h / 2 + 6 * pose.scale) * k, (w - 12 * pose.scale) * k, (h - 12 * pose.scale) * k)}{\\p0}`);
+        const sf = rowFont('League Gothic', S.fontPx * pose.scale);
+        const font = sf.font;
+        const fsAss = Math.max(4, Math.round(sf.px * k * font.heightRatio * 10) / 10);
+        push(tt, en, layer + 1, `{\\an5\\pos(${(cx * k).toFixed(1)},${(cy * k).toFixed(1)})${rot}\\fn${font.assName}\\fs${fsAss}\\b${sf.bold}\\fsp${(0.06 * sf.px * k).toFixed(2)}\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(PAL.stampInk)}\\1a${a}}${escapeAssText(S.text)}`);
       });
     }
   });
@@ -430,13 +452,22 @@ export function sliceDocGraphicsForSegment(events: GraphicAssEvent[], segStartSe
 }
 
 /** Text widths from the real TTF files (the same ones libass draws with). */
-export function makeServerGraphicMeasure(fontsDir: string): DocGraphicMeasure {
+export function makeServerGraphicMeasure(fontsDir: string, design?: unknown): DocGraphicMeasure {
   const fonts = {
     'League Gothic': resolveExportFont('League Gothic', fontsDir),
     Georgia: resolveExportFont('Georgia', fontsDir),
     'Courier New': resolveExportFont('Courier New', fontsDir),
-  } as const;
-  return (text, font, px) => measureTextEm(text, fonts[font]) * px;
+  } as Record<string, ReturnType<typeof resolveExportFont>>;
+  // Any family: the classic ones, or a design's font (by its libass name)
+  const base = (text: string, family: string, px: number) => {
+    let f = fonts[family];
+    if (!f) {
+      const def = resolveDocGraphicFont(family, px, null).font;
+      f = fonts[family] = exportFontOf(def, fontsDir);
+    }
+    return measureTextEm(text, f) * px;
+  };
+  return withDocGraphicsDesignMeasure(base, normalizeDocGraphicsDesign(design));
 }
 
 /**
@@ -449,13 +480,14 @@ export function writeGraphicSfxWav(input: {
   fontsDir: string;
   volumePct?: number;
   outPath: string;
+  design?: unknown;
   sampleRate?: number;
 }): boolean {
   const vol = Number.isFinite(Number(input.volumePct)) ? Number(input.volumePct) : DEFAULT_GRAPHICS_SFX_VOLUME_PCT;
   if (!(vol > 0)) return false;
   const graphics = sanitizeDocGraphics(input.graphics);
   if (!graphics.length) return false;
-  const events = docGraphicSfxEvents(graphics, input.aspect, makeServerGraphicMeasure(input.fontsDir));
+  const events = docGraphicSfxEvents(graphics, input.aspect, makeServerGraphicMeasure(input.fontsDir, input.design));
   if (!events.length) return false;
   const sr = input.sampleRate || 32000;
   const pcm = renderGraphicSfxTrack(events, sr, vol);

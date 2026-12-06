@@ -19,6 +19,8 @@ import {
   type RouteMapGraphic,
   type TimedCaptionLike,
 } from '../utils/docGraphics';
+import DocGraphicsDesignPanel from './DocGraphicsDesignPanel';
+import type { DocGraphicsDesign } from '../utils/docGraphicsDesign';
 
 // Inspector tab "Gráficos" of the editor: date / place cards, source quote cards and routes over maps.
 
@@ -43,6 +45,10 @@ export interface DocGraphicsPanelProps {
   onSfxVolumeChange?: (pct: number) => void;
   /** Faces in the clips (graphics keep off them): how many clips are scanned and a button to scan them again. */
   faceScan?: { label: string; busy: boolean; onScan: () => void };
+  /** The documentary's own graphics design (null: today's look) and how to change it */
+  design?: DocGraphicsDesign | null;
+  onDesignChange?: (next: DocGraphicsDesign | null) => void;
+  designUsedByOthers?: string[];
 }
 
 const fmt = (sec: number) => {
@@ -104,6 +110,9 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
     sfxVolumePct,
     onSfxVolumeChange,
     faceScan,
+    design,
+    onDesignChange,
+    designUsedByOthers,
   } = props;
   const [notice, setNotice] = useState('');
   const sorted = useMemo(() => [...graphics].sort((a, b) => a.startSec - b.startSec), [graphics]);
@@ -303,6 +312,7 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
             <span className="flex-1">{faceScan.label}</span>
           </div>
         )}
+        {onDesignChange && <DocGraphicsDesignPanel design={design ?? null} onChange={onDesignChange} usedByOthers={designUsedByOthers} />}
         <button type="button" className={btnCls} onClick={detectDates} title="Busca en los subtítulos fechas y años dichos por el narrador">
           🔎 Buscar fechas en la narración
         </button>

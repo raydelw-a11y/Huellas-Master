@@ -24,6 +24,19 @@ import {
   type DocGraphicMeasure,
   type GraphicTextRow,
 } from '../utils/docGraphics';
+import {
+  docGraphicFontForRole,
+  docGraphicPalette,
+  docGraphicsFontByAss,
+  mapDocGraphicColor,
+  resolveDocGraphicFont,
+  withDocGraphicsDesignMeasure,
+  type DocGraphicPalette,
+  type DocGraphicsDesign,
+  type DocGraphicsFontDef,
+} from '../utils/docGraphicsDesign';
+import { ensureViralFont } from '../utils/viralFonts';
+import type { ViralFontDef } from '../utils/viralStyle';
 
 // Viewer painter of the documentary graphics: SVG on the editor's canonical 520-px stage, drawn from the
 // same layout as the exported video (server/docGraphicsAss.ts). Text widths come from the browser's own
@@ -40,10 +53,12 @@ function ensureLeagueGothicFace() {
 }
 
 let measureCanvas: HTMLCanvasElement | null = null;
-const cssFont = (font: DocGraphicFontName, px: number) =>
-  `${DOC_GRAPHIC_FONT_METRICS[font].bold ? 'bold ' : ''}${px}px "${font}"`;
+// Any family: the three classic ones or a design's (docGraphicsDesign.ts)
+const fontIsBold = (font: string): boolean =>
+  (DOC_GRAPHIC_FONT_METRICS as Record<string, { bold: boolean }>)[font]?.bold ?? docGraphicsFontByAss(font)?.bold ?? false;
+const cssFont = (font: string, px: number) => `${fontIsBold(font) ? 'bold ' : ''}${px}px "${font}"`;
 
-export const browserGraphicMeasure: DocGraphicMeasure = (text, font, px) => {
+export const browserGraphicMeasure: DocGraphicMeasure = (text, font: string, px) => {
   if (typeof document === 'undefined') return String(text || '').length * px * 0.5;
   if (!measureCanvas) measureCanvas = document.createElement('canvas');
   const ctx = measureCanvas.getContext('2d');
@@ -78,9 +93,41 @@ export function useDocGraphicFontsReady(): boolean {
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** Baseline of a row whose line box (libass \an5 / \an4) is centred on yCenter. */
-function baselineOf(row: { font: DocGraphicFontName; fontPx: number; yCenter: number }): number {
-  const m = DOC_GRAPHIC_FONT_METRICS[row.font];
-  return row.yCenter - (m.heightRatio * row.fontPx) / 2 + m.ascentRatio * row.fontPx;
+function baselineOf(m: { heightRatio: number; ascentRatio: number }, px: number, yCenter: number): number {
+  return yCenter - (m.heightRatio * px) / 2 + m.ascentRatio * px;
+}
+
+/** CSS family of a font (the classic ones keep their exact fallbacks). */
+function cssFamilyOf(f: DocGraphicsFontDef): string {
+  if (f.id === 'league_gothic') return '"League Gothic"';
+  if (f.id === 'courier_new') return '"Courier New", Courier, monospace';
+  if (f.id === 'georgia') return 'Georgia, serif';
+  return `"${f.ass}"`;
+}
+
+/** Loads the design's fonts from the Mac; the returned value changes each time one becomes ready. */
+function useDesignFontsTick(design: DocGraphicsDesign | null | undefined): number {
+  const [tick, setTick] = useState(0);
+  const key = design ? `${design.posterFont}|${design.textFont}|${design.nameFont}` : '';
+  useEffect(() => {
+    if (!design) return;
+    let alive = true;
+    const timers: number[] = [];
+    (['poster', 'text', 'name'] as const).forEach((role) => {
+      const f = docGraphicFontForRole(role, design);
+      if (!f.webFile) return;
+      const asViral = { id: f.id, label: f.label, ass: f.ass, file: f.webFile } as ViralFontDef;
+      const state = ensureViralFont(asViral, () => alive && setTick((t) => t + 1));
+      // The Mac was not reachable: try again later
+      if (state === 'failed') timers.push(window.setTimeout(() => alive && setTick((t) => t + 1), 21000));
+    });
+    return () => {
+      alive = false;
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, tick]);
+  return tick;
 }
 
 function TextRow({
@@ -88,11 +135,15 @@ function TextRow({
   t,
   withShadow,
   opacity = 1,
+  design,
+  pal,
 }: {
   row: GraphicTextRow;
   t: number;
   withShadow: boolean;
   opacity?: number;
+  design?: DocGraphicsDesign | null;
+  pal: DocGraphicPalette;
 }) {
   const chars = Array.from(row.text);
   let cut = chars.length;
@@ -109,17 +160,17 @@ function TextRow({
   }
   const visible = chars.slice(0, cut).join('');
   const hidden = chars.slice(cut).join('');
+  const rf = resolveDocGraphicFont(row.font, row.fontPx, design);
   const common = {
     x: row.x,
     textAnchor: row.anchor,
-    fontFamily:
-      row.font === 'League Gothic' ? '"League Gothic"' : row.font === 'Courier New' ? '"Courier New", Courier, monospace' : 'Georgia, serif',
-    fontWeight: DOC_GRAPHIC_FONT_METRICS[row.font].bold ? 700 : 400,
-    fontSize: row.fontPx,
+    fontFamily: cssFamilyOf(rf.font),
+    fontWeight: rf.font.bold ? 700 : 400,
+    fontSize: rf.px,
     letterSpacing: `${row.letterSpacingEm}em`,
     style: { whiteSpace: 'pre' as const, fontKerning: 'normal' as const },
   };
-  const y = baselineOf(row);
+  const y = baselineOf(rf.font, rf.px, row.yCenter);
   const body = (
     <>
       <tspan>{visible}</tspan>
@@ -141,7 +192,7 @@ function TextRow({
             {body}
           </text>
         ))}
-      <text {...common} y={y} fill={row.color}>
+      <text {...common} y={y} fill={mapDocGraphicColor(row.color, pal)}>
         {body}
       </text>
     </g>
@@ -157,10 +208,15 @@ export interface DocGraphicsLayerProps {
   stageH: number;
   /** Route whose points are being placed: drawn complete with its point handles. */
   editingRouteId?: string | null;
+  /** The documentary's own graphics design (colours + fonts); absent = today's look */
+  design?: DocGraphicsDesign | null;
 }
 
-export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, editingRouteId }: DocGraphicsLayerProps) {
+export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, editingRouteId, design }: DocGraphicsLayerProps) {
   const fontsReady = useDocGraphicFontsReady();
+  const designFontsTick = useDesignFontsTick(design);
+  const pal = useMemo(() => docGraphicPalette(design), [design]);
+  const measure = useMemo(() => withDocGraphicsDesignMeasure(browserGraphicMeasure, design), [design]);
   const shown = useMemo(
     () =>
       (Array.isArray(graphics) ? graphics : []).filter(
@@ -171,17 +227,17 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
   const layouts = useMemo(() => {
     const m = new Map<string, any>();
     for (const g of shown) {
-      if (g.kind === 'date_card') m.set(g.id, layoutDateCard(g, stageW, stageH, browserGraphicMeasure));
-      else if (g.kind === 'quote_card') m.set(g.id, layoutQuoteCard(g, stageW, stageH, browserGraphicMeasure));
+      if (g.kind === 'date_card') m.set(g.id, layoutDateCard(g, stageW, stageH, measure));
+      else if (g.kind === 'quote_card') m.set(g.id, layoutQuoteCard(g, stageW, stageH, measure));
       else if (g.kind === 'route_map') m.set(g.id, layoutRoute(g, stageW, stageH));
       else if (g.kind === 'circle_mark') m.set(g.id, layoutCircleMark(g, stageW, stageH));
-      else if (g.kind === 'name_tag') m.set(g.id, layoutNameTag(g, stageW, stageH, browserGraphicMeasure, aspect));
-      else if (g.kind === 'thesis_card') m.set(g.id, layoutThesisCard(g, stageW, stageH, browserGraphicMeasure));
-      else if (g.kind === 'stamp') m.set(g.id, layoutStamp(g, stageW, stageH, browserGraphicMeasure));
+      else if (g.kind === 'name_tag') m.set(g.id, layoutNameTag(g, stageW, stageH, measure, aspect));
+      else if (g.kind === 'thesis_card') m.set(g.id, layoutThesisCard(g, stageW, stageH, measure));
+      else if (g.kind === 'stamp') m.set(g.id, layoutStamp(g, stageW, stageH, measure));
     }
     return m;
-    // fontsReady: re-measure once League Gothic has loaded
-  }, [shown, stageW, stageH, fontsReady, aspect]);
+    // fontsReady / designFontsTick: re-measure once the fonts have loaded
+  }, [shown, stageW, stageH, fontsReady, designFontsTick, aspect, measure]);
 
   const live = shown.filter(
     (g) => (t >= g.startSec && t <= graphicEndSec(g)) || g.id === editingRouteId
@@ -215,11 +271,11 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                   y={R.y}
                   width={ruleW}
                   height={R.h}
-                  fill={DOC_GRAPHIC_COLORS.dateGold}
+                  fill={pal.dateGold}
                 />
               )}
               {L.rows.map((row, i) => (
-                <TextRow key={i} row={row} t={t} withShadow />
+                <TextRow key={i} row={row} t={t} withShadow design={design} pal={pal} />
               ))}
             </g>
           );
@@ -239,14 +295,14 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                 fillOpacity={0.55}
                 style={{ filter: 'blur(8px)' }}
               />
-              <rect x={left} y={top} width={L.w} height={L.h} fill={DOC_GRAPHIC_COLORS.paper} />
+              <rect x={left} y={top} width={L.w} height={L.h} fill={pal.paper} />
               <rect
                 x={left + 5}
                 y={top + 5}
                 width={L.w - 10}
                 height={L.h - 10}
                 fill="none"
-                stroke={DOC_GRAPHIC_COLORS.paperEdge}
+                stroke={pal.paperEdge}
                 strokeOpacity={0.7}
                 strokeWidth={1.6}
               />
@@ -260,13 +316,13 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                     y={h.y}
                     width={h.w * p}
                     height={h.h}
-                    fill={DOC_GRAPHIC_COLORS.marker}
+                    fill={pal.marker}
                     fillOpacity={0.62}
                   />
                 );
               })}
               {[...L.quoteRows, ...L.sourceRows].map((row, i) => (
-                <TextRow key={i} row={row} t={t} withShadow={false} />
+                <TextRow key={i} row={row} t={t} withShadow={false} design={design} pal={pal} />
               ))}
             </g>
           );
@@ -283,8 +339,8 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                     cx={(p.xPct / 100) * stageW}
                     cy={(p.yPct / 100) * stageH}
                     r={5}
-                    fill={DOC_GRAPHIC_COLORS.routeDot}
-                    stroke={DOC_GRAPHIC_COLORS.routeOutline}
+                    fill={pal.routeDot}
+                    stroke={pal.routeOutline}
                     strokeWidth={1.5}
                   />
                 ))}
@@ -324,8 +380,8 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                         <polygon
                           key={j}
                           points={pts}
-                          fill={DOC_GRAPHIC_COLORS.route}
-                          stroke={DOC_GRAPHIC_COLORS.routeOutline}
+                          fill={pal.route}
+                          stroke={pal.routeOutline}
                           strokeOpacity={0.81}
                           strokeWidth={sw}
                           strokeLinejoin="round"
@@ -340,8 +396,8 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                   cx={L.startDot.x}
                   cy={L.startDot.y}
                   r={L.startDot.r}
-                  fill={DOC_GRAPHIC_COLORS.routeDot}
-                  stroke={DOC_GRAPHIC_COLORS.routeOutline}
+                  fill={pal.routeDot}
+                  stroke={pal.routeOutline}
                   strokeWidth={3}
                   style={{ paintOrder: 'stroke' }}
                 />
@@ -351,8 +407,8 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                   cx={head.x}
                   cy={head.y}
                   r={5}
-                  fill={DOC_GRAPHIC_COLORS.route}
-                  stroke={DOC_GRAPHIC_COLORS.routeOutline}
+                  fill={pal.route}
+                  stroke={pal.routeOutline}
                   strokeWidth={3}
                   style={{ paintOrder: 'stroke' }}
                 />
@@ -362,13 +418,13 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                   key={`ic${i}`}
                   points={poly.map(([x, y]) => `${x},${y}`).join(' ')}
                   fill="#f8f1e0"
-                  stroke={DOC_GRAPHIC_COLORS.routeOutline}
+                  stroke={pal.routeOutline}
                   strokeWidth={2.8}
                   strokeLinejoin="round"
                   style={{ paintOrder: 'stroke' }}
                 />
               ))}
-              {labelRow && <TextRow row={labelRow} t={editing ? Number.MAX_SAFE_INTEGER : t} withShadow />}
+              {labelRow && <TextRow row={labelRow} t={editing ? Number.MAX_SAFE_INTEGER : t} withShadow design={design} pal={pal} />}
               {editing &&
                 L.pts.map((p, i) => (
                   <g key={`h${i}`}>
@@ -394,7 +450,7 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                   .map((p) => `${p.x},${p.y}`)
                   .join(' ')}
                 fill="none"
-                stroke={DOC_GRAPHIC_COLORS.redInk}
+                stroke={pal.redInk}
                 strokeOpacity={0.97}
                 strokeWidth={C.width}
                 strokeLinecap="round"
@@ -416,17 +472,17 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                     y1={N.line.y1}
                     x2={N.line.x1 + (N.line.x2 - N.line.x1) * lineP}
                     y2={N.line.y1 + (N.line.y2 - N.line.y1) * lineP}
-                    stroke={DOC_GRAPHIC_COLORS.redInk}
+                    stroke={pal.redInk}
                     strokeWidth={2.2}
                   />
-                  {lineP >= 1 && <circle cx={N.line.x2} cy={N.line.y2} r={3.5} fill={DOC_GRAPHIC_COLORS.redInk} />}
+                  {lineP >= 1 && <circle cx={N.line.x2} cy={N.line.y2} r={3.5} fill={pal.redInk} />}
                 </>
               )}
               <g transform={`rotate(${b.angle} ${b.x + b.w / 2} ${b.y + b.h / 2})`}>
                 <rect x={b.x} y={b.y + 3} width={b.w} height={b.h} fill="#000" fillOpacity={0.45} style={{ filter: 'blur(2.5px)' }} />
-                <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={DOC_GRAPHIC_COLORS.tape} fillOpacity={0.92} />
+                <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={pal.tape} fillOpacity={0.92} />
                 {N.rows.map((row, i) => (
-                  <TextRow key={i} row={row} t={tv} withShadow={false} />
+                  <TextRow key={i} row={row} t={tv} withShadow={false} design={design} pal={pal} />
                 ))}
               </g>
             </g>
@@ -437,28 +493,28 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
           const P = T.panel;
           return (
             <g key={g.id} opacity={alpha}>
-              <rect x={P.x} y={P.y} width={P.w} height={P.h} fill={DOC_GRAPHIC_COLORS.thesisPanel} fillOpacity={0.72} />
+              <rect x={P.x} y={P.y} width={P.w} height={P.h} fill={pal.thesisPanel} fillOpacity={0.72} />
               <rect
                 x={P.x + 4}
                 y={P.y + 4}
                 width={P.w - 8}
                 height={P.h - 8}
                 fill="none"
-                stroke={DOC_GRAPHIC_COLORS.dateGold}
+                stroke={pal.dateGold}
                 strokeOpacity={0.6}
                 strokeWidth={1.6}
               />
               {T.oldRows.map((row, i) => (
-                <TextRow key={`o${i}`} row={row} t={tv} withShadow={false} />
+                <TextRow key={`o${i}`} row={row} t={tv} withShadow={false} design={design} pal={pal} />
               ))}
               {T.strikes.map((sk, i) => {
                 const p = clamp01((tv - sk.t0) / Math.max(0.01, sk.t1 - sk.t0));
                 return p > 0 ? (
-                  <rect key={`s${i}`} x={sk.x} y={sk.y - 1.5} width={sk.w * p} height={3} fill={DOC_GRAPHIC_COLORS.redInk} />
+                  <rect key={`s${i}`} x={sk.x} y={sk.y - 1.5} width={sk.w * p} height={3} fill={pal.redInk} />
                 ) : null;
               })}
               {T.newRows.map((row, i) => (
-                <TextRow key={`n${i}`} row={row} t={tv} withShadow={false} />
+                <TextRow key={`n${i}`} row={row} t={tv} withShadow={false} design={design} pal={pal} />
               ))}
             </g>
           );
@@ -471,28 +527,30 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
           const cy = S.cy + pose.dy;
           const w = S.w * pose.scale;
           const h = S.h * pose.scale;
-          const m = DOC_GRAPHIC_FONT_METRICS['League Gothic'];
-          const px = S.fontPx * pose.scale;
+          const sf = resolveDocGraphicFont('League Gothic', S.fontPx * pose.scale, design);
+          const m = sf.font;
+          const px = sf.px;
           return (
             <g key={g.id} opacity={alpha * pose.alpha} transform={`rotate(${S.angle} ${cx} ${cy})`}>
-              <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} fill="none" stroke={DOC_GRAPHIC_COLORS.stampInk} strokeWidth={6 * pose.scale} />
+              <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} fill="none" stroke={pal.stampInk} strokeWidth={6 * pose.scale} />
               <rect
                 x={cx - w / 2 + 6 * pose.scale}
                 y={cy - h / 2 + 6 * pose.scale}
                 width={w - 12 * pose.scale}
                 height={h - 12 * pose.scale}
                 fill="none"
-                stroke={DOC_GRAPHIC_COLORS.stampInk}
+                stroke={pal.stampInk}
                 strokeWidth={2.8 * pose.scale}
               />
               <text
                 x={cx}
                 y={cy - (m.heightRatio * px) / 2 + m.ascentRatio * px}
                 textAnchor="middle"
-                fontFamily='"League Gothic"'
+                fontFamily={cssFamilyOf(sf.font)}
+                fontWeight={sf.font.bold ? 700 : 400}
                 fontSize={px}
                 letterSpacing="0.06em"
-                fill={DOC_GRAPHIC_COLORS.stampInk}
+                fill={pal.stampInk}
                 style={{ whiteSpace: 'pre' }}
               >
                 {S.text}

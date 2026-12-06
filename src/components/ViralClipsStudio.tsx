@@ -45,6 +45,7 @@ import { ViralPosterTitle, useViralPosterFontPx, viralPosterTextHeightPx } from 
 import { ViralTitleStage } from './ViralTitleStage';
 import { ViralGraphicsStage } from './ViralGraphicsStage';
 import { browserGraphicMeasure, useDocGraphicFontsReady } from './DocGraphicsLayer';
+import { docGraphicsDesignOf, withDocGraphicsDesignMeasure } from '../utils/docGraphicsDesign';
 import { DOC_GRAPHIC_KIND_LABEL, resolveSpokenAnchors, sanitizeDocGraphics, type DocGraphic } from '../utils/docGraphics';
 import {
   VIRAL_GRAPHIC_SKIP_LABEL,
@@ -3113,6 +3114,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   }, [sourceMode, viralGraphicsCfg, selectedDocId, transcriptSegments, transcriptEstimated]);
   // Which of them this clip shows, at which second of the clip and how far each is moved so that it sits
   // between the title and the captions (src/utils/viralGraphics.ts: the exporter places them the same way)
+  // The documentary's own graphics design (colours + fonts; the editor's Gráficos tab changes it)
+  const viralGraphicsDesign = useMemo(
+    () => docGraphicsDesignOf(documentaries.find((d) => d.id === selectedDocId) || null),
+    [documentaries, selectedDocId]
+  );
   const clipGraphicsPlan = useMemo((): ViralGraphicsPlan => {
     const empty: ViralGraphicsPlan = { placed: [], skipped: [], captionHideSpans: [] };
     if (!clipCuts || !selectedClip || viralGraphicsCfg.off || timelineGraphics.length === 0) return empty;
@@ -3158,7 +3164,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         captionBottomFrac,
         captionTopFrac: captionBottomFrac - viralCaptionHeightFrac(look916?.captionEmOfHeight ?? 17 / 551, fontSizeScale),
       },
-      measure: browserGraphicMeasure,
+      measure: withDocGraphicsDesignMeasure(browserGraphicMeasure as any, viralGraphicsDesign),
       hiddenIds: selectedClip.graphicsOff ? timelineGraphics.map((g) => g.id) : selectedClip.hiddenGraphicIds,
     });
     // graphicFontsReady: measured again once the graphics' fonts have loaded
@@ -3169,6 +3175,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     selectedClip?.graphicsOff,
     selectedClip?.hiddenGraphicIds,
     selectedClip?.hookBannerText,
+    viralGraphicsDesign,
     viralGraphicsCfg.off,
     timelineGraphics,
     previewFrameH,
@@ -4082,6 +4089,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 {clipGraphicsPlan.placed.length > 0 && (
                   <ViralGraphicsStage
                     placed={clipGraphicsPlan.placed}
+                    design={viralGraphicsDesign}
                     frameH={previewFrameH}
                     clipSec={captionSec}
                     playing={isPlaying}

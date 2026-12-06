@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import DocGraphicsLayer from './DocGraphicsLayer';
+import type { DocGraphicsDesign } from '../utils/docGraphicsDesign';
 import { DOC_GRAPHICS_STAGE_HEIGHT, graphicEndSec, stageWidthFor } from '../utils/docGraphics';
 import type { ViralPlacedGraphic } from '../utils/viralGraphics';
 
@@ -17,9 +18,11 @@ interface ViralGraphicsStageProps {
   playing: boolean;
   /** Clip second read straight from the player */
   getClipSec: () => number;
+  /** The documentary's own graphics design (colours + fonts); absent = today's look */
+  design?: DocGraphicsDesign | null;
 }
 
-export const ViralGraphicsStage: React.FC<ViralGraphicsStageProps> = ({ placed, frameH, clipSec, playing, getClipSec }) => {
+export const ViralGraphicsStage: React.FC<ViralGraphicsStageProps> = ({ placed, frameH, clipSec, playing, getClipSec, design }) => {
   const [liveSec, setLiveSec] = useState<number>(clipSec);
   const getClipSecRef = useRef(getClipSec);
   getClipSecRef.current = getClipSec;
@@ -64,7 +67,7 @@ export const ViralGraphicsStage: React.FC<ViralGraphicsStageProps> = ({ placed, 
             key={p.graphic.id}
             style={{ position: 'absolute', inset: 0, transform: `translateY(${(p.dyFrac * stageH).toFixed(2)}px)` }}
           >
-            <DocGraphicsLayer graphics={[p.graphic]} t={liveSec} aspect="9:16" stageW={stageW} stageH={stageH} />
+            <DocGraphicsLayer graphics={[p.graphic]} t={liveSec} aspect="9:16" stageW={stageW} stageH={stageH} design={design} />
           </div>
         ))}
       </div>

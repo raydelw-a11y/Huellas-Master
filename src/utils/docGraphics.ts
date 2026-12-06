@@ -1907,7 +1907,7 @@ export function screenPlanKey(it: ScreenGraphicPlanItem): string {
  * Splits Gemini's Stage 8 answer into the clip prompts (`body`, what the prompt parser reads) and the
  * on-screen graphics block that follows the last clip (`items`).
  */
-export function splitScreenGraphicsBlock(raw: string): { body: string; items: ScreenGraphicPlanItem[] } {
+export function splitScreenGraphicsBlock(raw: string): { body: string; items: ScreenGraphicPlanItem[]; designParts?: string[] } {
   const text = String(raw || '');
   const startRe = /^[ \t>*#_]*={2,}\s*ON-SCREEN GRAPHICS\s*={2,}[ \t*_]*$/im;
   const sm = startRe.exec(text);
@@ -1918,12 +1918,16 @@ export function splitScreenGraphicsBlock(raw: string): { body: string; items: Sc
   const block = em ? after.slice(0, em.index) : after;
   const rest = em ? after.slice(em.index + em[0].length) : '';
   const items: ScreenGraphicPlanItem[] = [];
+  // The documentary's graphics design (docGraphicsDesign.ts reads these fields)
+  let designParts: string[] | undefined;
   const clean = (v: string) => String(v || '').replace(/[*_`]/g, '').replace(/^["«“]+|["»”]+$/g, '').trim();
   for (const rawLine of block.split(/\r?\n/)) {
     const line = rawLine.replace(/^\s*[-*•]\s*/, '').trim();
     const parts = line.split('|').map((p) => clean(p));
     const tag = (parts[0] || '').toUpperCase();
-    if (tag === 'NAME' && parts.length >= 3 && parts[1] && parts[2]) {
+    if (tag === 'DESIGN' && parts.length >= 9 && !designParts) {
+      designParts = parts;
+    } else if (tag === 'NAME' && parts.length >= 3 && parts[1] && parts[2]) {
       items.push({ kind: 'name', spoken: parts[1], a: parts[2], b: parts[3] || '' });
     } else if (tag === 'THESIS' && parts.length >= 4 && parts[1] && (parts[2] || parts[3])) {
       items.push({ kind: 'thesis', spoken: parts[1], a: parts[2], b: parts[3] });
@@ -1931,7 +1935,11 @@ export function splitScreenGraphicsBlock(raw: string): { body: string; items: Sc
       items.push({ kind: 'stamp', spoken: parts[1], a: parts[2] });
     }
   }
-  return { body: `${text.slice(0, sm.index).trimEnd()}${rest ? `\n${rest}` : ''}`, items: items.slice(0, 48) };
+  return {
+    body: `${text.slice(0, sm.index).trimEnd()}${rest ? `\n${rest}` : ''}`,
+    items: items.slice(0, 48),
+    ...(designParts ? { designParts } : {}),
+  };
 }
 
 /** Keeps every moment of earlier answers (Stage 8 may come in batches) and adds the new ones. */

@@ -94,6 +94,7 @@ import {
   type GraphicAssEvent,
 } from './server/docGraphicsAss';
 import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections } from './src/utils/docGraphics';
+import { mergeDocGraphicsDesign, normalizeDocGraphicsDesign } from './src/utils/docGraphicsDesign';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
@@ -2017,6 +2018,8 @@ function mergeServerDocObjects(winner: any, other: any) {
   }
   // Clip faces (only the Mac writes them): a copy that does not have them yet keeps them
   if (winner.clipFaces || other.clipFaces) baseWinner.clipFaces = mergeClipFaces(winner.clipFaces, other.clipFaces);
+  // Graphics design: newer edit wins; a copy without it keeps the other's
+  if (winner.docGraphicsDesign || other.docGraphicsDesign) baseWinner.docGraphicsDesign = mergeDocGraphicsDesign(winner.docGraphicsDesign, other.docGraphicsDesign);
   let outerRawClipsLegitimatelyTombstoned = false;
   try {
     const wCmdRaw = winner.promptConfig?.REMOTE_RENAME_COMMAND_JSON;
@@ -3343,6 +3346,10 @@ app.put('/api/documentaries/:id', (req, res) => {
   // CLIP FACES GUARD: only /api/clip-faces/scan writes them; no page's copy removes them
   if (updated && currentDiskDoc?.clipFaces) {
     updated.clipFaces = mergeClipFaces(updated.clipFaces, currentDiskDoc.clipFaces);
+  }
+  // GRAPHICS DESIGN GUARD: a page that does not know the documentary's design (older build) must not erase it
+  if (updated && currentDiskDoc?.docGraphicsDesign) {
+    updated.docGraphicsDesign = mergeDocGraphicsDesign(updated.docGraphicsDesign, currentDiskDoc.docGraphicsDesign);
   }
 
   // NARRATION SCRIPT GUARD: when the script was matched to the recorded voice
@@ -8485,6 +8492,12 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     const exportParityV2 = overlays?.parityV2 === true;
     // Documentary graphics (date cards, source quotes, routes over maps): built once, sliced per segment
     let docGraphicEvents: ReturnType<typeof buildDocGraphicsAssEvents> = [];
+    // The documentary's own graphics design (colours + fonts): the editor sends it; an older page that does not is
+    // covered by the documentary on disk
+    const exportGraphicsDesign =
+      overlays && 'docGraphicsDesign' in overlays
+        ? overlays.docGraphicsDesign
+        : (readDocumentaries() || []).find((d: any) => d && d.id === docId)?.docGraphicsDesign;
     if (exportParityV2 && overlays?.burnInDocGraphics !== false && Array.isArray(overlays?.docGraphics)) {
       try {
         docGraphicEvents = buildDocGraphicsAssEvents({
@@ -8494,6 +8507,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           aspect: aspectRatio === '9:16' ? '9:16' : '16:9',
           fontsDir: path.join(process.cwd(), 'data', 'fonts'),
           prePlaced: overlays?.docGraphicsPrePlaced === true,
+          design: exportGraphicsDesign,
         });
       } catch (gErr: any) {
         console.warn('[render-ffmpeg] Gráficos documentales omitidos:', gErr?.message || gErr);
@@ -8510,6 +8524,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
             graphics: overlays.docGraphics,
             aspect: aspectRatio === '9:16' ? '9:16' : '16:9',
             fontsDir: path.join(process.cwd(), 'data', 'fonts'),
+            design: exportGraphicsDesign,
             volumePct: overlays?.docGraphicsSfxVolume,
             outPath: sfxPath,
           })
@@ -26972,6 +26987,8 @@ async function renderViralClipMp4Internal(params: {
   let captionWords: WordTimestamp[] = localWords;
   try {
     const clipGraphics = sanitizeDocGraphics(params.graphics);
+    // The documentary's own graphics design (colours + fonts)
+    const viralGraphicsDesign = (readDocumentaries() || []).find((d: any) => d && d.id === docId)?.docGraphicsDesign;
     if (clipGraphics.length > 0) {
       const fontsDir = path.join(process.cwd(), 'data', 'fonts');
       const bigEndSec = Math.min(totalClipDurSec, 8);
@@ -27037,14 +27054,14 @@ async function renderViralClipMp4Internal(params: {
           captionBottomFrac,
           captionTopFrac: captionBottomFrac - viralCaptionHeightFrac(look916.captionEmOfHeight, fontSizeScale),
         },
-        measure: makeServerGraphicMeasure(fontsDir),
+        measure: makeServerGraphicMeasure(fontsDir, viralGraphicsDesign),
       });
       if (plan.placed.length > 0) {
         const events: GraphicAssEvent[] = [];
         for (const p of plan.placed) {
           events.push(
             ...shiftGraphicAssEvents(
-              buildDocGraphicsAssEvents({ graphics: [p.graphic], outW, outH, aspect: '9:16', fontsDir }),
+              buildDocGraphicsAssEvents({ graphics: [p.graphic], outW, outH, aspect: '9:16', fontsDir, design: viralGraphicsDesign }),
               p.dyFrac * outH
             )
           );
@@ -27080,6 +27097,7 @@ async function renderViralClipMp4Internal(params: {
             graphics: plan.placed.map((p) => p.graphic),
             aspect: '9:16',
             fontsDir,
+            design: viralGraphicsDesign,
             volumePct: sfxVolume,
             outPath: sfxPath,
           })
