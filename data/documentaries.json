@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-06T00:23:57.873Z",
+    "updatedAt": "2026-12-06T00:24:35.769Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -5460,7 +5460,7 @@
         "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "auditReason": "",
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
@@ -9572,6 +9572,24 @@
         "h": 720,
         "boxes": [],
         "at": 1796516637794
+      },
+      "103_generate_a_video_in_16_9_fce55c0d_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796516652710
+      },
+      "105_generate_a_video_in_16_9_8d3a8a94_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796516664218
+      },
+      "106_generate_a_video_in_16_9_972f8130_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796516675698
       }
     }
   },
