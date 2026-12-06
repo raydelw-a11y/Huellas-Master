@@ -87,6 +87,7 @@ import { callLocalApiViaExtension, isHuellasExtensionDetected } from '../utils/w
 import { useNoticeStack } from '../utils/noticeStack';
 import DocGraphicsLayer, { browserGraphicMeasure } from './DocGraphicsLayer';
 import DocGraphicsPanel from './DocGraphicsPanel';
+import { dropLocalDocumentariesCache } from '../utils/cloudSync';
 import {
   DOC_GRAPHIC_DEFAULT_DURATION,
   DOC_GRAPHIC_KIND_LABEL,
@@ -1837,7 +1838,8 @@ export const PERMANENT_LOGO_STORAGE_KEY = 'huellas_permanent_official_logo_v1';
 // ---------------------------------------------------------------------------
 // The browser keeps about 10 MB per address. When it is full, saving fails without a word: a clip muted in the
 // editor looked muted and came back with sound after reloading (Video 33, 12/05/2026). Saving goes through
-// here: when the space is full, room is made by dropping the timelines of OTHER documentaries that are already
+// here: when the space is full, room is made first by dropping the cached copy of the documentaries list (only a
+// cache: the list is on the Mac and in the cloud), then by dropping the timelines of OTHER documentaries that are already
 // kept on the Mac (montageAt > 0 and sent: montagePushedAt === montageAt). Opening one of them takes the Mac's
 // copy back. Their captions and settings stay. If there is still no room, false is returned so the editor can
 // tell the user the change was not saved.
@@ -1895,6 +1897,7 @@ const saveEditorStorage = (key: string, value: string, keepDocIds: (string | und
       return true;
     } catch (err) {
       if (!isStorageQuotaError(err)) return false;
+      if (dropLocalDocumentariesCache() > 0) continue;
       if (freeEditorStorageFromMacKeptMontages(keepDocIds) <= 0) return false;
     }
   }

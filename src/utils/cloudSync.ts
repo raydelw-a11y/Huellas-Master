@@ -1743,6 +1743,39 @@ export function stripHeavyMediaForStorage(
   });
 }
 
+// Room the copy of the list must leave free in the browser's storage for the editor (about 1 MB)
+const LOCAL_DOCS_CACHE_FREE_RESERVE_CHARS = 500_000;
+const LOCAL_STORAGE_ROOM_PROBE_KEY = '__huellas_storage_room_probe';
+/** Whether `chars` more characters still fit in the browser's storage (written once and removed). */
+export function localStorageHasRoomFor(chars: number): boolean {
+  try {
+    localStorage.setItem(LOCAL_STORAGE_ROOM_PROBE_KEY, 'x'.repeat(Math.max(1, Math.floor(chars))));
+    localStorage.removeItem(LOCAL_STORAGE_ROOM_PROBE_KEY);
+    return true;
+  } catch {
+    try {
+      localStorage.removeItem(LOCAL_STORAGE_ROOM_PROBE_KEY);
+    } catch {}
+    return false;
+  }
+}
+/** Drops the cached copy of the documentaries list (only a cache: the list is on the Mac and in the cloud). */
+export function dropLocalDocumentariesCache(): number {
+  try {
+    const raw = localStorage.getItem(LOCAL_DOCS_CACHE_KEY);
+    if (!raw) return 0;
+    localStorage.removeItem(LOCAL_DOCS_CACHE_KEY);
+    // Not written again during the next minute at any level
+    const retryAt = Date.now() + LOCAL_DOCS_CACHE_LEVEL_RETRY_MS;
+    localDocsCacheLevelRetryAtMs[0] = retryAt;
+    localDocsCacheLevelRetryAtMs[1] = retryAt;
+    localDocsCacheLevelRetryAtMs[2] = retryAt;
+    return raw.length;
+  } catch {
+    return 0;
+  }
+}
+
 // Hasta cuándo no se reintenta cada nivel de copia de la lista (0 completa, 1 sin medios pesados, 2 mínima) tras no caber
 const LOCAL_DOCS_CACHE_LEVEL_RETRY_MS = 60_000;
 const localDocsCacheLevelRetryAtMs: [number, number, number] = [0, 0, 0];
@@ -1779,6 +1812,15 @@ export function saveLocalCachedDocumentaries(list: DocumentaryProject[]) {
     if (nowMs < localDocsCacheLevelRetryAtMs[level]) return false;
     try {
       localStorage.setItem(LOCAL_DOCS_CACHE_KEY, JSON.stringify(build()));
+      // This copy is only a cache (the list is on the Mac and in the cloud). It used to take every byte left, so
+      // the editor's own saves (a muted clip, a trim) failed without a word. It is kept only if room is still
+      // left for them afterwards.
+      if (!localStorageHasRoomFor(LOCAL_DOCS_CACHE_FREE_RESERVE_CHARS)) {
+        localStorage.removeItem(LOCAL_DOCS_CACHE_KEY);
+        const roomErr = new Error('Documentaries cache left no room for the editor');
+        roomErr.name = 'QuotaExceededError';
+        throw roomErr;
+      }
       localDocsCacheLevelRetryAtMs[level] = 0;
       return true;
     } catch (e) {
