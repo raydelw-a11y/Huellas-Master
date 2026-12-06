@@ -22,6 +22,7 @@ import {
   type HookSfxKind,
   type HookVideoPiece,
   type HookWordPiece,
+  isHookBlockShown,
 } from '../utils/hookBlock';
 
 // Gancho (Opción C del Intro Oficial): the short trailer that opens the documentary, in front of the Intro.
@@ -1144,7 +1145,11 @@ export function HookBlockPanel(props: {
   ) : hasHook ? (
     <span className="text-slate-300">
       {formatHookClock(total)} · {hook!.video.length} planos ·{' '}
-      {isOfficialIntroShown(props.doc) ? 'va delante del Intro; el documental empieza después' : 'va delante del documental (sin Intro)'}
+      {!isHookBlockShown(props.doc)
+        ? 'desactivado: no sale en el video (casilla «Gancho» junto a Intro y Outro)'
+        : isOfficialIntroShown(props.doc)
+        ? 'va delante del Intro; el documental empieza después'
+        : 'va delante del documental (sin Intro)'}
     </span>
   ) : (
     <span className="text-slate-300">Opción C: este documental abre con un gancho y todavía no lo tiene.</span>

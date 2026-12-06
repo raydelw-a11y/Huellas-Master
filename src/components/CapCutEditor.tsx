@@ -27,7 +27,7 @@ import {
   RotateCw,
   Scissors,
 } from 'lucide-react';
-import { INTRO_PLACEMENT_HOOK, isHookIntroPlacement } from '../utils/hookBlock';
+import { INTRO_PLACEMENT_HOOK, SHOW_HOOK_KEY, isHookBlockShown, isHookIntroPlacement } from '../utils/hookBlock';
 import {
   SHOW_INTRO_KEY,
   SHOW_OUTRO_KEY,
@@ -12758,8 +12758,99 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   };
 
   // Synchronous Play/Pause handler to unlock all browser audio/video elements on user click gesture
+  // Opción C: the gancho montado (its own video on the Mac, data/hook-blocks) on its own track at the head of the
+  // timeline (user, 12/06/2026). The documentary's clock does not move: the gancho only joins it in the export.
+  // Clicking the block plays it in the viewer.
+  const [hookTrackInfo, setHookTrackInfo] = useState<{ docId: string; url: string; sec: number; builtAt: number } | null>(null);
+  const [hookPlayerOpen, setHookPlayerOpen] = useState<boolean>(false);
+  // 'preroll': Play from the start with the gancho on shows it first and then the documentary; 'view': opened from its track
+  const [hookPlayerMode, setHookPlayerMode] = useState<'preroll' | 'view'>('view');
+  const skipHookPrerollOnceRef = useRef<boolean>(false);
+  // The gancho's switch (next to Intro / Outro): off = not played first and not put in front of the export
+  const hookShown = isHookBlockShown(activeDoc);
+  const setHookShown = (next: boolean) => {
+    if (!activeDoc) return;
+    updateActiveDoc({ promptConfig: { ...(activeDoc.promptConfig || {}), [SHOW_HOOK_KEY]: next } as any });
+    if (!next) setHookPlayerOpen(false);
+    setStatusMessage(
+      next
+        ? '🎣 Gancho activado: se reproduce primero en la vista previa y va delante del documental al exportar.'
+        : '✂️ Gancho desactivado: no se reproduce primero ni va en la exportación. El documental no se mueve.'
+    );
+  };
+  useEffect(() => {
+    setHookPlayerOpen(false);
+    if (!isHookDoc || !activeDoc?.id) {
+      setHookTrackInfo(null);
+      return;
+    }
+    const docId = activeDoc.id;
+    let alive = true;
+    const macOrigin = () => {
+      if (isLocalMediaRuntimeOrigin()) return '';
+      const o = String(getMediaBridgeSnapshot().activeOrigin || getOrderedMediaBridgeBases()[0] || '').replace(/\/+$/, '');
+      return o && o !== window.location.origin ? o : '';
+    };
+    let found = false;
+    const read = async () => {
+      // Away from the Mac the page learns its address a few seconds after loading: wait for it
+      if (!isLocalMediaRuntimeOrigin() && !macOrigin()) return;
+      try {
+        const origin = macOrigin();
+        const resp = await fetch(`${origin}/api/hook-block?docId=${encodeURIComponent(docId)}`, { cache: 'no-store' });
+        const data = await resp.json().catch(() => null);
+        if (!alive || !resp.ok || !data?.ok) return;
+        const url = data.preview?.url ? withTunnelAccessParam(`${origin}${String(data.preview.url)}`) : '';
+        found = true;
+        setHookTrackInfo({
+          docId,
+          url,
+          sec: Number(data.preview?.durationSec) || Number(data.durationSec) || 0,
+          builtAt: Number(data.preview?.builtAt) || 0,
+        });
+      } catch {
+        /* the Mac is not reachable now: read again later */
+      }
+    };
+    void read();
+    // Every 4 s until the Mac answers the first time, then every 20 s (a new montage shows up by itself)
+    let ticks = 0;
+    const timer = setInterval(() => {
+      ticks += 1;
+      if (!found || ticks % 5 === 0) void read();
+    }, 4_000);
+    const unsubscribe = subscribeMediaBridge(() => void read());
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      unsubscribe();
+    };
+  }, [isHookDoc, activeDoc?.id]);
+  const hookTrack = hookTrackInfo && hookTrackInfo.docId === activeDoc?.id ? hookTrackInfo : null;
+  // Playing the documentary closes the gancho's player
+  useEffect(() => {
+    if (isPlaying) setHookPlayerOpen(false);
+  }, [isPlaying]);
   const handleTogglePlay = () => {
     const nextPlaying = !isPlaying;
+    const skipHookPreroll = skipHookPrerollOnceRef.current;
+    skipHookPrerollOnceRef.current = false;
+    // Opción C with the gancho on and montado: Play from the start shows the gancho first, then the documentary
+    if (
+      nextPlaying &&
+      !skipHookPreroll &&
+      !hookPlayerOpen &&
+      hookShown &&
+      hookTrack?.url &&
+      hookTrack.sec > 0 &&
+      currentTimeRef.current < 0.5
+    ) {
+      setHookPlayerMode('preroll');
+      setHookPlayerOpen(true);
+      return;
+    }
+    // Play while the gancho is on screen: straight to the documentary
+    if (nextPlaying && hookPlayerOpen) setHookPlayerOpen(false);
     if (!nextPlaying) {
       if (playheadRafIdRef.current) {
         cancelAnimationFrame(playheadRafIdRef.current);
@@ -13005,64 +13096,6 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   const handleTogglePlayRef = useRef(handleTogglePlay);
   handleTogglePlayRef.current = handleTogglePlay;
-  // Opción C: the gancho montado (its own video on the Mac, data/hook-blocks) on its own track at the head of the
-  // timeline (user, 12/06/2026). The documentary's clock does not move: the gancho only joins it in the export.
-  // Clicking the block plays it in the viewer.
-  const [hookTrackInfo, setHookTrackInfo] = useState<{ docId: string; url: string; sec: number; builtAt: number } | null>(null);
-  const [hookPlayerOpen, setHookPlayerOpen] = useState<boolean>(false);
-  useEffect(() => {
-    setHookPlayerOpen(false);
-    if (!isHookDoc || !activeDoc?.id) {
-      setHookTrackInfo(null);
-      return;
-    }
-    const docId = activeDoc.id;
-    let alive = true;
-    const macOrigin = () => {
-      if (isLocalMediaRuntimeOrigin()) return '';
-      const o = String(getMediaBridgeSnapshot().activeOrigin || getOrderedMediaBridgeBases()[0] || '').replace(/\/+$/, '');
-      return o && o !== window.location.origin ? o : '';
-    };
-    let found = false;
-    const read = async () => {
-      // Away from the Mac the page learns its address a few seconds after loading: wait for it
-      if (!isLocalMediaRuntimeOrigin() && !macOrigin()) return;
-      try {
-        const origin = macOrigin();
-        const resp = await fetch(`${origin}/api/hook-block?docId=${encodeURIComponent(docId)}`, { cache: 'no-store' });
-        const data = await resp.json().catch(() => null);
-        if (!alive || !resp.ok || !data?.ok) return;
-        const url = data.preview?.url ? withTunnelAccessParam(`${origin}${String(data.preview.url)}`) : '';
-        found = true;
-        setHookTrackInfo({
-          docId,
-          url,
-          sec: Number(data.preview?.durationSec) || Number(data.durationSec) || 0,
-          builtAt: Number(data.preview?.builtAt) || 0,
-        });
-      } catch {
-        /* the Mac is not reachable now: read again later */
-      }
-    };
-    void read();
-    // Every 4 s until the Mac answers the first time, then every 20 s (a new montage shows up by itself)
-    let ticks = 0;
-    const timer = setInterval(() => {
-      ticks += 1;
-      if (!found || ticks % 5 === 0) void read();
-    }, 4_000);
-    const unsubscribe = subscribeMediaBridge(() => void read());
-    return () => {
-      alive = false;
-      clearInterval(timer);
-      unsubscribe();
-    };
-  }, [isHookDoc, activeDoc?.id]);
-  const hookTrack = hookTrackInfo && hookTrackInfo.docId === activeDoc?.id ? hookTrackInfo : null;
-  // Playing the documentary closes the gancho's player
-  useEffect(() => {
-    if (isPlaying) setHookPlayerOpen(false);
-  }, [isPlaying]);
   const isEditorActiveRef = useRef(isEditorActive);
   isEditorActiveRef.current = isEditorActive;
   const seekToTimeRef = useRef(seekToTime);
@@ -16917,6 +16950,29 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           {opt.label}
         </label>
       ))}
+      {isHookDoc && (
+        <label
+          title={
+            hookShown
+              ? 'El gancho de apertura (Opción C) se reproduce primero y va delante del video. Desmárcalo para quitarlo.'
+              : 'El gancho de apertura no sale en el video de este documental. Márcalo para ponerlo.'
+          }
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-black cursor-pointer select-none transition ${
+            hookShown
+              ? 'bg-amber-950/80 border-amber-500/60 text-amber-300 hover:bg-amber-900/80'
+              : 'bg-slate-950 border-slate-700 text-slate-400 hover:border-slate-500'
+          }`}
+        >
+          <input
+            type="checkbox"
+            checked={hookShown}
+            disabled={!activeDoc}
+            onChange={(e) => setHookShown(e.target.checked)}
+            className="accent-amber-500 cursor-pointer"
+          />
+          Gancho
+        </label>
+      )}
     </div>
   );
 
@@ -17659,7 +17715,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               srtContent: srtText,
               srtCoordinateSpace: 'timeline',
               // Opción C: the Mac puts the gancho de apertura in front of the finished documentary
-              includeHookBlock: isHookDoc,
+              includeHookBlock: isHookDoc && hookShown,
               overlays: {
                 // Exact viewer parity: server/exportOverlayAss.ts reproduces this viewer's geometry & timing
                 parityV2: true,
@@ -20903,17 +20959,30 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                         void v.play().catch(() => {});
                       }
                     }}
-                    onEnded={() => setHookPlayerOpen(false)}
+                    onEnded={() => {
+                      setHookPlayerOpen(false);
+                      // Played first: the documentary follows from its start
+                      if (hookPlayerMode === 'preroll') {
+                        skipHookPrerollOnceRef.current = true;
+                        handleTogglePlayRef.current();
+                      }
+                    }}
                   />
                   <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 border border-amber-500/50 text-[11px] font-bold text-amber-200">
-                    🎣 Gancho de apertura · va delante del documental
+                    {hookPlayerMode === 'preroll' ? '🎣 Gancho de apertura · después empieza el documental' : '🎣 Gancho de apertura · va delante del documental'}
                   </span>
                   <button
                     type="button"
-                    onClick={() => setHookPlayerOpen(false)}
+                    onClick={() => {
+                      setHookPlayerOpen(false);
+                      if (hookPlayerMode === 'preroll') {
+                        skipHookPrerollOnceRef.current = true;
+                        handleTogglePlayRef.current();
+                      }
+                    }}
                     className="absolute top-2 right-2 px-2 py-1 rounded bg-slate-900/90 hover:bg-slate-800 border border-slate-600 text-[11px] font-bold text-slate-100 cursor-pointer"
                   >
-                    ✕ Volver al documental
+                    {hookPlayerMode === 'preroll' ? '⏭ Saltar al documental' : '✕ Volver al documental'}
                   </button>
                 </div>
               )}
@@ -24905,7 +24974,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             {isHookDoc && (
               <div className={`flex items-center gap-2 ${isFitEntireProject ? 'w-full' : 'min-w-max'}`}>
                 <div className="w-24 sm:w-36 shrink-0 sticky left-0 z-[35] self-stretch shadow-[0_0_0_4px_#0e0c09,-8px_0_0_4px_#0e0c09,4px_0_6px_-2px_rgba(0,0,0,0.7)] px-1.5 sm:px-2 py-1 rounded bg-slate-900 border border-amber-700/60 text-[9px] sm:text-[10px] font-bold text-amber-300 truncate flex items-center">
-                  0. 🎣 Gancho{hookTrack && hookTrack.sec > 0 ? ` (${formatTimeMMSS(hookTrack.sec)})` : ''}
+                  0. 🎣 Gancho{hookTrack && hookTrack.sec > 0 ? ` (${formatTimeMMSS(hookTrack.sec)})` : ''}{hookShown ? '' : ' · off'}
                 </div>
                 <div
                   style={
@@ -24913,15 +24982,20 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       ? undefined
                       : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, marginLeft: tlShiftPx > 0 ? -tlShiftPx : undefined }
                   }
-                  className={`relative h-6 bg-slate-950/80 border border-amber-900/50 rounded overflow-hidden ${
+                  className={`relative h-7 bg-slate-950/80 border border-amber-900/50 rounded overflow-hidden ${
                     isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'
                   }`}
                 >
-                  {hookTrack?.url && hookTrack.sec > 0 ? (
+                  {!hookShown ? (
+                    <span className="text-[10px] text-slate-500 px-2 leading-6 truncate block">
+                      Gancho desactivado: no se reproduce primero ni va en el video. Actívalo con la casilla «Gancho» junto a Intro y Outro.
+                    </span>
+                  ) : hookTrack?.url && hookTrack.sec > 0 ? (
                     <button
                       type="button"
                       onClick={() => {
                         if (isPlaying) handleTogglePlay();
+                        setHookPlayerMode('view');
                         setHookPlayerOpen(true);
                       }}
                       style={
@@ -24929,14 +25003,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                           ? { left: 0, width: `${Math.min(100, (hookTrack.sec / Math.max(1, totalDurationSec)) * 100)}%` }
                           : { left: 0, width: `${Math.max(60, hookTrack.sec * timelineZoom)}px` }
                       }
-                      className={`absolute top-0.5 bottom-0.5 rounded border truncate cursor-pointer transition text-left px-1 text-[9px] ${
+                      className={`absolute top-0.5 bottom-0.5 rounded border-2 truncate cursor-pointer transition text-left px-1.5 text-[10px] font-black ${
                         hookPlayerOpen
-                          ? 'bg-amber-500/45 border-amber-200 text-white font-bold'
-                          : 'bg-amber-900/60 hover:bg-amber-800/70 border-amber-500/50 text-amber-100'
+                          ? 'bg-amber-400 border-amber-100 text-black'
+                          : 'bg-amber-500/80 hover:bg-amber-400 border-amber-300 text-black'
                       }`}
-                      title="El gancho montado: va delante del documental al exportar (su reloj es aparte). Clic para verlo en el visor."
+                      title="El gancho montado: al dar Play desde el principio se reproduce primero y luego el documental; al exportar va delante. Clic para verlo."
                     >
-                      ▶ 🎣 Gancho montado · {formatTimeMMSS(hookTrack.sec)} · va delante del documental
+                      ▶ 🎣 GANCHO · {formatTimeMMSS(hookTrack.sec)} · se reproduce primero
                     </button>
                   ) : (
                     <span className="text-[10px] text-slate-500 px-2 leading-6 truncate block">

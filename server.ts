@@ -145,6 +145,7 @@ import {
   hookDurationSec,
   hookVideoStarts,
   isHookIntroPlacement,
+  isHookBlockShown,
   normalizeHookBlock,
   normalizeHookRecipe,
   planHookBlock,
@@ -8079,7 +8080,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         });
         const leftOutSec = brandSkipRanges.reduce((acc, r) => acc + Math.max(0, r.end - r.start), 0);
         let hookSecGuess = 0;
-        if (req.body?.includeHookBlock === true && isHookIntroPlacement((readDocumentaries() || []).find((d: any) => d && d.id === docId))) {
+        if (req.body?.includeHookBlock === true && isHookBlockShown((readDocumentaries() || []).find((d: any) => d && d.id === docId))) {
           try {
             hookSecGuess = hookDurationSec(readHookBlock(String(docId)));
           } catch {}
@@ -10734,7 +10735,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       !isBackgroundMaster &&
       !renderWindowMode &&
       fs.existsSync(finalOutputPath) &&
-      isHookIntroPlacement((readDocumentaries() || []).find((d: any) => d && d.id === docId))
+      isHookBlockShown((readDocumentaries() || []).find((d: any) => d && d.id === docId))
     ) {
       try {
         const hookResult = await prependHookBlockToExport({

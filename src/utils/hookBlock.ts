@@ -18,6 +18,18 @@ export function isHookIntroPlacement(docOrCfg: any): boolean {
   return cfg?.UBICACION_INTRO_MARCA === INTRO_PLACEMENT_HOOK;
 }
 
+/**
+ * `promptConfig` switch of the gancho (true = it goes in front of the video, false = left out; missing = on). Like the
+ * Intro / Outro switches: turning it off leaves the documentary's clock as it is, the preview does not play it first and
+ * the export does not put it in front.
+ */
+export const SHOW_HOOK_KEY = 'MOSTRAR_GANCHO';
+
+/** True when the documentary is Opción C and its gancho is switched on. */
+export function isHookBlockShown(doc: any): boolean {
+  return isHookIntroPlacement(doc) && doc?.promptConfig?.[SHOW_HOOK_KEY] !== false;
+}
+
 export const HOOK_FPS = 30;
 /** Largest gancho the page lets build (seconds) */
 export const HOOK_MAX_SEC = 60;
