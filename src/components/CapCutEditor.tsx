@@ -12795,10 +12795,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // Clicking the block plays it in the viewer.
   const [hookTrackInfo, setHookTrackInfo] = useState<{ docId: string; url: string; sec: number; builtAt: number; hook: HookBlock | null } | null>(null);
   const hookVideoRef = useRef<HTMLVideoElement | null>(null);
+  /** The gancho's own video is playing in the viewer (Play / Pause then work on it) */
+  const [hookVideoPlaying, setHookVideoPlaying] = useState<boolean>(false);
   const [hookPlayerOpen, setHookPlayerOpen] = useState<boolean>(false);
   // 'preroll': Play from the start with the gancho on shows it first and then the documentary; 'view': opened from its track
   const [hookPlayerMode, setHookPlayerMode] = useState<'preroll' | 'view'>('view');
   const skipHookPrerollOnceRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (!hookPlayerOpen) setHookVideoPlaying(false);
+  }, [hookPlayerOpen]);
   // The gancho's switch (next to Intro / Outro): off = not played first and not put in front of the export
   const hookShown = isHookBlockShown(activeDoc);
   const setHookShown = (next: boolean) => {
@@ -12866,6 +12871,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     if (isPlaying) setHookPlayerOpen(false);
   }, [isPlaying]);
   const handleTogglePlay = () => {
+    // The gancho on screen: Play / Pause (button or space bar) pause and resume the gancho itself; the documentary
+    // follows on its own when the gancho ends (or with «Saltar al documental»)
+    const hookVid = hookVideoRef.current;
+    if (hookPlayerOpen && !skipHookPrerollOnceRef.current && hookVid && hookVid.isConnected && !hookVid.ended) {
+      if (hookVid.paused) void hookVid.play().catch(() => {});
+      else hookVid.pause();
+      return;
+    }
     const nextPlaying = !isPlaying;
     const skipHookPreroll = skipHookPrerollOnceRef.current;
     skipHookPrerollOnceRef.current = false;
@@ -21017,6 +21030,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       if (at != null && at > 0.05 && at < e.currentTarget.duration - 0.3) e.currentTarget.currentTime = at;
                     }}
                     onPlay={(e) => {
+                      setHookVideoPlaying(true);
                       // The timeline's needle walks through the gancho's stretch while it plays
                       const v = e.currentTarget;
                       const step = () => {
@@ -21028,6 +21042,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       requestAnimationFrame(step);
                     }}
                     onPause={(e) => {
+                      setHookVideoPlaying(false);
                       if (!e.currentTarget.ended) {
                         hookNeedleSecRef.current = e.currentTarget.currentTime;
                         syncPlayheadDomImperatively(currentTimeRef.current);
@@ -21041,6 +21056,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       }
                     }}
                     onEnded={() => {
+                      setHookVideoPlaying(false);
                       setHookPlayerOpen(false);
                       hookNeedleSecRef.current = null;
                       syncPlayheadDomImperatively(currentTimeRef.current);
@@ -21632,10 +21648,18 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   type="button"
                   onClick={handleTogglePlay}
                   className="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1 cursor-pointer shadow shrink-0"
-                  title={isPlaying ? 'Pausar reproducción (Espacio)' : 'Reproducir video y voz narrativa (Espacio)'}
+                  title={
+                    hookPlayerOpen
+                      ? hookVideoPlaying
+                        ? 'Pausar el gancho (Espacio)'
+                        : 'Seguir con el gancho (Espacio)'
+                      : isPlaying
+                        ? 'Pausar reproducción (Espacio)'
+                        : 'Reproducir video y voz narrativa (Espacio)'
+                  }
                 >
-                  {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  <span>{isPlaying ? 'Pausa' : 'Play'}</span>
+                  {(hookPlayerOpen ? hookVideoPlaying : isPlaying) ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  <span>{(hookPlayerOpen ? hookVideoPlaying : isPlaying) ? 'Pausa' : 'Play'}</span>
                 </button>
                 <button
                   type="button"
