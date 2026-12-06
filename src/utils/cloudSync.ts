@@ -1800,7 +1800,15 @@ export function saveLocalCachedDocumentaries(list: DocumentaryProject[]) {
         return tB - tA;
       })
       .slice(0, 2);
-    const compactRecent = stripHeavyMediaForStorage(sortedRecent, true);
+    // Without the texts that are already held elsewhere in the same documentary (the prompts block once its clips
+    // hold them, the raw SRT once it is corrected): the copy of Video 33 alone took ~1.3 M characters, and this
+    // backup filled the room the editor needs to save. A merge takes them back from any other copy (an empty
+    // rawClipsText never wins over a full one).
+    const compactRecent = stripHeavyMediaForStorage(sortedRecent, true).map((d) => ({
+      ...d,
+      rawClipsText: countRealAuthoredClips(d.clips) > 0 ? '' : d.rawClipsText,
+      capcutRawSrt: d.correctedSrt ? '' : d.capcutRawSrt,
+    }));
     localStorage.setItem(LOCAL_RECENT_DOCS_BACKUP_KEY, JSON.stringify(compactRecent));
   } catch {}
 
