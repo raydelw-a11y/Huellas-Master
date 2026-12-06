@@ -972,6 +972,9 @@ export interface TimelineCaptionItem {
 // Volumen por defecto de cada canción (porcentaje lineal guardado; -18 dB). Un volumen que el usuario fijó a mano
 // se respeta siempre.
 const DEFAULT_MUSIC_TRACK_VOLUME_PCT = DEFAULT_MUSIC_VOLUME_PCT;
+/** Timeline height chosen with the divider between the viewer and the timeline (this browser only). */
+const TIMELINE_DOCK_HEIGHT_KEY = 'huellas_editor_timeline_dock_height_v1';
+const TIMELINE_DOCK_MIN_PX = 96;
 /**
  * Default song fades: 5s in and 5s out, except the first song (no fade-in) and the last one (no fade-out),
  * whose start and end already carry the fades made when the song was created (user request 2026-11-26).
@@ -2519,6 +2522,61 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       ? initialSessionState.isTimelineDockExpanded
       : false
   );
+  // Height the timeline was dragged to with the divider above it (more room for the viewer, or for the tracks).
+  // null = the usual heights (compact / "Ampliar Pistas"). Kept in this browser.
+  const timelineDockRef = useRef<HTMLDivElement | null>(null);
+  const editorUpperWorkspaceRef = useRef<HTMLDivElement | null>(null);
+  const [timelineDockHeightPx, setTimelineDockHeightPx] = useState<number | null>(() => {
+    try {
+      const v = Number(localStorage.getItem(TIMELINE_DOCK_HEIGHT_KEY));
+      return Number.isFinite(v) && v >= TIMELINE_DOCK_MIN_PX ? Math.round(v) : null;
+    } catch {
+      return null;
+    }
+  });
+  const resetTimelineDockHeight = () => {
+    setTimelineDockHeightPx(null);
+    try {
+      localStorage.removeItem(TIMELINE_DOCK_HEIGHT_KEY);
+    } catch {}
+  };
+  const startTimelineDockResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    const dock = timelineDockRef.current;
+    if (!dock || e.button !== 0) return;
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = dock.getBoundingClientRect().height;
+    // The viewer column keeps at least ~220 px
+    const upperH = editorUpperWorkspaceRef.current?.getBoundingClientRect().height || 0;
+    const maxH = Math.max(startH, startH + upperH - 220);
+    let lastH = Math.round(startH);
+    // While dragging, only the dock's height changes (no editor re-render per pointer move); saved on release
+    dock.style.transition = 'none';
+    dock.style.height = `${lastH}px`;
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'row-resize';
+    document.body.style.userSelect = 'none';
+    const onMove = (ev: PointerEvent) => {
+      lastH = Math.round(Math.max(TIMELINE_DOCK_MIN_PX, Math.min(maxH, startH - (ev.clientY - startY))));
+      dock.style.height = `${lastH}px`;
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      dock.style.transition = '';
+      setTimelineDockHeightPx(lastH);
+      try {
+        localStorage.setItem(TIMELINE_DOCK_HEIGHT_KEY, String(lastH));
+      } catch {}
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
   const viewerStageRef = useRef<HTMLDivElement | null>(null);
   const [viewerStageSize, setViewerStageSize] = useState<{ width: number; height: number }>({
     width: 0,
@@ -19320,7 +19378,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           [1] COMPACT LEFT MEDIA SIDEBAR  |  [2] DOMINANT CENTER VIDEO PLAYER  |  [3] COMPACT RIGHT DETAILS/INSPECTOR
           Left & Right columns are strictly locked to the exact vertical height of the Center Video Player and scroll internally.
       ===================================================================== */}
-      <div className="relative flex-1 min-h-0 w-full flex flex-row items-stretch gap-1.5 p-1 bg-[#0e0c09] overflow-hidden">
+      <div
+        ref={editorUpperWorkspaceRef}
+        className="relative flex-1 min-h-0 w-full flex flex-row items-stretch gap-1.5 p-1 bg-[#0e0c09] overflow-hidden"
+      >
         {/* =================================================================
             COLUMN 1: COMPACT CAPCUT-STYLE LEFT MEDIA & ASSETS PANEL
         ================================================================= */}
@@ -24267,11 +24328,35 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       {/* =====================================================================
           LOWER WORKSPACE: FULL-WIDTH MULTI-TRACK TIMELINE DOCK (LEFT TO RIGHT)
       ===================================================================== */}
+      {/* Divider between the viewer and the timeline: drag it down for a bigger viewer, up for more tracks.
+          Double-click goes back to the usual height. */}
       <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Cambiar el tamaño del visor y del timeline"
+        title="Arrastra para dar más espacio al visor o al timeline (doble clic: altura normal)"
+        onPointerDown={startTimelineDockResize}
+        onDoubleClick={resetTimelineDockHeight}
+        className="group w-full h-2 shrink-0 cursor-row-resize flex items-center justify-center bg-[#0e0c09] hover:bg-amber-500/15 select-none touch-none"
+      >
+        <div className="w-14 h-1 rounded-full bg-slate-600 group-hover:bg-amber-400 transition-colors" />
+      </div>
+      <div
+        ref={timelineDockRef}
         data-keep-clip-selection="true"
         className={`w-full shrink-0 bg-[#0b0907] border-t border-slate-800/90 flex flex-col overflow-hidden transition-all ${
-          isTimelineDockExpanded ? 'h-[280px]' : 'h-[195px] xl:h-[210px]'
+          timelineDockHeightPx !== null ? '' : isTimelineDockExpanded ? 'h-[280px]' : 'h-[195px] xl:h-[210px]'
         }`}
+        style={
+          timelineDockHeightPx !== null
+            ? {
+                height: `${timelineDockHeightPx}px`,
+                minHeight: `${TIMELINE_DOCK_MIN_PX}px`,
+                // A height saved on a taller window never squeezes the viewer away
+                maxHeight: 'calc(100dvh - 300px)',
+              }
+            : undefined
+        }
       >
         {/* CapCut Slim Middle Action Toolbar */}
         <div className="px-2 py-1 bg-[#120f0c] border-b border-slate-800/90 flex items-center justify-between gap-1.5 shrink-0 overflow-x-auto whitespace-nowrap">
@@ -24348,7 +24433,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
             <button
               type="button"
-              onClick={() => setIsTimelineDockExpanded((v) => !v)}
+              onClick={() => {
+                // A dragged height gives way to the usual compact / expanded heights
+                if (timelineDockHeightPx !== null) resetTimelineDockHeight();
+                setIsTimelineDockExpanded((v) => !v);
+              }}
               className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-bold cursor-pointer"
               title="Alternar altura de la línea de tiempo (Compacta para dar máximo espacio al Visor vs Ampliada)"
             >
