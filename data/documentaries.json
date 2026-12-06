@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-06T00:16:23.458Z",
+    "updatedAt": "2026-12-06T00:17:40.174Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796516183458",
+      "PROMPTS_RESTORED_AT": "1796516260174",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -6288,12 +6288,18 @@
         "videoPrompt": "Clip 135: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot at eye-level with a lateral tracking shot gliding past a wooden salvage launch where 5 eighteenth-century Spanish crewmen in wet linen shirts haul a dripping cargo sling of silver chests from clear turquoise shallows. Smooth fluid-head motion, fixed subject count of 5, gravity-locked chests, anonymous historical reenactment actors, steady bright sunlight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of water streaming off wet chests, creaking hoist rope, gentle lapping turquoise sea. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_135_generate_a_video_in_16_9",
         "narrationSegment": "a una flota de 22 embarcaciones zarpada el 13 de julio, aunque una vez más la maquinaria de rescate española",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "videoSavedFileName": "135_generate_a_video_in_16_9_14f07af1_4K.mp4",
+        "videoSavedAt": 1796516213177,
+        "videoDiscardOverriddenAt": 1796516213177,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-136-1796349473979-136",
@@ -6305,12 +6311,18 @@
         "videoPrompt": "Clip 136: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at low angle with a parallax past a foreground object as massive cannon-lined Spanish galleons sail steadily forward while a small lone pirate sloop remains powerless far astern. Smooth fluid-head motion, rigid hulls, steady bright daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of brisk ocean breeze, heavy timber hulls cutting swells, snapping sails. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_136_generate_a_video_in_16_9",
         "narrationSegment": "respondió con rapidez y sus buzos lograron salvar la mayor parte del cargamento. Pero si los bandidos del mar no podían",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "videoSavedFileName": "136_generate_a_video_in_16_9_024d50fe_4K.mp4",
+        "videoSavedAt": 1796516250863,
+        "videoDiscardOverriddenAt": 1796516250863,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-137-1796349473979-137",
@@ -6322,12 +6334,18 @@
         "videoPrompt": "Clip 137: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at eye-level with a slow dolly-in as thick plumes of white black-crystalline granules smoke roll off the cannon-lined side of a European state warship across choppy gray seas. Smooth fluid-head motion, rigid warship hull, steady dramatic overcast light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep echoing cannon thunder, rolling sea waves, wind dispersing smoke. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_137_generate_a_video_in_16_9",
         "narrationSegment": "abrir la caja fuerte que cruzaba el océano, qué ocurrió en las contadas ocasiones en que el convoy cayó bajo fuego",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "videoSavedFileName": "137_generate_a_video_in_16_9_94f2deb2_4K.mp4",
+        "videoSavedAt": 1796516254647,
+        "videoDiscardOverriddenAt": 1796516254647,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-138-1796349473979-138",
