@@ -534,8 +534,8 @@ export function planHookBlock(
   const lineCount = Math.min(recipe.lines.length, voice.length);
   // The scenes that move forward in time go under a middle line (the second of the tour)
   const progressLine = recipe.progress.length >= 2 && lineCount >= 3 ? 1 : -1;
-  // From the second half of the tour on, the music is at its fullest
-  const actOf = (i: number): 2 | 3 => (i >= Math.ceil(lineCount / 2) ? 3 : 2);
+  // The tour rises (act 2); the moment of awe and the last line are the climax (act 3), where the song's peak
+  // is placed (placeHookSong lines it up with the first act-3 shot)
 
   // 1. The opening: one striking scene with its own sound, the music coming in
   const openClip = recipe.opening[0] ?? recipe.lines[0]?.clips[0] ?? recipe.progress[0]?.clip;
@@ -559,7 +559,7 @@ export function planHookBlock(
     const voiceAt = lineStart + leadSec;
     say(i, voiceAt);
     lastVoiceEnd = voiceAt + v.durSec;
-    const act = isLast ? 3 : actOf(i);
+    const act = isLast ? 3 : 2;
     if (i === progressLine) {
       const steps = recipe.progress.filter((s) => !used.has(s.clip)).slice(0, 3);
       // The line is spoken over the first year; the years after it pass quickly with the music
