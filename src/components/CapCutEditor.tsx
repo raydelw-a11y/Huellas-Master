@@ -1834,6 +1834,73 @@ interface CapCutEditorProps {
 
 export const PERMANENT_LOGO_STORAGE_KEY = 'huellas_permanent_official_logo_v1';
 
+// ---------------------------------------------------------------------------
+// The browser keeps about 10 MB per address. When it is full, saving fails without a word: a clip muted in the
+// editor looked muted and came back with sound after reloading (Video 33, 12/05/2026). Saving goes through
+// here: when the space is full, room is made by dropping the timelines of OTHER documentaries that are already
+// kept on the Mac (montageAt > 0 and sent: montagePushedAt === montageAt). Opening one of them takes the Mac's
+// copy back. Their captions and settings stay. If there is still no room, false is returned so the editor can
+// tell the user the change was not saved.
+// ---------------------------------------------------------------------------
+const EDITOR_DOC_OVERLAYS_PREFIX = 'huellas_editor_doc_overlays_';
+const isStorageQuotaError = (err: unknown): boolean => {
+  const e = err as { name?: string; code?: number } | null;
+  return Boolean(
+    e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014)
+  );
+};
+const freeEditorStorageFromMacKeptMontages = (keepDocIds: (string | undefined)[] = []): number => {
+  const candidates: { key: string; size: number }[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) || '';
+      if (!key.startsWith(EDITOR_DOC_OVERLAYS_PREFIX)) continue;
+      const docId = key.slice(EDITOR_DOC_OVERLAYS_PREFIX.length);
+      if (!docId || docId === 'default' || keepDocIds.includes(docId)) continue;
+      const raw = localStorage.getItem(key) || '';
+      if (!raw.includes('"customTimelineClips"')) continue;
+      candidates.push({ key, size: raw.length });
+    }
+  } catch {
+    return 0;
+  }
+  candidates.sort((a, b) => b.size - a.size);
+  let freed = 0;
+  for (const { key } of candidates) {
+    try {
+      const raw = localStorage.getItem(key) || '';
+      const saved = JSON.parse(raw);
+      const at = Number(saved?.montageAt) || 0;
+      if (!(at > 0) || Number(saved?.montagePushedAt) !== at) continue;
+      delete saved.customTimelineClips;
+      delete saved.parkedTimelineClipsByNumber;
+      delete saved.userEditedClips;
+      delete saved.montageAt;
+      delete saved.montagePushedAt;
+      const next = JSON.stringify(saved);
+      localStorage.setItem(key, next);
+      freed += raw.length - next.length;
+      console.warn(`[Storage] Freed ${raw.length - next.length} chars: ${key} (its timeline is kept on the Mac)`);
+      // One at a time: only as much as needed
+      return freed;
+    } catch {}
+  }
+  return freed;
+};
+/** Saves to the browser's storage, making room if it is full (see above). False: it could not be saved. */
+const saveEditorStorage = (key: string, value: string, keepDocIds: (string | undefined)[] = []): boolean => {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch (err) {
+      if (!isStorageQuotaError(err)) return false;
+      if (freeEditorStorageFromMacKeptMontages(keepDocIds) <= 0) return false;
+    }
+  }
+  return false;
+};
+
 export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   activeDoc,
   documentaries = [],
@@ -2031,6 +2098,17 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const lastSeenRenderCancelledAtRef = useRef<number>(0);
   const [renderProgressPct, setRenderProgressPct] = useState<number>(0);
   const [statusMessage, setStatusMessage] = useState<string>('');
+  // Said at most every 20 s: a full browser storage fails every save of the session
+  const storageWarnedAtRef = useRef<number>(0);
+  const warnEditorChangeNotSaved = () => {
+    const now = Date.now();
+    if (now - storageWarnedAtRef.current < 20000) return;
+    storageWarnedAtRef.current = now;
+    console.warn('[Storage] The browser storage is full: an editor change was not saved');
+    setStatusMessage(
+      '⚠️ El navegador no tiene espacio: este cambio se ve en pantalla pero NO quedó guardado y se perderá al recargar.'
+    );
+  };
   const [defaultTransition, setDefaultTransition] = useState<ClipTransitionType>(
     () =>
       initialDocStateForInit?.defaultTransition ||
@@ -3402,9 +3480,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       currentMap[`num_${clip.clipNumber}`] = entry;
     }
     clipAudioEditsRef.current = currentMap;
-    try {
-      localStorage.setItem(`huellas_clip_audio_edits_${docId}`, JSON.stringify(currentMap));
-    } catch {}
+    if (!saveEditorStorage(`huellas_clip_audio_edits_${docId}`, JSON.stringify(currentMap), [docId, activeDoc?.id])) {
+      warnEditorChangeNotSaved();
+    }
   };
 
   const getSavedAudioEditForClip = (
@@ -3502,7 +3580,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         }
         nextPayload.parkedTimelineClipsByNumber = cleanedParked;
       }
-      localStorage.setItem(docKey, JSON.stringify(nextPayload));
+      if (!saveEditorStorage(docKey, JSON.stringify(nextPayload), [targetDocId, activeDoc?.id])) {
+        warnEditorChangeNotSaved();
+      }
     } catch {}
   };
 
@@ -15265,9 +15345,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         }
         const audioEdits =
           data.audioEdits && typeof data.audioEdits === 'object' && !Array.isArray(data.audioEdits) ? data.audioEdits : {};
-        try {
-          localStorage.setItem(`huellas_clip_audio_edits_${docId}`, JSON.stringify(audioEdits));
-        } catch {}
+        if (!saveEditorStorage(`huellas_clip_audio_edits_${docId}`, JSON.stringify(audioEdits), [docId, activeDoc?.id])) {
+          warnEditorChangeNotSaved();
+        }
         clipAudioEditsRef.current = { ...audioEdits };
         persistDocOverlaysPatch(
           {
