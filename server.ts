@@ -94,7 +94,7 @@ import {
   type GraphicAssEvent,
 } from './server/docGraphicsAss';
 import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections } from './src/utils/docGraphics';
-import { mergeDocGraphicsDesign, normalizeDocGraphicsDesign } from './src/utils/docGraphicsDesign';
+import { makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
@@ -34508,6 +34508,36 @@ app.post('/api/extension/debug-log', (req, res) => {
     fs.appendFileSync(path.join(os.tmpdir(), 'huellas-extension-debug.log'), line + '\n');
   } catch {}
   res.json({ ok: true });
+});
+
+// Graphics design of a documentary chosen by Gemini Web (stage 966, «Pedir diseño a Gemini»): the extension posts the
+// answer here, so the Mac saves it even when the page that asked cannot reach the Mac (12/06/2026)
+app.post('/api/doc-graphics/design-answer', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    const proposed = normalizeDocGraphicsDesign(parseDocGraphicsDesignAnswer(String(req.body?.text || '')));
+    if (!docId || !proposed) {
+      res.json({ ok: false, skipped: true });
+      return;
+    }
+    const list = readDocumentaries();
+    const idx = list.findIndex((d: any) => d && d.id === docId);
+    if (idx === -1) {
+      res.json({ ok: false, error: 'doc_not_found' });
+      return;
+    }
+    const { design, changed } = makeDocGraphicsDesignUnique(proposed, usedDocGraphicsSignatures(list, docId));
+    list[idx] = {
+      ...list[idx],
+      docGraphicsDesign: { ...design, source: 'gemini', editedAt: Date.now() },
+      updatedAt: new Date().toISOString(),
+    };
+    writeDocumentaries(list);
+    console.log(`[DocGraphicsDesign] ${docId}: ${design.posterFont}/${design.textFont}/${design.nameFont}${changed ? ' (cambiado para no repetir)' : ''}`);
+    res.json({ ok: true, design, changed });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
 });
 
 app.post('/api/gemini-web/link-chat', (req, res) => {

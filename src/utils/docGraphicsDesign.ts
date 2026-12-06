@@ -410,6 +410,17 @@ export function docGraphicsDesignRequestLines(): { format: string; rules: string
   };
 }
 
+/** Gemini's whole answer to a design order: the first "DESIGN | …" line, as a raw design (normalised later), or null. */
+export function parseDocGraphicsDesignAnswer(text: string): any | null {
+  const line = String(text || '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^[\s>*#`_-]+/, '').trim())
+    .find((l) => /^DESIGN\s*\|/i.test(l));
+  if (!line) return null;
+  const parts = line.split('|').map((p) => p.replace(/[*`]/g, '').replace(/^["«“]+|["»”]+$/g, '').trim());
+  return parseDocGraphicsDesignLine(parts);
+}
+
 /** The DESIGN line of the block as a raw design (normalised later), or null. */
 export function parseDocGraphicsDesignLine(parts: string[]): any | null {
   if ((parts[0] || '').toUpperCase() !== 'DESIGN' || parts.length < 9) return null;

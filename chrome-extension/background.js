@@ -2754,7 +2754,7 @@ async function huellasReleaseAwakeHold(tabId, why) {
 const huellasReturnTabs = new Map(); // order tabId -> { prevTabId, timer }
 const HUELLAS_RETURN_TABS_KEY = 'huellasReturnTabs';
 const HUELLAS_RETURN_TAB_DELAY_MS = 4000;
-async function huellasRememberTabBeforeFront(tabId) {
+async function huellasRememberTabBeforeFront(tabId, opts = {}) {
   try {
     const pending = huellasReturnTabs.get(tabId);
     if (pending && pending.timer) {
@@ -2762,8 +2762,12 @@ async function huellasRememberTabBeforeFront(tabId) {
       pending.timer = null;
     }
     const tab = await chrome.tabs.get(tabId);
-    if (!tab || tab.active) return;
-    const [cur] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
+    if (!tab) return;
+    // The order tab's window is raised over the user's window (fromWindowId): remember the user's tab there, so it
+    // comes back (with its window) when the order ends — also when the order tab was already the active one
+    const fromWindowId = typeof opts.fromWindowId === 'number' && opts.fromWindowId !== tab.windowId ? opts.fromWindowId : null;
+    if (!fromWindowId && tab.active) return;
+    const [cur] = await chrome.tabs.query({ active: true, windowId: fromWindowId ?? tab.windowId });
     if (!cur || cur.id === tabId) return;
     huellasReturnTabs.set(tabId, { prevTabId: cur.id, timer: null });
     const st = await chrome.storage.session.get(HUELLAS_RETURN_TABS_KEY).catch(() => ({}));
@@ -2792,27 +2796,55 @@ async function huellasReturnToPreviousTab(tabId, reason) {
         await chrome.storage.session.set({ [HUELLAS_RETURN_TABS_KEY]: saved }).catch(() => {});
         const tab = await chrome.tabs.get(tabId);
         if (!tab || !tab.active) return; // the user already moved to another tab
-        await chrome.tabs.get(entry.prevTabId);
+        const prevTab = await chrome.tabs.get(entry.prevTabId);
         await chrome.tabs.update(entry.prevTabId, { active: true });
-        huellasDebugLog('bg:order-tab-returned', { tabId, prevTabId: entry.prevTabId, reason });
+        // The user's tab is in another window: bring that window back too, if the order's window is still in front
+        let raisedBack = false;
+        if (prevTab && prevTab.windowId !== tab.windowId) {
+          const w = await chrome.windows.get(tab.windowId).catch(() => null);
+          if (w && w.focused) {
+            await chrome.windows.update(prevTab.windowId, { focused: true }).catch(() => {});
+            raisedBack = true;
+          }
+        }
+        huellasDebugLog('bg:order-tab-returned', { tabId, prevTabId: entry.prevTabId, reason, raisedBack });
       } catch {}
     }, HUELLAS_RETURN_TAB_DELAY_MS);
   } catch {}
 }
 
-// Every order to Gemini Web shows its Gemini tab: the tab becomes the one in view in its window, and the tab
-// that was in view comes back when the order ends. The window itself is not raised over other apps.
-async function huellasShowGeminiOrderTab(tabId, stage) {
+// Every order shows its Gemini / Suno tab: the tab becomes the one in view in its window, and the tab that was in
+// view comes back when the order ends. When the order comes from a Huellas Master page whose window is the one in
+// front (fromWindowId) and the order tab lives in another Chrome window, that window is raised too (12/06/2026: the
+// doc's Gemini chat and Suno were already the active tabs of a window behind, so nothing came to the front). Orders
+// that arrive through the Mac (iPhone) pass no fromWindowId and never raise a window.
+async function huellasShouldRaiseOrderWindow(tab, fromWindowId) {
+  if (!tab || typeof fromWindowId !== 'number' || tab.windowId === fromWindowId) return false;
   try {
-    await huellasRememberTabBeforeFront(tabId);
+    const from = await chrome.windows.get(fromWindowId);
+    const own = await chrome.windows.get(tab.windowId);
+    return Boolean(from && from.focused && own && !own.focused);
+  } catch {
+    return false;
+  }
+}
+async function huellasShowOrderTab(tabId, opts = {}) {
+  try {
     const tab = await chrome.tabs.get(tabId);
-    if (!tab || tab.active) return false;
-    await chrome.tabs.update(tabId, { active: true });
-    huellasDebugLog('bg:gemini-order-tab-front', { tabId, stage });
+    if (!tab) return false;
+    const raise = await huellasShouldRaiseOrderWindow(tab, opts.fromWindowId);
+    if (tab.active && !raise) return false;
+    await huellasRememberTabBeforeFront(tabId, raise ? { fromWindowId: opts.fromWindowId } : {});
+    if (!tab.active) await chrome.tabs.update(tabId, { active: true });
+    if (raise) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+    huellasDebugLog(opts.logEvent || 'bg:order-tab-front', { tabId, stage: opts.stage, raisedWindow: raise });
     return true;
   } catch {
     return false;
   }
+}
+async function huellasShowGeminiOrderTab(tabId, stage, opts = {}) {
+  return huellasShowOrderTab(tabId, { ...opts, stage, logEvent: 'bg:gemini-order-tab-front' });
 }
 
 // Makes sure a Gemini tab that is about to receive (or send) an order is drawn. Does nothing for a tab the
@@ -3255,8 +3287,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (targetTab && targetTab.id) {
         if (shouldFocusTargetTab) {
-          await huellasRememberTabBeforeFront(targetTab.id);
-          await chrome.tabs.update(targetTab.id, { active: true }).catch(() => {});
+          await huellasShowOrderTab(targetTab.id, { fromWindowId: senderWindowId, logEvent: 'bg:order-tab-front' });
         }
         await ensureScriptInjected(targetTab.id, contentScriptFile);
         await sleep(100);
@@ -3755,7 +3786,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // A hidden Gemini tab does not draw the page it is sent to: keep it awake from here until the
           // order has been sent (the content script ends the hold), so the user's own tab stays in front.
           if (action === 'SEND_PROMPT') {
-            await huellasShowGeminiOrderTab(targetTab.id, finalDispatchPayload?.stageNumber);
+            await huellasShowGeminiOrderTab(targetTab.id, finalDispatchPayload?.stageNumber, { fromWindowId: senderWindowId });
             await huellasEnsureGeminiTabAwake(targetTab.id, {
               stage: finalDispatchPayload?.stageNumber,
               reason: 'order-arrived',
@@ -6865,6 +6896,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       broadcastToHuellasTabsInSameWindow(senderWindowId, message);
+      // Graphics design of a documentary (stage 966): the Mac saves it itself, so it is kept even when the page that
+      // asked cannot reach the Mac at that moment or is in another window (12/06/2026)
+      if (Number(message.stageNumber) === 966 && message.docId && String(message.text || '').trim()) {
+        fetch('http://localhost:4200/api/doc-graphics/design-answer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ docId: message.docId, text: message.text }),
+        }).catch(() => {});
+      }
       // Local orders: idempotent backup in the Mac server (only fills an EMPTY field), so a reloaded/closed
       // app tab can never lose a 25-min Deep Research report
       const stageNum = Number(message.stageNumber) || 0;

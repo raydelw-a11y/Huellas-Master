@@ -46,7 +46,7 @@ import {
   type RouteMapGraphic,
   type ScreenGraphicPlanItem,
 } from './utils/docGraphics';
-import { docGraphicsDesignRequestLines, docGraphicsDesignSignature, makeDocGraphicsDesignUnique, normalizeDocGraphicsDesign, parseDocGraphicsDesignLine, usedDocGraphicsSignatures } from './utils/docGraphicsDesign';
+import { docGraphicsDesignRequestLines, docGraphicsDesignSignature, makeDocGraphicsDesignUnique, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, parseDocGraphicsDesignLine, usedDocGraphicsSignatures } from './utils/docGraphicsDesign';
 import { WebStudioDrawer } from './components/WebStudioDrawer';
 import {
   CapCutEditor,
@@ -280,7 +280,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:55 AM - 12/06/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '1:25 AM - 12/06/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -5236,16 +5236,17 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         .filter(Boolean)
         .join('\n');
       setFlowStatusLog(`🎨 Gemini Web está eligiendo el diseño de los gráficos de «${doc.title || ''}»…`);
+      // Inside the documentary's own Gemini chat (user, 12/06/2026: "ese pedido tiene que ser dentro del chat del
+      // documental"), like the other orders about the documentary
+      const docVideoName = String(doc.title || '').replace(/_\s*Deep\s*Research$/i, '').trim();
       sendCommandToWebBridge('GEMINI', {
         action: 'SEND_PROMPT',
         docId: doc.id,
-        videoName: '',
-        deepResearchVideoName: '',
-        geminiChatUrl: '',
-        geminiDeepResearchChatUrl: '',
-        notebookName: '',
-        standaloneNewChat: true,
-        noNotebook: true,
+        videoName: docVideoName,
+        deepResearchVideoName: docVideoName ? `${docVideoName}_Deep Research` : '',
+        geminiChatUrl: getDocMainChatUrl(doc),
+        geminiDeepResearchChatUrl: getDocDeepResearchChatUrl(doc),
+        notebookName: 'Huellas de la Humanidad',
         prompt,
         stageNumber: GRAPHICS_DESIGN_STAGE,
         taskType: 'GRAPHICS_DESIGN',
@@ -5277,12 +5278,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       setFlowStatusLog('⚠️ Llegó el diseño de los gráficos, pero ya estaba abierto otro documental: pídelo de nuevo.');
       return;
     }
-    const line = String(text || '')
-      .split(/\r?\n/)
-      .map((l) => l.replace(/^[\s>*#`_-]+/, '').trim())
-      .find((l) => /^DESIGN\s*\|/i.test(l));
-    const parts = line ? line.split('|').map((p) => p.replace(/[*`]/g, '').replace(/^["«“]+|["»”]+$/g, '').trim()) : [];
-    const proposed = normalizeDocGraphicsDesign(parseDocGraphicsDesignLine(parts));
+    // The extension also hands the answer to the Mac (/api/doc-graphics/design-answer), which saves it on its own
+    const proposed = normalizeDocGraphicsDesign(parseDocGraphicsDesignAnswer(text));
     if (!proposed) {
       setFlowStatusLog('⚠️ La respuesta de Gemini Web no traía un diseño válido. Vuelve a pulsar «Pedir diseño a Gemini».');
       return;
