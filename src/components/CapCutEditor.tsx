@@ -12843,7 +12843,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       hookShown &&
       hookTrack?.url &&
       hookTrack.sec > 0 &&
-      currentTimeRef.current < 0.5
+      // "From the start": the documentary's first second on screen (the end of an Intro that is switched off)
+      currentTimeRef.current <
+        (hiddenIntroOutroRanges[0] && hiddenIntroOutroRanges[0].start <= 0.05 ? hiddenIntroOutroRanges[0].end : 0) + 0.5
     ) {
       setHookPlayerMode('preroll');
       setHookPlayerOpen(true);
@@ -24973,9 +24975,21 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             {/* TRACK 0 (Opción C): THE GANCHO MONTADO — it goes in front of the documentary in the export; its own clock */}
             {isHookDoc && (
               <div className={`flex items-center gap-2 ${isFitEntireProject ? 'w-full' : 'min-w-max'}`}>
-                <div className="w-24 sm:w-36 shrink-0 sticky left-0 z-[35] self-stretch shadow-[0_0_0_4px_#0e0c09,-8px_0_0_4px_#0e0c09,4px_0_6px_-2px_rgba(0,0,0,0.7)] px-1.5 sm:px-2 py-1 rounded bg-slate-900 border border-amber-700/60 text-[9px] sm:text-[10px] font-bold text-amber-300 truncate flex items-center">
-                  0. 🎣 Gancho{hookTrack && hookTrack.sec > 0 ? ` (${formatTimeMMSS(hookTrack.sec)})` : ''}{hookShown ? '' : ' · off'}
-                </div>
+                <label
+                  title={hookShown ? 'Gancho activado: se reproduce primero y va delante del video. Desmárcalo para quitarlo.' : 'Gancho desactivado. Márcalo para ponerlo.'}
+                  className={`w-24 sm:w-36 shrink-0 sticky left-0 z-[35] self-stretch shadow-[0_0_0_4px_#0e0c09,-8px_0_0_4px_#0e0c09,4px_0_6px_-2px_rgba(0,0,0,0.7)] px-1.5 sm:px-2 py-1 rounded bg-slate-900 border text-[9px] sm:text-[10px] font-bold truncate flex items-center gap-1 cursor-pointer select-none ${
+                    hookShown ? 'border-amber-600/70 text-amber-300' : 'border-slate-700 text-slate-500'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={hookShown}
+                    disabled={!activeDoc}
+                    onChange={(e) => setHookShown(e.target.checked)}
+                    className="accent-amber-500 cursor-pointer shrink-0"
+                  />
+                  <span className="truncate">0. 🎣 Gancho{hookTrack && hookTrack.sec > 0 ? ` (${formatTimeMMSS(hookTrack.sec)})` : ''}</span>
+                </label>
                 <div
                   style={
                     isFitEntireProject
@@ -24988,7 +25002,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 >
                   {!hookShown ? (
                     <span className="text-[10px] text-slate-500 px-2 leading-6 truncate block">
-                      Gancho desactivado: no se reproduce primero ni va en el video. Actívalo con la casilla «Gancho» junto a Intro y Outro.
+                      Gancho desactivado: no se reproduce primero ni va en el video. Márcalo en la casilla de esta pista para ponerlo.
                     </span>
                   ) : hookTrack?.url && hookTrack.sec > 0 ? (
                     <button
