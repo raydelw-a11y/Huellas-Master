@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-06T04:52:55.813Z",
+    "updatedAt": "2026-12-06T05:19:11.815Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -9061,17 +9061,17 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
-        "recreated": false,
+        "reviewedForEditor": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "229_generate_a_video_in_16_9_3b8a2a11_4K.mp4",
-        "videoSavedAt": 1796530431762,
-        "videoDiscardOverriddenAt": 1796530431762,
+        "videoSavedFileName": "229_generate_a_video_in_16_9_a2fcec81_4K.mp4",
+        "videoSavedAt": 1796534351812,
+        "videoDiscardOverriddenAt": 1796534351812,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1796531402199
+        "reviewedUpdatedAt": 1796534351812
       },
       {
         "id": "clip-230-1796353064073-230",
