@@ -136,6 +136,8 @@ function NumField(props: { label: string; value: number; step?: number; min?: nu
 
 export function HookBlockPanel(props: {
   doc: any;
+  /** 'inspector': a compact card for the editor's right panel; default: the full-width strip */
+  layout?: 'bar' | 'inspector';
   notify: (text: string) => void;
   /** Whole seconds of the gancho kept on the Mac (0 while there is none): the documentary notes them for its chapters */
   onDuration?: (sec: number) => void;
@@ -1103,29 +1105,50 @@ export function HookBlockPanel(props: {
   const hasHook = Boolean(hook && hook.video.length > 0);
   const job = server?.job?.status === 'running' ? server.job : null;
 
-  const bar = (
+  const openHook = () => {
+    setOpen(true);
+    if (!hasHook) setTab('script');
+  };
+  const statusText = macDown ? (
+    <span className="text-rose-300">La Mac no responde: el gancho se edita con la Mac encendida.</span>
+  ) : hasHook ? (
+    <span className="text-slate-300">
+      {formatHookClock(total)} · {hook!.video.length} planos ·{' '}
+      {isOfficialIntroShown(props.doc) ? 'va delante del Intro; el documental empieza después' : 'va delante del documental (sin Intro)'}
+    </span>
+  ) : (
+    <span className="text-slate-300">Opción C: este documental abre con un gancho y todavía no lo tiene.</span>
+  );
+  const bar =
+    props.layout === 'inspector' ? (
+      <div className="w-full shrink-0 rounded-lg border border-amber-500/30 bg-[#15100a] px-2 py-1.5 text-[10px] text-amber-100 space-y-1">
+        <div className="flex items-center justify-between gap-1">
+          <span className="font-black uppercase tracking-wider text-amber-300 truncate">🎣 Gancho de apertura</span>
+          {job && (
+            <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 font-mono shrink-0" title={job.step}>
+              {job.pct}%
+            </span>
+          )}
+        </div>
+        <div className="leading-snug">{statusText}</div>
+        <button type="button" className={`${btnAmber} w-full justify-center`} onClick={openHook}>
+          {hasHook ? '✏️ Abrir el gancho' : '➕ Crear el gancho'}
+        </button>
+      </div>
+    ) : (
     <div className="w-full shrink-0 px-2 py-1 bg-[#15100a] border-t border-amber-500/30 flex items-center gap-2 text-[11px] text-amber-100 overflow-x-auto whitespace-nowrap">
       <span className="font-black uppercase tracking-wider text-amber-300">🎣 Gancho de apertura</span>
-      {macDown ? (
-        <span className="text-rose-300">La Mac no responde: el gancho se edita con la Mac encendida.</span>
-      ) : hasHook ? (
-        <span className="text-slate-300">
-          {formatHookClock(total)} · {hook!.video.length} planos ·{' '}
-          {isOfficialIntroShown(props.doc) ? 'va delante del Intro; el documental empieza después' : 'va delante del documental (sin Intro)'}
-        </span>
-      ) : (
-        <span className="text-slate-300">Opción C: este documental abre con un gancho y todavía no lo tiene.</span>
-      )}
+      {statusText}
       {job && (
         <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 font-mono">
           {job.step} · {job.pct}%
         </span>
       )}
-      <button type="button" className={btnAmber} onClick={() => { setOpen(true); if (!hasHook) setTab('script'); }}>
+      <button type="button" className={btnAmber} onClick={openHook}>
         {hasHook ? '✏️ Abrir el gancho' : '➕ Crear el gancho'}
       </button>
     </div>
-  );
+    );
 
   if (!open) return bar;
 

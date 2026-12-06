@@ -21276,11 +21276,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             </div>
 
             {/* CapCut-Style Compact Bottom Player Bar: Timecode (Left), Transport & Scrubber (Center), Ratio & Fullscreen (Right).
-                It wraps whenever it does not fit (narrow window, side panels open, proxy label growing while proxies are
-                made): a single forced line pushed the fullscreen button out of view. */}
+                Always ONE line (from 640 px of window width; phones keep the scrubber on its own line). The bar is a size
+                container: when it is narrow (narrow window, side panels open) the extras hide in steps (16:9 badge,
+                -10s/+10s text, voice-entry button, proxy label) so the fullscreen button never leaves the view. */}
             <div
               data-keep-clip-selection="true"
-              className={`w-full bg-[#110e0b] border-t border-slate-800/90 px-3 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 transition-all duration-300 shrink-0 ${
+              className={`@container w-full bg-[#110e0b] border-t border-slate-800/90 px-3 py-1.5 flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1 transition-all duration-300 shrink-0 ${
                 isViewerFullscreen
                   ? `absolute inset-x-0 bottom-0 z-30 bg-[#110e0b]/95 backdrop-blur-md ${
                       showFullscreenControls
@@ -21328,7 +21329,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   title="Retroceder 10 segundos (-10s • Flecha Izquierda ⬅️)"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>-10s</span>
+                  <span className="@max-[760px]:hidden">-10s</span>
                 </button>
                 <button
                   type="button"
@@ -21345,7 +21346,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-200 hover:text-amber-300 font-bold text-[10px] flex items-center gap-0.5 cursor-pointer shrink-0 transition"
                   title="Adelantar 10 segundos (+10s • Flecha Derecha ➡️)"
                 >
-                  <span>+10s</span>
+                  <span className="@max-[760px]:hidden">+10s</span>
                   <RotateCw className="w-3 h-3" />
                 </button>
                 <button
@@ -21366,7 +21367,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 <button
                   type="button"
                   onClick={() => seekToTime(voiceStartOffsetSec)}
-                  className="px-1.5 py-0.5 rounded bg-emerald-950/80 hover:bg-emerald-900/80 border border-emerald-500/40 text-emerald-300 font-mono text-[10px] font-bold cursor-pointer shrink-0"
+                  className="px-1.5 py-0.5 rounded bg-emerald-950/80 hover:bg-emerald-900/80 border border-emerald-500/40 text-emerald-300 font-mono text-[10px] font-bold cursor-pointer shrink-0 @max-[640px]:hidden"
                   title={`Ir al segundo ${voiceStartOffsetSec}s donde entra la Voz Narrativa`}
                 >
                   🎙️ 00:{String(Math.floor(voiceStartOffsetSec)).padStart(2, '0')}
@@ -21374,7 +21375,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               </div>
 
               {/* Scrubber Timeline */}
-              <div className="order-last sm:order-none basis-full sm:basis-auto flex-1 flex items-center min-w-[80px]">
+              <div className="order-last sm:order-none basis-full sm:basis-auto flex-1 flex items-center min-w-[60px]">
                 <input
                   ref={viewerRangeInputRef}
                   type="range"
@@ -21427,13 +21428,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   className="bg-transparent text-amber-300 font-bold outline-none cursor-pointer text-[10px]"
                 >
                   <option value="low" className="bg-slate-900 text-slate-200">
-                    Baja (540p)
+                    540p
                   </option>
                   <option value="medium" className="bg-slate-900 text-slate-200">
-                    Media (720p)
+                    720p
                   </option>
                   <option value="high" className="bg-slate-900 text-slate-200">
-                    Alta (Nativa)
+                    Nativa
                   </option>
                 </select>
               </div>
@@ -21441,7 +21442,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               {/* Global Video Proxy Status Text (Pure Informational Indicator - Auto Generation) */}
               {previewQuality !== 'high' ? (
                 <div
-                  className={`hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono border select-none min-w-0 overflow-hidden ${
+                  className={`hidden sm:flex @max-[640px]:hidden items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono border select-none min-w-0 overflow-hidden ${
                     previewProxyStatus.ready === previewProxyStatus.total && previewProxyStatus.total > 0
                       ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
                       : previewProxyStatus.building > 0 || previewProxyStatus.queued > 0
@@ -21454,34 +21455,34 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     <>
                       <span className="text-emerald-400 shrink-0">✅</span>
                       <span className="font-semibold truncate">
-                        Proxies {previewQuality === 'low' ? '540p' : '720p'}: {previewProxyStatus.ready}/{previewProxyStatus.total} Listos (100%)
+                        {previewQuality === 'low' ? '540p' : '720p'} {previewProxyStatus.ready}/{previewProxyStatus.total}
                       </span>
                     </>
                   ) : previewProxyStatus.building > 0 || previewProxyStatus.queued > 0 ? (
                     <>
                       <span className="inline-block animate-spin text-amber-400 shrink-0">⏳</span>
                       <span className="font-semibold truncate">
-                        Proxies {previewQuality === 'low' ? '540p' : '720p'}: {previewProxyStatus.ready}/{previewProxyStatus.total} ({previewProxyStatus.percent}%)
+                        {previewQuality === 'low' ? '540p' : '720p'} {previewProxyStatus.ready}/{previewProxyStatus.total} ({previewProxyStatus.percent}%)
                       </span>
                     </>
                   ) : (
                     <>
                       <span className="text-slate-400 shrink-0">⏳</span>
                       <span className="font-semibold truncate">
-                        Proxies {previewQuality === 'low' ? '540p' : '720p'}: {previewProxyStatus.ready}/{previewProxyStatus.total} ({previewProxyStatus.percent}%)
+                        {previewQuality === 'low' ? '540p' : '720p'} {previewProxyStatus.ready}/{previewProxyStatus.total} ({previewProxyStatus.percent}%)
                       </span>
                     </>
                   )}
                 </div>
               ) : (
                 <div
-                  className="hidden sm:flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-[10px] font-mono text-slate-400 min-w-0 overflow-hidden select-none"
+                  className="hidden sm:flex @max-[640px]:hidden items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-[10px] font-mono text-slate-400 min-w-0 overflow-hidden select-none"
                   title="En calidad Alta (4K Nativa), los proxies están apagados y se reproduce el video maestro original."
                 >
-                  <span className="truncate">⚡ Proxies: 4K Original (Nativa)</span>
+                  <span className="truncate">Sin proxies (original)</span>
                 </div>
               )}
-              <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-300 shrink-0">
+              <span className="hidden sm:inline-block @max-[760px]:hidden px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-300 shrink-0">
                 {aspectRatio}
               </span>
               <button
@@ -21551,6 +21552,59 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               ▶
             </button>
           </div>
+
+          {/* Opción C: the gancho de apertura lives in the inspector (it opens its own full-screen editor); mounted above the
+              tabs so it keeps following its job and its length whatever tab is open */}
+          {isHookDoc && activeDoc && (
+            <HookBlockPanel
+              layout="inspector"
+              doc={activeDoc}
+              notify={setStatusMessage}
+              onOpenChange={(isOpen) => {
+                // The documentary stops playing under the gancho's own player
+                if (isOpen && isPlayingRef.current) handleTogglePlayRef.current();
+              }}
+              captions={
+                burnInCaptions
+                  ? {
+                      // The 16:9 subtitles (a gancho exported in 9:16 takes that export's own style)
+                      style: {
+                        fontFamily: captionFontFamily,
+                        fontSize: captionFontSize16x9,
+                        color: captionColor === 'amber' ? '#fde047' : captionColor === 'custom' ? captionCustomColor : '#ffffff',
+                        bgStyle: captionBgStyle,
+                        shadowStyle: captionShadowStyle,
+                        bgColor: captionBgColor,
+                        bgOpacity: captionBgOpacity,
+                        bottomPct: captionBottomPct,
+                        animIn: captionAnimIn,
+                        animOut: captionAnimOut,
+                        animDur: captionAnimDur,
+                      },
+                      textCase: captionTextCase,
+                      // A gancho line stays whole on one line (they are short sentences; 64 letters fit the frame)
+                      maxChars: 64,
+                      css: {
+                        fontFamily: captionFontFamily,
+                        fontPx: Math.max(13, captionFontSize16x9 * 0.76),
+                        color: captionColor === 'amber' ? '#fde047' : captionColor === 'custom' ? captionCustomColor : '#ffffff',
+                        textShadow: getTextShadowCss(captionShadowStyle),
+                        bgStyle: captionBgStyle,
+                        backgroundColor: captionBgStyle === 'none' ? 'transparent' : hexToRgba(captionBgColor, captionBgStyle === 'solid' ? 95 : captionBgOpacity),
+                        ...(captionBgStyle === 'word_shadow' ? { boxShadow: `0 0 12px 4px ${hexToRgba(captionBgColor, Math.round(captionBgOpacity * 0.85))}` } : {}),
+                        bottomPct: captionBottomPct,
+                      },
+                    }
+                  : null
+              }
+              onDuration={(sec) => {
+                const current = String(activeDoc.promptConfig?.GANCHO_DURACION_SEG || '');
+                const next = sec > 0 ? String(sec) : '';
+                if (current === next) return;
+                updateActiveDoc({ promptConfig: { ...(activeDoc.promptConfig || {}), GANCHO_DURACION_SEG: next } });
+              }}
+            />
+          )}
 
           {/* Compact 5-Column Inspector Tabs */}
           <div className="grid grid-cols-5 gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800 shrink-0">
@@ -24353,57 +24407,6 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           )}
         </div>
       </div>
-
-      {/* Opción C: the gancho de apertura is its own block in front of the documentary (pieces kept on the Mac) */}
-      {isHookDoc && activeDoc && (
-        <HookBlockPanel
-          doc={activeDoc}
-          notify={setStatusMessage}
-          onOpenChange={(isOpen) => {
-            // The documentary stops playing under the gancho's own player
-            if (isOpen && isPlayingRef.current) handleTogglePlayRef.current();
-          }}
-          captions={
-            burnInCaptions
-              ? {
-                  // The 16:9 subtitles (a gancho exported in 9:16 takes that export's own style)
-                  style: {
-                    fontFamily: captionFontFamily,
-                    fontSize: captionFontSize16x9,
-                    color: captionColor === 'amber' ? '#fde047' : captionColor === 'custom' ? captionCustomColor : '#ffffff',
-                    bgStyle: captionBgStyle,
-                    shadowStyle: captionShadowStyle,
-                    bgColor: captionBgColor,
-                    bgOpacity: captionBgOpacity,
-                    bottomPct: captionBottomPct,
-                    animIn: captionAnimIn,
-                    animOut: captionAnimOut,
-                    animDur: captionAnimDur,
-                  },
-                  textCase: captionTextCase,
-                  // A gancho line stays whole on one line (they are short sentences; 64 letters fit the frame)
-                  maxChars: 64,
-                  css: {
-                    fontFamily: captionFontFamily,
-                    fontPx: Math.max(13, captionFontSize16x9 * 0.76),
-                    color: captionColor === 'amber' ? '#fde047' : captionColor === 'custom' ? captionCustomColor : '#ffffff',
-                    textShadow: getTextShadowCss(captionShadowStyle),
-                    bgStyle: captionBgStyle,
-                    backgroundColor: captionBgStyle === 'none' ? 'transparent' : hexToRgba(captionBgColor, captionBgStyle === 'solid' ? 95 : captionBgOpacity),
-                    ...(captionBgStyle === 'word_shadow' ? { boxShadow: `0 0 12px 4px ${hexToRgba(captionBgColor, Math.round(captionBgOpacity * 0.85))}` } : {}),
-                    bottomPct: captionBottomPct,
-                  },
-                }
-              : null
-          }
-          onDuration={(sec) => {
-            const current = String(activeDoc.promptConfig?.GANCHO_DURACION_SEG || '');
-            const next = sec > 0 ? String(sec) : '';
-            if (current === next) return;
-            updateActiveDoc({ promptConfig: { ...(activeDoc.promptConfig || {}), GANCHO_DURACION_SEG: next } });
-          }}
-        />
-      )}
 
       {/* =====================================================================
           LOWER WORKSPACE: FULL-WIDTH MULTI-TRACK TIMELINE DOCK (LEFT TO RIGHT)
