@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-06T00:19:46.808Z",
+    "updatedAt": "2026-12-06T00:20:50.644Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796516386808",
+      "PROMPTS_RESTORED_AT": "1796516450644",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -5972,7 +5972,7 @@
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -5983,7 +5983,8 @@
         "videoDiscardOverriddenAt": 1796516010414,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-122-1796349473978-122",
@@ -5997,7 +5998,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6006,7 +6007,8 @@
         "videoDiscardOverriddenAt": 1796516009490,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-123-1796349473978-123",
@@ -6020,7 +6022,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6029,7 +6031,8 @@
         "videoDiscardOverriddenAt": 1796516009490,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-124-1796349473978-124",
@@ -6043,7 +6046,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6052,7 +6055,8 @@
         "videoDiscardOverriddenAt": 1796516009490,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-125-1796349473978-125",
@@ -6066,7 +6070,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6075,7 +6079,8 @@
         "videoDiscardOverriddenAt": 1796516009490,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-126-1796349473978-126",
@@ -6089,7 +6094,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6098,7 +6103,8 @@
         "videoDiscardOverriddenAt": 1796516014210,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-127-1796349473978-127",
@@ -6112,7 +6118,7 @@
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6121,7 +6127,8 @@
         "videoDiscardOverriddenAt": 1796516017706,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-128-1796349473978-128",
@@ -6135,7 +6142,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6144,7 +6151,8 @@
         "videoDiscardOverriddenAt": 1796516036748,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-129-1796349473978-129",
@@ -6158,7 +6166,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6167,7 +6175,8 @@
         "videoDiscardOverriddenAt": 1796516059482,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-130-1796349473978-130",
@@ -6181,7 +6190,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6190,7 +6199,8 @@
         "videoDiscardOverriddenAt": 1796516084554,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-131-1796349473979-131",
@@ -6204,16 +6214,15 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
         "videoSavedFileName": "131_generate_a_video_in_16_9_1d2b4e9d_4K.mp4",
-        "videoSavedAt": 1796516385852,
-        "videoDiscardOverriddenAt": 1796516385852,
+        "videoSavedAt": 1796516388737,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoDiscardOverriddenAt": 1796516385852,
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-132-1796349473979-132",
@@ -6227,7 +6236,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6236,7 +6245,8 @@
         "videoDiscardOverriddenAt": 1796516122567,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-133-1796349473979-133",
@@ -6250,7 +6260,7 @@
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6259,7 +6269,8 @@
         "videoDiscardOverriddenAt": 1796516148384,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-134-1796349473979-134",
@@ -6273,7 +6284,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6282,7 +6293,8 @@
         "videoDiscardOverriddenAt": 1796516173516,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-135-1796349473979-135",
@@ -6296,7 +6308,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6305,7 +6317,8 @@
         "videoDiscardOverriddenAt": 1796516213177,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-136-1796349473979-136",
@@ -6319,7 +6332,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6328,7 +6341,8 @@
         "videoDiscardOverriddenAt": 1796516250863,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-137-1796349473979-137",
@@ -6342,7 +6356,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
@@ -6351,7 +6365,8 @@
         "videoDiscardOverriddenAt": 1796516254647,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-138-1796349473979-138",
@@ -6365,18 +6380,17 @@
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "videoSavedFileName": "138_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1796516386807,
-        "videoDiscardOverriddenAt": 1796516386807,
+        "videoSavedAt": 1796516388737,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoDiscardOverriddenAt": 1796516386807,
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-139-1796349473979-139",
@@ -6390,16 +6404,15 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
         "videoSavedFileName": "139_generate_a_video_in_16_9_5dcb8cbb_4K.mp4",
-        "videoSavedAt": 1796516385852,
-        "videoDiscardOverriddenAt": 1796516385852,
+        "videoSavedAt": 1796516388737,
         "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoDiscardOverriddenAt": 1796516385852,
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-140-1796349473979-140",
@@ -6413,10 +6426,11 @@
         "pauseNotes": "",
         "imageReady": false,
         "videoReady": false,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "",
+        "reviewedUpdatedAt": 1796516450643
       },
       {
         "id": "clip-141-1796349473979-141",
