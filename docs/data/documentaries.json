@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-06T00:13:38.620Z",
+    "updatedAt": "2026-12-06T00:14:54.420Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796516018620",
+      "PROMPTS_RESTORED_AT": "1796516094420",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -6133,12 +6133,18 @@
         "videoPrompt": "Clip 128: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at ground-level with a slow dolly-out reveal pulling back from a shattered gilded stern lantern and soaked naval tricorne hat resting silently at the foaming edge of the 1715 Florida shore. Smooth fluid-head motion, gravity-locked wreckage, steady somber dawn light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of solemn slow waves rolling over wet sand, mournful coastal breeze, distant gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_128_generate_a_video_in_16_9",
         "narrationSegment": "litoral y más de mil personas perdieron la vida, incluidos los generales Ubilla y Echeverz. En medio",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "videoSavedFileName": "128_generate_a_video_in_16_9_3debb889_4K.mp4",
+        "videoSavedAt": 1796516036748,
+        "videoDiscardOverriddenAt": 1796516036748,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-129-1796349473978-129",
@@ -6150,12 +6156,18 @@
         "videoPrompt": "Clip 129: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot at eye-level with a lateral tracking shot past the 46-year-old Spanish naval admiral in a torn dark blue wool coat directing 6 shipwrecked sailors stacking driftwood and salvaged casks on the Florida beach. Smooth fluid-head motion, fixed subject count of 7, gravity-locked casks, anonymous historical reenactment actors, steady coastal daylight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy surf on sand, wood planks clattering, sea wind rustling torn coats. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_129_generate_a_video_in_16_9",
         "narrationSegment": "del caos, el almirante superviviente Francisco Salmón asumió el mando del campamento costero, y hacia",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "videoSavedFileName": "129_generate_a_video_in_16_9_f1e76f0d_4K.mp4",
+        "videoSavedAt": 1796516059482,
+        "videoDiscardOverriddenAt": 1796516059482,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-130-1796349473978-130",
@@ -6167,12 +6179,18 @@
         "videoPrompt": "Clip 130: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at low angle with a slow dolly-in across orderly stacks of salvaged ironbound silver chests sheltered beneath taut canvas awnings on a sunlit Florida sand dune. Smooth fluid-head motion, gravity-locked chests, steady bright coastal light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of brisk sea wind flapping canvas awnings, soft sand grains blowing, distant surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_130_generate_a_video_in_16_9",
         "narrationSegment": "finales de 1715 los equipos españoles ya habían rescatado unos 5 millones de pesos. Sin embargo, a",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": ""
+        "auditReason": "✅ Clip aprobado y restaurado en carpeta activa.",
+        "videoSavedFileName": "130_generate_a_video_in_16_9_121be70a_4K.mp4",
+        "videoSavedAt": 1796516084554,
+        "videoDiscardOverriddenAt": 1796516084554,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-131-1796349473979-131",
