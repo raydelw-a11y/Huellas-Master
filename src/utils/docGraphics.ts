@@ -865,7 +865,7 @@ export function layoutNameTag(
   const padY = 8;
   const name = upperEs(g.name);
   const role = String(g.role || '').trim();
-  const maxTextW = stageW * (isV ? 0.8 : 0.46);
+  const maxTextW = stageW * (isV ? 0.8 : 0.5);
   const nameRows = wrapWords(name, maxTextW, (s) => measure(s, 'Courier New', namePx));
   const roleRows = role ? wrapWords(role, maxTextW, (s) => measure(s, 'Courier New', rolePx)) : [];
   const textW = Math.max(
