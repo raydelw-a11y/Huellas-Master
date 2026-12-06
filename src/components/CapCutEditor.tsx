@@ -82,6 +82,7 @@ import {
   toCanonicalMediaBridgePath,
   isLocalMediaRuntimeOrigin,
   getLocalDesktopBridgeOriginForLastResort,
+  withTunnelAccessParam,
 } from '../utils/mediaBridge';
 import { callLocalApiViaExtension, isHuellasExtensionDetected } from '../utils/webStudioBridge';
 import { useNoticeStack } from '../utils/noticeStack';
@@ -13004,6 +13005,57 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   const handleTogglePlayRef = useRef(handleTogglePlay);
   handleTogglePlayRef.current = handleTogglePlay;
+  // Opción C: the gancho montado (its own video on the Mac, data/hook-blocks) on its own track at the head of the
+  // timeline (user, 12/06/2026). The documentary's clock does not move: the gancho only joins it in the export.
+  // Clicking the block plays it in the viewer.
+  const [hookTrackInfo, setHookTrackInfo] = useState<{ docId: string; url: string; sec: number; builtAt: number } | null>(null);
+  const [hookPlayerOpen, setHookPlayerOpen] = useState<boolean>(false);
+  useEffect(() => {
+    setHookPlayerOpen(false);
+    if (!isHookDoc || !activeDoc?.id) {
+      setHookTrackInfo(null);
+      return;
+    }
+    const docId = activeDoc.id;
+    let alive = true;
+    const macOrigin = () => {
+      if (isLocalMediaRuntimeOrigin()) return '';
+      const o = String(getMediaBridgeSnapshot().activeOrigin || getOrderedMediaBridgeBases()[0] || '').replace(/\/+$/, '');
+      return o && o !== window.location.origin ? o : '';
+    };
+    const read = async () => {
+      // Away from the Mac the page learns its address a few seconds after loading: wait for it
+      if (!isLocalMediaRuntimeOrigin() && !macOrigin()) return;
+      try {
+        const origin = macOrigin();
+        const resp = await fetch(`${origin}/api/hook-block?docId=${encodeURIComponent(docId)}`, { cache: 'no-store' });
+        const data = await resp.json().catch(() => null);
+        if (!alive || !resp.ok || !data?.ok) return;
+        const url = data.preview?.url ? withTunnelAccessParam(`${origin}${String(data.preview.url)}`) : '';
+        setHookTrackInfo({
+          docId,
+          url,
+          sec: Number(data.preview?.durationSec) || Number(data.durationSec) || 0,
+          builtAt: Number(data.preview?.builtAt) || 0,
+        });
+      } catch {
+        /* the Mac is not reachable now: read again later */
+      }
+    };
+    void read();
+    const timer = setInterval(read, 20_000);
+    const unsubscribe = subscribeMediaBridge(() => void read());
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      unsubscribe();
+    };
+  }, [isHookDoc, activeDoc?.id]);
+  const hookTrack = hookTrackInfo && hookTrackInfo.docId === activeDoc?.id ? hookTrackInfo : null;
+  // Playing the documentary closes the gancho's player
+  useEffect(() => {
+    if (isPlaying) setHookPlayerOpen(false);
+  }, [isPlaying]);
   const isEditorActiveRef = useRef(isEditorActive);
   isEditorActiveRef.current = isEditorActive;
   const seekToTimeRef = useRef(seekToTime);
@@ -20825,6 +20877,30 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   />
                 </div>
               )}
+              {/* Opción C: the gancho montado, played from its track (it goes in front of the documentary in the export) */}
+              {hookPlayerOpen && hookTrack?.url && (
+                <div className="absolute inset-0 bg-black pointer-events-auto flex items-center justify-center" style={{ zIndex: 80 }}>
+                  <video
+                    key={`${hookTrack.url}|${hookTrack.builtAt}`}
+                    src={hookTrack.url}
+                    autoPlay
+                    controls
+                    playsInline
+                    className="w-full h-full object-contain"
+                    onEnded={() => setHookPlayerOpen(false)}
+                  />
+                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 border border-amber-500/50 text-[11px] font-bold text-amber-200">
+                    🎣 Gancho de apertura · va delante del documental
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setHookPlayerOpen(false)}
+                    className="absolute top-2 right-2 px-2 py-1 rounded bg-slate-900/90 hover:bg-slate-800 border border-slate-600 text-[11px] font-bold text-slate-100 cursor-pointer"
+                  >
+                    ✕ Volver al documental
+                  </button>
+                </div>
+              )}
               {/* Route points: each click on the frame adds the next point of the route being marked */}
               {routeCaptureId && (
                 <div
@@ -24808,6 +24884,54 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 })}
               </div>
             </div>
+
+            {/* TRACK 0 (Opción C): THE GANCHO MONTADO — it goes in front of the documentary in the export; its own clock */}
+            {isHookDoc && (
+              <div className={`flex items-center gap-2 ${isFitEntireProject ? 'w-full' : 'min-w-max'}`}>
+                <div className="w-24 sm:w-36 shrink-0 sticky left-0 z-[35] self-stretch shadow-[0_0_0_4px_#0e0c09,-8px_0_0_4px_#0e0c09,4px_0_6px_-2px_rgba(0,0,0,0.7)] px-1.5 sm:px-2 py-1 rounded bg-slate-900 border border-amber-700/60 text-[9px] sm:text-[10px] font-bold text-amber-300 truncate flex items-center">
+                  0. 🎣 Gancho{hookTrack && hookTrack.sec > 0 ? ` (${formatTimeMMSS(hookTrack.sec)})` : ''}
+                </div>
+                <div
+                  style={
+                    isFitEntireProject
+                      ? undefined
+                      : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, marginLeft: tlShiftPx > 0 ? -tlShiftPx : undefined }
+                  }
+                  className={`relative h-6 bg-slate-950/80 border border-amber-900/50 rounded overflow-hidden ${
+                    isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'
+                  }`}
+                >
+                  {hookTrack?.url && hookTrack.sec > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isPlaying) handleTogglePlay();
+                        setHookPlayerOpen(true);
+                      }}
+                      style={
+                        isFitEntireProject
+                          ? { left: 0, width: `${Math.min(100, (hookTrack.sec / Math.max(1, totalDurationSec)) * 100)}%` }
+                          : { left: 0, width: `${Math.max(60, hookTrack.sec * timelineZoom)}px` }
+                      }
+                      className={`absolute top-0.5 bottom-0.5 rounded border truncate cursor-pointer transition text-left px-1 text-[9px] ${
+                        hookPlayerOpen
+                          ? 'bg-amber-500/45 border-amber-200 text-white font-bold'
+                          : 'bg-amber-900/60 hover:bg-amber-800/70 border-amber-500/50 text-amber-100'
+                      }`}
+                      title="El gancho montado: va delante del documental al exportar (su reloj es aparte). Clic para verlo en el visor."
+                    >
+                      ▶ 🎣 Gancho montado · {formatTimeMMSS(hookTrack.sec)} · va delante del documental
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-slate-500 px-2 leading-6 truncate block">
+                      {hookTrack
+                        ? 'Gancho sin montar: créalo y móntalo en «🎣 Gancho de apertura» (panel derecho).'
+                        : 'Buscando el gancho en la Mac…'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* TRACK 1: BRANDING OVERLAYS (LOGO + CLIP 1 HOOK TEXT) */}
             <div className={`flex items-center gap-2 ${isFitEntireProject ? 'w-full' : 'min-w-max'}`}>
