@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-06T00:30:03.903Z",
+    "updatedAt": "2026-12-06T00:30:41.725Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -9749,6 +9749,18 @@
         "h": 720,
         "boxes": [],
         "at": 1796517003747
+      },
+      "128_generate_a_video_in_16_9_3debb889_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796517024932
+      },
+      "129_generate_a_video_in_16_9_f1e76f0d_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796517041629
       }
     }
   },
