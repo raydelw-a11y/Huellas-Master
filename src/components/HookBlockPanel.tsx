@@ -1,7 +1,7 @@
 import { isOfficialIntroShown } from '../utils/brandClips';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
-import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntimeOrigin, withTunnelAccessParam } from '../utils/mediaBridge';
+import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntimeOrigin, subscribeMediaBridge, withTunnelAccessParam } from '../utils/mediaBridge';
 import { ensureViralFont, measureViralTextWidth100, viralFontCssFamily } from '../utils/viralFonts';
 import { viralFontById } from '../utils/viralStyle';
 import {
@@ -225,6 +225,9 @@ export function HookBlockPanel(props: {
   const load = useCallback(
     async (withScenes: boolean): Promise<HookServerState | null> => {
       if (!docId) return null;
+      // Away from the Mac (GitHub Pages / iPhone) the page may not know the Mac's address yet (it is found a few seconds
+      // after loading, and changes every time the Mac wakes up): that is not "the Mac is off", so wait for it
+      if (!isLocalMediaRuntimeOrigin() && !hookServerOrigin()) return null;
       try {
         const resp = await fetch(hookApi(`/api/hook-block?docId=${encodeURIComponent(docId)}${withScenes ? '&scenes=1' : ''}`), { cache: 'no-store' });
         const data = await resp.json().catch(() => null);
@@ -240,6 +243,17 @@ export function HookBlockPanel(props: {
     [docId]
   );
 
+  // First reading of the Mac's copy (the gancho itself and its recipe). Repeated until it succeeds: a single failed try
+  // (address not known yet, a tunnel that just changed) used to leave "La Mac no responde" on for good.
+  const firstLoadDoneRef = useRef<boolean>(false);
+  const firstLoad = useCallback(async () => {
+    const data = await load(false);
+    if (!data || firstLoadDoneRef.current) return;
+    firstLoadDoneRef.current = true;
+    if (data.hook) setHook(normalizeHookBlock(data.hook));
+    if (data.draft?.recipe || data.hook?.recipe) setRecipe((data.draft?.recipe || data.hook?.recipe) as HookRecipe);
+  }, [load]);
+
   useEffect(() => {
     setServer(null);
     setHook(null);
@@ -247,13 +261,29 @@ export function HookBlockPanel(props: {
     setRecipeDirty(false);
     setSelection(null);
     setSound(null);
+    setMacDown(false);
     undoRef.current = [];
-    void load(false).then((data) => {
-      if (data?.hook) setHook(normalizeHookBlock(data.hook));
-      if (data?.draft?.recipe || data?.hook?.recipe) setRecipe((data.draft?.recipe || data.hook?.recipe) as HookRecipe);
-    });
+    firstLoadDoneRef.current = false;
+    void firstLoad();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
+
+  // Not heard from the Mac yet (or it stopped answering): ask again every 10 s, and at once whenever the page learns a
+  // new address for it
+  const serverMissing = !server || macDown;
+  useEffect(() => {
+    if (!docId || !serverMissing) return;
+    const retry = () => {
+      if (firstLoadDoneRef.current) void load(false);
+      else void firstLoad();
+    };
+    const timer = window.setInterval(retry, 10_000);
+    const unsubscribe = subscribeMediaBridge(() => retry());
+    return () => {
+      window.clearInterval(timer);
+      unsubscribe();
+    };
+  }, [docId, serverMissing, load, firstLoad]);
 
   useEffect(() => {
     if (open && docId && !server?.scenes) void load(true);
