@@ -858,13 +858,14 @@ export function layoutNameTag(
   aspect: '16:9' | '9:16'
 ): NameTagLayout {
   const isV = stageW < stageH;
-  const namePx = isV ? 12.5 : 14.5;
-  const rolePx = isV ? 9 : 10;
-  const padX = 10;
-  const padY = 7;
+  // ~20% larger since 2026-12-05 (user: "un poquito más grandes"; was 12.5/14.5 name, 9/10 role, pad 10/7)
+  const namePx = isV ? 15 : 17.5;
+  const rolePx = isV ? 11 : 12;
+  const padX = 12;
+  const padY = 8;
   const name = upperEs(g.name);
   const role = String(g.role || '').trim();
-  const maxTextW = stageW * (isV ? 0.8 : 0.42);
+  const maxTextW = stageW * (isV ? 0.8 : 0.46);
   const nameRows = wrapWords(name, maxTextW, (s) => measure(s, 'Courier New', namePx));
   const roleRows = role ? wrapWords(role, maxTextW, (s) => measure(s, 'Courier New', rolePx)) : [];
   const textW = Math.max(
@@ -897,7 +898,8 @@ export function layoutNameTag(
     const level = g.placed?.side ? 0 : Math.max(0, Number(isV ? g.slot?.column : g.slot?.level) || 0);
     const margin = stageW * (isV ? 0.07 : 0.06);
     x = side === 'right' ? stageW - margin - w : margin;
-    y = stageH * (isV ? 0.7 : 0.74) - h - level * stageH * (isV ? 0.13 : 0.16);
+    // stacked tags never overlap, even when a tag is taller than the usual step
+    y = stageH * (isV ? 0.7 : 0.74) - h - level * Math.max(stageH * (isV ? 0.13 : 0.16), h + 6);
     y = Math.max(stageH * 0.06, y);
   }
   const t0 = g.startSec + 0.15;
