@@ -94,7 +94,8 @@ import {
   type GraphicAssEvent,
 } from './server/docGraphicsAss';
 import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections } from './src/utils/docGraphics';
-import { makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
+import { docGraphicsDesignOf, makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
+import { hookWordsLook, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
@@ -25006,6 +25007,23 @@ app.get('/api/viral-clips/saved', (req, res) => {
 });
 
 /** The design saved for a documentary's clips (null when it has none). */
+/**
+ * One design per documentary: a documentary with a graphics design dresses its clips' title with it (letters
+ * and colours), unless its Viral Clips design is fixed with the padlock. Without that design: `style` as is.
+ */
+function viralStyleForDoc<T extends ViralDocStyle | null>(style: T, docId: string): T | ViralDocStyle {
+  try {
+    if (!docId) return style;
+    const design = docGraphicsDesignOf((readDocumentaries() || []).find((d: any) => d && d.id === docId) || null);
+    if (!design) return style;
+    const f = viralSavedFileFor(docId);
+    const locked = fs.existsSync(f) ? Boolean(JSON.parse(fs.readFileSync(f, 'utf8'))?.docStyleLocked) : false;
+    return viralStyleWithDocDesign(style || VIRAL_PLAIN_STYLE, design, locked);
+  } catch {
+    return style;
+  }
+}
+
 function viralSavedDocStyle(docId: string): ViralDocStyle | null {
   try {
     if (!docId) return null;
@@ -26904,7 +26922,7 @@ async function renderViralClipMp4Internal(params: {
   // The documentary's design. Without one, everything below draws exactly the classic look.
   // The design sent by the page; an older page does not send it, so the documentary's saved one is used;
   // a documentary with no design gets plain white letters
-  const docStyle: ViralDocStyle = normalizeViralStyle(params.docStyle) || viralSavedDocStyle(docId) || VIRAL_PLAIN_STYLE;
+  const docStyle: ViralDocStyle = viralStyleForDoc(normalizeViralStyle(params.docStyle) || viralSavedDocStyle(docId) || VIRAL_PLAIN_STYLE, docId);
   const titleDrawLook = docStyle ? viralTitleDrawLookFor(docStyle) : undefined;
   const titleFontDef = docStyle ? viralFontById(docStyle.titleFont) : null;
   const titleWidthFactor = titleFontDef ? titleFontDef.widthFactor : 1;
@@ -29383,7 +29401,7 @@ app.post('/api/viral-clips/cover-candidates', async (req, res) => {
   try {
     const body = req.body || {};
     const look = getViral916Look(String(body.docId || ''));
-    const coverStyle = normalizeViralStyle(body.docStyle) || viralSavedDocStyle(String(body.docId || '')) || VIRAL_PLAIN_STYLE;
+    const coverStyle = viralStyleForDoc(normalizeViralStyle(body.docStyle) || viralSavedDocStyle(String(body.docId || '')) || VIRAL_PLAIN_STYLE, String(body.docId || ''));
     const coverFont = coverStyle ? viralFontById(coverStyle.titleFont) : null;
     const result = await listViralCoverCandidates(
       viralFrameSourceFromBody(body),
@@ -30295,7 +30313,7 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   const outW = 1440;
   const outH = 2560;
   const look916 = getViral916Look(docId);
-  const docStyle = viralSavedDocStyle(docId);
+  const docStyle = viralStyleForDoc(viralSavedDocStyle(docId), docId);
 
   // 3. Where each shot is taken from its scene's file
   const editorClips = new Map<number, any>();
@@ -31901,7 +31919,9 @@ async function renderHookBlockVideo(opts: {
     }
     const assFile = path.join(workDir, 'palabras.ass');
     const hasWords = hook.words.length > 0;
-    if (hasWords) fs.writeFileSync(assFile, hookWordsAss({ outW: opts.outW, outH: opts.outH, words: hook.words }), 'utf8');
+    // One design per documentary: the words take its poster letters and colours (none = the usual look)
+    const wordsLook = hookWordsLook(docGraphicsDesignOf((readDocumentaries() || []).find((d: any) => d && d.id === docId) || null));
+    if (hasWords) fs.writeFileSync(assFile, hookWordsAss({ outW: opts.outW, outH: opts.outH, words: hook.words, look: wordsLook }), 'utf8');
     // The spoken lines, written with the same drawer as the documentary's subtitles
     const fontsDir = path.join(process.cwd(), 'data', 'fonts');
     let captionAssFile = '';

@@ -3,7 +3,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntimeOrigin, subscribeMediaBridge, withTunnelAccessParam } from '../utils/mediaBridge';
 import { ensureViralFont, measureViralTextWidth100, viralFontCssFamily } from '../utils/viralFonts';
-import { viralFontById } from '../utils/viralStyle';
+import { VIRAL_FONTS, viralFontById } from '../utils/viralStyle';
+import { docGraphicsDesignOf, docGraphicsFontById } from '../utils/docGraphicsDesign';
+import { hookWordsLook } from '../utils/sharedDocDesign';
 import {
   HOOK_MAX_SEC,
   HOOK_SFX_KINDS,
@@ -205,7 +207,16 @@ export function HookBlockPanel(props: {
   const starts = useMemo(() => (hook ? hookVideoStarts(hook.video) : []), [hook]);
   const scenes = server?.scenes || [];
   const sceneByClip = useMemo(() => new Map(scenes.map((s) => [s.clip, s])), [scenes]);
-  const wordFont = useMemo(() => viralFontById('league_gothic'), []);
+  // One design per documentary: the words take its poster letters and colours (as the montage on the Mac)
+  const wordsLook = useMemo(() => hookWordsLook(docGraphicsDesignOf(props.doc || null)), [props.doc]);
+  const wordFontId = wordsLook && VIRAL_FONTS.some((f) => f.id === wordsLook.posterFont) ? wordsLook.posterFont : 'league_gothic';
+  const wordFont = useMemo(() => viralFontById(wordFontId), [wordFontId]);
+  // Same capital height as League Gothic (the montage sizes the words the same way)
+  const wordCapScale = useMemo(() => {
+    const lg = docGraphicsFontById('league_gothic');
+    const f = docGraphicsFontById(wordFontId);
+    return lg && f ? lg.capEm / f.capEm : 1;
+  }, [wordFontId]);
   // The documentary notes how long its gancho is (its YouTube chapters run that much later)
   const roundedTotal = Math.round(total);
   const serverKnown = Boolean(server);
@@ -1445,7 +1456,7 @@ export function HookBlockPanel(props: {
                       if (corner) {
                         return (
                           <div key={w.id} className="absolute z-10 pointer-events-none" style={{ right: '4.5cqw', top: '5cqh', opacity }}>
-                            <span style={{ fontFamily: family, fontSize: '7.5cqh', letterSpacing: '0.14em', lineHeight: 1, whiteSpace: 'nowrap', color: '#faf8f4', textShadow: '0 0.04em 0.14em rgba(0,0,0,0.85)' }}>
+                            <span style={{ fontFamily: family, fontSize: `${(7.5 * wordCapScale).toFixed(2)}cqh`, letterSpacing: '0.14em', lineHeight: 1, whiteSpace: 'nowrap', color: wordsLook?.yearHex || '#faf8f4', textShadow: '0 0.04em 0.14em rgba(0,0,0,0.85)' }}>
                               {w.text}
                             </span>
                           </div>
@@ -1457,11 +1468,11 @@ export function HookBlockPanel(props: {
                           <span
                             style={{
                               fontFamily: family,
-                              fontSize: `min(15cqh, ${(6000 / width100).toFixed(2)}cqw)`,
+                              fontSize: `min(${(15 * wordCapScale).toFixed(2)}cqh, ${(6000 / width100).toFixed(2)}cqw)`,
                               letterSpacing: '0.1em',
                               lineHeight: 1,
                               whiteSpace: 'nowrap',
-                              color: '#faf8f4',
+                              color: wordsLook?.wordHex || '#faf8f4',
                               textShadow: '0 0.04em 0.12em rgba(0,0,0,0.85), 0 0 0.02em #101010',
                             }}
                           >

@@ -61,6 +61,10 @@ export default function DocGraphicsDesignPanel({
         ) : (
           design.reason && <div className="text-slate-400 italic leading-snug">«{design.reason}»</div>
         )}
+        <div className="text-sky-200/80 leading-snug">
+          Un solo diseño por documental: estos colores y letras visten también el título de sus Viral Clips y las palabras
+          del gancho (el año y la palabra final).
+        </div>
         {onAskGemini && (
           <button
             type="button"

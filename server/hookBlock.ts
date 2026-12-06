@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { hookDurationSec, hookScoreSections, hookVideoStarts, type HookAudioPiece, type HookBlock } from '../src/utils/hookBlock';
 import { renderTrailerSound, writeStereoWav, writeTrailerMusicStem, TRAILER_SR, type TrailerSfxEvent } from './trailerSound';
+import { docGraphicsFontById } from '../src/utils/docGraphicsDesign';
 
 // Gancho (Opción C del Intro): the sound and the ffmpeg graph of the short trailer that opens a documentary.
 // The pieces and their plan are in src/utils/hookBlock.ts; the voice, the files and the routes live in
@@ -190,34 +191,57 @@ const assTime = (sec: number) => {
   return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`;
 };
 
+/** #RRGGBB as an ASS colour (&HBBGGRR&) */
+const hexToAssColour = (hex: string): string => {
+  const m = String(hex || '').match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  return m ? `&H${m[3]}${m[2]}${m[1]}&`.toUpperCase() : '&HF4F8FA&';
+};
+
 /**
  * The gancho's text as an ASS file, in tall condensed capitals: the word in the middle of the frame (small,
- * fading in and out slowly) and the corner labels (a year, top right).
+ * fading in and out slowly) and the corner labels (a year, top right). With the documentary's design (`look`)
+ * both take its poster letters (same capital height, the size for its width), the word its "Papel" colour and
+ * the year its "Destacado" colour; without it, exactly the usual look.
  */
-export function hookWordsAss(opts: { outW: number; outH: number; words: Array<{ text: string; startSec: number; durSec: number; place?: 'corner' }> }): string {
+export function hookWordsAss(opts: {
+  outW: number;
+  outH: number;
+  words: Array<{ text: string; startSec: number; durSec: number; place?: 'corner' }>;
+  look?: { posterFont: string; wordHex: string; yearHex: string } | null;
+}): string {
   const { outW, outH } = opts;
   const spacingEm = 0.1;
   const events: string[] = [];
+  const lg = docGraphicsFontById('league_gothic');
+  const lookFont = opts.look ? docGraphicsFontById(opts.look.posterFont) : undefined;
+  const font = lookFont && lg && lookFont.id !== lg.id ? lookFont : null;
+  // Same capital height as League Gothic, and how much wider its capitals are
+  const capScale = font && lg ? lg.capEm / font.capEm : 1;
+  const widthScale = font && lg ? font.wUp / lg.wUp : 1;
+  const tag = (hex: string | undefined) =>
+    `${font ? `\\fn${font.ass}${font.bold ? '\\b1' : ''}` : ''}${opts.look && hex ? `\\1c${hexToAssColour(hex)}` : ''}`;
   for (const w of opts.words) {
     const text = String(w.text || '').replace(/[{}\\]/g, '').trim();
     if (!text) continue;
     const durMs = Math.max(100, Math.round(w.durSec * 1000));
     if (w.place === 'corner') {
-      const size = Math.round(outH * 0.075);
+      const size = Math.round(outH * 0.075 * capScale);
       const fade = Math.min(500, Math.round(durMs / 3));
       events.push(
         `Dialogue: 6,${assTime(w.startSec)},${assTime(w.startSec + w.durSec)},GanchoWord,,0,0,0,,` +
-          `{\\an9\\pos(${Math.round(outW * 0.955)},${Math.round(outH * 0.06)})\\fs${size}\\fsp${Math.round(size * 0.14)}\\fad(${fade},${fade})\\blur0.5}${text}`
+          `{\\an9\\pos(${Math.round(outW * 0.955)},${Math.round(outH * 0.06)})${tag(opts.look?.yearHex)}\\fs${size}\\fsp${Math.round(size * 0.14)}\\fad(${fade},${fade})\\blur0.5}${text}`
       );
       continue;
     }
     // League Gothic capitals measure about 0.24 em; 0.28 leaves room for wide letters
-    const size = Math.round(Math.min(outH * 0.15, (outW * 0.6) / (text.length * 0.28 + Math.max(0, text.length - 1) * spacingEm)));
+    const size = Math.round(
+      Math.min(outH * 0.15 * capScale, (outW * 0.6) / (text.length * 0.28 * widthScale + Math.max(0, text.length - 1) * spacingEm))
+    );
     const fadeIn = Math.min(700, Math.round(durMs / 3));
     const fadeOut = Math.min(900, Math.round(durMs / 3));
     events.push(
       `Dialogue: 6,${assTime(w.startSec)},${assTime(w.startSec + w.durSec)},GanchoWord,,0,0,0,,` +
-        `{\\an5\\pos(${Math.round(outW / 2)},${Math.round(outH * 0.5)})\\fs${size}\\fsp${Math.round(size * spacingEm)}\\fad(${fadeIn},${fadeOut})\\blur0.6}${text}`
+        `{\\an5\\pos(${Math.round(outW / 2)},${Math.round(outH * 0.5)})${tag(opts.look?.wordHex)}\\fs${size}\\fsp${Math.round(size * spacingEm)}\\fad(${fadeIn},${fadeOut})\\blur0.6}${text}`
     );
   }
   return [

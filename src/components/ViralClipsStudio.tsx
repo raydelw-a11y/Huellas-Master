@@ -46,6 +46,7 @@ import { ViralTitleStage } from './ViralTitleStage';
 import { ViralGraphicsStage } from './ViralGraphicsStage';
 import { browserGraphicMeasure, useDocGraphicFontsReady } from './DocGraphicsLayer';
 import { docGraphicsDesignOf, withDocGraphicsDesignMeasure } from '../utils/docGraphicsDesign';
+import { viralStyleWithDocDesign, viralTitleFollowsDocDesign } from '../utils/sharedDocDesign';
 import { DOC_GRAPHIC_KIND_LABEL, resolveSpokenAnchors, sanitizeDocGraphics, type DocGraphic } from '../utils/docGraphics';
 import {
   VIRAL_GRAPHIC_SKIP_LABEL,
@@ -850,8 +851,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // by hand. `docStyleLocked`: Gemini never changes it (asking for clips again keeps the design).
   const [docStyle, setDocStyle] = useState<ViralDocStyle | null>(null);
   const [docStyleLocked, setDocStyleLocked] = useState<boolean>(false);
+  // One design per documentary: with a graphics design, the title takes its letters and colours
+  const sharedDocDesign = useMemo(
+    () => (sourceMode === 'doc' ? docGraphicsDesignOf(documentaries.find((d) => d.id === selectedDocId) || null) : null),
+    [sourceMode, documentaries, selectedDocId]
+  );
+  const titleFollowsDocDesign = viralTitleFollowsDocDesign(sharedDocDesign, docStyleLocked);
   // What is drawn: the documentary's design, or plain white letters while it has none
-  const lookStyle: ViralDocStyle = docStyle || VIRAL_PLAIN_STYLE;
+  const lookStyle: ViralDocStyle = viralStyleWithDocDesign(docStyle || VIRAL_PLAIN_STYLE, sharedDocDesign, docStyleLocked);
   const docStyleLockedRef = useRef<boolean>(false);
   docStyleLockedRef.current = docStyleLocked;
   // Designs of the other documentaries: a whole combination is never repeated
@@ -4989,6 +4996,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   {showDesignEditor &&
                     (() => {
                       const st = lookStyle;
+                      const sharedKeys = titleFollowsDocDesign ? ['titleFont', 'titleColor', 'titleAccentColor'] : [];
+                      const sharedTip = 'Viene del diseño del documental: cámbialo en el editor, pestaña Gráficos («🎨 Diseño de este documental»)';
                       const pick = (
                         label: string,
                         key:
@@ -5007,8 +5016,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                           <span className="block text-[10px] text-slate-400 mb-0.5">{label}</span>
                           <select
                             value={st[key]}
+                            disabled={sharedKeys.includes(key)}
+                            title={sharedKeys.includes(key) ? sharedTip : undefined}
                             onChange={(e) => changeDocStyle({ [key]: e.target.value } as Partial<ViralDocStyle>)}
-                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-amber-100"
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-amber-100 disabled:opacity-50"
                           >
                             {options.map((o) => (
                               <option key={o.id} value={o.id}>
@@ -5031,13 +5042,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             <input
                               type="color"
                               value={String(st[key]).toLowerCase()}
+                              disabled={sharedKeys.includes(key)}
+                              title={sharedKeys.includes(key) ? sharedTip : undefined}
                               onChange={(e) => changeDocStyle({ [key]: e.target.value })}
-                              className="w-8 h-7 shrink-0 bg-transparent border border-slate-700 rounded cursor-pointer"
+                              className="w-8 h-7 shrink-0 bg-transparent border border-slate-700 rounded cursor-pointer disabled:opacity-50"
                             />
                             <span className="text-[10px] text-slate-300 leading-tight">{label}</span>
                           </label>
                           <button
                             type="button"
+                            disabled={sharedKeys.includes(key)}
                             onClick={() => changeDocStyle({ [key]: VIRAL_CLASSIC_STYLE[key] })}
                             title={`Usar ${colourNames[key].toLowerCase()} (${VIRAL_CLASSIC_STYLE[key]})`}
                             className={`shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] cursor-pointer ${
@@ -5056,6 +5070,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       );
                       return (
                         <div className="space-y-2 pt-2 border-t border-slate-800">
+                          {titleFollowsDocDesign && (
+                            <p className="text-[10px] text-sky-200/90 leading-snug">
+                              🎨 Un solo diseño por documental: la letra y los dos colores del título vienen del diseño de este
+                              documental (los mismos de sus gráficos y del gancho). Se cambian en el editor, pestaña Gráficos; lo
+                              demás (captions, textura, animaciones) se elige aquí.
+                            </p>
+                          )}
                           <div className="grid grid-cols-2 gap-2">
                             {pick('Fuente del título', 'titleFont', VIRAL_TITLE_FONTS)}
                             {pick('Fuente de los captions', 'captionFont', VIRAL_CAPTION_FONTS)}
