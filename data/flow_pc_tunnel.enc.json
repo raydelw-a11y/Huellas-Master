@@ -3,11 +3,11 @@
   "alg": "AES-256-GCM-PBKDF2-SHA256",
   "iter": 210000,
   "kdfSaltB64": "nwZDbawW3J53+Yf1xElFZw==",
-  "ivB64": "66XVtTO8HpmBefif",
-  "ctB64": "oZP6K9FLNnh+vI0EOQG9yZLI/bfmjeskwLsBWBSNAF451H3sYeJAF6HoU7xYa58r6Va1PNk8ZzdaI4izXOAYYitMw3MaHM3//hwAtDTBHKpbaVDPKQcNHJjLPQNGpQ1/Xhbsnq59p8Yr/jimLFGwslTiXhBaHghv5dLZ2lgumKaCmudsQooQKFI0M3hzkssMo77/ODmYHx2YO+MWA0meXMILEP+tHkCs6mcJmg==",
+  "ivB64": "6keknJy2e16iHT1d",
+  "ctB64": "Eg5oqwfUCr+OV5yTGV7vbjdnNI0vze1+Zw30h3JarRPx0rGntyVZmIP9IJc7AOvTD5sXfUoa7eF7h1BxfaqTp2VSdVZtk+2w5MhcN5BLpMGwgLzf3RuKeO+JyIQPw+KormfZPtIJWCKGprAdBIKQ/YPOhLN7w3iqt7WvuTcZsFGsy9FEdGv7w/PTaiCdhPXZTWI0JR0aGwv7nEyUsQMMd1m8em2rMMlHRNrrEDXcNwoBZA==",
   "studioBridge": {
-    "ivB64": "ZqQtwHmdmiTYYOuM",
-    "ctB64": "bAinXceDZ8pxi8bzQRsmakBaNoGTqt2PgVpM8vaB5ileqr1x0ZD0YfRmeKpxblpyJ0JgtAloR7S1R1s3mOtq9ulU0eq0+39by2WS+2Ft60jSjhS7SaniRmBqOM3UlpPefpp5I6HpRghdCTLRaZfnZt0cdxhnxAqKrXS2+APR+rw5PjfkrSIKOh4s43hToDVcXD8="
+    "ivB64": "Vdvxm7afy+RVX5fg",
+    "ctB64": "vSHd3OAxMHel6F1X5oPXFhxWkRlG22GCgzVLBykQQhWnSqLPsPKwNfq81zgVjsSbm0tqOPLCZazwJgzWapL2Z2+rQbrP+0IwQruC3SwjPi2FQaXQcEs5EL2qvSwmeGHlFvc75OfJ4kDBe/l3V/ekpSFnDzNqhqDIaPh5LmWNkJJlmBbRyKGT/h471dgc8OJIH4rw3gpG2HU="
   },
-  "updatedAt": 1796595548753
+  "updatedAt": 1796595573216
 }
