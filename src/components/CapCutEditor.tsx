@@ -27,7 +27,16 @@ import {
   RotateCw,
   Scissors,
 } from 'lucide-react';
-import { INTRO_PLACEMENT_HOOK, SHOW_HOOK_KEY, isHookBlockShown, isHookIntroPlacement } from '../utils/hookBlock';
+import {
+  HOOK_SFX_LABEL,
+  INTRO_PLACEMENT_HOOK,
+  SHOW_HOOK_KEY,
+  hookSfxSpan,
+  hookVideoStarts,
+  isHookBlockShown,
+  isHookIntroPlacement,
+  type HookBlock,
+} from '../utils/hookBlock';
 import {
   SHOW_INTRO_KEY,
   SHOW_OUTRO_KEY,
@@ -5679,6 +5688,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // Decoupled 60fps GPU Playhead & Imperative DOM Refs (Silky Smooth Playback Engine)
   const playheadNeedleRef = useRef<HTMLDivElement | null>(null);
   const playheadBadgeTextRef = useRef<HTMLDivElement | null>(null);
+  // Opción C: while the needle stands in the gancho's stretch (before the documentary), the second of the gancho
+  // it is on; null = the needle follows the documentary's clock
+  const hookNeedleSecRef = useRef<number | null>(null);
+  const tlHookLeadSecRef = useRef<number>(0);
   const timelineToolbarTimeRef = useRef<HTMLSpanElement | null>(null);
   const viewerTimecodeRef = useRef<HTMLSpanElement | null>(null);
   const viewerTotalDurationRef = useRef<HTMLSpanElement | null>(null);
@@ -12533,9 +12546,18 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         const progress = Math.min(1, Math.max(0, safeT / Math.max(1, totalDurationSecRef.current)));
         // With an active hook the lane starts after the hook's share of the width
         const hookFrac = Math.min(0.9, tlFitHookFracRef.current);
-        offsetX = (hookFrac > 0 ? (totalW * hookFrac) / (1 - hookFrac) : 0) + totalW * progress;
+        const hookW = hookFrac > 0 ? (totalW * hookFrac) / (1 - hookFrac) : 0;
+        const hn = hookNeedleSecRef.current;
+        offsetX =
+          hn != null && hookW > 0
+            ? hookW * Math.min(1, Math.max(0, hn / Math.max(0.1, tlHookLeadSecRef.current)))
+            : hookW + totalW * progress;
       } else {
-        offsetX = (safeT - tlShiftSecRef.current) * timelineZoomRef.current;
+        const hn = hookNeedleSecRef.current;
+        offsetX =
+          hn != null && tlHookLeadSecRef.current > 0
+            ? Math.min(hn, tlHookLeadSecRef.current) * timelineZoomRef.current
+            : (safeT - tlShiftSecRef.current) * timelineZoomRef.current;
       }
       needleEl.style.transform = `translate3d(${offsetX.toFixed(2)}px, 0, 0)`;
     }
@@ -12545,7 +12567,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     }
 
     const decima = Math.floor(safeT * 10);
-    if (decima !== lastDecimaRef.current) {
+    if (hookNeedleSecRef.current != null && tlHookLeadSecRef.current > 0) {
+      // In the gancho: its own seconds, marked with the hook
+      lastDecimaRef.current = -1;
+      const hs = Math.max(0, hookNeedleSecRef.current);
+      const label = `🎣 ${formatTimeMMSS(hs)}.${Math.floor((hs % 1) * 10)}`;
+      if (playheadBadgeTextRef.current) playheadBadgeTextRef.current.textContent = label;
+      if (timelineToolbarTimeRef.current) timelineToolbarTimeRef.current.textContent = `• ${label}`;
+    } else if (decima !== lastDecimaRef.current) {
       lastDecimaRef.current = decima;
       const shownT = Math.max(0, safeT - tlLeadSecRef.current);
       const mmss = formatTimeMMSS(shownT);
@@ -12588,6 +12617,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // Explicit manual seek helper so user scrubbing immediately updates wall-clock anchor & media players without backward drift
   const seekToTime = (targetSec: number) => {
     const clamped = Math.max(0, Math.min(totalDurationSec, targetSec));
+    hookNeedleSecRef.current = null;
     currentTimeRef.current = clamped;
     playTimelineStartSecRef.current = clamped;
     playWallStartMsRef.current = performance.now();
@@ -12763,7 +12793,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // Opción C: the gancho montado (its own video on the Mac, data/hook-blocks) on its own track at the head of the
   // timeline (user, 12/06/2026). The documentary's clock does not move: the gancho only joins it in the export.
   // Clicking the block plays it in the viewer.
-  const [hookTrackInfo, setHookTrackInfo] = useState<{ docId: string; url: string; sec: number; builtAt: number } | null>(null);
+  const [hookTrackInfo, setHookTrackInfo] = useState<{ docId: string; url: string; sec: number; builtAt: number; hook: HookBlock | null } | null>(null);
+  const hookVideoRef = useRef<HTMLVideoElement | null>(null);
   const [hookPlayerOpen, setHookPlayerOpen] = useState<boolean>(false);
   // 'preroll': Play from the start with the gancho on shows it first and then the documentary; 'view': opened from its track
   const [hookPlayerMode, setHookPlayerMode] = useState<'preroll' | 'view'>('view');
@@ -12809,6 +12840,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           url,
           sec: Number(data.preview?.durationSec) || Number(data.durationSec) || 0,
           builtAt: Number(data.preview?.builtAt) || 0,
+          hook: data.hook && Array.isArray(data.hook.video) ? (data.hook as HookBlock) : null,
         });
       } catch {
         /* the Mac is not reachable now: read again later */
@@ -12845,10 +12877,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       hookShown &&
       hookTrack?.url &&
       hookTrack.sec > 0 &&
-      // "From the start": the documentary's first second on screen (the end of an Intro that is switched off)
-      currentTimeRef.current <
-        (hiddenIntroOutroRanges[0] && hiddenIntroOutroRanges[0].start <= 0.05 ? hiddenIntroOutroRanges[0].end : 0) + 0.5
+      // The needle in the gancho's stretch, or "from the start": the documentary's first second on screen (the
+      // end of an Intro that is switched off)
+      (hookNeedleSecRef.current != null ||
+        currentTimeRef.current <
+          (hiddenIntroOutroRanges[0] && hiddenIntroOutroRanges[0].start <= 0.05 ? hiddenIntroOutroRanges[0].end : 0) + 0.5)
     ) {
+      if (hookNeedleSecRef.current == null || hookNeedleSecRef.current >= hookTrack.sec - 0.3) hookNeedleSecRef.current = 0;
+      syncPlayheadDomImperatively(currentTimeRef.current);
       setHookPlayerMode('preroll');
       setHookPlayerOpen(true);
       return;
@@ -13144,11 +13180,18 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const tlFitHookFrac = isFitEntireProject && tlHookLeadSec > 0 ? tlHookLeadSec / (Math.max(1, totalDurationSec) + tlHookLeadSec) : 0;
   const tlFitHookFracRef = useRef(tlFitHookFrac);
   tlFitHookFracRef.current = tlFitHookFrac;
+  tlHookLeadSecRef.current = tlHookLeadSec;
+  if (tlHookLeadSec <= 0) hookNeedleSecRef.current = null;
   const tlTrackLaneStyle: React.CSSProperties | undefined = isFitEntireProject
     ? tlFitHookFrac > 0
       ? { marginLeft: `calc((100% - var(--tl-lane-start, 9.5rem)) * ${tlFitHookFrac.toFixed(6)})` }
       : undefined
-    : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, marginLeft: tlShiftPx !== 0 ? -tlShiftPx : undefined };
+    : {
+        width: `${Math.max(300, totalDurationSec * timelineZoom)}px`,
+        marginLeft: tlShiftPx !== 0 ? -tlShiftPx : undefined,
+        // the hidden intro is not drawn (with a hook in front it would sit under the hook's last seconds)
+        clipPath: tlLeadSec > 0 ? `inset(0 0 0 ${(tlLeadSec * timelineZoom).toFixed(2)}px)` : undefined,
+      };
   const tlLeadSecRef = useRef(tlLeadSec);
   tlLeadSecRef.current = tlLeadSec;
   const tlShiftSecRef = useRef(tlShiftSec);
@@ -20960,6 +21003,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               {hookPlayerOpen && hookTrack?.url && (
                 <div className="absolute inset-0 bg-black pointer-events-auto flex items-center justify-center" style={{ zIndex: 80 }}>
                   <video
+                    ref={hookVideoRef}
                     key={`${hookTrack.url}|${hookTrack.builtAt}`}
                     src={hookTrack.url}
                     autoPlay
@@ -20968,6 +21012,27 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     className="w-full h-full object-contain"
                     // Starts as soon as it can (a long load over the tunnel can outlast autoplay); if the browser refuses
                     // to start with sound, the player's own ▶ is there
+                    onLoadedMetadata={(e) => {
+                      const at = hookNeedleSecRef.current;
+                      if (at != null && at > 0.05 && at < e.currentTarget.duration - 0.3) e.currentTarget.currentTime = at;
+                    }}
+                    onPlay={(e) => {
+                      // The timeline's needle walks through the gancho's stretch while it plays
+                      const v = e.currentTarget;
+                      const step = () => {
+                        if (!v.isConnected || v.paused || v.ended) return;
+                        hookNeedleSecRef.current = v.currentTime;
+                        syncPlayheadDomImperatively(currentTimeRef.current);
+                        requestAnimationFrame(step);
+                      };
+                      requestAnimationFrame(step);
+                    }}
+                    onPause={(e) => {
+                      if (!e.currentTarget.ended) {
+                        hookNeedleSecRef.current = e.currentTarget.currentTime;
+                        syncPlayheadDomImperatively(currentTimeRef.current);
+                      }
+                    }}
                     onCanPlay={(e) => {
                       const v = e.currentTarget;
                       if (v.paused && v.currentTime < 0.05 && !v.dataset.tried) {
@@ -20977,6 +21042,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     }}
                     onEnded={() => {
                       setHookPlayerOpen(false);
+                      hookNeedleSecRef.current = null;
+                      syncPlayheadDomImperatively(currentTimeRef.current);
                       // Played first: the documentary follows from its start
                       if (hookPlayerMode === 'preroll') {
                         skipHookPrerollOnceRef.current = true;
@@ -20991,6 +21058,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     type="button"
                     onClick={() => {
                       setHookPlayerOpen(false);
+                      hookNeedleSecRef.current = null;
+                      syncPlayheadDomImperatively(currentTimeRef.current);
                       if (hookPlayerMode === 'preroll') {
                         skipHookPrerollOnceRef.current = true;
                         handleTogglePlayRef.current();
@@ -21535,7 +21604,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     const h0 = hiddenIntroOutroRanges[0];
                     const target = h0 && h0.start <= 0.05 ? h0.end : 0;
                     seekToTime(target);
-                    scrollTimelineToTime(target);
+                    if (tlHookLeadSec > 0) {
+                      // An active gancho plays first: the start is the gancho's first second
+                      if (hookPlayerOpen) setHookPlayerOpen(false);
+                      hookNeedleSecRef.current = 0;
+                      syncPlayheadDomImperatively(target);
+                      scrollTimelineToTime(target - tlHookLeadSec);
+                    } else {
+                      scrollTimelineToTime(target);
+                    }
                   }}
                   className="p-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 cursor-pointer shrink-0 @max-[520px]:hidden"
                   title="Ir al inicio"
@@ -24865,11 +24942,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               style={{
                 left: 'var(--tl-header-offset, 9.5rem)',
                 transform: isFitEntireProject
-                  ? `translate3d(calc((100% - var(--tl-header-offset, 9.5rem)) * ${(
-                      tlFitHookFrac +
-                      (1 - tlFitHookFrac) * Math.min(1, Math.max(0, currentTime / Math.max(1, totalDurationSec)))
+                  ? `translate3d(calc((100% - var(--tl-header-offset, 9.5rem)) * ${(hookNeedleSecRef.current != null && tlHookLeadSec > 0
+                      ? tlFitHookFrac * Math.min(1, hookNeedleSecRef.current / tlHookLeadSec)
+                      : tlFitHookFrac +
+                        (1 - tlFitHookFrac) * Math.min(1, Math.max(0, currentTime / Math.max(1, totalDurationSec)))
                     ).toFixed(6)}), 0, 0)`
-                  : `translate3d(${((currentTime - tlShiftSec) * timelineZoom).toFixed(2)}px, 0, 0)`,
+                  : `translate3d(${(hookNeedleSecRef.current != null && tlHookLeadSec > 0
+                      ? Math.min(hookNeedleSecRef.current, tlHookLeadSec) * timelineZoom
+                      : (currentTime - tlShiftSec) * timelineZoom
+                    ).toFixed(2)}px, 0, 0)`,
                 willChange: 'transform',
               }}
               className="pointer-events-none absolute top-0 bottom-0 z-40 w-0"
@@ -25024,9 +25105,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       ? undefined
                       : { width: `${Math.max(300, (totalDurationSec - tlShiftSec) * timelineZoom)}px` }
                   }
-                  className={`relative h-7 bg-slate-950/80 border border-amber-900/50 rounded overflow-hidden ${
-                    isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'
-                  }`}
+                  className={`relative bg-slate-950/80 border border-amber-900/50 rounded overflow-hidden ${
+                    hookShown && hookTrack?.url && hookTrack.sec > 0 && hookTrack.hook ? 'h-[108px]' : 'h-7'
+                  } ${isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'}`}
                 >
                   {!hookShown ? (
                     <span className="text-[10px] text-slate-500 px-2 leading-6 truncate block">
@@ -25045,7 +25126,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                           ? { left: 0, width: `${(tlFitHookFrac * 100).toFixed(4)}%` }
                           : { left: 0, width: `${(hookTrack.sec * timelineZoom).toFixed(2)}px` }
                       }
-                      className={`absolute top-0.5 bottom-0.5 rounded border-2 truncate cursor-pointer transition text-left px-1.5 text-[10px] font-black ${
+                      className={`absolute top-0.5 ${hookTrack.hook ? 'h-[22px]' : 'bottom-0.5'} rounded border-2 truncate cursor-pointer transition text-left px-1.5 text-[10px] font-black ${
                         hookPlayerOpen
                           ? 'bg-amber-400 border-amber-100 text-black'
                           : 'bg-amber-500/80 hover:bg-amber-400 border-amber-300 text-black'
@@ -25061,6 +25142,100 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                         : 'Buscando el gancho en la Mac…'}
                     </span>
                   )}
+                  {hookShown &&
+                    hookTrack?.url &&
+                    hookTrack.sec > 0 &&
+                    hookTrack.hook &&
+                    (() => {
+                      // The gancho's pieces, on its own clock: shots, spoken lines, sound (music + effects) and words
+                      const hook = hookTrack.hook;
+                      const H = hookTrack.sec;
+                      const place = (t: number, d: number): React.CSSProperties => {
+                        const a = Math.max(0, Math.min(H, t));
+                        const b = Math.max(a, Math.min(H, t + Math.max(0, d)));
+                        return isFitEntireProject
+                          ? { left: `${((a / H) * tlFitHookFrac * 100).toFixed(4)}%`, width: `${(((b - a) / H) * tlFitHookFrac * 100).toFixed(4)}%` }
+                          : { left: `${(a * timelineZoom).toFixed(2)}px`, width: `${Math.max(2, (b - a) * timelineZoom).toFixed(2)}px` };
+                      };
+                      const seekHook = (t: number) => {
+                        if (isPlaying) handleTogglePlay();
+                        hookNeedleSecRef.current = Math.max(0, Math.min(H - 0.05, t));
+                        syncPlayheadDomImperatively(currentTimeRef.current);
+                        const v = hookVideoRef.current;
+                        if (hookPlayerOpen && v) {
+                          try {
+                            v.currentTime = hookNeedleSecRef.current;
+                          } catch {}
+                        } else {
+                          setHookPlayerMode('view');
+                          setHookPlayerOpen(true);
+                        }
+                      };
+                      const piece = 'absolute h-[14px] rounded-sm border truncate px-1 text-[8.5px] leading-[12px] font-bold cursor-pointer';
+                      const starts = hookVideoStarts(hook.video || []);
+                      const sound = (hook.audio || []).filter((p) => p && p.kind !== 'voice');
+                      const lastVideoEnd = H;
+                      return (
+                        <>
+                          {(hook.video || []).map((p, i) => (
+                            <div
+                              key={`hv-${p.id || i}`}
+                              style={{ ...place(starts[i] || 0, Number(p.durSec) || 0), top: 26 }}
+                              className={`${piece} ${p.type === 'black' ? 'bg-black border-slate-700 text-slate-500' : 'bg-sky-900/80 border-sky-600/70 text-sky-100'}`}
+                              title={`${p.type === 'black' ? 'Negro' : `Escena ${p.clip}`} · ${formatTimeMMSS(starts[i] || 0)} · ${(Number(p.durSec) || 0).toFixed(1)} s`}
+                              onClick={() => seekHook(starts[i] || 0)}
+                            >
+                              {p.type === 'black' ? '■' : `🎬 ${p.clip}`}
+                            </div>
+                          ))}
+                          {(hook.audio || [])
+                            .filter((p) => p && p.kind === 'voice' && Number(p.volume) > 0.001)
+                            .map((p, i) => (
+                              <div
+                                key={`ha-${p.id || i}`}
+                                style={{ ...place(Number(p.startSec) || 0, Number(p.durSec) || 2), top: 42 }}
+                                className={`${piece} bg-emerald-900/80 border-emerald-600/70 text-emerald-100`}
+                                title={`Voz · ${String(p.display || p.text || '')}`}
+                                onClick={() => seekHook(Number(p.startSec) || 0)}
+                              >
+                                🎙️ {String(p.display || p.text || '')}
+                              </div>
+                            ))}
+                          {sound.map((p, i) => {
+                            const span =
+                              p.kind === 'sfx'
+                                ? hookSfxSpan(p)
+                                : { startSec: Number(p.startSec) || 0, durSec: lastVideoEnd - (Number(p.startSec) || 0) };
+                            return (
+                              <div
+                                key={`hs-${p.id || i}`}
+                                style={{ ...place(span.startSec, span.durSec), top: p.kind === 'music' ? 58 : 74 }}
+                                className={`${piece} ${
+                                  p.kind === 'music'
+                                    ? 'bg-violet-900/70 border-violet-600/70 text-violet-100'
+                                    : 'bg-rose-900/80 border-rose-600/70 text-rose-100'
+                                }`}
+                                title={p.kind === 'music' ? 'Música del gancho' : `Efecto · ${p.sfx ? HOOK_SFX_LABEL[p.sfx] : ''}`}
+                                onClick={() => seekHook(span.startSec)}
+                              >
+                                {p.kind === 'music' ? '🎵 Música' : `💥 ${p.sfx ? HOOK_SFX_LABEL[p.sfx] : 'Efecto'}`}
+                              </div>
+                            );
+                          })}
+                          {(hook.words || []).map((w, i) => (
+                            <div
+                              key={`hw-${w.id || i}`}
+                              style={{ ...place(Number(w.startSec) || 0, Number(w.durSec) || 1), top: 90 }}
+                              className={`${piece} bg-amber-900/80 border-amber-500/70 text-amber-100`}
+                              title={`Texto en pantalla · ${w.text}`}
+                              onClick={() => seekHook(Number(w.startSec) || 0)}
+                            >
+                              🔤 {w.text}
+                            </div>
+                          ))}
+                        </>
+                      );
+                    })()}
                 </div>
               </div>
             )}
