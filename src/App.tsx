@@ -46,7 +46,7 @@ import {
   type RouteMapGraphic,
   type ScreenGraphicPlanItem,
 } from './utils/docGraphics';
-import { makeDocGraphicsDesignUnique, normalizeDocGraphicsDesign, parseDocGraphicsDesignLine, usedDocGraphicsSignatures } from './utils/docGraphicsDesign';
+import { docGraphicsDesignRequestLines, docGraphicsDesignSignature, makeDocGraphicsDesignUnique, normalizeDocGraphicsDesign, parseDocGraphicsDesignLine, usedDocGraphicsSignatures } from './utils/docGraphicsDesign';
 import { WebStudioDrawer } from './components/WebStudioDrawer';
 import {
   CapCutEditor,
@@ -280,7 +280,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:38 AM - 12/06/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:55 AM - 12/06/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -5195,6 +5195,104 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     window.addEventListener('huellas-locate-route', onAsk);
     return () => window.removeEventListener('huellas-locate-route', onAsk);
   }, [extensionInstalled]);
+  // DOCUMENTARY GRAPHICS — DESIGN (colours + fonts) asked to Gemini Web on its own (free, through the extension), from
+  // the editor's Gráf. tab («Pedir diseño a Gemini»). Etapa 6 asks for it in the same order as the prompts; this is for
+  // documentaries that already have their prompts or want another design.
+  const GRAPHICS_DESIGN_STAGE = 966;
+  const graphicsDesignAskRef = useRef<null | { docId: string; startedAt: number }>(null);
+  useEffect(() => {
+    const onAsk = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail || {};
+      const doc = activeDocRef.current;
+      if (!doc || doc.id !== detail.docId) return;
+      if (!extensionInstalled) {
+        setFlowStatusLog('⚠️ Para pedir el diseño hace falta la extensión de Chrome con Gemini Web abierto.');
+        return;
+      }
+      const busy = graphicsDesignAskRef.current;
+      if (busy && Date.now() - busy.startedAt < 5 * 60 * 1000) {
+        setFlowStatusLog('⏳ Gemini Web ya está eligiendo un diseño; espera a que termine.');
+        return;
+      }
+      graphicsDesignAskRef.current = { docId: doc.id, startedAt: Date.now() };
+      const others = documentaries
+        .filter((d) => d.id !== doc.id)
+        .map((d) => ({ title: d.title || '', design: normalizeDocGraphicsDesign(d.docGraphicsDesign) }))
+        .filter((x) => x.design)
+        .slice(0, 30);
+      const rules = docGraphicsDesignRequestLines();
+      const summary = String(doc.voiceoverScript || doc.deepResearchResult || '').replace(/\s+/g, ' ').slice(0, 1800);
+      const prompt = [
+        `You are the art director of a history documentary channel. Choose the on-screen graphics design of the documentary "${doc.topic || doc.title || ''}"${doc.historicalTime ? ` (${doc.historicalTime})` : ''}${doc.historicalLocation ? `, ${doc.historicalLocation}` : ''}.`,
+        summary ? `What the documentary tells (Spanish narration, start): «${summary}»` : '',
+        rules.rules,
+        others.length
+          ? `The complete combination must NOT repeat any of these, already used by other documentaries (single values may repeat): ${others
+              .map((o) => `[${o.title}: ${docGraphicsDesignSignature(o.design)}]`)
+              .join(' ')}. The original look (league_gothic | georgia | courier_new with gold, cream paper, black tape, red ink) is also taken.`
+          : 'The original look (league_gothic | georgia | courier_new with gold, cream paper, black tape, red ink) is already taken: choose something that belongs to this documentary.',
+        `Answer ONLY with this one line and nothing else: ${rules.format}`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+      setFlowStatusLog(`🎨 Gemini Web está eligiendo el diseño de los gráficos de «${doc.title || ''}»…`);
+      sendCommandToWebBridge('GEMINI', {
+        action: 'SEND_PROMPT',
+        docId: doc.id,
+        videoName: '',
+        deepResearchVideoName: '',
+        geminiChatUrl: '',
+        geminiDeepResearchChatUrl: '',
+        notebookName: '',
+        standaloneNewChat: true,
+        noNotebook: true,
+        prompt,
+        stageNumber: GRAPHICS_DESIGN_STAGE,
+        taskType: 'GRAPHICS_DESIGN',
+        enableHighModel: false,
+        enableArgonLow: true,
+        enableCarbonLow: true,
+        preferredModel: 'NEON', // every Gemini order runs on Neon (user decision 2026-11-25)
+        thinkingLevel: 'LOW',
+        enableDeepResearch: false,
+        enableCreateImage: false,
+        autoSubmit: true,
+        focusTab: false,
+      });
+    };
+    window.addEventListener('huellas-ask-graphics-design', onAsk);
+    return () => window.removeEventListener('huellas-ask-graphics-design', onAsk);
+  }, [extensionInstalled, documentaries]);
+  const handleGraphicsDesignResponseRef = useRef<(text: string, failed?: boolean) => void>(() => {});
+  handleGraphicsDesignResponseRef.current = (text: string, failed = false) => {
+    const job = graphicsDesignAskRef.current;
+    graphicsDesignAskRef.current = null;
+    if (!job) return;
+    const doc = activeDocRef.current;
+    if (failed) {
+      setFlowStatusLog('⚠️ Gemini Web no devolvió el diseño de los gráficos. Vuelve a pulsar «Pedir diseño a Gemini».');
+      return;
+    }
+    if (!doc || doc.id !== job.docId) {
+      setFlowStatusLog('⚠️ Llegó el diseño de los gráficos, pero ya estaba abierto otro documental: pídelo de nuevo.');
+      return;
+    }
+    const line = String(text || '')
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^[\s>*#`_-]+/, '').trim())
+      .find((l) => /^DESIGN\s*\|/i.test(l));
+    const parts = line ? line.split('|').map((p) => p.replace(/[*`]/g, '').replace(/^["«“]+|["»”]+$/g, '').trim()) : [];
+    const proposed = normalizeDocGraphicsDesign(parseDocGraphicsDesignLine(parts));
+    if (!proposed) {
+      setFlowStatusLog('⚠️ La respuesta de Gemini Web no traía un diseño válido. Vuelve a pulsar «Pedir diseño a Gemini».');
+      return;
+    }
+    const { design, changed } = makeDocGraphicsDesignUnique(proposed, usedDocGraphicsSignatures(documentaries, doc.id));
+    updateActiveDoc({ docGraphicsDesign: { ...design, source: 'gemini', editedAt: Date.now() } });
+    setFlowStatusLog(
+      `🎨 Diseño de gráficos aplicado a «${doc.title || ''}»${changed ? ' (cambié una letra para no repetir otro documental)' : ''}${design.reason ? `: ${design.reason}` : ''}`
+    );
+  };
   const handleRouteLocateResponseRef = useRef<(text: string, failed?: boolean) => void>(() => {});
   handleRouteLocateResponseRef.current = (text: string, failed = false) => {
     const job = routeLocateRef.current.inFlight;
@@ -14157,6 +14255,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         if (Number(msg.stageNumber) === 965 && msg.status === 'ERROR') {
           handleRouteLocateResponseRef.current('', true);
         }
+        if (Number(msg.stageNumber) === 966 && msg.status === 'ERROR') {
+          handleGraphicsDesignResponseRef.current('', true);
+        }
         if ((msg.service === 'FLOW' || msg.service === 'SUNO') && msg.message) {
           setFlowStatusLog(msg.message);
         }
@@ -14237,6 +14338,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       } else if (msg.type === 'GEMINI_RESPONSE_READY' && Number(msg.stageNumber) === 975) {
         // Análisis de un video de Etapa 1 (varios a la vez): la extensión ya lo guardó en la biblioteca. Nunca es una etapa.
         setExtensionInstalled(true);
+      } else if (msg.type === 'GEMINI_RESPONSE_READY' && Number(msg.stageNumber) === 966) {
+        // Answer to a graphics-design order (documentary graphics): never a stage result
+        setExtensionInstalled(true);
+        handleGraphicsDesignResponseRef.current(String(msg.text || ''));
       } else if (msg.type === 'GEMINI_RESPONSE_READY' && Number(msg.stageNumber) === 965) {
         // Answer to a route-on-the-map order (documentary graphics): never a stage result
         setExtensionInstalled(true);

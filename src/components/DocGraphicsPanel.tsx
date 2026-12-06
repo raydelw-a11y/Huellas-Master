@@ -49,6 +49,7 @@ export interface DocGraphicsPanelProps {
   design?: DocGraphicsDesign | null;
   onDesignChange?: (next: DocGraphicsDesign | null) => void;
   designUsedByOthers?: string[];
+  onAskGeminiDesign?: () => void;
 }
 
 const fmt = (sec: number) => {
@@ -113,6 +114,7 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
     design,
     onDesignChange,
     designUsedByOthers,
+    onAskGeminiDesign,
   } = props;
   const [notice, setNotice] = useState('');
   const sorted = useMemo(() => [...graphics].sort((a, b) => a.startSec - b.startSec), [graphics]);
@@ -312,7 +314,7 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
             <span className="flex-1">{faceScan.label}</span>
           </div>
         )}
-        {onDesignChange && <DocGraphicsDesignPanel design={design ?? null} onChange={onDesignChange} usedByOthers={designUsedByOthers} />}
+        {onDesignChange && <DocGraphicsDesignPanel design={design ?? null} onChange={onDesignChange} usedByOthers={designUsedByOthers} onAskGemini={onAskGeminiDesign} />}
         <button type="button" className={btnCls} onClick={detectDates} title="Busca en los subtítulos fechas y años dichos por el narrador">
           🔎 Buscar fechas en la narración
         </button>

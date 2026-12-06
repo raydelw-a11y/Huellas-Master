@@ -28,11 +28,14 @@ export default function DocGraphicsDesignPanel({
   design,
   onChange,
   usedByOthers = [],
+  onAskGemini,
 }: {
   design: DocGraphicsDesign | null;
   onChange: (next: DocGraphicsDesign | null) => void;
   /** Combinations other documentaries already have (the classic look counts for those without a design) */
   usedByOthers?: string[];
+  /** Asks Gemini Web for this documentary's design (free, through the extension) */
+  onAskGemini?: () => void;
 }) {
   const current = design || CLASSIC_DOC_GRAPHICS_DESIGN;
   const set = (patch: Partial<DocGraphicsDesign>) => {
@@ -57,6 +60,16 @@ export default function DocGraphicsDesignPanel({
           </div>
         ) : (
           design.reason && <div className="text-slate-400 italic leading-snug">«{design.reason}»</div>
+        )}
+        {onAskGemini && (
+          <button
+            type="button"
+            className={btnCls}
+            onClick={onAskGemini}
+            title="Gemini Web elige colores y letras según la época, el lugar y el tema del documental (sin repetir otro documental)"
+          >
+            ✨ Pedir diseño a Gemini
+          </button>
         )}
         <label className="flex flex-col gap-0.5">
           <span className="text-slate-400">Paleta lista</span>

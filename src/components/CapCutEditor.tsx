@@ -21737,6 +21737,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               design={graphicsDesign}
               onDesignChange={changeGraphicsDesign}
               designUsedByOthers={graphicsDesignUsedByOthers}
+              onAskGeminiDesign={() => {
+                if (!activeDoc?.id) return;
+                window.dispatchEvent(new CustomEvent('huellas-ask-graphics-design', { detail: { docId: activeDoc.id } }));
+                setStatusMessage('🎨 Pidiendo a Gemini Web el diseño de los gráficos de este documental…');
+              }}
               faceScan={{
                 label: faceScanLabel,
                 busy: Boolean(faceScanState?.busy && faceScanState.docId === activeDoc?.id),
