@@ -48,7 +48,7 @@
     "_v10_9x16_captionBottom20": true,
     "_v11_profile_ratio_repair": true
   },
-  "updatedAt": "2026-12-06T00:56:02.421Z",
+  "updatedAt": "2026-12-06T01:02:10.373Z",
   "overlayStyles": {
     "logoScalePct": 5,
     "logoOpacity": 95,
@@ -1226,11 +1226,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-62-1796349473974-62",
@@ -1242,11 +1238,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 39,
-      "reframeFocusXEnd": 39,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-63-1796349473975-63",
@@ -1258,11 +1250,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-64-1796349473975-64",
@@ -1274,11 +1262,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-65-1796349473975-65",
@@ -1290,11 +1274,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-66-1796349473975-66",
@@ -1306,11 +1286,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-67-1796349473975-67",
@@ -1322,11 +1298,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-68-1796349473975-68",
@@ -1338,11 +1310,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-69-1796349473975-69",
@@ -1354,11 +1322,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-70-1796349473975-70",
@@ -1370,11 +1334,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": true,
-      "audioMuted": true,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": true
     },
     {
       "id": "clip-71-1796349473975-71",
@@ -1386,11 +1346,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-72-1796349473975-72",
@@ -1402,11 +1358,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-73-1796349473975-73",
@@ -1418,11 +1370,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-74-1796349473975-74",
@@ -1434,11 +1382,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-75-1796349473975-75",
@@ -1450,11 +1394,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-76-1796349473975-76",
@@ -1466,11 +1406,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 0,
       "customVolumeSet": true,
-      "audioMuted": true,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": true
     },
     {
       "id": "clip-77-1796349473975-77",
@@ -1482,11 +1418,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-78-1796349473975-78",
@@ -1498,11 +1430,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-79-1796349473975-79",
@@ -1514,11 +1442,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": true,
-      "audioMuted": true,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": true
     },
     {
       "id": "clip-80-1796349473976-80",
@@ -1530,11 +1454,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 17,
-      "reframeFocusXEnd": 17,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-81-1796349473976-81",
@@ -1546,11 +1466,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 23,
-      "reframeFocusXEnd": 23,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-82-1796349473976-82",
@@ -1562,11 +1478,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 79,
-      "reframeFocusXEnd": 79,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-83-1796349473976-83",
@@ -1578,11 +1490,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-84-1796349473976-84",
@@ -1594,11 +1502,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": true,
-      "audioMuted": true,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": true
     },
     {
       "id": "clip-85-1796349473976-85",
@@ -1610,11 +1514,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-86-1796349473976-86",
@@ -1626,11 +1526,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-87-1796349473976-87",
@@ -1642,11 +1538,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": true,
-      "audioMuted": true,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": true
     },
     {
       "id": "clip-88-1796349473976-88",
@@ -1658,11 +1550,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-89-1796349473976-89",
@@ -1674,11 +1562,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 0,
       "customVolumeSet": true,
-      "audioMuted": true,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": true
     },
     {
       "id": "clip-90-1796349473976-90",
@@ -1690,11 +1574,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-91-1796349473976-91",
@@ -1706,11 +1586,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-92-1796349473976-92",
@@ -1722,11 +1598,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-93-1796349473976-93",
@@ -1738,11 +1610,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-94-1796349473976-94",
@@ -1754,11 +1622,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_pan",
-      "reframeFocusXStart": 43,
-      "reframeFocusXEnd": 71,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-95-1796349473976-95",
@@ -1770,11 +1634,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-96-1796349473976-96",
@@ -1786,11 +1646,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-97-1796349473976-97",
@@ -1802,11 +1658,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-98-1796349473977-98",
@@ -1818,11 +1670,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-99-1796349473977-99",
@@ -1834,11 +1682,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-100-1796349473977-100",
@@ -1850,11 +1694,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 84,
-      "reframeFocusXEnd": 84,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-101-1796349473977-101",
@@ -1866,11 +1706,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-102-1796349473977-102",
@@ -1882,11 +1718,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-103-1796349473977-103",
@@ -1898,11 +1730,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-104-1796349473977-104",
@@ -1914,11 +1742,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 0,
       "customVolumeSet": true,
-      "audioMuted": true,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": true
     },
     {
       "id": "clip-105-1796349473977-105",
@@ -1930,11 +1754,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-106-1796349473977-106",
@@ -1946,11 +1766,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-107-1796349473977-107",
@@ -1962,11 +1778,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-108-1796349473977-108",
@@ -1978,11 +1790,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-109-1796349473977-109",
@@ -1994,11 +1802,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-110-1796349473977-110",
@@ -2010,11 +1814,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-111-1796349473977-111",
@@ -2026,11 +1826,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-112-1796349473977-112",
@@ -2042,11 +1838,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-113-1796349473977-113",
@@ -2058,11 +1850,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-114-1796349473977-114",
@@ -2074,11 +1862,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 0,
       "customVolumeSet": true,
-      "audioMuted": true,
-      "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 16,
-      "reframeFocusXEnd": 16,
-      "reframeFocusY": 50
+      "audioMuted": true
     },
     {
       "id": "clip-115-1796349473977-115",
@@ -2090,11 +1874,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-116-1796349473978-116",
@@ -2106,11 +1886,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-117-1796349473978-117",
@@ -2122,11 +1898,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-118-1796349473978-118",
@@ -2138,11 +1910,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-119-1796349473978-119",
@@ -2154,11 +1922,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-120-1796349473978-120",
@@ -2170,11 +1934,7 @@
       "smoothSlowMo": false,
       "foleyVolume": 20,
       "customVolumeSet": false,
-      "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
-      "reframeFocusY": 50
+      "audioMuted": false
     },
     {
       "id": "clip-121-1796349473978-121",
