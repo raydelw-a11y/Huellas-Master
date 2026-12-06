@@ -6730,7 +6730,11 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "167_generate_a_video_in_16_9_fd7c76cc_4K.mp4",
         "videoSavedAt": 1796521469972,
-        "reviewedUpdatedAt": 1796521543284
+        "reviewedUpdatedAt": 1796521543284,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796521458391
       },
       {
         "id": "clip-168-1796349473981-168",
