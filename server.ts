@@ -32392,7 +32392,8 @@ app.post('/api/hook-block/render', (req, res) => {
     onProgress: (f) => {
       job.pct = Math.max(job.pct, Math.round(5 + f * 93));
     },
-    ...(captionSetup?.style ? { captionStyle: captionSetup.style, captionOpts: { textCase: captionSetup.textCase, maxChars: captionSetup.maxChars, plain: vertical } } : {}),
+    // No subtitles in the montage: the editor's viewer draws the gancho's lines over it, following its captions
+    // switch, and the export writes them when that switch is on (captionSetup is kept for it)
   })
     .then((info) => {
       for (const f of fs.readdirSync(dir)) {
@@ -32403,7 +32404,7 @@ app.post('/api/hook-block/render', (req, res) => {
         }
       }
       fs.renameSync(tmp, path.join(dir, fileName));
-      writeFileAtomicUtf8(path.join(dir, 'vista.json'), JSON.stringify({ fileName, builtAt: stamp, hookUpdatedAt: hook.updatedAt, durationSec: info.totalSec, lufs: info.lufs, provisionalMusic: info.provisionalMusic, missingVoice: info.missingVoice, captionsOn: Boolean(captionSetup?.style) && !hook.captionsOff }));
+      writeFileAtomicUtf8(path.join(dir, 'vista.json'), JSON.stringify({ fileName, builtAt: stamp, hookUpdatedAt: hook.updatedAt, durationSec: info.totalSec, lufs: info.lufs, provisionalMusic: info.provisionalMusic, missingVoice: info.missingVoice, captionsOn: false }));
       job.status = 'done';
       job.step = 'Listo';
       job.pct = 100;

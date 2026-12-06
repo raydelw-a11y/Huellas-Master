@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import {
   HOOK_SFX_LABEL,
+  hookCaptions,
   INTRO_PLACEMENT_HOOK,
   SHOW_HOOK_KEY,
   hookSfxSpan,
@@ -12875,59 +12876,22 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     };
   }, [isHookDoc, activeDoc?.id]);
   const hookTrack = hookTrackInfo && hookTrackInfo.docId === activeDoc?.id ? hookTrackInfo : null;
-  // The editor's captions switch (the 16:9 one: the gancho's montage is 16:9) also decides whether the gancho
-  // writes its spoken lines; the export already followed it, now its montage (timeline and Play) does too
-  const hookCaptionsWanted = resolveDocCaptionsOn(activeDoc?.promptConfig, '16:9');
-  const hookCaptionReqRef = useRef('');
-  useEffect(() => {
-    if (!hookTrack?.url || hookTrack.rendering || !hookTrack.hook) return;
-    const want = hookCaptionsWanted && !hookTrack.hook.captionsOff;
-    if (want === hookTrack.captionsOn) return;
-    const key = `${hookTrack.docId}|${hookTrack.builtAt}|${want}`;
-    if (hookCaptionReqRef.current === key) return;
-    hookCaptionReqRef.current = key;
-    const captionColorHex = captionColor === 'amber' ? '#fde047' : captionColor === 'custom' ? captionCustomColor : '#ffffff';
-    void fetch(`${getEditorPrimaryServerOrigin()}/api/hook-block/render`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docId: hookTrack.docId,
-        captions: want
-          ? {
-              style: {
-                fontFamily: captionFontFamily,
-                fontSize: captionFontSize16x9,
-                color: captionColorHex,
-                bgStyle: captionBgStyle,
-                shadowStyle: captionShadowStyle,
-                bgColor: captionBgColor,
-                bgOpacity: captionBgOpacity,
-                bottomPct: captionBottomPct,
-                animIn: captionAnimIn,
-                animOut: captionAnimOut,
-                animDur: captionAnimDur,
-              },
-              textCase: captionTextCase,
-              maxChars: 64,
-            }
-          : false,
-      }),
-    })
-      .then((r) => r.json().catch(() => null))
-      .then((d) => {
-        if (d?.ok) {
-          setStatusMessage(
-            want
-              ? '🎣 Subtítulos encendidos: la Mac vuelve a montar el gancho con sus frases escritas (un par de minutos).'
-              : '🎣 Subtítulos apagados: la Mac vuelve a montar el gancho sin subtítulos (un par de minutos).'
-          );
-        } else hookCaptionReqRef.current = '';
-      })
-      .catch(() => {
-        hookCaptionReqRef.current = '';
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hookTrack?.docId, hookTrack?.builtAt, hookTrack?.captionsOn, hookTrack?.rendering, hookTrack?.hook?.captionsOff, hookCaptionsWanted]);
+  // The gancho's spoken lines, drawn by the viewer over its montage (which carries no subtitles) as the
+  // documentary's own captions are: they follow the editor's captions switch at once (user, 12/06/2026)
+  const hookCaptionList = useMemo(
+    () =>
+      hookTrack?.hook && burnInCaptions
+        ? hookCaptions(hookTrack.hook, { maxChars: 64, textCase: captionTextCase, plain: aspectRatio === '9:16' })
+        : [],
+    [hookTrack?.hook, burnInCaptions, captionTextCase, aspectRatio]
+  );
+  const [hookCaptionIdx, setHookCaptionIdx] = useState<number>(-1);
+  const hookCaptionListRef = useRef(hookCaptionList);
+  hookCaptionListRef.current = hookCaptionList;
+  const syncHookCaption = (sec: number) => {
+    const idx = hookCaptionListRef.current.findIndex((c) => sec >= c.startSec && sec < c.endSec);
+    setHookCaptionIdx((prev) => (prev === idx ? prev : idx));
+  };
   // Playing the documentary closes the gancho's player
   useEffect(() => {
     if (isPlaying) setHookPlayerOpen(false);
@@ -21151,11 +21115,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       const step = () => {
                         if (!v.isConnected || v.paused || v.ended) return;
                         hookNeedleSecRef.current = v.currentTime;
+                        syncHookCaption(v.currentTime);
                         syncPlayheadDomImperatively(currentTimeRef.current);
                         requestAnimationFrame(step);
                       };
                       requestAnimationFrame(step);
                     }}
+                    onTimeUpdate={(e) => syncHookCaption(e.currentTarget.currentTime)}
                     onPause={(e) => {
                       setHookVideoPlaying(false);
                       if (!e.currentTarget.ended) {
@@ -21182,6 +21148,37 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       }
                     }}
                   />
+                  {hookCaptionIdx >= 0 && hookCaptionList[hookCaptionIdx] && (
+                    // The gancho's line as the documentary's captions look (scaled from the 520 px stage)
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={{ containerType: 'size' } as React.CSSProperties}
+                    >
+                      <div className="absolute text-center" style={{ left: '3.08cqh', right: '3.08cqh', bottom: `${captionBottomPct}%` }}>
+                        <span
+                          className={`${captionBgStyle === 'word_shadow' ? 'inline' : 'inline-block'} font-extrabold whitespace-pre-line`}
+                          style={{
+                            fontFamily: captionFontFamily,
+                            fontSize: `${(Math.max(13, (aspectRatio === '9:16' ? captionFontSize : captionFontSize16x9) * 0.76) / 5.2).toFixed(3)}cqh`,
+                            lineHeight: 1.5,
+                            padding: captionBgStyle === 'word_shadow' ? '0.385cqh 1.92cqh' : '0.77cqh 2.69cqh',
+                            borderRadius: captionBgStyle === 'word_shadow' ? '1.15cqh' : '1.54cqh',
+                            color: captionColor === 'amber' ? '#fde047' : captionColor === 'custom' ? captionCustomColor : '#ffffff',
+                            textShadow: getTextShadowCss(captionShadowStyle),
+                            backgroundColor:
+                              captionBgStyle === 'none' ? 'transparent' : hexToRgba(captionBgColor, captionBgStyle === 'solid' ? 95 : captionBgOpacity),
+                            ...(captionBgStyle === 'word_shadow'
+                              ? { boxShadow: `0 0 12px 4px ${hexToRgba(captionBgColor, Math.round(captionBgOpacity * 0.85))}` }
+                              : {}),
+                            boxDecorationBreak: 'clone',
+                            WebkitBoxDecorationBreak: 'clone',
+                          }}
+                        >
+                          {hookCaptionList[hookCaptionIdx].text}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                   <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 border border-amber-500/50 text-[11px] font-bold text-amber-200">
                     {hookPlayerMode === 'preroll' ? '🎣 Gancho de apertura · después empieza el documental' : '🎣 Gancho de apertura · va delante del documental'}
                   </span>
