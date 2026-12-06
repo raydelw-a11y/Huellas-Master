@@ -12531,7 +12531,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         const laneEl = timelineRulerLaneRef.current;
         const totalW = laneEl && laneEl.clientWidth > 0 ? laneEl.clientWidth : 1000;
         const progress = Math.min(1, Math.max(0, safeT / Math.max(1, totalDurationSecRef.current)));
-        offsetX = totalW * progress;
+        // With an active hook the lane starts after the hook's share of the width
+        const hookFrac = Math.min(0.9, tlFitHookFracRef.current);
+        offsetX = (hookFrac > 0 ? (totalW * hookFrac) / (1 - hookFrac) : 0) + totalW * progress;
       } else {
         offsetX = (safeT - tlShiftSecRef.current) * timelineZoomRef.current;
       }
@@ -13132,9 +13134,21 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     hiddenIntroOutroRanges[0] && hiddenIntroOutroRanges[0].start <= 0.05 ? hiddenIntroOutroRanges[0].end : 0;
   const tlHiddenTotalSec = hiddenIntroOutroRanges.reduce((acc, r) => acc + (r.end - r.start), 0);
   const tlVisibleTotalSec = Math.max(0, totalDurationSec - tlHiddenTotalSec);
-  // The tracks are slid left by the hidden intro (not in "see everything" mode, which lays tracks out in percent)
-  const tlShiftSec = isFitEntireProject ? 0 : tlLeadSec;
+  // The tracks are slid left by the hidden intro (not in "see everything" mode, which lays tracks out in percent).
+  // An active hook (Opción C) plays before the documentary, so it gets its own stretch at the very start of the
+  // timeline: every documentary track (and the ruler and playhead) moves right by the hook's length.
+  const tlHookLeadSec = hookShown && hookTrack?.url && hookTrack.sec > 0 ? hookTrack.sec : 0;
+  const tlShiftSec = isFitEntireProject ? 0 : tlLeadSec - tlHookLeadSec;
   const tlShiftPx = tlShiftSec * timelineZoom;
+  // "See everything" mode: the hook takes this fraction of the lane width and the documentary the rest
+  const tlFitHookFrac = isFitEntireProject && tlHookLeadSec > 0 ? tlHookLeadSec / (Math.max(1, totalDurationSec) + tlHookLeadSec) : 0;
+  const tlFitHookFracRef = useRef(tlFitHookFrac);
+  tlFitHookFracRef.current = tlFitHookFrac;
+  const tlTrackLaneStyle: React.CSSProperties | undefined = isFitEntireProject
+    ? tlFitHookFrac > 0
+      ? { marginLeft: `calc((100% - var(--tl-lane-start, 9.5rem)) * ${tlFitHookFrac.toFixed(6)})` }
+      : undefined
+    : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, marginLeft: tlShiftPx !== 0 ? -tlShiftPx : undefined };
   const tlLeadSecRef = useRef(tlLeadSec);
   tlLeadSecRef.current = tlLeadSec;
   const tlShiftSecRef = useRef(tlShiftSec);
@@ -13149,7 +13163,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     lastSecIntRef.current = -1;
     lastDecimaRef.current = -1;
     syncPlayheadDomImperatively(currentTimeRef.current);
-  }, [totalDurationSec, tlVisibleTotalSec, tlLeadSec, tlShiftSec]);
+  }, [totalDurationSec, tlVisibleTotalSec, tlLeadSec, tlShiftSec, tlFitHookFrac]);
   const clipsWithTimelineBoundsRef = useRef(clipsWithTimelineBounds);
   clipsWithTimelineBoundsRef.current = clipsWithTimelineBounds;
   const captionsRef = useRef(captions);
@@ -24842,7 +24856,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             isFitEntireProject ? 'overflow-x-hidden' : 'overflow-x-auto'
           }`}
         >
-          <div className={`relative space-y-1 ${isFitEntireProject ? 'w-full' : 'min-w-max pr-64'}`}>
+          <div className={`relative space-y-1 [--tl-lane-start:6.5rem] sm:[--tl-lane-start:9.5rem] ${isFitEntireProject ? 'w-full' : 'min-w-max pr-64'}`}>
             {/* =================================================================
                 SINGLE UNIFIED VERTICAL PLAYHEAD NEEDLE (RULER + ALL TRACKS)
             ================================================================= */}
@@ -24851,9 +24865,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               style={{
                 left: 'var(--tl-header-offset, 9.5rem)',
                 transform: isFitEntireProject
-                  ? `translate3d(calc((100% - var(--tl-header-offset, 9.5rem)) * ${Math.min(
-                      1,
-                      Math.max(0, currentTime / Math.max(1, totalDurationSec))
+                  ? `translate3d(calc((100% - var(--tl-header-offset, 9.5rem)) * ${(
+                      tlFitHookFrac +
+                      (1 - tlFitHookFrac) * Math.min(1, Math.max(0, currentTime / Math.max(1, totalDurationSec)))
                     ).toFixed(6)}), 0, 0)`
                   : `translate3d(${((currentTime - tlShiftSec) * timelineZoom).toFixed(2)}px, 0, 0)`,
                 willChange: 'transform',
@@ -24892,13 +24906,27 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   {timelineRulerData.scaleUnitLabel}
                 </span>
               </div>
+              {tlHookLeadSec > 0 &&
+                (() => {
+                  const hookW = isFitEntireProject
+                    ? `((100% - var(--tl-lane-start, 9.5rem)) * ${tlFitHookFrac.toFixed(6)})`
+                    : `${(tlHookLeadSec * timelineZoom).toFixed(2)}px`;
+                  // Takes no room in the row: it sits over the stretch the documentary tracks leave free for the hook
+                  return (
+                    <div
+                      style={{ width: `calc(${hookW})`, marginRight: `calc(-1 * ${hookW} - 0.5rem)` }}
+                      className="relative z-[1] h-6 shrink-0 rounded border border-amber-700/70 bg-amber-950/60 text-[9px] font-black text-amber-300 leading-[22px] px-1 truncate select-none"
+                      title="El gancho va antes del documental: su tiempo no cuenta en el reloj del video"
+                    >
+                      🎣 {formatTimeMMSS(tlHookLeadSec)}
+                    </div>
+                  );
+                })()}
               <div
                 ref={timelineRulerLaneRef}
                 onPointerDown={handleStartRulerScrub}
                 style={
-                  isFitEntireProject
-                    ? { touchAction: 'none' }
-                    : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, touchAction: 'none', marginLeft: tlShiftPx > 0 ? -tlShiftPx : undefined }
+                  { ...tlTrackLaneStyle, touchAction: 'none' }
                 }
                 title="Haz clic o arrastra sobre la regla para mover el guion vertical al segundo exacto"
                 className={`relative h-6 bg-[#090806] border border-slate-800 rounded cursor-ew-resize select-none overflow-hidden ${
@@ -24994,7 +25022,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   style={
                     isFitEntireProject
                       ? undefined
-                      : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, marginLeft: tlShiftPx > 0 ? -tlShiftPx : undefined }
+                      : { width: `${Math.max(300, (totalDurationSec - tlShiftSec) * timelineZoom)}px` }
                   }
                   className={`relative h-7 bg-slate-950/80 border border-amber-900/50 rounded overflow-hidden ${
                     isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'
@@ -25014,8 +25042,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       }}
                       style={
                         isFitEntireProject
-                          ? { left: 0, width: `${Math.min(100, (hookTrack.sec / Math.max(1, totalDurationSec)) * 100)}%` }
-                          : { left: 0, width: `${Math.max(60, hookTrack.sec * timelineZoom)}px` }
+                          ? { left: 0, width: `${(tlFitHookFrac * 100).toFixed(4)}%` }
+                          : { left: 0, width: `${(hookTrack.sec * timelineZoom).toFixed(2)}px` }
                       }
                       className={`absolute top-0.5 bottom-0.5 rounded border-2 truncate cursor-pointer transition text-left px-1.5 text-[10px] font-black ${
                         hookPlayerOpen
@@ -25044,9 +25072,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               </div>
               <div
                 style={
-                  isFitEntireProject
-                    ? undefined
-                    : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, marginLeft: tlShiftPx > 0 ? -tlShiftPx : undefined }
+                  tlTrackLaneStyle
                 }
                 className={`flex items-center bg-slate-950/80 border border-slate-800/80 rounded py-0.5 px-0 overflow-hidden ${
                   isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'
@@ -25230,9 +25256,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               </div>
               <div
                 style={
-                  isFitEntireProject
-                    ? undefined
-                    : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, marginLeft: tlShiftPx > 0 ? -tlShiftPx : undefined }
+                  tlTrackLaneStyle
                 }
                 className={`relative h-6 bg-slate-950/80 border border-slate-800/80 rounded overflow-hidden ${
                   isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'
@@ -25312,9 +25336,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               </div>
               <div
                 style={
-                  isFitEntireProject
-                    ? undefined
-                    : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, marginLeft: tlShiftPx > 0 ? -tlShiftPx : undefined }
+                  tlTrackLaneStyle
                 }
                 className={`relative h-6 bg-slate-950/80 border border-slate-800/80 rounded overflow-hidden ${
                   isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'
@@ -25400,9 +25422,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               </div>
               <div
                 style={
-                  isFitEntireProject
-                    ? undefined
-                    : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, marginLeft: tlShiftPx > 0 ? -tlShiftPx : undefined }
+                  tlTrackLaneStyle
                 }
                 className={`flex items-stretch bg-slate-950 border border-slate-800 rounded-lg py-1 px-0 overflow-hidden ${
                   isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'
@@ -25881,9 +25901,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               </div>
               <div
                 style={
-                  isFitEntireProject
-                    ? undefined
-                    : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, marginLeft: tlShiftPx > 0 ? -tlShiftPx : undefined }
+                  tlTrackLaneStyle
                 }
                 className={`flex items-center bg-slate-950/80 border border-slate-800/80 rounded py-0.5 px-0 overflow-hidden ${
                   isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'
@@ -25990,9 +26008,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 </div>
                 <div
                   style={
-                    isFitEntireProject
-                      ? undefined
-                      : { width: `${Math.max(300, totalDurationSec * timelineZoom)}px`, marginLeft: tlShiftPx > 0 ? -tlShiftPx : undefined }
+                    tlTrackLaneStyle
                 }
                   className={`relative h-7 bg-slate-950/80 border border-slate-800/80 rounded overflow-hidden flex items-center ${
                     isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'

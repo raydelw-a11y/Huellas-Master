@@ -817,10 +817,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
     if (cues.length === 0) return { base: null, error: `${path.basename(file)} está vacío.` };
 
-    // Opción C: the gancho's spoken lines are in front of the documentary and are not in its subtitles file
+    // Opción C: the gancho's spoken lines are in front of the documentary and are not in its subtitles file.
+    // Only when the last export really carried the gancho (it then leaves a fresh Subtitulos_con_gancho.srt);
+    // a gancho switched off, or turned on after that export, is not in the video, its music or its clock.
     let hookLines = 0;
-    const isHookShifted = path.basename(file) !== 'Subtitulos.srt';
-    if (isHookShifted && String(doc?.promptConfig?.UBICACION_INTRO_MARCA || '') === 'INTRO_POST_GANCHO' && deps.readHookBlock) {
+    const exportHadHook = finals.some((f) => path.basename(f) === 'Subtitulos_con_gancho.srt');
+    if (path.basename(file) !== 'Subtitulos.srt' && exportHadHook && deps.readHookBlock) {
       try {
         const hook = deps.readHookBlock(doc.id);
         const lines: Cue[] = [];
