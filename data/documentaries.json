@@ -6732,7 +6732,9 @@
         "videoSavedAt": 1796521469972,
         "reviewedUpdatedAt": 1796521543284,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796521458391
+        "videoDiscardOverriddenAt": 1796521458391,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-168-1796349473981-168",
