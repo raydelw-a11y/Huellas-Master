@@ -1,6 +1,6 @@
 {
   "docId": "doc-video-77-huellas",
-  "savedAt": 1796597271365,
+  "savedAt": 1796598448737,
   "selectedClipId": "vc-1795969356554-3",
   "selectedClipAt": 1796594613862,
   "youtubeUrl": "https://youtu.be/3uxAt5KeXQY",
@@ -140,6 +140,9 @@
       "captionStyle": "yellow_white",
       "origin": "gemini",
       "wordsSource": "real",
+      "published": true,
+      "publishedAt": "2026-12-06T23:07:27.865Z",
+      "publishedChangedAt": 1796598447866,
       "downloaded": true
     },
     {
