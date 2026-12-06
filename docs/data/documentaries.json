@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-06T01:15:06.345Z",
+    "updatedAt": "2026-12-06T01:16:43.661Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796519706345",
+      "PROMPTS_RESTORED_AT": "1796519803661",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -6864,12 +6864,18 @@
         "videoPrompt": "Clip 175: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at high angle with a slow pan as English warships close the gap across darkening June 1708 Caribbean swells toward the heavily laden Spanish flagship galleon. Smooth fluid-head motion, rigid ships, steady fading twilight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of brisk evening sea wind, splashing bow waves, distant warning drumbeat. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_175_generate_a_video_in_16_9",
         "narrationSegment": "Indias cuando fue interceptado cerca de Barú y las islas del Rosario el 8 de junio de 1708 por la escuadra",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "175_generate_a_video_in_16_9_0ac1fe36_4K.mp4",
+        "videoSavedAt": 1796519803660,
+        "videoDiscardOverriddenAt": 1796519803660,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-176-1796349473982-176",
@@ -6881,12 +6887,18 @@
         "videoPrompt": "Clip 176: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at eye-level with a lateral tracking shot gliding past dense clouds of cannon smoke and orange muzzle flashes exchanged between the Spanish flagship and English warships at dusk. Smooth fluid-head motion, rigid hulls, steady twilight battle glow, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of booming broadside cannons, splintering oak timber, rushing dark waves. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_176_generate_a_video_in_16_9",
         "narrationSegment": "inglesa del comodoro Charles Wager. Tras hora y media de intercambio artillero, una explosión en la",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "176_generate_a_video_in_16_9_d89ab773_4K.mp4",
+        "videoSavedAt": 1796519803660,
+        "videoDiscardOverriddenAt": 1796519803660,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-177-1796349473982-177",
@@ -6898,12 +6910,18 @@
         "videoPrompt": "Clip 177: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at low angle with a handheld immersive movement as the catastrophic gunpowder blast tears upward from the hull of the 64-gun Spanish flagship galleon into the dark Caribbean night, the black-and-white look with only the roaring orange-amber gunpowder flame softly shifting from the galleon's oak hull in colour is kept for the whole clip. Smooth controlled motion, rigid sea horizon, steady dramatic contrast, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of thunderous magazine blast echoing across open water, splintering oak timbers, roaring orange flame. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_177_generate_a_video_in_16_9",
         "narrationSegment": "santabárbara, cuya causa exacta sigue bajo investigación, partió el buque y lo envió a unos 600 metros",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "177_generate_a_video_in_16_9_a8bc7ba6_4K.mp4",
+        "videoSavedAt": 1796519803660,
+        "videoDiscardOverriddenAt": 1796519803660,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-178-1796349473982-178",
@@ -6915,12 +6933,18 @@
         "videoPrompt": "Clip 178: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a close-up at ground-level on the dark moonlit water with a slow dolly-out reveal drifting back across floating charred oak splinters and swirling sea foam, then a hard cut to a second shot, a wide establishing shot at high angle with a slow pan across dark silent English warships lingering empty-handed on the night horizon. Smooth fluid-head motion, rigid horizon, steady moonlight, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of lapping dark night waves and knocking charred planks transitioning to eerie empty ocean wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_178_generate_a_video_in_16_9",
         "narrationSegment": "de profundidad. De cerca de 600 personas a bordo, apenas 11 sobrevivieron. Y de nuevo, la armada",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "178_generate_a_video_in_16_9_b579d0a1_4K.mp4",
+        "videoSavedAt": 1796519803660,
+        "videoDiscardOverriddenAt": 1796519803660,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-179-1796349473982-179",
@@ -6932,12 +6956,18 @@
         "videoPrompt": "Clip 179: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up at overhead top-down angle with a slow tilt downward following heavy tarnished silver bars and coins drifting silently down into deep dark ocean water. Smooth fluid-head motion, steady dim underwater rays, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep muffled underwater pressure hum, faint rising air bubbles. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_179_generate_a_video_in_16_9",
         "narrationSegment": "enemiga no obtuvo el premio: Wager jamás logró capturar aquel cargamento, cifrado en su época en unos",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "179_generate_a_video_in_16_9_53483a09_4K.mp4",
+        "videoSavedAt": 1796519803660,
+        "videoDiscardOverriddenAt": 1796519803660,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-180-1796349473982-180",
@@ -9859,6 +9889,18 @@
         "h": 720,
         "boxes": [],
         "at": 1796519706276
+      },
+      "171_generate_a_video_in_16_9_f2bc5837_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796519722018
+      },
+      "172_generate_a_video_in_16_9_f67badaf_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796519748687
       }
     }
   },
