@@ -21298,7 +21298,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               {/* Global Video Proxy Status Text (Pure Informational Indicator - Auto Generation) */}
               {previewQuality !== 'high' ? (
                 <div
-                  className={`hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono border select-none shrink-0 ${
+                  className={`hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono border select-none min-w-0 overflow-hidden ${
                     previewProxyStatus.ready === previewProxyStatus.total && previewProxyStatus.total > 0
                       ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
                       : previewProxyStatus.building > 0 || previewProxyStatus.queued > 0
@@ -21309,22 +21309,22 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 >
                   {previewProxyStatus.ready === previewProxyStatus.total && previewProxyStatus.total > 0 ? (
                     <>
-                      <span className="text-emerald-400">✅</span>
-                      <span className="font-semibold">
+                      <span className="text-emerald-400 shrink-0">✅</span>
+                      <span className="font-semibold truncate">
                         Proxies {previewQuality === 'low' ? '540p' : '720p'}: {previewProxyStatus.ready}/{previewProxyStatus.total} Listos (100%)
                       </span>
                     </>
                   ) : previewProxyStatus.building > 0 || previewProxyStatus.queued > 0 ? (
                     <>
-                      <span className="inline-block animate-spin text-amber-400">⏳</span>
-                      <span className="font-semibold">
-                        Proxies {previewQuality === 'low' ? '540p' : '720p'}: Creándose ({previewProxyStatus.ready}/{previewProxyStatus.total} • {previewProxyStatus.percent}%)
+                      <span className="inline-block animate-spin text-amber-400 shrink-0">⏳</span>
+                      <span className="font-semibold truncate">
+                        Proxies {previewQuality === 'low' ? '540p' : '720p'}: {previewProxyStatus.ready}/{previewProxyStatus.total} ({previewProxyStatus.percent}%)
                       </span>
                     </>
                   ) : (
                     <>
-                      <span className="text-slate-400">⏳</span>
-                      <span className="font-semibold">
+                      <span className="text-slate-400 shrink-0">⏳</span>
+                      <span className="font-semibold truncate">
                         Proxies {previewQuality === 'low' ? '540p' : '720p'}: {previewProxyStatus.ready}/{previewProxyStatus.total} ({previewProxyStatus.percent}%)
                       </span>
                     </>
@@ -21332,10 +21332,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 </div>
               ) : (
                 <div
-                  className="hidden sm:flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-[10px] font-mono text-slate-400 shrink-0 select-none"
+                  className="hidden sm:flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/80 text-[10px] font-mono text-slate-400 min-w-0 overflow-hidden select-none"
                   title="En calidad Alta (4K Nativa), los proxies están apagados y se reproduce el video maestro original."
                 >
-                  <span>⚡ Proxies: 4K Original (Nativa)</span>
+                  <span className="truncate">⚡ Proxies: 4K Original (Nativa)</span>
                 </div>
               )}
               <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-300 shrink-0">
