@@ -344,6 +344,9 @@ export function docGraphicFontScale(role: DocGraphicsFontRole, f: DocGraphicsFon
   const w = (x: DocGraphicsFontDef) => (role === 'poster' ? x.wUp : x.wMix) / x.capEm;
   const rel = w(f) / w(ref);
   const s = (ref.capEm / f.capEm) * (rel > 1 ? Math.pow(rel, -0.5) : 1);
+  // Name tags never come out smaller than the classic ones: every name font is narrower than Courier New, and
+  // matching its cap height shrank them back to their old size (user, 12/06/2026: "se quedaron pequeños")
+  if (role === 'name') return Math.max(1, Math.min(1.35, s));
   return Math.max(0.55, Math.min(1.35, s));
 }
 
