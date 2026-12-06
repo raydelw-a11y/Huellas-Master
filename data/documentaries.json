@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-06T03:19:37.772Z",
+    "updatedAt": "2026-12-06T03:20:58.628Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1796527177772",
+      "PROMPTS_RESTORED_AT": "1796527258628",
       "FIELD_CLEARED_AT_correctedSrt": "0"
     },
     "compiledMasterPrompt": "",
@@ -8543,12 +8543,18 @@
         "videoPrompt": "Clip 208: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at aerial bird's-eye view with a crane down toward a grand wooden Manila Galleon gliding westward across the endless glittering Pacific Ocean. Smooth fluid-head motion, rigid ship geometry, steady golden sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of wide sweeping Pacific trade wind, rhythmic foaming bow wake, creaking masts. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_208_generate_a_video_in_16_9",
         "narrationSegment": "extremo del globo. Según las estimaciones de los historiadores Dennis O. Flynn y Arturo Giráldez, cerca de",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "208_generate_a_video_in_16_9_2aa6f749_4K.mp4",
+        "videoSavedAt": 1796527248431,
+        "videoDiscardOverriddenAt": 1796527248431,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-209-1796349473984-209",
@@ -8652,12 +8658,18 @@
         "videoPrompt": "Clip 213: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at eye-level with a lateral tracking shot gliding from a stack of Spanish silver pieces of eight to newly struck 1792 American silver dollars resting beside a brass scale. Smooth fluid-head motion, gravity-locked coins and scale, steady natural window light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet wooden counter room tone, distant cobblestone carriage rumble outside. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_213_generate_a_video_in_16_9",
         "narrationSegment": "Moderna. Su prestigio fue tal que sirvió de referencia al dólar estadounidense creado en 1792 y mantuvo curso legal",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "213_generate_a_video_in_16_9_90fde2ce_4K.mp4",
+        "videoSavedAt": 1796527241275,
+        "videoDiscardOverriddenAt": 1796527241275,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-214-1796349473985-214",
@@ -8669,14 +8681,20 @@
         "videoPrompt": "",
         "narrationSegment": "en Estados Unidos hasta 1857. [pausa: 1.5s] Mientras el metal transformaba la economía mundial,",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_out"
+        "brollCameraMotion": "zoom_out",
+        "videoSavedFileName": "214_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796527242507,
+        "videoDiscardOverriddenAt": 1796527242507,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-215-1796349473985-215",
@@ -8705,12 +8723,18 @@
         "videoPrompt": "Clip 216: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at high angle with a crane up across the bright sunlit Plaza de San Agustin in 1718 Cadiz where heavy wooden archival crates rest before the baroque stone headquarters. Smooth fluid-head motion, gravity-locked crates, rigid stone architecture, steady Mediterranean sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of warm coastal breeze, distant harbor bells, pigeons fluttering across stone plaza. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_216_generate_a_video_in_16_9",
         "narrationSegment": "la Casa de la Contratación y el Consulado se trasladaron a Cádiz. Finalmente, buscando dinamizar",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "216_generate_a_video_in_16_9_aa3b5de3_4K.mp4",
+        "videoSavedAt": 1796527241275,
+        "videoDiscardOverriddenAt": 1796527241275,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-217-1796349473985-217",
@@ -8722,12 +8746,18 @@
         "videoPrompt": "Clip 217: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at eye-level with a lateral tracking shot gliding over the sunlit bay of Cadiz as individual eighteenth-century merchant frigates sail freely toward the open Atlantic. Smooth fluid-head motion, rigid ships, steady bright daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp sea breeze, gentle waves slapping hulls, snapping white sails. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_217_generate_a_video_in_16_9",
         "narrationSegment": "el comercio imperial y frenar el contrabando caribeño, la Corona abandonó formalmente el sistema",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "217_generate_a_video_in_16_9_b1611256_4K.mp4",
+        "videoSavedAt": 1796527241275,
+        "videoDiscardOverriddenAt": 1796527241275,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-218-1796349473985-218",
@@ -8739,12 +8769,18 @@
         "videoPrompt": "Clip 218: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at overhead top-down angle with a slow dolly-in onto an unlettered 1778 royal free-trade decree and gleaming red wax seal on polished mahogany. Smooth fluid-head motion, gravity-locked paper and compass, steady afternoon sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet wooden room tone, faint crisp paper settle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_218_generate_a_video_in_16_9",
         "narrationSegment": "de flotas con el Reglamento y aranceles reales para el comercio libre de España y las Indias del 12",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "218_generate_a_video_in_16_9_9bd3a65f_4K.mp4",
+        "videoSavedAt": 1796527241275,
+        "videoDiscardOverriddenAt": 1796527241275,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-219-1796349473985-219",
@@ -8756,12 +8792,18 @@
         "videoPrompt": "Clip 219: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at low angle with a slow pan following a solitary late eighteenth-century Spanish frigate gliding steadily into a warm golden Atlantic sunset. Smooth fluid-head motion, rigid vessel silhouette, steady golden dusk light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of calm evening ocean swell, soft breeze in canvas sails, distant creaking timber. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_219_generate_a_video_in_16_9",
         "narrationSegment": "de octubre de 1778, con últimas operaciones residuales hacia 1783, antes de suprimir definitivamente",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "219_generate_a_video_in_16_9_c77ef848_4K.mp4",
+        "videoSavedAt": 1796527241275,
+        "videoDiscardOverriddenAt": 1796527241275,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-220-1796349473985-220",
@@ -8773,12 +8815,18 @@
         "videoPrompt": "Clip 220: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at eye-level with a static locked-off tripod shot holding steadily on the heavy carved oak doors of the closed House of the adult historical figure in authentic period attire locked behind a tarnished brass padlock in 1790 dusk shadows. Smooth motion, rigid oak doors and stone frame, steady late afternoon light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet deserted stone street, soft evening breeze, faint distant cathedral bell. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_220_generate_a_video_in_16_9",
         "narrationSegment": "la Casa de la Contratación en 1790. [pausa: 1.5s] Aquella red atlántica parecía pertenecer por completo",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "220_generate_a_video_in_16_9_ad7ce435_4K.mp4",
+        "videoSavedAt": 1796527241275,
+        "videoDiscardOverriddenAt": 1796527241275,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-221-1796349473985-221",
@@ -11316,6 +11364,50 @@
         "h": 720,
         "boxes": [],
         "at": 1796527177631
+      },
+      "204_generate_a_video_in_16_9_1ba6de2a_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            41.4,
+            6,
+            61.3,
+            48.5
+          ]
+        ],
+        "at": 1796527202113
+      },
+      "205_generate_a_video_in_16_9_898a4c31_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            45,
+            9.6,
+            62.2,
+            44.5
+          ]
+        ],
+        "at": 1796527212740
+      },
+      "206_generate_a_video_in_16_9_a3ef4b0a_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796527224476
+      },
+      "207_generate_a_video_in_16_9_3bb48fcd_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796527240142
+      },
+      "209_generate_a_video_in_16_9_7bd3705d_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796527258547
       }
     }
   },
