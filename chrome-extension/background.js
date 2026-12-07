@@ -13431,7 +13431,7 @@ async function acquireGeminiTargetTabWithWindowPolicy(payload, senderWindowId = 
 /**
  * One Gemini tab (user request 2026-12-07: "solo debe haber una abierta todo el tiempo", "que se cierren al
  * terminar las pestañas extras"). Every minute, the Gemini tabs that are free are closed except one; while an
- * order runs in a tab, that one is enough. Never closed: a tab working on an order (or given one in the last 3
+ * order runs in a tab, that one is enough. Never closed: a tab working on an order (or given one in the last 12
  * minutes), one still loading, a pinned one, or the one the user is looking at.
  */
 let huellasGeminiTabCleanerRunning = false;
@@ -13446,8 +13446,10 @@ async function closeExtraIdleGeminiTabs(reason = 'interval') {
     const idle = [];
     let busyCount = 0;
     for (const t of tabs) {
-      // (a tab given an order in the last 3 minutes, or reloading to pick up an answer, counts as working)
-      const justAssigned = Date.now() - Number(huellasGeminiTabAssignedAt.get(t.id) || 0) < 3 * 60 * 1000;
+      // (a tab given an order in the last 12 minutes, or reloading to pick up an answer, counts as working: while
+      // Gemini draws a thumbnail — up to 9 minutes — the page does not say it is busy, and on 12/07/2026 the
+      // Hindi thumbnail's tab was closed under it)
+      const justAssigned = Date.now() - Number(huellasGeminiTabAssignedAt.get(t.id) || 0) < 12 * 60 * 1000;
       if (t.status !== 'complete' || justAssigned || (await isGeminiTabCurrentlyBusy(t))) busyCount++;
       else idle.push(t);
     }
