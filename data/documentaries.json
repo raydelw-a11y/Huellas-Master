@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-10-27T12:12:59.924Z",
-    "updatedAt": "2026-12-07T16:36:43.945Z",
+    "updatedAt": "2026-12-07T16:37:39.312Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -18,7 +18,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "FORMATO_EDITORIAL": "A_INSTITUCIONAL",
       "UBICACION_INTRO_MARCA": "INTRO_INICIO_00",
-      "PROMPTS_RESTORED_AT": "1796661403945",
+      "PROMPTS_RESTORED_AT": "1796661459312",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "FIELD_CLEARED_AT_rawYoutubeMetadata": "0",
       "FIELD_CLEARED_AT_publishTitle": "0",
@@ -2954,6 +2954,57 @@
         "h": 720,
         "boxes": [],
         "at": 1796661403876
+      },
+      "60_Jailers_laughing_outside_cell_c2766607_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            69.5,
+            18.7,
+            83.7,
+            61.5
+          ],
+          [
+            53,
+            9.2,
+            65.7,
+            35.7
+          ]
+        ],
+        "at": 1796661413769
+      },
+      "61_Create_a_video_showing_her_578201a7_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            34.3,
+            2.2,
+            68.4,
+            77.4
+          ]
+        ],
+        "at": 1796661423851
+      },
+      "62_Create_a_video_showing_the_4dbb4b66_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661437686
+      },
+      "63_de_la_edad_media_como_c5e32f4e_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            43.1,
+            19.4,
+            52.8,
+            39.4
+          ]
+        ],
+        "at": 1796661459218
       }
     }
   },
