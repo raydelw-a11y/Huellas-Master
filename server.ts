@@ -207,6 +207,7 @@ import {
   clearLangBaseStem,
   parseSrtCues,
   readLangBaseStem,
+  replaceLangBaseHookStem,
   readLangBaseTiming,
   saveLangBaseTiming,
   langMontageKey,
@@ -29192,6 +29193,47 @@ app.post('/api/viral-clips/master-recipe', (req, res) => {
 });
 // The montage of an imported CapCut documentary, rebuilt from its final video (scripts/import-capcut-doc):
 // only from this Mac, and only for a documentary marked as imported
+// The gancho's sound for the other languages made again on its own, without a new export (12/07/2026: the ones
+// made until then had lost their music and effects, see buildHookFfmpeg's voiceAsKeyOnly)
+app.post('/api/lang-versions/rebuild-hook-stem', async (req, res) => {
+  if (!isDirectLocalRequest(req)) return res.status(403).json({ ok: false, error: 'Solo desde la Mac.' });
+  const docId = String(req.body?.docId || '').trim();
+  const stem = readLangBaseStem(DATA_DIR, docId);
+  if (!stem || !(stem.info.hookSec > 0)) return res.status(400).json({ ok: false, error: 'Ese documental no tiene sonido del gancho guardado.' });
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'huellas_gancho_sin_voz_'));
+  try {
+    const out = path.join(workDir, 'gancho_sin_voz.m4a');
+    const r = await prependHookBlockToExport({
+      docId,
+      finalPath: '',
+      workDir,
+      outW: 1920,
+      outH: 1080,
+      fps: 30,
+      bitrateMbps: 0,
+      is8K: false,
+      videoTagArgs: [],
+      onStage: () => {},
+      onChild: () => {},
+      isCancelled: () => false,
+      stemOutFile: out,
+      stemOnly: true,
+    });
+    // (the gancho must still last what it lasts in the video)
+    if (Math.abs(r.hookSec - stem.info.hookSec) > 0.1) {
+      return res.status(409).json({ ok: false, error: `El gancho dura ahora ${r.hookSec.toFixed(2)} s y en el video ${stem.info.hookSec.toFixed(2)} s: hay que exportar otra vez.` });
+    }
+    const info = replaceLangBaseHookStem(DATA_DIR, docId, out);
+    res.json({ ok: Boolean(info), hookSec: r.hookSec });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || 'No se pudo hacer el sonido del gancho.' });
+  } finally {
+    try {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    } catch {}
+  }
+});
+
 app.post('/api/capcut-import/recipe', (req, res) => {
   if (!isDirectLocalRequest(req)) return res.status(403).json({ ok: false, error: 'Solo desde la Mac.' });
   try {
@@ -32303,10 +32345,9 @@ async function prependHookBlockToExport(opts: {
     const stemWork = path.join(opts.workDir, 'gancho_sin_voz');
     fs.mkdirSync(stemWork, { recursive: true });
     const prep = await prepareHookSound(opts.docId, hook, stemWork);
-    const silentVoice = path.join(stemWork, 'sin_voz.wav');
-    fs.writeFileSync(silentVoice, pcmToWav(Buffer.alloc(4800), 24000));
+    // (the Spanish voice stays as the key the music and effects give way to, as in the video, but is not heard)
     const built = buildHookFfmpeg(
-      { ...prep.graphBase, voiceFile: silentVoice, outW: 1280, outH: 720, fps: HOOK_FPS, mixGainDb: prep.mixGainDb },
+      { ...prep.graphBase, voiceAsKeyOnly: true, outW: 1280, outH: 720, fps: HOOK_FPS, mixGainDb: prep.mixGainDb },
       true
     );
     await run(

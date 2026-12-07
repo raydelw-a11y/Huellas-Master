@@ -1121,6 +1121,26 @@ export function saveLangBaseStem(
   return info;
 }
 
+/** Puts a new gancho sound in place beside the documentary's (12/07/2026: the ones made until then had no music),
+ *  leaving the rest of the description as the export left it */
+export function replaceLangBaseHookStem(dataDir: string, docId: string, hookStemFile: string): LangBaseStemInfo | null {
+  const dir = langBaseStemDir(dataDir, docId);
+  const infoFile = path.join(dir, LANG_STEM_INFO_FILE);
+  let info: LangBaseStemInfo;
+  try {
+    info = JSON.parse(fs.readFileSync(infoFile, 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!(info.hookSec > 0) || !fs.existsSync(hookStemFile)) return null;
+  const tmp = path.join(dir, `${LANG_STEM_HOOK_FILE}.${process.pid}.tmp`);
+  fs.copyFileSync(hookStemFile, tmp);
+  fs.renameSync(tmp, path.join(dir, LANG_STEM_HOOK_FILE));
+  info.hasHookStem = true;
+  fs.writeFileSync(infoFile, JSON.stringify(info), 'utf8');
+  return info;
+}
+
 // -- the clock of the other languages -------------------------------------------------------------------------
 
 /**

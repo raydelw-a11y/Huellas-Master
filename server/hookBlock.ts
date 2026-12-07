@@ -288,6 +288,10 @@ export interface HookGraphInput {
   musicGain: number;
   sfxGain: number;
   mixGainDb: number;
+  /** The gancho's sound for other languages: the voice still makes the music and effects give way exactly as in
+   *  the video, but it is not heard (12/07/2026: a 0.1 s silent voice cut the music and effects to 0.1 s, so the
+   *  translated audios had no music under the gancho) */
+  voiceAsKeyOnly?: boolean;
 }
 
 /**
@@ -395,17 +399,22 @@ export function buildHookFfmpeg(input: HookGraphInput, audioOnly: boolean): { ar
   args.push('-i', input.voiceFile, '-i', input.musicFile, '-i', input.sfxFile);
   parts.push(
     `[${voiceIdx}:a]aresample=48000,highpass=f=75,equalizer=f=125:t=q:w=0.9:g=2.5,equalizer=f=3100:t=q:w=1.2:g=1.5,` +
-      `acompressor=threshold=0.1:ratio=3:attack=6:release=140:makeup=2,aformat=sample_fmts=fltp:channel_layouts=stereo,asplit=4[vdry][vkey][vkey2][vsend]`,
-    `[vsend]aecho=0.8:0.7:70|113:0.26|0.17,highpass=f=220,lowpass=f=3600,volume=0.5[vwet]`,
-    `[vdry][vwet]amix=inputs=2:normalize=0:duration=first[voc]`,
+      `acompressor=threshold=0.1:ratio=3:attack=6:release=140:makeup=2,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
+      (input.voiceAsKeyOnly ? `apad,asplit=2[vkey][vkey2]` : `asplit=4[vdry][vkey][vkey2][vsend]`),
+    ...(input.voiceAsKeyOnly
+      ? []
+      : [
+          `[vsend]aecho=0.8:0.7:70|113:0.26|0.17,highpass=f=220,lowpass=f=3600,volume=0.5[vwet]`,
+          `[vdry][vwet]amix=inputs=2:normalize=0:duration=first[voc]`,
+        ]),
     `[${musicIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.musicGain.toFixed(3)}[sc0]`,
     `[sc0][vkey]sidechaincompress=threshold=0.012:ratio=8:attack=15:release=600:mix=0.9[scd]`,
     `[${sfxIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.sfxGain.toFixed(3)}[fx0]`,
     `[fx0][vkey2]sidechaincompress=threshold=0.03:ratio=3:attack=10:release=250[fx]`
   );
-  const mixIn = `[voc][scd][fx]${natLabels.join('')}`;
+  const mixIn = `${input.voiceAsKeyOnly ? '' : '[voc]'}[scd][fx]${natLabels.join('')}`;
   parts.push(
-    `${mixIn}amix=inputs=${3 + natLabels.length}:normalize=0:duration=longest,volume=${input.mixGainDb.toFixed(2)}dB,` +
+    `${mixIn}amix=inputs=${(input.voiceAsKeyOnly ? 2 : 3) + natLabels.length}:normalize=0:duration=longest,volume=${input.mixGainDb.toFixed(2)}dB,` +
       `alimiter=limit=0.794:attack=3:release=120:level=disabled,apad,atrim=0:${total.toFixed(4)},` +
       `afade=t=out:st=${Math.max(0, total - 0.25).toFixed(3)}:d=0.25,asetpts=N/SR/TB[aout]`
   );
