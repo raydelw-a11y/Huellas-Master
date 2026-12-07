@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-10-27T12:12:59.924Z",
-    "updatedAt": "2026-12-07T16:35:25.129Z",
+    "updatedAt": "2026-12-07T16:36:43.945Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -18,7 +18,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "FORMATO_EDITORIAL": "A_INSTITUCIONAL",
       "UBICACION_INTRO_MARCA": "INTRO_INICIO_00",
-      "PROMPTS_RESTORED_AT": "1796661325129",
+      "PROMPTS_RESTORED_AT": "1796661403945",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "FIELD_CLEARED_AT_rawYoutubeMetadata": "0",
       "FIELD_CLEARED_AT_publishTitle": "0",
@@ -2885,6 +2885,75 @@
           ]
         ],
         "at": 1796661324979
+      },
+      "54_Create_a_video_16_9_345a07e2_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            41.1,
+            22.8,
+            58.6,
+            47.1
+          ],
+          [
+            60.5,
+            16.8,
+            74.7,
+            40.3
+          ]
+        ],
+        "at": 1796661345869
+      },
+      "55_Create_a_video_featuring_a_7ae83d03_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661368018
+      },
+      "56_Create_a_video_showing_the_51ecdc0c_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            19.6,
+            0,
+            50.3,
+            38.6
+          ],
+          [
+            59.3,
+            0.7,
+            88.7,
+            43.9
+          ]
+        ],
+        "at": 1796661378286
+      },
+      "57_Create_a_video_showing_a_fad5522d_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661387936
+      },
+      "58_desnudos_de_piedra_caliza_64685a98_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            43,
+            19.1,
+            58.8,
+            51.7
+          ]
+        ],
+        "at": 1796661394973
+      },
+      "59_Create_a_video_showing_a_f33dc4fb_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661403876
       }
     }
   },
