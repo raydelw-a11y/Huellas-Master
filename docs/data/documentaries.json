@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-10-27T12:12:59.924Z",
-    "updatedAt": "2026-12-07T16:31:27.021Z",
+    "updatedAt": "2026-12-07T16:32:35.216Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -18,7 +18,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "FORMATO_EDITORIAL": "A_INSTITUCIONAL",
       "UBICACION_INTRO_MARCA": "INTRO_INICIO_00",
-      "PROMPTS_RESTORED_AT": "1796661087021",
+      "PROMPTS_RESTORED_AT": "1796661155216",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "FIELD_CLEARED_AT_rawYoutubeMetadata": "0",
       "FIELD_CLEARED_AT_publishTitle": "0",
@@ -2608,6 +2608,56 @@
           ]
         ],
         "at": 1796661086920
+      },
+      "22_Create_a_video_where_a_dc268796_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            43.7,
+            9.4,
+            58.8,
+            40.7
+          ],
+          [
+            64.5,
+            0,
+            91.4,
+            32.2
+          ]
+        ],
+        "at": 1796661104139
+      },
+      "23_Create_a_video_showing_the_7a10cfd9_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661122479
+      },
+      "24_Create_a_video_showing_the_70b4f995_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661138575
+      },
+      "25_Create_a_two-shot_sequence_of_144f5aa0_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            29.3,
+            0.5,
+            75,
+            95.5
+          ]
+        ],
+        "at": 1796661146521
+      },
+      "26_Create_a_video_of_the_9c7a8eeb_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661155154
       }
     }
   },
