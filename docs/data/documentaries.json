@@ -2575,7 +2575,15 @@
       "off": true
     },
     "downloadFolderName": "Video 74 Las Princesas de la Edad Media",
-    "downloadFolderPath": ""
+    "downloadFolderPath": "",
+    "clipFaces": {
+      "19_Create_a_video_showing_the_1080p_20261027110850_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661044512
+      }
+    }
   },
   {
     "id": "doc-1796304464154-ixuz",
