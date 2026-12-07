@@ -284,6 +284,27 @@ function writeViralLastClip(docId: string, id: string, at: number) {
     localStorage.setItem(VIRAL_LAST_CLIP_KEY, JSON.stringify(map));
   } catch {}
 }
+// Every time a documentary's clips are opened, the clip after the one marked as published last is selected (the
+// user's order, 12/07/2026): the next one to publish. Past the end of the list, the first one still unpublished.
+// '' when none is published yet, or all are: then the clip chosen last is kept.
+function nextClipAfterLastPublished(clips: any[]): string {
+  const list = Array.isArray(clips) ? clips : [];
+  let lastIdx = -1;
+  let lastAt = -1;
+  list.forEach((c, i) => {
+    if (!c?.published) return;
+    const at = Number(c?.publishedChangedAt) || Date.parse(String(c?.publishedAt || '')) || 0;
+    // Same moment (or none known): the one lower in the list
+    if (at >= lastAt) {
+      lastAt = at;
+      lastIdx = i;
+    }
+  });
+  if (lastIdx < 0) return '';
+  for (let i = lastIdx + 1; i < list.length; i++) if (!list[i]?.published) return String(list[i].id || '');
+  for (let i = 0; i < lastIdx; i++) if (!list[i]?.published) return String(list[i].id || '');
+  return '';
+}
 // The Mac did not answer the last time it was asked (while this page has been open): the next documentary
 // opened shows its copy from GitHub at once instead of after two failed tries. The Mac is still asked.
 let viralMacSeemsOff = false;
@@ -1404,12 +1425,17 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 id: String(copy?.selectedClipId || ''),
                 at: Number(copy?.selectedClipAt) || 0,
               };
-              const choice =
+              const lastChoice =
                 remembered && hasClip(remembered.id) && (remembered.at >= copyChoice.at || !hasClip(copyChoice.id))
                   ? remembered
                   : hasClip(copyChoice.id)
                   ? copyChoice
                   : { id: String(copyClips[0].id), at: 0 };
+              // ...unless a clip is published: then the one after the last published
+              const nextId = nextClipAfterLastPublished(
+                applyViralPublishedMarks(copyClips as Array<{ id: string }>, readViralPublishedQueue()[selectedDocId])
+              );
+              const choice = nextId && hasClip(nextId) ? { id: nextId, at: lastChoice.at } : lastChoice;
               // Read, not chosen now: its moment stays the one it was chosen at
               selectedClipSeenRef.current = choice.id;
               selectedClipAtRef.current = choice.at;
@@ -1500,7 +1526,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             const remembered = readViralLastClip(selectedDocId);
             const rememberedSel =
               remembered && remembered.at > macSelAt ? saved.find((c: any) => c.id === remembered.id) || null : null;
-            const sel = rememberedSel || macSel;
+            // ...unless a clip is published: then the one after the last published (marks made on another device
+            // while the Mac was off count too)
+            const nextId = nextClipAfterLastPublished(
+              applyViralPublishedMarks(saved as Array<{ id: string }>, readViralPublishedQueue()[selectedDocId])
+            );
+            const sel = (nextId && saved.find((c: any) => c.id === nextId)) || rememberedSel || macSel;
             const selAt = rememberedSel && remembered ? remembered.at : macSelAt;
             // The clip chosen last on any device, with the moment it was chosen
             selectedClipSeenRef.current = sel.id;
