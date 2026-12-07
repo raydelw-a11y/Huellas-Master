@@ -1882,7 +1882,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     return changed;
   };
 
-  const runVoice = async (doc: any, lang: LangVersionDef, job: LangJob, shortenPass = 0): Promise<void> => {
+  const runVoice = async (doc: any, lang: LangVersionDef, job: LangJob, shortenPass = 0, preview = false): Promise<void> => {
     const { base, error } = loadBase(doc);
     if (!base) throw new Error(error);
     const translations = await ensureTranslation(doc, lang, base, job);
@@ -1913,6 +1913,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         const takeFile = block.takeFile;
         job.step = `Grabando la voz en ${lang.name}: grabación ${bi + 1} de ${blocks.length} (${block.parts.length} párrafo${block.parts.length === 1 ? '' : 's'})…`;
         if (!takeIsKept(takeFile)) {
+          // (a preview never records: it says which recordings are missing)
+          if (preview) throw new Error(`Prueba: falta la grabación ${bi + 1} de ${blocks.length}; la prueba solo usa las ya grabadas.`);
           const esWords = block.parts.reduce((n, p) => n + p.seg.sentences.reduce((k, s) => k + wordCount(s.text), 0), 0);
           const many = block.parts.length > 1;
           const result = await deps.synthesize({
@@ -1976,7 +1978,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         const cueFirst: number[] = [];
         cueTexts.reduce((n, list) => (cueFirst.push(n), n + list.length), 0);
         const cueFlat = cueTexts.flat();
-        const cueBounds = heard && cueFlat.length > 1 ? anchorSentenceEnds(cueFlat, heard, cjk) : null;
+        // (Chinese, Japanese, Korean: the recogniser hears too little to place captions inside a sentence; they are
+        // shared out by their letters within it)
+        const cueBounds = heard && cueFlat.length > 1 && !cjk ? anchorSentenceEnds(cueFlat, heard, cjk) : null;
         // Every cut must leave pieces that last about what their letters say at this take's own pace (12/07/2026:
         // the Japanese recogniser hears little of the text, and a short heading like «1637年、パナマのポルトベロ。»
         // got its end matched 40 s later; it was placed as a 46 s sentence and pushed the rest up to 41 s late).
@@ -2003,7 +2007,20 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           const byWords = heardAt !== null && heardAt !== undefined ? snapToSilence(whole, SR, heardAt) : null;
           const bySilences = sentenceCuts ? (sentenceCuts[k] ?? null) : null;
           const byLetters = snapToSilence(whole, SR, (lastCut + charsSince * perChar) / SR, 1.2);
-          const cut = sane(byWords) ? byWords : sane(bySilences) ? bySilences : sane(byLetters) ? byLetters : null;
+          // How far a piece is from what its letters say (0 = exactly): the recogniser's cut wins while it is
+          // within ×1.5 either way; otherwise the candidate closest to the letters (Japanese 12/07/2026: heard
+          // cuts 15–25 s late passed the wide check and made 45 s "sentences")
+          const off = (c: number) => Math.abs(Math.log((c - lastCut) / (charsSince * perChar)));
+          // (only where the recogniser is matched letter by letter — Chinese, Japanese, Korean — and hears little:
+          // in Italian, Portuguese or Arabic its cut was better than the letters', so the wide check stays)
+          let cut: number | null = null;
+          if (!cjk) cut = sane(byWords) ? byWords : sane(bySilences) ? bySilences : sane(byLetters) ? byLetters : null;
+          else if (sane(byWords) && off(byWords) <= Math.log(1.5)) cut = byWords;
+          else {
+            const byLettersFar = snapToSilence(whole, SR, (lastCut + charsSince * perChar) / SR, 3);
+            const cands = [byWords, bySilences, byLetters, byLettersFar].filter(sane);
+            if (cands.length) cut = cands.reduce((a, b) => (off(b) < off(a) ? b : a));
+          }
           if (cut === null) cutsMissed++;
           else {
             cutsMade++;
@@ -2079,17 +2096,64 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       takes.map((t) => ({ start: t.seg.start, dur: t.pcm.length / SR })),
       { endSec }
     );
-    // Once per run: sentences that, even 15% faster, push the next one more than 2 s late are shortened, the .srt
-    // follows the new text, and the voice is made again (only the recordings whose text changed are asked again)
+    // Once per run: a paragraph whose sentences, even 15% faster and pushing one another inside it, still reach the
+    // next paragraph more than 2 s late (or leave any sentence more than 5 s late) is shortened; the .srt follows
+    // the new text, and the voice is made again (only the recordings whose text changed are asked again).
+    // (12/07/2026: shortening every sentence that pushed the next one 2 s rewrote 27 Japanese sentences, a language
+    // longer than Spanish; inside a paragraph the pauses absorb the pushes, as the user asked)
     if (shortenPass === 0) {
+      const paraStart = new Set(segments.map((sg) => sg.sentences[0]?.key).filter(Boolean));
       const over: Array<{ seg: VoiceSegment; share: number }> = [];
-      takes.forEach((t, i) => {
-        const late = i + 1 < plan.length ? plan[i + 1].lateSec : plan[i].at + plan[i].outDur - (endSec ?? Infinity);
-        if (late <= 2) return;
-        const dur = t.pcm.length / SR;
-        const room = Math.max(0.5, dur / plan[i].tempo - late);
-        over.push({ seg: t.seg, share: Math.max(0.6, Math.min(0.92, (room * 1.1) / dur)) });
-      });
+      let from = 0;
+      for (let i = 0; i < takes.length; i++) {
+        const last = i + 1 >= takes.length || paraStart.has(takes[i + 1].seg.sentences[0]?.key);
+        if (!last) continue;
+        const group = takes.slice(from, i + 1);
+        const plans = plan.slice(from, i + 1);
+        const late =
+          i + 1 < plan.length ? plan[i + 1].lateSec : plan[i].at + plan[i].outDur - (endSec ?? Infinity);
+        const worst = Math.max(...plans.map((p) => p.lateSec));
+        if (late > 2 || worst > 5) {
+          const raw = group.reduce((n, t) => n + t.pcm.length / SR, 0);
+          const excess = Math.max(late, worst, 0) * 1.15;
+          const share = Math.max(0.6, Math.min(0.92, (raw - excess) / raw));
+          for (const t of group) over.push({ seg: t.seg, share });
+        }
+        from = i + 1;
+      }
+      if (preview) {
+        const lateList = plan.map((p) => p.lateSec);
+        job.step =
+          `Prueba: ${takes.length} frases; ${plan.filter((p) => Math.abs(p.tempo - 1) > 0.012).length} aceleradas, ` +
+          `${lateList.filter((x) => x > 0.05).length} empujadas (máx. ${Math.max(...lateList).toFixed(2)} s), ` +
+          `${new Set(over.map((o) => o.seg.idx)).size} frase(s) a acortar en ${over.length ? new Set(over.map((o) => o.share)).size : 0} párrafo(s); ` +
+          `cortes ${cutsMade} hechos, ${cutsMissed} sin hacer (${cutsByWords} por palabras).`;
+        console.log(`[LangVersions] ${lang.code} ${job.step}`);
+        // (each sentence's place, for checking: next to the language's cache)
+        try {
+          fs.writeFileSync(
+            path.join(docWorkDir(doc.id), `${lang.code}_prueba_colocacion.json`),
+            JSON.stringify(
+              takes.map((t, i) => ({
+                i,
+                es: Number(t.seg.start.toFixed(2)),
+                esEnd: Number(t.seg.end.toFixed(2)),
+                dur: Number((t.pcm.length / SR).toFixed(2)),
+                at: Number(plan[i].at.toFixed(2)),
+                tempo: Number(plan[i].tempo.toFixed(3)),
+                late: Number(plan[i].lateSec.toFixed(2)),
+                para: paraStart.has(t.seg.sentences[0]?.key),
+                n: t.seg.sentences.length,
+                chars: t.seg.sentences.reduce((m, x) => m + normText(translations[x.key] || '').length, 0),
+                text: t.seg.sentences.map((x) => translations[x.key] || '').join(' ').slice(0, 80),
+              })),
+              null,
+              1
+            )
+          );
+        } catch {}
+        return;
+      }
       if (over.length > 0 && (await shortenOverflowing(doc, lang, over, job)) > 0) {
         await runSrt(doc, lang, { status: 'running', step: '', done: 0, total: 0, error: '', startedAt: Date.now() } as LangJob);
         return runVoice(doc, lang, job, 1);
@@ -3054,7 +3118,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           : kind === 'seo'
             ? startJob(key, 2, (j) => runSeo(doc, lang, j))
           : kind === 'voice'
-            ? startJob(key, 0, (j) => runVoice(doc, lang, j))
+            ? startJob(key, 0, (j) => runVoice(doc, lang, j, 0, req.body?.preview === true))
             : startJob(key, 3, (j) => runThumbnail(doc, lang, orientation, j));
       res.json({ ok: true, job: publicJob(job) });
     } catch (err: any) {
