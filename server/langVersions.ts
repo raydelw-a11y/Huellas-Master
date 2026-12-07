@@ -196,6 +196,9 @@ interface LangCache {
   /** YouTube title and description in this language (source = hash of the Spanish ones they were made from) */
   seo?: { source: string; title: string; description: string; edited?: boolean; at: number };
   srt?: { cues: number; baseFile: string; baseMtimeMs: number; at: number };
+  /** Sentences whose translation Gemini shortened because their paragraph did not fit its room in the video, and
+   *  how many times (never more than twice) */
+  shortened?: Record<string, number>;
   voice?: {
     durationSec: number;
     segments: number;
@@ -1781,7 +1784,67 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   // One voice at a time (the daily quota and the 10-per-minute limit are shared with the Spanish voice)
   let voiceChain: Promise<any> = Promise.resolve();
 
-  const runVoice = async (doc: any, lang: LangVersionDef, job: LangJob) => {
+  /**
+   * Paragraphs that do not fit their room in the video even at the fastest tempo (spoken Japanese runs longer than
+   * the Spanish and pushed one paragraph 7 s late, 12/07/2026): Gemini shortens their sentences to the share that
+   * fits. Returns how many sentences changed (0 = none, or Gemini could not).
+   */
+  const shortenOverflowing = async (
+    doc: any,
+    lang: LangVersionDef,
+    takes: Array<{ pcm: Int16Array; seg: VoiceSegment }>,
+    endSec: number | undefined,
+    job: LangJob
+  ): Promise<number> => {
+    const maxTempo = 1.3;
+    const gapSec = 0.12;
+    let cache = readCache(doc.id, lang.code);
+    const shortened = cache.shortened || {};
+    const lines: Array<{ key: string; text: string; share: number }> = [];
+    takes.forEach((t, i) => {
+      const next = takes[i + 1];
+      const room = next ? next.seg.start - gapSec - t.seg.start : endSec && endSec > t.seg.start ? endSec - t.seg.start : Infinity;
+      const dur = t.pcm.length / SR;
+      if (!Number.isFinite(room) || room <= 0.5 || dur / maxTempo - room <= 0.5) return;
+      // Said at about 1.15x it fits, so the narrator is not rushed
+      const share = Math.max(0.6, Math.min(0.92, (room * 1.15) / dur));
+      for (const se of t.seg.sentences) {
+        const text = cache.sentences[se.key];
+        if (text && (shortened[se.key] || 0) < 2 && !lines.some((l) => l.key === se.key)) lines.push({ key: se.key, text, share });
+      }
+    });
+    if (lines.length === 0) return 0;
+    job.step = `${lines.length} frase(s) en ${lang.name} no caben en su sitio del video: Gemini las acorta…`;
+    const prompt = oneLine([
+      `You edit the ${lang.english} voice-over of the history documentary "${String(doc.title || doc.topic || '')}". The numbered lines below are read aloud over the video and take too long to say.`,
+      `Rewrite each line SHORTER so it takes about the percentage of its current length shown in its brackets, keeping its meaning, names, dates and figures; natural ${lang.english} narration, never a summary of several lines.`,
+      `Answer ONLY with the shortened lines, each one after its own marker exactly as given ([[1]], [[2]], ...), in the same order: no notes, no titles, no markdown.`,
+      `LINES:`,
+      ...lines.map((l, i) => `[[${i + 1}]] (${Math.round(l.share * 100)}%) ${l.text}`),
+    ]);
+    const outcome = await askGeminiQueued(prompt, 300000, doc.id);
+    if (!outcome.ok || !String(outcome.response || '').trim()) {
+      console.warn(`[LangVersions] ${lang.code}: no se pudieron acortar las frases (${outcome.error || 'sin respuesta'}).`);
+      return 0;
+    }
+    const got = parseMarked(String(outcome.response));
+    let changed = 0;
+    cache = patchCache(doc.id, lang.code, (c) => {
+      c.shortened = c.shortened || {};
+      lines.forEach((l, i) => {
+        const t = normText((got.get(i + 1) || '').replace(/^\(\s*\d+\s*%\s*\)\s*/, ''));
+        // Shorter, but not a stub
+        if (!t || t.length >= l.text.length || t.length < l.text.length * 0.4) return;
+        c.sentences[l.key] = t;
+        c.shortened![l.key] = (c.shortened![l.key] || 0) + 1;
+        changed++;
+      });
+    });
+    console.log(`[LangVersions] ${lang.code}: ${changed} de ${lines.length} frase(s) acortadas para caber en el video.`);
+    return changed;
+  };
+
+  const runVoice = async (doc: any, lang: LangVersionDef, job: LangJob, shortenPass = 0): Promise<void> => {
     const { base, error } = loadBase(doc);
     if (!base) throw new Error(error);
     const translations = await ensureTranslation(doc, lang, base, job);
@@ -1915,12 +1978,21 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     // The montage's own length when it is known (gancho included); otherwise the exported video's
     const videoSec = base.totalSec && base.totalSec > 0 ? base.totalSec : await probeFinalVideoSec(root);
     const lastEsEnd = takes.length > 0 ? takes[takes.length - 1].seg.end : 0;
+    const endSec = videoSec > 0 ? Math.max(lastEsEnd, videoSec - 0.3) : lastEsEnd > 0 ? lastEsEnd + 1 : undefined;
+    // Once per run: paragraphs that cannot fit are shortened, the .srt follows the new text, and the voice is made
+    // again (only the recordings whose text changed are asked again)
+    if (shortenPass === 0 && (await shortenOverflowing(doc, lang, takes, endSec, job)) > 0) {
+      await runSrt(doc, lang, { status: 'running', step: '', done: 0, total: 0, error: '', startedAt: Date.now() } as LangJob);
+      return runVoice(doc, lang, job, 1);
+    }
     const plan = planVoicePlacement(
       takes.map((t) => ({ start: t.seg.start, esDur: t.seg.end - t.seg.start, dur: t.pcm.length / SR })),
-      { endSec: videoSec > 0 ? Math.max(lastEsEnd, videoSec - 0.3) : lastEsEnd > 0 ? lastEsEnd + 1 : undefined }
+      { endSec }
     );
     const lastEnd = plan[plan.length - 1].at + plan[plan.length - 1].outDur;
-    const totalSec = Math.max(lastEnd + 0.5, videoSec);
+    // Exactly the video's length (YouTube lines the track up with the picture: the Portuguese one ran 3 s longer,
+    // 12/07/2026); longer only when the last words would be cut, and then by a breath
+    const totalSec = videoSec > 0 ? (lastEnd <= videoSec ? videoSec : lastEnd + 0.15) : lastEnd + 0.5;
     const master = new Float32Array(Math.ceil(totalSec * SR));
     let spedUp = 0;
     let slowed = 0;
