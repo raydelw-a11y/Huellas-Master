@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-07T18:26:37.221Z",
-    "updatedAt": "2026-12-07T18:26:38.424Z",
+    "updatedAt": "2026-12-07T18:32:31.928Z",
     "topic": "El asedio de Antioquía y la Santa Lanza (1098)",
     "typology": "",
     "historicalTime": "Año 1098 (Primera Cruzada)",
@@ -1815,7 +1815,8 @@
       "srt": "01_Guion_y_SEO/Video 73 Cruzadas de Antioquia Youtube_corregido.srt",
       "mixAudio": "/Users/raydelsantana/antigravity/Huellas Master/data/viral-clips/masters/doc-1796667997221-0819_mezcla_original.m4a",
       "scenes": 80
-    }
+    },
+    "thumbnailPrompt": ""
   },
   {
     "id": "doc-1796304464154-ixuz",
