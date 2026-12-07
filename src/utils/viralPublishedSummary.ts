@@ -19,18 +19,22 @@ export function viralLastPublishedAt(clips: any[]): number {
     .reduce((m, c) => Math.max(m, Number(c?.publishedChangedAt) || Date.parse(String(c?.publishedAt || '')) || 0), 0);
 }
 const counts = new Map<string, ViralPublishedCount>();
-// When each documentary's trailer was marked as published, as this page knows it (0: not published). A
-// published trailer moves its documentary up the list as a clip does; it is not counted among the clips.
+// When each documentary's trailers were marked as published, as this page knows it (0: not published), keyed
+// "<docId>#<1|2>". A published trailer moves its documentary up the list as a clip does; it is not counted
+// among the clips.
 const trailerMarks = new Map<string, number>();
+const trailerKey = (docId: string, slot: 1 | 2) => `${docId}#${slot}`;
+const trailerMarkOf = (docId: string) => Math.max(trailerMarks.get(trailerKey(docId, 1)) || 0, trailerMarks.get(trailerKey(docId, 2)) || 0);
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
 
-/** Viral Clips tells when the trailer on screen was marked as published (0: it is not), so the list moves at once. */
-export function reportViralTrailerPublished(docId: string, at: number): void {
+/** Viral Clips tells when one of the trailers on screen was marked as published (0: it is not), so the list moves at once. */
+export function reportViralTrailerPublished(docId: string, at: number, slot: 1 | 2 = 1): void {
   if (!docId) return;
   const v = Math.max(0, Number(at) || 0);
-  if (trailerMarks.get(docId) === v) return;
-  trailerMarks.set(docId, v);
+  const key = trailerKey(docId, slot);
+  if (trailerMarks.get(key) === v) return;
+  trailerMarks.set(key, v);
   notify();
 }
 
@@ -87,13 +91,18 @@ async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
               counts.set(docId, { total: clips.length, published: clips.filter((c) => c?.published).length, lastPublishedAt: viralLastPublishedAt(clips) });
             }
           } catch {}
-          try {
-            if (trailerMarks.has(docId)) return;
-            const resp = await fetch(`${import.meta.env.BASE_URL}data/viral_trailer_${safeId}.json?t=${Date.now()}`, { cache: 'no-store' });
-            if (!resp.ok) return;
-            const copy = await resp.json();
-            if (copy?.published) trailerMarks.set(docId, Number(copy.publishedChangedAt) || Date.parse(String(copy.publishedAt || '')) || 0);
-          } catch {}
+          for (const slot of [1, 2] as const) {
+            try {
+              const key = trailerKey(docId, slot);
+              if (trailerMarks.has(key)) continue;
+              const resp = await fetch(`${import.meta.env.BASE_URL}data/viral_trailer_${safeId}${slot === 2 ? '_2' : ''}.json?t=${Date.now()}`, {
+                cache: 'no-store',
+              });
+              if (!resp.ok) continue;
+              const copy = await resp.json();
+              if (copy?.published) trailerMarks.set(key, Number(copy.publishedChangedAt) || Date.parse(String(copy.publishedAt || '')) || 0);
+            } catch {}
+          }
         })
       );
     }
@@ -134,7 +143,7 @@ export function useViralFullyPublishedDocIds(docIds: string[]): Set<string> {
  */
 export function useDocsByLastViralPublished<T extends { id: string }>(docs: T[]): T[] {
   useViralFullyPublishedDocIds(docs.map((d) => d.id));
-  const at = (d: T) => Math.max(counts.get(d.id)?.lastPublishedAt || 0, trailerMarks.get(d.id) || 0);
+  const at = (d: T) => Math.max(counts.get(d.id)?.lastPublishedAt || 0, trailerMarkOf(d.id));
   return docs
     .map((d, i) => ({ d, i }))
     .sort((a, b) => at(b.d) - at(a.d) || a.i - b.i)

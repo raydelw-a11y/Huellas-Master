@@ -97,7 +97,7 @@ import {
 } from '../utils/viralStyle';
 import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetrics } from '../utils/viralFonts';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
-import { ViralTrailerPanel, type TrailerPublishedMark, type TrailerSummary } from './ViralTrailerPanel';
+import { ViralTrailerPanel, type TrailerPublishedMark, type TrailerSlot, type TrailerSummary } from './ViralTrailerPanel';
 import { getBrowserGitHubToken, GITHUB_OWNER, GITHUB_REPO, GITHUB_BRANCH } from '../utils/cloudSync';
 import {
   getMediaBridgeSnapshot,
@@ -224,8 +224,9 @@ const VIRAL_WEBSITE_COMMENT =
 // back. If GitHub cannot be reached at that moment, the mark waits on this device and is sent later.
 // A mark only replaces what a clip has when it is newer than the clip's own last change (`publishedChangedAt`).
 const VIRAL_PUBLISHED_QUEUE_KEY = 'huellas_viral_published_queue_v1';
-/** Reserved clip id under which the documentary's trailer is marked (it is not in the clip list). */
-const VIRAL_TRAILER_MARK_ID = '__trailer__';
+/** Reserved clip id under which each of the documentary's two trailers is marked (they are not in the clip list). */
+const viralTrailerMarkId = (slot: TrailerSlot): string => (slot === 2 ? '__trailer__2' : '__trailer__');
+const TRAILER_SLOTS: TrailerSlot[] = [1, 2];
 interface ViralPublishedMark {
   published: boolean;
   publishedAt?: string;
@@ -1293,33 +1294,47 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       setSceneSyncBusy(false);
     }
   };
-  // "Published" mark of the trailer kept on GitHub (made from any device while the Mac was off)
-  const [trailerRemoteMark, setTrailerRemoteMark] = useState<{ docId: string; mark: TrailerPublishedMark } | null>(null);
-  // The finished trailer of the documentary on screen: it has its own row in the clip list
-  const [trailerSummary, setTrailerSummary] = useState<TrailerSummary | null>(null);
-  // Its "published" mark counts for the order of the documentary list, as a clip's does
+  // "Published" marks of the two trailers kept on GitHub (made from any device while the Mac was off)
+  const [trailerRemoteMarks, setTrailerRemoteMarks] = useState<{ docId: string; marks: Partial<Record<TrailerSlot, TrailerPublishedMark>> } | null>(null);
+  // The documentary's two trailers: the one shown in the panel, and each finished one (its own row in the clip list)
+  const [trailerSlot, setTrailerSlot] = useState<TrailerSlot>(1);
+  const [trailerSummaries, setTrailerSummaries] = useState<Partial<Record<TrailerSlot, TrailerSummary | null>>>({});
+  const trailerSummaryRows = TRAILER_SLOTS.map((slot) => trailerSummaries[slot]).filter(
+    (t): t is TrailerSummary => Boolean(t && t.docId === selectedDocId)
+  );
+  // Their "published" marks count for the order of the documentary list, as a clip's does
   useEffect(() => {
-    if (!trailerSummary) return;
-    reportViralTrailerPublished(trailerSummary.docId, trailerSummary.published ? trailerSummary.publishedAt : 0);
-  }, [trailerSummary]);
+    for (const t of TRAILER_SLOTS.map((slot) => trailerSummaries[slot])) {
+      if (t) reportViralTrailerPublished(t.docId, t.published ? t.publishedAt : 0, t.slot);
+    }
+  }, [trailerSummaries]);
   useEffect(() => {
+    setTrailerSlot(1);
     if (!selectedDocId) return;
     let cancelled = false;
     const docId = selectedDocId;
     // A mark made here that the Mac never got is sent again
-    const waiting = readViralPublishedQueue()[docId]?.[VIRAL_TRAILER_MARK_ID];
-    if (waiting) {
-      void sendViralPublishedMarkToMac(docId, VIRAL_TRAILER_MARK_ID, waiting).then((ok) => {
-        if (ok) dropViralPublishedFromQueue(docId, VIRAL_TRAILER_MARK_ID, Number(waiting.at) || 0);
-      });
+    for (const slot of TRAILER_SLOTS) {
+      const markId = viralTrailerMarkId(slot);
+      const waiting = readViralPublishedQueue()[docId]?.[markId];
+      if (waiting) {
+        void sendViralPublishedMarkToMac(docId, markId, waiting).then((ok) => {
+          if (ok) dropViralPublishedFromQueue(docId, markId, Number(waiting.at) || 0);
+        });
+      }
     }
     void fetchViralPublishedMarksFromGitHub(docId).then((remote) => {
-      const m = remote?.marks?.[VIRAL_TRAILER_MARK_ID];
-      if (cancelled || !m) return;
-      const mark: TrailerPublishedMark = { published: Boolean(m.published), publishedAt: m.published ? m.publishedAt : undefined, at: Number(m.at) || 0 };
-      setTrailerRemoteMark({ docId, mark });
-      // The Mac learns it too (it keeps the mark only if it is newer than its own)
-      void sendViralPublishedMarkToMac(docId, VIRAL_TRAILER_MARK_ID, mark);
+      if (cancelled || !remote) return;
+      const marks: Partial<Record<TrailerSlot, TrailerPublishedMark>> = {};
+      for (const slot of TRAILER_SLOTS) {
+        const m = remote.marks?.[viralTrailerMarkId(slot)];
+        if (!m) continue;
+        const mark: TrailerPublishedMark = { published: Boolean(m.published), publishedAt: m.published ? m.publishedAt : undefined, at: Number(m.at) || 0 };
+        marks[slot] = mark;
+        // The Mac learns it too (it keeps the mark only if it is newer than its own)
+        void sendViralPublishedMarkToMac(docId, viralTrailerMarkId(slot), mark);
+      }
+      setTrailerRemoteMarks({ docId, marks });
     });
     return () => {
       cancelled = true;
@@ -3802,53 +3817,87 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           </div>
         </div>
 
-        {/* The documentary's trailer: its script first (to review), then everything else in one go */}
-        {sourceMode === 'doc' && selectedDocId && (
-          <ViralTrailerPanel
-            docId={selectedDocId}
-            docTitle={String((documentaries.find((d) => d.id === selectedDocId) as any)?.title || '')}
-            api={viralApi}
-            media={viralMedia}
-            onAskGemini={(prompt) =>
-              dispatchViralGeminiOrder(buildGeminiViralPayload(prompt, documentaries.find((d) => d.id === selectedDocId) || null))
-            }
-            notify={setActionToast}
-            linkPlace={linkPlace}
-            onLinkPlace={setLinkPlace}
-            describe={(caption, hashtags) => buildViralDescription(caption, hashtags, linkPlace)}
-            pinned={(comment) => buildViralPinnedComment(comment, linkPlace, docYoutubeUrl)}
-            CopyButton={ViralCopyButton}
-            youtubeUrl={docYoutubeUrl}
-            onYoutubeUrl={setDocYoutubeUrl}
-            websiteComment={VIRAL_WEBSITE_COMMENT}
-            tapHereText={tapHereText}
-            onOtherTapHere={() => setTapHereIdx(pickViralTapHereIndex())}
-            onSummary={setTrailerSummary}
-            publishedMark={(() => {
-              const waiting = readViralPublishedQueue()[selectedDocId]?.[VIRAL_TRAILER_MARK_ID];
-              const remote = trailerRemoteMark?.docId === selectedDocId ? trailerRemoteMark.mark : null;
-              const mine: TrailerPublishedMark | null = waiting
-                ? { published: Boolean(waiting.published), publishedAt: waiting.published ? waiting.publishedAt : undefined, at: Number(waiting.at) || 0 }
-                : null;
-              return mine && remote ? (mine.at >= remote.at ? mine : remote) : mine || remote;
-            })()}
-            onPublished={(mark) => {
-              // As with a clip: the mark waits on this device until the Mac has it, or GitHub with the Mac off
-              const docId = selectedDocId;
-              // A published trailer moves its documentary to the top of the list at once
-              reportViralTrailerPublished(docId, mark.published ? mark.at : 0);
-              const q = readViralPublishedQueue();
-              q[docId] = { ...(q[docId] || {}), [VIRAL_TRAILER_MARK_ID]: mark };
-              writeViralPublishedQueue(q);
-              void sendViralPublishedMarkToMac(docId, VIRAL_TRAILER_MARK_ID, mark).then((ok) => {
-                if (ok) return dropViralPublishedFromQueue(docId, VIRAL_TRAILER_MARK_ID, mark.at);
-                void pushViralPublishedMarksToGitHub(docId, { [VIRAL_TRAILER_MARK_ID]: mark }).then((pushed) => {
-                  if (pushed) dropViralPublishedFromQueue(docId, VIRAL_TRAILER_MARK_ID, mark.at);
-                });
-              });
-            }}
-          />
-        )}
+        {/* The documentary's two trailers: each its script first (to review), then everything else in one go. Both
+            panels stay mounted (a song or a montage under way in the hidden one keeps going); the tabs pick the one shown */}
+        {sourceMode === 'doc' &&
+          selectedDocId &&
+          TRAILER_SLOTS.map((slot) => {
+            const markId = viralTrailerMarkId(slot);
+            const tabs = (
+              <div className="flex items-center gap-1" role="tablist">
+                {TRAILER_SLOTS.map((s) => {
+                  const done = trailerSummaries[s]?.docId === selectedDocId ? trailerSummaries[s] : null;
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      role="tab"
+                      aria-selected={trailerSlot === s}
+                      onClick={() => setTrailerSlot(s)}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
+                        trailerSlot === s ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
+                      }`}
+                      title={done ? `${done.title || 'Tráiler'} · ${done.durationSec}s` : 'Sin montar todavía'}
+                    >
+                      Tráiler {s}
+                      {done ? ` · ${done.template === 'timeline' ? 'Línea del tiempo' : 'Épico'}` : ''}
+                      {done?.published ? ' ✓' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+            return (
+              <div key={slot} className={trailerSlot === slot ? '' : 'hidden'}>
+                <ViralTrailerPanel
+                  docId={selectedDocId}
+                  slot={slot}
+                  slotTabs={tabs}
+                  docTitle={String((documentaries.find((d) => d.id === selectedDocId) as any)?.title || '')}
+                  api={viralApi}
+                  media={viralMedia}
+                  onAskGemini={(prompt) =>
+                    dispatchViralGeminiOrder(buildGeminiViralPayload(prompt, documentaries.find((d) => d.id === selectedDocId) || null))
+                  }
+                  notify={setActionToast}
+                  linkPlace={linkPlace}
+                  onLinkPlace={setLinkPlace}
+                  describe={(caption, hashtags) => buildViralDescription(caption, hashtags, linkPlace)}
+                  pinned={(comment) => buildViralPinnedComment(comment, linkPlace, docYoutubeUrl)}
+                  CopyButton={ViralCopyButton}
+                  youtubeUrl={docYoutubeUrl}
+                  onYoutubeUrl={setDocYoutubeUrl}
+                  websiteComment={VIRAL_WEBSITE_COMMENT}
+                  tapHereText={tapHereText}
+                  onOtherTapHere={() => setTapHereIdx(pickViralTapHereIndex())}
+                  onSummary={(summary) => setTrailerSummaries((prev) => ({ ...prev, [slot]: summary }))}
+                  publishedMark={(() => {
+                    const waiting = readViralPublishedQueue()[selectedDocId]?.[markId];
+                    const remote = trailerRemoteMarks?.docId === selectedDocId ? trailerRemoteMarks.marks[slot] || null : null;
+                    const mine: TrailerPublishedMark | null = waiting
+                      ? { published: Boolean(waiting.published), publishedAt: waiting.published ? waiting.publishedAt : undefined, at: Number(waiting.at) || 0 }
+                      : null;
+                    return mine && remote ? (mine.at >= remote.at ? mine : remote) : mine || remote;
+                  })()}
+                  onPublished={(mark) => {
+                    // As with a clip: the mark waits on this device until the Mac has it, or GitHub with the Mac off
+                    const docId = selectedDocId;
+                    // A published trailer moves its documentary to the top of the list at once
+                    reportViralTrailerPublished(docId, mark.published ? mark.at : 0, slot);
+                    const q = readViralPublishedQueue();
+                    q[docId] = { ...(q[docId] || {}), [markId]: mark };
+                    writeViralPublishedQueue(q);
+                    void sendViralPublishedMarkToMac(docId, markId, mark).then((ok) => {
+                      if (ok) return dropViralPublishedFromQueue(docId, markId, mark.at);
+                      void pushViralPublishedMarksToGitHub(docId, { [markId]: mark }).then((pushed) => {
+                        if (pushed) dropViralPublishedFromQueue(docId, markId, mark.at);
+                      });
+                    });
+                  }}
+                />
+              </div>
+            );
+          })}
 
         {/* STEP 3: WORKSPACE — VIRAL CLIPS LIST + 9:16 INTERACTIVE PLAYER + INSTAGRAM PUBLISHER */}
         {viralClips.length > 0 && selectedClip ? (
@@ -3871,35 +3920,41 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 <span className="text-[10px] text-slate-400">Score Viral</span>
               </div>
 
-              {/* The trailer is made in its own panel (above): its row takes there */}
-              {sourceMode === 'doc' && trailerSummary && trailerSummary.docId === selectedDocId && (
-                <div
-                  onClick={() =>
-                    document.querySelector('[data-viral-trailer-panel]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }
-                  className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/5 hover:border-amber-400 transition cursor-pointer space-y-1.5"
-                  title="Ir al panel del tráiler"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-black text-slate-100 leading-snug">
-                      🎬 Tráiler{trailerSummary.template === 'timeline' ? ' · Línea del tiempo' : ' · Épico'}
-                      {trailerSummary.title ? ` • ${trailerSummary.title}` : ''}
-                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/50 text-[10px] font-bold text-sky-300 whitespace-nowrap">
-                        ⬇ Descargado
-                      </span>
-                      {trailerSummary.published && (
-                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/50 text-[10px] font-bold text-emerald-300 whitespace-nowrap">
-                          ✓ Publicado
+              {/* The trailers are made in their own panel (above): each finished one has a row that takes there */}
+              {sourceMode === 'doc' &&
+                trailerSummaryRows.map((trailerSummary) => (
+                  <div
+                    key={`trailer-${trailerSummary.slot}`}
+                    onClick={() => {
+                      setTrailerSlot(trailerSummary.slot);
+                      document
+                        .querySelector(`[data-viral-trailer-panel="${trailerSummary.slot}"]`)
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/5 hover:border-amber-400 transition cursor-pointer space-y-1.5"
+                    title="Ir al panel del tráiler"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs font-black text-slate-100 leading-snug">
+                        🎬 Tráiler {trailerSummary.slot}
+                        {trailerSummary.template === 'timeline' ? ' · Línea del tiempo' : ' · Épico'}
+                        {trailerSummary.title ? ` • ${trailerSummary.title}` : ''}
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/50 text-[10px] font-bold text-sky-300 whitespace-nowrap">
+                          ⬇ Descargado
                         </span>
-                      )}
-                    </span>
+                        {trailerSummary.published && (
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/50 text-[10px] font-bold text-emerald-300 whitespace-nowrap">
+                            ✓ Publicado
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                      <span>⏱ {trailerSummary.durationSec}s</span>
+                      <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-slate-800 text-slate-300">Ver arriba ↑</span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-                    <span>⏱ {trailerSummary.durationSec}s</span>
-                    <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-slate-800 text-slate-300">Ver arriba ↑</span>
-                  </div>
-                </div>
-              )}
+                ))}
 
               {viralClips.map((clip, clipListIdx) => {
                 const isSel = clip.id === selectedClip.id;

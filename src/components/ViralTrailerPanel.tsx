@@ -24,6 +24,11 @@ interface TrailerLine {
  * a counter that runs to the key year and freezes, the climax and «HOY»). Documentaries take turns.
  */
 type TrailerTemplate = 'epic' | 'timeline';
+/**
+ * Each documentary has two trailers at once: 1 starts «Épico»; 2 starts «Línea del tiempo» when the narration
+ * has the dates for it, else a second «Épico» told differently (another title, hook, scenes and song).
+ */
+export type TrailerSlot = 1 | 2;
 const TEMPLATE_NAME: Record<TrailerTemplate, string> = { epic: 'Épico', timeline: 'Línea del tiempo' };
 interface TrailerRecipe {
   template?: TrailerTemplate;
@@ -47,7 +52,8 @@ interface TrailerInfo {
   template: {
     current: TrailerTemplate | '';
     suggested: TrailerTemplate;
-    previous: { docId: string; title: string; template: TrailerTemplate } | null;
+    /** The documentary's other trailer (this one must not repeat it), null while it has no script */
+    other?: { slot: TrailerSlot; template: TrailerTemplate; title: string; built: boolean } | null;
     /** The years the narration names; «Línea del tiempo» needs timelineMinYears different ones */
     voiceYears?: number[];
     timelineMinYears?: number;
@@ -72,6 +78,7 @@ export interface TrailerPublishedMark {
 /** The finished trailer as the clip list names it */
 export interface TrailerSummary {
   docId: string;
+  slot: TrailerSlot;
   title: string;
   durationSec: number;
   published: boolean;
@@ -130,6 +137,10 @@ function estimateTrailerSec(r: TrailerRecipe): number {
 
 export function ViralTrailerPanel(props: {
   docId: string;
+  /** Which of the documentary's two trailers this panel shows */
+  slot: TrailerSlot;
+  /** The switch between the two trailers, shown in the panel's header */
+  slotTabs?: React.ReactNode;
   docTitle: string;
   api: (pathname: string) => string;
   media: (url: string) => string;
@@ -158,7 +169,7 @@ export function ViralTrailerPanel(props: {
   /** What the clip list shows of the trailer (null while there is none made) */
   onSummary?: (summary: TrailerSummary | null) => void;
 }) {
-  const { docId, api, media } = props;
+  const { docId, slot, api, media } = props;
   // The studio's notices show at the top of Viral Clips, out of sight while this panel is in view: the last
   // one is also shown here, under the panel's buttons
   const [note, setNote] = useState('');
@@ -214,7 +225,7 @@ export function ViralTrailerPanel(props: {
 
   const load = async (): Promise<TrailerInfo | null> => {
     try {
-      const resp = await fetch(api(`/api/viral-clips/trailer?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' });
+      const resp = await fetch(api(`/api/viral-clips/trailer?docId=${encodeURIComponent(docId)}&slot=${slot}`), { cache: 'no-store' });
       const data = resp.ok ? await resp.json() : null;
       // An answer for the documentary shown before is dropped: nothing of it stays under this one
       if (docId !== docIdRef.current) return null;
@@ -243,7 +254,7 @@ export function ViralTrailerPanel(props: {
       // The Mac does not answer: the copy of the texts kept on GitHub is shown meanwhile
       if (!infoRef.current) {
         try {
-          const safeId = docId.replace(/[^a-zA-Z0-9_-]+/g, '_');
+          const safeId = `${docId.replace(/[^a-zA-Z0-9_-]+/g, '_')}${slot === 2 ? '_2' : ''}`;
           const resp = await fetch(`${import.meta.env.BASE_URL}data/viral_trailer_${safeId}.json?t=${Date.now()}`, { cache: 'no-store' });
           const copy = resp.ok ? await resp.json() : null;
           if (copy && String(copy.docId || '') === docIdRef.current && (copy.socialCaption || copy.pinnedComment)) {
@@ -299,6 +310,7 @@ export function ViralTrailerPanel(props: {
       summaryBuiltAt
         ? {
             docId,
+            slot,
             title: summaryTitle,
             durationSec: summaryDur,
             published: pub.published,
@@ -334,7 +346,7 @@ export function ViralTrailerPanel(props: {
       const resp = await fetch(api('/api/viral-clips/trailer/texts'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, ...texts }),
+        body: JSON.stringify({ docId, slot, ...texts }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) {
@@ -358,7 +370,7 @@ export function ViralTrailerPanel(props: {
     if (d?.recipe && Number(d.at) > waitingScriptSince) {
       setWaitingScriptSince(0);
       setOpen(true);
-      notify('🎬 Gemini escribió el guion del tráiler. Revísalo y, cuando esté a tu gusto, pulsa «Crear el tráiler».');
+      notify(`🎬 Gemini escribió el guion del Tráiler ${slot}. Revísalo y, cuando esté a tu gusto, pulsa «Crear el tráiler».`);
     } else if (Number(d?.errorAt) > waitingScriptSince) {
       setWaitingScriptSince(0);
       notify(`⚠️ El guion del tráiler llegó incompleto (${d?.error || 'no se pudo leer'}). Vuelve a pedirlo.`);
@@ -376,14 +388,14 @@ export function ViralTrailerPanel(props: {
     if (phase === 'cover' && st === 'done') {
       setPhase('');
       setCoverCands(null);
-      notify('✅ Portada cambiada: ya es el último fotograma del tráiler (también en 07_Viral_Clips).');
+      notify(`✅ Portada cambiada: ya es el último fotograma del Tráiler ${slot} (también en 07_Viral_Clips).`);
     } else if (phase === 'cover' && st === 'error') {
       setPhase('');
       notify(`⚠️ No se pudo cambiar la portada: ${String(info?.job?.error || '').slice(0, 220)}`);
     }
     if (phase === 'render' && lastJobStatusRef.current === 'running' && st === 'done') {
       setPhase('');
-      notify('✅ Tráiler listo. Ya está en la carpeta de Viral Clips del documental.');
+      notify(`✅ Tráiler ${slot} listo. Ya está en la carpeta de Viral Clips del documental.`);
     } else if (phase === 'render' && st === 'error') {
       setPhase('');
       notify(`⚠️ El tráiler no se pudo montar: ${String(info?.job?.error || '').slice(0, 220)}`);
@@ -435,7 +447,7 @@ export function ViralTrailerPanel(props: {
       const resp = await fetch(api('/api/viral-clips/trailer/recipe'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, recipe }),
+        body: JSON.stringify({ docId, slot, recipe }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) {
@@ -464,7 +476,7 @@ export function ViralTrailerPanel(props: {
       // Scenes that live only in iCloud: the Mac brings them down and the page asks again until they are here
       for (let tries = 0; ; tries++) {
         const resp = await fetch(
-          api(`/api/viral-clips/trailer/order?docId=${encodeURIComponent(docId)}&template=${encodeURIComponent(nextTemplate)}`),
+          api(`/api/viral-clips/trailer/order?docId=${encodeURIComponent(docId)}&slot=${slot}&template=${encodeURIComponent(nextTemplate)}`),
           { cache: 'no-store' }
         );
         data = await resp.json().catch(() => ({}));
@@ -482,7 +494,7 @@ export function ViralTrailerPanel(props: {
       setWaitingScriptSince(Date.now());
       props.onAskGemini(String(data.prompt));
       notify(
-        `🎬 Pedido a Gemini: el guion del tráiler (${TEMPLATE_NAME[templateOf({ template: data.template || nextTemplate })]}). Cuando responda, aparecerá aquí para que lo revises.`
+        `🎬 Pedido a Gemini: el guion del Tráiler ${slot} (${TEMPLATE_NAME[templateOf({ template: data.template || nextTemplate })]}). Cuando responda, aparecerá aquí para que lo revises.`
       );
     } catch {
       notify('⚠️ No se pudo conectar con la Mac para pedir el guion.');
@@ -502,6 +514,13 @@ export function ViralTrailerPanel(props: {
       notify('⚠️ Suno está creando ahora una canción del documental (Etapa 8). Cuando termine, vuelve a pulsar «Crear el tráiler».');
       return false;
     }
+    // Both trailers' songs come back under the same track number: one at a time
+    const busyWith = Number((window as any).__HUELLAS_TRAILER_SONG_SLOT__) || 0;
+    if (busyWith && busyWith !== slot) {
+      notify(`⚠️ Suno está creando ahora la canción del Tráiler ${busyWith}. Cuando termine, vuelve a pulsar «Crear el tráiler».`);
+      return false;
+    }
+    (window as any).__HUELLAS_TRAILER_SONG_SLOT__ = slot;
     // The song carries no hits of its own: its booms landed off the cuts (Suno keeps no strict beat), so the
     // trailer's own effects are the only hits. Older scripts asked for war drums: the request says no to them
     const NO_HITS = 'no drums, no percussion, no booms, no hits';
@@ -541,7 +560,7 @@ export function ViralTrailerPanel(props: {
       lyricsPrompt: '',
       durationLabel: '1:30',
       // A name of its own each time: the extension picks the two new versions by it
-      songTitle: `Trailer_${safeName}_${String(Date.now()).slice(-6)}`,
+      songTitle: `Trailer${slot === 2 ? '2' : ''}_${safeName}_${String(Date.now()).slice(-6)}`,
       reuseExistingTitleMatch: false,
       trackNumber: TRAILER_SONG_TRACK,
       trackTitle: 'Tráiler',
@@ -554,7 +573,7 @@ export function ViralTrailerPanel(props: {
       const resp = await fetch(api('/api/viral-clips/trailer/music'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, audioDataUrl: dataUrl }),
+        body: JSON.stringify({ docId, slot, audioDataUrl: dataUrl }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) throw String(data.error || 'La Mac no pudo guardar la canción.');
@@ -566,6 +585,7 @@ export function ViralTrailerPanel(props: {
       return false;
     } finally {
       songWaitRef.current = null;
+      if (Number((window as any).__HUELLAS_TRAILER_SONG_SLOT__) === slot) (window as any).__HUELLAS_TRAILER_SONG_SLOT__ = 0;
     }
   };
 
@@ -591,7 +611,7 @@ export function ViralTrailerPanel(props: {
       const resp = await fetch(api('/api/viral-clips/trailer/render'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId }),
+        body: JSON.stringify({ docId, slot }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) {
@@ -617,7 +637,7 @@ export function ViralTrailerPanel(props: {
     if (!coverOpen || coverCands || !trailerFile || offline) return;
     let cancelled = false;
     setCoverLoading(true);
-    fetch(api(`/api/viral-clips/trailer/cover-candidates?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' })
+    fetch(api(`/api/viral-clips/trailer/cover-candidates?docId=${encodeURIComponent(docId)}&slot=${slot}`), { cache: 'no-store' })
       .then((r) => r.json().catch(() => ({})))
       .then((d) => {
         if (cancelled || docIdRef.current !== docId) return;
@@ -656,7 +676,7 @@ export function ViralTrailerPanel(props: {
       const resp = await fetch(api('/api/viral-clips/trailer/cover'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, clip, sec }),
+        body: JSON.stringify({ docId, slot, clip, sec }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) {
@@ -690,19 +710,24 @@ export function ViralTrailerPanel(props: {
   const field = 'w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100';
 
   return (
-    <div data-viral-trailer-panel="1" className="bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-3 text-xs scroll-mt-4">
+    <div data-viral-trailer-panel={slot} className="bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-3 text-xs scroll-mt-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="font-bold text-amber-300">🎬 Tráiler del documental</span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-bold text-amber-300">🎬 Tráileres del documental</span>
+          {props.slotTabs}
+        </div>
         <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 shrink-0">
           {offline ? 'Copia guardada · Mac apagada' : working ? 'Creándose…' : trailer ? `Listo · ${Math.round(Number(trailer.durationSec) || 0)} s` : recipe ? 'Guion por revisar' : 'Sin guion'}
         </span>
       </div>
       <p className="text-[11px] text-slate-400">
-        Un clip de más de un minuto (lo que TikTok pide para pagar) con las mejores escenas y narración propia, que manda a ver el
-        documental completo. Hay dos plantillas y se turnan de un documental al siguiente: <b className="text-slate-300">Épico</b>{' '}
-        (pantallas negras, ráfaga y pregunta) y <b className="text-slate-300">Línea del tiempo</b> (la historia por sus fechas, un
-        contador que corre hasta el año clave, el clímax y «HOY», o el epílogo con su año si el documental no llega al presente). Va en dos pasos: primero el guion, para que lo revises; después se
-        crea todo lo demás.
+        Clips de más de un minuto (lo que TikTok pide para pagar) con las mejores escenas y narración propia, que mandan a ver el
+        documental completo. Cada documental tiene dos: el <b className="text-slate-300">Tráiler 1</b> sale{' '}
+        <b className="text-slate-300">Épico</b> (pantallas negras, ráfaga y pregunta) y el <b className="text-slate-300">Tráiler 2</b>,{' '}
+        <b className="text-slate-300">Línea del tiempo</b> (la historia por sus fechas, un contador que corre hasta el año clave, el
+        clímax y «HOY», o el epílogo con su año) si la narración tiene fechas suficientes; si no, un segundo Épico con otro título,
+        otro gancho, otras escenas y otra canción. Cada uno va en dos pasos: primero el guion, para que lo revises; después se crea
+        todo lo demás.
       </p>
 
       {/* Description and comment: what gets copied when posting (also with the Mac off, from the copy on GitHub) */}
@@ -918,19 +943,19 @@ export function ViralTrailerPanel(props: {
             ))}
           </div>
           {(() => {
-            const prev = info.template?.previous || null;
-            const prevName = prev ? String(prev.title).match(/video\s*\d+/i)?.[0] || String(prev.title).slice(0, 40) : '';
-            // A documentary that already has its trailer keeps its template; the turn only decides new ones
+            const other = info.template?.other || null;
+            // A trailer that already has its script keeps its template; a new one starts as its slot says
             const own = recipe ? templateOf(recipe) : info.template?.current || '';
+            const otherName = other ? `Tráiler ${other.slot}${other.title ? ` («${other.title}»)` : ''}` : '';
             return (
               <p className="text-[10px] text-slate-500">
                 {own
-                  ? `Este tráiler es ${TEMPLATE_NAME[own]}.${own !== nextTemplate ? ` Para cambiarlo a ${TEMPLATE_NAME[nextTemplate]}, pide otro guion a Gemini.` : ''}`
-                  : prev
-                    ? prev.template === nextTemplate
-                      ? `⚠️ El último tráiler hecho (${prevName}) también fue ${TEMPLATE_NAME[prev.template]}: saldrían dos seguidos iguales.`
-                      : `El último tráiler hecho (${prevName}) fue ${TEMPLATE_NAME[prev.template]}: a este le toca ${TEMPLATE_NAME[nextTemplate]}.`
-                    : `Primer tráiler: ${TEMPLATE_NAME[nextTemplate]}.`}
+                  ? `El Tráiler ${slot} es ${TEMPLATE_NAME[own]}.${own !== nextTemplate ? ` Para cambiarlo a ${TEMPLATE_NAME[nextTemplate]}, pide otro guion a Gemini.` : ''}`
+                  : `El Tráiler ${slot} sale ${TEMPLATE_NAME[nextTemplate]}.`}
+                {other &&
+                  (other.template === nextTemplate
+                    ? ` El ${otherName} también es ${TEMPLATE_NAME[other.template]}: Gemini recibe su guion para hacer este distinto (otro título, otro gancho, otras escenas y otra canción).`
+                    : ` El ${otherName} es ${TEMPLATE_NAME[other.template]}; Gemini recibe su guion para no repetirlo.`)}
                 {!timelineFits &&
                   ` La «Línea del tiempo» no sirve aquí: la narración solo nombra ${
                     voiceYears && voiceYears.length ? voiceYears.join(', ') : 'ningún año'

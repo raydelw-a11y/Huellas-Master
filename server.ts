@@ -25059,13 +25059,18 @@ app.get('/api/viral-clips/published-summary', (_req, res) => {
       }
     }
   } catch {}
-  // A published trailer moves its documentary up the list as a clip does (it is not counted among the clips)
+  // A published trailer (either of the two) moves its documentary up the list as a clip does (it is not counted
+  // among the clips)
   try {
     for (const d of readDocumentaries() || []) {
       const id = String(d?.id || '');
       if (!id) continue;
-      const mark = viralTrailerPublished(id);
-      const at = mark.published ? mark.publishedChangedAt || Date.parse(mark.publishedAt) || 0 : 0;
+      const at = Math.max(
+        ...([1, 2] as const).map((slot) => {
+          const mark = viralTrailerPublished(viralTrailerId(id, slot));
+          return mark.published ? mark.publishedChangedAt || Date.parse(mark.publishedAt) || 0 : 0;
+        })
+      );
       if (!at) continue;
       const cur = docs[id] || { total: 0, published: 0, lastPublishedAt: 0 };
       docs[id] = { ...cur, lastPublishedAt: Math.max(cur.lastPublishedAt, at) };
@@ -25212,7 +25217,10 @@ app.post('/api/viral-clips/saved', (req, res) => {
     );
     scheduleViralPublicCopy(docId);
     // The trailer's copy on GitHub carries the documentary's YouTube link too
-    if (youtubeUrl !== prevYoutubeUrl) scheduleViralTrailerPublicCopy(docId);
+    if (youtubeUrl !== prevYoutubeUrl) {
+      scheduleViralTrailerPublicCopy(docId);
+      scheduleViralTrailerPublicCopy(viralTrailerId(docId, 2));
+    }
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudieron guardar los clips.' });
@@ -25227,20 +25235,21 @@ app.post('/api/viral-clips/published-mark', (req, res) => {
     const clipId = String(req.body?.clipId || '').trim();
     const at = Number(req.body?.at) || Date.now();
     if (!docId || !clipId) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
-    // The documentary's trailer is marked like a clip, under a reserved id (it is not in the clip list)
-    if (clipId === VIRAL_TRAILER_MARK_ID) {
-      const prev = viralTrailerPublished(docId);
+    // The documentary's trailers are marked like a clip, under a reserved id each (they are not in the clip list)
+    if (clipId === viralTrailerMarkIdOf(1) || clipId === viralTrailerMarkIdOf(2)) {
+      const tid = viralTrailerId(docId, clipId === viralTrailerMarkIdOf(2) ? 2 : 1);
+      const prev = viralTrailerPublished(tid);
       if (at > prev.publishedChangedAt) {
         const published = Boolean(req.body?.published);
         const publishedAt = String(req.body?.publishedAt || '').slice(0, 40);
-        fs.mkdirSync(viralTrailerDirFor(docId), { recursive: true });
+        fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
         writeFileAtomicUtf8(
-          viralTrailerPublishedFile(docId),
+          viralTrailerPublishedFile(tid),
           JSON.stringify({ published, publishedAt: published ? publishedAt : '', publishedChangedAt: at })
         );
-        scheduleViralTrailerPublicCopy(docId, 3000);
+        scheduleViralTrailerPublicCopy(tid, 3000);
       }
-      return res.json({ ok: true, ...viralTrailerPublished(docId) });
+      return res.json({ ok: true, ...viralTrailerPublished(tid) });
     }
     const f = viralSavedFileFor(docId);
     const data = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
@@ -25341,9 +25350,15 @@ function storeViralGeminiAnswer(docId: string, text: string): number {
       const a = text.indexOf('{');
       const b = text.lastIndexOf('}');
       const parsed = a >= 0 && b > a ? JSON.parse(text.slice(a, b + 1)) : null;
-      if (parsed?.trailer && typeof parsed.trailer === 'object') return saveViralTrailerDraft(docId, parsed.trailer, 'gemini');
+      // Trailer 2's order asks for "slot": 2; without it, the trailer the last order was for (within the hour)
+      const asked = viralTrailerAskedSlot.get(docId);
+      const said = Number(parsed?.trailer?.slot);
+      const slot: ViralTrailerSlot = said === 1 || said === 2 ? said : asked && Date.now() - asked.at < 60 * 60 * 1000 ? asked.slot : 1;
+      if (parsed?.trailer && typeof parsed.trailer === 'object') return saveViralTrailerDraft(viralTrailerId(docId, slot), parsed.trailer, 'gemini');
     } catch (e: any) {
-      return noteViralTrailerDraftError(docId, String(e?.message || 'Gemini devolvió un guion que no se pudo leer.'));
+      const asked = viralTrailerAskedSlot.get(docId);
+      const slot: ViralTrailerSlot = asked && Date.now() - asked.at < 60 * 60 * 1000 ? asked.slot : 1;
+      return noteViralTrailerDraftError(viralTrailerId(docId, slot), String(e?.message || 'Gemini devolvió un guion que no se pudo leer.'));
     }
   }
   fs.mkdirSync(VIRAL_SAVED_DIR, { recursive: true });
@@ -29450,6 +29465,17 @@ app.get('/api/viral-clips/render-jobs', (req, res) => {
 const VIRAL_TRAILERS_DIR = path.join(VIRAL_CLIPS_DIR, 'trailers');
 const viralTrailerDirName = (docId: string) => docId.replace(/[^a-zA-Z0-9_-]/g, '_');
 const viralTrailerDirFor = (docId: string) => path.join(VIRAL_TRAILERS_DIR, viralTrailerDirName(docId));
+// Each documentary has two trailers at once ("casillas"). Trailer 1 keeps the documentary's own id and folder;
+// trailer 2 lives under its id with "~2" (folder "<id>_2"): its script, voice, montage, cover, texts, published
+// mark and job never touch trailer 1's. Its first script is «Línea del tiempo» when the narration has the dates
+// for it, else a second «Épico» told differently (another title, hook, scenes and song).
+type ViralTrailerSlot = 1 | 2;
+const viralTrailerId = (docId: string, slot: ViralTrailerSlot): string => (slot === 2 ? `${docId}~2` : docId);
+const viralTrailerDocIdOf = (tid: string): string => String(tid || '').replace(/~2$/, '');
+const viralTrailerSlotOf = (tid: string): ViralTrailerSlot => (/~2$/.test(String(tid || '')) ? 2 : 1);
+const viralTrailerSlotParam = (v: any): ViralTrailerSlot => (Number(v) === 2 ? 2 : 1);
+/** The trailer's "published" mark travels as a clip's does, under this reserved id ('__trailer__2' for trailer 2). */
+const viralTrailerMarkIdOf = (slot: ViralTrailerSlot): string => (slot === 2 ? '__trailer__2' : '__trailer__');
 
 interface ViralTrailerJob {
   docId: string;
@@ -29460,7 +29486,10 @@ interface ViralTrailerJob {
   finishedAt?: number;
   error?: string;
 }
+// Keyed by the trailer's id (trailer 2: "<id>~2"): each trailer has its own job
 const viralTrailerJobs = new Map<string, ViralTrailerJob>();
+// The trailer each documentary's last script order was for (Gemini's answer comes back as plain text)
+const viralTrailerAskedSlot = new Map<string, { slot: ViralTrailerSlot; at: number }>();
 
 /** True for a file whose content is on this Mac (a file that lives only in iCloud has no blocks). */
 function viralTrailerFileHere(file: string): boolean {
@@ -29549,15 +29578,20 @@ function viralTrailerPlaces(doc: any): { audioDir: string; clipsDir: string; tag
     tag: m ? `Video_${String(m[1]).padStart(2, '0')}` : 'Video',
   };
 }
-const VIRAL_TRAILER_SONG_RE = /^Canci[oó]n_Tr[aá]iler_.*\.(mp3|m4a|wav)$/i;
+// Trailer 1's song is "Canción_Tráiler_Video_31.mp3", trailer 2's "Canción_Tráiler_2_Video_31.mp3"
+const viralTrailerSongRe = (slot: ViralTrailerSlot): RegExp =>
+  slot === 2 ? /^Canci[oó]n_Tr[aá]iler_2_.*\.(mp3|m4a|wav)$/i : /^Canci[oó]n_Tr[aá]iler_(?!2_).*\.(mp3|m4a|wav)$/i;
 const VIRAL_TRAILER_OLD_SONGS = ['musica.mp3', 'musica.wav', 'musica.m4a'];
+/** What trailer 2's files carry in their names in the documentary's folder ('' for trailer 1). */
+const viralTrailerFileMark = (slot: ViralTrailerSlot): string => (slot === 2 ? '2_' : '');
 
 /** The trailer's song: in the documentary's 02_Audio, or (older trailers, or no folder) next to the work files. */
-function findViralTrailerSong(doc: any, dir: string): string {
+function findViralTrailerSong(doc: any, dir: string, slot: ViralTrailerSlot = 1): string {
   const { audioDir } = viralTrailerPlaces(doc);
+  const re = viralTrailerSongRe(slot);
   try {
     if (audioDir && fs.existsSync(audioDir)) {
-      const hit = fs.readdirSync(audioDir).find((n) => VIRAL_TRAILER_SONG_RE.test(n.normalize('NFC')));
+      const hit = fs.readdirSync(audioDir).find((n) => re.test(n.normalize('NFC')));
       if (hit && viralTrailerFileHere(path.join(audioDir, hit))) return path.join(audioDir, hit);
     }
   } catch {}
@@ -29565,16 +29599,17 @@ function findViralTrailerSong(doc: any, dir: string): string {
 }
 
 /** Puts a song in its place (replacing the one before it). Returns the file. */
-function storeViralTrailerSong(doc: any, dir: string, data: Buffer | string, ext: string): string {
+function storeViralTrailerSong(doc: any, dir: string, data: Buffer | string, ext: string, slot: ViralTrailerSlot = 1): string {
   const { audioDir, tag } = viralTrailerPlaces(doc);
-  const target = audioDir ? path.join(audioDir, `Canción_Tráiler_${tag}.${ext}`) : path.join(dir, `musica.${ext}`);
+  const re = viralTrailerSongRe(slot);
+  const target = audioDir ? path.join(audioDir, `Canción_Tráiler_${viralTrailerFileMark(slot)}${tag}.${ext}`) : path.join(dir, `musica.${ext}`);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const tmp = `${target}.nueva`;
   if (typeof data === 'string') fs.copyFileSync(data, tmp);
   else fs.writeFileSync(tmp, data);
   try {
     if (audioDir) {
-      for (const n of fs.readdirSync(audioDir)) if (VIRAL_TRAILER_SONG_RE.test(n.normalize('NFC'))) fs.unlinkSync(path.join(audioDir, n));
+      for (const n of fs.readdirSync(audioDir)) if (re.test(n.normalize('NFC'))) fs.unlinkSync(path.join(audioDir, n));
     }
     for (const n of VIRAL_TRAILER_OLD_SONGS) if (fs.existsSync(path.join(dir, n)) && path.join(dir, n) !== data) fs.unlinkSync(path.join(dir, n));
   } catch {}
@@ -29592,53 +29627,23 @@ const viralTrailerDraftFile = (docId: string) => path.join(viralTrailerDirFor(do
 /** No trailer comes out shorter than this: TikTok only pays for videos longer than one minute. */
 const VIRAL_TRAILER_MIN_SEC = 62;
 const viralTrailerTemplateOfRecipe = (r: any): TrailerTemplate => (r?.template === 'timeline' ? 'timeline' : 'epic');
-// The two templates take turns from one documentary to the next. When each documentary's trailer got its
-// template is kept here (a new montage of an old trailer does not move it to the front of the line).
-const VIRAL_TRAILER_TEMPLATES_FILE = path.join(VIRAL_TRAILERS_DIR, 'plantillas.json');
-function readViralTrailerTemplates(): Record<string, { template: TrailerTemplate; at: number }> {
-  const raw = readJsonSafe(VIRAL_TRAILER_TEMPLATES_FILE);
-  return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-}
-function noteViralTrailerTemplate(docId: string, template: TrailerTemplate): void {
-  try {
-    const all = readViralTrailerTemplates();
-    if (all[docId]?.template === template) return;
-    all[docId] = { template, at: Date.now() };
-    fs.mkdirSync(VIRAL_TRAILERS_DIR, { recursive: true });
-    writeFileAtomicUtf8(VIRAL_TRAILER_TEMPLATES_FILE, JSON.stringify(all, null, 2));
-  } catch {}
-}
-/** The template of a documentary's trailer: the script under review's, else the finished trailer's ('' when it has neither). */
-function viralTrailerTemplateOf(docId: string): TrailerTemplate | '' {
-  const draft = readJsonSafe(viralTrailerDraftFile(docId));
-  const state = readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'));
+/** The template of a trailer: the script under review's, else the finished trailer's ('' when it has neither). */
+function viralTrailerTemplateOf(tid: string): TrailerTemplate | '' {
+  const draft = readJsonSafe(viralTrailerDraftFile(tid));
+  const state = readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'));
   const r = draft?.recipe || state?.recipe;
   return r ? viralTrailerTemplateOfRecipe(r) : '';
 }
-/**
- * The trailer that got its template last among the other documentaries (the finished one, else its script).
- * `docs` is the documentary list when the caller already read it.
- */
-function viralTrailerPrevious(docId: string, docs?: any[]): { docId: string; title: string; template: TrailerTemplate; at: number } | null {
-  const noted = readViralTrailerTemplates();
-  let best: { docId: string; title: string; template: TrailerTemplate; at: number } | null = null;
-  for (const d of docs || readDocumentaries() || []) {
-    const id = String(d?.id || '');
-    if (!id || id === docId) continue;
-    const state = readJsonSafe(path.join(viralTrailerDirFor(id), 'trailer.json'));
-    const draft = readJsonSafe(viralTrailerDraftFile(id));
-    const built = Boolean(state?.recipe) && Number(state?.builtAt) > 0;
-    const recipe = built ? state.recipe : draft?.recipe;
-    if (!recipe) continue;
-    const template = viralTrailerTemplateOfRecipe(recipe);
-    // Trailers made before this was kept: the first sign of them (their script or their montage)
-    const seen = [Number(state?.builtAt) || 0, Number(draft?.at) || 0].filter((x) => x > 0);
-    const at = noted[id]?.template === template ? Number(noted[id].at) || 0 : seen.length ? Math.min(...seen) : 0;
-    if (at && (!best || at > best.at)) best = { docId: id, title: String(d?.title || ''), template, at };
-  }
-  return best;
+/** The documentary's other trailer, as its next script must not repeat it (null when it has none yet). */
+function viralTrailerOther(tid: string): { slot: ViralTrailerSlot; template: TrailerTemplate; recipe: any; built: boolean } | null {
+  const slot: ViralTrailerSlot = viralTrailerSlotOf(tid) === 2 ? 1 : 2;
+  const otherTid = viralTrailerId(viralTrailerDocIdOf(tid), slot);
+  const state = readJsonSafe(path.join(viralTrailerDirFor(otherTid), 'trailer.json'));
+  const draft = readJsonSafe(viralTrailerDraftFile(otherTid));
+  const built = Boolean(state?.recipe) && Number(state?.builtAt) > 0;
+  const recipe = draft?.recipe || state?.recipe;
+  return recipe ? { slot, template: viralTrailerTemplateOfRecipe(recipe), recipe, built } : null;
 }
-/** The template a documentary's script is asked in: its own, or the one the last trailer made did not use. */
 /**
  * The different years the documentary's narration names (four digits, or three after «año»). «Línea del
  * tiempo» tells the story by its dates: it needs at least VIRAL_TRAILER_TIMELINE_MIN_YEARS of them (the Video 30
@@ -29655,21 +29660,26 @@ function viralTrailerVoiceYears(doc: any): number[] {
   return [...years].sort((a, b) => a - b);
 }
 
-function viralTrailerSuggestedTemplate(
-  docId: string,
-  previous?: ReturnType<typeof viralTrailerPrevious>,
-  doc?: any
-): TrailerTemplate {
-  // A documentary without enough dates of its own always goes «Épico»
-  if (doc && viralTrailerVoiceYears(doc).length < VIRAL_TRAILER_TIMELINE_MIN_YEARS) return 'epic';
-  const own = viralTrailerTemplateOf(docId);
+/**
+ * The template a trailer's next script is asked in: its own when it has one; else trailer 1 goes «Épico» and
+ * trailer 2 «Línea del tiempo» (or «Épico» when the narration has too few dates, or trailer 1 is already a
+ * «Línea del tiempo»).
+ */
+function viralTrailerSuggestedTemplate(tid: string, doc?: any): TrailerTemplate {
+  const fits = !doc || viralTrailerVoiceYears(doc).length >= VIRAL_TRAILER_TIMELINE_MIN_YEARS;
+  if (!fits) return 'epic';
+  const own = viralTrailerTemplateOf(tid);
   if (own) return own;
-  const prev = previous === undefined ? viralTrailerPrevious(docId) : previous;
-  return prev ? (prev.template === 'epic' ? 'timeline' : 'epic') : 'epic';
+  if (viralTrailerSlotOf(tid) === 1) return 'epic';
+  return viralTrailerOther(tid)?.template === 'timeline' ? 'epic' : 'timeline';
 }
 
-/** Saves a trailer script as the documentary's draft (Gemini's, or the one edited on the page). Returns its instant. */
-function saveViralTrailerDraft(docId: string, raw: any, source: 'gemini' | 'manual'): number {
+/**
+ * Saves a trailer script as the draft of trailer `tid` (Gemini's, or the one edited on the page). Returns its
+ * instant. `tid` is the documentary's id for trailer 1, "<id>~2" for trailer 2.
+ */
+function saveViralTrailerDraft(tid: string, raw: any, source: 'gemini' | 'manual'): number {
+  const docId = viralTrailerDocIdOf(tid);
   const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
   if (!doc) throw new Error('No se encontró el documental.');
   const numbers = new Set<number>();
@@ -29686,13 +29696,12 @@ function saveViralTrailerDraft(docId: string, raw: any, source: 'gemini' | 'manu
   if (!recipe.title || recipe.lines.length < (recipe.template === 'timeline' ? 6 : 4)) throw new Error('El guion del tráiler llegó incompleto.');
   // The publication texts are saved on their own (POST …/trailer/texts): a script edited on the page, or one
   // that came without them, keeps the ones the documentary already has
-  const kept = viralTrailerTexts(docId);
+  const kept = viralTrailerTexts(tid);
   if (source === 'manual' || !recipe.socialCaption) Object.assign(recipe, { socialCaption: kept.socialCaption || undefined, hashtags: kept.hashtags || undefined, pinnedComment: kept.pinnedComment || undefined });
   const at = Date.now();
-  fs.mkdirSync(viralTrailerDirFor(docId), { recursive: true });
-  writeFileAtomicUtf8(viralTrailerDraftFile(docId), JSON.stringify({ recipe, at, source }));
-  noteViralTrailerTemplate(docId, viralTrailerTemplateOfRecipe(recipe));
-  scheduleViralTrailerPublicCopy(docId);
+  fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
+  writeFileAtomicUtf8(viralTrailerDraftFile(tid), JSON.stringify({ recipe, at, source }));
+  scheduleViralTrailerPublicCopy(tid);
   return at;
 }
 
@@ -29719,8 +29728,7 @@ function viralTrailerTexts(docId: string): { title: string; socialCaption: strin
   };
 }
 // "Published" mark of the trailer (set by hand, with its date), kept apart from the montage so a new one never
-// loses it. It travels as a clip's mark does, under this reserved id.
-const VIRAL_TRAILER_MARK_ID = '__trailer__';
+// loses it. It travels as a clip's mark does, under a reserved id (viralTrailerMarkIdOf).
 function viralTrailerPublishedFile(docId: string): string {
   return path.join(viralTrailerDirFor(docId), 'publicado.json');
 }
@@ -29733,16 +29741,24 @@ function viralTrailerPublished(docId: string): { published: boolean; publishedAt
     publishedChangedAt: Number(raw?.publishedChangedAt) || 0,
   };
 }
-// Copy of the trailer's texts on GitHub Pages (docs/data/viral_trailer_<docId>.json): with the Mac off, the
-// phone still shows the description and the comment with their copy buttons, as with every viral clip.
+// Copy of the trailer's texts on GitHub Pages (docs/data/viral_trailer_<docId>.json, trailer 2 in
+// viral_trailer_<docId>_2.json): with the Mac off, the phone still shows the description and the comment with
+// their copy buttons, as with every viral clip.
 const viralTrailerPublicCopyTimers = new Map<string, NodeJS.Timeout>();
-async function pushViralTrailerPublicCopy(docId: string): Promise<void> {
+async function pushViralTrailerPublicCopy(tid: string): Promise<void> {
   try {
-    const texts = viralTrailerTexts(docId);
+    const texts = viralTrailerTexts(tid);
     if (!texts.socialCaption && !texts.pinnedComment) return;
+    const docId = viralTrailerDocIdOf(tid);
     const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
-    const copy = { docId, ...texts, youtubeUrl: String(readJsonSafe(viralSavedFileFor(docId))?.youtubeUrl || doc?.youtubeUrl || ''), ...viralTrailerPublished(docId) };
-    const fileName = `viral_trailer_${docId.replace(/[^a-zA-Z0-9_-]+/g, '_')}.json`;
+    const copy = {
+      docId,
+      slot: viralTrailerSlotOf(tid),
+      ...texts,
+      youtubeUrl: String(readJsonSafe(viralSavedFileFor(docId))?.youtubeUrl || doc?.youtubeUrl || ''),
+      ...viralTrailerPublished(tid),
+    };
+    const fileName = `viral_trailer_${tid.replace(/[^a-zA-Z0-9_-]+/g, '_')}.json`;
     const body = JSON.stringify(copy, null, 2);
     writePublicDataCopy(fileName, copy);
     const token = getLocalGitHubToken();
@@ -29803,7 +29819,47 @@ function noteViralTrailerDraftError(docId: string, error: string): number {
  * big impact. Every scene offered is on this Mac; still images are marked so Gemini avoids them. One line (a
  * line break in Gemini's box would send the order half written).
  */
-function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic'): string {
+function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic', slot: ViralTrailerSlot = 1): string {
+  const order = buildViralTrailerOrderBody(doc, template, viralTrailerId(String(doc?.id || ''), slot));
+  // Trailer 2's answer says so, so it lands in its own place (the answer arrives as text, like every Gemini answer)
+  return slot === 2 ? order.replace('{"trailer":{"template":', '{"trailer":{"slot":2,"template":') : order;
+}
+
+/**
+ * What the order says about the documentary's other trailer, so this one comes out different: another title,
+ * hook and angle, few of its scenes (never its opening or end card ones) and a song of another character.
+ */
+function viralTrailerOtherRule(tid: string, template: TrailerTemplate): string {
+  const other = viralTrailerOther(tid);
+  if (!other) return '';
+  const r = other.recipe || {};
+  const clean = (t: any, max: number) => String(t || '').replace(/\s+/g, ' ').replace(/[|"]/g, "'").trim().slice(0, max);
+  const lines: any[] = Array.isArray(r.lines) ? r.lines : [];
+  const first = Number(lines[0]?.clips?.[0]) || 0;
+  const hero = (Array.isArray(r.hero) ? r.hero : []).map(Number).filter((n: number) => n > 0);
+  const used = [
+    ...new Set<number>(
+      [...lines.flatMap((l: any) => (Array.isArray(l?.clips) ? l.clips : [])), ...['rush', 'burst'].flatMap((k) => (Array.isArray(r[k]) ? r[k] : []))]
+        .map(Number)
+        .filter((n: number) => n > 0)
+    ),
+  ];
+  const name = other.template === 'timeline' ? 'TIMELINE' : 'EPIC';
+  return [
+    `THE DOCUMENTARY ALREADY HAS ANOTHER TRAILER (${name}), posted apart from this one, so this one must feel like a DIFFERENT trailer, never a copy of it.`,
+    `Its title is "${clean(r.title, 60)}": use another title. Its hook is "${clean(lines[0]?.text, 160)}": open on a different person, moment or contradiction of the story.`,
+    other.template === template
+      ? `Both trailers use the same template: build this one around another thread of the story (another protagonist, another turning point at its center), with other figures and other facts where the VOICE texts allow it.`
+      : '',
+    `Never reuse its sentences.`,
+    `SCENES OF THE OTHER TRAILER: never open with scene #${first || '?'}${hero.length ? `, never use its end card scenes (${hero.map((n: number) => `#${n}`).join(' ')})` : ''} and use as few as possible of the scenes it already used (${used.map((n) => `#${n}`).join(' ')}).`,
+    r.musicPrompt ? `ITS SONG was "${clean(r.musicPrompt, 220)}": ask for a song of another character (other lead instruments and another mood), keeping every MUSIC rule below.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: string): string {
   // Scenes that live only in iCloud come down first (the page asks again until they are here); after 15
   // minutes a scene that has not come is left out
   const files = viralTrailerSceneFiles(doc);
@@ -29833,6 +29889,8 @@ function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic'): s
   if (scenes.length < 20) throw new Error('Las escenas de este documental no están en esta Mac: no hay con qué montar el tráiler.');
   const title = clean(doc.publishTitle || doc.title).replace(/^video\s*\d+\s*[—–:-]?\s*/i, '');
   const publicationTexts = `PUBLICATION TEXTS (neutral Spanish, for a cold viewer who has never seen the channel): "socialCaption" is 2 or 3 short sentences: where, when and who; the strongest fact of the trailer; and an open question that makes people want the full documentary. No links and no invitations like "mira el video completo" (a fixed closing paragraph is added automatically). "hashtags" holds EXACTLY 5 hashtags about this documentary, each made of EXACTLY TWO Spanish words joined in CamelCase without accents (#NuevaYork #HistoriaReal), and no word repeated between hashtags. "pinnedComment" is 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the topic that people want to answer; it must not mention YouTube, the channel, the documentary or any link.`;
+  // The documentary's other trailer, when it has one: this one must not repeat it
+  const otherRule = viralTrailerOtherRule(tid, template);
   if (template === 'timeline') {
     // As many dates as the narration has years for (3 to 5), each a different year, plus the climax's
     const voiceYears = viralTrailerVoiceYears(doc);
@@ -29843,6 +29901,7 @@ function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic'): s
     return [
       `Act as the editor of a cinema trailer for vertical short video (Reels, Shorts, TikTok). Write a TIMELINE TRAILER SCRIPT of the documentary "${title}", in neutral Latin American Spanish, 72 to 80 seconds long (it must last more than one minute), built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it). The story is told through its DATES: each year appears big on screen with one sentence; then the years run faster and faster towards the key year, the counter freezes on it and the climax hits; then it jumps to today (or, when the documentary does not reach the present, to its epilogue).`,
       `GOAL: stop the thumb in the first two seconds, hold the viewer to the last second and leave them wanting the full documentary. Cinematic, its OWN narration (never copy the documentary's sentences), no graphics.`,
+      otherRule,
       `LINES, in this exact order, ${dates + 3} lines in all: LINES 1 TO ${dates} are the DATES, in chronological order, each with its "year": line 1 is the beginning (the founding, the origin, the first step) and must already intrigue; lines 2 to ${dates} are the turning points, each one raising the stakes. LINE ${climaxN} is the CLIMAX: the year when everything changes or breaks (the fall, the conquest, the disaster, the discovery). LINE ${todayN} is TODAY or the EPILOGUE, and ends with an open question the trailer does not answer: when the VOICE texts speak of what remains today (ruins, the place now, a monument, a legacy that lasts), it is TODAY, its "year" is exactly "HOY" and it says what remains; when they do not reach the present, it is the EPILOGUE, its "year" is the year of the last event the documentary tells (later than the climax, taken from the VOICE texts) and it says how the story ended. Never write "HOY" if the documentary does not speak of the present. LINE ${dates + 3} is exactly: "El documental completo, ya en YouTube." (no year).`,
       `WORDS: one sentence per line. Dates: 10 to 15 words each. Climax: 8 to 13 words, the hardest sentence of the trailer. Today or epilogue: 10 to 15 words. ${words} words in all.`,
       `YEARS: "year" holds only the year in digits ("1325"); before Christ, a minus sign ("-480"). ${climaxN} DIFFERENT years for lines 1 to ${climaxN}, each one LATER than the one before: never the same year on two lines (an event with no year of its own is left out, never given the previous line's year). All of them taken from the VOICE texts below, which name these years: ${voiceYears.join(', ')}. Line ${todayN}: "HOY" for today, or the epilogue's year (later than the climax's). Never invent a year.`,
@@ -29858,11 +29917,14 @@ function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic'): s
       clean(BRAND_SAFETY_LEXICAL_RULE_EN),
       `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"timeline","title":"...","lines":[{"year":"1325","text":"...","display":"...","clips":[1,2,3]}],"rush":[...],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}}`,
       `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
-    ].join('   |   ');
+    ]
+      .filter(Boolean)
+      .join('   |   ');
   }
   const rules = [
     `Act as the editor of a cinema trailer for vertical short video (Reels, Shorts, TikTok). Write the TRAILER SCRIPT of the documentary "${title}", in neutral Latin American Spanish, 65 to 75 seconds long (it must last more than one minute), built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it).`,
     `GOAL: stop the thumb in the first two seconds, hold the viewer to the last second and leave them wanting the full documentary. Fast cuts, cinematic, its OWN narration (never copy the documentary's sentences), no graphics.`,
+    otherRule,
     `LINES: 7 or 8 spoken lines, 9 to 17 words each, 115 to 135 words in all. LINE 1 is the HOOK: a person in immediate danger, a brutal contradiction or a question that hurts — never a technical fact. Each following line raises the stakes. The SECOND TO LAST line ends with an open question the trailer does not answer. The LAST line is exactly: "El documental completo, ya en YouTube."`,
     `FACTS: only facts, figures and names that appear in the VOICE texts below. Never invent.`,
     `NUMBERS: in "text" write every number in words as it is spoken ("mil novecientos treinta"); when a line has numbers add "display" with the same sentence using digits ("1930"), without thousands separators ("3439", never "3,439"). No "display" when the line has no numbers.`,
@@ -29877,7 +29939,7 @@ function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic'): s
     `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"epic","title":"...","lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}}`,
     `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
   ];
-  return rules.join('   |   ');
+  return rules.filter(Boolean).join('   |   ');
 }
 
 /** Decodes audio with ffmpeg to 32-bit float samples (interleaved when stereo). `args` hold the input and its format. */
@@ -30115,11 +30177,14 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
   };
 }
 
-async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrailerJob) {
+async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailerJob) {
   const setStep = (step: string, pct: number) => {
     job.step = step;
     job.pct = pct;
   };
+  // `tid` names the trailer (trailer 2: "<id>~2"); `docId` is its documentary's
+  const docId = viralTrailerDocIdOf(tid);
+  const slot = viralTrailerSlotOf(tid);
   const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
   if (!doc) throw new Error('No se encontró el documental.');
   // The documentary's scenes that are on this Mac (a file that lives only in iCloud is never read). The ones
@@ -30146,7 +30211,7 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   }
   if (!recipe.title) throw new Error('El tráiler no tiene título.');
   const template = viralTrailerTemplateOfRecipe(recipe);
-  const dir = viralTrailerDirFor(docId);
+  const dir = viralTrailerDirFor(tid);
   const workDir = path.join(dir, 'trabajo');
   fs.mkdirSync(workDir, { recursive: true });
   const stamp = Date.now();
@@ -30166,11 +30231,11 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   // 2. The plan. With a song of its own, the trailer is cut on the song's beat: the song is brought to the
   // nearest tempo whose beat is a whole even number of frames (a stretch of a few percent, pitch untouched)
   setStep('Montaje del tráiler', 32);
-  let musicFile = findViralTrailerSong(doc, dir);
+  let musicFile = findViralTrailerSong(doc, dir, slot);
   // A song still next to the work files (older trailers) moves to the documentary's audio folder
   if (musicFile && path.dirname(musicFile) === dir && viralTrailerPlaces(doc).audioDir) {
     try {
-      musicFile = storeViralTrailerSong(doc, dir, musicFile, path.extname(musicFile).slice(1).toLowerCase());
+      musicFile = storeViralTrailerSong(doc, dir, musicFile, path.extname(musicFile).slice(1).toLowerCase(), slot);
     } catch {}
   }
   let music: { analysis: TrailerMusicAnalysis; gridBpm: number; tempo: number; sync: boolean } | null = null;
@@ -30711,9 +30776,11 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
         .replace(/[^a-zA-Z0-9]+/g, '_')
         .replace(/^_+|_+$/g, '')
         .slice(0, 80);
-      const docCopy = path.join(places.clipsDir, `${places.tag}_Trailer_${safeTitle}.mp4`);
+      // Trailer 2 goes as "Video_31_Trailer2_…" (never mistaken for trailer 1's "Video_31_Trailer_…")
+      const kind = slot === 2 ? 'Trailer2' : 'Trailer';
+      const docCopy = path.join(places.clipsDir, `${places.tag}_${kind}_${safeTitle}.mp4`);
       for (const n of fs.readdirSync(places.clipsDir)) {
-        if (new RegExp(`^${places.tag}_Trailer_.*\\.mp4$`).test(n) && path.join(places.clipsDir, n) !== docCopy) fs.unlinkSync(path.join(places.clipsDir, n));
+        if (new RegExp(`^${places.tag}_${kind}_.*\\.mp4$`).test(n) && path.join(places.clipsDir, n) !== docCopy) fs.unlinkSync(path.join(places.clipsDir, n));
       }
       fs.copyFileSync(path.join(dir, fileName), docCopy);
       savedInDocFolder = docCopy;
@@ -30724,7 +30791,7 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   if (places.audioDir) {
     try {
       fs.mkdirSync(places.audioDir, { recursive: true });
-      const voiceCopy = path.join(places.audioDir, `Voz_Tráiler_${places.tag}.mp3`);
+      const voiceCopy = path.join(places.audioDir, `Voz_Tráiler_${viralTrailerFileMark(slot)}${places.tag}.mp3`);
       await new Promise<void>((resolve) => {
         execFile(ffmpegBin, ['-hide_banner', '-v', 'error', '-y', '-i', voiceFile, '-codec:a', 'libmp3lame', '-b:a', '192k', voiceCopy], { timeout: 120000 }, () => resolve());
       });
@@ -30732,9 +30799,10 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
   }
   const state = {
     docId,
+    slot,
     fileName,
     savedInDocFolder,
-    url: `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/${fileName}`,
+    url: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/${fileName}`,
     durationSec: Number(timeline.totalSec.toFixed(3)),
     builtAt: stamp,
     loudnessLufs: Number.isFinite(integrated) ? Number((integrated + graphInput.mixGainDb).toFixed(1)) : null,
@@ -30821,56 +30889,57 @@ async function renderViralTrailer(docId: string, rawRecipe: any, job: ViralTrail
     coverArt,
     coverShots,
     cover: null,
-    coverUrl: fs.existsSync(path.join(coverDir, 'auto.png')) ? `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/portada/auto.png?v=${stamp}` : '',
+    coverUrl: fs.existsSync(path.join(coverDir, 'auto.png')) ? `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/portada/auto.png?v=${stamp}` : '',
   });
   writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(state));
   // The cover chosen for the previous montage stays, as long as its scene is still in the trailer
   if (previousCover && coverShots.some((c: any) => c.clip === Number(previousCover.clip))) {
     try {
       setStep('Portada elegida', 98);
-      Object.assign(state, await applyViralTrailerCover(docId, previousCover));
+      Object.assign(state, await applyViralTrailerCover(tid, previousCover));
     } catch (e) {
       console.warn('[Tráiler] No se pudo poner la portada elegida:', e);
     }
   }
-  noteViralTrailerTemplate(docId, template);
-  scheduleViralTrailerPublicCopy(docId);
+  scheduleViralTrailerPublicCopy(tid);
   console.log(
-    `[Tráiler] ${docId} (${template === 'timeline' ? 'Línea del tiempo' : 'Épico'}): ${timeline.totalSec.toFixed(1)} s, ${sources.length} planos, ${timeline.sfx.length} efectos, mezcla ${
+    `[Tráiler] ${docId}${slot === 2 ? ' · tráiler 2' : ''} (${template === 'timeline' ? 'Línea del tiempo' : 'Épico'}): ${timeline.totalSec.toFixed(1)} s, ${sources.length} planos, ${timeline.sfx.length} efectos, mezcla ${
       Number.isFinite(integrated) ? `${integrated.toFixed(1)} → ${(integrated + graphInput.mixGainDb).toFixed(1)} LUFS` : 'sin medir'
     }`
   );
   return state;
 }
 
+// One of the documentary's two trailers (`slot` 1 or 2; 1 when it is not given)
 app.get('/api/viral-clips/trailer', (req, res) => {
   const docId = String(req.query.docId || '');
   if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
-  const state = readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'));
-  const file = state?.fileName ? path.join(viralTrailerDirFor(docId), String(state.fileName)) : '';
-  // The documentary list is read once (it is large): for this documentary and for the last trailer made
-  const docs = readDocumentaries() || [];
-  const doc = docs.find((d: any) => d && d.id === docId);
-  const song = doc ? findViralTrailerSong(doc, viralTrailerDirFor(docId)) : '';
-  const previous = viralTrailerPrevious(docId, docs);
+  const slot = viralTrailerSlotParam(req.query.slot);
+  const tid = viralTrailerId(docId, slot);
+  const state = readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'));
+  const file = state?.fileName ? path.join(viralTrailerDirFor(tid), String(state.fileName)) : '';
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const song = doc ? findViralTrailerSong(doc, viralTrailerDirFor(tid), slot) : '';
+  const other = viralTrailerOther(tid);
   res.json({
     ok: true,
+    slot,
     trailer: file && fs.existsSync(file) ? state : null,
-    job: viralTrailerJobs.get(docId) || null,
+    job: viralTrailerJobs.get(tid) || null,
     // The script being reviewed (Gemini's or the edited one); the finished trailer keeps the one it was built from
-    draft: readJsonSafe(viralTrailerDraftFile(docId)) || null,
+    draft: readJsonSafe(viralTrailerDraftFile(tid)) || null,
     song: song ? path.basename(song) : '',
-    texts: viralTrailerTexts(docId),
-    published: viralTrailerPublished(docId),
-    // The template of this documentary's script ('' with none), the one its next script is asked in (they take
-    // turns between documentaries) and the trailer made last for another documentary
+    texts: viralTrailerTexts(tid),
+    published: viralTrailerPublished(tid),
+    // The template of this trailer's script ('' with none), the one its next script is asked in, and the
+    // documentary's other trailer (its template and title), which this one must not repeat
     template: {
-      current: viralTrailerTemplateOf(docId),
-      suggested: viralTrailerSuggestedTemplate(docId, previous, doc),
+      current: viralTrailerTemplateOf(tid),
+      suggested: viralTrailerSuggestedTemplate(tid, doc),
       // The years the narration names: «Línea del tiempo» needs VIRAL_TRAILER_TIMELINE_MIN_YEARS different ones
       voiceYears: doc ? viralTrailerVoiceYears(doc) : [],
       timelineMinYears: VIRAL_TRAILER_TIMELINE_MIN_YEARS,
-      previous: previous ? { docId: previous.docId, title: previous.title, template: previous.template } : null,
+      other: other ? { slot: other.slot, template: other.template, title: String(other.recipe?.title || ''), built: other.built } : null,
     },
   });
 });
@@ -30881,18 +30950,19 @@ app.post('/api/viral-clips/trailer/texts', (req, res) => {
   try {
     const docId = String(req.body?.docId || '');
     if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    const tid = viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
     const texts = normalizeViralTrailerTexts(req.body);
     let saved = false;
-    for (const file of [path.join(viralTrailerDirFor(docId), 'trailer.json'), viralTrailerDraftFile(docId)]) {
+    for (const file of [path.join(viralTrailerDirFor(tid), 'trailer.json'), viralTrailerDraftFile(tid)]) {
       const data = readJsonSafe(file);
       if (!data?.recipe) continue;
       Object.assign(data.recipe, { socialCaption: texts.socialCaption, hashtags: texts.hashtags, pinnedComment: texts.pinnedComment });
       writeFileAtomicUtf8(file, JSON.stringify(data));
       saved = true;
     }
-    if (!saved) return res.status(400).json({ ok: false, error: 'Este documental aún no tiene guion de tráiler.' });
-    scheduleViralTrailerPublicCopy(docId, 3000);
-    res.json({ ok: true, texts: viralTrailerTexts(docId) });
+    if (!saved) return res.status(400).json({ ok: false, error: 'Este tráiler aún no tiene guion.' });
+    scheduleViralTrailerPublicCopy(tid, 3000);
+    res.json({ ok: true, texts: viralTrailerTexts(tid) });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: String(err?.message || 'No se pudieron guardar los textos.') });
   }
@@ -30904,9 +30974,11 @@ app.get('/api/viral-clips/trailer/order', (req, res) => {
     const docId = String(req.query.docId || '');
     const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
     if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
-    // The template chosen on the page, or the documentary's turn
+    const slot = viralTrailerSlotParam(req.query.slot);
+    const tid = viralTrailerId(docId, slot);
+    // The template chosen on the page, or the trailer's own (trailer 1 «Épico», trailer 2 «Línea del tiempo» when it fits)
     const asked = String(req.query.template || '');
-    const template: TrailerTemplate = asked === 'timeline' || asked === 'epic' ? asked : viralTrailerSuggestedTemplate(docId, undefined, doc);
+    const template: TrailerTemplate = asked === 'timeline' || asked === 'epic' ? asked : viralTrailerSuggestedTemplate(tid, doc);
     if (template === 'timeline') {
       const years = viralTrailerVoiceYears(doc);
       if (years.length < VIRAL_TRAILER_TIMELINE_MIN_YEARS) {
@@ -30916,7 +30988,10 @@ app.get('/api/viral-clips/trailer/order', (req, res) => {
         });
       }
     }
-    res.json({ ok: true, template, prompt: buildViralTrailerOrder(doc, template) });
+    const prompt = buildViralTrailerOrder(doc, template, slot);
+    // Which trailer the answer belongs to, in case Gemini leaves out the "slot" the order asks for
+    viralTrailerAskedSlot.set(docId, { slot, at: Date.now() });
+    res.json({ ok: true, slot, template, prompt });
   } catch (err: any) {
     res.status(err?.downloading ? 202 : 400).json({
       ok: false,
@@ -30931,8 +31006,9 @@ app.post('/api/viral-clips/trailer/recipe', (req, res) => {
   try {
     const docId = String(req.body?.docId || '');
     if (!docId || !req.body?.recipe) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
-    const at = saveViralTrailerDraft(docId, req.body.recipe, 'manual');
-    res.json({ ok: true, at, draft: readJsonSafe(viralTrailerDraftFile(docId)) });
+    const tid = viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
+    const at = saveViralTrailerDraft(tid, req.body.recipe, 'manual');
+    res.json({ ok: true, at, draft: readJsonSafe(viralTrailerDraftFile(tid)) });
   } catch (err: any) {
     res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo guardar el guion.') });
   }
@@ -30949,7 +31025,8 @@ app.post('/api/viral-clips/trailer/music', (req, res) => {
     const ext = /mpeg|mp3/.test(mime) ? 'mp3' : /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : '';
     const data = Buffer.from(m[2], 'base64');
     if (!ext || data.length < 50000) return res.status(400).json({ ok: false, error: 'La canción llegó vacía o en un formato que no se puede usar.' });
-    const file = storeViralTrailerSong(doc, viralTrailerDirFor(docId), data, ext);
+    const slot = viralTrailerSlotParam(req.body?.slot);
+    const file = storeViralTrailerSong(doc, viralTrailerDirFor(viralTrailerId(docId, slot)), data, ext, slot);
     res.json({ ok: true, song: path.basename(file) });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar la canción.') });
@@ -30963,8 +31040,8 @@ app.post('/api/viral-clips/trailer/music', (req, res) => {
  * work files (the export's inputs and graph: each shot's stretch and framing, where the logo, the cover title
  * and the HD badge sit) and kept as a newer montage would keep it. Returns the state, or null when it cannot.
  */
-async function backfillViralTrailerCoverData(docId: string): Promise<any | null> {
-  const dir = viralTrailerDirFor(docId);
+async function backfillViralTrailerCoverData(tid: string): Promise<any | null> {
+  const dir = viralTrailerDirFor(tid);
   const state = readJsonSafe(path.join(dir, 'trailer.json'));
   if (!state?.fileName) return null;
   if (state.coverArt && Array.isArray(state.coverShots)) return state;
@@ -31053,10 +31130,10 @@ async function backfillViralTrailerCoverData(docId: string): Promise<any | null>
     coverArt: { outW: size ? Number(size[1]) : 1440, outH: size ? Number(size[2]) : 2560, logo, title, badge },
     coverShots,
     cover: null,
-    coverUrl: fs.existsSync(path.join(coverDir, 'auto.png')) ? `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/portada/auto.png?v=${stamp}` : '',
+    coverUrl: fs.existsSync(path.join(coverDir, 'auto.png')) ? `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/portada/auto.png?v=${stamp}` : '',
   };
   writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(next));
-  console.log(`[Tráiler] ${docId}: datos de portada recuperados de los archivos de trabajo (${coverShots.length} planos)`);
+  console.log(`[Tráiler] ${tid}: datos de portada recuperados de los archivos de trabajo (${coverShots.length} planos)`);
   return next;
 }
 
@@ -31065,9 +31142,9 @@ async function backfillViralTrailerCoverData(docId: string): Promise<any | null>
  * in the trailer, with the logo, the title and the HD badge (or, with no choice, the cover the montage made).
  * Only the picture is encoded again; the sound is copied. Returns the trailer's new state.
  */
-async function applyViralTrailerCover(docId: string, choice: { clip: number; sec: number } | null, job?: ViralTrailerJob): Promise<any> {
-  const dir = viralTrailerDirFor(docId);
-  const state = (await backfillViralTrailerCoverData(docId).catch(() => null)) || readJsonSafe(path.join(dir, 'trailer.json'));
+async function applyViralTrailerCover(tid: string, choice: { clip: number; sec: number } | null, job?: ViralTrailerJob): Promise<any> {
+  const dir = viralTrailerDirFor(tid);
+  const state = (await backfillViralTrailerCoverData(tid).catch(() => null)) || readJsonSafe(path.join(dir, 'trailer.json'));
   const src = state?.fileName ? path.join(dir, String(state.fileName)) : '';
   if (!src || !fs.existsSync(src)) throw new Error('Este documental todavía no tiene tráiler.');
   const art = state.coverArt;
@@ -31177,9 +31254,9 @@ async function applyViralTrailerCover(docId: string, choice: { clip: number; sec
   const next = {
     ...state,
     fileName,
-    url: `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/${fileName}`,
+    url: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/${fileName}`,
     cover: choice ? { clip: Number(choice.clip), sec: Number(choice.sec) } : null,
-    coverUrl: `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/portada/${coverName}?v=${stamp}`,
+    coverUrl: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/portada/${coverName}?v=${stamp}`,
   };
   writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(next));
   return next;
@@ -31190,8 +31267,9 @@ async function applyViralTrailerCover(docId: string, choice: { clip: number; sec
 app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
   try {
     const docId = String(req.query.docId || '');
-    const dir = viralTrailerDirFor(docId);
-    const state = (await backfillViralTrailerCoverData(docId).catch(() => null)) || readJsonSafe(path.join(dir, 'trailer.json'));
+    const tid = viralTrailerId(docId, viralTrailerSlotParam(req.query.slot));
+    const dir = viralTrailerDirFor(tid);
+    const state = (await backfillViralTrailerCoverData(tid).catch(() => null)) || readJsonSafe(path.join(dir, 'trailer.json'));
     if (!state?.coverArt || !Array.isArray(state.coverShots)) return res.json({ ok: true, candidates: [], needsMontage: Boolean(state?.fileName) });
     const thumbs = path.join(dir, 'portada', 'miniaturas');
     fs.mkdirSync(thumbs, { recursive: true });
@@ -31227,7 +31305,7 @@ app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
             )
           );
         }
-        if (fs.existsSync(f)) out.push({ clip: c.clip, sec, role: c.role, url: `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/portada/miniaturas/${name}` });
+        if (fs.existsSync(f)) out.push({ clip: c.clip, sec, role: c.role, url: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/portada/miniaturas/${name}` });
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
@@ -31239,7 +31317,7 @@ app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
     const W = Number(art.outW) || 1440;
     const H = Number(art.outH) || 2560;
     const look = getViral916Look(docId);
-    const dirUrl = `/viral-clips-media/trailers/${viralTrailerDirName(docId)}/portada`;
+    const dirUrl = `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/portada`;
     res.json({
       ok: true,
       candidates: out.map((c) => {
@@ -31265,19 +31343,20 @@ app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
 app.post('/api/viral-clips/trailer/cover', (req, res) => {
   const docId = String(req.body?.docId || '');
   if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
-  const running = viralTrailerJobs.get(docId);
+  const tid = viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
+  const running = viralTrailerJobs.get(tid);
   if (running && running.status === 'running') return res.status(409).json({ ok: false, error: 'El tráiler se está montando: espera a que termine.' });
   const clip = Number(req.body?.clip) || 0;
   const choice = clip > 0 ? { clip, sec: Number(req.body?.sec) || 0 } : null;
   const job: ViralTrailerJob = { docId, status: 'running', step: 'Cambiando la portada', pct: 5, startedAt: Date.now() };
-  viralTrailerJobs.set(docId, job);
-  applyViralTrailerCover(docId, choice, job)
+  viralTrailerJobs.set(tid, job);
+  applyViralTrailerCover(tid, choice, job)
     .then(() => {
       job.status = 'done';
       job.step = 'Listo';
       job.pct = 100;
       job.finishedAt = Date.now();
-      scheduleViralTrailerPublicCopy(docId);
+      scheduleViralTrailerPublicCopy(tid);
     })
     .catch((err: any) => {
       job.status = 'error';
@@ -31291,14 +31370,15 @@ app.post('/api/viral-clips/trailer/cover', (req, res) => {
 app.post('/api/viral-clips/trailer/render', (req, res) => {
   const docId = String(req.body?.docId || '');
   if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
-  const running = viralTrailerJobs.get(docId);
+  const tid = viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
+  const running = viralTrailerJobs.get(tid);
   if (running && running.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
   const recipe =
-    req.body?.recipe || readJsonSafe(viralTrailerDraftFile(docId))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'))?.recipe;
-  if (!recipe) return res.status(400).json({ ok: false, error: 'Este documental todavía no tiene guion de tráiler.' });
+    req.body?.recipe || readJsonSafe(viralTrailerDraftFile(tid))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe;
+  if (!recipe) return res.status(400).json({ ok: false, error: 'Este tráiler todavía no tiene guion.' });
   const job: ViralTrailerJob = { docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
-  viralTrailerJobs.set(docId, job);
-  renderViralTrailer(docId, recipe, job)
+  viralTrailerJobs.set(tid, job);
+  renderViralTrailer(tid, recipe, job)
     .then(() => {
       job.status = 'done';
       job.step = 'Listo';
@@ -31581,15 +31661,18 @@ function buildHookBlockOrder(doc: any, scenesDoc: any): string {
   const scenes = hookSceneCatalog(scenesDoc).map((s) => `#${s.clip}${s.still ? ' [STILL]' : ''} IMAGE: ${s.image} // VOICE: ${s.voice || '(none)'}`);
   if (scenes.length < 20) throw new Error('Las escenas de este documental no están en esta Mac: no hay con qué montar el gancho.');
   const title = clean(scenesDoc.publishTitle || scenesDoc.title || doc.title).replace(/^video\s*\d+\s*[—–:-]?\s*/i, '');
-  // The documentary's Viral Clips trailer has its own script: the gancho must not repeat it
-  const trailerLines: string[] = (
-    readJsonSafe(viralTrailerDraftFile(String(scenesDoc.id)))?.recipe?.lines ||
-    readJsonSafe(path.join(viralTrailerDirFor(String(scenesDoc.id)), 'trailer.json'))?.recipe?.lines ||
-    []
-  )
+  // The documentary's two Viral Clips trailers have their own scripts: the gancho must not repeat them
+  const trailerLines: string[] = ([1, 2] as const)
+    .flatMap((slot) => {
+      const tid = viralTrailerId(String(scenesDoc.id), slot);
+      return (
+        readJsonSafe(viralTrailerDraftFile(tid))?.recipe?.lines ||
+        readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe?.lines ||
+        []
+      ).slice(0, 10);
+    })
     .map((l: any) => clean(l?.text))
-    .filter(Boolean)
-    .slice(0, 10);
+    .filter(Boolean);
   const rules = [
     `Act as the editor of a prestige history documentary. Write the COLD OPEN (we call it "gancho") that plays at the very start of the documentary "${title}", BEFORE the channel's brand intro, in neutral Latin American Spanish: about 60 seconds, built ONLY from the scenes listed at the end (each with what it shows and what the documentary's narrator says over it).`,
     `GOAL: a QUICK TOUR through the whole documentary that wakes up interest, curiosity and awe. In one minute the viewer glimpses the most striking places, people, moments and figures of the story, from its beginning to its biggest moment, and is left with a question that only the documentary answers. It is NOT a summary and it never tells the ending or the answer. It is NOT an aggressive trailer either: brisk and full of wonder, never shouting, no hype.`,
