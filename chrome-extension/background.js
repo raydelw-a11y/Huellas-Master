@@ -4547,6 +4547,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         // A pending resume would resend an order after the load: drop it so nothing is sent again
         await chrome.storage.session.remove(huellasGeminiResumeKey(reloadTabId)).catch(() => {});
+        huellasGeminiTabAssignedAt.set(reloadTabId, Date.now());
         huellasDebugLog('bg:reload-keep-order', { tabId: reloadTabId, reason: String(message.reason || '') });
         sendResponse({ ok: true });
         await chrome.tabs.reload(reloadTabId);
@@ -5052,6 +5053,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Update (user decision 2026-11-25, later): EVERY order now runs on the Neon model, whatever it asks for
     // (older pages, external asks, Deep Research, Create image).
     const wantNeon = true;
+    // Hydrogen: the second option when Neon did not answer an order (user decision 2026-12-07)
+    const wantModelKey = rawTargetModel === 'HYDROGEN' ? 'HYDROGEN' : 'NEON';
     const wantAuto = true;
 
     (async () => {
@@ -5729,10 +5732,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     return r.width > 10 && r.height > 10;
                   });
                   const txt = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                  const wantRowKey = String(argVal || '').toUpperCase();
+                  const rowNameRe = wantRowKey === 'HYDROGEN' ? /\bhydrogen\b/i : /\bneon\b/i;
+                  const rowStartRe =
+                    wantRowKey === 'HYDROGEN'
+                      ? /^(?:[✓✔]\s*)?(?:\d+(?:\.\d+)?\s*)?hydrogen\b/i
+                      : /^(?:[✓✔]\s*)?(?:\d+(?:\.\d+)?\s*)?neon\b/i;
                   const autoRow =
-                    String(argVal || '').toUpperCase() === 'NEON'
-                      ? rows.find((el) => /^(?:[✓✔]\s*)?(?:\d+(?:\.\d+)?\s*)?neon\b/i.test(txt(el))) ||
-                        rows.find((el) => /\bneon\b/i.test(txt(el)))
+                    wantRowKey === 'NEON' || wantRowKey === 'HYDROGEN'
+                      ? rows.find((el) => rowStartRe.test(txt(el))) || rows.find((el) => rowNameRe.test(txt(el)))
                       : rows.find((el) => /^(?:[✓✔]\s*)?auto(?:m[aá]tico)?\b/i.test(txt(el)));
                   if (!autoRow) return { found: false, items: rows.map((el) => txt(el).slice(0, 40)) };
                   if (isItemChecked(autoRow)) return { found: true, alreadyChecked: true };
@@ -6347,10 +6355,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           thinkingVerified = true;
         }
         if (wantAuto) {
-          const modelName = wantNeon ? 'Neon' : 'Auto';
+          const modelName = wantNeon ? (wantModelKey === 'HYDROGEN' ? 'Hydrogen' : 'Neon') : 'Auto';
           const isAutoModeLabel = (lbl) =>
             wantNeon
-              ? /\bneon\b/i.test(lbl) && !/\b(carbon|hydrogen|argon)\b/i.test(lbl)
+              ? wantModelKey === 'HYDROGEN'
+                ? /\bhydrogen\b/i.test(lbl) && !/\b(carbon|neon|argon)\b/i.test(lbl)
+                : /\bneon\b/i.test(lbl) && !/\b(carbon|hydrogen|argon)\b/i.test(lbl)
               : /\bauto(?:m[aá]tico)?\b/i.test(lbl) && !/\b(carbon|neon|hydrogen|argon)\b/i.test(lbl);
           const autoIsSelected = async () => {
             const ml = await runMainStep('READ_MODE_LABEL');
@@ -6370,10 +6380,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               continue;
             }
             await sleep(380);
-            let sel = await runMainStep('SELECT_AUTO_MODEL_DOM', wantNeon ? 'NEON' : '');
+            let sel = await runMainStep('SELECT_AUTO_MODEL_DOM', wantNeon ? wantModelKey : '');
             if (!sel?.found) {
               await sleep(350);
-              sel = await runMainStep('SELECT_AUTO_MODEL_DOM', wantNeon ? 'NEON' : '');
+              sel = await runMainStep('SELECT_AUTO_MODEL_DOM', wantNeon ? wantModelKey : '');
             }
             if (!sel?.found) diag.push(`A${attempt}: "${modelName}" no apareció en el menú [${(sel?.items || []).join(' | ')}]`);
             await sleep(420);
@@ -7804,6 +7814,9 @@ async function runPendingGeminiCommandOrder(cmd) {
 
   if (!targetTab || !targetTab.id) return;
   const tabId = targetTab.id;
+  huellasGeminiTabAssignedAt.set(tabId, Date.now());
+  // An older order's mark never stays on the tab: its answer could be taken for this one's (12/07/2026)
+  if (!finalCmd.remoteStage) await chrome.storage.local.remove(`huellasRemoteStage_${tabId}`).catch(() => {});
   if (finalCmd.remoteStage) {
     await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => {});
     await chrome.storage.local
@@ -13366,7 +13379,10 @@ async function isGeminiTabCurrentlyBusy(tab) {
     const remoteKey = `huellasRemoteStage_${tabId}`;
     const st = await chrome.storage.local.get(remoteKey);
     const rec = st && st[remoteKey];
-    if (rec && Date.now() - Number(rec.startedAt || 0) < 20 * 60 * 1000) {
+    // Only while the order is being handed to the page (12/07/2026): an order Gemini never answered left this
+    // mark for 20 minutes, the tab counted as busy and every new order opened another Gemini tab. After its
+    // first minute the page itself says whether it is working (below).
+    if (rec && Date.now() - Number(rec.startedAt || 0) < 60 * 1000) {
       return true;
     }
   } catch {}
@@ -13403,7 +13419,59 @@ async function isGeminiTabCurrentlyBusy(tab) {
   return false;
 }
 
+/** When each Gemini tab was last given an order (the tab cleaner never closes one in its first 3 minutes) */
+const huellasGeminiTabAssignedAt = new Map();
+
 async function acquireGeminiTargetTabWithWindowPolicy(payload, senderWindowId = null) {
+  const result = await acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindowId);
+  if (result && result.targetTab && result.targetTab.id) huellasGeminiTabAssignedAt.set(result.targetTab.id, Date.now());
+  return result;
+}
+
+/**
+ * One Gemini tab (user request 2026-12-07: "solo debe haber una abierta todo el tiempo", "que se cierren al
+ * terminar las pestañas extras"). Every minute, the Gemini tabs that are free are closed except one; while an
+ * order runs in a tab, that one is enough. Never closed: a tab working on an order (or given one in the last 3
+ * minutes), one still loading, a pinned one, or the one the user is looking at.
+ */
+let huellasGeminiTabCleanerRunning = false;
+async function closeExtraIdleGeminiTabs(reason = 'interval') {
+  if (huellasGeminiTabCleanerRunning) return;
+  huellasGeminiTabCleanerRunning = true;
+  try {
+    const tabs = (await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => [])).filter((t) => t && t.id);
+    if (tabs.length <= 1) return;
+    const focusedWin = await chrome.windows.getLastFocused().catch(() => null);
+    const userIsLooking = (t) => Boolean(t.active && focusedWin && focusedWin.focused && t.windowId === focusedWin.id);
+    const idle = [];
+    let busyCount = 0;
+    for (const t of tabs) {
+      // (a tab given an order in the last 3 minutes, or reloading to pick up an answer, counts as working)
+      const justAssigned = Date.now() - Number(huellasGeminiTabAssignedAt.get(t.id) || 0) < 3 * 60 * 1000;
+      if (t.status !== 'complete' || justAssigned || (await isGeminiTabCurrentlyBusy(t))) busyCount++;
+      else idle.push(t);
+    }
+    // The tab that stays when none is working: the one the user is looking at, else a documentary chat, else the first
+    const keep =
+      busyCount > 0
+        ? null
+        : idle.find(userIsLooking) || idle.find((t) => /\/app\/[a-zA-Z0-9_-]{6,}/.test(String(t.url || ''))) || idle[0];
+    for (const t of idle) {
+      if ((keep && t.id === keep.id) || t.pinned || userIsLooking(t)) continue;
+      await chrome.tabs.remove(t.id).catch(() => {});
+      huellasGeminiTabAssignedAt.delete(t.id);
+      huellasDebugLog('bg:gemini-extra-tab-closed', { tabId: t.id, reason, busyCount, url: String(t.url || '').slice(0, 80) });
+    }
+  } catch {
+  } finally {
+    huellasGeminiTabCleanerRunning = false;
+  }
+}
+setInterval(() => {
+  void closeExtraIdleGeminiTabs('interval');
+}, 60000);
+
+async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindowId = null) {
   const rawGeminiTabs = await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => []);
   const geminiTabs = await filterOutExternalAskTabs(rawGeminiTabs);
   const standaloneImgWinIds = await getStandaloneImageWindowIds();

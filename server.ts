@@ -35282,7 +35282,9 @@ const pendingDocChatAsks = new Map<
 function askGeminiInDocChat(
   docId: string,
   prompt: string,
-  timeoutMs = 300000
+  timeoutMs = 300000,
+  /** 'HYDROGEN': the second option, when Neon did not answer (12/07/2026) */
+  model: 'NEON' | 'HYDROGEN' = 'NEON'
 ): Promise<{ ok: boolean; response?: string; error?: string }> {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) return Promise.resolve({ ok: false, error: 'Prompt vacío.' });
@@ -35317,7 +35319,8 @@ function askGeminiInDocChat(
       enableHighModel: false,
       enableArgonLow: true,
       enableCarbonLow: true,
-      preferredModel: 'NEON',
+      preferredModel: model,
+      targetModel: model,
       thinkingLevel: 'LOW',
       enableDeepResearch: false,
       enableCreateImage: false,
@@ -35343,8 +35346,16 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
       doc?.downloadFolderName || '',
       `${doc?.title || ''} ${doc?.topic || ''}`.trim()
     ),
-  askGemini: (prompt, timeoutMs, docId) =>
-    docId ? askGeminiInDocChat(docId, prompt, timeoutMs) : runInternalSilentGeminiCarbonLow(prompt, timeoutMs),
+  // Neon first; when it does not answer (an order Gemini never takes, a timeout), once more on Hydrogen
+  // (user decision 2026-12-07: "pon a Hydrogen como segunda opción")
+  askGemini: async (prompt, timeoutMs, docId) => {
+    if (!docId) return runInternalSilentGeminiCarbonLow(prompt, timeoutMs);
+    const first = await askGeminiInDocChat(docId, prompt, timeoutMs);
+    if (first.ok || /sesi[oó]n|login|wrong_browser/i.test(String(first.error || ''))) return first;
+    console.warn(`[LangVersions] Neon no respondió (${String(first.error || '').slice(0, 120)}); se reintenta con Hydrogen.`);
+    const second = await askGeminiInDocChat(docId, prompt, timeoutMs, 'HYDROGEN');
+    return second.ok ? second : first;
+  },
   synthesize: (opts) => synthesizeSpeechCore({ ...opts, consistencyMode: true }),
   ffmpegPath: () => getFfmpegPath(),
   stampThumbnail: (img, orientation) => stampBrandMarksOnThumbnailServer(img, orientation),

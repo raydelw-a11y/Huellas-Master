@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 31) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 31;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 32) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 32;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -1004,8 +1004,13 @@
     targetModelName = ''
   ) {
     const wantQuickAnswers = Boolean(enableQuickAnswers);
-    // Every order runs on the Neon model (user decision 2026-11-25), whatever model it asks for
+    // Every order runs on the Neon model (user decision 2026-11-25), whatever model it asks for; Hydrogen only as
+    // the second option when Neon did not answer an order (user decision 2026-12-07)
     const wantNeonModel = true;
+    const modelKey = String(targetModelName || '').toUpperCase() === 'HYDROGEN' ? 'hydrogen' : 'neon';
+    const modelLabel = modelKey === 'hydrogen' ? 'Hydrogen' : 'Neon';
+    const modelRe = modelKey === 'hydrogen' ? /\bhydrogen\b/i : /\bneon\b/i;
+    const otherModelsRe = modelKey === 'hydrogen' ? /\b(carbon|neon|argon)\b/i : /\b(carbon|hydrogen|argon)\b/i;
     const wantHigh = !wantQuickAnswers && Boolean(enableHighModel) && !Boolean(enableArgonLow);
     const targetLevel = wantQuickAnswers ? 'QUICK_ANSWERS' : wantHigh ? 'HIGH' : 'LOW';
 
@@ -1488,7 +1493,7 @@
       try {
         hwConfig = await chrome.runtime.sendMessage({
           type: 'GEMINI_HARDWARE_CONFIGURE_MODEL_AND_TOOLS',
-          targetModel: wantNeonModel ? 'NEON' : wantQuickAnswers ? 'QUICK_ANSWERS' : wantHigh ? 'CARBON_HIGH' : 'CARBON_LOW',
+          targetModel: wantNeonModel ? modelKey.toUpperCase() : wantQuickAnswers ? 'QUICK_ANSWERS' : wantHigh ? 'CARBON_HIGH' : 'CARBON_LOW',
           enableQuickAnswers: wantQuickAnswers,
           enableHighModel: wantHigh,
           enableDeepResearch: Boolean(enableDeepResearch),
@@ -1529,7 +1534,7 @@
             return {
               btn: b,
               ok: wantNeonModel
-                ? /\bneon\b/i.test(lbl) && !/\b(carbon|hydrogen|argon)\b/i.test(lbl)
+                ? modelRe.test(lbl) && !otherModelsRe.test(lbl)
                 : /\bauto(?:m[aá]tico)?\b/i.test(lbl) && !/\b(carbon|neon|hydrogen|argon)\b/i.test(lbl),
             };
           };
@@ -1543,7 +1548,7 @@
             ).find(
               (el) =>
                 el.offsetParent !== null &&
-                (wantNeonModel ? /\bneon\b/i : /^(?:[✓✔]\s*)?auto(?:m[aá]tico)?\b/i).test(
+                (wantNeonModel ? modelRe : /^(?:[✓✔]\s*)?auto(?:m[aá]tico)?\b/i).test(
                   (el.innerText || '').replace(/\s+/g, ' ').trim()
                 )
             );
@@ -1555,8 +1560,8 @@
           if (st.ok) {
             result.thinkingOk = true;
             result.thinkingVerified = true;
-            result.verifiedModel = wantNeonModel ? 'Neon' : 'Auto';
-            result.diag.push(`Modelo ${wantNeonModel ? 'Neon' : 'Auto'}: aplicado desde la página`);
+            result.verifiedModel = wantNeonModel ? modelLabel : 'Auto';
+            result.diag.push(`Modelo ${wantNeonModel ? modelLabel : 'Auto'}: aplicado desde la página`);
           }
         } catch {}
       }
@@ -4941,7 +4946,8 @@
         const wantHighThinking = false;
         // Every order (Deep Research and Create image included) runs on Neon (user decision 2026-11-25)
         const wantNeonModel = true;
-        const orderModelName = 'Neon';
+        // Hydrogen: the second option, asked by the Mac when Neon did not answer an order (12/07/2026)
+        const orderModelName = String(payload.preferredModel || '').toUpperCase() === 'HYDROGEN' ? 'Hydrogen' : 'Neon';
         const desiredModeKey = payload.enableDeepResearch
           ? wantHighThinking
             ? 'CARBON4_HIGH_DEEP_RESEARCH'
@@ -4997,7 +5003,7 @@
               wantCreateImage,
               String(payload.aspectRatio || ''),
               false,
-              wantNeonModel ? 'NEON' : ''
+              wantNeonModel ? orderModelName.toUpperCase() : ''
             );
           const modelConfirmed = (r) => Boolean(r && r.thinkingOk && r.levelOk);
           let cfgResult = await runModelConfig();
