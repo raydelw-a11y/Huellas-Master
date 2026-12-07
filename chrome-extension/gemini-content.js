@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 32) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 32;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 33) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 33;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -2064,7 +2064,13 @@
               meta
             );
           }
-        } else if (!stillStreaming && latest.text === lastObservedText && latest.text.length > 10) {
+        } else if (
+          !stillStreaming &&
+          latest.text === lastObservedText &&
+          (latest.text.length > 10 || (latest.text.trim().length > 0 && hasFooterActions && elapsedMs >= 8000))
+        ) {
+          // A short answer (a thumbnail's text in Chinese: "鐵壁寶藏" in 10 characters) is complete once Gemini shows
+          // its copy/like bar under it; before 2.9.55 it waited for more than 10 characters until the timeout
           stableTicks++;
         } else if (!stillStreaming && latest.images.length > 0 && latest.text === lastObservedText) {
           stableTicks++;

@@ -281,6 +281,10 @@ export function serializeSrtCues(cues: Cue[]): string {
 }
 
 const SENTENCE_END = /[.!?…。！？]["'»”’)\]]*$/;
+/** A caption that ends in a name's initial ("Earl J.", "Dennis O.") or a title ("Sr.", "Dr."): the sentence goes on
+ *  in the next caption. Cutting there left the name alone in its own sentence, and languages that put the verb at
+ *  the end (Hindi, Japanese, Korean, Chinese) translated only the name (12/07/2026). */
+const NOT_SENTENCE_END = /(?:^|[\s(«"“])(?:\p{Lu}|Sr|Sra|Srta|Dr|Dra|Sto|Sta|Fr|Fray|Gral|Mons|Cap|Excmo|Ilmo)\.$/u;
 
 /** Captions joined into sentences: a sentence ends at its full stop (or before a long silence). */
 export function groupCuesIntoSentences(cues: Cue[]): Sentence[] {
@@ -298,10 +302,34 @@ export function groupCuesIntoSentences(cues: Cue[]): Sentence[] {
     const next = cues[i + 1];
     const gap = next ? next.start - c.end : Infinity;
     const chars = cur.reduce((n, x) => n + x.text.length + 1, 0);
-    if (SENTENCE_END.test(c.text) || gap >= 1.5 || chars > 420) close();
+    if ((SENTENCE_END.test(c.text) && !NOT_SENTENCE_END.test(c.text)) || gap >= 1.5 || chars > 420) close();
   }
   close();
   return out;
+}
+
+/** True when a cut before chars[at] would break a number, a date or a Latin name in Chinese/Japanese text: "1715 年 7
+ *  月 30 日至 31|日" left "日" alone at the start of the next caption (12/07/2026). Spaces around the cut are skipped. */
+function splitsCjkToken(chars: string[], at: number): boolean {
+  let p = at - 1;
+  while (p >= 0 && /\s/.test(chars[p])) p--;
+  let q = at;
+  while (q < chars.length && /\s/.test(chars[q])) q++;
+  if (p < 0 || q >= chars.length) return false;
+  const prev = chars[p];
+  const next = chars[q];
+  const numOrLatin = /[0-9０-９A-Za-zＡ-Ｚａ-ｚ]/;
+  if (numOrLatin.test(prev) && (numOrLatin.test(next) || /[.,，%％]/.test(next))) return true;
+  // A figure and its unit or date mark
+  if (/[0-9０-９]/.test(prev) && /[年月日時时號号世紀纪點点萬万億亿千百十艘名人隻只門门座枚個个歳岁度%％]/.test(next)) return true;
+  if (/[.,]/.test(prev) && /[0-9０-９]/.test(next)) return true;
+  // "17 世|紀", "200 多|年", "10月|時点"
+  if (prev === '世' && /[紀纪]/.test(next)) return true;
+  if (/[多余餘]/.test(prev) && /[年月日時时艘名人隻只萬万億亿千百]/.test(next)) return true;
+  if (/[年月日]/.test(prev) && /[0-9０-９]/.test(chars[p - 1] || '') && /[時时]/.test(next)) return true;
+  // The dot inside a foreign name ("厄爾·J", "アール・J")
+  if (/[·・]/.test(prev) || /[·・]/.test(next)) return true;
+  return false;
 }
 
 /** A translated sentence cut into `weights.length` pieces of similar share (never an empty piece). */
@@ -332,6 +360,21 @@ function splitByWeights(text: string, weights: number[], cjk: boolean): string[]
         if (best > 0) break;
       }
       if (best > 0) cut = best;
+      // Never inside a number, a date ("31|日", "7 |月") or a Latin name: the nearest place that is not, up to 8 away
+      if (splitsCjkToken(chars, cut)) {
+        const lo = from + 1;
+        const hi = chars.length - (n - 1 - k);
+        for (let d = 1; d <= 8; d++) {
+          if (cut + d <= hi && !splitsCjkToken(chars, cut + d)) {
+            cut += d;
+            break;
+          }
+          if (cut - d >= lo && !splitsCjkToken(chars, cut - d)) {
+            cut -= d;
+            break;
+          }
+        }
+      }
       // Never start a piece with a punctuation mark
       while (cut < chars.length - (n - 1 - k) && /[，。、；：！？,.;:!?」』”’）)]/.test(chars[cut])) cut++;
       parts.push(chars.slice(from, cut).join('').trim());
@@ -1437,10 +1480,22 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           continue;
         }
         const got = parseMarked(String(outcome.response));
+        // A translation far shorter than its Spanish line is a cut answer (Korean got "15" for a 250-character
+        // sentence, German stopped at "süd"): asked again in the next round; the last round keeps it with a warning
+        // (shares measured on Video 33: zh/ja ≥ 0.19, ko ≥ 0.29, ar/hi ≥ 0.55, the rest ≥ 0.65)
+        const minShare = lang.cjk ? 0.1 : lang.code === 'ko' ? 0.15 : lang.code === 'ar' || lang.code === 'hi' ? 0.35 : 0.5;
         cache = patchCache(doc.id, lang.code, (c) => {
           keys.forEach((k, i) => {
             const t = got.get(i + 1);
-            if (t) c.sentences[k] = t;
+            if (!t) return;
+            const src = wanted.get(k) || '';
+            if (src.length >= 25 && t.length < src.length * minShare) {
+              console.warn(
+                `[LangVersions] ${lang.code}: traducción demasiado corta (${t.length} de ${src.length} caracteres)${round < 2 ? ', se pide otra vez' : ', se queda (última vuelta)'}: «${t.slice(0, 60)}»`
+              );
+              if (round < 2) return;
+            }
+            c.sentences[k] = t;
           });
         });
         job.done = totalMissing - missingKeys().length;
