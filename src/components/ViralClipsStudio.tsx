@@ -37,6 +37,7 @@ import { DocumentaryProject } from '../types';
 import {
   reportViralPublishedCount,
   reportViralTrailerPublished,
+  refreshViralPublishedNow,
   useDocsByLastViralPublished,
   useViralFullyPublishedDocIds,
   viralLastPublishedAt,
@@ -3590,6 +3591,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <select
                     value={selectedDocId}
+                    // (touching the list asks for the latest order first)
+                    onFocus={() => refreshViralPublishedNow()}
+                    onPointerDown={() => refreshViralPublishedNow()}
                     onChange={(e) => {
                       setSelectedDocId(e.target.value);
                       if (onSelectDoc) onSelectDoc(e.target.value);

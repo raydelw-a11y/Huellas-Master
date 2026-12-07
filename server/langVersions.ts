@@ -1977,19 +1977,39 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         cueTexts.reduce((n, list) => (cueFirst.push(n), n + list.length), 0);
         const cueFlat = cueTexts.flat();
         const cueBounds = heard && cueFlat.length > 1 ? anchorSentenceEnds(cueFlat, heard, cjk) : null;
+        // Every cut must leave pieces that last about what their letters say at this take's own pace (12/07/2026:
+        // the Japanese recogniser hears little of the text, and a short heading like «1637年、パナマのポルトベロ。»
+        // got its end matched 40 s later; it was placed as a 46 s sentence and pushed the rest up to 41 s late).
+        // A heard cut that does not is replaced by the silences fit, then by the letters' estimate on the nearest
+        // silence; with none of them, the two sentences stay together.
+        const lens = flatTexts.map((t) => Math.max(1, t.length));
+        const totalChars = lens.reduce((a, b) => a + b, 0);
+        const perChar = whole.length / totalChars;
         const cutAt: Array<number | null> = [];
         let lastCut = 0;
+        let charsSince = 0;
+        let charsDone = 0;
         for (let k = 0; k < flat.length - 1; k++) {
+          charsSince += lens[k];
+          charsDone += lens[k];
+          const restChars = totalChars - charsDone;
+          const sane = (c: number | null): c is number => {
+            if (c === null || c <= lastCut + SR * 0.3 || c >= whole.length - SR * 0.3) return false;
+            const here = (c - lastCut) / (charsSince * perChar);
+            const rest = (whole.length - c) / (restChars * perChar);
+            return here >= 0.4 && here <= 2.6 && rest >= 0.4 && rest <= 2.6;
+          };
           const heardAt = anchors ? anchors[k] : null;
           const byWords = heardAt !== null && heardAt !== undefined ? snapToSilence(whole, SR, heardAt) : null;
-          let cut = byWords !== null ? byWords : sentenceCuts ? (sentenceCuts[k] ?? null) : null;
-          // (in order, and never a piece shorter than 0.3 s)
-          if (cut !== null && cut <= lastCut + SR * 0.3) cut = null;
+          const bySilences = sentenceCuts ? (sentenceCuts[k] ?? null) : null;
+          const byLetters = snapToSilence(whole, SR, (lastCut + charsSince * perChar) / SR, 1.2);
+          const cut = sane(byWords) ? byWords : sane(bySilences) ? bySilences : sane(byLetters) ? byLetters : null;
           if (cut === null) cutsMissed++;
           else {
             cutsMade++;
             if (cut === byWords) cutsByWords++;
             lastCut = cut;
+            charsSince = 0;
           }
           cutAt.push(cut);
         }

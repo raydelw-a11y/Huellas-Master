@@ -27,12 +27,15 @@ const trailerKey = (docId: string, slot: 1 | 2) => `${docId}#${slot}`;
 const trailerMarkOf = (docId: string) => Math.max(trailerMarks.get(trailerKey(docId, 1)) || 0, trailerMarks.get(trailerKey(docId, 2)) || 0);
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
+// Documentaries (and trailers) whose numbers this device reported itself: newer than GitHub's copy with the Mac off
+const reportedHere = new Set<string>();
 
 /** Viral Clips tells when one of the trailers on screen was marked as published (0: it is not), so the list moves at once. */
 export function reportViralTrailerPublished(docId: string, at: number, slot: 1 | 2 = 1): void {
   if (!docId) return;
   const v = Math.max(0, Number(at) || 0);
   const key = trailerKey(docId, slot);
+  reportedHere.add(key);
   if (trailerMarks.get(key) === v) return;
   trailerMarks.set(key, v);
   notify();
@@ -47,6 +50,7 @@ function macOrigin(): string {
 /** Viral Clips tells what its list on screen has (so the label changes at once). */
 export function reportViralPublishedCount(docId: string, total: number, published: number, lastPublishedAt = 0): void {
   if (!docId) return;
+  reportedHere.add(docId);
   const prev = counts.get(docId);
   if (prev && prev.total === total && prev.published === published && prev.lastPublishedAt === lastPublishedAt) return;
   counts.set(docId, { total, published, lastPublishedAt });
@@ -54,9 +58,20 @@ export function reportViralPublishedCount(docId: string, total: number, publishe
 }
 
 let refreshing = false;
+let lastIds: string[] = [];
+let lastRefreshAt = 0;
+/** Asked again now (the page came back to the front, the selector was touched): the list's order follows marks made
+ *  on other devices without waiting for the next round or for a documentary to be opened (12/07/2026: the order
+ *  only caught up when a documentary was entered, because that changed the list of ids). At most every 3 s. */
+export function refreshViralPublishedNow(): void {
+  if (lastIds.length === 0 || Date.now() - lastRefreshAt < 3000) return;
+  void refreshViralPublishedCounts(lastIds);
+}
 async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
+  lastIds = docIds;
   if (refreshing || typeof window === 'undefined') return;
   refreshing = true;
+  lastRefreshAt = Date.now();
   try {
     let fromMac: Record<string, ViralPublishedCount> | null = null;
     try {
@@ -87,20 +102,21 @@ async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
             const copy = await resp.json();
             const clips: any[] = Array.isArray(copy?.clips) ? copy.clips : [];
             // What Viral Clips reported on this device (a mark made with the Mac off) is newer than the copy
-            if (!counts.has(docId)) {
+            // (12/07/2026: any other copy is read again on every refresh; it used to keep the first one read)
+            if (!reportedHere.has(docId)) {
               counts.set(docId, { total: clips.length, published: clips.filter((c) => c?.published).length, lastPublishedAt: viralLastPublishedAt(clips) });
             }
           } catch {}
           for (const slot of [1, 2] as const) {
             try {
               const key = trailerKey(docId, slot);
-              if (trailerMarks.has(key)) continue;
+              if (reportedHere.has(key)) continue;
               const resp = await fetch(`${import.meta.env.BASE_URL}data/viral_trailer_${safeId}${slot === 2 ? '_2' : ''}.json?t=${Date.now()}`, {
                 cache: 'no-store',
               });
               if (!resp.ok) continue;
               const copy = await resp.json();
-              if (copy?.published) trailerMarks.set(key, Number(copy.publishedChangedAt) || Date.parse(String(copy.publishedAt || '')) || 0);
+              trailerMarks.set(key, copy?.published ? Number(copy.publishedChangedAt) || Date.parse(String(copy.publishedAt || '')) || 0 : 0);
             } catch {}
           }
         })
@@ -129,8 +145,18 @@ export function useViralFullyPublishedDocIds(docIds: string[]): Set<string> {
     void refreshViralPublishedCounts(ids);
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'hidden') void refreshViralPublishedCounts(ids);
-    }, 60000);
-    return () => window.clearInterval(timer);
+    }, 20000);
+    // Back to the front (another tab, the phone unlocked): asked at once
+    const onBack = () => {
+      if (document.visibilityState !== 'hidden') refreshViralPublishedNow();
+    };
+    document.addEventListener('visibilitychange', onBack);
+    window.addEventListener('focus', onBack);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onBack);
+      window.removeEventListener('focus', onBack);
+    };
   }, [key]);
   const done = new Set<string>();
   for (const [docId, c] of counts) if (c.total > 0 && c.published >= c.total) done.add(docId);
