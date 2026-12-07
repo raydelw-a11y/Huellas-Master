@@ -108,6 +108,21 @@ export const LANG_VERSIONS: LangVersionDef[] = [
     cjk: true,
     ttsInstruction: 'Speak in Mandarin Chinese with a native Taiwanese Mandarin accent and a solemn documentary narrator delivery.',
   },
+  // Added at the end on 2026-12-06 (the user's order). Korean writes spaces between words, so it is not "cjk" here.
+  {
+    code: 'ko',
+    name: 'Coreano',
+    english: 'Korean',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Korean (standard Seoul Korean) with a native, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'ru',
+    name: 'Ruso',
+    english: 'Russian',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Russian with a native, neutral, solemn documentary narrator accent.',
+  },
 ];
 
 export const LANG_OUTPUT_FOLDER = '08_Idiomas';
