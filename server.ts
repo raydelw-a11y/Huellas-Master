@@ -34414,6 +34414,25 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
     res.json({ ok: valid });
     return;
   }
+  // 12/07/2026: an answer in the numbered format of the other-language translations ([[1]] ...) is never a stage
+  // of the documentary. One arrived as «stage 11» (a stale remote marker left on the Gemini tab) and overwrote the
+  // Spanish YouTube description of Video 33 with an Arabic subtitles batch.
+  if (/^\s*\[\[\s*1\s*\]\]/.test(trimmed)) {
+    console.warn(`[RemoteGeminiStage] Ignorada: respuesta con formato de traducción de idiomas llegó como etapa ${stageNumber} (${docId}).`);
+    res.json({ ok: false, ignored: 'lang-translation-answer' });
+    return;
+  }
+  // A remote order that was already answered is not answered again (its marker can outlive it on the tab)
+  if (remoteCommandId && docId) {
+    try {
+      const doc = readDocumentaries().find((d: any) => d && d.id === docId);
+      if (doc && String(doc.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID || '') === remoteCommandId && !req.body?.isPartialContinuation) {
+        console.warn(`[RemoteGeminiStage] Ignorada: la orden ${remoteCommandId} (etapa ${stageNumber}) ya estaba respondida (${docId}).`);
+        res.json({ ok: false, ignored: 'already-answered' });
+        return;
+      }
+    } catch {}
+  }
   if (!docId || trimmed.length < minValidLen || isError) {
     try {
       const list = readDocumentaries();
