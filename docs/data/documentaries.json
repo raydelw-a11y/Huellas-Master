@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-10-27T12:12:59.924Z",
-    "updatedAt": "2026-12-07T16:32:35.216Z",
+    "updatedAt": "2026-12-07T16:33:50.336Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -18,7 +18,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "FORMATO_EDITORIAL": "A_INSTITUCIONAL",
       "UBICACION_INTRO_MARCA": "INTRO_INICIO_00",
-      "PROMPTS_RESTORED_AT": "1796661155216",
+      "PROMPTS_RESTORED_AT": "1796661230336",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "FIELD_CLEARED_AT_rawYoutubeMetadata": "0",
       "FIELD_CLEARED_AT_publishTitle": "0",
@@ -2658,6 +2658,88 @@
         "h": 720,
         "boxes": [],
         "at": 1796661155154
+      },
+      "27_Create_a_video_showing_the_200341d0_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661164174
+      },
+      "28_Create_a_video_of_the_9d44a7bc_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            31,
+            12.1,
+            67.5,
+            85.3
+          ]
+        ],
+        "at": 1796661173425
+      },
+      "29_Create_a_video_showing_the_1e8a1eac_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            60.4,
+            33.3,
+            73.5,
+            55.4
+          ]
+        ],
+        "at": 1796661181308
+      },
+      "37_Create_a_two-shot_sequence_of_775f5971_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            33.1,
+            9.6,
+            74.5,
+            96.4
+          ]
+        ],
+        "at": 1796661191578
+      },
+      "38_Create_a_two-shot_sequence_of_df17adff_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661200098
+      },
+      "39_Create_a_video_of_a_f60661a1_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661209923
+      },
+      "40_Create_a_video_showing_the_92dec481_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796661220056
+      },
+      "41_Create_a_video_showing_the_19719042_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            39.3,
+            19.7,
+            66.8,
+            46.5
+          ],
+          [
+            0.8,
+            19.6,
+            17.6,
+            39.4
+          ]
+        ],
+        "at": 1796661230270
       }
     }
   },
