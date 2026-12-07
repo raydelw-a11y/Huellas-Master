@@ -357,6 +357,8 @@ export interface DocumentaryProject {
   typology: string;
   historicalTime: string;
   historicalLocation: string;
+  /** "Ciudad, País" where the story happens, shown (and edited by hand) in Viral Clips (12/07/2026) */
+  viralStoryPlace?: string;
   targetDurationSeconds: number;
   clipDurationMode: '10_SEGUNDOS' | '8_SEGUNDOS';
   clip1SyncMode: 'RALENTIZAR_CAPCUT' | 'VOZ_EN_CLIP_2';

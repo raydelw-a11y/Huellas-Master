@@ -571,8 +571,28 @@ interface ViralClipsStudioProps {
   documentaries: DocumentaryProject[];
   activeDoc?: DocumentaryProject | null;
   onSelectDoc?: (docId: string) => void;
+  /** Saves the "Ciudad, País" of a documentary's story (only the documentary open in the app) */
+  onSaveStoryPlace?: (docId: string, place: string) => void;
   downloadFolderPath?: string;
   downloadFolderName?: string;
+}
+
+// A first guess of "Ciudad, País" from the documentary's Stage 1 location, until it is written by hand:
+// "(Ruta …): Londres y Oxford, Inglaterra; …" → "Londres y Oxford, Inglaterra",
+// "Sevilla y Cádiz (España); Veracruz (México)" → "Sevilla y Cádiz, España",
+// "Tenochtitlan, Lago de Texcoco, Ciudad de México, México" → "Ciudad de México, México"
+function guessStoryPlace(historicalLocation: string): string {
+  let s = String(historicalLocation || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  // A label before the places ("(Ruta Principal …): ", "Ubicación: ")
+  s = s.replace(/^\([^)]*\)\s*:?\s*/, '').replace(/^[^,;:()]{0,40}:\s*/, '');
+  s = s.split(/\s*[;|]\s*/)[0] || s;
+  // An explanation after the places ("… Inglaterra. — Escenario histórico principal …")
+  s = (s.split(/\s+[—–]\s+|\.\s/)[0] || s).replace(/[.\s]+$/, '');
+  // "X (País)" → "X, País"; a longer note in brackets is dropped
+  s = s.replace(/\s*\(([^),]{1,25})\)\s*$/, ', $1').replace(/\s*\([^)]*\)/g, '');
+  const parts = s.split(',').map((p) => p.trim()).filter(Boolean);
+  return (parts.length > 2 ? parts.slice(-2) : parts).join(', ').slice(0, 80);
 }
 
 function formatMMSS(sec: number): string {
@@ -743,11 +763,15 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   documentaries,
   activeDoc,
   onSelectDoc,
+  onSaveStoryPlace,
   downloadFolderPath,
   downloadFolderName,
 }) => {
   // 1. Source Selection ('doc' | 'upload' | 'youtube')
   const [sourceMode, setSourceMode] = useState<'doc' | 'upload' | 'youtube'>('doc');
+  // What is being typed in "Lugar de la historia" (null = showing the saved value or the guess)
+  const [storyPlaceDraft, setStoryPlaceDraft] = useState<string | null>(null);
+  const [storyPlaceDraftDocId, setStoryPlaceDraftDocId] = useState<string>('');
   const [selectedDocId, setSelectedDocId] = useState<string>(
     activeDoc?.id || documentaries[0]?.id || ''
   );
@@ -3584,6 +3608,45 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-300 self-center" />
                   )}
                 </div>
+                {/* Where the story happens ("Ciudad, País"): for the location tag when publishing; written by hand */}
+                {(() => {
+                  const placeDoc = documentaries.find((d) => d.id === selectedDocId) || null;
+                  if (!placeDoc) return null;
+                  const saved = String(placeDoc.viralStoryPlace || '').trim();
+                  const guess = saved ? '' : guessStoryPlace(placeDoc.historicalLocation || '');
+                  const shown = storyPlaceDraft !== null && storyPlaceDraftDocId === placeDoc.id ? storyPlaceDraft : saved || guess;
+                  const commit = () => {
+                    if (storyPlaceDraft === null || storyPlaceDraftDocId !== placeDoc.id) return;
+                    const next = storyPlaceDraft.replace(/\s+/g, ' ').trim();
+                    setStoryPlaceDraft(null);
+                    if (next !== saved && onSaveStoryPlace) onSaveStoryPlace(placeDoc.id, next);
+                  };
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-3 py-2">
+                      <span className="text-xs font-black text-emerald-200 shrink-0">📍 Lugar de la historia</span>
+                      <input
+                        type="text"
+                        value={shown}
+                        placeholder="Ciudad, País"
+                        onChange={(e) => {
+                          setStoryPlaceDraftDocId(placeDoc.id);
+                          setStoryPlaceDraft(e.target.value);
+                        }}
+                        onBlur={commit}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                          if (e.key === 'Escape') setStoryPlaceDraft(null);
+                        }}
+                        className="flex-1 min-w-[180px] bg-slate-950 border border-emerald-500/40 focus:border-emerald-300 rounded-lg px-2.5 py-1.5 text-sm font-bold text-white outline-none"
+                        title="Ciudad y país donde se desarrolla la historia. Escríbelo y pulsa Enter para guardarlo."
+                      />
+                      {!saved && guess && storyPlaceDraft === null && (
+                        <span className="text-[10px] text-emerald-300/80 shrink-0">sugerido (cámbialo y pulsa Enter)</span>
+                      )}
+                      <ViralCopyButton getText={() => shown} label="📋 Copiar" disabled={!shown} />
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
