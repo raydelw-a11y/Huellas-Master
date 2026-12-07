@@ -932,7 +932,7 @@ export function buildVoiceBlocks<T extends { start: number; end: number }>(segme
  */
 export function planVoicePlacement(
   segs: Array<{ start: number; esDur: number; dur: number }>,
-  opts: { maxTempo?: number; minTempo?: number; gapSec?: number } = {}
+  opts: { maxTempo?: number; minTempo?: number; gapSec?: number; endSec?: number } = {}
 ): Array<{ at: number; tempo: number; outDur: number; lateSec: number }> {
   const maxTempo = opts.maxTempo ?? 1.3;
   const minTempo = opts.minTempo ?? 0.92;
@@ -943,7 +943,9 @@ export function planVoicePlacement(
     const s = segs[i];
     const at = Math.max(s.start, prevEnd + (i > 0 ? gapSec : 0));
     const next = segs[i + 1];
-    const room = next ? next.start - gapSec - at : Infinity;
+    // The last stretch has the end of the video as its limit: with no limit the Japanese closing paragraph ran
+    // 4 s past the last frame (12/07/2026)
+    const room = next ? next.start - gapSec - at : opts.endSec && opts.endSec > at ? opts.endSec - at : Infinity;
     let tempo = 1;
     if (Number.isFinite(room) && s.dur > room) tempo = Math.min(maxTempo, s.dur / Math.max(0.5, room));
     // Much shorter than the Spanish paragraph: a little slower, so the picture is not left without voice too long
@@ -1910,11 +1912,13 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     // Same loudness for every stretch (within ±6 dB of the middle one)
     const levels = takes.map((t) => activeRms(t.pcm)).filter((v) => v > 0).sort((a, b) => a - b);
     const midLevel = levels.length > 0 ? levels[Math.floor(levels.length / 2)] : 0;
-    const plan = planVoicePlacement(
-      takes.map((t) => ({ start: t.seg.start, esDur: t.seg.end - t.seg.start, dur: t.pcm.length / SR }))
-    );
     // The montage's own length when it is known (gancho included); otherwise the exported video's
     const videoSec = base.totalSec && base.totalSec > 0 ? base.totalSec : await probeFinalVideoSec(root);
+    const lastEsEnd = takes.length > 0 ? takes[takes.length - 1].seg.end : 0;
+    const plan = planVoicePlacement(
+      takes.map((t) => ({ start: t.seg.start, esDur: t.seg.end - t.seg.start, dur: t.pcm.length / SR })),
+      { endSec: videoSec > 0 ? Math.max(lastEsEnd, videoSec - 0.3) : lastEsEnd > 0 ? lastEsEnd + 1 : undefined }
+    );
     const lastEnd = plan[plan.length - 1].at + plan[plan.length - 1].outDur;
     const totalSec = Math.max(lastEnd + 0.5, videoSec);
     const master = new Float32Array(Math.ceil(totalSec * SR));
