@@ -34422,6 +34422,26 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
     res.json({ ok: false, ignored: 'lang-translation-answer' });
     return;
   }
+  // The Spanish YouTube description (stages 11 / 111) is only replaced by something that looks like one: twice on
+  // 12/07/2026 it got a misrouted answer (an Arabic subtitles batch, then the tags list). A comma list on one
+  // line, or a text under 40% of the description already there, is refused and logged with who sent it.
+  if ((stageNumber === 11 || stageNumber === 111) && docId) {
+    try {
+      const doc = readDocumentaries().find((d: any) => d && d.id === docId);
+      const current = String(doc?.rawYoutubeMetadata || '');
+      const looksLikeTags = !trimmed.includes('\n') && (trimmed.match(/,/g) || []).length >= 5;
+      const muchShorter = current.trim().length > 1000 && trimmed.length < current.trim().length * 0.4;
+      if (looksLikeTags || muchShorter) {
+        console.warn(
+          `[RemoteGeminiStage] Ignorada: respuesta para la descripción (etapa ${stageNumber}, ${trimmed.length} car.) que no parece una descripción (${
+            looksLikeTags ? 'lista de etiquetas' : `mucho más corta que la actual de ${current.trim().length}`
+          }) — ${docId}; enviada por ${String(req.headers['user-agent'] || '').slice(0, 60)} desde ${String(req.headers.origin || req.headers.referer || 'sin origen')}`
+        );
+        res.json({ ok: false, ignored: 'not-a-description' });
+        return;
+      }
+    } catch {}
+  }
   // A remote order that was already answered is not answered again (its marker can outlive it on the tab)
   if (remoteCommandId && docId) {
     try {
