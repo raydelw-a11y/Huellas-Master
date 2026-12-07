@@ -93,6 +93,14 @@ export const LANG_VERSIONS: LangVersionDef[] = [
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in German (Hochdeutsch) with a native, solemn documentary narrator accent.',
   },
+  // Added on 2026-12-07 below German (the user's order)
+  {
+    code: 'pl',
+    name: 'Polaco',
+    english: 'Polish',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Polish with a native, neutral, solemn documentary narrator accent.',
+  },
   {
     code: 'it',
     name: 'Italiano',
@@ -694,6 +702,7 @@ export const VOSK_MODEL_BY_LANG: Record<string, string> = {
   ja: 'vosk-model-small-ja-0.22',
   fr: 'vosk-model-small-fr-0.22',
   de: 'vosk-model-small-de-0.15',
+  pl: 'vosk-model-small-pl-0.22',
   it: 'vosk-model-small-it-0.22',
   zh: 'vosk-model-small-cn-0.22',
   ko: 'vosk-model-small-ko-0.22',
