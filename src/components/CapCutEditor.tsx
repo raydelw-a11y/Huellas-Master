@@ -34,6 +34,8 @@ import {
   SHOW_HOOK_KEY,
   hookSfxSpan,
   hookVideoStarts,
+  hookLogoAlphaAt,
+  hookLogoWindow,
   isHookBlockShown,
   isHookIntroPlacement,
   type HookBlock,
@@ -12892,6 +12894,18 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const idx = hookCaptionListRef.current.findIndex((c) => sec >= c.startSec && sec < c.endSec);
     setHookCaptionIdx((prev) => (prev === idx ? prev : idx));
   };
+  // The channel's logo over the gancho, in the documentary's corner, from its first shot to its last (as the export)
+  const hookLogoWin = useMemo(
+    () => (hookTrack?.hook && burnInLogo && officialLogoUrl ? hookLogoWindow(hookTrack.hook, logoAnimIn === 'none' ? 0 : Number(logoAnimInDur) > 0 ? Number(logoAnimInDur) : 1.5) : null),
+    [hookTrack?.hook, burnInLogo, officialLogoUrl, logoAnimIn, logoAnimInDur]
+  );
+  const hookLogoWinRef = useRef(hookLogoWin);
+  hookLogoWinRef.current = hookLogoWin;
+  const hookLogoRef = useRef<HTMLImageElement | null>(null);
+  const syncHookLogo = (sec: number) => {
+    const el = hookLogoRef.current;
+    if (el) el.style.opacity = String(hookLogoAlphaAt(hookLogoWinRef.current, sec) * (logoOpacity / 100));
+  };
   // Playing the documentary closes the gancho's player
   useEffect(() => {
     if (isPlaying) setHookPlayerOpen(false);
@@ -21116,12 +21130,16 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                         if (!v.isConnected || v.paused || v.ended) return;
                         hookNeedleSecRef.current = v.currentTime;
                         syncHookCaption(v.currentTime);
+                        syncHookLogo(v.currentTime);
                         syncPlayheadDomImperatively(currentTimeRef.current);
                         requestAnimationFrame(step);
                       };
                       requestAnimationFrame(step);
                     }}
-                    onTimeUpdate={(e) => syncHookCaption(e.currentTarget.currentTime)}
+                    onTimeUpdate={(e) => {
+                      syncHookCaption(e.currentTarget.currentTime);
+                      syncHookLogo(e.currentTarget.currentTime);
+                    }}
                     onPause={(e) => {
                       setHookVideoPlaying(false);
                       if (!e.currentTarget.ended) {
@@ -21148,6 +21166,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       }
                     }}
                   />
+                  {hookLogoWin && officialLogoUrl && (
+                    <img
+                      ref={hookLogoRef}
+                      src={officialLogoUrl}
+                      alt=""
+                      className="absolute pointer-events-none select-none"
+                      style={{ top: `${logoPosY}%`, left: `${logoPosX}%`, width: `${logoScalePct}%`, minWidth: '46px', opacity: 0, height: 'auto' }}
+                    />
+                  )}
                   {hookCaptionIdx >= 0 && hookCaptionList[hookCaptionIdx] && (
                     // The gancho's line as the documentary's captions look (scaled from the 520 px stage)
                     <div

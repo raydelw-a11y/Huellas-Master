@@ -145,6 +145,7 @@ import {
   hookCaptions,
   hookDurationSec,
   hookVideoStarts,
+  hookLogoWindow,
   isHookIntroPlacement,
   isHookBlockShown,
   normalizeHookBlock,
@@ -10845,6 +10846,24 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           is8K,
           videoTagArgs: copyVideoTagArgs,
           captionStyle: overlays?.burnInCaptions !== false && overlays?.captionStyle ? overlays.captionStyle : null,
+          // The channel's logo also shows over the gancho (same corner, size and fade-in as on the documentary)
+          ...(logoOverlayInfo && fs.existsSync(logoOverlayInfo.filePath)
+            ? {
+                logo: {
+                  filePath: logoOverlayInfo.filePath,
+                  xPx: logoOverlayInfo.xPx,
+                  yPx: logoOverlayInfo.yPx,
+                  fadeInSec:
+                    overlays?.parityV2 !== true
+                      ? 1.5
+                      : overlays?.logo?.animIn === 'none'
+                      ? 0
+                      : Number(overlays?.logo?.animInDur) > 0
+                      ? Number(overlays.logo.animInDur)
+                      : 1.5,
+                },
+              }
+            : {}),
           ...(langStemTmpPath ? { stemOutFile: (langStemHookTmpPath = path.join(workDir, 'lang_stem_gancho_sin_voz.m4a')) } : {}),
           ...(langStemOnly ? { stemOnly: true } : {}),
           onStage: (label) => {
@@ -32022,6 +32041,8 @@ async function renderHookBlockVideo(opts: {
   /** The documentary's subtitle style (as the editor sends it to an export); absent = the lines are not written */
   captionStyle?: any;
   captionOpts?: { textCase?: string; plain?: boolean; maxChars?: number };
+  /** The channel's logo as the export lays it on the documentary (picture already scaled, top-left corner in px) */
+  logo?: { filePath: string; xPx: number; yPx: number; fadeInSec: number };
 }): Promise<{ totalSec: number; lufs: number | null; provisionalMusic: boolean; missingScenes: number[]; missingVoice: number }> {
   const { docId, hook } = opts;
   const dir = hookBlockDirFor(docId);
@@ -32070,8 +32091,22 @@ async function renderHookBlockVideo(opts: {
       },
       false
     );
+    // The channel's logo, in the same corner as in the documentary, from the first shot to the last
+    let graphText = built.graph;
+    const logoWin = opts.logo && fs.existsSync(opts.logo.filePath) ? hookLogoWindow(hook, opts.logo.fadeInSec) : null;
+    const logoArgs: string[] = [];
+    if (opts.logo && logoWin && /\[vout\]/.test(graphText)) {
+      const logoInput = built.args.filter((a) => a === '-i').length;
+      logoArgs.push('-i', opts.logo.filePath);
+      const fadeIn = logoWin.fadeInSec > 0.01 ? `,fade=t=in:st=${logoWin.startSec.toFixed(3)}:d=${logoWin.fadeInSec.toFixed(3)}:alpha=1` : '';
+      const fadeOut = `,fade=t=out:st=${Math.max(0, logoWin.endSec - logoWin.fadeOutSec).toFixed(3)}:d=${Math.max(0.04, logoWin.fadeOutSec).toFixed(3)}:alpha=1`;
+      graphText =
+        graphText.replace('[vout]', '[vnologo]') +
+        `;[${logoInput}:v]loop=loop=-1:size=1:start=0,fps=${opts.fps},trim=duration=${built.totalSec.toFixed(4)},setpts=PTS-STARTPTS,format=rgba${fadeIn}${fadeOut}[hooklogo]` +
+        `;[vnologo][hooklogo]overlay=${Math.round(opts.logo.xPx)}:${Math.round(opts.logo.yPx)}:format=auto,format=yuv420p[vout]`;
+    }
     const graphFile = path.join(workDir, 'grafo.txt');
-    fs.writeFileSync(graphFile, built.graph, 'utf8');
+    fs.writeFileSync(graphFile, graphText, 'utf8');
     const args = [
       '-hide_banner',
       '-nostats',
@@ -32079,6 +32114,7 @@ async function renderHookBlockVideo(opts: {
       '-progress',
       'pipe:1',
       ...built.args,
+      ...logoArgs,
       '-filter_complex_script',
       graphFile,
       '-map',
@@ -32172,6 +32208,8 @@ async function prependHookBlockToExport(opts: {
   stemOutFile?: string;
   /** Solo audio: only that sound and the gancho's length are made; `finalPath` is neither read nor changed */
   stemOnly?: boolean;
+  /** The channel's logo as the documentary carries it (absent = the export burns no logo) */
+  logo?: { filePath: string; xPx: number; yPx: number; fadeInSec: number };
 }): Promise<{ hookSec: number; note: string }> {
   const hook = readHookBlock(opts.docId);
   if (!hook || hook.video.length === 0) return { hookSec: 0, note: 'sin gancho' };
@@ -32238,6 +32276,7 @@ async function prependHookBlockToExport(opts: {
       formatArgs: ['-muxpreload', '0', '-muxdelay', '0', '-f', 'mpegts'],
       outFile: hookTs,
       onChild: opts.onChild,
+      ...(opts.logo ? { logo: opts.logo } : {}),
       ...(opts.captionStyle
         ? { captionStyle: opts.captionStyle, captionOpts: { textCase: keptCaptions?.textCase, maxChars: opts.outH > opts.outW ? 18 : keptCaptions?.maxChars, plain: opts.outH > opts.outW } }
         : {}),

@@ -167,6 +167,38 @@ export function hookVideoStarts(video: HookVideoPiece[]): number[] {
   return out;
 }
 
+/**
+ * When the channel's logo shows during the gancho (top left, as in the documentary): it comes in with the first
+ * shot and goes out with the last one, so it is never on the gancho's black. Null = the gancho has no shot.
+ */
+export function hookLogoWindow(
+  hook: Pick<HookBlock, 'video'> | null | undefined,
+  fadeInSec = 1.5
+): { startSec: number; endSec: number; fadeInSec: number; fadeOutSec: number } | null {
+  if (!hook || !Array.isArray(hook.video) || hook.video.length === 0) return null;
+  const starts = hookVideoStarts(hook.video);
+  const shots = hook.video.map((p, k) => ({ p, k })).filter(({ p }) => p.type === 'clip');
+  if (shots.length === 0) return null;
+  const first = shots[0];
+  const last = shots[shots.length - 1];
+  const startSec = starts[first.k];
+  const endSec = r3(starts[last.k] + Math.max(0, num(last.p.durSec, 0)));
+  if (endSec - startSec < 0.2) return null;
+  const span = endSec - startSec;
+  const fadeIn = Math.min(Math.max(0, fadeInSec), span / 2);
+  const lastFade = Math.max(0, num(last.p.fadeOutSec, 0));
+  const fadeOut = Math.min(lastFade > 0.1 ? lastFade : 1, span / 2);
+  return { startSec, endSec, fadeInSec: r3(fadeIn), fadeOutSec: r3(fadeOut) };
+}
+
+/** The logo's strength (0–1) at second `t` of the gancho, following hookLogoWindow. */
+export function hookLogoAlphaAt(win: ReturnType<typeof hookLogoWindow>, t: number): number {
+  if (!win || t < win.startSec || t > win.endSec) return 0;
+  const inA = win.fadeInSec > 0.01 ? (t - win.startSec) / win.fadeInSec : 1;
+  const outA = win.fadeOutSec > 0.01 ? (win.endSec - t) / win.fadeOutSec : 1;
+  return Math.max(0, Math.min(1, inA, outA));
+}
+
 /** Natural length of an effect once it strikes (what the lane draws and the preview plays). */
 export function hookSfxSpan(piece: Pick<HookAudioPiece, 'sfx' | 'sfxDurSec' | 'startSec'>): { startSec: number; durSec: number } {
   const t = num(piece.startSec, 0);
