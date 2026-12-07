@@ -1,0 +1,193 @@
+{
+  "docId": "doc-1796667997221-0819",
+  "savedAt": 1796680541149,
+  "selectedClipId": "vc-1796680539462-0",
+  "selectedClipAt": 1796680539519,
+  "youtubeUrl": "https://youtu.be/PPgK7kuznm0",
+  "docStyle": {
+    "titleFont": "uncial_antiqua",
+    "captionFont": "passion_one",
+    "titleColor": "#F2E6D0",
+    "titleAccentColor": "#D9381E",
+    "captionColor": "#F2E6D0",
+    "captionActiveColor": "#F59E0B",
+    "texture": "stone",
+    "textureAmount": 22,
+    "outline": "thick",
+    "shadow": "halo",
+    "titleAnimation": "fall",
+    "captionAnimation": "pop",
+    "titleShrink": "drop",
+    "captionEdge": "thick",
+    "source": "gemini",
+    "reason": "La tipografía uncial con textura de piedra caliza, tonos pergamino, carmesí cruzado y ámbar de antorcha evoca la crudeza medieval, la fe desesperada y las murallas de Antioquía en 1098."
+  },
+  "clips": [
+    {
+      "id": "vc-1796680539462-0",
+      "rank": 1,
+      "title": "Antioquía, 1098: Botas hervidas y nobles huyendo por cuerdas",
+      "viralityScore": 98,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Alto impacto visceral con cifras concretas de hiperinflación, el detalle de hervir cuero de escudos y la humillación pública de los trepadores de cuerdas.",
+      "structureMode": "continuous",
+      "startSec": 401.88,
+      "endSec": 506.7,
+      "durationSec": 87.3,
+      "segments": [
+        {
+          "startSec": 401.88,
+          "endSec": 408.53
+        },
+        {
+          "startSec": 426.03,
+          "endSec": 506.7
+        }
+      ],
+      "hookBannerText": "ANTIOQUÍA, 1098: HIRVIERON SUS BOTAS PARA VIVIR",
+      "socialCaption": "En junio de 1098, atrapados dentro de Antioquía, los cruzados sufrieron una hambruna donde un solo huevo costaba seis peniques y quedaban menos de 200 caballos vivos. Los caballeros hervían el cuero de sus botas y escudos para masticarlo, mientras varios nobles huyeron de noche descolgándose por sogas que les arrancaron la piel de las manos hasta el hueso. ¿Qué ocurrencia desesperada evitó que el ejército colapsara por completo?",
+      "hashtags": "#HambrunaExtrema #TrepadoresCuerdas #CrisisMedieval #SitioAntioquia #DatosImpactantes",
+      "pinnedComment": "🪢 ¿Sabías que Bohemundo prohibió quitar las cuerdas de las murallas para que quedaran colgando como monumento a la vergüenza de los desertores?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796680539462-1",
+      "rank": 2,
+      "title": "Antioquía, 1098: El misterioso hallazgo de la Lanza Sagrada",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Plantea un enigma histórico fascinante entre milagro y manipulación psicológica, con obispos escépticos y un hallazgo sospechoso en total oscuridad.",
+      "structureMode": "continuous",
+      "startSec": 532.65,
+      "endSec": 613.13,
+      "durationSec": 80.5,
+      "hookBannerText": "ANTIOQUÍA, 1098: ¿MILAGRO O ENGAÑO EN LA FOSA?",
+      "socialCaption": "El 10 de junio de 1098, el campesino Pedro Bartolomé aseguró a los líderes cruzados en Antioquía que San Andrés le había revelado dónde estaba enterrada la Lanza Sagrada. Aunque el obispo Ademar y Bohemundo sabían que la reliquia oficial descansaba en Constantinopla, el sirviente bajó solo a la fosa oscura y emergió con una punta de hierro oxidada. ¿Fue una señal divina o la mayor maniobra psicológica del siglo XI?",
+      "hashtags": "#LanzaSagrada #PedroBartolome #ReliquiasHistoricas #EnigmaMedieval #PsicologiaMasas",
+      "pinnedComment": "🤔 Con la reliquia oficial ya exhibida en Constantinopla, ¿crees que Pedro Bartolomé realmente encontró algo o plantó ese hierro en la oscuridad?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796680539462-2",
+      "rank": 3,
+      "title": "Antioquía, 1098: La traición nocturna que abrió la ciudad",
+      "viralityScore": 96,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Tiene estructura de thriller político con un pacto secreto, una escalada nocturna de 60 guerreros y un giro irónico cuando la victoria dura solo 24 horas.",
+      "structureMode": "continuous",
+      "startSec": 293.15,
+      "endSec": 378.27,
+      "durationSec": 85.1,
+      "hookBannerText": "ANTIOQUÍA, 1098: UN TRAIDOR ABRIÓ LA MURALLA",
+      "socialCaption": "En junio de 1098, Bohemundo de Tarento tejió un pacto secreto con Firuz, un comandante armenio resentido que custodiaba la Torre de las Dos Hermanas en Antioquía. Sesenta guerreros francos escalaron en silencio por una cuerda de cuero y tomaron la ciudad en plena noche, pero la euforia duró exactamente veinticuatro horas. ¿Por qué conquistar la urbe se convirtió de inmediato en su peor trampa mortal?",
+      "hashtags": "#TraicionMedieval #BohemundoTarento #TomaAntioquia #IntrigaPolitica #SigloOnce",
+      "pinnedComment": "🗡️ Si hubieras sido Firuz tras perder todos tus bienes a manos del gobernador, ¿habrías abierto la torre o mantenido tu lealtad?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796680539462-3",
+      "rank": 4,
+      "title": "Antioquía, 1098: Cómo perder los caballos salvó a los cruzados",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Cierra con una paradoja táctica brillante: Kerbogha jugando ajedrez por exceso de confianza y un ejército a pie que venció precisamente por no tener caballería.",
+      "structureMode": "continuous",
+      "startSec": 643.22,
+      "endSec": 730.77,
+      "durationSec": 87.5,
+      "hookBannerText": "ANTIOQUÍA, 1098: JUGABA AJEDREZ Y PERDIÓ TODO",
+      "socialCaption": "Al amanecer del 28 de junio de 1098, los cruzados famélicos salieron de Antioquía a pie o sobre mulas para enfrentar al gigantesco ejército de Kerbogha. Confiado mientras jugaba al ajedrez en su tienda, el líder de Mosul los dejó cruzar el puente, sin imaginar que la falta de caballos obligaría a los francos a avanzar como un muro compacto imposible de romper. ¿Cuál fue el cruel destino del hombre que desenterró la lanza?",
+      "hashtags": "#BatallaAntioquia #TacticaMilitar #ErrorFatal #CruzadosPie #HistoriaEpica",
+      "pinnedComment": "♟️ ¿Cuál crees que pesó más en esta victoria imposible: la arrogancia de Kerbogha o la fe ciega de los soldados?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796680539462-4",
+      "rank": 5,
+      "title": "Anatolia, 1097: La marcha que aniquiló a los cruzados",
+      "viralityScore": 93,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Muestra detalles extremos de supervivencia logística, como caballeros usando perros y cabras de carga tras perder sus caballos bajo la tierra quemada.",
+      "structureMode": "continuous",
+      "startSec": 105,
+      "endSec": 175.97,
+      "durationSec": 71,
+      "hookBannerText": "ANATOLIA, 1097: 500 MUERTOS EN UN DÍA DE SED",
+      "socialCaption": "En el verano de 1097, el ejército de la Primera Cruzada cruzó la meseta de Anatolia hacia Antioquía bajo la táctica de tierra quemada del sultán Kilij Arslan I. Sin agua ni pasto, 500 personas murieron de sed en una sola jornada y los caballeros abandonaron sus armaduras para cargar su equipo sobre perros y cabras. ¿Cómo lograron 40 000 sobrevivientes exhaustos enfrentar la fortaleza más temida de Siria?",
+      "hashtags": "#PrimeraCruzada #MesetaAnatolia #TierraQuemada #CaballerosMedievales #SupervivenciaExtrema",
+      "pinnedComment": "🥵 ¿Cuánto tiempo crees que aguantarías caminando bajo el sol del desierto con una cota de malla de 15 kilos?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796680539463-5",
+      "rank": 6,
+      "title": "Antioquía, 1097: La fortaleza imposible de 400 torres",
+      "viralityScore": 91,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Combina ingeniería militar bizantina, el contraste táctico entre caballeros francos y arqueros turcos, y fenómenos naturales que aterrorizaron a ambos bandos.",
+      "structureMode": "continuous",
+      "startSec": 177.82,
+      "endSec": 251.37,
+      "durationSec": 73.6,
+      "hookBannerText": "ANTIOQUÍA, 1097: 400 TORRES CONTRA LOS CRUZADOS",
+      "socialCaption": "En octubre de 1097, los cruzados llegaron frente a Antioquía, una fortaleza bizantina con 400 torres que trepaban 300 metros por los riscos del monte Silpio. Sin madera para construir catapultas, sufrieron ocho meses de flechas selyúcidas, lluvias torrenciales, un terremoto y una aurora boreal roja que sembró el pánico. ¿De qué manera lograron cruzar unas murallas que parecían invencibles?",
+      "hashtags": "#MurallasBizantinas #AsedioAntioquia #GuerraAsimetrica #ArquerosTurcos #HistoriaMilitar",
+      "pinnedComment": "🏰 ¿Qué te habría dado más miedo en ese campamento: las 400 torres enemigas o ver el cielo teñido de rojo en pleno invierno?",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
