@@ -200,6 +200,9 @@ interface LangCache {
     durationSec: number;
     segments: number;
     recordings?: number;
+    /** Paragraph boundaries inside the takes that were cut (each piece on its own second) and that were not */
+    cutsMade?: number;
+    cutsMissed?: number;
     spedUp: number;
     slowed: number;
     maxLateSec: number;
@@ -524,6 +527,180 @@ function activeRms(pcm: Int16Array): number {
     }
   }
   return n > 0 ? Math.sqrt(sum / n) : 0;
+}
+
+/**
+ * Every sentence boundary of a take, found all together (12/06/2026): each one must sit in a silence, in order, and
+ * the pieces between them must last what their text says at the take's own pace. A sentence boundary a few seconds
+ * from where the letters alone put it is then still found (the pace drifts along a long take), and a pause inside a
+ * sentence is not taken for one. Answers one sample index per boundary, or null when the take has fewer silences
+ * than boundaries or the best fit is poor.
+ */
+export function alignSentenceBoundaries(
+  pcm: Int16Array,
+  sampleRate: number,
+  weights: number[],
+  /** true at the boundaries that also end a paragraph: the narrator tends to pause longer there */
+  paragraphEnds: boolean[] = []
+): number[] | null {
+  const n = weights.length;
+  if (n < 2) return [];
+  const win = Math.max(1, Math.round(sampleRate * 0.01));
+  const frames = Math.floor(pcm.length / win);
+  if (frames < 100) return null;
+  const level = activeRms(pcm) * 32768;
+  const thr = Math.max(0.004 * 32768, level * 0.08);
+  const mids: number[] = [];
+  const lens: number[] = [];
+  for (let f = 0; f < frames; ) {
+    let sum = 0;
+    for (let i = f * win; i < (f + 1) * win; i++) sum += pcm[i] * pcm[i];
+    if (Math.sqrt(sum / win) >= thr) {
+      f++;
+      continue;
+    }
+    let g = f + 1;
+    for (; g < frames; g++) {
+      let s2 = 0;
+      for (let i = g * win; i < (g + 1) * win; i++) s2 += pcm[i] * pcm[i];
+      if (Math.sqrt(s2 / win) >= thr) break;
+    }
+    if (g - f >= 12 && f > 0 && g < frames) {
+      mids.push((f + g) / 2);
+      lens.push(g - f);
+    }
+    f = g;
+  }
+  const m = mids.length;
+  const B = n - 1;
+  if (m < B) return null;
+  const total = weights.reduce((a, b) => a + Math.max(1, b), 0);
+  const rate = frames / total;
+  const expDur = weights.map((w) => Math.max(1, w) * rate);
+  // Cost of a piece lasting `d` frames when its text says `e`, plus a reward for a longer silence at its end
+  const pieceCost = (d: number, e: number) => {
+    const r = (d - e) / Math.max(30, e);
+    return r * r * 10;
+  };
+  // (up to 1.6 s of silence counts; twice as much at a paragraph's end)
+  const silenceReward = (j: number, k: number) => (Math.min(lens[j], 160) / 80) * (paragraphEnds[k] ? 2 : 1);
+  const INF = Number.POSITIVE_INFINITY;
+  let prev = new Float64Array(m).fill(INF);
+  const back: Int32Array[] = [];
+  for (let j = 0; j < m; j++) prev[j] = pieceCost(mids[j], expDur[0]) - silenceReward(j, 0);
+  back.push(new Int32Array(m).fill(-1));
+  for (let k = 1; k < B; k++) {
+    const cur = new Float64Array(m).fill(INF);
+    const bk = new Int32Array(m).fill(-1);
+    for (let j = k; j < m; j++) {
+      let best = INF;
+      let arg = -1;
+      for (let i = k - 1; i < j; i++) {
+        if (prev[i] === INF) continue;
+        const c = prev[i] + pieceCost(mids[j] - mids[i], expDur[k]);
+        if (c < best) {
+          best = c;
+          arg = i;
+        }
+      }
+      if (arg >= 0) {
+        cur[j] = best - silenceReward(j, k);
+        bk[j] = arg;
+      }
+    }
+    prev = cur;
+    back.push(bk);
+  }
+  let bestEnd = INF;
+  let endArg = -1;
+  for (let j = B - 1; j < m; j++) {
+    if (prev[j] === INF) continue;
+    const c = prev[j] + pieceCost(frames - mids[j], expDur[B]);
+    if (c < bestEnd) {
+      bestEnd = c;
+      endArg = j;
+    }
+  }
+  if (endArg < 0) return null;
+  const picked: number[] = new Array(B);
+  for (let k = B - 1, j = endArg; k >= 0; k--) {
+    picked[k] = j;
+    j = back[k][j];
+  }
+  // A fit where some piece lasts less than half or more than twice what its text says is not trusted
+  let from = 0;
+  for (let k = 0; k <= B; k++) {
+    const to = k < B ? mids[picked[k]] : frames;
+    const ratio = (to - from) / expDur[k];
+    if (ratio < 0.5 || ratio > 2) return null;
+    from = to;
+  }
+  return picked.map((j) => Math.round(mids[j]) * win);
+}
+
+/**
+ * Where to cut a take that holds several paragraphs, so each one goes on its own Spanish second (12/06/2026).
+ * The narrator pauses about as long between sentences as between paragraphs, so the longest silence of the whole
+ * take is not the answer (one cut in four landed a sentence away, measured 12/04/2026). The text says where each
+ * boundary should be: if the first paragraph has 30% of the letters, its end is near 30% of the take. Only the
+ * silences near that point are looked at, and the longest one closest to it wins. When no clear silence is there,
+ * that boundary is not cut (those paragraphs stay together, as before). Answers one sample index (or null) per
+ * boundary, in order.
+ */
+export function findParagraphCuts(pcm: Int16Array, sampleRate: number, weights: number[]): Array<number | null> {
+  const n = weights.length;
+  if (n < 2) return [];
+  const win = Math.max(1, Math.round(sampleRate * 0.01));
+  const frames = Math.floor(pcm.length / win);
+  if (frames < 100) return new Array(n - 1).fill(null);
+  const level = activeRms(pcm) * 32768;
+  const thr = Math.max(0.004 * 32768, level * 0.08);
+  const silent: boolean[] = new Array(frames);
+  for (let f = 0; f < frames; f++) {
+    let sum = 0;
+    for (let i = f * win; i < (f + 1) * win; i++) sum += pcm[i] * pcm[i];
+    silent[f] = Math.sqrt(sum / win) < thr;
+  }
+  // Runs of silence of at least 0.15 s: [first frame, frame after the last]
+  const runs: Array<[number, number]> = [];
+  for (let f = 0; f < frames; ) {
+    if (!silent[f]) {
+      f++;
+      continue;
+    }
+    let g = f;
+    while (g < frames && silent[g]) g++;
+    if (g - f >= 15) runs.push([f, g]);
+    f = g;
+  }
+  const total = weights.reduce((a, b) => a + Math.max(1, b), 0);
+  const cuts: Array<number | null> = [];
+  let cum = 0;
+  let prevCut = 0;
+  for (let k = 0; k < n - 1; k++) {
+    const here = Math.max(1, weights[k]);
+    const next = Math.max(1, weights[k + 1]);
+    cum += here;
+    const expected = (frames * cum) / total;
+    // Room to look around the expected point: a third of the shorter of the two paragraphs, at least 1.5 s
+    const half = Math.max(150, (Math.min(here, next) / total) * frames * 0.35);
+    let best: { mid: number; score: number; len: number } | null = null;
+    for (const [a, b] of runs) {
+      const mid = (a + b) / 2;
+      if (mid < prevCut + 50 || Math.abs(mid - expected) > half) continue;
+      const len = b - a;
+      const score = len - 0.15 * Math.abs(mid - expected);
+      if (!best || score > best.score) best = { mid, score, len };
+    }
+    if (!best || best.len < 25) {
+      cuts.push(null);
+      continue;
+    }
+    const at = Math.round(best.mid) * win;
+    cuts.push(at);
+    prevCut = Math.round(best.mid);
+  }
+  return cuts;
 }
 
 // One recording can hold several consecutive paragraphs: the daily voice quota counts recordings, not minutes.
@@ -1382,6 +1559,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     job.done = 0;
 
     const takes: Array<{ pcm: Int16Array; seg: VoiceSegment }> = [];
+    let cutsMade = 0;
+    let cutsMissed = 0;
     const wait = voiceChain;
     let release: () => void = () => {};
     voiceChain = new Promise<void>((r) => (release = r));
@@ -1429,13 +1608,54 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
             } catch {}
           }
         }
-        // The whole take stands for its paragraphs: it starts on the first one's second
-        const first = block.parts[0].seg;
-        const last = block.parts[block.parts.length - 1].seg;
-        takes.push({
-          pcm: trimSilence(pcm, SR),
-          seg: { idx: first.idx, start: first.start, end: last.end, sentences: block.parts.flatMap((p) => p.seg.sentences) },
-        });
+        // The take is cut back into its paragraphs where it clearly can be (findParagraphCuts), and each piece
+        // starts on its own Spanish second; paragraphs with no clear cut between them stay together
+        const whole = trimSilence(pcm, SR);
+        // First with every sentence of the take as a guide; when that fit is not trusted, paragraph by paragraph
+        const sentenceLens = block.parts.map((p) =>
+          p.seg.sentences.map((s) => normText(translations[s.key] || '').length).filter((len) => len > 0)
+        );
+        const paragraphEnds = sentenceLens.flatMap((lens, pi) => lens.map((_, si) => si === lens.length - 1 && pi < block.parts.length - 1));
+        const sentenceCuts = alignSentenceBoundaries(whole, SR, sentenceLens.flat(), paragraphEnds);
+        let cutAt: Array<number | null>;
+        if (sentenceCuts && block.parts.length > 1) {
+          cutAt = [];
+          let seen = 0;
+          for (let pi = 0; pi < block.parts.length - 1; pi++) {
+            seen += sentenceLens[pi].length;
+            cutAt.push(seen >= 1 && seen - 1 < sentenceCuts.length ? sentenceCuts[seen - 1] : null);
+          }
+        } else {
+          cutAt = findParagraphCuts(
+            whole,
+            SR,
+            block.parts.map((p) => p.text.length)
+          );
+        }
+        let groupStart = 0;
+        let fromSample = 0;
+        for (let pi = 0; pi < block.parts.length; pi++) {
+          const isLast = pi === block.parts.length - 1;
+          const cut = isLast ? null : cutAt[pi];
+          if (!isLast) {
+            if (cut === null) cutsMissed++;
+            else cutsMade++;
+          }
+          if (!isLast && cut === null) continue;
+          const toSample = isLast ? whole.length : (cut as number);
+          const group = block.parts.slice(groupStart, pi + 1);
+          takes.push({
+            pcm: trimSilence(whole.subarray(fromSample, toSample), SR),
+            seg: {
+              idx: group[0].seg.idx,
+              start: group[0].seg.start,
+              end: group[group.length - 1].seg.end,
+              sentences: group.flatMap((p) => p.seg.sentences),
+            },
+          });
+          groupStart = pi + 1;
+          fromSample = toSample;
+        }
         job.done = bi + 1;
       }
     } finally {
@@ -1527,6 +1747,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         durationSec: Number(totalSec.toFixed(2)),
         segments: takes.length,
         recordings: blocks.length,
+        cutsMade,
+        cutsMissed,
         spedUp,
         slowed,
         maxLateSec: Number(maxLate.toFixed(2)),
@@ -1538,7 +1760,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     });
     job.done = job.total;
     job.step =
-      `Listo: ${takes.length} grabaciones, cada una en su segundo del video${spedUp > 0 ? `, ${spedUp} algo más rápidas para caber` : ''}. ` +
+      `Listo: ${blocks.length} grabaciones en ${takes.length} tramos, cada uno en su segundo del video${spedUp > 0 ? `, ${spedUp} algo más rápidas para caber` : ''}. ` +
       (mixProblem ? 'Por ahora solo la voz: el audio completo saldrá cuando el video 16:9 se exporte otra vez.' : 'Audio completo con la música y los efectos guardado.');
   };
 
