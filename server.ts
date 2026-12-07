@@ -14731,7 +14731,10 @@ app.get('/api/flow/list-folder-media', async (req, res) => {
       ]);
       loadedPromptsTxt = promptsTxtResult;
 
-      if (!clipsScan.exists) {
+      // A documentary imported from CapCut (scripts/import-capcut-doc.ts) keeps its folder exactly as CapCut left
+      // it: its clips are never moved, renamed or given a 05_Clips_Video (12/07/2026: Reel 72 keeps them loose)
+      const capcutLocked = Boolean(capcutImportDocForRoot(resolvedRoot));
+      if (!clipsScan.exists && !capcutLocked) {
         fsp.mkdir(clipsDir, { recursive: true })
           .then(() => invalidateDirScanCache(clipsDir))
           .catch(() => {});
@@ -14740,7 +14743,7 @@ app.get('/api/flow/list-folder-media', async (req, res) => {
       // Move any loose stable clip videos dropped in the project root into 05_Clips_Video asynchronously
       const rootEntriesMutable = [...rootScan.entries];
       const clipsEntriesMutable = [...clipsScan.entries];
-      for (let i = rootEntriesMutable.length - 1; i >= 0; i--) {
+      for (let i = rootEntriesMutable.length - 1; i >= 0 && !capcutLocked; i--) {
         const item = rootEntriesMutable[i];
         const rootEntry = item.name;
         if (
@@ -14791,7 +14794,7 @@ app.get('/api/flow/list-folder-media', async (req, res) => {
             isMaterializedLocalFile(e.stats) &&
             Date.now() - e.stats.mtimeMs >= 4000
         );
-        if (hydratedMeta.clips.length > 0 && stableVideoEntries.length > 0) {
+        if (!capcutLocked && hydratedMeta.clips.length > 0 && stableVideoEntries.length > 0) {
           const decision = decideOrphanClipAssignments(
             stableVideoEntries.map((e) => e.name),
             hydratedMeta.clips
@@ -16882,9 +16885,10 @@ function capcutImportDocs(): any[] {
 }
 function capcutImportDocForRoot(root: string): any | null {
   if (!root) return null;
-  const want = path.resolve(root);
+  // (same accents however the path spells them: macOS may hand back "Así" decomposed)
+  const want = path.resolve(root).normalize('NFC');
   for (const d of capcutImportDocs()) {
-    if (d.downloadFolderPath && path.resolve(String(d.downloadFolderPath)) === want) return d;
+    if (d.downloadFolderPath && path.resolve(String(d.downloadFolderPath)).normalize('NFC') === want) return d;
   }
   return null;
 }
@@ -25991,15 +25995,15 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
         const vert = mp4s.find((m) => /(?:^|_)9x16(?:_|\.)/i.test(m.name));
         if (horiz) masterVideoPath = horiz.full;
         if (vert) masterVideo9x16Path = vert.full;
-        // An imported CapCut documentary names its own final videos (their seconds are its subtitles' and its
-        // rebuilt montage's)
-        const imp = doc.capcutImport || null;
-        if (imp?.finalVideo && fs.existsSync(path.join(rootFolder, String(imp.finalVideo)))) {
-          masterVideoPath = path.join(rootFolder, String(imp.finalVideo));
-        }
-        if (imp?.finalVideo9x16 && fs.existsSync(path.join(rootFolder, String(imp.finalVideo9x16)))) {
-          masterVideo9x16Path = path.join(rootFolder, String(imp.finalVideo9x16));
-        }
+      }
+      // An imported CapCut documentary names its own final videos (their seconds are its subtitles' and its
+      // rebuilt montage's), wherever they are in its folder (Reel 72 has no 06_Video_Final, 12/07/2026)
+      const imp = doc.capcutImport || null;
+      if (imp?.finalVideo && fs.existsSync(path.join(rootFolder, String(imp.finalVideo)))) {
+        masterVideoPath = path.join(rootFolder, String(imp.finalVideo));
+      }
+      if (imp?.finalVideo9x16 && fs.existsSync(path.join(rootFolder, String(imp.finalVideo9x16)))) {
+        masterVideo9x16Path = path.join(rootFolder, String(imp.finalVideo9x16));
       }
     }
 

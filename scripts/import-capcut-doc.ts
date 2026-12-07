@@ -19,6 +19,8 @@
  *     --final "06_Video_Final/<16:9 final on the subtitles' clock>.mp4" \
  *     --srt "01_Guion_y_SEO/<corrected subtitles>.srt" --youtube "https://youtu.be/…" \
  *     [--location "Ciudad, País"] [--era "Año …"] [--topic "…"] [--match-cache file.jsonl] [--dry-run]
+ *     [--clips-dir "."]   (where the clips are, inside the folder: 05_Clips_Video by default; Reel 72 keeps them
+ *                          loose in the folder itself, named "Clip_01_(00_00_-_00_06)…")
  */
 import { execFileSync } from 'child_process';
 import crypto from 'crypto';
@@ -80,14 +82,19 @@ const vertical = ref.h > ref.w;
 const W = vertical ? 18 : CW; // a 9:16 final shows a full-height crop of the 16:9 clip
 const OFFS = CW - W + 1;
 
-const clipsDir = path.join(ROOT, '05_Clips_Video');
+const clipsDir = path.join(ROOT, arg('clips-dir', '05_Clips_Video'));
+// "01_…", "78._…" or "Clip_01_…"
+const clipNumberOf = (f: string): number => {
+  const m = f.match(/^(?:clip[_\-\s]*)?(\d+)/i);
+  return m ? Number(m[1]) : NaN;
+};
 const clipFiles = fs
   .readdirSync(clipsDir)
-  .filter((f) => /\.(mp4|mov)$/i.test(f) && /^\d+/.test(f) && !f.startsWith('.'))
-  .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+  .filter((f) => /\.(mp4|mov)$/i.test(f) && Number.isFinite(clipNumberOf(f)) && !f.startsWith('.'))
+  .sort((a, b) => clipNumberOf(a) - clipNumberOf(b));
 const clipInfo = new Map<number, { file: string; dur: number }>();
 for (const f of clipFiles) {
-  const n = parseInt(f, 10);
+  const n = clipNumberOf(f);
   if (clipInfo.has(n)) {
     console.error(`Hay dos archivos para el clip ${n}: ${clipInfo.get(n)!.file} y ${f}. Deja uno solo.`);
     process.exit(1);
@@ -278,6 +285,43 @@ const scenes: Scene[] = scenesRuns.map((r) => {
 scenes.forEach((sc: any, k) => {
   sc.start = k === 0 ? 0 : +(((scenes[k - 1] as any)._last + sc._first) / 2 + 0.1).toFixed(2);
 });
+// Each cut on its exact frame (12/07/2026, Reel 72): at 5 frames a second a cut can land 0.2 s off, so the second
+// around it is read at the video's own rate and the cut goes where the picture changes most (a hard cut is several
+// times the usual change between two frames; a dissolve has no such peak and keeps the estimate)
+{
+  const SW = 64;
+  const SH = 36;
+  let refined = 0;
+  scenes.forEach((sc: any, k) => {
+    if (k === 0) return;
+    const from = Math.max(0, sc.start - 0.6);
+    let buf: Buffer;
+    try {
+      buf = run(['-ss', from.toFixed(3), '-t', '1.2', '-i', refPath, '-vf', `scale=${SW}:${SH}:flags=area,format=gray`, '-f', 'rawvideo', '-']);
+    } catch {
+      return;
+    }
+    const n = Math.floor(buf.length / (SW * SH));
+    if (n < 4) return;
+    const fps = n / 1.2;
+    const diffs: number[] = [];
+    for (let i = 0; i + 1 < n; i++) {
+      let d = 0;
+      for (let p = 0; p < SW * SH; p++) d += Math.abs(buf[(i + 1) * SW * SH + p] - buf[i * SW * SH + p]);
+      diffs.push(d / (SW * SH));
+    }
+    const sorted = [...diffs].sort((a, b) => a - b);
+    const med = sorted[Math.floor(sorted.length / 2)] || 0;
+    let bi = 0;
+    for (let i = 1; i < diffs.length; i++) if (diffs[i] > diffs[bi]) bi = i;
+    if (diffs[bi] < 6 || diffs[bi] < med * 4) return;
+    const cut = +(from + (bi + 1) / fps).toFixed(3);
+    if (cut <= (scenes[k - 1] as any).start + 0.3) return;
+    sc.start = cut;
+    refined++;
+  });
+  console.log(`  Cortes ajustados al fotograma: ${refined} de ${Math.max(0, scenes.length - 1)}.`);
+}
 scenes.forEach((sc: any, k) => {
   sc.end = k + 1 < scenes.length ? scenes[k + 1].start : +totalSec.toFixed(2);
   sc.dur = +(sc.end - sc.start).toFixed(2);
