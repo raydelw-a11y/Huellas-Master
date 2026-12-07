@@ -203,7 +203,10 @@ interface LangCache {
   thumb?: { source: string; text: string; edited?: boolean };
   /** YouTube title and description in this language (source = hash of the Spanish ones they were made from) */
   seo?: { source: string; title: string; description: string; edited?: boolean; at: number };
-  srt?: { cues: number; baseFile: string; baseMtimeMs: number; at: number };
+  srt?: { cues: number; baseFile: string; baseMtimeMs: number; at: number; timedToVoice?: boolean };
+  /** The captions on the clock of this language's own voice (written by the voice run, 12/07/2026): the .srt uses
+   *  them while their texts are still the ones the captions would have */
+  voiceCues?: { at: number; baseMtimeMs: number; cues: Cue[] };
   /** Sentences whose translation Gemini shortened because their paragraph did not fit its room in the video, and
    *  how many times (never more than twice) */
   shortened?: Record<string, number>;
@@ -211,7 +214,8 @@ interface LangCache {
     durationSec: number;
     segments: number;
     recordings?: number;
-    /** Paragraph boundaries inside the takes that were cut (each piece on its own second) and that were not */
+    /** Sentence boundaries inside the takes that were cut (each piece on its own second) and that were not
+     *  (paragraph boundaries before 12/07/2026) */
     cutsMade?: number;
     cutsMissed?: number;
     /** ...of those, placed from the words the recogniser heard */
@@ -219,6 +223,11 @@ interface LangCache {
     spedUp: number;
     slowed: number;
     maxLateSec: number;
+    /** Sentences that started later than their Spanish one (pushed by the one before), and of those, the ones that
+     *  were pushed while the sentence before them had itself been pushed */
+    pushed?: number;
+    pushedInChain?: number;
+    placedBy?: 'sentence';
     videoDurationSec: number;
     baseFile: string;
     baseMtimeMs: number;
@@ -938,30 +947,29 @@ export function buildVoiceBlocks<T extends { start: number; end: number }>(segme
 }
 
 /**
- * Where each recorded stretch goes on the video's clock. A stretch starts on the second its Spanish paragraph
- * starts; when it is longer than the room until the next paragraph it is played a little faster (up to
- * `maxTempo`), and only what still does not fit pushes the next one later.
+ * Where each recorded sentence goes on the video's clock (12/07/2026, the user's rules): it starts on the second
+ * its Spanish sentence starts and is never slowed down (the pauses that are left do the documentary good). When it
+ * is longer than the room until the next sentence it is played faster, up to `maxTempo` (15%); only what still
+ * does not fit pushes the next sentence a little later, and that one catches up in its own pause.
  */
 export function planVoicePlacement(
-  segs: Array<{ start: number; esDur: number; dur: number }>,
-  opts: { maxTempo?: number; minTempo?: number; gapSec?: number; endSec?: number } = {}
+  segs: Array<{ start: number; dur: number }>,
+  opts: { maxTempo?: number; gapSec?: number; endSec?: number } = {}
 ): Array<{ at: number; tempo: number; outDur: number; lateSec: number }> {
-  const maxTempo = opts.maxTempo ?? 1.3;
-  const minTempo = opts.minTempo ?? 0.92;
-  const gapSec = opts.gapSec ?? 0.12;
+  const maxTempo = opts.maxTempo ?? 1.15;
+  // Shortest breath left between two sentences when one has to eat into the pause of the next
+  const gapSec = opts.gapSec ?? 0.25;
   const out: Array<{ at: number; tempo: number; outDur: number; lateSec: number }> = [];
   let prevEnd = 0;
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
-    const at = Math.max(s.start, prevEnd + (i > 0 ? gapSec : 0));
+    const at = i > 0 ? Math.max(s.start, prevEnd + gapSec) : s.start;
     const next = segs[i + 1];
-    // The last stretch has the end of the video as its limit: with no limit the Japanese closing paragraph ran
+    // The last sentence has the end of the video as its limit: with no limit the Japanese closing paragraph ran
     // 4 s past the last frame (12/07/2026)
     const room = next ? next.start - gapSec - at : opts.endSec && opts.endSec > at ? opts.endSec - at : Infinity;
     let tempo = 1;
-    if (Number.isFinite(room) && s.dur > room) tempo = Math.min(maxTempo, s.dur / Math.max(0.5, room));
-    // Much shorter than the Spanish paragraph: a little slower, so the picture is not left without voice too long
-    else if (s.esDur > 3 && s.dur < s.esDur * 0.85) tempo = Math.max(minTempo, s.dur / (s.esDur * 0.92));
+    if (Number.isFinite(room) && s.dur > room) tempo = Math.min(maxTempo, s.dur / Math.max(0.3, room));
     const outDur = s.dur / tempo;
     out.push({ at, tempo, outDur, lateSec: Math.max(0, at - s.start) });
     prevEnd = at + outDur;
@@ -1549,11 +1557,21 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const translations = await ensureTranslation(doc, lang, base, job);
     job.total = base.sentences.length;
     job.step = 'Escribiendo el .srt…';
-    const cues = buildTranslatedCues(base.sentences, translations, Boolean(lang.cjk));
+    let cues = buildTranslatedCues(base.sentences, translations, Boolean(lang.cjk));
+    // Once the voice of this language exists, the captions follow it (12/07/2026) while their texts and the
+    // montage are still the ones it was made from; otherwise they keep the Spanish times until the voice is made
+    const timed = readCache(doc.id, lang.code).voiceCues;
+    const timedToVoice = Boolean(
+      timed &&
+        timed.baseMtimeMs === base.mtimeMs &&
+        timed.cues.length === cues.length &&
+        timed.cues.every((c, i) => c.text === cues[i].text)
+    );
+    if (timedToVoice && timed) cues = timed.cues;
     const root = docRoot(doc);
     writeFileWhole(outFile(root, lang, 'srt'), serializeSrtCues(cues));
     patchCache(doc.id, lang.code, (c) => {
-      c.srt = { cues: cues.length, baseFile: base.fileName, baseMtimeMs: base.mtimeMs, at: Date.now() };
+      c.srt = { cues: cues.length, baseFile: base.fileName, baseMtimeMs: base.mtimeMs, at: Date.now(), timedToVoice };
     });
     job.done = job.total;
     job.step = `Listo: ${cues.length} subtítulos con los tiempos ${base.fromMontage ? 'del montaje actual' : `de ${base.fileName}`}.`;
@@ -1801,27 +1819,18 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   const shortenOverflowing = async (
     doc: any,
     lang: LangVersionDef,
-    takes: Array<{ pcm: Int16Array; seg: VoiceSegment }>,
-    endSec: number | undefined,
+    over: Array<{ seg: VoiceSegment; share: number }>,
     job: LangJob
   ): Promise<number> => {
-    const maxTempo = 1.3;
-    const gapSec = 0.12;
     let cache = readCache(doc.id, lang.code);
     const shortened = cache.shortened || {};
     const lines: Array<{ key: string; text: string; share: number }> = [];
-    takes.forEach((t, i) => {
-      const next = takes[i + 1];
-      const room = next ? next.seg.start - gapSec - t.seg.start : endSec && endSec > t.seg.start ? endSec - t.seg.start : Infinity;
-      const dur = t.pcm.length / SR;
-      if (!Number.isFinite(room) || room <= 0.5 || dur / maxTempo - room <= 0.5) return;
-      // Said at about 1.15x it fits, so the narrator is not rushed
-      const share = Math.max(0.6, Math.min(0.92, (room * 1.15) / dur));
-      for (const se of t.seg.sentences) {
+    for (const o of over) {
+      for (const se of o.seg.sentences) {
         const text = cache.sentences[se.key];
-        if (text && (shortened[se.key] || 0) < 2 && !lines.some((l) => l.key === se.key)) lines.push({ key: se.key, text, share });
+        if (text && (shortened[se.key] || 0) < 2 && !lines.some((l) => l.key === se.key)) lines.push({ key: se.key, text, share: o.share });
       }
-    });
+    }
     if (lines.length === 0) return 0;
     job.step = `${lines.length} frase(s) en ${lang.name} no caben en su sitio del video: Gemini las acorta…`;
     const prompt = oneLine([
@@ -1868,7 +1877,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     job.total = blocks.length;
     job.done = 0;
 
-    const takes: Array<{ pcm: Int16Array; seg: VoiceSegment }> = [];
+    const takes: Array<{ pcm: Int16Array; seg: VoiceSegment; t0: number; level: number; cues: Array<{ text: string; t0: number; t1: number }> }> = [];
     let cutsMade = 0;
     let cutsMissed = 0;
     let cutsByWords = 0;
@@ -1919,58 +1928,96 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
             } catch {}
           }
         }
-        // The take is cut back into its paragraphs where it clearly can be (findParagraphCuts), and each piece
-        // starts on its own Spanish second; paragraphs with no clear cut between them stay together
+        // The take is cut back into its sentences, and each one starts on the second its Spanish sentence starts
+        // (12/07/2026: placed by paragraphs, the Italian voice of Video 33 ran up to 16 s ahead of its captions
+        // inside a long paragraph). 1st, the words the recogniser heard (exact); then every sentence fitted to the
+        // silences. A boundary with neither keeps those two sentences together.
         const whole = trimSilence(pcm, SR);
-        // 1st, the words the recogniser heard (exact); then every sentence fitted to the silences; then paragraph
-        // by paragraph. Each boundary takes the best of these that it has.
-        const sentenceTexts = block.parts.map((p) =>
-          p.seg.sentences.map((s) => normText(translations[s.key] || '')).filter(Boolean)
+        const cjk = Boolean(lang.cjk);
+        // (one loudness per recording: matching every sentence on its own made the level jump between them)
+        const takeLevel = activeRms(whole);
+        const flat = block.parts.flatMap((p) => p.seg.sentences.filter((s) => normText(translations[s.key] || '')));
+        if (flat.length === 0) {
+          job.done = bi + 1;
+          continue;
+        }
+        const flatTexts = flat.map((s) => normText(translations[s.key] || ''));
+        const heard = await heardWordsFor(takeFile, whole, lang);
+        const anchors = heard ? anchorSentenceEnds(flatTexts, heard, cjk) : null;
+        const lastOfPart = new Set(block.parts.slice(0, -1).map((p) => p.seg.sentences[p.seg.sentences.length - 1]?.key));
+        const sentenceCuts = alignSentenceBoundaries(
+          whole,
+          SR,
+          flatTexts.map((t) => t.length),
+          flat.map((s, i) => i < flat.length - 1 && lastOfPart.has(s.key))
         );
-        const heard = block.parts.length > 1 ? await heardWordsFor(takeFile, whole, lang) : null;
-        const anchors = heard ? anchorSentenceEnds(sentenceTexts.flat(), heard, Boolean(lang.cjk)) : null;
-        const sentenceLens = block.parts.map((p) =>
-          p.seg.sentences.map((s) => normText(translations[s.key] || '').length).filter((len) => len > 0)
-        );
-        const paragraphEnds = sentenceLens.flatMap((lens, pi) => lens.map((_, si) => si === lens.length - 1 && pi < block.parts.length - 1));
-        const sentenceCuts = alignSentenceBoundaries(whole, SR, sentenceLens.flat(), paragraphEnds);
-        let cutAt: Array<number | null>;
-        const byParagraph = sentenceCuts ? null : findParagraphCuts(whole, SR, block.parts.map((p) => p.text.length));
-        cutAt = [];
-        let seen = 0;
-        for (let pi = 0; pi < block.parts.length - 1; pi++) {
-          seen += sentenceLens[pi].length;
-          const bi = seen - 1;
-          const heardAt = anchors && bi >= 0 && bi < anchors.length ? anchors[bi] : null;
-          const byWords = heardAt !== null ? snapToSilence(whole, SR, heardAt) : null;
-          if (byWords !== null) {
-            cutsByWords++;
-            cutAt.push(byWords);
-          } else if (sentenceCuts) cutAt.push(bi >= 0 && bi < sentenceCuts.length ? sentenceCuts[bi] : null);
-          else cutAt.push(byParagraph ? byParagraph[pi] : null);
+        // The captions of each sentence (the same pieces the .srt shows) and where the voice moves from one to the next
+        const cueTexts = flat.map((s) => buildTranslatedCues([s], translations, cjk).map((c) => c.text));
+        const cueFirst: number[] = [];
+        cueTexts.reduce((n, list) => (cueFirst.push(n), n + list.length), 0);
+        const cueFlat = cueTexts.flat();
+        const cueBounds = heard && cueFlat.length > 1 ? anchorSentenceEnds(cueFlat, heard, cjk) : null;
+        const cutAt: Array<number | null> = [];
+        let lastCut = 0;
+        for (let k = 0; k < flat.length - 1; k++) {
+          const heardAt = anchors ? anchors[k] : null;
+          const byWords = heardAt !== null && heardAt !== undefined ? snapToSilence(whole, SR, heardAt) : null;
+          let cut = byWords !== null ? byWords : sentenceCuts ? (sentenceCuts[k] ?? null) : null;
+          // (in order, and never a piece shorter than 0.3 s)
+          if (cut !== null && cut <= lastCut + SR * 0.3) cut = null;
+          if (cut === null) cutsMissed++;
+          else {
+            cutsMade++;
+            if (cut === byWords) cutsByWords++;
+            lastCut = cut;
+          }
+          cutAt.push(cut);
         }
         let groupStart = 0;
         let fromSample = 0;
-        for (let pi = 0; pi < block.parts.length; pi++) {
-          const isLast = pi === block.parts.length - 1;
-          const cut = isLast ? null : cutAt[pi];
-          if (!isLast) {
-            if (cut === null) cutsMissed++;
-            else cutsMade++;
+        for (let k = 0; k < flat.length; k++) {
+          const isLast = k === flat.length - 1;
+          if (!isLast && cutAt[k] === null) continue;
+          const toSample = isLast ? whole.length : (cutAt[k] as number);
+          const span = whole.subarray(fromSample, toSample);
+          const piece = trimSilence(span, SR);
+          const pieceFrom = fromSample + Math.round((piece.byteOffset - span.byteOffset) / 2);
+          const t0 = pieceFrom / SR;
+          const t1 = (pieceFrom + piece.length) / SR;
+          // Caption times inside the piece (seconds of the take): where the recogniser heard the voice move on,
+          // and the ones it did not hear shared out by their letters between their known neighbours
+          const cues: Array<{ text: string; t: number | null; w: number }> = [];
+          for (let si = groupStart; si <= k; si++) {
+            cueTexts[si].forEach((text, ci) => {
+              const g = cueFirst[si] + ci;
+              let t: number | null = null;
+              if (si === groupStart && ci === 0) t = t0;
+              else if (cueBounds && cueBounds[g - 1] !== null && cueBounds[g - 1] !== undefined) t = cueBounds[g - 1] as number;
+              cues.push({ text, t: t !== null && t > t0 && t < t1 ? t : si === groupStart && ci === 0 ? t0 : null, w: Math.max(1, text.length) });
+            });
           }
-          if (!isLast && cut === null) continue;
-          const toSample = isLast ? whole.length : (cut as number);
-          const group = block.parts.slice(groupStart, pi + 1);
+          for (let i = 1; i < cues.length; i++) {
+            const prev = cues[i - 1].t as number;
+            if (cues[i].t !== null && (cues[i].t as number) > prev + 0.2) continue;
+            let j = i;
+            while (j < cues.length && (cues[j].t === null || (cues[j].t as number) <= prev + 0.2)) j++;
+            const endT = j < cues.length ? (cues[j].t as number) : t1;
+            const totalW = cues.slice(i - 1, j).reduce((n, c) => n + c.w, 0);
+            let acc = cues[i - 1].w;
+            for (let q = i; q < j; q++) {
+              cues[q].t = prev + ((endT - prev) * acc) / totalW;
+              acc += cues[q].w;
+            }
+          }
+          const group = flat.slice(groupStart, k + 1);
           takes.push({
-            pcm: trimSilence(whole.subarray(fromSample, toSample), SR),
-            seg: {
-              idx: group[0].seg.idx,
-              start: group[0].seg.start,
-              end: group[group.length - 1].seg.end,
-              sentences: group.flatMap((p) => p.seg.sentences),
-            },
+            pcm: piece,
+            seg: { idx: group[0].idx, start: group[0].start, end: group[group.length - 1].end, sentences: group },
+            t0,
+            level: takeLevel,
+            cues: cues.map((c, i) => ({ text: c.text, t0: c.t as number, t1: i + 1 < cues.length ? (cues[i + 1].t as number) : t1 })),
           });
-          groupStart = pi + 1;
+          groupStart = k + 1;
           fromSample = toSample;
         }
         job.done = bi + 1;
@@ -1981,42 +2028,58 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     if (takes.length === 0) throw new Error('No hay texto traducido que grabar.');
 
     job.step = 'Colocando cada tramo en su segundo del video…';
-    // Same loudness for every stretch (within ±6 dB of the middle one)
-    const levels = takes.map((t) => activeRms(t.pcm)).filter((v) => v > 0).sort((a, b) => a - b);
+    // Same loudness for every recording (within ±6 dB of the middle one)
+    const levels = takes.map((t) => t.level).filter((v) => v > 0).sort((a, b) => a - b);
     const midLevel = levels.length > 0 ? levels[Math.floor(levels.length / 2)] : 0;
     // The montage's own length when it is known (gancho included); otherwise the exported video's
     const videoSec = base.totalSec && base.totalSec > 0 ? base.totalSec : await probeFinalVideoSec(root);
     const lastEsEnd = takes.length > 0 ? takes[takes.length - 1].seg.end : 0;
     const endSec = videoSec > 0 ? Math.max(lastEsEnd, videoSec - 0.3) : lastEsEnd > 0 ? lastEsEnd + 1 : undefined;
-    // Once per run: paragraphs that cannot fit are shortened, the .srt follows the new text, and the voice is made
-    // again (only the recordings whose text changed are asked again)
-    if (shortenPass === 0 && (await shortenOverflowing(doc, lang, takes, endSec, job)) > 0) {
-      await runSrt(doc, lang, { status: 'running', step: '', done: 0, total: 0, error: '', startedAt: Date.now() } as LangJob);
-      return runVoice(doc, lang, job, 1);
-    }
     const plan = planVoicePlacement(
-      takes.map((t) => ({ start: t.seg.start, esDur: t.seg.end - t.seg.start, dur: t.pcm.length / SR })),
+      takes.map((t) => ({ start: t.seg.start, dur: t.pcm.length / SR })),
       { endSec }
     );
+    // Once per run: sentences that, even 15% faster, push the next one more than 2 s late are shortened, the .srt
+    // follows the new text, and the voice is made again (only the recordings whose text changed are asked again)
+    if (shortenPass === 0) {
+      const over: Array<{ seg: VoiceSegment; share: number }> = [];
+      takes.forEach((t, i) => {
+        const late = i + 1 < plan.length ? plan[i + 1].lateSec : plan[i].at + plan[i].outDur - (endSec ?? Infinity);
+        if (late <= 2) return;
+        const dur = t.pcm.length / SR;
+        const room = Math.max(0.5, dur / plan[i].tempo - late);
+        over.push({ seg: t.seg, share: Math.max(0.6, Math.min(0.92, (room * 1.1) / dur)) });
+      });
+      if (over.length > 0 && (await shortenOverflowing(doc, lang, over, job)) > 0) {
+        await runSrt(doc, lang, { status: 'running', step: '', done: 0, total: 0, error: '', startedAt: Date.now() } as LangJob);
+        return runVoice(doc, lang, job, 1);
+      }
+    }
     const lastEnd = plan[plan.length - 1].at + plan[plan.length - 1].outDur;
     // Exactly the video's length (YouTube lines the track up with the picture: the Portuguese one ran 3 s longer,
     // 12/07/2026); longer only when the last words would be cut, and then by a breath
     const totalSec = videoSec > 0 ? (lastEnd <= videoSec ? videoSec : lastEnd + 0.15) : lastEnd + 0.5;
     const master = new Float32Array(Math.ceil(totalSec * SR));
     let spedUp = 0;
-    let slowed = 0;
+    const slowed = 0;
     let maxLate = 0;
+    let pushed = 0;
+    let pushedInChain = 0;
+    // The captions on this voice's own clock
+    const voiceCues: Cue[] = [];
     takes.forEach((t, i) => {
       const p = plan[i];
       let pcm = t.pcm;
       if (Math.abs(p.tempo - 1) > 0.012) {
         pcm = changeTempo(pcm, p.tempo);
-        if (p.tempo > 1) spedUp++;
-        else slowed++;
+        spedUp++;
       }
       maxLate = Math.max(maxLate, p.lateSec);
-      const lvl = activeRms(pcm);
-      const gain = midLevel > 0 && lvl > 0 ? Math.max(0.5, Math.min(2, midLevel / lvl)) : 1;
+      if (p.lateSec > 0.05) {
+        pushed++;
+        if (i > 0 && plan[i - 1].lateSec > 0.05) pushedInChain++;
+      }
+      const gain = midLevel > 0 && t.level > 0 ? Math.max(0.5, Math.min(2, midLevel / t.level)) : 1;
       const off = Math.round(p.at * SR);
       const fade = Math.round(SR * 0.012);
       for (let k = 0; k < pcm.length && off + k < master.length; k++) {
@@ -2025,7 +2088,18 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         else if (pcm.length - k < fade) g *= (pcm.length - k) / fade;
         master[off + k] += (pcm[k] / 32768) * g;
       }
+      const onClock = (sec: number) => Math.min(p.at + p.outDur, Math.max(p.at, p.at + (sec - t.t0) / p.tempo));
+      for (const c of t.cues) {
+        const start = onClock(c.t0);
+        const end = onClock(c.t1);
+        voiceCues.push({ start: Number(start.toFixed(3)), end: Number(Math.max(start + 0.3, end).toFixed(3)), text: c.text });
+      }
     });
+    // (a caption never runs into the next one)
+    voiceCues.sort((a, b) => a.start - b.start);
+    for (let i = 0; i + 1 < voiceCues.length; i++) {
+      if (voiceCues[i].end > voiceCues[i + 1].start) voiceCues[i].end = Math.max(voiceCues[i].start + 0.1, voiceCues[i + 1].start);
+    }
     // The whole track to -1.5 dBFS at its loudest point
     let peak = 0;
     for (let i = 0; i < master.length; i++) peak = Math.max(peak, Math.abs(master[i]));
@@ -2081,15 +2155,24 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         spedUp,
         slowed,
         maxLateSec: Number(maxLate.toFixed(2)),
+        pushed,
+        pushedInChain,
+        placedBy: 'sentence',
         videoDurationSec: Number(videoSec.toFixed(2)),
         baseFile: base.fileName,
         baseMtimeMs: base.mtimeMs,
         at: Date.now(),
       };
     });
+    // The .srt on this voice's clock: each caption shows while the narrator says it
+    writeFileWhole(outFile(root, lang, 'srt'), serializeSrtCues(voiceCues));
+    patchCache(doc.id, lang.code, (c) => {
+      c.voiceCues = { at: Date.now(), baseMtimeMs: base.mtimeMs, cues: voiceCues };
+      c.srt = { cues: voiceCues.length, baseFile: base.fileName, baseMtimeMs: base.mtimeMs, at: Date.now(), timedToVoice: true };
+    });
     job.done = job.total;
     job.step =
-      `Listo: ${blocks.length} grabaciones en ${takes.length} tramos, cada uno en su segundo del video${spedUp > 0 ? `, ${spedUp} algo más rápidas para caber` : ''}. ` +
+      `Listo: ${blocks.length} grabaciones en ${takes.length} frases, cada una en el segundo de su frase en español${spedUp > 0 ? `, ${spedUp} algo más rápidas para caber` : ''}${pushed > 0 ? `, ${pushed} empujadas un poco` : ''}. Subtítulos al ritmo de la voz. ` +
       (mixProblem ? 'Por ahora solo la voz: el audio completo saldrá cuando el video 16:9 se exporte otra vez.' : 'Audio completo con la música y los efectos guardado.');
   };
 
