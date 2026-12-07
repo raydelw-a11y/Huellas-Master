@@ -203,6 +203,8 @@ interface LangCache {
     /** Paragraph boundaries inside the takes that were cut (each piece on its own second) and that were not */
     cutsMade?: number;
     cutsMissed?: number;
+    /** ...of those, placed from the words the recogniser heard */
+    cutsByWords?: number;
     spedUp: number;
     slowed: number;
     maxLateSec: number;
@@ -636,6 +638,144 @@ export function alignSentenceBoundaries(
     from = to;
   }
   return picked.map((j) => Math.round(mids[j]) * win);
+}
+
+/** Vosk model of each language, in ~/.huellas-runtime/models (12/07/2026). No model (Indonesian): the silences alone */
+export const VOSK_MODEL_BY_LANG: Record<string, string> = {
+  pt: 'vosk-model-small-pt-0.3',
+  ar: 'vosk-model-ar-mgb2-0.4',
+  hi: 'vosk-model-small-hi-0.22',
+  ja: 'vosk-model-small-ja-0.22',
+  fr: 'vosk-model-small-fr-0.22',
+  de: 'vosk-model-small-de-0.15',
+  it: 'vosk-model-small-it-0.22',
+  zh: 'vosk-model-small-cn-0.22',
+  ko: 'vosk-model-small-ko-0.22',
+  ru: 'vosk-model-small-ru-0.22',
+};
+export interface HeardWord {
+  w: string;
+  s: number;
+  e: number;
+}
+/** Letters and digits only, without accents or vowel marks, in lower case (the same on both sides) */
+const matchTokens = (text: string, charLevel: boolean): string[] => {
+  const norm = String(text || '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase();
+  return charLevel ? Array.from(norm).filter((ch) => /[\p{L}\p{N}]/u.test(ch)) : norm.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+};
+
+/**
+ * Where each sentence of a take ends, from the words the recogniser heard (12/07/2026): the text of the take is
+ * matched word by word (letter by letter in Japanese and Chinese) against what was heard, and a boundary is the
+ * middle of the gap between the last word heard of one sentence and the first of the next. Words the recogniser
+ * got wrong (numbers written in digits, names) are just skipped; a boundary with no heard word close to it on
+ * either side answers null. Times in seconds of the take, one per boundary (sentences - 1).
+ */
+export function anchorSentenceEnds(sentences: string[], heard: HeardWord[], charLevel: boolean): Array<number | null> {
+  const textTok: string[] = [];
+  const sentenceOf: number[] = [];
+  sentences.forEach((s, si) => {
+    for (const t of matchTokens(s, charLevel)) {
+      textTok.push(t);
+      sentenceOf.push(si);
+    }
+  });
+  const heardTok: Array<{ t: string; s: number; e: number }> = [];
+  for (const w of heard) {
+    const toks = matchTokens(w.w, charLevel);
+    toks.forEach((t, i) => {
+      const span = (w.e - w.s) / Math.max(1, toks.length);
+      heardTok.push({ t, s: w.s + span * i, e: w.s + span * (i + 1) });
+    });
+  }
+  const n = textTok.length;
+  const m = heardTok.length;
+  const out: Array<number | null> = new Array(Math.max(0, sentences.length - 1)).fill(null);
+  if (n === 0 || m === 0 || n * m > 12_000_000) return out;
+  // Longest common subsequence of the two token lists
+  const W = m + 1;
+  const L = new Uint16Array((n + 1) * W);
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      L[i * W + j] = textTok[i] === heardTok[j].t ? L[(i + 1) * W + j + 1] + 1 : Math.max(L[(i + 1) * W + j], L[i * W + j + 1]);
+    }
+  }
+  const matchOf = new Int32Array(n).fill(-1);
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (textTok[i] === heardTok[j].t) {
+      matchOf[i] = j;
+      i++;
+      j++;
+    } else if (L[(i + 1) * W + j] >= L[i * W + j + 1]) i++;
+    else j++;
+  }
+  const reach = charLevel ? 4 : 2;
+  for (let b = 0; b < out.length; b++) {
+    let lastIdx = -1;
+    let firstIdx = -1;
+    for (let i = 0; i < n; i++) {
+      if (sentenceOf[i] === b) lastIdx = i;
+      if (sentenceOf[i] === b + 1 && firstIdx < 0) firstIdx = i;
+    }
+    if (lastIdx < 0 || firstIdx < 0) continue;
+    let endT: number | null = null;
+    for (let i = lastIdx; i >= Math.max(0, lastIdx - reach) && sentenceOf[i] === b; i--) {
+      if (matchOf[i] >= 0) {
+        endT = heardTok[matchOf[i]].e;
+        break;
+      }
+    }
+    let startT: number | null = null;
+    for (let i = firstIdx; i < Math.min(n, firstIdx + reach + 1) && sentenceOf[i] === b + 1; i++) {
+      if (matchOf[i] >= 0) {
+        startT = heardTok[matchOf[i]].s;
+        break;
+      }
+    }
+    if (endT !== null && startT !== null && startT >= endT && startT - endT < 4) out[b] = (endT + startT) / 2;
+    else if (endT !== null && startT === null) out[b] = endT + 0.2;
+    else if (startT !== null && endT === null) out[b] = Math.max(0, startT - 0.2);
+  }
+  return out;
+}
+
+/** The middle of the silence (of at least 0.12 s) closest to `tSec`, within `maxDist` seconds; null when none */
+export function snapToSilence(pcm: Int16Array, sampleRate: number, tSec: number, maxDist = 0.6): number | null {
+  const win = Math.max(1, Math.round(sampleRate * 0.01));
+  const frames = Math.floor(pcm.length / win);
+  const level = activeRms(pcm) * 32768;
+  const thr = Math.max(0.004 * 32768, level * 0.08);
+  const quiet = (f: number) => {
+    let sum = 0;
+    for (let i = f * win; i < (f + 1) * win; i++) sum += pcm[i] * pcm[i];
+    return Math.sqrt(sum / win) < thr;
+  };
+  const from = Math.max(1, Math.floor((tSec - maxDist - 1) * 100));
+  const to = Math.min(frames - 1, Math.ceil((tSec + maxDist + 1) * 100));
+  let best: number | null = null;
+  let bestDist = Infinity;
+  for (let f = from; f < to; ) {
+    if (!quiet(f)) {
+      f++;
+      continue;
+    }
+    let g = f;
+    while (g < to && quiet(g)) g++;
+    if (g - f >= 12) {
+      const mid = (f + g) / 2;
+      // Distance from the point to the silence itself (0 when the point falls inside it)
+      const d = tSec * 100 < f ? f - tSec * 100 : tSec * 100 > g ? tSec * 100 - g : 0;
+      if (d <= maxDist * 100 && d < bestDist) {
+        bestDist = d;
+        best = Math.round(mid) * win;
+      }
+    }
+    f = g;
+  }
+  return best;
 }
 
 /**
@@ -1540,6 +1680,47 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   };
   const takeIsKept = (file: string) => (statOrNull(file)?.size || 0) >= 2000;
 
+  /**
+   * The words the recogniser hears in a take (its Vosk model for the language), with their times; null when the
+   * language has no model or the recogniser fails (the cut then goes by the silences). Kept beside the take.
+   */
+  const heardWordsFor = async (takeFile: string, whole: Int16Array, lang: LangVersionDef): Promise<HeardWord[] | null> => {
+    const model = VOSK_MODEL_BY_LANG[lang.code];
+    if (!model) return null;
+    const runtime = path.join(os.homedir(), '.huellas-runtime');
+    const modelDir = path.join(runtime, 'models', model);
+    const python = path.join(runtime, 'aligner-venv', 'bin', 'python');
+    const script = path.join(process.cwd(), 'scripts', 'vosk_words.py');
+    if (!fs.existsSync(modelDir) || !fs.existsSync(python) || !fs.existsSync(script)) return null;
+    const cacheFile = `${takeFile}.palabras.json`;
+    try {
+      const kept = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+      if (kept && kept.samples === whole.length && Array.isArray(kept.words)) return kept.words as HeardWord[];
+    } catch {}
+    const tmp = path.join(os.tmpdir(), `huellas_vosk_${process.pid}_${Date.now()}.wav`);
+    try {
+      fs.writeFileSync(tmp, pcmToWavBuffer(whole, SR));
+      const outText = await new Promise<string>((resolve, reject) =>
+        execFile(
+          python,
+          ['-I', script, '--audio', tmp, '--model-dir', modelDir, '--ffmpeg', deps.ffmpegPath()],
+          { timeout: 300000, maxBuffer: 64 * 1024 * 1024 },
+          (err, stdout) => (err ? reject(err) : resolve(String(stdout || '')))
+        )
+      );
+      const words = (JSON.parse(outText)?.words || []) as HeardWord[];
+      fs.writeFileSync(cacheFile, JSON.stringify({ samples: whole.length, words }), 'utf8');
+      return words;
+    } catch (e: any) {
+      console.warn(`[LangVersions] El reconocedor de ${lang.name} no pudo escuchar la toma; se corta por los silencios:`, String(e?.message || e).slice(0, 200));
+      return null;
+    } finally {
+      try {
+        fs.unlinkSync(tmp);
+      } catch {}
+    }
+  };
+
   // One voice at a time (the daily quota and the 10-per-minute limit are shared with the Spanish voice)
   let voiceChain: Promise<any> = Promise.resolve();
 
@@ -1561,6 +1742,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const takes: Array<{ pcm: Int16Array; seg: VoiceSegment }> = [];
     let cutsMade = 0;
     let cutsMissed = 0;
+    let cutsByWords = 0;
     const wait = voiceChain;
     let release: () => void = () => {};
     voiceChain = new Promise<void>((r) => (release = r));
@@ -1611,26 +1793,32 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         // The take is cut back into its paragraphs where it clearly can be (findParagraphCuts), and each piece
         // starts on its own Spanish second; paragraphs with no clear cut between them stay together
         const whole = trimSilence(pcm, SR);
-        // First with every sentence of the take as a guide; when that fit is not trusted, paragraph by paragraph
+        // 1st, the words the recogniser heard (exact); then every sentence fitted to the silences; then paragraph
+        // by paragraph. Each boundary takes the best of these that it has.
+        const sentenceTexts = block.parts.map((p) =>
+          p.seg.sentences.map((s) => normText(translations[s.key] || '')).filter(Boolean)
+        );
+        const heard = block.parts.length > 1 ? await heardWordsFor(takeFile, whole, lang) : null;
+        const anchors = heard ? anchorSentenceEnds(sentenceTexts.flat(), heard, Boolean(lang.cjk)) : null;
         const sentenceLens = block.parts.map((p) =>
           p.seg.sentences.map((s) => normText(translations[s.key] || '').length).filter((len) => len > 0)
         );
         const paragraphEnds = sentenceLens.flatMap((lens, pi) => lens.map((_, si) => si === lens.length - 1 && pi < block.parts.length - 1));
         const sentenceCuts = alignSentenceBoundaries(whole, SR, sentenceLens.flat(), paragraphEnds);
         let cutAt: Array<number | null>;
-        if (sentenceCuts && block.parts.length > 1) {
-          cutAt = [];
-          let seen = 0;
-          for (let pi = 0; pi < block.parts.length - 1; pi++) {
-            seen += sentenceLens[pi].length;
-            cutAt.push(seen >= 1 && seen - 1 < sentenceCuts.length ? sentenceCuts[seen - 1] : null);
-          }
-        } else {
-          cutAt = findParagraphCuts(
-            whole,
-            SR,
-            block.parts.map((p) => p.text.length)
-          );
+        const byParagraph = sentenceCuts ? null : findParagraphCuts(whole, SR, block.parts.map((p) => p.text.length));
+        cutAt = [];
+        let seen = 0;
+        for (let pi = 0; pi < block.parts.length - 1; pi++) {
+          seen += sentenceLens[pi].length;
+          const bi = seen - 1;
+          const heardAt = anchors && bi >= 0 && bi < anchors.length ? anchors[bi] : null;
+          const byWords = heardAt !== null ? snapToSilence(whole, SR, heardAt) : null;
+          if (byWords !== null) {
+            cutsByWords++;
+            cutAt.push(byWords);
+          } else if (sentenceCuts) cutAt.push(bi >= 0 && bi < sentenceCuts.length ? sentenceCuts[bi] : null);
+          else cutAt.push(byParagraph ? byParagraph[pi] : null);
         }
         let groupStart = 0;
         let fromSample = 0;
@@ -1749,6 +1937,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         recordings: blocks.length,
         cutsMade,
         cutsMissed,
+        cutsByWords,
         spedUp,
         slowed,
         maxLateSec: Number(maxLate.toFixed(2)),
