@@ -7021,7 +7021,7 @@ app.post('/api/project/export-organized-package', async (req, res) => {
 // ============================================================================
 // ITEM 3: ULTRA-FAST NATIVE FFMPEG MULTI-TRACK RENDERER (HD / 2K / 4K / 8K)
 // ============================================================================
-let activeRenderJobState: {
+type RenderJobState = {
   running: boolean;
   progressPct: number;
   currentStep: number;
@@ -7038,14 +7038,57 @@ let activeRenderJobState: {
   /** A "solo audio" run (other languages) finished: it leaves no video file */
   langStemOnly?: boolean;
   langStemNote?: string;
-} = {
+};
+const idleRenderJobState = (): RenderJobState => ({
   running: false,
   progressPct: 0,
   currentStep: 0,
   totalSteps: 0,
   stageLabel: '',
   startedAt: 0,
+});
+/**
+ * The exporter has two lanes, each with its own progress, cancel flag and FFmpeg children:
+ * - "user": the editor's exports (documentary, 9:16, solo audio). One at a time, and always first.
+ * - "viral": the 9:16 stretch a viral clip is cut from. One at a time, and it may run WHILE a user export runs:
+ *   then it is encoded on the CPU (libx264), never with the Mac's video engine (an 8K export needs all of it), and
+ *   with a low priority, so the user's export barely notices it. Without a user export it uses the video engine.
+ */
+type RenderLane = {
+  name: 'user' | 'viral';
+  state: RenderJobState;
+  cancelRequested: boolean;
+  cancelHook: (() => void) | null;
+  childProcs: Set<ChildProcess>;
+  /** This lane's run encodes with the Mac's video engine (VideoToolbox) */
+  usesHardware: boolean;
+  docId: string;
 };
+const newRenderLane = (name: RenderLane['name']): RenderLane => ({
+  name,
+  state: idleRenderJobState(),
+  cancelRequested: false,
+  cancelHook: null,
+  childProcs: new Set<ChildProcess>(),
+  usesHardware: false,
+  docId: '',
+});
+const userRenderLane = newRenderLane('user');
+const viralRenderLane = newRenderLane('viral');
+/** FFmpeg of the viral lane (and of anything made beside an export) yields the CPU to the user's export. */
+const BESIDE_EXPORT_NICE = 15;
+function lowerProcPriority(proc: { pid?: number } | null | undefined) {
+  if (!proc?.pid) return;
+  try {
+    os.setPriority(proc.pid, BESIDE_EXPORT_NICE);
+  } catch {}
+}
+function lowerRenderLanePriority(lane: RenderLane, proc: { pid?: number } | null | undefined) {
+  if (lane.name === 'viral') lowerProcPriority(proc);
+}
+function anyRenderLaneRunning(): boolean {
+  return userRenderLane.state.running || viralRenderLane.state.running;
+}
 
 // One-line snapshots of what the editor's voice element is doing on a device (phones cannot be inspected from the Mac)
 const VOICE_DIAG_LOG = path.join(os.tmpdir(), 'huellas-voice-diagnostic.log');
@@ -7057,84 +7100,54 @@ app.post('/api/editor/voice-diagnostic', (req, res) => {
   res.json({ ok: true });
 });
 
-// Background exports (the 9:16 stretch a viral clip is cut from) run through this same exporter, but the
-// editor never sees them: while one runs, render-status keeps answering what the user's last export left, and a
-// user export stops the background one at once (stopBackgroundRenderForUser) instead of being refused.
+// The viral lane's runs (the 9:16 stretch a viral clip is cut from) can only be asked for by the server itself
 const INTERNAL_RENDER_TOKEN = crypto.randomBytes(16).toString('hex');
-let activeRenderIsBackground = false;
-let activeBackgroundRenderDocId = '';
-let visibleRenderStateDuringBackground: typeof activeRenderJobState | null = null;
 function isInternalRenderRequest(req: express.Request): boolean {
   return isDirectLocalRequest(req) && req.headers['x-huellas-internal-render'] === INTERNAL_RENDER_TOKEN;
 }
 
+// The editor only ever sees its own exports (the viral lane shows its progress in Viral Clips)
 app.get('/api/editor/render-status', (_req, res) => {
-  if (activeRenderIsBackground && visibleRenderStateDuringBackground) {
-    res.json({ ok: true, ...visibleRenderStateDuringBackground });
-    return;
-  }
-  res.json({ ok: true, ...activeRenderJobState });
+  res.json({ ok: true, ...userRenderLane.state });
 });
 
 // User-requested cancellation of the running export. The render handler checks the flag between steps;
 // tracked FFmpeg children (segment encoders, 9:16 trim) are killed right away, and the handler-owned hook
 // stops the worker pool / final muxer safely (the muxer is never killed while a FIFO writer may be blocked).
 const RENDER_CANCELLED_MESSAGE = 'Exportación cancelada por el usuario.';
-let renderCancelRequested = false;
-let renderCancelHook: (() => void) | null = null;
-const renderChildProcs = new Set<ChildProcess>();
-
-function cancelActiveRender() {
-  renderCancelRequested = true;
-  activeRenderJobState = {
-    ...activeRenderJobState,
+function cancelRenderLane(lane: RenderLane) {
+  lane.cancelRequested = true;
+  lane.state = {
+    ...lane.state,
     cancelling: true,
     stageLabel: 'Cancelando exportación...',
   };
   try {
-    renderCancelHook?.();
+    lane.cancelHook?.();
   } catch {}
-  for (const proc of Array.from(renderChildProcs)) {
+  for (const proc of Array.from(lane.childProcs)) {
     try {
       proc.kill('SIGKILL');
     } catch {}
   }
 }
-app.post('/api/editor/render-cancel', (req, res) => {
-  // The editor's cancel button belongs to the user's export; a background master is not theirs to see or stop
-  if (!activeRenderJobState.running || (activeRenderIsBackground && !isInternalRenderRequest(req))) {
-    return res.json({ ok: true, wasRunning: false });
-  }
-  cancelActiveRender();
+app.post('/api/editor/render-cancel', (_req, res) => {
+  // The editor's cancel button stops the editor's export only (never a viral clip's stretch)
+  if (!userRenderLane.state.running) return res.json({ ok: true, wasRunning: false });
+  cancelRenderLane(userRenderLane);
   res.json({ ok: true, wasRunning: true });
 });
 
-/** A user export arrived while a background master runs: stop the master and give the exporter to the user. */
-let backgroundRenderPreemptedAt = 0;
-async function stopBackgroundRenderForUser(): Promise<boolean> {
-  backgroundRenderPreemptedAt = Date.now();
-  cancelActiveRender();
-  for (let i = 0; i < 300 && activeRenderJobState.running; i++) {
+/**
+ * A user export is starting while the viral lane encodes with the Mac's video engine: that stretch stops at once
+ * and is made again right after on the CPU, beside the export. false if it did not stop within a minute.
+ */
+async function stopViralLaneHardwareForUser(): Promise<boolean> {
+  cancelRenderLane(viralRenderLane);
+  for (let i = 0; i < 300 && viralRenderLane.state.running; i++) {
     await new Promise((r) => setTimeout(r, 200));
   }
-  if (activeRenderJobState.running) return false;
-  finishBackgroundRenderState();
-  return true;
-}
-/** Back to what the user saw before the background export (its final state is never shown in the editor). */
-function finishBackgroundRenderState() {
-  if (!activeRenderIsBackground) return;
-  activeRenderJobState = visibleRenderStateDuringBackground || {
-    running: false,
-    progressPct: 0,
-    currentStep: 0,
-    totalSteps: 0,
-    stageLabel: '',
-    startedAt: 0,
-  };
-  activeRenderIsBackground = false;
-  activeBackgroundRenderDocId = '';
-  visibleRenderStateDuringBackground = null;
+  return !viralRenderLane.state.running;
 }
 
 const clipRoomToneAnalysisCache = new Map<
@@ -7697,22 +7710,24 @@ async function normalizeExportLoudness(
   filePath: string,
   workDir: string,
   ffmpegBin: string,
-  videoTagArgs: string[] = []
+  videoTagArgs: string[] = [],
+  lane: RenderLane = userRenderLane
 ): Promise<{ applied: boolean; message: string; gainDb?: number }> {
   const runFf = (args: string[]) =>
     new Promise<{ code: number; stderr: string }>((resolve) => {
       const p = spawn(ffmpegBin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-      renderChildProcs.add(p as any);
+      lane.childProcs.add(p as any);
+      lowerRenderLanePriority(lane, p);
       let err = '';
       p.stderr?.on('data', (d) => {
         err = (err + d.toString()).slice(-20000);
       });
       p.on('close', (code) => {
-        renderChildProcs.delete(p as any);
+        lane.childProcs.delete(p as any);
         resolve({ code: code ?? 1, stderr: err });
       });
       p.on('error', () => {
-        renderChildProcs.delete(p as any);
+        lane.childProcs.delete(p as any);
         resolve({ code: 1, stderr: err });
       });
     });
@@ -8004,35 +8019,23 @@ app.post('/api/lang-versions/base', (req, res) => {
 app.post('/api/editor/render-ffmpeg', async (req, res) => {
   const startedAt = Date.now();
   let render8KRequested = false;
-  const workDir = path.join(os.tmpdir(), `huellas_ffmpeg_render_${startedAt}`);
+  const workDir = path.join(os.tmpdir(), `huellas_ffmpeg_render_${startedAt}${req.body?.viralMasterExport ? '_viral' : ''}`);
   // Background export of a viral clip's 9:16 stretch (only the server itself can ask for it)
   const isBackgroundMaster = Boolean(req.body?.viralMasterExport) && isInternalRenderRequest(req);
   // Other languages, "solo audio": the same export run with a small, fast picture and kept only for its sound —
   // the music and effects without the Spanish voice of a documentary whose video is already exported. Nothing
   // in the documentary's folder is written or removed, and the video in 06_Video_Final is not touched.
   const langStemOnly = req.body?.langStemOnly === true && !isBackgroundMaster;
-  // One export at a time: the editor can be minimized while rendering, so a second request must be refused.
-  // A background master is the exception: it gives way to the user's export at once.
-  if (activeRenderJobState.running) {
-    const stopped =
-      activeRenderIsBackground && !isBackgroundMaster ? await stopBackgroundRenderForUser() : false;
-    if (!stopped) {
-      return res.status(409).json({
-        ok: false,
-        error: 'Ya hay una exportación en curso. Espera a que termine antes de iniciar otra.',
-      });
-    }
+  // Two lanes (see RenderLane): the editor's exports, one at a time (the editor can be minimized while rendering,
+  // so a second request is refused); and a viral clip's stretch, one at a time, which may run beside them.
+  const lane = isBackgroundMaster ? viralRenderLane : userRenderLane;
+  if (lane.state.running) {
+    return res.status(409).json({
+      ok: false,
+      error: 'Ya hay una exportación en curso. Espera a que termine antes de iniciar otra.',
+    });
   }
-  if (isBackgroundMaster) {
-    visibleRenderStateDuringBackground = { ...activeRenderJobState };
-    activeRenderIsBackground = true;
-    activeBackgroundRenderDocId = String(req.body?.docId || '');
-  } else {
-    activeRenderIsBackground = false;
-    activeBackgroundRenderDocId = '';
-    visibleRenderStateDuringBackground = null;
-  }
-  activeRenderJobState = {
+  lane.state = {
     running: true,
     progressPct: 1,
     currentStep: 0,
@@ -8040,9 +8043,24 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     stageLabel: langStemOnly ? 'Solo audio: preparando...' : 'Preparando exportación...',
     startedAt,
   };
-  renderCancelRequested = false;
-  renderCancelHook = null;
-  renderChildProcs.clear();
+  lane.cancelRequested = false;
+  lane.cancelHook = null;
+  lane.childProcs.clear();
+  lane.docId = String(req.body?.docId || '');
+  // A viral stretch beside a user export: CPU only, one segment at a time, low priority (the Mac's video engine
+  // belongs to the export; an 8K export stops if it cannot get it)
+  const laneCpuOnly = isBackgroundMaster && userRenderLane.state.running;
+  lane.usesHardware = !laneCpuOnly;
+  // ...and a user export that starts while a viral stretch uses the video engine takes it from that stretch
+  if (!isBackgroundMaster && viralRenderLane.state.running && viralRenderLane.usesHardware) {
+    if (!(await stopViralLaneHardwareForUser())) {
+      lane.state = idleRenderJobState();
+      return res.status(409).json({
+        ok: false,
+        error: 'La Mac está terminando de preparar el 9:16 de un clip viral. Prueba otra vez en un minuto.',
+      });
+    }
+  }
   try {
     const {
       docId = '',
@@ -8291,7 +8309,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
 
     const ffmpegBin = getFfmpegPath();
 
-    activeRenderJobState = {
+    lane.state = {
       running: true,
       progressPct: 2,
       currentStep: 0,
@@ -8743,7 +8761,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           try {
             fs.rmSync(workDir, { recursive: true, force: true });
           } catch {}
-          activeRenderJobState = {
+          lane.state = {
             running: false,
             progressPct: 0,
             currentStep: 0,
@@ -9973,17 +9991,19 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       const runSegmentEncode = (args: string[]) =>
         new Promise<void>((resolve, reject) => {
           // A cancelled export must not fall through the hardware -> software retry chain.
-          if (renderCancelRequested) {
+          if (lane.cancelRequested) {
             reject(new Error(RENDER_CANCELLED_MESSAGE));
             return;
           }
-          const segProc = execFile(ffmpegBin, args, { timeout: 600000 }, (err) => {
-            renderChildProcs.delete(segProc);
-            if (renderCancelRequested) reject(new Error(RENDER_CANCELLED_MESSAGE));
+          // (a CPU-only viral stretch at low priority can be slow beside an 8K export: it gets more time)
+          const segProc = execFile(ffmpegBin, args, { timeout: laneCpuOnly ? 1800000 : 600000 }, (err) => {
+            lane.childProcs.delete(segProc);
+            if (lane.cancelRequested) reject(new Error(RENDER_CANCELLED_MESSAGE));
             else if (err) reject(err);
             else resolve();
           });
-          renderChildProcs.add(segProc);
+          lane.childProcs.add(segProc);
+          lowerRenderLanePriority(lane, segProc);
         });
 
       const segLabel = isIntroClip ? 'Intro' : isOutroClip ? 'Outro' : `Clip ${c.clipNumber || i}`;
@@ -10010,6 +10030,15 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         segOut,
         durationSec: effectiveClipDur,
         run: async () => {
+          if (laneCpuOnly) {
+            // A viral stretch beside a user export: CPU only, never the Mac's video engine (decode or encode)
+            try {
+              await runSegmentEncode(buildSegmentArgs(isClipMuted, swEncoderArgs, false));
+            } catch {
+              await runSegmentEncode(buildSegmentArgs(true, swEncoderArgs, false));
+            }
+            return;
+          }
           if (is8K) {
             // 8K: never fall back to software encoding (it would take many hours). Stop and alert instead.
             try {
@@ -10058,7 +10087,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       try {
         fs.rmSync(workDir, { recursive: true, force: true });
       } catch {}
-      activeRenderJobState = {
+      lane.state = {
         running: false,
         progressPct: 0,
         currentStep: 0,
@@ -10072,7 +10101,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     }
 
     if (normalizedClipPaths.length === 0) {
-      activeRenderJobState = {
+      lane.state = {
         running: false,
         progressPct: 0,
         currentStep: 0,
@@ -10564,10 +10593,11 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       ];
     }
 
-    if (renderCancelRequested) {
+    if (lane.cancelRequested) {
       throw new Error(RENDER_CANCELLED_MESSAGE);
     }
     const muxerProc = spawn(ffmpegBin, muxerArgs, { stdio: ['ignore', 'ignore', 'pipe'] });
+    lowerRenderLanePriority(lane, muxerProc);
     let muxerStderr = '';
     muxerProc.stderr?.on('data', (d) => {
       muxerStderr = (muxerStderr + d.toString()).slice(-4000);
@@ -10590,7 +10620,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     let segmentsPhaseDone = false;
     // While segments are encoding, cancelling only flags the pool: the FIFO feeder then kills the muxer itself
     // once it is not blocked on a FIFO. After that phase the muxer can be killed directly.
-    renderCancelHook = () => {
+    lane.cancelHook = () => {
       if (segmentsPhaseDone) {
         try {
           muxerProc.kill('SIGKILL');
@@ -10599,9 +10629,9 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         workerError = new Error(RENDER_CANCELLED_MESSAGE);
       }
     };
-    if (renderCancelRequested) renderCancelHook();
+    if (lane.cancelRequested) lane.cancelHook?.();
 
-    const workerConcurrency = Math.min(is8K ? 2 : 4, Math.max(1, totalSegTasks));
+    const workerConcurrency = Math.min(is8K ? 2 : laneCpuOnly ? 1 : 4, Math.max(1, totalSegTasks));
 
     const runWorker = async () => {
       while (nextTaskCursor < totalSegTasks && !workerError) {
@@ -10617,8 +10647,8 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           await task.run();
           segReadyFlags[myIdx] = true;
           completedSegCount++;
-          activeRenderJobState = {
-            ...activeRenderJobState,
+          lane.state = {
+            ...lane.state,
             progressPct: Math.min(
               97,
               Math.max(3, Math.round((completedSegCount / Math.max(1, totalSegTasks)) * 96))
@@ -10683,15 +10713,15 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     if (workerError) {
       throw workerError;
     }
-    if (renderCancelRequested) {
+    if (lane.cancelRequested) {
       try {
         muxerProc.kill('SIGKILL');
       } catch {}
       throw new Error(RENDER_CANCELLED_MESSAGE);
     }
 
-    activeRenderJobState = {
-      ...activeRenderJobState,
+    lane.state = {
+      ...lane.state,
       progressPct: 99,
       stageLabel: langStemOnly ? 'Solo audio: cerrando la mezcla...' : 'Finalizando contenedor MP4 masterizado...',
     };
@@ -10701,20 +10731,20 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     // YouTube loudness: measure the finished mix (audio only, a few seconds) and bring it to -14 LUFS with one
     // fixed gain plus a -1.5 dBFS peak limiter. The voice / music / foley balance is not touched, and the video
     // stream is copied as is. Needs room for a second copy of the file for a moment; without it, it is skipped.
-    if (fs.existsSync(tempMuxOutputPath) && !renderCancelRequested) {
-      activeRenderJobState = {
-        ...activeRenderJobState,
+    if (fs.existsSync(tempMuxOutputPath) && !lane.cancelRequested) {
+      lane.state = {
+        ...lane.state,
         progressPct: 99,
         stageLabel: 'Ajustando el volumen a -14 LUFS (YouTube)...',
       };
       try {
-        const loud = await normalizeExportLoudness(tempMuxOutputPath, workDir, ffmpegBin, copyVideoTagArgs);
+        const loud = await normalizeExportLoudness(tempMuxOutputPath, workDir, ffmpegBin, copyVideoTagArgs, lane);
         if (loud.applied && Number.isFinite(Number(loud.gainDb))) exportLoudnessGainDb = Number(loud.gainDb);
         console.log(`[render-ffmpeg] Volumen: ${loud.message}`);
       } catch (loudErr: any) {
         console.warn('[render-ffmpeg] No se pudo ajustar el volumen a -14 LUFS:', loudErr?.message || loudErr);
       }
-      if (renderCancelRequested) throw new Error(RENDER_CANCELLED_MESSAGE);
+      if (lane.cancelRequested) throw new Error(RENDER_CANCELLED_MESSAGE);
     }
 
     if (fs.existsSync(tempMuxOutputPath)) {
@@ -10746,7 +10776,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       .sort((a, b) => a.start - b.start);
     // (a window render never encodes those ranges in the first place)
     if (aspectRatio === '9:16' && skipList.length > 0 && !renderWindowMode && fs.existsSync(finalOutputPath)) {
-      activeRenderJobState = { ...activeRenderJobState, progressPct: 99, stageLabel: 'Quitando intro/outro del Reel 9:16...' };
+      lane.state = { ...lane.state, progressPct: 99, stageLabel: 'Quitando intro/outro del Reel 9:16...' };
       const keeps: { start: number; end: number | null }[] = [];
       let cursor = 0;
       for (const r of skipList) {
@@ -10772,12 +10802,12 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           '-y', '-i', finalOutputPath, '-filter_complex', filter, '-map', '[vo]', '-map', '[ao]',
           ...vEnc, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '320k', '-movflags', '+faststart', trimmedPath,
         ], { maxBuffer: 64 * 1024 * 1024 }, (err) => {
-          renderChildProcs.delete(trimProc);
+          lane.childProcs.delete(trimProc);
           resolveTrim(!err);
         });
-        renderChildProcs.add(trimProc);
+        lane.childProcs.add(trimProc);
       });
-      if (renderCancelRequested) {
+      if (lane.cancelRequested) {
         // Cancelled while removing intro/outro: drop both the partial trim and the untrimmed render.
         try { fs.unlinkSync(trimmedPath); } catch {}
         try { fs.unlinkSync(finalOutputPath); } catch {}
@@ -10818,13 +10848,13 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           ...(langStemTmpPath ? { stemOutFile: (langStemHookTmpPath = path.join(workDir, 'lang_stem_gancho_sin_voz.m4a')) } : {}),
           ...(langStemOnly ? { stemOnly: true } : {}),
           onStage: (label) => {
-            activeRenderJobState = { ...activeRenderJobState, progressPct: 99, stageLabel: label };
+            lane.state = { ...lane.state, progressPct: 99, stageLabel: label };
           },
           onChild: (proc) => {
-            renderChildProcs.add(proc);
-            proc.on?.('close', () => renderChildProcs.delete(proc));
+            lane.childProcs.add(proc);
+            proc.on?.('close', () => lane.childProcs.delete(proc));
           },
-          isCancelled: () => renderCancelRequested,
+          isCancelled: () => lane.cancelRequested,
         });
         if (hookResult.hookSec > 0) {
           hookBlockInfo = { sec: hookResult.hookSec, note: hookResult.note };
@@ -10848,7 +10878,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         }
       } catch (hookErr: any) {
         // (solo audio: without the gancho's sound and length the track would not match the video)
-        if (renderCancelRequested || langStemOnly) throw hookErr;
+        if (lane.cancelRequested || langStemOnly) throw hookErr;
         hookBlockInfo = { error: String(hookErr?.message || hookErr).slice(0, 400) };
         console.error('[render-ffmpeg] El gancho no se pudo poner delante del documental:', hookErr?.message || hookErr);
       }
@@ -10900,8 +10930,8 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       // when it is not that video's
       let differsFromExport = langStemDiffNote;
       if (langStemRef && !differsFromExport) {
-        activeRenderJobState = {
-          ...activeRenderJobState,
+        lane.state = {
+          ...lane.state,
           progressPct: 99,
           stageLabel: 'Solo audio: comparando con el sonido del video exportado...',
         };
@@ -10914,7 +10944,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           targetRoot,
         });
         console.log(`[render-ffmpeg] Solo audio (${docId}): ${langStemCheck.note}${langStemCheck.detail ? ` ${langStemCheck.detail}` : ''}`);
-        if (renderCancelRequested) throw new Error(RENDER_CANCELLED_MESSAGE);
+        if (lane.cancelRequested) throw new Error(RENDER_CANCELLED_MESSAGE);
         if (!langStemCheck.ok) {
           differsFromExport = langStemCheck.note
             .replace(LANG_STEM_MONTAGE_HINT, '')
@@ -10993,9 +11023,9 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     const elapsedLabel = elapsedH > 0
       ? `${elapsedH} h ${elapsedM} min`
       : elapsedM > 0 ? `${elapsedM} min ${elapsedS} s` : `${elapsedS} s`;
-    renderCancelHook = null;
-    renderChildProcs.clear();
-    activeRenderJobState = {
+    lane.cancelHook = null;
+    lane.childProcs.clear();
+    lane.state = {
       running: false,
       progressPct: 100,
       currentStep: clips.length,
@@ -11042,12 +11072,12 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     try {
       fs.rmSync(workDir, { recursive: true, force: true });
     } catch {}
-    renderCancelHook = null;
-    renderChildProcs.clear();
-    if (renderCancelRequested) {
+    lane.cancelHook = null;
+    lane.childProcs.clear();
+    if (lane.cancelRequested) {
       // Cancelled by the user: not an error, so no error state and no 8K failure alert.
-      renderCancelRequested = false;
-      activeRenderJobState = {
+      lane.cancelRequested = false;
+      lane.state = {
         running: false,
         progressPct: 0,
         currentStep: 0,
@@ -11060,7 +11090,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       res.status(409).json({ ok: false, cancelled: true, error: RENDER_CANCELLED_MESSAGE });
       return;
     }
-    activeRenderJobState = {
+    lane.state = {
       running: false,
       progressPct: 0,
       currentStep: 0,
@@ -23283,7 +23313,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
       stopIfCancelled();
       // An export (the user's or the Viral Clips master) needs every core and the hardware encoder: the bake waits
       const waitStartedMs = Date.now();
-      while (activeRenderJobState.running && Date.now() - waitStartedMs < 3 * 60 * 60 * 1000) {
+      while (anyRenderLaneRunning() && Date.now() - waitStartedMs < 3 * 60 * 60 * 1000) {
         await new Promise((resolve) => setTimeout(resolve, 5000));
         stopIfCancelled();
       }
@@ -24782,8 +24812,9 @@ app.post('/api/viral-clips/preview-proxy', async (req, res) => {
       }
       return res.json({ ok: true, ready: false, progressPct: job.pct });
     }
-    // Never compete with an export for the Mac's video engine
-    if (activeRenderJobState.running) return res.json({ ok: true, ready: false, waitingForExport: true });
+    // Beside an export it is made on the CPU with a low priority: never with the Mac's video engine, which the
+    // export needs
+    const besideExport = anyRenderLaneRunning();
 
     const { durationSec } = await probeVideoDurationAndDims(filePath);
     const tmpPath = `${finalPath}.part.mp4`;
@@ -24818,6 +24849,7 @@ app.post('/api/viral-clips/preview-proxy', async (req, res) => {
           tmpPath,
         ];
         const child = spawn(ffmpegBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+        if (besideExport) lowerProcPriority(child);
         let stderrTail = '';
         child.stdout.on('data', (buf: Buffer) => {
           const m = String(buf).match(/out_time_(?:ms|us)=(\d+)/g);
@@ -24833,11 +24865,15 @@ app.post('/api/viral-clips/preview-proxy', async (req, res) => {
       });
     (async () => {
       try {
-        try {
-          await runOnce(true);
-        } catch {
-          state.pct = 0;
+        if (besideExport) {
           await runOnce(false);
+        } else {
+          try {
+            await runOnce(true);
+          } catch {
+            state.pct = 0;
+            await runOnce(false);
+          }
         }
         fs.renameSync(tmpPath, finalPath);
         viralProxyJobs.delete(name);
@@ -28789,8 +28825,8 @@ function viralTramoStatus(docId: string, quality: ViralTramoQuality, rawParts: R
     state: building ? 'building' : 'waiting',
     tramo: null,
     progressPct:
-      building && activeRenderIsBackground && activeBackgroundRenderDocId === docId
-        ? Number(activeRenderJobState.progressPct) || 0
+      building && viralRenderLane.state.running && viralRenderLane.docId === docId
+        ? Number(viralRenderLane.state.progressPct) || 0
         : 0,
     error: '',
     downloading: building ? 0 : req.downloading || 0,
@@ -28867,7 +28903,6 @@ async function buildViralTramo(req: ViralTramoRequest) {
       viralMasterOutputPath: nextFile,
       renderWindows: windows,
     });
-    finishBackgroundRenderState();
     const ranges = normalizeRenderWindows(result.json?.renderedRanges);
     if (result.status === 200 && result.json?.ok && ranges.length > 0 && fs.existsSync(nextFile)) {
       fs.renameSync(nextFile, viralTramoVideoFile(id));
@@ -28916,13 +28951,12 @@ async function buildViralTramo(req: ViralTramoRequest) {
         pruneViralTramos();
       } catch {}
     } else if (result.json?.cancelled || (result.status === 409 && !result.json?.missingClips)) {
-      // The user started an export (or one was already running): it is tried again when the exporter is free
-      console.log(`[ViralTramo] Tramo en pausa por una exportación del usuario (${label}); se retoma después.`);
+      // A user export took the Mac's video engine from it: it is made again right away, on the CPU, beside the export
+      console.log(`[ViralTramo] Tramo en pausa: una exportación del usuario necesitaba el motor de video (${label}); se rehace enseguida en el procesador.`);
     } else {
       fail(String(result.json?.error || `HTTP ${result.status}`));
     }
   } catch (e: any) {
-    finishBackgroundRenderState();
     fail(String(e?.message || e));
   } finally {
     try {
@@ -28942,9 +28976,8 @@ function tickViralTramos() {
   if (
     viralTramoBuilding &&
     viralTramoBuilding.quality === 'preview' &&
-    activeRenderIsBackground &&
-    activeRenderJobState.running &&
-    !activeRenderJobState.cancelling
+    viralRenderLane.state.running &&
+    !viralRenderLane.state.cancelling
   ) {
     const buildingKey = viralTramoBuilding.key;
     const cur = viralTramoRequests.get(buildingKey);
@@ -28952,10 +28985,11 @@ function tickViralTramos() {
     const wantedNow = [...viralTramoRequests.values()].some((r) => r.key !== buildingKey && !r.failedAt && now - r.askedAt < 10000);
     if (abandoned && wantedNow) {
       console.log('[ViralTramo] Nadie mira ya el clip que se estaba preparando y otro está en pantalla: se le cede el turno.');
-      cancelActiveRender();
+      cancelRenderLane(viralRenderLane);
     }
   }
-  if (viralTramoBuilding || activeRenderJobState.running) return;
+  // (a user export does not hold it back: the viral lane runs beside it, see RenderLane)
+  if (viralTramoBuilding || viralRenderLane.state.running) return;
   const pending = [...viralTramoRequests.values()].filter((r) => !r.failedAt);
   if (pending.length === 0) return;
   // A clip being saved goes first (in the order they were sent); then the clip being looked at right now
@@ -29011,13 +29045,9 @@ function viralTramoWaitingFor(docId: string, parts: RenderTimeRange[]): string {
       const breq = viralTramoRequests.get(b.key);
       const name = breq ? viralClipNameForParts(b.docId, breq.parts) : '';
       const where = b.docId === docId ? '' : ' de otro documental';
-      const pct = activeRenderIsBackground && activeRenderJobState.running ? Number(activeRenderJobState.progressPct) || 0 : 0;
+      const pct = viralRenderLane.state.running ? Number(viralRenderLane.state.progressPct) || 0 : 0;
       const what = b.quality === 'final' ? 'está montando el video final' : 'está preparando la vista 9:16';
       return `la Mac ${what} ${name ? `del ${name}` : 'de otro clip'}${where}${pct ? ` (${pct}%)` : ''}; este va después`;
-    }
-    if (activeRenderJobState.running && !activeRenderIsBackground) {
-      const pct = Number(activeRenderJobState.progressPct) || 0;
-      return `la Mac está exportando un video desde el editor${pct ? ` (${pct}%)` : ''}; este va después`;
     }
     return 'empieza en unos segundos';
   } catch {
@@ -29037,6 +29067,8 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[]) {
     waiting: st.state === 'waiting',
     // ...and what that something is, in words for the page
     waitingFor: st.state === 'waiting' ? viralTramoWaitingFor(docId, parts) : '',
+    // A user export is running: the stretch is made beside it on the CPU, slower than usual
+    besideExport: userRenderLane.state.running,
     // Files of the clip that are only in iCloud and are coming down to the Mac first
     downloading: st.downloading || 0,
     progressPct: st.progressPct,
@@ -29336,7 +29368,7 @@ app.post('/api/viral-clips/render-cancel', (req, res) => {
         );
       if (key && !wantedByAnother) {
         viralTramoRequests.delete(key);
-        if (viralTramoBuilding?.key === key && activeRenderIsBackground && activeRenderJobState.running) cancelActiveRender();
+        if (viralTramoBuilding?.key === key && viralRenderLane.state.running) cancelRenderLane(viralRenderLane);
       }
     }
     job.status = 'cancelled';

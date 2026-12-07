@@ -64,6 +64,35 @@ interface LangRow {
   thumbnail: { horizontal: LangFileInfo | null; vertical: LangFileInfo | null };
   jobs: Partial<Record<LangKind, LangJobInfo | null>>;
 }
+/** «Crear todo» / «Retomar»: one piece of one language in the list */
+interface BatchStepInfo {
+  lang: string;
+  kind: LangKind;
+  orientation: Orientation;
+  status: 'pending' | 'running' | 'done' | 'error' | 'skipped';
+  error: string;
+  note: string;
+}
+interface LangBatchInfo {
+  mode: 'all' | 'resume';
+  status: 'running' | 'done' | 'stopped' | 'error';
+  createdAt: number;
+  finishedAt: number;
+  total: number;
+  done: number;
+  skipped: number;
+  failed: number;
+  steps: BatchStepInfo[];
+  stem: 'not_needed' | 'waiting' | 'ready' | 'failed';
+  stemMessage: string;
+  stopReason: string;
+}
+const KIND_LABEL: Record<LangKind, string> = {
+  seo: 'Título y descripción',
+  thumbnail: 'Miniatura',
+  srt: 'Subtítulos',
+  voice: 'Audio completo',
+};
 interface LangStatus {
   ok: boolean;
   hasFolder: boolean;
@@ -90,6 +119,8 @@ interface LangStatus {
   spanishFiles?: { srt: string; thumbnails: string[] } | null;
   officialThumb: { horizontal: boolean; vertical: boolean };
   extensionSeenAgoMs: number | null;
+  /** The last «Crear todo» / «Retomar» of this documentary (older servers do not send it) */
+  batch?: LangBatchInfo | null;
   languages: LangRow[];
 }
 
@@ -255,6 +286,9 @@ export default function LanguagesStage({
   const [copied, setCopied] = useState('');
   // The language whose audio button is preparing the video's music and effects right now, and what the Mac says
   const [stemPrep, setStemPrep] = useState<{ lang: string; label: string } | null>(null);
+  // «Crear todo» / «Retomar»: the page is preparing it (montage times, music and effects) and what it says
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchNotice, setBatchNotice] = useState('');
   const docIdRef = useRef(docId);
   docIdRef.current = docId;
 
@@ -314,11 +348,14 @@ export default function LanguagesStage({
     setSeoDrafts({});
     setNotices({});
     setOpen({});
+    setBatchNotice('');
     void load();
   }, [docId, load]);
 
   // While any piece is being made, the Mac is asked every few seconds
-  const anyRunning = Boolean(status?.languages.some((l) => Object.values(l.jobs || {}).some((j) => isRunning(j))));
+  const anyRunning =
+    status?.batch?.status === 'running' ||
+    Boolean(status?.languages.some((l) => Object.values(l.jobs || {}).some((j) => isRunning(j))));
   useEffect(() => {
     if (!anyRunning) return;
     const id = window.setInterval(() => void load(), 3000);
@@ -375,24 +412,14 @@ export default function LanguagesStage({
       // One button for the whole audio: when this montage's music and effects without the Spanish voice are not
       // kept yet (or belong to another montage), they are made first, and the voice and the mix follow.
       if (kind === 'voice' && current?.baseStemProblem && prepareBaseStem) {
-        setStemPrep({ lang: lang.code, label: 'Preparando la música y los efectos del montaje actual (unos 8 minutos para un video de 20, una sola vez)…' });
-        const poll = window.setInterval(async () => {
-          try {
-            const r = await fetch(langApi('/api/editor/render-status'), { cache: 'no-store' });
-            const st = await r.json();
-            if (st?.running && st.stageLabel) {
-              setStemPrep((p) => (p ? { ...p, label: `${String(st.stageLabel)} ${Number(st.progressPct) > 0 ? `(${Math.round(Number(st.progressPct))}%)` : ''}` } : p));
-            }
-          } catch {}
-        }, 1500);
+        const stopWatching = watchStemPrep(lang.code, 'Preparando la música y los efectos del montaje actual (unos 8 minutos para un video de 20, una sola vez)…');
         let prepared: { ok: boolean; message: string };
         try {
           prepared = await prepareBaseStem();
         } catch (e: any) {
           prepared = { ok: false, message: String(e?.message || e || 'No se pudo preparar la música y los efectos.') };
         } finally {
-          window.clearInterval(poll);
-          setStemPrep(null);
+          stopWatching();
         }
         if (!prepared.ok) {
           // Nothing is recorded: a voice without its music and effects is not what this button is for
@@ -426,6 +453,124 @@ export default function LanguagesStage({
     void load();
   };
 
+  /** Follows the editor's «solo audio» run on the Mac while the music and effects without voice are made */
+  const watchStemPrep = (lang: string, firstLabel: string) => {
+    setStemPrep({ lang, label: firstLabel });
+    const poll = window.setInterval(async () => {
+      try {
+        const r = await fetch(langApi('/api/editor/render-status'), { cache: 'no-store' });
+        const st = await r.json();
+        if (st?.running && st.stageLabel) {
+          setStemPrep((p) => (p ? { ...p, label: `${String(st.stageLabel)} ${Number(st.progressPct) > 0 ? `(${Math.round(Number(st.progressPct))}%)` : ''}` } : p));
+        }
+      } catch {}
+    }, 1500);
+    return () => {
+      window.clearInterval(poll);
+      setStemPrep(null);
+    };
+  };
+
+  /**
+   * «Crear todo» (mode 'all'): every piece of every language, again. «Retomar» (mode 'resume'): only what is not
+   * made and up to date, going on from where the last run stopped. The Mac does the work (it keeps going with this
+   * page closed); the page only sends the montage's times first and, when they are missing, makes the music and
+   * effects without the Spanish voice (the voices wait for them on the Mac).
+   */
+  const runAll = async (mode: 'all' | 'resume') => {
+    if (mode === 'all') {
+      const made = rows.reduce(
+        (n, l) =>
+          n +
+          (l.seo ? 1 : 0) +
+          (l.thumbnail.horizontal || l.thumbnail.vertical ? 1 : 0) +
+          (l.srt ? 1 : 0) +
+          (l.mix ? 1 : 0),
+        0
+      );
+      if (
+        made > 0 &&
+        !window.confirm(
+          `Ya hay ${made} pieza(s) hechas. «Crear todo» las vuelve a crear todas: el título y la descripción y las miniaturas se piden otra vez a Gemini (un título corregido a mano se conserva); las traducciones de los subtítulos y las grabaciones de voz ya hechas se reutilizan. Para hacer solo lo que falta, usa «Retomar». ¿Crear todo de nuevo?`
+        )
+      ) {
+        return;
+      }
+    }
+    setBatchBusy(true);
+    setBatchNotice('');
+    try {
+      let current = status;
+      // Subtitles and audio follow the montage the editor has now
+      if (prepareBaseTiming && rows.some((l) => l.kinds.includes('srt') || l.kinds.includes('voice'))) {
+        setBatchNotice('⏱️ Tomando los tiempos del montaje actual del editor…');
+        let r: { ok: boolean; message: string };
+        try {
+          r = await prepareBaseTiming();
+        } catch (e: any) {
+          r = { ok: false, message: String(e?.message || e || 'No se pudieron tomar los tiempos del montaje.') };
+        }
+        current = (await load()) || current;
+        setBatchNotice(
+          r.ok
+            ? ''
+            : current?.base
+              ? `⚠️ No se pudieron tomar los tiempos del montaje actual (${r.message}); se usan los últimos guardados.`
+              : `⚠️ Sin los tiempos del montaje (${r.message}): los subtítulos y el audio se saltan; lo demás se hace igual.`
+        );
+      }
+      const stemPending = Boolean(current?.base && current?.baseStemProblem && prepareBaseStem);
+      const orientations = Object.fromEntries(rows.map((l) => [l.code, rowFormat[l.code] || 'horizontal']));
+      const resp = await post('/api/lang-versions/batch/start', { docId, mode, orientations, stemPending });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) {
+        setBatchNotice(`⚠️ ${data?.error || 'La Mac no pudo empezar.'}`);
+        return;
+      }
+      if (data.nothingToDo) {
+        setBatchNotice('✓ Todo está hecho y al día en todos los idiomas: no queda nada que retomar.');
+        return;
+      }
+      if (data.already) {
+        setBatchNotice('La Mac ya está creando todo; abajo se ve por dónde va.');
+        return;
+      }
+      void load();
+      if (stemPending && prepareBaseStem) {
+        // The voices wait on the Mac until this ends; everything else is already being made
+        const stopWatching = watchStemPrep('*', 'Preparando la música y los efectos del montaje actual para el audio (unos 8 minutos para un video de 20, una sola vez)…');
+        let prepared: { ok: boolean; message: string };
+        try {
+          prepared = await prepareBaseStem();
+        } catch (e: any) {
+          prepared = { ok: false, message: String(e?.message || e || 'No se pudo preparar la música y los efectos.') };
+        } finally {
+          stopWatching();
+        }
+        try {
+          await post('/api/lang-versions/batch/stem', { docId, ok: prepared.ok, message: prepared.message });
+        } catch {}
+        if (!prepared.ok) {
+          setBatchNotice(
+            `⚠️ La música y los efectos sin voz no se pudieron preparar (${prepared.message || 'error'}): las voces se graban igual y el audio completo se mezcla al pulsar «Retomar».`
+          );
+        }
+      }
+    } catch {
+      setBatchNotice('⚠️ No se pudo hablar con la Mac.');
+    } finally {
+      setBatchBusy(false);
+      void load();
+    }
+  };
+
+  const stopAll = async () => {
+    try {
+      await post('/api/lang-versions/batch/stop', { docId });
+    } catch {}
+    void load();
+  };
+
   // Nothing is downloaded and no folder is opened: the Mac writes the Spanish pieces into their folder and says where
   const reveal = async (code: string, kind: LangKind | 'mix', orientation?: Orientation) => {
     setNotice(code, '');
@@ -453,6 +598,9 @@ export default function LanguagesStage({
   const extensionQuiet = status ? status.extensionSeenAgoMs === null || status.extensionSeenAgoMs > 90000 : false;
   const seoReady = Boolean(status?.seoSource?.title && (status?.seoSource?.descriptionChars || 0) > 0);
   const allOpen = rows.length > 0 && rows.every((l) => open[l.code]);
+  const batch = status?.batch || null;
+  const batchRunning = batch?.status === 'running';
+  const langName = (code: string) => rows.find((l) => l.code === code)?.name || code;
 
   return (
     <div className="bg-[#14120f] border border-sky-500/30 rounded-2xl p-5 space-y-4">
@@ -467,7 +615,33 @@ export default function LanguagesStage({
             Las traducciones se piden en el chat de Gemini de este documental.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+          {batchRunning ? (
+            <button type="button" onClick={() => void stopAll()} className={BTN_STOP} title="Para todo lo que se está creando; lo ya hecho se conserva">
+              ⏹️ Detener todo
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={!status?.hasFolder || batchBusy}
+                onClick={() => void runAll('all')}
+                className={BTN_MAKE}
+                title="Crea todas las piezas de todos los idiomas, una tras otra: subtítulos, título y descripción, miniatura y audio completo. Lo hace la Mac: puedes cerrar la página (salvo mientras prepara la música y los efectos del audio)."
+              >
+                ▶️ Crear todo (todos los idiomas)
+              </button>
+              <button
+                type="button"
+                disabled={!status?.hasFolder || batchBusy}
+                onClick={() => void runAll('resume')}
+                className={BTN_SOFT}
+                title="Sigue donde se quedó: hace solo las piezas que faltan, fallaron o quedaron viejas, en todos los idiomas"
+              >
+                ⏯️ Retomar donde se quedó
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setOpen(allOpen ? {} : Object.fromEntries(rows.map((l) => [l.code, true])))}
@@ -493,6 +667,80 @@ export default function LanguagesStage({
         <div className="px-3 py-2 rounded-xl text-[11px] border bg-slate-950/80 border-slate-800 text-slate-400 leading-snug">
           ℹ️ Las traducciones y las imágenes las hace Gemini Web en el Chrome de la Mac. Ahora mismo la extensión no da señales:
           abre Chrome en la Mac con Huellas Master antes de crear.
+        </div>
+      )}
+
+      {(batchNotice || (stemPrep?.lang === '*' && stemPrep.label)) && (
+        <div className="px-3 py-2 rounded-xl text-xs font-semibold border bg-sky-950/40 border-sky-500/30 text-sky-200 space-y-1">
+          {batchNotice && <div>{batchNotice}</div>}
+          {stemPrep?.lang === '*' && (
+            <div className="flex items-center gap-2">
+              <div className="w-3.5 h-3.5 rounded-full border-2 border-sky-300 border-t-transparent animate-spin shrink-0" />
+              <span>
+                {stemPrep.label} — no cierres esta página hasta que termine este paso (las voces lo esperan; lo demás ya se
+                está creando).
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+      {batch && (
+        <div
+          className={`rounded-xl p-3 text-[11px] border leading-snug space-y-1.5 ${
+            batchRunning
+              ? 'bg-sky-950/40 border-sky-500/30 text-sky-200'
+              : batch.status === 'done'
+                ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-200'
+                : 'bg-amber-950/50 border-amber-500/40 text-amber-200'
+          }`}
+        >
+          <div className="flex items-center gap-2 flex-wrap font-semibold">
+            {batchRunning && <div className="w-3.5 h-3.5 rounded-full border-2 border-sky-300 border-t-transparent animate-spin shrink-0" />}
+            <span>
+              {batchRunning
+                ? `${batch.mode === 'all' ? 'Creando todo' : 'Retomando'}: ${batch.done + batch.skipped} de ${batch.total} piezas`
+                : batch.status === 'done'
+                  ? `✓ ${batch.mode === 'all' ? '«Crear todo»' : '«Retomar»'} terminó ${whenLabel(batch.finishedAt)}: ${batch.done} de ${batch.total} piezas hechas`
+                  : `⚠️ ${batch.mode === 'all' ? '«Crear todo»' : '«Retomar»'} se detuvo ${whenLabel(batch.finishedAt)} (${batch.done} de ${batch.total} piezas hechas)${batch.stopReason ? `: ${batch.stopReason}` : ''}. Pulsa «Retomar donde se quedó» para seguir desde ahí.`}
+            </span>
+          </div>
+          {batchRunning && (
+            <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className="h-full bg-sky-400 transition-all"
+                style={{ width: `${Math.round(((batch.done + batch.skipped) / Math.max(1, batch.total)) * 100)}%` }}
+              />
+            </div>
+          )}
+          {batch.steps
+            .filter((s) => s.status === 'running')
+            .map((s) => (
+              <div key={`${s.lang}|${s.kind}`}>
+                ⏳ {langName(s.lang)} · {KIND_LABEL[s.kind]}
+                {rows.find((l) => l.code === s.lang)?.jobs?.[s.kind]?.step ? `: ${rows.find((l) => l.code === s.lang)!.jobs[s.kind]!.step}` : '…'}
+              </div>
+            ))}
+          {batchRunning && batch.stem === 'waiting' && (
+            <div>🎵 Las voces esperan a la música y los efectos sin voz, que prepara el editor de esta página.</div>
+          )}
+          {batch.stem === 'failed' && batch.stemMessage && (
+            <div>🎵 Sin la música y los efectos sin voz ({batch.stemMessage}): las voces se graban y el audio completo se mezcla al retomar.</div>
+          )}
+          {batch.steps
+            .filter((s) => s.status === 'error')
+            .map((s) => (
+              <div key={`${s.lang}|${s.kind}|e`} className="text-rose-200">
+                ❌ {langName(s.lang)} · {KIND_LABEL[s.kind]}: {s.error}
+              </div>
+            ))}
+          {!batchRunning &&
+            batch.steps
+              .filter((s) => s.status === 'skipped' || (s.status === 'done' && s.note && s.note !== 'Ya estaba hecho.'))
+              .map((s) => (
+                <div key={`${s.lang}|${s.kind}|n`} className="text-slate-300">
+                  {s.status === 'skipped' ? '⏭️' : 'ℹ️'} {langName(s.lang)} · {KIND_LABEL[s.kind]}: {s.note}
+                </div>
+              ))}
         </div>
       )}
 

@@ -758,6 +758,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     waitingFor?: string;
     /** Files of the clip that are only in iCloud and are coming down to the Mac first */
     downloading?: number;
+    /** A video export from the editor is running: the stretch is made beside it, slower (older servers do not send it) */
+    besideExport?: boolean;
     progressPct: number;
     exists: boolean;
     fresh: boolean;
@@ -2384,6 +2386,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             prev.waiting === next.waiting &&
             prev.waitingFor === next.waitingFor &&
             prev.downloading === next.downloading &&
+            prev.besideExport === next.besideExport &&
             prev.lastError === next.lastError
               ? prev
               : next
@@ -3635,7 +3638,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       ⚙️ Preparando el 9:16 de este clip desde el editor
                       {mine?.progressPct ? ` (${mine.progressPct}%)` : ''}
                       {mine?.waiting ? ` — en cola: ${mine.waitingFor || 'el exportador de la Mac está ocupado'}` : ''}. Solo se hace el tramo del clip
-                      (alrededor de un minuto){sourceVideoUrl ? '; mientras tanto se ve el video 16:9 recortado' : ''}.
+                      {mine?.besideExport
+                        ? ' (la Mac también está exportando un video: este tramo se hace a la par, más despacio de lo normal, sin esperar a que termine)'
+                        : ' (alrededor de un minuto)'}
+                      {sourceVideoUrl ? '; mientras tanto se ve el video 16:9 recortado' : ''}.
                     </>
                   )}
                 </div>

@@ -1910,6 +1910,310 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         }
       : null;
 
+  // -- «Crear todo» / «Retomar»: every piece of every language in one go ------------------------------------
+  // Two lines of work run at once: Gemini (subtitles translation, title and description, thumbnail; language after
+  // language) and the voice (one language after another, each one once its subtitles are translated, so its
+  // recordings only spend the voice quota). A line stops at its first failure and leaves the rest pending; the list
+  // is kept on disk, so «Retomar» goes on from there, also after the Mac restarts. «Retomar» redoes whatever is not
+  // made and up to date; «Crear todo» makes every piece again (a title and description corrected by hand is kept).
+  interface BatchStep {
+    lang: string;
+    kind: LangKind;
+    orientation: 'horizontal' | 'vertical';
+    status: 'pending' | 'running' | 'done' | 'error' | 'skipped';
+    error?: string;
+    note?: string;
+    finishedAt?: number;
+  }
+  interface LangBatch {
+    docId: string;
+    mode: 'all' | 'resume';
+    status: 'running' | 'done' | 'stopped' | 'error';
+    createdAt: number;
+    finishedAt: number;
+    steps: BatchStep[];
+    /** The page makes the music and effects without the Spanish voice; the voices wait for it */
+    stem: 'not_needed' | 'waiting' | 'ready' | 'failed';
+    stemMessage: string;
+    stopReason: string;
+    cancel?: boolean;
+  }
+  const BATCH_KIND_ORDER: LangKind[] = ['srt', 'seo', 'thumbnail', 'voice'];
+  const batches = new Map<string, LangBatch>();
+  const batchFile = (docId: string) => path.join(docWorkDir(docId), 'lote_todos_los_idiomas.json');
+  const saveBatch = (b: LangBatch) => {
+    try {
+      const file = batchFile(b.docId);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const tmp = `${file}.${process.pid}.tmp`;
+      const { cancel: _cancel, ...kept } = b;
+      fs.writeFileSync(tmp, JSON.stringify(kept), 'utf8');
+      fs.renameSync(tmp, file);
+    } catch {}
+  };
+  const readBatch = (docId: string): LangBatch | null => {
+    const live = batches.get(docId);
+    if (live) return live;
+    try {
+      const raw = JSON.parse(fs.readFileSync(batchFile(docId), 'utf8'));
+      if (!raw || !Array.isArray(raw.steps)) return null;
+      // Read back after a restart: what was running then was cut off
+      if (raw.status === 'running') {
+        raw.status = 'stopped';
+        raw.stopReason = 'La Mac se reinició mientras trabajaba.';
+        for (const s of raw.steps) if (s.status === 'running') s.status = 'pending';
+        if (raw.stem === 'waiting') raw.stem = 'failed';
+      }
+      return raw as LangBatch;
+    } catch {
+      return null;
+    }
+  };
+  const publicBatch = (b: LangBatch | null) =>
+    b
+      ? {
+          mode: b.mode,
+          status: b.status,
+          createdAt: b.createdAt,
+          finishedAt: b.finishedAt,
+          total: b.steps.length,
+          done: b.steps.filter((s) => s.status === 'done').length,
+          skipped: b.steps.filter((s) => s.status === 'skipped').length,
+          failed: b.steps.filter((s) => s.status === 'error').length,
+          steps: b.steps.map((s) => ({
+            lang: s.lang,
+            kind: s.kind,
+            orientation: s.orientation,
+            status: s.status,
+            error: s.error || '',
+            note: s.note || '',
+          })),
+          stem: b.stem,
+          stemMessage: b.stemMessage,
+          stopReason: b.stopReason,
+        }
+      : null;
+
+  /** The piece exists and was made from what the documentary has now */
+  const pieceIsCurrent = (doc: any, lang: LangVersionDef, kind: LangKind, orientation: 'horizontal' | 'vertical', base: BaseTiming | null) => {
+    const root = docRoot(doc);
+    if (!root) return false;
+    const cache = readCache(doc.id, lang.code);
+    if (kind === 'seo') return Boolean(cache.seo && cache.seo.source === seoSource(doc).key);
+    if (kind === 'thumbnail') return Boolean(statOrNull(outFile(root, lang, 'thumbnail', orientation)));
+    if (kind === 'srt') {
+      return Boolean(statOrNull(outFile(root, lang, 'srt')) && base && cache.srt && cache.srt.baseMtimeMs === base.mtimeMs);
+    }
+    // The audio: the full mix, with the voice of this montage
+    return Boolean(statOrNull(mixOutFile(root, lang)) && base && cache.voice && cache.voice.baseMtimeMs === base.mtimeMs);
+  };
+  /** Why a piece cannot be made now ('' = it can) */
+  const stepBlockedBy = (doc: any, step: BatchStep, base: BaseTiming | null): string => {
+    const root = docRoot(doc);
+    if (!root) return 'el documental no tiene su carpeta en la Mac (Etapa 1)';
+    if (step.kind === 'seo') {
+      const src = seoSource(doc);
+      if (!src.title || !src.description) return 'falta el título o la descripción de YouTube en español (Etapa 9)';
+    }
+    if (step.kind === 'thumbnail') {
+      if (!thumbSourceText(doc).join('').trim()) return 'falta el «Texto en Pantalla» en español (Etapa 3)';
+      if (!fs.existsSync(officialThumbFile(root, step.orientation))) {
+        return `falta la miniatura oficial ${step.orientation === 'vertical' ? '9:16' : '16:9'} en español (Etapa 3)`;
+      }
+    }
+    if ((step.kind === 'srt' || step.kind === 'voice') && !base) return 'faltan los tiempos del montaje (abre el documental en el editor)';
+    return '';
+  };
+  const batchSleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  const runBatchStep = async (b: LangBatch, doc: any, lang: LangVersionDef, step: BatchStep) => {
+    const key = jobKey(doc.id, lang.code, step.kind);
+    const job =
+      step.kind === 'srt'
+        ? startJob(key, 0, (j) => runSrt(doc, lang, j))
+        : step.kind === 'seo'
+          ? startJob(key, 2, (j) => runSeo(doc, lang, j))
+          : step.kind === 'voice'
+            ? startJob(key, 0, (j) => runVoice(doc, lang, j))
+            : startJob(key, 3, (j) => runThumbnail(doc, lang, step.orientation, j));
+    // (a piece already being made by its own button is waited for, not started twice)
+    while (job.status === 'running' || job.status === 'queued') {
+      if (b.cancel) job.cancel = true;
+      await batchSleep(1000);
+    }
+    if (job.status !== 'done') throw new Error(job.error || (job.status === 'cancelled' ? 'Cancelado.' : 'No se pudo crear.'));
+  };
+
+  const runBatch = async (b: LangBatch) => {
+    const stopped = { gemini: false, voice: false };
+    const doStep = async (step: BatchStep, line: 'gemini' | 'voice') => {
+      if (b.cancel || stopped[line] || step.status === 'done' || step.status === 'skipped') return;
+      const doc = findDoc(b.docId);
+      const lang = langByCode(step.lang);
+      if (!doc || !lang) {
+        step.status = 'skipped';
+        step.note = 'ya no existe';
+        saveBatch(b);
+        return;
+      }
+      const { base } = loadBase(doc);
+      const blocked = stepBlockedBy(doc, step, base);
+      if (blocked) {
+        step.status = 'skipped';
+        step.note = blocked;
+        step.finishedAt = Date.now();
+        saveBatch(b);
+        return;
+      }
+      if (step.kind === 'seo') {
+        const cache = readCache(doc.id, lang.code);
+        if (cache.seo?.edited && cache.seo.source === seoSource(doc).key) {
+          step.status = 'done';
+          step.note = 'Corregido a mano: se conserva.';
+          step.finishedAt = Date.now();
+          saveBatch(b);
+          return;
+        }
+      }
+      step.status = 'running';
+      step.error = '';
+      step.note = '';
+      saveBatch(b);
+      try {
+        await runBatchStep(b, doc, lang, step);
+        step.status = 'done';
+        if (step.kind === 'voice') {
+          const root = docRoot(doc);
+          if (!root || !statOrNull(mixOutFile(root, lang))) {
+            step.note = 'Solo la voz: falta mezclarla con la música y los efectos (se hace al pulsar «Retomar»).';
+          }
+        }
+      } catch (e: any) {
+        if (b.cancel) {
+          step.status = 'pending';
+        } else {
+          step.status = 'error';
+          step.error = String(e?.message || e || 'Error').slice(0, 500);
+          stopped[line] = true;
+          console.warn(`[LangVersions] Crear todo (${b.docId}): ${lang.name} · ${step.kind} falló: ${step.error}`);
+        }
+      }
+      step.finishedAt = Date.now();
+      saveBatch(b);
+    };
+    const geminiLine = (async () => {
+      for (const step of b.steps.filter((s) => s.kind !== 'voice')) await doStep(step, 'gemini');
+    })();
+    const voiceLine = (async () => {
+      for (const step of b.steps.filter((s) => s.kind === 'voice')) {
+        if (b.cancel || stopped.voice) break;
+        // Its translation first (the subtitles of the same language ask Gemini for it), then the music and effects
+        const srt = b.steps.find((s) => s.lang === step.lang && s.kind === 'srt');
+        while (!b.cancel && !stopped.gemini && srt && (srt.status === 'pending' || srt.status === 'running')) await batchSleep(1500);
+        const stemDeadline = Date.now() + 40 * 60 * 1000;
+        while (!b.cancel && b.stem === 'waiting' && Date.now() < stemDeadline) await batchSleep(1500);
+        if (b.stem === 'waiting') {
+          b.stem = 'failed';
+          b.stemMessage = 'La página no avisó en 40 minutos de la música y los efectos sin voz.';
+        }
+        await doStep(step, 'voice');
+      }
+    })();
+    await Promise.all([geminiLine, voiceLine]);
+    b.finishedAt = Date.now();
+    const failed = b.steps.find((s) => s.status === 'error');
+    b.status = b.cancel ? 'stopped' : failed ? 'error' : 'done';
+    if (b.cancel) b.stopReason = 'Detenido a mano.';
+    saveBatch(b);
+    console.log(
+      `[LangVersions] Crear todo (${b.docId}): ${b.status} — ${b.steps.filter((s) => s.status === 'done').length}/${b.steps.length} piezas hechas.`
+    );
+  };
+
+  app.post('/api/lang-versions/batch/start', (req: any, res: any) => {
+    try {
+      const docId = String(req.body?.docId || '').trim();
+      const mode: LangBatch['mode'] = req.body?.mode === 'resume' ? 'resume' : 'all';
+      const doc = findDoc(docId);
+      if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+      if (!docRoot(doc)) return res.status(400).json({ ok: false, error: 'Este documental no tiene su carpeta en la Mac; elígela primero en la Etapa 1.' });
+      const live = batches.get(docId);
+      if (live && live.status === 'running') return res.json({ ok: true, already: true, batch: publicBatch(live) });
+      const prev = readBatch(docId);
+      const { base } = loadBase(doc);
+      const asked = req.body?.orientations && typeof req.body.orientations === 'object' ? req.body.orientations : {};
+      // «Crear todo»: the format chosen on the page; «Retomar»: the one of the list it goes on with
+      const orientationOf = (code: string): 'horizontal' | 'vertical' => {
+        const before = prev?.steps.find((s) => s.lang === code && s.kind === 'thumbnail')?.orientation;
+        if (mode === 'resume' && before) return before;
+        return asked[code] === 'vertical' ? 'vertical' : 'horizontal';
+      };
+      const steps: BatchStep[] = [];
+      for (const lang of LANG_VERSIONS) {
+        for (const kind of BATCH_KIND_ORDER) {
+          if (!lang.kinds.includes(kind)) continue;
+          const orientation = orientationOf(lang.code);
+          const current = mode === 'resume' && pieceIsCurrent(doc, lang, kind, orientation, base);
+          steps.push({ lang: lang.code, kind, orientation, status: current ? 'done' : 'pending', note: current ? 'Ya estaba hecho.' : '' });
+        }
+      }
+      if (mode === 'resume' && steps.every((s) => s.status === 'done')) {
+        return res.json({ ok: true, nothingToDo: true, batch: publicBatch(prev) });
+      }
+      const b: LangBatch = {
+        docId,
+        mode,
+        status: 'running',
+        createdAt: Date.now(),
+        finishedAt: 0,
+        steps,
+        // The page is making the music and effects without the Spanish voice: the voices wait for it
+        stem: req.body?.stemPending === true ? 'waiting' : 'not_needed',
+        stemMessage: '',
+        stopReason: '',
+      };
+      batches.set(docId, b);
+      saveBatch(b);
+      console.log(
+        `[LangVersions] ${mode === 'all' ? 'Crear todo' : 'Retomar'} (${docId}): ${steps.filter((s) => s.status === 'pending').length} pieza(s) por hacer.`
+      );
+      runBatch(b).catch((e: any) => {
+        b.status = 'error';
+        b.stopReason = String(e?.message || e || 'Error').slice(0, 300);
+        b.finishedAt = Date.now();
+        saveBatch(b);
+      });
+      res.json({ ok: true, batch: publicBatch(b) });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'No se pudo empezar.' });
+    }
+  });
+
+  // The page finished (or could not make) the music and effects without the Spanish voice
+  app.post('/api/lang-versions/batch/stem', (req: any, res: any) => {
+    const b = batches.get(String(req.body?.docId || '').trim());
+    if (b && b.stem === 'waiting') {
+      b.stem = req.body?.ok === true ? 'ready' : 'failed';
+      b.stemMessage = String(req.body?.message || '').slice(0, 300);
+      saveBatch(b);
+    }
+    res.json({ ok: true });
+  });
+
+  app.post('/api/lang-versions/batch/stop', (req: any, res: any) => {
+    const docId = String(req.body?.docId || '').trim();
+    const b = batches.get(docId);
+    if (b && b.status === 'running') {
+      b.cancel = true;
+      for (const s of b.steps) {
+        if (s.status !== 'running') continue;
+        const job = jobs.get(jobKey(docId, s.lang, s.kind));
+        if (job && job.status === 'running') job.cancel = true;
+      }
+    }
+    res.json({ ok: true });
+  });
+
   app.get('/api/lang-versions', (req: any, res: any) => {
     try {
       const docId = String(req.query.docId || '').trim();
@@ -2029,6 +2333,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           : null,
         officialThumb: { horizontal: officialThumb('horizontal'), vertical: officialThumb('vertical') },
         extensionSeenAgoMs: deps.extensionSeenAgoMs(),
+        // «Crear todo» / «Retomar»: the last list of pieces of every language, and how it went
+        batch: publicBatch(readBatch(docId)),
         languages,
       });
     } catch (err: any) {
