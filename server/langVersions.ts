@@ -2474,6 +2474,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
 
   const runBatch = async (b: LangBatch) => {
     const stopped = { gemini: false, voice: false };
+    // Gemini fails one order now and then (an answer that never shows): its line goes on with the next piece and
+    // only stops after two failures in a row. The voice line stops at its first (usually the daily quota).
+    let geminiFailsInRow = 0;
     const doStep = async (step: BatchStep, line: 'gemini' | 'voice') => {
       if (b.cancel || stopped[line] || step.status === 'done' || step.status === 'skipped') return;
       const doc = findDoc(b.docId);
@@ -2510,6 +2513,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       try {
         await runBatchStep(b, doc, lang, step);
         step.status = 'done';
+        if (line === 'gemini') geminiFailsInRow = 0;
         if (step.kind === 'voice') {
           const root = docRoot(doc);
           if (!root || !statOrNull(mixOutFile(root, lang))) {
@@ -2522,7 +2526,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         } else {
           step.status = 'error';
           step.error = String(e?.message || e || 'Error').slice(0, 500);
-          stopped[line] = true;
+          if (line === 'voice') stopped.voice = true;
+          else if (++geminiFailsInRow >= 2) stopped.gemini = true;
           console.warn(`[LangVersions] Crear todo (${b.docId}): ${lang.name} · ${step.kind} falló: ${step.error}`);
         }
       }
