@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-10-27T12:12:59.924Z",
-    "updatedAt": "2026-12-07T16:30:54.021Z",
+    "updatedAt": "2026-12-07T16:31:27.021Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -18,7 +18,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "FORMATO_EDITORIAL": "A_INSTITUCIONAL",
       "UBICACION_INTRO_MARCA": "INTRO_INICIO_00",
-      "PROMPTS_RESTORED_AT": "1796661054021",
+      "PROMPTS_RESTORED_AT": "1796661087021",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "FIELD_CLEARED_AT_rawYoutubeMetadata": "0",
       "FIELD_CLEARED_AT_publishTitle": "0",
@@ -2582,6 +2582,32 @@
         "h": 720,
         "boxes": [],
         "at": 1796661044512
+      },
+      "20_Create_a_two-shot_sequence_of_20261027111054_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            40.1,
+            12,
+            68.2,
+            61.7
+          ]
+        ],
+        "at": 1796661058535
+      },
+      "21_Create_a_two-shot_sequence_of_33a05783_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            20.9,
+            4,
+            77.2,
+            65.1
+          ]
+        ],
+        "at": 1796661086920
       }
     }
   },
