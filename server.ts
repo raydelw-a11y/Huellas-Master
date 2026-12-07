@@ -8077,6 +8077,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       voiceoverVolume = 1.0,
       voiceoverGainDb = 5,
       voiceoverDataUrl = '',
+      voiceoverFilePath = '',
       sunoSilenceGapSec = 15,
       sunoMasterVolume = 0.14,
       musicTracks = [],
@@ -10121,6 +10122,14 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     // 2. Discover Voiceover MP3 and Flow Music / Suno tracks BEFORE starting the streaming muxer
     const audioDirs = [path.join(targetRoot, '02_Audio'), path.join(targetRoot, 'Audio'), targetRoot];
     let voPath = path.join(targetRoot, '02_Audio', 'Voz_Narrativa.mp3');
+    // An imported CapCut documentary: its whole original sound (voice, music and effects as published), kept
+    // by the importer among the viral masters; nothing outside that folder is taken
+    const givenVoice = String(voiceoverFilePath || '');
+    const givenVoiceOk =
+      givenVoice &&
+      path.resolve(givenVoice).startsWith(path.resolve(VIRAL_MASTERS_DIR) + path.sep) &&
+      fs.existsSync(givenVoice);
+    if (givenVoiceOk) voPath = path.resolve(givenVoice);
     if (!fs.existsSync(voPath)) {
       voPath = path.join(targetRoot, 'Audio', 'Voz_Narrativa.mp3');
     }
@@ -16856,6 +16865,32 @@ function isFileStableForAutoPipeline(
   }
 }
 
+// Documentaries imported from a CapCut edit (12/07/2026, Video 73 first): their clip files belong to that CapCut
+// project, so the app never renames, copies or deletes them (the clip preparation would rename "78._…" and replace
+// every file by a "_4K" copy, and CapCut would lose its media). Read light, without the doc reader's own repairs.
+let capcutImportCache: { mtimeMs: number; docs: any[] } = { mtimeMs: -1, docs: [] };
+function capcutImportDocs(): any[] {
+  try {
+    const mtimeMs = fs.statSync(DOCS_FILE).mtimeMs;
+    if (mtimeMs !== capcutImportCache.mtimeMs) {
+      const all = JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8'));
+      capcutImportCache = { mtimeMs, docs: (Array.isArray(all) ? all : []).filter((d: any) => d && d.capcutImport) };
+    }
+  } catch {}
+  return capcutImportCache.docs;
+}
+function capcutImportDocForRoot(root: string): any | null {
+  if (!root) return null;
+  const want = path.resolve(root);
+  for (const d of capcutImportDocs()) {
+    if (d.downloadFolderPath && path.resolve(String(d.downloadFolderPath)) === want) return d;
+  }
+  return null;
+}
+function capcutImportDocById(docId: string): any | null {
+  return capcutImportDocs().find((d) => d.id === docId) || null;
+}
+
 async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<any> {
   const triggerSource: Clips4kPipelineTriggerSource = params.triggerSource || 'manual';
   const requestedFolderPath = String(params.folderPath || '');
@@ -16874,6 +16909,14 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
       statusCode: 400,
       error:
         'No se encontró la carpeta local del proyecto. Asegúrate de tener vinculada la carpeta del documental en tu Mac.',
+    };
+  }
+  if (capcutImportDocForRoot(resolvedRoot)) {
+    return {
+      ok: true,
+      skipped: 'capcut-import',
+      resolvedRoot,
+      message: 'Documental importado de CapCut: sus clips se usan tal cual (no se renombran ni se copian).',
     };
   }
 
@@ -18112,6 +18155,7 @@ async function runAutonomousClipsWatcherTick() {
     }
 
     for (const [rootFolder, docTitle] of candidateRoots.entries()) {
+      if (capcutImportDocForRoot(rootFolder)) continue;
       if (await hasPendingRawClipsInFolder(rootFolder)) {
         console.log(
           `[Auto4kWatcher] Detectados clips o láminas B-Roll pendientes en "${path.basename(rootFolder)}". Iniciando conversión automática a 4K...`
@@ -25752,6 +25796,8 @@ async function readViralSrtTranscript(
 ): Promise<{ segments: TranscriptSegmentItem[]; source: string; unreadable: boolean }> {
   const out = { segments: [] as TranscriptSegmentItem[], source: 'estimated', unreadable: false };
   const srtCandidates = [
+    // An imported CapCut documentary: its corrected subtitles, on the clock of its final video
+    ...(doc?.capcutImport?.srt ? [path.join(rootFolder, String(doc.capcutImport.srt))] : []),
     path.join(rootFolder, '01_Guion_y_SEO', 'Subtitulos.srt'),
     path.join(rootFolder, 'Subtitulos.srt'),
   ].filter((f) => fs.existsSync(f));
@@ -25944,6 +25990,15 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
         const vert = mp4s.find((m) => /(?:^|_)9x16(?:_|\.)/i.test(m.name));
         if (horiz) masterVideoPath = horiz.full;
         if (vert) masterVideo9x16Path = vert.full;
+        // An imported CapCut documentary names its own final videos (their seconds are its subtitles' and its
+        // rebuilt montage's)
+        const imp = doc.capcutImport || null;
+        if (imp?.finalVideo && fs.existsSync(path.join(rootFolder, String(imp.finalVideo)))) {
+          masterVideoPath = path.join(rootFolder, String(imp.finalVideo));
+        }
+        if (imp?.finalVideo9x16 && fs.existsSync(path.join(rootFolder, String(imp.finalVideo9x16)))) {
+          masterVideo9x16Path = path.join(rootFolder, String(imp.finalVideo9x16));
+        }
       }
     }
 
@@ -26047,7 +26102,8 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
     let clipsNewerThanMaster: number[] = [];
     let masterExportedAt = 0;
     try {
-      if (masterVideoPath && rootFolder && fs.existsSync(masterVideoPath)) {
+      // (an imported CapCut documentary's clips are the ones its final video was made from)
+      if (masterVideoPath && rootFolder && fs.existsSync(masterVideoPath) && !doc.capcutImport) {
         masterExportedAt = fs.statSync(masterVideoPath).mtimeMs;
         const clipsDir = path.join(rootFolder, '05_Clips_Video');
         if (fs.existsSync(clipsDir)) {
@@ -27824,10 +27880,13 @@ function viralMasterFingerprint(body: any): string {
   for (const m of Array.isArray(clean.musicTracks) ? clean.musicTracks : []) delete m.audioDataUrl;
   return crypto.createHash('sha1').update(JSON.stringify(clean)).digest('hex');
 }
-function saveViralMasterRecipe(docId: string, rawBody: any, source: 'editor' | 'export') {
+function saveViralMasterRecipe(docId: string, rawBody: any, source: 'editor' | 'export' | 'capcut') {
   if (!docId || !rawBody || !Array.isArray(rawBody.clips) || rawBody.clips.length === 0) {
     return { changed: false, fingerprint: '' };
   }
+  // An imported CapCut documentary keeps the montage rebuilt from its final video: the editor's default layout
+  // (10 s slots, Intro, Outro) is not that edit
+  if (source !== 'capcut' && capcutImportDocById(docId)) return { changed: false, fingerprint: '' };
   const body = toViralMasterBody(rawBody);
   const fingerprint = viralMasterFingerprint(body);
   const files = viralMasterFiles(docId);
@@ -29129,6 +29188,19 @@ app.post('/api/viral-clips/master-recipe', (req, res) => {
     res.json({ ok: true, ...r, master: viralMasterRetiredStatus() });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: e?.message || 'No se pudo guardar la receta del master.' });
+  }
+});
+// The montage of an imported CapCut documentary, rebuilt from its final video (scripts/import-capcut-doc):
+// only from this Mac, and only for a documentary marked as imported
+app.post('/api/capcut-import/recipe', (req, res) => {
+  if (!isDirectLocalRequest(req)) return res.status(403).json({ ok: false, error: 'Solo desde la Mac.' });
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    if (!capcutImportDocById(docId)) return res.status(400).json({ ok: false, error: 'Ese documental no está marcado como importado de CapCut.' });
+    const r = saveViralMasterRecipe(docId, req.body?.body, 'capcut');
+    res.json({ ok: true, ...r });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || 'No se pudo guardar el montaje importado.' });
   }
 });
 app.get('/api/viral-clips/master-status', (_req, res) => {

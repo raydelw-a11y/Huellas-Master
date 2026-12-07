@@ -1,0 +1,550 @@
+/**
+ * Imports a documentary that was edited in CapCut (never produced in this app) so Viral Clips and the two trailers
+ * work on it like on any other documentary (12/07/2026, Video 73 first).
+ *
+ * What it does, without touching a single file of the documentary's folder:
+ *  1. Rebuilds the CapCut montage from a final video: every frame of it is matched (5 per second, small greyscale
+ *     thumbnails) against every clip of 05_Clips_Video and every crop of it, which gives for each scene its clip,
+ *     its place on the video's clock, its trim, its speed and, on a vertical final, its 9:16 framing.
+ *  2. Keeps the documentary's whole original sound (voice, music and effects as published) among the viral masters
+ *     (data/viral-clips/masters/<docId>_mezcla_original.m4a): the clips' own sound is muted in the montage.
+ *  3. Creates the documentary record, locked (PRODUCTION_LOCKED), marked `capcutImport` (the server then never
+ *     renames or copies its clips, and only this importer writes its 9:16 recipe), with the text of each scene
+ *     taken from the corrected subtitles.
+ *  4. Saves the 9:16 recipe through the local-only route /api/capcut-import/recipe.
+ *
+ * Usage (the server must be running on this Mac):
+ *   npx tsx scripts/import-capcut-doc.ts --folder "<…/Videos/Video 73 Cruzadas de Antioquia>" \
+ *     --reference "06_Video_Final/<final used to rebuild the montage>.mp4" \
+ *     --final "06_Video_Final/<16:9 final on the subtitles' clock>.mp4" \
+ *     --srt "01_Guion_y_SEO/<corrected subtitles>.srt" --youtube "https://youtu.be/…" \
+ *     [--location "Ciudad, País"] [--era "Año …"] [--topic "…"] [--match-cache file.jsonl] [--dry-run]
+ */
+import { execFileSync } from 'child_process';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+
+const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const FF = path.join(APP, 'node_modules', 'ffmpeg-static', 'ffmpeg');
+const SERVER = 'http://127.0.0.1:4200';
+const MASTERS = path.join(APP, 'data', 'viral-clips', 'masters');
+const SAVED = path.join(APP, 'data', 'viral-clips', 'saved');
+
+const arg = (name: string, def = ''): string => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 && i + 1 < process.argv.length ? process.argv[i + 1] : def;
+};
+const flag = (name: string) => process.argv.includes(`--${name}`);
+
+const ROOT = path.resolve(arg('folder'));
+const REFERENCE = arg('reference');
+const FINAL = arg('final');
+const SRT = arg('srt');
+const YOUTUBE = arg('youtube');
+const DRY = flag('dry-run');
+if (!ROOT || !fs.existsSync(ROOT) || !REFERENCE || !SRT) {
+  console.error('Faltan --folder, --reference o --srt (ver el comentario del principio).');
+  process.exit(1);
+}
+const FOLDER_NAME = path.basename(ROOT);
+const TITLE = arg('title', FOLDER_NAME);
+
+const run = (args: string[], max = 1 << 30) => execFileSync(FF, ['-hide_banner', '-loglevel', 'error', ...args], { maxBuffer: max });
+const probe = (file: string): { dur: number; w: number; h: number } => {
+  let err = '';
+  try {
+    execFileSync(FF, ['-hide_banner', '-i', file], { stdio: ['ignore', 'ignore', 'pipe'] });
+  } catch (e: any) {
+    err = String(e.stderr || '');
+  }
+  const d = err.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  const s = err.match(/Video:[^\n]*?(\d{3,5})x(\d{3,5})/);
+  return {
+    dur: d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0,
+    w: s ? Number(s[1]) : 0,
+    h: s ? Number(s[2]) : 0,
+  };
+};
+
+// ---------------------------------------------------------------------------------------------------------
+// 1. Matching
+// ---------------------------------------------------------------------------------------------------------
+const FPS = 5;
+const H = 32;
+const CW = 56; // a 16:9 clip at H
+const refPath = path.join(ROOT, REFERENCE);
+const ref = probe(refPath);
+const vertical = ref.h > ref.w;
+const W = vertical ? 18 : CW; // a 9:16 final shows a full-height crop of the 16:9 clip
+const OFFS = CW - W + 1;
+
+const clipsDir = path.join(ROOT, '05_Clips_Video');
+const clipFiles = fs
+  .readdirSync(clipsDir)
+  .filter((f) => /\.(mp4|mov)$/i.test(f) && /^\d+/.test(f) && !f.startsWith('.'))
+  .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+const clipInfo = new Map<number, { file: string; dur: number }>();
+for (const f of clipFiles) {
+  const n = parseInt(f, 10);
+  if (clipInfo.has(n)) {
+    console.error(`Hay dos archivos para el clip ${n}: ${clipInfo.get(n)!.file} y ${f}. Deja uno solo.`);
+    process.exit(1);
+  }
+  clipInfo.set(n, { file: f, dur: probe(path.join(clipsDir, f)).dur });
+}
+console.log(`Clips: ${clipInfo.size}. Video de referencia: ${REFERENCE} (${ref.w}x${ref.h}, ${ref.dur.toFixed(1)} s).`);
+
+interface Match {
+  i: number;
+  at: number;
+  clip: number;
+  t: number;
+  off: number;
+  s: number;
+}
+
+const matchFrames = (): Match[] => {
+  const decode = (file: string, w: number): Uint8Array[] => {
+    const buf = run(['-i', file, '-vf', `fps=${FPS},scale=${w}:${H}:flags=area,format=gray`, '-f', 'rawvideo', '-']);
+    const out: Uint8Array[] = [];
+    for (let i = 0; i + w * H <= buf.length; i += w * H) out.push(new Uint8Array(buf.buffer, buf.byteOffset + i, w * H));
+    return out;
+  };
+  // Left out of the comparison: burned subtitles and title cards (lower middle band) and the logo (top left)
+  const mask = new Uint8Array(W * H).fill(1);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (y >= 21 && y <= 27) mask[y * W + x] = 0;
+      if (y <= 4 && x <= Math.round(W * 0.7) && x >= Math.round(W * 0.25)) mask[y * W + x] = 0;
+    }
+  const M = mask.reduce((a, b) => a + b, 0);
+  const norm = (v: Float32Array) => {
+    let m = 0;
+    for (let i = 0; i < v.length; i++) m += mask[i] ? v[i] : 0;
+    m /= M;
+    let s = 0;
+    for (let i = 0; i < v.length; i++) {
+      v[i] = mask[i] ? v[i] - m : 0;
+      s += v[i] * v[i];
+    }
+    s = Math.sqrt(s) || 1;
+    for (let i = 0; i < v.length; i++) v[i] /= s;
+    return v;
+  };
+  const refFrames = decode(refPath, W).map((f) => norm(Float32Array.from(f)));
+  console.log(`  ${refFrames.length} fotogramas del video de referencia.`);
+  const cands: Array<{ clip: number; t: number; off: number; v: Float32Array }> = [];
+  for (const [clip, info] of clipInfo) {
+    decode(path.join(clipsDir, info.file), CW).forEach((fr, k) => {
+      for (let off = 0; off < OFFS; off++) {
+        const v = new Float32Array(W * H);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) v[y * W + x] = fr[y * CW + off + x];
+        cands.push({ clip, t: k / FPS, off, v: norm(v) });
+      }
+    });
+  }
+  console.log(`  ${cands.length} recortes de clip para comparar.`);
+  const dot = (a: Float32Array, b: Float32Array) => {
+    let s = 0;
+    for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+    return s;
+  };
+  // One frame per second against everything (every third crop), then every frame against the clips seen near it
+  const coarse: number[] = [];
+  for (let i = 0; i < refFrames.length; i += FPS) {
+    let best = -2;
+    let bc = -1;
+    for (const c of cands) {
+      if (c.off % 3) continue;
+      const d = dot(refFrames[i], c.v);
+      if (d > best) {
+        best = d;
+        bc = c.clip;
+      }
+    }
+    coarse.push(bc);
+  }
+  const out: Match[] = [];
+  for (let i = 0; i < refFrames.length; i++) {
+    const sec = Math.floor(i / FPS);
+    const near = new Set<number>();
+    for (let k = Math.max(0, sec - 3); k <= Math.min(coarse.length - 1, sec + 3); k++) near.add(coarse[k]);
+    let best = -2;
+    let b: (typeof cands)[number] | null = null;
+    for (const c of cands) {
+      if (!near.has(c.clip)) continue;
+      const d = dot(refFrames[i], c.v);
+      if (d > best) {
+        best = d;
+        b = c;
+      }
+    }
+    if (b) out.push({ i, at: +(i / FPS).toFixed(2), clip: b.clip, t: b.t, off: b.off, s: +best.toFixed(3) });
+  }
+  return out;
+};
+
+const cache = arg('match-cache');
+let matches: Match[];
+if (cache && fs.existsSync(cache)) {
+  matches = fs
+    .readFileSync(cache, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+  console.log(`Comparación leída de ${cache}.`);
+} else {
+  console.log('Comparando cada fotograma con los clips (unos minutos)…');
+  matches = matchFrames();
+  if (cache) fs.writeFileSync(cache, matches.map((m) => JSON.stringify(m)).join('\n') + '\n');
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// 2. Scenes
+// ---------------------------------------------------------------------------------------------------------
+const GOOD = 0.55;
+type Run = { clip: number; frames: Match[] };
+const runs: Run[] = [];
+for (const m of matches) {
+  if (m.s < GOOD) continue;
+  const cur = runs[runs.length - 1];
+  if (cur && cur.clip === m.clip && m.i - cur.frames[cur.frames.length - 1].i <= 6) cur.frames.push(m);
+  else runs.push({ clip: m.clip, frames: [m] });
+}
+// A run of one or two frames is noise (a cross-fade, a flash): it goes to its neighbours
+const scenesRuns: Run[] = [];
+runs.forEach((r, k) => {
+  if (r.frames.length <= 2 && runs.length > 1) return;
+  const last = scenesRuns[scenesRuns.length - 1];
+  if (last && last.clip === r.clip) last.frames.push(...r.frames);
+  else scenesRuns.push(r);
+  void k;
+});
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+};
+const totalSec = ref.dur > 0 ? ref.dur : matches[matches.length - 1].at + 1 / FPS;
+interface Scene {
+  clip: number;
+  start: number;
+  end: number;
+  dur: number;
+  trimStart: number;
+  trimEnd: number;
+  speed: number;
+  focusStart: number;
+  focusEnd: number;
+  score: number;
+}
+const scenes: Scene[] = scenesRuns.map((r) => {
+  const xs = r.frames.map((f) => f.at);
+  const ys = r.frames.map((f) => f.t);
+  const n = xs.length;
+  const mx = xs.reduce((a, b) => a + b, 0) / n;
+  const my = ys.reduce((a, b) => a + b, 0) / n;
+  const sxx = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+  const a = n > 1 && sxx > 1e-9 ? xs.reduce((acc, x, k) => acc + (x - mx) * (ys[k] - my), 0) / sxx : 1;
+  const b = my - a * mx;
+  const q = Math.max(1, Math.floor(n / 4));
+  return {
+    clip: r.clip,
+    start: 0,
+    end: 0,
+    dur: 0,
+    trimStart: 0,
+    trimEnd: 0,
+    speed: a,
+    focusStart: median(r.frames.slice(0, q).map((f) => f.off)),
+    focusEnd: median(r.frames.slice(-q).map((f) => f.off)),
+    score: r.frames.reduce((acc, f) => acc + f.s, 0) / n,
+    _first: xs[0],
+    _last: xs[n - 1],
+    _b: b,
+  } as any;
+});
+scenes.forEach((sc: any, k) => {
+  sc.start = k === 0 ? 0 : +(((scenes[k - 1] as any)._last + sc._first) / 2 + 0.1).toFixed(2);
+});
+scenes.forEach((sc: any, k) => {
+  sc.end = k + 1 < scenes.length ? scenes[k + 1].start : +totalSec.toFixed(2);
+  sc.dur = +(sc.end - sc.start).toFixed(2);
+  const src = clipInfo.get(sc.clip)!.dur || 10;
+  let t0 = sc.speed * sc.start + sc._b;
+  let t1 = sc.speed * sc.end + sc._b;
+  if (Math.abs(sc.speed - 1) < 0.025) {
+    // Played at its own speed: an untouched start when it is within a few frames of 0
+    t0 = t0 < 0.15 ? 0 : t0;
+    t1 = t0 + sc.dur;
+    if (t1 > src) {
+      t1 = src;
+      t0 = Math.max(0, src - sc.dur);
+    }
+  }
+  sc.trimStart = +Math.max(0, Math.min(src - 0.3, t0)).toFixed(2);
+  sc.trimEnd = +Math.max(sc.trimStart + 0.3, Math.min(src, t1)).toFixed(2);
+  sc.speed = +((sc.trimEnd - sc.trimStart) / sc.dur).toFixed(3);
+  // 9:16 framing: where the crop sits, as the exporter reads it ((width - crop) × focus)
+  sc.focusStart = vertical && OFFS > 1 ? +((sc.focusStart / (OFFS - 1)) * 100).toFixed(1) : 50;
+  sc.focusEnd = vertical && OFFS > 1 ? +((sc.focusEnd / (OFFS - 1)) * 100).toFixed(1) : 50;
+  delete sc._first;
+  delete sc._last;
+  delete sc._b;
+});
+const lowScore = scenes.filter((s) => s.score < 0.85);
+console.log(`Montaje: ${scenes.length} escenas, ${totalSec.toFixed(1)} s.${lowScore.length ? ` Dudosas: ${lowScore.map((s) => s.clip).join(', ')}` : ''}`);
+const fmt = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+const missing = [...clipInfo.keys()].filter((n) => !scenes.some((s) => s.clip === n));
+if (missing.length) console.log(`Clips de la carpeta que no aparecen en el montaje: ${missing.join(', ')}`);
+
+// ---------------------------------------------------------------------------------------------------------
+// 3. Text of each scene, from the corrected subtitles (a cue goes to the scene its middle falls in)
+// ---------------------------------------------------------------------------------------------------------
+const srtText = fs.readFileSync(path.join(ROOT, SRT), 'utf8').replace(/^﻿/, '');
+const cues = srtText
+  .replace(/\r\n?/g, '\n')
+  .split(/\n{2,}/)
+  .map((b) => {
+    const m = b.match(/(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)/);
+    if (!m) return null;
+    const sec = (h: string, mi: string, s: string, ms: string) => Number(h) * 3600 + Number(mi) * 60 + Number(s) + Number(ms.padEnd(3, '0').slice(0, 3)) / 1000;
+    const text = b
+      .split('\n')
+      .slice(b.split('\n').findIndex((l) => l.includes('-->')) + 1)
+      .join(' ')
+      .replace(/<[^>]+>/g, '')
+      .trim();
+    return { start: sec(m[1], m[2], m[3], m[4]), end: sec(m[5], m[6], m[7], m[8]), text };
+  })
+  .filter((c): c is { start: number; end: number; text: string } => Boolean(c && c.text));
+const sceneText = (sc: Scene) =>
+  cues
+    .filter((c) => (c.start + c.end) / 2 >= sc.start && (c.start + c.end) / 2 < sc.end)
+    .map((c) => c.text)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+// ---------------------------------------------------------------------------------------------------------
+// 4. Record, sound, recipe
+// ---------------------------------------------------------------------------------------------------------
+const main = async () => {
+  const docs: any[] = await (await fetch(`${SERVER}/api/documentaries`)).json().catch(() => []);
+  const list: any[] = Array.isArray(docs) ? docs : Array.isArray((docs as any)?.documentaries) ? (docs as any).documentaries : [];
+  const existing = list.find((d) => d && (d.downloadFolderPath === ROOT || d.downloadFolderName === FOLDER_NAME));
+  if (existing && !existing.capcutImport) {
+    console.error(`La carpeta ya es de un documental de la app (${existing.title}): no se importa encima.`);
+    process.exit(1);
+  }
+  const now = Date.now();
+  const docId = existing?.id || `doc-${now}-${crypto.randomBytes(2).toString('hex')}`;
+  const mixFile = path.join(MASTERS, `${docId}_mezcla_original.m4a`);
+
+  const clips = scenes.map((sc) => {
+    const info = clipInfo.get(sc.clip)!;
+    return {
+      id: `${docId}-clip-${String(sc.clip).padStart(2, '0')}`,
+      clipNumber: sc.clip,
+      timeRange: `${fmt(sc.start)} - ${fmt(sc.end)}`,
+      cameraSelection: '',
+      visualExplanation: '',
+      imagePrompt: '',
+      videoPrompt: '',
+      narrationSegment: sceneText(sc),
+      pauseNotes: '',
+      imageReady: true,
+      videoReady: true,
+      reviewedForEditor: true,
+      recreated: false,
+      videoSavedFileName: info.file,
+      durationSeconds: sc.dur,
+      auditStatus: 'ok',
+      auditReason: 'Importado del montaje de CapCut.',
+      videoAuditStatus: 'approved',
+      videoAuditReason: '',
+      videoAuditIssues: [],
+    };
+  });
+
+  const loc = arg('location');
+  const record: any = {
+    ...(existing || {}),
+    id: docId,
+    title: TITLE,
+    subtitle: '',
+    productionType: 'DOCUMENTAL_16X9',
+    status: 'publicado',
+    createdAt: existing?.createdAt || new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+    topic: arg('topic', existing?.topic || TITLE.replace(/^video\s*\d+\s*/i, '')),
+    typology: existing?.typology || '',
+    historicalTime: arg('era', existing?.historicalTime || ''),
+    historicalLocation: loc || existing?.historicalLocation || '',
+    downloadFolderName: FOLDER_NAME,
+    downloadFolderPath: ROOT,
+    clipDurationMode: '10_SEGUNDOS',
+    clip1SyncMode: 'VOZ_EN_CLIP_2',
+    clip1DurationSeconds: scenes[0]?.dur || 10,
+    targetDurationSeconds: Math.round(totalSec),
+    confirmedFinalDuration: fmt(totalSec),
+    promptConfig: {
+      ...(existing?.promptConfig || {}),
+      DURACION_CLIPS: '10_SEGUNDOS',
+      DURACION_CLIPS_SEGUNDOS: '10',
+      DURACION_CLIP_1: String(scenes[0]?.dur || 10),
+      UBICACION_INTRO_MARCA: 'INTRO_INICIO_00',
+      MOSTRAR_INTRO: false,
+      MOSTRAR_OUTRO: false,
+      PRODUCTION_LOCKED: 'YES',
+      PRODUCTION_LOCK_AT: existing?.promptConfig?.PRODUCTION_LOCK_AT || String(now),
+    },
+    clips,
+    correctedSrt: srtText,
+    capcutRawSrt: '',
+    srtFileName: path.basename(SRT),
+    voiceoverScript: '',
+    timelineSentences: [],
+    timelineFormattedText: '',
+    rawClipsText: '',
+    operationalHeader: '',
+    masterAudioUrl: '',
+    audioTracks: [],
+    sunoTracks: [],
+    references: [],
+    rawReferencePrompts: '',
+    publishTitle: existing?.publishTitle || arg('youtube-title', ''),
+    publishDescription: existing?.publishDescription || '',
+    youtubeUrl: YOUTUBE || existing?.youtubeUrl || '',
+    platform: 'YOUTUBE',
+    capcutImport: {
+      importedAt: existing?.capcutImport?.importedAt || now,
+      referenceVideo: REFERENCE,
+      finalVideo: FINAL || '',
+      finalVideo9x16: vertical ? REFERENCE : '',
+      srt: SRT,
+      mixAudio: mixFile,
+      scenes: scenes.length,
+    },
+  };
+
+  const body = {
+    docId,
+    folderPath: ROOT,
+    folderName: FOLDER_NAME,
+    docTitle: TITLE,
+    aspectRatio: '9:16',
+    resolution: '2K_1440P',
+    fps: 30,
+    bitrateMbps: 35,
+    clips: scenes.map((sc) => ({
+      clipNumber: sc.clip,
+      fileName: clipInfo.get(sc.clip)!.file,
+      start: sc.start,
+      end: sc.end,
+      durationSec: sc.dur,
+      sourceDuration: clipInfo.get(sc.clip)!.dur,
+      trimStart: sc.trimStart,
+      trimEnd: sc.trimEnd,
+      speed: sc.speed,
+      smoothSlowMo: false,
+      opticalFlowUrl: '',
+      videoUrl: '',
+      foleyOnlyIsolated: false,
+      foleyOnlyDisabled: false,
+      vocalsSeparated: false,
+      musicSeparated: false,
+      // The original mix already carries every scene's effects
+      foleyVolume: 0,
+      customVolumeSet: true,
+      audioMuted: true,
+      transition: 'direct',
+      reframe9x16Mode: 'auto_center',
+      reframeFocusXStart: sc.focusStart,
+      reframeFocusXEnd: sc.focusEnd,
+      reframeFocusY: 50,
+      userReframed9x16: vertical,
+      frameZoom: 100,
+      frameOffsetX: 0,
+      frameOffsetY: 0,
+      frameKeys: [],
+      videoDataUrl: '',
+    })),
+    voiceoverStartSec: 0,
+    voiceoverVolume: 1,
+    voiceoverGainDb: 0,
+    voiceoverDataUrl: '',
+    voiceoverFilePath: mixFile,
+    sunoSilenceGapSec: 15,
+    sunoMasterVolume: 0,
+    musicTracks: [],
+    skipRanges916: [],
+    srtContent: '',
+    srtCoordinateSpace: 'timeline',
+    overlays: templateOverlays(),
+  };
+
+  console.log(
+    scenes
+      .map(
+        (s, k) =>
+          `${String(k + 1).padStart(3)} clip ${String(s.clip).padStart(3)}  ${s.start.toFixed(2).padStart(7)}–${s.end.toFixed(2).padEnd(7)} fuente ${s.trimStart.toFixed(2)}–${s.trimEnd.toFixed(2)} ×${s.speed.toFixed(2)}${vertical ? `  encuadre ${s.focusStart}→${s.focusEnd}` : ''}  (${s.score.toFixed(2)})`
+      )
+      .join('\n')
+  );
+  if (DRY) {
+    fs.writeFileSync(path.join(MASTERS, `${docId}_importacion_prueba.json`), JSON.stringify({ record, body }, null, 1));
+    console.log(`Prueba: nada guardado (ver data/viral-clips/masters/${docId}_importacion_prueba.json).`);
+    return;
+  }
+
+  // The original sound, as published (taken from the reference video, which is on this Mac)
+  fs.mkdirSync(MASTERS, { recursive: true });
+  run(['-y', '-i', refPath, '-vn', '-c:a', 'copy', mixFile]);
+  console.log(`Sonido original guardado: ${path.relative(APP, mixFile)}`);
+
+  const put = await fetch(`${SERVER}/api/documentaries/${encodeURIComponent(docId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(record),
+  });
+  if (!put.ok) throw new Error(`No se pudo guardar el documental (${put.status}): ${await put.text()}`);
+  console.log(`Documental guardado: ${TITLE} (${docId}).`);
+
+  // The viral clips' YouTube link, where the studio reads it
+  fs.mkdirSync(SAVED, { recursive: true });
+  const savedFile = path.join(SAVED, `${docId.replace(/[^a-zA-Z0-9_-]+/g, '_')}.json`);
+  if (!fs.existsSync(savedFile) && YOUTUBE) {
+    fs.writeFileSync(savedFile, JSON.stringify({ docId, clips: [], savedAt: now, youtubeUrl: YOUTUBE }, null, 1));
+  }
+
+  const rec = await fetch(`${SERVER}/api/capcut-import/recipe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ docId, body }),
+  });
+  const recJson: any = await rec.json().catch(() => ({}));
+  if (!rec.ok || !recJson.ok) throw new Error(`No se pudo guardar el montaje: ${JSON.stringify(recJson)}`);
+  console.log(`Montaje 9:16 guardado (${scenes.length} escenas).`);
+};
+
+/** Logo and clip animation of the viral clips: the ones of the newest recipe of a documentary made in the app */
+function templateOverlays(): any {
+  const files = fs
+    .readdirSync(MASTERS)
+    .filter((f) => f.endsWith('_9x16_receta.json'))
+    .map((f) => ({ f: path.join(MASTERS, f), m: fs.statSync(path.join(MASTERS, f)).mtimeMs }))
+    .sort((a, b) => b.m - a.m);
+  for (const { f } of files) {
+    try {
+      const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+      if (j?.source !== 'capcut' && j?.body?.overlays?.logo) return { ...j.body.overlays, parityV2: true };
+    } catch {}
+  }
+  return { parityV2: true, clipAnim: {}, burnInLogo: true, logo: {} };
+}
+
+main().catch((e) => {
+  console.error(String(e?.message || e));
+  process.exit(1);
+});
