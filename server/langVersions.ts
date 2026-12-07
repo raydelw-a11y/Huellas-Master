@@ -530,11 +530,13 @@ function activeRms(pcm: Int16Array): number {
 // The whole take is then placed on the second its first paragraph starts in Spanish, so the clock is set again
 // at every take. (Cutting a take back into its paragraphs was measured on real takes on 12/04/2026: the narrator
 // pauses as long between sentences as between paragraphs, and one cut in four landed a sentence away.)
-/** Longest stretch of the video one take covers */
-export const VOICE_BLOCK_MAX_SEC = 150;
-export const VOICE_BLOCK_MAX_PARAGRAPHS = 6;
+/** Longest stretch of the video one take covers (12/06/2026: from 150 s / 6 paragraphs / 5 s to the user's "middle
+ *  ground" — gemini-3.8-flash-tts takes 8,192 input tokens and returns up to ~11 min of audio per call; on Video 33
+ *  this halves the recordings per language, 17 -> 9, still cutting at every long silence of the video) */
+export const VOICE_BLOCK_MAX_SEC = 270;
+export const VOICE_BLOCK_MAX_PARAGRAPHS = 15;
 /** Most seconds of Spanish pauses a take may swallow: inside a take the voice can run that far from its paragraph */
-export const VOICE_BLOCK_MAX_INNER_PAUSE_SEC = 5;
+export const VOICE_BLOCK_MAX_INNER_PAUSE_SEC = 8;
 
 export function buildVoiceBlocks<T extends { start: number; end: number }>(segments: T[]): T[][] {
   const blocks: T[][] = [];
