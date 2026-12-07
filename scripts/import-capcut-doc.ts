@@ -24,8 +24,9 @@ import { execFileSync } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 
-const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FF = path.join(APP, 'node_modules', 'ffmpeg-static', 'ffmpeg');
 const SERVER = 'http://127.0.0.1:4200';
 const MASTERS = path.join(APP, 'data', 'viral-clips', 'masters');
@@ -226,7 +227,15 @@ const median = (xs: number[]) => {
   return s[Math.floor(s.length / 2)];
 };
 const totalSec = ref.dur > 0 ? ref.dur : matches[matches.length - 1].at + 1 / FPS;
+interface FrameKey {
+  t: number;
+  z: number;
+  x: number;
+  y: number;
+  f: number;
+}
 interface Scene {
+  frameKeys: FrameKey[];
   clip: number;
   start: number;
   end: number;
@@ -249,6 +258,8 @@ const scenes: Scene[] = scenesRuns.map((r) => {
   const b = my - a * mx;
   const q = Math.max(1, Math.floor(n / 4));
   return {
+    frameKeys: [],
+    _offs: r.frames.map((f) => [f.at, f.off]),
     clip: r.clip,
     start: 0,
     end: 0,
@@ -288,9 +299,47 @@ scenes.forEach((sc: any, k) => {
   // 9:16 framing: where the crop sits, as the exporter reads it ((width - crop) × focus)
   sc.focusStart = vertical && OFFS > 1 ? +((sc.focusStart / (OFFS - 1)) * 100).toFixed(1) : 50;
   sc.focusEnd = vertical && OFFS > 1 ? +((sc.focusEnd / (OFFS - 1)) * 100).toFixed(1) : 50;
+  // A crop that moves in CapCut (left, then back right…): its path as framing points (at most 8, the exporter's
+  // limit), simplified until it fits; a still crop needs none
+  if (vertical && OFFS > 1) {
+    const raw: number[][] = sc._offs;
+    const sm = raw.map((p: number[], k: number) => {
+      const w = raw.slice(Math.max(0, k - 3), k + 4).map((q) => q[1]);
+      return [p[0], median(w)];
+    });
+    const offs = sm.map((p) => p[1]);
+    if (Math.max(...offs) - Math.min(...offs) > 6) {
+      const rdp = (pts: number[][], eps: number): number[][] => {
+        if (pts.length < 3) return pts;
+        const [a, b] = [pts[0], pts[pts.length - 1]];
+        let worst = -1;
+        let wi = 0;
+        for (let k = 1; k < pts.length - 1; k++) {
+          const u = (pts[k][0] - a[0]) / Math.max(1e-6, b[0] - a[0]);
+          const d = Math.abs(pts[k][1] - (a[1] + (b[1] - a[1]) * u));
+          if (d > worst) {
+            worst = d;
+            wi = k;
+          }
+        }
+        return worst <= eps ? [a, b] : [...rdp(pts.slice(0, wi + 1), eps).slice(0, -1), ...rdp(pts.slice(wi), eps)];
+      };
+      let eps = 2;
+      let keys = rdp(sm, eps);
+      while (keys.length > 8) keys = rdp(sm, (eps += 0.5));
+      sc.frameKeys = keys.map((p) => ({
+        t: +Math.max(0, Math.min(sc.dur, p[0] - sc.start)).toFixed(2),
+        z: 100,
+        x: 0,
+        y: 0,
+        f: +((p[1] / (OFFS - 1)) * 100).toFixed(1),
+      }));
+    }
+  }
   delete sc._first;
   delete sc._last;
   delete sc._b;
+  delete sc._offs;
 });
 const lowScore = scenes.filter((s) => s.score < 0.85);
 console.log(`Montaje: ${scenes.length} escenas, ${totalSec.toFixed(1)} s.${lowScore.length ? ` Dudosas: ${lowScore.map((s) => s.clip).join(', ')}` : ''}`);
@@ -467,7 +516,7 @@ const main = async () => {
       frameZoom: 100,
       frameOffsetX: 0,
       frameOffsetY: 0,
-      frameKeys: [],
+      frameKeys: sc.frameKeys,
       videoDataUrl: '',
     })),
     voiceoverStartSec: 0,
@@ -488,7 +537,7 @@ const main = async () => {
     scenes
       .map(
         (s, k) =>
-          `${String(k + 1).padStart(3)} clip ${String(s.clip).padStart(3)}  ${s.start.toFixed(2).padStart(7)}–${s.end.toFixed(2).padEnd(7)} fuente ${s.trimStart.toFixed(2)}–${s.trimEnd.toFixed(2)} ×${s.speed.toFixed(2)}${vertical ? `  encuadre ${s.focusStart}→${s.focusEnd}` : ''}  (${s.score.toFixed(2)})`
+          `${String(k + 1).padStart(3)} clip ${String(s.clip).padStart(3)}  ${s.start.toFixed(2).padStart(7)}–${s.end.toFixed(2).padEnd(7)} fuente ${s.trimStart.toFixed(2)}–${s.trimEnd.toFixed(2)} ×${s.speed.toFixed(2)}${vertical ? (s.frameKeys.length ? `  encuadre por puntos ${s.frameKeys.map((k) => `${k.t}s:${k.f}`).join(' ')}` : `  encuadre ${s.focusStart}→${s.focusEnd}`) : ''}  (${s.score.toFixed(2)})`
       )
       .join('\n')
   );
