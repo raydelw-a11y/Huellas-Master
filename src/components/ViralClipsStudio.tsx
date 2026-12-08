@@ -2012,7 +2012,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       const endIdx = raw.lastIndexOf('}');
       const parsed = startIdx >= 0 && endIdx > startIdx ? JSON.parse(raw.slice(startIdx, endIdx + 1)) : null;
       parsedList = Array.isArray(parsed?.clips) ? parsed.clips : [];
-      parsedStyle = parsed?.style && typeof parsed.style === 'object' ? normalizeViralStyle({ ...parsed.style, source: 'gemini' }) : null;
+      // The word being spoken takes the colour of the title's last line (the user's rule, 12/07/2026); it stays
+      // changeable by hand afterwards
+      parsedStyle =
+        parsed?.style && typeof parsed.style === 'object'
+          ? normalizeViralStyle({ ...parsed.style, captionActiveColor: parsed.style.titleAccentColor || parsed.style.captionActiveColor, source: 'gemini' })
+          : null;
     } catch {
       parsedList = [];
     }

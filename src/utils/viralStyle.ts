@@ -482,7 +482,7 @@ export function normalizeViralStyle(raw: any): ViralDocStyle | null {
     titleColor: readableOverVideo(parseViralHex(raw.titleColor) ? raw.titleColor : C.titleColor, 0.12),
     titleAccentColor: readableOverVideo(parseViralHex(raw.titleAccentColor) ? raw.titleAccentColor : C.titleAccentColor, 0.12),
     captionColor: readableOverVideo(parseViralHex(raw.captionColor) ? raw.captionColor : C.captionColor, 0.3),
-    captionActiveColor: readableOverVideo(parseViralHex(raw.captionActiveColor) ? raw.captionActiveColor : C.captionActiveColor, 0.18),
+    captionActiveColor: readableOverVideo(parseViralHex(raw.captionActiveColor) ? raw.captionActiveColor : C.captionActiveColor, 0.12),
     texture: pick(raw.texture, VIRAL_TEXTURES.map((t) => t.id), C.texture),
     textureAmount: Number.isFinite(amountRaw) ? Math.max(0, Math.min(100, Math.round(amountRaw <= 1 && amountRaw > 0 ? amountRaw * 100 : amountRaw))) : C.textureAmount,
     outline: pick(raw.outline, VIRAL_OUTLINES.map((o) => o.id), C.outline),
@@ -566,7 +566,7 @@ export function buildViralStyleRequest(usedByOthers: Array<{ title: string; styl
     ` "titleShrink", how the big title becomes the small line that stays on screen, one of: ${list(VIRAL_TITLE_SHRINKS)}.` +
     ` "captionAnimation", one of: ${list(VIRAL_CAPTION_ANIMS)}.` +
     ` "captionEdge", the dark edge and shadow of the captions, one of: ${list(VIRAL_CAPTION_EDGES)}.` +
-    ` Colours are free "#RRGGBB" values taken from the documentary's own world (its materials, landscape, flags, art): "titleColor" (most of the title), "titleAccentColor" (the title's last line; it must clearly differ from titleColor), "captionColor" (the captions) and "captionActiveColor" (the word being spoken; it must clearly differ from captionColor). The caption colours must match the title's palette. All four are shown over moving video with a dark edge, so they must be light or strongly saturated, never dark or greyish.` +
+    ` Colours are free "#RRGGBB" values taken from the documentary's own world (its materials, landscape, flags, art): "titleColor" (most of the title), "titleAccentColor" (the title's last line; it must clearly differ from titleColor), "captionColor" (the captions) and "captionActiveColor" (the word being spoken: ALWAYS exactly the same value as titleAccentColor, so captionColor must clearly differ from titleAccentColor). The caption colours must match the title's palette. All four are shown over moving video with a dark edge, so they must be light or strongly saturated, never dark or greyish.` +
     ` "reason": one sentence in Neutral Spanish saying why this design fits this documentary.` +
     used +
     ` Shape: "style":{"titleFont":"...","captionFont":"...","titleColor":"#RRGGBB","titleAccentColor":"#RRGGBB","captionColor":"#RRGGBB","captionActiveColor":"#RRGGBB","texture":"...","textureAmount":50,"outline":"...","shadow":"...","titleAnimation":"...","titleShrink":"...","captionAnimation":"...","captionEdge":"...","reason":"..."}.`
