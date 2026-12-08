@@ -164,14 +164,18 @@ export function useViralFullyPublishedDocIds(docIds: string[]): Set<string> {
 }
 
 /**
- * The documentaries for a selector: the one whose viral clip (or trailer) was marked as published last goes
- * first, then the other ones with something published (newest mark first), then the rest in their usual order.
+ * The documentaries for a selector, as a rota (12/07/2026, the user's order): first the ones with viral clips and
+ * nothing published yet, then the one whose last published clip or trailer is the oldest… and last the one
+ * published most recently, so publishing something sends its documentary to the end of the list. Documentaries
+ * with no viral clips at all stay after them, in their usual order.
  */
 export function useDocsByLastViralPublished<T extends { id: string }>(docs: T[]): T[] {
   useViralFullyPublishedDocIds(docs.map((d) => d.id));
   const at = (d: T) => Math.max(counts.get(d.id)?.lastPublishedAt || 0, trailerMarkOf(d.id));
+  // 0: has clips, nothing published; 1: something published (oldest first); 2: nothing to publish yet
+  const rank = (d: T) => (at(d) > 0 ? 1 : (counts.get(d.id)?.total || 0) > 0 ? 0 : 2);
   return docs
     .map((d, i) => ({ d, i }))
-    .sort((a, b) => at(b.d) - at(a.d) || a.i - b.i)
+    .sort((a, b) => rank(a.d) - rank(b.d) || at(a.d) - at(b.d) || a.i - b.i)
     .map((x) => x.d);
 }
