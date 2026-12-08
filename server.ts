@@ -29892,6 +29892,27 @@ function viralTrailerPlaces(doc: any): { audioDir: string; clipsDir: string; tag
     tag: m ? `Video_${String(m[1]).padStart(2, '0')}` : 'Video',
   };
 }
+/** Copies the finished trailer into the documentary's 07_Viral_Clips with its usual name, replacing the older one
+ *  ("Video_31_Trailer_…", trailer 2 "Video_31_Trailer2_…"). The path, or '' when the documentary has no folder. */
+function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: string, srcFile: string): string {
+  const places = viralTrailerPlaces(doc);
+  if (!places.clipsDir) return '';
+  fs.mkdirSync(places.clipsDir, { recursive: true });
+  const safeTitle = String(title || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 80);
+  // Trailer 2 goes as "Video_31_Trailer2_…" (never mistaken for trailer 1's "Video_31_Trailer_…")
+  const kind = slot === 2 ? 'Trailer2' : 'Trailer';
+  const docCopy = path.join(places.clipsDir, `${places.tag}_${kind}_${safeTitle}.mp4`);
+  for (const n of fs.readdirSync(places.clipsDir)) {
+    if (new RegExp(`^${places.tag}_${kind}_.*\\.mp4$`).test(n) && path.join(places.clipsDir, n) !== docCopy) fs.unlinkSync(path.join(places.clipsDir, n));
+  }
+  fs.copyFileSync(srcFile, docCopy);
+  return docCopy;
+}
 // Trailer 1's song is "Canción_Tráiler_Video_31.mp3", trailer 2's "Canción_Tráiler_2_Video_31.mp3"
 const viralTrailerSongRe = (slot: ViralTrailerSlot): RegExp =>
   slot === 2 ? /^Canci[oó]n_Tr[aá]iler_2_.*\.(mp3|m4a|wav)$/i : /^Canci[oó]n_Tr[aá]iler_(?!2_).*\.(mp3|m4a|wav)$/i;
@@ -31090,26 +31111,10 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   // audio (the copy here is the one the page plays, as with every viral clip)
   const places = viralTrailerPlaces(doc);
   let savedInDocFolder = '';
-  if (places.clipsDir) {
-    try {
-      fs.mkdirSync(places.clipsDir, { recursive: true });
-      const safeTitle = recipe.title
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-zA-Z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '')
-        .slice(0, 80);
-      // Trailer 2 goes as "Video_31_Trailer2_…" (never mistaken for trailer 1's "Video_31_Trailer_…")
-      const kind = slot === 2 ? 'Trailer2' : 'Trailer';
-      const docCopy = path.join(places.clipsDir, `${places.tag}_${kind}_${safeTitle}.mp4`);
-      for (const n of fs.readdirSync(places.clipsDir)) {
-        if (new RegExp(`^${places.tag}_${kind}_.*\\.mp4$`).test(n) && path.join(places.clipsDir, n) !== docCopy) fs.unlinkSync(path.join(places.clipsDir, n));
-      }
-      fs.copyFileSync(path.join(dir, fileName), docCopy);
-      savedInDocFolder = docCopy;
-    } catch (e) {
-      console.warn('[Tráiler] No se pudo copiar a 07_Viral_Clips:', e);
-    }
+  try {
+    savedInDocFolder = copyViralTrailerToDocFolder(doc, slot, recipe.title, path.join(dir, fileName));
+  } catch (e) {
+    console.warn('[Tráiler] No se pudo copiar a 07_Viral_Clips:', e);
   }
   if (places.audioDir) {
     try {
@@ -31288,6 +31293,27 @@ app.post('/api/viral-clips/trailer/texts', (req, res) => {
     res.json({ ok: true, texts: viralTrailerTexts(tid) });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: String(err?.message || 'No se pudieron guardar los textos.') });
+  }
+});
+
+// «Guardar en 07_Viral_Clips»: the finished trailer copied again into the documentary's folder, as Viral Clips
+// saves a clip (the page used to download it through the browser, which asked where; 12/08/2026)
+app.post('/api/viral-clips/trailer/save-to-folder', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    const slot = viralTrailerSlotParam(req.body?.slot);
+    const tid = viralTrailerId(docId, slot);
+    const stateFile = path.join(viralTrailerDirFor(tid), 'trailer.json');
+    const state = readJsonSafe(stateFile);
+    const src = state?.fileName ? path.join(viralTrailerDirFor(tid), String(state.fileName)) : '';
+    if (!src || !fs.existsSync(src)) return res.status(400).json({ ok: false, error: 'Este tráiler todavía no está montado.' });
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    const saved = copyViralTrailerToDocFolder(doc, slot, String(state.recipe?.title || ''), src);
+    if (!saved) return res.status(400).json({ ok: false, error: 'No se encontró la carpeta del documental.' });
+    if (state.savedInDocFolder !== saved) writeFileAtomicUtf8(stateFile, JSON.stringify({ ...state, savedInDocFolder: saved }));
+    res.json({ ok: true, savedInDocFolder: saved });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar el tráiler en la carpeta.') });
   }
 });
 

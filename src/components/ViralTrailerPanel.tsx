@@ -185,6 +185,29 @@ export function ViralTrailerPanel(props: {
   const [open, setOpen] = useState(false);
   const [waitingScriptSince, setWaitingScriptSince] = useState(0);
   const [phase, setPhase] = useState<'' | 'song' | 'render' | 'cover'>('');
+  const [savingToFolder, setSavingToFolder] = useState(false);
+  const saveToFolder = async () => {
+    if (savingToFolder) return;
+    setSavingToFolder(true);
+    try {
+      const resp = await fetch(api('/api/viral-clips/trailer/save-to-folder'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, slot }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        notify(`⚠️ ${data.error || 'No se pudo guardar el tráiler en la carpeta.'}`);
+        return;
+      }
+      notify(`✅ Tráiler guardado en 07_Viral_Clips: ${String(data.savedInDocFolder || '').split('/').pop()}`);
+      void load();
+    } catch {
+      notify('⚠️ No se pudo conectar con la Mac para guardar el tráiler.');
+    } finally {
+      setSavingToFolder(false);
+    }
+  };
   // The trailer's cover (its last frame): the frames it can be taken from, as for the other viral clips
   // The cover picker is always open under a finished trailer, as in Viral Clips (12/08/2026)
   const coverOpen = true;
@@ -1333,17 +1356,18 @@ export function ViralTrailerPanel(props: {
             )}
             {trailer.savedInDocFolder && <p className="text-[11px] text-slate-400">Guardado en 07_Viral_Clips: {String(trailer.savedInDocFolder).split('/').pop()}</p>}
             {scriptNewerThanTrailer && <p className="text-[11px] text-amber-300">El guion cambió después de este montaje: pulsa «Montar de nuevo» para aplicarlo.</p>}
-            <a
-              href={media(
-                `${String(trailer.url || '')}?download=${encodeURIComponent(
-                  String(trailer.savedInDocFolder || trailer.fileName).split('/').pop() || 'trailer.mp4'
-                )}`
-              )}
-              download={String(trailer.savedInDocFolder || trailer.fileName).split('/').pop()}
-              className="inline-block px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200"
-            >
-              ⬇️ Descargar
-            </a>
+            {/* As «Guardar Clip» in Viral Clips: the Mac puts it in the documentary's 07_Viral_Clips, never the
+                browser's downloads (which asked where to save it; 12/08/2026) */}
+            {!offline && (
+              <button
+                type="button"
+                disabled={savingToFolder}
+                onClick={() => void saveToFolder()}
+                className="inline-block px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 disabled:opacity-50"
+              >
+                {savingToFolder ? '⏳ Guardando…' : '💾 Guardar en 07_Viral_Clips'}
+              </button>
+            )}
           </div>
           {!offline && (
             <div className="flex-1 min-w-[320px] space-y-2">
