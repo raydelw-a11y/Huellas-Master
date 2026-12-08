@@ -1,441 +1,441 @@
 {
-  "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1796680550070,
-  "selectedClipId": "vc-1796603235469-0",
-  "selectedClipAt": 1796603235832,
-  "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
-  "docStyle": {
-    "titleFont": "trade_winds",
-    "captionFont": "changa_one",
-    "titleColor": "#EAEFF2",
-    "titleAccentColor": "#F5B82E",
-    "captionColor": "#F2F5F7",
-    "captionActiveColor": "#F5B82E",
-    "texture": "hatch",
-    "textureAmount": 22,
-    "outline": "medium",
-    "shadow": "drop",
-    "titleAnimation": "grow",
-    "captionAnimation": "glow",
-    "titleShrink": "slide",
-    "captionEdge": "thick",
-    "source": "gemini",
-    "reason": "La tipografía de cartas náuticas con textura de grabado y una paleta de plata de Potosí y oro español evoca los mapas marítimos y el tesoro atlántico de la Flota de Indias entre los siglos XVI y XVIII."
-  },
-  "clips": [
+ "docId": "doc-1796304464154-ixuz",
+ "savedAt": 1796680550070,
+ "selectedClipId": "vc-1796603235469-0",
+ "selectedClipAt": 1796603235832,
+ "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
+ "docStyle": {
+  "titleFont": "trade_winds",
+  "captionFont": "changa_one",
+  "titleColor": "#EAEFF2",
+  "titleAccentColor": "#F5B82E",
+  "captionColor": "#F2F5F7",
+  "captionActiveColor": "#52B7C8",
+  "texture": "hatch",
+  "textureAmount": 22,
+  "outline": "medium",
+  "shadow": "drop",
+  "titleAnimation": "grow",
+  "captionAnimation": "glow",
+  "titleShrink": "slide",
+  "captionEdge": "thick",
+  "source": "gemini",
+  "reason": "La tipografía de cartas náuticas con textura de grabado y una paleta de plata de Potosí y oro español evoca los mapas marítimos y el tesoro atlántico de la Flota de Indias entre los siglos XVI y XVIII."
+ },
+ "clips": [
+  {
+   "id": "vc-1796603235469-0",
+   "rank": 1,
+   "title": "Galeón San José hoy: la batalla legal por 20 mil millones",
+   "viralityScore": 98,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Clímax contemporáneo ultra-polémico con actualización a 2026 y cuatro bandos enfrentados: Colombia, España, Sea Search Armada y el pueblo Qhara Qhara.",
+   "structureMode": "continuous",
+   "startSec": 1774.76,
+   "endSec": 1910.04,
+   "durationSec": 79.7,
+   "segments": [
     {
-      "id": "vc-1796603235469-0",
-      "rank": 1,
-      "title": "Galeón San José hoy: la batalla legal por 20 mil millones",
-      "viralityScore": 98,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Clímax contemporáneo ultra-polémico con actualización a 2026 y cuatro bandos enfrentados: Colombia, España, Sea Search Armada y el pueblo Qhara Qhara.",
-      "structureMode": "continuous",
-      "startSec": 1774.76,
-      "endSec": 1910.04,
-      "durationSec": 79.7,
-      "segments": [
-        {
-          "startSec": 1774.76,
-          "endSec": 1788.64
-        },
-        {
-          "startSec": 1844.22,
-          "endSec": 1910.04
-        }
-      ],
-      "hookBannerText": "CARIBE, 2026: CUATRO BANDOS POR 20 MIL MILLONES",
-      "socialCaption": "Localizado por la Armada de Colombia en 2015 a seiscientos metros de profundidad, el galeón San José desata hoy una disputa por un cargamento tasado entre 17 mil y 20 mil millones de dólares. Colombia reclama soberanía, España inmunidad de buque de Estado, una firma estadounidense exige 10 mil millones en La Haya y la nación indígena boliviana Qhara Qhara reivindica sus derechos por la plata de Potosí. ¿Cómo terminó en el fondo del mar esta joya de la Flota de Indias?",
-      "hashtags": "#GaleonSanJose #LitigioHistorico #PatrimonioSumergido #QharaQhara #NoticiasHistoria",
-      "pinnedComment": "⚖️ ¿De quién crees que debería ser el tesoro del galeón San José: de Colombia, de España, del pueblo indígena Qhara Qhara o de la empresa que lo buscó?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
+     "startSec": 1774.76,
+     "endSec": 1788.64
     },
     {
-      "id": "vc-1796603235473-1",
-      "rank": 2,
-      "title": "Matanzas 1628: la única flota del tesoro capturada entera",
-      "viralityScore": 97,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Desmonta el mito de Hollywood al revelar que solo una vez en 200 años se capturó una flota intacta, y no fue obra de piratas solitarios.",
-      "structureMode": "continuous",
-      "startSec": 1098.44,
-      "endSec": 1184.73,
-      "durationSec": 86.3,
-      "hookBannerText": "CUBA, 1628: LA ÚNICA FLOTA CAPTURADA INTACTA",
-      "socialCaption": "Al revisar dos siglos de archivos navales se derrumba el mito cinematográfico: las grandes derrotas de la Flota de Indias no fueron obra de piratas solitarios, sino de armadas estatales. En 1628, el almirante neerlandés Piet Hein acorraló en la bahía cubana de Matanzas a la Flota de Nueva España y se llevó un botín intacto de 11,5 millones de florines. ¿Qué ocurrió las otras veces en que potencias rivales atacaron los galeones?",
-      "hashtags": "#BahiaMatanzas #PietHein #HistoriaCuba #MitoPirata #ArmadaNeerlandesa",
-      "pinnedComment": "⚔️ ¿Te imaginabas que en más de 200 años solo UNA vez capturaron intacta una flota del tesoro? ¿Crees que las películas exageraron el poder de los piratas?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235473-2",
-      "rank": 3,
-      "title": "Huracán de 1622: el Atocha y la campana de buceo española",
-      "viralityScore": 96,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Giro sorpresivo del verdadero enemigo (huracanes) unido al dato poco conocido de la campana de buceo de bronce de 1626 y el rescate moderno de 400 millones.",
-      "structureMode": "continuous",
-      "startSec": 830.4,
-      "endSec": 935.28,
-      "durationSec": 88.1,
-      "segments": [
-        {
-          "startSec": 830.4,
-          "endSec": 877.47
-        },
-        {
-          "startSec": 894.27,
-          "endSec": 935.28
-        }
-      ],
-      "hookBannerText": "FLORIDA, 1622: EL ENEMIGO QUE HUNDIÓ AL ATOCHA",
-      "socialCaption": "Los archivos navales revelan que el mayor destructor de flotas enteras no llevaba bandera negra, sino huracanes en los Cayos de Florida. En 1622, un ciclón hundió al Nuestra Señora de Atocha dejando solo cinco sobrevivientes, pero en 1626 rescatistas españoles ya bajaban al fondo con una campana de buceo de bronce. ¿Qué otro desastre aún mayor golpeó la costa de Florida casi un siglo después?",
-      "hashtags": "#GaleonAtocha #CayosFlorida #CampanaBuceo #NaufragiosReales #IngenieriaNaval",
-      "pinnedComment": "🌊 ¿Sabías que en 1626 ya existían campanas de buceo de bronce para rescatar tesoros hundidos? ¿Te sorprende más el huracán o el rescate de 400 millones?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235473-3",
-      "rank": 4,
-      "title": "El hundimiento del galeón San José frente a Cartagena en 1708",
-      "viralityScore": 96,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Retrata la explosión misteriosa del pecio más famoso del mundo y sus 11 millones de pesos cayendo a 600 metros de profundidad.",
-      "structureMode": "continuous",
-      "startSec": 1367.63,
-      "endSec": 1445.69,
-      "durationSec": 78.1,
-      "hookBannerText": "CARTAGENA, 1708: EL FINAL DEL GALEÓN SAN JOSÉ",
-      "socialCaption": "El 8 de junio de 1708, el galeón de 64 cañones San José navegaba hacia Cartagena de Indias cuando fue interceptado cerca de Barú por la escuadra inglesa de Charles Wager. Tras hora y media de combate, una explosión en la santabárbara lo hundió a seiscientos metros con un tesoro cifrado en once millones de pesos que los ingleses jamás tocaron. Si casi todos los barcos lograban llegar a España, ¿por qué se arruinó la Corona?",
-      "hashtags": "#GaleonSanJose #BatallaBaru #CartagenaIndias #TesoroSumergido #HistoriaColombia",
-      "pinnedComment": "💥 ¿Crees que la explosión del galeón San José fue un disparo inglés o un accidente en su propia pólvora? Déjanos tu teoría abajo.",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235473-4",
-      "rank": 5,
-      "title": "Cómo la plata hispanoamericana acabó en China y inspiró al dólar",
-      "viralityScore": 96,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Conecta a Martín de Azpilcueta (1556), el Galeón de Manila, China y el origen directo del dólar estadounidense de 1792.",
-      "structureMode": "continuous",
-      "startSec": 1617.83,
-      "endSec": 1706.52,
-      "durationSec": 88.7,
-      "hookBannerText": "1556 A 1857: DE POTOSÍ A CHINA Y AL DÓLAR",
-      "socialCaption": "En 1556, Martín de Azpilcueta ya advertía en Salamanca que la abundancia de plata americana disparaba los precios en España. Mientras tanto, cerca de un tercio de todo ese metal terminó en China por sedas y porcelanas, y el real de a ocho se convirtió en la primera divisa global, sirviendo de referencia al dólar estadounidense hasta 1857. ¿Qué tesoro de aquella época acaba de reaparecer hoy en el fondo del Caribe?",
-      "hashtags": "#RealOcho #GaleonManila #OrigenDolar #PlataChina #HistoriaMoneda",
-      "pinnedComment": "💵 ¿Sabías que la moneda española de plata tuvo curso legal en Estados Unidos hasta 1857? ¿Qué te parece más increíble: su viaje a China o su vínculo con el dólar?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235474-5",
-      "rank": 6,
-      "title": "El infierno de Panamá y la feria de plata de Portobelo",
-      "viralityScore": 95,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Combina la travesía selvática con 1.200 mulas y el testimonio impactante de barras de plata apiladas en plena calle como piedras.",
-      "structureMode": "continuous",
-      "startSec": 579.4,
-      "endSec": 662.86,
-      "durationSec": 83.5,
-      "hookBannerText": "PORTOBELO, 1637: PLATA APILADA EN PLENA CALLE",
-      "socialCaption": "En el istmo de Panamá de los siglos XVI y XVII, la plata sudamericana cruzaba la selva en recuas de mil doscientas mulas guiadas en gran parte por trabajadores de origen africano. En 1637, el viajero inglés Thomas Gage vio cómo Portobelo multiplicaba por ocho el precio de la comida mientras los lingotes se apilaban en la calle. ¿Qué protegía a ese tesoro cuando por fin zarpaba hacia Europa?",
-      "hashtags": "#CaminoReal #FeriaPortobelo #HistoriaPanama #RecuasMulas #PlataColonial",
-      "pinnedComment": "🐎 ¿Te imaginas caminar por una calle llena de lingotes de plata apilados como piedras? ¿Cuál parte de la ruta por Panamá te parece más dura?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235474-6",
-      "rank": 7,
-      "title": "Por qué la plata americana no evitó las bancarrotas de Felipe II",
-      "viralityScore": 95,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Resuelve la gran paradoja económica: el contrabando interno triplicaba al comercio oficial y el Estado apenas retenía una fracción.",
-      "structureMode": "continuous",
-      "startSec": 1500.67,
-      "endSec": 1598.82,
-      "durationSec": 79.7,
-      "segments": [
-        {
-          "startSec": 1500.67,
-          "endSec": 1560.73
-        },
-        {
-          "startSec": 1579.18,
-          "endSec": 1598.82
-        }
-      ],
-      "hookBannerText": "SEVILLA, SIGLO XVII: EL FRAUDE QUE VACIÓ AL IMPERIO",
-      "socialCaption": "Aunque la caja fuerte flotante llegaba llena a Europa, los registros de Sevilla muestran que apenas el 26 por ciento oficial pertenecía a la Corona. Al cruzarlos con informes holandeses, los historiadores descubrieron que en la segunda mitad del siglo XVII el contrabando superó en más del triple al metal declarado, empujando a Felipe II a múltiples bancarrotas. ¿Hacia qué rincón del planeta terminó escapando toda esa plata?",
-      "hashtags": "#ContrabandoColonial #BancarrotasImperio #FelipeSegundo #EconomiaHistorica #HistoriaEspana",
-      "pinnedComment": "💰 ¿Te sorprende que el contrabando dentro de los propios barcos superara tres veces a la plata oficial? ¿Por qué crees que era tan difícil frenarlo?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235474-7",
-      "rank": 8,
-      "title": "Potosí 1545: el pastor que halló la montaña de plata",
-      "viralityScore": 94,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Arranca con un hallazgo accidental fascinante a 4.000 metros de altura y remata con la cifra monumental del 80 % de la plata mundial.",
-      "structureMode": "continuous",
-      "startSec": 85.89,
-      "endSec": 217.79,
-      "durationSec": 78.8,
-      "segments": [
-        {
-          "startSec": 85.89,
-          "endSec": 148.77
-        },
-        {
-          "startSec": 201.88,
-          "endSec": 217.79
-        }
-      ],
-      "hookBannerText": "POTOSÍ, 1545: TROPEZÓ Y HALLÓ LA MONTAÑA DE PLATA",
-      "socialCaption": "En abril de 1545, a cuatro mil metros de altura en el Alto Perú, un pastor andino buscaba una llama extraviada cuando arrancó un arbusto. Debajo apareció una veta de plata de cien metros que detonó la mayor fiebre minera del siglo XVI y generó el 80 por ciento de la plata mundial. ¿Cómo logró España cruzar el Atlántico con semejante fortuna sin que se la arrebataran los piratas?",
-      "hashtags": "#CerroRico #PlataAndina #HistoriaBolivia #MineriaColonial #SigloDieciseis",
-      "pinnedComment": "⛰️ ¿Sabías que la mayor mina de plata de la historia se descubrió al tropezar con un arbusto? ¿Qué lugar de los Andes te gustaría conocer?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235476-8",
-      "rank": 9,
-      "title": "Vigo 1702: la victoria inglesa sin plata que pesó Isaac Newton",
-      "viralityScore": 94,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Gran giro irónico histórico con el cameo real e inesperado de Isaac Newton como director de la Casa de la Moneda de Londres.",
-      "structureMode": "continuous",
-      "startSec": 1282.19,
-      "endSec": 1360.76,
-      "durationSec": 78.6,
-      "hookBannerText": "VIGO, 1702: GANARON LA BATALLA PERO SIN LA PLATA",
-      "socialCaption": "El 23 de octubre de 1702, la armada anglo-neerlandesa arrasó la flota franco-española refugiada en la ría de Vigo durante la Guerra de Sucesión. Sin embargo, la plata real ya había sido descargada semanas antes en carros de bueyes, y en Londres Isaac Newton solo pudo contabilizar una fracción mínima para acuñar monedas. ¿Cómo terminó el último gran golpe militar contra un galeón en el Caribe?",
-      "hashtags": "#BatallaRande #RiaVigo #IsaacNewton #HistoriaGalicia #GuerraSucesion",
-      "pinnedComment": "🪙 ¿Sabías que Isaac Newton dirigió la Casa de la Moneda de Londres y pesó la plata de la batalla de Vigo? ¿Qué dato histórico te ha sorprendido más hoy?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235476-9",
-      "rank": 10,
-      "title": "Sevilla: por qué el tesoro español se guardaba a 80 km del mar",
-      "viralityScore": 93,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Responde una curiosidad geográfica contraintuitiva sobre por qué el puerto principal de América estaba tierra adentro en el Guadalquivir.",
-      "structureMode": "continuous",
-      "startSec": 427.63,
-      "endSec": 503.61,
-      "durationSec": 76,
-      "hookBannerText": "SEVILLA, 1503: EL PUERTO OCULTO A 80 KM DEL MAR",
-      "socialCaption": "En 1503, España no instaló el centro del comercio americano en la costa abierta, sino tierra adentro en el Real Alcázar de Sevilla. Remontar ochenta kilómetros por el Guadalquivir protegía la plata de ataques navales, mientras la Casa de la Contratación cobraba la avería para financiar escoltas. ¿Cómo lograba esta institución controlar dos flotas anuales a través de un océano entero?",
-      "hashtags": "#CasaContratacion #SevillaHistorica #RioGuadalquivir #HistoriaEspana #ComercioIndiano",
-      "pinnedComment": "🏛️ ¿Sabías que los galeones de América tenían que subir 80 kilómetros río arriba para llegar a Sevilla? ¿Habrías elegido Sevilla o Cádiz como sede?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235476-10",
-      "rank": 11,
-      "title": "La tragedia de la Flota de 1715 en las costas de Florida",
-      "viralityScore": 93,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Testimonio dramático en primera persona del capitán sobreviviente narrando cómo 11 barcos se hicieron pedazos en una sola noche.",
-      "structureMode": "continuous",
-      "startSec": 944.25,
-      "endSec": 1024.29,
-      "durationSec": 80,
-      "hookBannerText": "FLORIDA, 1715: ONCE GALEONES DESTROZADOS EN UNA NOCHE",
-      "socialCaption": "El 24 de julio de 1715 zarpó de La Habana una flota combinada de once navíos españoles rumbo a Europa. Seis noches después, al sur de Cabo Cañaveral, un huracán arrancó todos los mástiles, estrelló los once barcos contra el litoral y dejó a más de mil personas sin vida. ¿Qué pasó con los millones de pesos que los sobrevivientes lograron rescatar en la playa?",
-      "hashtags": "#Flota1715 #HuracanFlorida #CaboCanaveral #NaufragioHistorico #TesorosHundidos",
-      "pinnedComment": "🌪️ ¿Habías escuchado la historia de los once barcos españoles que naufragaron juntos en Florida en 1715? ¿Crees que todavía quedan tesoros bajo esa arena?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235476-11",
-      "rank": 12,
-      "title": "Cómo era vivir dentro de un galeón español del siglo XVI",
-      "viralityScore": 92,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Contrasta la épica cinematográfica con el testimonio satírico y sensorial de Eugenio de Salazar en 1573 sobre el hedor y la claustrofobia.",
-      "structureMode": "continuous",
-      "startSec": 710.49,
-      "endSec": 779.88,
-      "durationSec": 69.4,
-      "hookBannerText": "ATLÁNTICO, 1573: EL INFIERNO DENTRO DE UN GALEÓN",
-      "socialCaption": "Aunque galeones como el Nuestra Señora de Atocha y el San José eran fortalezas flotantes de hasta mil toneladas, viajar en ellos distaba mucho del glamour del cine. En 1573, el oidor madrileño Eugenio de Salazar escribió una célebre carta describiendo camarotes cerrados y un ambiente hediondo como el diablo. Si los piratas apenas podían atacar estas naves, ¿cuál era su verdadero terror en alta mar?",
-      "hashtags": "#GaleonEspanol #VidaMaritima #HistoriaNaval #ViajesAtlanticos #SigloDieciseis",
-      "pinnedComment": "⛵ ¿Te habrías atrevido a cruzar el Atlántico en un galeón del siglo XVI durante semanas? ¿Qué sería lo más difícil de soportar a bordo?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235476-12",
-      "rank": 13,
-      "title": "Jean Fleury y los corsarios franceses que crearon los convoyes",
-      "viralityScore": 91,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Muestra el golpe real al tesoro de Moctezuma y el saqueo de La Habana que obligaron a España a cambiar las reglas del Atlántico.",
-      "structureMode": "continuous",
-      "startSec": 240.53,
-      "endSec": 314.47,
-      "durationSec": 73.9,
-      "hookBannerText": "ATLÁNTICO, 1522: EL ASALTO QUE CAMBIÓ EL OCÉANO",
-      "socialCaption": "Entre 1522 y 1523, el corsario francés Jean Fleury interceptó dos de las tres carabelas que Hernán Cortés enviaba con parte del tesoro de Moctezuma. Décadas después, ataques franceses incendiaron Santa Marta y ocuparon La Habana con cuatrocientos arcabuceros. ¿Qué sistema inventó la Corona española para blindar sus rutas ante estos golpes?",
-      "hashtags": "#CorsariosFranceses #TesoroMexica #HistoriaCaribe #RutasAtlanticas #SigloDieciseis",
-      "pinnedComment": "🏴‍☠️ ¿Conocías el asalto de Jean Fleury a las carabelas de Hernán Cortés? ¿Crees que navegar en solitario era un error inevitable al principio?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
-    },
-    {
-      "id": "vc-1796603235477-13",
-      "rank": 14,
-      "title": "Pedro Menéndez de Avilés y la ley que blindó el Atlántico",
-      "viralityScore": 90,
-      "scoreBreakdown": {
-        "hook": 95,
-        "retention": 92,
-        "emotion": 94,
-        "completeness": 91
-      },
-      "viralityReason": "Presenta al estratega autodidacta que prohibió navegar fuera de flota y cerró el estrecho de Florida en 1565.",
-      "structureMode": "continuous",
-      "startSec": 315.79,
-      "endSec": 414.44,
-      "durationSec": 77.4,
-      "segments": [
-        {
-          "startSec": 315.79,
-          "endSec": 348.69
-        },
-        {
-          "startSec": 369.9,
-          "endSec": 414.44
-        }
-      ],
-      "hookBannerText": "ESPAÑA, 1561: EL MARINO QUE PROHIBIÓ NAVEGAR SOLO",
-      "socialCaption": "En 1556, el marino asturiano Pedro Menéndez de Avilés redactó un informe que diagnosticó el fallo mortal de la navegación dispersa hacia América. Siguiendo su plan, Felipe II prohibió en 1561 cruzar el océano fuera de flota y en 1565 fundó San Agustín en Florida para expulsar a los franceses. ¿Cómo funcionaba por dentro esa maquinaria burocrática y naval?",
-      "hashtags": "#ConvoyImperial #HistoriaFlorida #MarinoAsturiano #FlotaIndias #EstrategiaNaval",
-      "pinnedComment": "⚓ ¿Habías oído hablar de Pedro Menéndez de Avilés antes de este clip? ¿Te parece una jugada brillante prohibir por ley navegar fuera de flota?",
-      "wordsSource": "real",
-      "reframeMode": "center_fill",
-      "focusX": 50,
-      "captionStyle": "yellow_white",
-      "origin": "gemini"
+     "startSec": 1844.22,
+     "endSec": 1910.04
     }
-  ]
+   ],
+   "hookBannerText": "CARIBE, 2026: CUATRO BANDOS POR 20 MIL MILLONES",
+   "socialCaption": "Localizado por la Armada de Colombia en 2015 a seiscientos metros de profundidad, el galeón San José desata hoy una disputa por un cargamento tasado entre 17 mil y 20 mil millones de dólares. Colombia reclama soberanía, España inmunidad de buque de Estado, una firma estadounidense exige 10 mil millones en La Haya y la nación indígena boliviana Qhara Qhara reivindica sus derechos por la plata de Potosí. ¿Cómo terminó en el fondo del mar esta joya de la Flota de Indias?",
+   "hashtags": "#GaleonSanJose #LitigioHistorico #PatrimonioSumergido #QharaQhara #NoticiasHistoria",
+   "pinnedComment": "⚖️ ¿De quién crees que debería ser el tesoro del galeón San José: de Colombia, de España, del pueblo indígena Qhara Qhara o de la empresa que lo buscó?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235473-1",
+   "rank": 2,
+   "title": "Matanzas 1628: la única flota del tesoro capturada entera",
+   "viralityScore": 97,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Desmonta el mito de Hollywood al revelar que solo una vez en 200 años se capturó una flota intacta, y no fue obra de piratas solitarios.",
+   "structureMode": "continuous",
+   "startSec": 1098.44,
+   "endSec": 1184.73,
+   "durationSec": 86.3,
+   "hookBannerText": "CUBA, 1628: LA ÚNICA FLOTA CAPTURADA INTACTA",
+   "socialCaption": "Al revisar dos siglos de archivos navales se derrumba el mito cinematográfico: las grandes derrotas de la Flota de Indias no fueron obra de piratas solitarios, sino de armadas estatales. En 1628, el almirante neerlandés Piet Hein acorraló en la bahía cubana de Matanzas a la Flota de Nueva España y se llevó un botín intacto de 11,5 millones de florines. ¿Qué ocurrió las otras veces en que potencias rivales atacaron los galeones?",
+   "hashtags": "#BahiaMatanzas #PietHein #HistoriaCuba #MitoPirata #ArmadaNeerlandesa",
+   "pinnedComment": "⚔️ ¿Te imaginabas que en más de 200 años solo UNA vez capturaron intacta una flota del tesoro? ¿Crees que las películas exageraron el poder de los piratas?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235473-2",
+   "rank": 3,
+   "title": "Huracán de 1622: el Atocha y la campana de buceo española",
+   "viralityScore": 96,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Giro sorpresivo del verdadero enemigo (huracanes) unido al dato poco conocido de la campana de buceo de bronce de 1626 y el rescate moderno de 400 millones.",
+   "structureMode": "continuous",
+   "startSec": 830.4,
+   "endSec": 935.28,
+   "durationSec": 88.1,
+   "segments": [
+    {
+     "startSec": 830.4,
+     "endSec": 877.47
+    },
+    {
+     "startSec": 894.27,
+     "endSec": 935.28
+    }
+   ],
+   "hookBannerText": "FLORIDA, 1622: EL ENEMIGO QUE HUNDIÓ AL ATOCHA",
+   "socialCaption": "Los archivos navales revelan que el mayor destructor de flotas enteras no llevaba bandera negra, sino huracanes en los Cayos de Florida. En 1622, un ciclón hundió al Nuestra Señora de Atocha dejando solo cinco sobrevivientes, pero en 1626 rescatistas españoles ya bajaban al fondo con una campana de buceo de bronce. ¿Qué otro desastre aún mayor golpeó la costa de Florida casi un siglo después?",
+   "hashtags": "#GaleonAtocha #CayosFlorida #CampanaBuceo #NaufragiosReales #IngenieriaNaval",
+   "pinnedComment": "🌊 ¿Sabías que en 1626 ya existían campanas de buceo de bronce para rescatar tesoros hundidos? ¿Te sorprende más el huracán o el rescate de 400 millones?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235473-3",
+   "rank": 4,
+   "title": "El hundimiento del galeón San José frente a Cartagena en 1708",
+   "viralityScore": 96,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Retrata la explosión misteriosa del pecio más famoso del mundo y sus 11 millones de pesos cayendo a 600 metros de profundidad.",
+   "structureMode": "continuous",
+   "startSec": 1367.63,
+   "endSec": 1445.69,
+   "durationSec": 78.1,
+   "hookBannerText": "CARTAGENA, 1708: EL FINAL DEL GALEÓN SAN JOSÉ",
+   "socialCaption": "El 8 de junio de 1708, el galeón de 64 cañones San José navegaba hacia Cartagena de Indias cuando fue interceptado cerca de Barú por la escuadra inglesa de Charles Wager. Tras hora y media de combate, una explosión en la santabárbara lo hundió a seiscientos metros con un tesoro cifrado en once millones de pesos que los ingleses jamás tocaron. Si casi todos los barcos lograban llegar a España, ¿por qué se arruinó la Corona?",
+   "hashtags": "#GaleonSanJose #BatallaBaru #CartagenaIndias #TesoroSumergido #HistoriaColombia",
+   "pinnedComment": "💥 ¿Crees que la explosión del galeón San José fue un disparo inglés o un accidente en su propia pólvora? Déjanos tu teoría abajo.",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235473-4",
+   "rank": 5,
+   "title": "Cómo la plata hispanoamericana acabó en China y inspiró al dólar",
+   "viralityScore": 96,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Conecta a Martín de Azpilcueta (1556), el Galeón de Manila, China y el origen directo del dólar estadounidense de 1792.",
+   "structureMode": "continuous",
+   "startSec": 1617.83,
+   "endSec": 1706.52,
+   "durationSec": 88.7,
+   "hookBannerText": "1556 A 1857: DE POTOSÍ A CHINA Y AL DÓLAR",
+   "socialCaption": "En 1556, Martín de Azpilcueta ya advertía en Salamanca que la abundancia de plata americana disparaba los precios en España. Mientras tanto, cerca de un tercio de todo ese metal terminó en China por sedas y porcelanas, y el real de a ocho se convirtió en la primera divisa global, sirviendo de referencia al dólar estadounidense hasta 1857. ¿Qué tesoro de aquella época acaba de reaparecer hoy en el fondo del Caribe?",
+   "hashtags": "#RealOcho #GaleonManila #OrigenDolar #PlataChina #HistoriaMoneda",
+   "pinnedComment": "💵 ¿Sabías que la moneda española de plata tuvo curso legal en Estados Unidos hasta 1857? ¿Qué te parece más increíble: su viaje a China o su vínculo con el dólar?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235474-5",
+   "rank": 6,
+   "title": "El infierno de Panamá y la feria de plata de Portobelo",
+   "viralityScore": 95,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Combina la travesía selvática con 1.200 mulas y el testimonio impactante de barras de plata apiladas en plena calle como piedras.",
+   "structureMode": "continuous",
+   "startSec": 579.4,
+   "endSec": 662.86,
+   "durationSec": 83.5,
+   "hookBannerText": "PORTOBELO, 1637: PLATA APILADA EN PLENA CALLE",
+   "socialCaption": "En el istmo de Panamá de los siglos XVI y XVII, la plata sudamericana cruzaba la selva en recuas de mil doscientas mulas guiadas en gran parte por trabajadores de origen africano. En 1637, el viajero inglés Thomas Gage vio cómo Portobelo multiplicaba por ocho el precio de la comida mientras los lingotes se apilaban en la calle. ¿Qué protegía a ese tesoro cuando por fin zarpaba hacia Europa?",
+   "hashtags": "#CaminoReal #FeriaPortobelo #HistoriaPanama #RecuasMulas #PlataColonial",
+   "pinnedComment": "🐎 ¿Te imaginas caminar por una calle llena de lingotes de plata apilados como piedras? ¿Cuál parte de la ruta por Panamá te parece más dura?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235474-6",
+   "rank": 7,
+   "title": "Por qué la plata americana no evitó las bancarrotas de Felipe II",
+   "viralityScore": 95,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Resuelve la gran paradoja económica: el contrabando interno triplicaba al comercio oficial y el Estado apenas retenía una fracción.",
+   "structureMode": "continuous",
+   "startSec": 1500.67,
+   "endSec": 1598.82,
+   "durationSec": 79.7,
+   "segments": [
+    {
+     "startSec": 1500.67,
+     "endSec": 1560.73
+    },
+    {
+     "startSec": 1579.18,
+     "endSec": 1598.82
+    }
+   ],
+   "hookBannerText": "SEVILLA, SIGLO XVII: EL FRAUDE QUE VACIÓ AL IMPERIO",
+   "socialCaption": "Aunque la caja fuerte flotante llegaba llena a Europa, los registros de Sevilla muestran que apenas el 26 por ciento oficial pertenecía a la Corona. Al cruzarlos con informes holandeses, los historiadores descubrieron que en la segunda mitad del siglo XVII el contrabando superó en más del triple al metal declarado, empujando a Felipe II a múltiples bancarrotas. ¿Hacia qué rincón del planeta terminó escapando toda esa plata?",
+   "hashtags": "#ContrabandoColonial #BancarrotasImperio #FelipeSegundo #EconomiaHistorica #HistoriaEspana",
+   "pinnedComment": "💰 ¿Te sorprende que el contrabando dentro de los propios barcos superara tres veces a la plata oficial? ¿Por qué crees que era tan difícil frenarlo?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235474-7",
+   "rank": 8,
+   "title": "Potosí 1545: el pastor que halló la montaña de plata",
+   "viralityScore": 94,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Arranca con un hallazgo accidental fascinante a 4.000 metros de altura y remata con la cifra monumental del 80 % de la plata mundial.",
+   "structureMode": "continuous",
+   "startSec": 85.89,
+   "endSec": 217.79,
+   "durationSec": 78.8,
+   "segments": [
+    {
+     "startSec": 85.89,
+     "endSec": 148.77
+    },
+    {
+     "startSec": 201.88,
+     "endSec": 217.79
+    }
+   ],
+   "hookBannerText": "POTOSÍ, 1545: TROPEZÓ Y HALLÓ LA MONTAÑA DE PLATA",
+   "socialCaption": "En abril de 1545, a cuatro mil metros de altura en el Alto Perú, un pastor andino buscaba una llama extraviada cuando arrancó un arbusto. Debajo apareció una veta de plata de cien metros que detonó la mayor fiebre minera del siglo XVI y generó el 80 por ciento de la plata mundial. ¿Cómo logró España cruzar el Atlántico con semejante fortuna sin que se la arrebataran los piratas?",
+   "hashtags": "#CerroRico #PlataAndina #HistoriaBolivia #MineriaColonial #SigloDieciseis",
+   "pinnedComment": "⛰️ ¿Sabías que la mayor mina de plata de la historia se descubrió al tropezar con un arbusto? ¿Qué lugar de los Andes te gustaría conocer?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235476-8",
+   "rank": 9,
+   "title": "Vigo 1702: la victoria inglesa sin plata que pesó Isaac Newton",
+   "viralityScore": 94,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Gran giro irónico histórico con el cameo real e inesperado de Isaac Newton como director de la Casa de la Moneda de Londres.",
+   "structureMode": "continuous",
+   "startSec": 1282.19,
+   "endSec": 1360.76,
+   "durationSec": 78.6,
+   "hookBannerText": "VIGO, 1702: GANARON LA BATALLA PERO SIN LA PLATA",
+   "socialCaption": "El 23 de octubre de 1702, la armada anglo-neerlandesa arrasó la flota franco-española refugiada en la ría de Vigo durante la Guerra de Sucesión. Sin embargo, la plata real ya había sido descargada semanas antes en carros de bueyes, y en Londres Isaac Newton solo pudo contabilizar una fracción mínima para acuñar monedas. ¿Cómo terminó el último gran golpe militar contra un galeón en el Caribe?",
+   "hashtags": "#BatallaRande #RiaVigo #IsaacNewton #HistoriaGalicia #GuerraSucesion",
+   "pinnedComment": "🪙 ¿Sabías que Isaac Newton dirigió la Casa de la Moneda de Londres y pesó la plata de la batalla de Vigo? ¿Qué dato histórico te ha sorprendido más hoy?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235476-9",
+   "rank": 10,
+   "title": "Sevilla: por qué el tesoro español se guardaba a 80 km del mar",
+   "viralityScore": 93,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Responde una curiosidad geográfica contraintuitiva sobre por qué el puerto principal de América estaba tierra adentro en el Guadalquivir.",
+   "structureMode": "continuous",
+   "startSec": 427.63,
+   "endSec": 503.61,
+   "durationSec": 76,
+   "hookBannerText": "SEVILLA, 1503: EL PUERTO OCULTO A 80 KM DEL MAR",
+   "socialCaption": "En 1503, España no instaló el centro del comercio americano en la costa abierta, sino tierra adentro en el Real Alcázar de Sevilla. Remontar ochenta kilómetros por el Guadalquivir protegía la plata de ataques navales, mientras la Casa de la Contratación cobraba la avería para financiar escoltas. ¿Cómo lograba esta institución controlar dos flotas anuales a través de un océano entero?",
+   "hashtags": "#CasaContratacion #SevillaHistorica #RioGuadalquivir #HistoriaEspana #ComercioIndiano",
+   "pinnedComment": "🏛️ ¿Sabías que los galeones de América tenían que subir 80 kilómetros río arriba para llegar a Sevilla? ¿Habrías elegido Sevilla o Cádiz como sede?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235476-10",
+   "rank": 11,
+   "title": "La tragedia de la Flota de 1715 en las costas de Florida",
+   "viralityScore": 93,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Testimonio dramático en primera persona del capitán sobreviviente narrando cómo 11 barcos se hicieron pedazos en una sola noche.",
+   "structureMode": "continuous",
+   "startSec": 944.25,
+   "endSec": 1024.29,
+   "durationSec": 80,
+   "hookBannerText": "FLORIDA, 1715: ONCE GALEONES DESTROZADOS EN UNA NOCHE",
+   "socialCaption": "El 24 de julio de 1715 zarpó de La Habana una flota combinada de once navíos españoles rumbo a Europa. Seis noches después, al sur de Cabo Cañaveral, un huracán arrancó todos los mástiles, estrelló los once barcos contra el litoral y dejó a más de mil personas sin vida. ¿Qué pasó con los millones de pesos que los sobrevivientes lograron rescatar en la playa?",
+   "hashtags": "#Flota1715 #HuracanFlorida #CaboCanaveral #NaufragioHistorico #TesorosHundidos",
+   "pinnedComment": "🌪️ ¿Habías escuchado la historia de los once barcos españoles que naufragaron juntos en Florida en 1715? ¿Crees que todavía quedan tesoros bajo esa arena?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235476-11",
+   "rank": 12,
+   "title": "Cómo era vivir dentro de un galeón español del siglo XVI",
+   "viralityScore": 92,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Contrasta la épica cinematográfica con el testimonio satírico y sensorial de Eugenio de Salazar en 1573 sobre el hedor y la claustrofobia.",
+   "structureMode": "continuous",
+   "startSec": 710.49,
+   "endSec": 779.88,
+   "durationSec": 69.4,
+   "hookBannerText": "ATLÁNTICO, 1573: EL INFIERNO DENTRO DE UN GALEÓN",
+   "socialCaption": "Aunque galeones como el Nuestra Señora de Atocha y el San José eran fortalezas flotantes de hasta mil toneladas, viajar en ellos distaba mucho del glamour del cine. En 1573, el oidor madrileño Eugenio de Salazar escribió una célebre carta describiendo camarotes cerrados y un ambiente hediondo como el diablo. Si los piratas apenas podían atacar estas naves, ¿cuál era su verdadero terror en alta mar?",
+   "hashtags": "#GaleonEspanol #VidaMaritima #HistoriaNaval #ViajesAtlanticos #SigloDieciseis",
+   "pinnedComment": "⛵ ¿Te habrías atrevido a cruzar el Atlántico en un galeón del siglo XVI durante semanas? ¿Qué sería lo más difícil de soportar a bordo?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235476-12",
+   "rank": 13,
+   "title": "Jean Fleury y los corsarios franceses que crearon los convoyes",
+   "viralityScore": 91,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Muestra el golpe real al tesoro de Moctezuma y el saqueo de La Habana que obligaron a España a cambiar las reglas del Atlántico.",
+   "structureMode": "continuous",
+   "startSec": 240.53,
+   "endSec": 314.47,
+   "durationSec": 73.9,
+   "hookBannerText": "ATLÁNTICO, 1522: EL ASALTO QUE CAMBIÓ EL OCÉANO",
+   "socialCaption": "Entre 1522 y 1523, el corsario francés Jean Fleury interceptó dos de las tres carabelas que Hernán Cortés enviaba con parte del tesoro de Moctezuma. Décadas después, ataques franceses incendiaron Santa Marta y ocuparon La Habana con cuatrocientos arcabuceros. ¿Qué sistema inventó la Corona española para blindar sus rutas ante estos golpes?",
+   "hashtags": "#CorsariosFranceses #TesoroMexica #HistoriaCaribe #RutasAtlanticas #SigloDieciseis",
+   "pinnedComment": "🏴‍☠️ ¿Conocías el asalto de Jean Fleury a las carabelas de Hernán Cortés? ¿Crees que navegar en solitario era un error inevitable al principio?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  },
+  {
+   "id": "vc-1796603235477-13",
+   "rank": 14,
+   "title": "Pedro Menéndez de Avilés y la ley que blindó el Atlántico",
+   "viralityScore": 90,
+   "scoreBreakdown": {
+    "hook": 95,
+    "retention": 92,
+    "emotion": 94,
+    "completeness": 91
+   },
+   "viralityReason": "Presenta al estratega autodidacta que prohibió navegar fuera de flota y cerró el estrecho de Florida en 1565.",
+   "structureMode": "continuous",
+   "startSec": 315.79,
+   "endSec": 414.44,
+   "durationSec": 77.4,
+   "segments": [
+    {
+     "startSec": 315.79,
+     "endSec": 348.69
+    },
+    {
+     "startSec": 369.9,
+     "endSec": 414.44
+    }
+   ],
+   "hookBannerText": "ESPAÑA, 1561: EL MARINO QUE PROHIBIÓ NAVEGAR SOLO",
+   "socialCaption": "En 1556, el marino asturiano Pedro Menéndez de Avilés redactó un informe que diagnosticó el fallo mortal de la navegación dispersa hacia América. Siguiendo su plan, Felipe II prohibió en 1561 cruzar el océano fuera de flota y en 1565 fundó San Agustín en Florida para expulsar a los franceses. ¿Cómo funcionaba por dentro esa maquinaria burocrática y naval?",
+   "hashtags": "#ConvoyImperial #HistoriaFlorida #MarinoAsturiano #FlotaIndias #EstrategiaNaval",
+   "pinnedComment": "⚓ ¿Habías oído hablar de Pedro Menéndez de Avilés antes de este clip? ¿Te parece una jugada brillante prohibir por ley navegar fuera de flota?",
+   "wordsSource": "real",
+   "reframeMode": "center_fill",
+   "focusX": 50,
+   "captionStyle": "yellow_white",
+   "origin": "gemini"
+  }
+ ]
 }
