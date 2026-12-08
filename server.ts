@@ -25169,15 +25169,15 @@ app.get('/api/viral-clips/published-summary', (_req, res) => {
     for (const d of readDocumentaries() || []) {
       const id = String(d?.id || '');
       if (!id) continue;
-      const at = Math.max(
-        ...([1, 2] as const).map((slot) => {
-          const mark = viralTrailerPublished(viralTrailerId(id, slot));
-          return mark.published ? mark.publishedChangedAt || Date.parse(mark.publishedAt) || 0 : 0;
-        })
-      );
+      const marks = ([1, 2] as const).map((slot) => {
+        const mark = viralTrailerPublished(viralTrailerId(id, slot));
+        return mark.published ? mark.publishedChangedAt || Date.parse(mark.publishedAt) || 1 : 0;
+      });
+      const at = Math.max(...marks);
       if (!at) continue;
       const cur = docs[id] || { total: 0, published: 0, lastPublishedAt: 0 };
-      docs[id] = { ...cur, lastPublishedAt: Math.max(cur.lastPublishedAt, at) };
+      // (which of the two trailers is published: the "all published" label asks for both, 12/07/2026)
+      docs[id] = { ...cur, lastPublishedAt: Math.max(cur.lastPublishedAt, at), trailers: marks.map((m) => m > 0) } as any;
     }
   } catch {}
   res.json({ ok: true, docs });

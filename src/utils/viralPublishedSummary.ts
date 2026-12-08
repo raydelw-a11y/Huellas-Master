@@ -24,6 +24,12 @@ const counts = new Map<string, ViralPublishedCount>();
 // among the clips.
 const trailerMarks = new Map<string, number>();
 const trailerKey = (docId: string, slot: 1 | 2) => `${docId}#${slot}`;
+// What the Mac says of each trailer ("<docId>#<slot>": published), for the ones this device has not marked itself
+const macTrailers = new Map<string, boolean>();
+const trailerIsPublished = (docId: string, slot: 1 | 2) => {
+  const key = trailerKey(docId, slot);
+  return (trailerMarks.get(key) || 0) > 0 || (!reportedHere.has(key) && macTrailers.get(key) === true);
+};
 const trailerMarkOf = (docId: string) => Math.max(trailerMarks.get(trailerKey(docId, 1)) || 0, trailerMarks.get(trailerKey(docId, 2)) || 0);
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
@@ -88,6 +94,9 @@ async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
     if (fromMac) {
       for (const [docId, c] of Object.entries(fromMac)) {
         counts.set(docId, { total: Number(c?.total) || 0, published: Number(c?.published) || 0, lastPublishedAt: Number(c?.lastPublishedAt) || 0 });
+        const tr: any = (c as any)?.trailers;
+        macTrailers.set(trailerKey(docId, 1), Array.isArray(tr) && tr[0] === true);
+        macTrailers.set(trailerKey(docId, 2), Array.isArray(tr) && tr[1] === true);
       }
     } else if (!isLocalMediaRuntimeOrigin()) {
       // Mac off: the copies of the texts on GitHub Pages carry each clip's "published" mark (and the trailer's)
@@ -159,7 +168,10 @@ export function useViralFullyPublishedDocIds(docIds: string[]): Set<string> {
     };
   }, [key]);
   const done = new Set<string>();
-  for (const [docId, c] of counts) if (c.total > 0 && c.published >= c.total) done.add(docId);
+  // Every viral clip AND the two trailers (12/07/2026)
+  for (const [docId, c] of counts) {
+    if (c.total > 0 && c.published >= c.total && trailerIsPublished(docId, 1) && trailerIsPublished(docId, 2)) done.add(docId);
+  }
   return done;
 }
 
