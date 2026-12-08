@@ -69,6 +69,7 @@ import {
   normalizeViralSegments,
   viralSegmentsDurationSec,
   timelineToMasterTime,
+  normalizeViralClipSpeed,
 } from './src/utils/viralClipCuts';
 import {
   extractCleanPcmFromGeminiAudio,
@@ -24984,6 +24985,7 @@ function buildViralPublicCopy(docId: string): string | null {
     });
     if (clips.length === 0) return null;
     const docStyle = normalizeViralStyle(data?.docStyle);
+    const clipSpeed = normalizeViralClipSpeed(data?.clipSpeed);
     return JSON.stringify({
       docId,
       savedAt: Number(data?.savedAt || 0),
@@ -24993,6 +24995,8 @@ function buildViralPublicCopy(docId: string): string | null {
       selectedClipAt: Number(data?.selectedClipAt || 0),
       youtubeUrl: String(data?.youtubeUrl || ''),
       ...(docStyle ? { docStyle } : {}),
+      // The clips' speed: with the Mac off the phone's preview still plays them at it
+      ...(clipSpeed !== 1 ? { clipSpeed } : {}),
       clips,
     });
   } catch {
@@ -25103,6 +25107,8 @@ app.get('/api/viral-clips/saved', (req, res) => {
       docStyle: normalizeViralStyle(data?.docStyle),
       // Fixed: Gemini never changes it when clips are asked for again
       docStyleLocked: Boolean(data?.docStyleLocked),
+      // Speed of all the documentary's clips (1 = as recorded; see normalizeViralClipSpeed)
+      clipSpeed: normalizeViralClipSpeed(data?.clipSpeed),
       ...(data?.pendingGeminiAnswer?.text ? { pendingGeminiAnswer: data.pendingGeminiAnswer } : {}),
     });
   } catch (err: any) {
@@ -25125,6 +25131,17 @@ function viralStyleForDoc<T extends ViralDocStyle | null>(style: T, docId: strin
     return viralStyleWithDocDesign(style || VIRAL_PLAIN_STYLE, design, locked);
   } catch {
     return style;
+  }
+}
+
+/** The speed saved for a documentary's clips (1 when none). */
+function viralSavedClipSpeed(docId: string): number {
+  try {
+    if (!docId) return 1;
+    const f = viralSavedFileFor(docId);
+    return fs.existsSync(f) ? normalizeViralClipSpeed(JSON.parse(fs.readFileSync(f, 'utf8'))?.clipSpeed) : 1;
+  } catch {
+    return 1;
   }
 }
 
@@ -25267,8 +25284,11 @@ app.post('/api/viral-clips/saved', (req, res) => {
     let prevDocStyleLocked = false;
     let prevSelectedId = '';
     let prevSelectedAt = 0;
+    let prevClipSpeed = 1;
     try {
       const prev = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+      // The speed has its own request (/api/viral-clips/clip-speed): a list save never changes it
+      prevClipSpeed = normalizeViralClipSpeed(prev?.clipSpeed);
       prevSelectedId = String(prev?.selectedClipId || '');
       prevSelectedAt = Number(prev?.selectedClipAt || 0);
       // A page that loaded the list before another device marked a clip as published sends its old copy of
@@ -25316,6 +25336,7 @@ app.post('/api/viral-clips/saved', (req, res) => {
         ...(youtubeUrl ? { youtubeUrl } : {}),
         ...(docStyle ? { docStyle } : {}),
         ...(docStyleLocked ? { docStyleLocked: true } : {}),
+        ...(prevClipSpeed !== 1 ? { clipSpeed: prevClipSpeed } : {}),
         ...(keepPending ? { pendingGeminiAnswer: prevPending } : {}),
       })
     );
@@ -25328,6 +25349,26 @@ app.post('/api/viral-clips/saved', (req, res) => {
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudieron guardar los clips.' });
+  }
+});
+
+// Speed of all of a documentary's clips (picture and voice; see normalizeViralClipSpeed), from any device:
+// a request of its own, so a page holding an older copy of the list never brings it back
+app.post('/api/viral-clips/clip-speed', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    const clipSpeed = normalizeViralClipSpeed(req.body?.speed);
+    fs.mkdirSync(VIRAL_SAVED_DIR, { recursive: true });
+    const f = viralSavedFileFor(docId);
+    const data = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) || {} : { docId, clips: [] };
+    if (clipSpeed !== 1) data.clipSpeed = clipSpeed;
+    else delete data.clipSpeed;
+    writeFileAtomicUtf8(f, JSON.stringify(data));
+    scheduleViralPublicCopy(docId, 5000);
+    res.json({ ok: true, clipSpeed });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar la velocidad.' });
   }
 });
 
@@ -27015,6 +27056,9 @@ async function renderViralClipMp4Internal(params: {
   graphicsLate?: unknown;
   /** Level of the graphics' sounds (percentage; 0 = silent) */
   graphicsSfxVolume?: number;
+  /** The whole clip played this much faster, voice included (normalizeViralClipSpeed); absent, the speed saved
+   *  for the documentary's clips */
+  speed?: number;
 }): Promise<{
   outputFilePath: string;
   savedInDocFolderPath?: string;
@@ -27082,6 +27126,13 @@ async function renderViralClipMp4Internal(params: {
   // the documentary in order, no cut splits a word, and the page plays exactly the same pieces as this render
   const cuts = computeViralClipCuts({ startSec, endSec, segments, words, tightenPauses: tightenPauses === true });
   const totalClipDurSec = cuts.totalDurSec;
+  // Speed: everything below is put together on the clip's own timeline (its words, graphics and title, as
+  // always) and the finished picture and sound are sped up at the very end; `outDurSec` is what is seen
+  const clipSpeed = normalizeViralClipSpeed(params.speed !== undefined ? params.speed : viralSavedClipSpeed(docId));
+  const outDurSec = Number((totalClipDurSec / clipSpeed).toFixed(3));
+  if (clipSpeed !== 1) {
+    console.log(`[ViralClips] Velocidad ×${clipSpeed}: ${totalClipDurSec.toFixed(1)} s → ${outDurSec.toFixed(1)} s`);
+  }
 
   // Words on the clip's own timeline [0, totalClipDurSec]
   const localWords: WordTimestamp[] = buildViralLocalWords(cuts, words);
@@ -27149,6 +27200,7 @@ async function renderViralClipMp4Internal(params: {
         hasTitle: titleLines.length > 0,
         showNotice: showYoutubeNotice,
         shrink: viralTitleShrinkSpec(docStyle.titleShrink),
+        speed: clipSpeed,
       });
       let smallTextBottomY = titleTopY;
       if (timeline.big && titleStyle === 'poster_gold') {
@@ -27256,7 +27308,8 @@ async function renderViralClipMp4Internal(params: {
     const viralGraphicsDesign = (readDocumentaries() || []).find((d: any) => d && d.id === docId)?.docGraphicsDesign;
     if (clipGraphics.length > 0) {
       const fontsDir = path.join(process.cwd(), 'data', 'fonts');
-      const bigEndSec = Math.min(totalClipDurSec, 8);
+      // The big title's 8 seconds on screen (more of the clip's own timeline when it is sped up)
+      const bigEndSec = Math.min(totalClipDurSec, 8 * clipSpeed);
       const topSpans: Array<{ startSec: number; endSec: number; bottomFrac: number }> = [];
       if (titleWordsArt) {
         topSpans.push({ startSec: 0, endSec: bigEndSec + 0.45, bottomFrac: (titleBigTopY + titleWordsArt.bigTextHeight) / outH });
@@ -27592,6 +27645,12 @@ async function renderViralClipMp4Internal(params: {
       titleChain += `;[${inputIdx}:v]format=rgba,${fades.join(',')},setpts=PTS+${ov.startSec.toFixed(3)}/TB[tart${k}];[${lastVideoLabel}][tart${k}]overlay=${Math.round(ov.art.x || 0)}:${Math.round(ov.y)}:eof_action=pass:format=auto[${nextLabel}]`;
       lastVideoLabel = nextLabel;
     });
+    // Speed: the finished picture (captions, graphics and title on it) goes faster as a whole; the encoder's
+    // 30 fps keeps the frames it needs. The cover still comes after this, as one frame of its own.
+    if (clipSpeed !== 1) {
+      titleChain += `;[${lastVideoLabel}]setpts=(PTS-STARTPTS)/${clipSpeed.toFixed(4)}[vspd]`;
+      lastVideoLabel = 'vspd';
+    }
     // Cover: one last frame after the clip — a still of the clip with the big title, no captions and no
     // notice — so it can be chosen as the cover on any network. The frame is the one the page picked, or the
     // best-scoring one; the title goes in its usual place under the logo, at full size.
@@ -27672,7 +27731,7 @@ async function renderViralClipMp4Internal(params: {
           coverExtraSec = 1 / 30;
           // The clip is cut to its exact length first, so the cover is truly its last frame
           closingChain =
-            `;[${lastVideoLabel}]trim=end=${totalClipDurSec.toFixed(3)},setpts=PTS-STARTPTS,fps=30,format=yuv420p,setsar=1[vmainc]` +
+            `;[${lastVideoLabel}]trim=end=${outDurSec.toFixed(3)},setpts=PTS-STARTPTS,fps=30,format=yuv420p,setsar=1[vmainc]` +
             `;[${coverInputIdx}:v]scale=${outW}:${outH}:flags=lanczos,fps=30,format=yuv420p,setsar=1[vcover]` +
             `;[vmainc][vcover]concat=n=2:v=1:a=0[vout]`;
         }
@@ -27684,16 +27743,19 @@ async function renderViralClipMp4Internal(params: {
     // the others, that starts at the clip's first frame
     let sfxChain = '';
     const withGraphicsSfx = sourceHasAudio && !!graphicsSfxPath && fs.existsSync(graphicsSfxPath);
+    // The finished sound before the speed (the voice keeps its pitch: atempo); without speed it is the output
+    const soundLabel = clipSpeed !== 1 ? 'aspd' : 'aout';
     if (withGraphicsSfx) {
       const sfxInputIdx = nextTitleInputIdx + titleOverlays.length + (coverExtraSec > 0 ? 1 : 0);
       inputArgs.push('-i', graphicsSfxPath);
       sfxChain =
         `;[${sfxInputIdx}:a]aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=N/SR/TB[gsfx]` +
-        `;[acat][gsfx]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.891:attack=3:release=100:level=disabled:latency=1[aout]`;
+        `;[acat][gsfx]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.891:attack=3:release=100:level=disabled:latency=1[${soundLabel}]`;
     }
+    const speedSoundChain = sourceHasAudio && clipSpeed !== 1 ? `;[aspd]atempo=${clipSpeed.toFixed(4)}[aout]` : '';
     const complexFilter = `${chains.join(';')};${concatIn}concat=n=${n}:v=1:a=${sourceHasAudio ? 1 : 0}[vc]${
-      sourceHasAudio ? (withGraphicsSfx ? '[acat]' : '[aout]') : ''
-    }${sfxChain};[vc]${reframeVf}[vbase]${titleChain}${closingChain}`;
+      sourceHasAudio ? (withGraphicsSfx ? '[acat]' : `[${soundLabel}]`) : ''
+    }${sfxChain}${speedSoundChain};[vc]${reframeVf}[vbase]${titleChain}${closingChain}`;
 
     await new Promise<void>((resolve, reject) => {
       const args = [
@@ -27722,7 +27784,7 @@ async function renderViralClipMp4Internal(params: {
           '+faststart',
           // The looped title stills must never make the file longer than the clip (plus its cover frame)
           '-t',
-          (totalClipDurSec + coverExtraSec + (coverExtraSec > 0 ? 0.004 : 0)).toFixed(3),
+          (outDurSec + coverExtraSec + (coverExtraSec > 0 ? 0.004 : 0)).toFixed(3),
           encodingFilePath,
         ];
       if (params.cancel?.cancelled) return reject(new Error(VIRAL_RENDER_CANCELLED_MESSAGE));
@@ -27746,7 +27808,7 @@ async function renderViralClipMp4Internal(params: {
         const m = String(chunk).match(/out_time_(?:us|ms)=(\d+)/g);
         if (!m || !params.onProgress) return;
         const us = Number(m[m.length - 1].split('=')[1]);
-        const pct = Math.max(0, Math.min(99, Math.floor((us / 1e6 / Math.max(1, totalClipDurSec)) * 100)));
+        const pct = Math.max(0, Math.min(99, Math.floor((us / 1e6 / Math.max(1, outDurSec)) * 100)));
         if (pct !== lastPct) {
           lastPct = pct;
           params.onProgress(pct);
@@ -27809,7 +27871,7 @@ async function renderViralClipMp4Internal(params: {
     outputFilePath,
     savedInDocFolderPath,
     publicServeUrl: `/viral-clips-media/exports/${fileName}`,
-    durationSec: totalClipDurSec,
+    durationSec: outDurSec,
   };
 }
 

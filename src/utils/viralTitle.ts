@@ -110,6 +110,12 @@ export function computeViralTitleTimeline(
     showNotice: boolean;
     /** How long one word takes to go from big to small and the delay between words (the design's transition) */
     shrink?: { durSec: number; staggerSec: number } | null;
+    /**
+     * The clip is played this much faster (normalizeViralClipSpeed). Times stay on the clip's own timeline (the
+     * one of its words), but are chosen so that once sped up the title is still big for 8 seconds, shrinks in
+     * the design's time and the notice still shows for the last 5 seconds.
+     */
+    speed?: number;
   }
 ): {
   big: ViralTitleSpan | null;
@@ -118,6 +124,20 @@ export function computeViralTitleTimeline(
   morph: { startSec: number; durSec: number; staggerSec: number } | null;
   notices: ViralTitleSpan[];
 } {
+  const speed = Number(opts.speed) > 1 ? Number(opts.speed) : 1;
+  if (speed !== 1) {
+    // Worked out on the seconds seen on screen, then carried back onto the clip's own timeline
+    const seen = computeViralTitleTimeline((Number(totalDurSec) || 0) / speed, { ...opts, speed: 1 });
+    const back = (sp: ViralTitleSpan): ViralTitleSpan => ({ startSec: sp.startSec * speed, endSec: sp.endSec * speed });
+    return {
+      big: seen.big ? back(seen.big) : null,
+      small: seen.small ? back(seen.small) : null,
+      morph: seen.morph
+        ? { startSec: seen.morph.startSec * speed, durSec: seen.morph.durSec * speed, staggerSec: seen.morph.staggerSec * speed }
+        : null,
+      notices: seen.notices.map(back),
+    };
+  }
   const total = Math.max(0, Number(totalDurSec) || 0);
   const bigEnd = opts.hasTitle ? Math.min(total, 8) : 0;
   const big = opts.hasTitle && total > 0 ? { startSec: 0, endSec: bigEnd } : null;

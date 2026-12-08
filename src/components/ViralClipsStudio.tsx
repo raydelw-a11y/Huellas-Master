@@ -12,6 +12,8 @@ import {
   buildViralCaptionChunks,
   viralCaptionMaxChars,
   viralCaptionLineShrink,
+  VIRAL_CLIP_SPEEDS,
+  normalizeViralClipSpeed,
 } from '../utils/viralClipCuts';
 import {
   Sparkles,
@@ -900,6 +902,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // by hand. `docStyleLocked`: Gemini never changes it (asking for clips again keeps the design).
   const [docStyle, setDocStyle] = useState<ViralDocStyle | null>(null);
   const [docStyleLocked, setDocStyleLocked] = useState<boolean>(false);
+  // Speed of all the documentary's clips, picture and voice (normalizeViralClipSpeed): for a narrator that
+  // speaks slowly. Saved on the Mac for the documentary; the player plays at it and the export is made at it.
+  const [docClipSpeed, setDocClipSpeed] = useState<number>(1);
+  const clipSpeed = sourceMode === 'doc' ? docClipSpeed : 1;
   // One design per documentary: with a graphics design, the title takes its letters and colours
   const sharedDocDesign = useMemo(
     () => (sourceMode === 'doc' ? docGraphicsDesignOf(documentaries.find((d) => d.id === selectedDocId) || null) : null),
@@ -1397,6 +1403,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       setSelectedClipId('');
       setDocStyle(null);
       setDocStyleLocked(false);
+      setDocClipSpeed(1);
       viralShownDocIdRef.current = '';
     }
     viralClipsDocIdRef.current = '';
@@ -1430,6 +1437,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             if (!cancelled && copyClips.length > 0 && !viralClipsDocIdRef.current) {
               setDocYoutubeUrl(String(copy.youtubeUrl || ''));
               setDocStyle(normalizeViralStyle(copy.docStyle));
+              setDocClipSpeed(normalizeViralClipSpeed(copy.clipSpeed));
               setViralClips(
                 applyViralPublishedMarks(
                   copyClips.map((c: any) => ({
@@ -1525,6 +1533,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           setDocYoutubeUrl(String(data.youtubeUrl || ''));
           setDocStyle(normalizeViralStyle(data.docStyle));
           setDocStyleLocked(Boolean(data.docStyleLocked));
+          setDocClipSpeed(normalizeViralClipSpeed(data.clipSpeed));
           if (data.pendingGeminiAnswer?.text && Number(data.pendingGeminiAnswer.at) > appliedGeminiAnswerAtRef.current) {
             pendingGeminiAnswerRef.current = {
               docId: selectedDocId,
@@ -2518,6 +2527,40 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     setPlayheadSec(playerTime(vid));
   };
 
+  // The player plays at the documentary's clip speed, voice at its own pitch, as the export sounds. A browser
+  // can go back to normal speed when the video loads again (Safari), so it is set again on load and on play.
+  const clipSpeedRef = useRef<number>(clipSpeed);
+  clipSpeedRef.current = clipSpeed;
+  const applyPlayerSpeed = (vid: HTMLVideoElement | null) => {
+    if (!vid) return;
+    const s = clipSpeedRef.current;
+    try {
+      (vid as HTMLVideoElement & { preservesPitch?: boolean }).preservesPitch = true;
+      if (vid.defaultPlaybackRate !== s) vid.defaultPlaybackRate = s;
+      if (vid.playbackRate !== s) vid.playbackRate = s;
+    } catch {}
+  };
+  useEffect(() => {
+    applyPlayerSpeed(videoRef.current);
+  }, [clipSpeed]);
+  /** Changes the speed of all the documentary's clips: at once in the player, and saved on the Mac */
+  const setClipSpeedForDoc = (speed: number) => {
+    const docId = selectedDocId;
+    if (sourceMode !== 'doc' || !docId) return;
+    const next = normalizeViralClipSpeed(speed);
+    setDocClipSpeed(next);
+    fetch(viralApi('/api/viral-clips/clip-speed'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ docId, speed: next }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d?.ok) setActionToast('⚠️ No se pudo guardar la velocidad en la Mac. Vuelve a elegirla cuando la Mac responda.');
+      })
+      .catch(() => setActionToast('⚠️ No se pudo guardar la velocidad en la Mac. Vuelve a elegirla cuando la Mac responda.'));
+  };
+
   const togglePlayClip = () => {
     const vid = videoRef.current;
     if (!vid || !selectedClip) return;
@@ -2949,8 +2992,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         hasTitle: posterTitleLines.length > 0,
         showNotice: showYoutubeNotice,
         shrink: viralTitleShrinkSpec(lookStyle.titleShrink),
+        speed: clipSpeed,
       }).notices,
-    [clipCuts, posterTitleLines.length, showYoutubeNotice, lookStyle.titleShrink]
+    [clipCuts, posterTitleLines.length, showYoutubeNotice, lookStyle.titleShrink, clipSpeed]
   );
   const noticeSpansKey = noticeSpansForFaces.map((n) => `${n.startSec.toFixed(1)}-${n.endSec.toFixed(1)}`).join(',');
   const titleFacesKey = selectedClip
@@ -3098,6 +3142,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       hasTitle: posterTitleLines.length > 0,
       showNotice: showYoutubeNotice,
       shrink: viralTitleShrinkSpec(lookStyle.titleShrink),
+      speed: clipSpeed,
     });
     const topPx = (previewFrameH * (look916?.hookBannerTopPct ?? 13.5)) / 100;
     // The notice sits under the small title (under the logo when the yellow banner is used instead)
@@ -3153,6 +3198,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     noticeFaces,
     captionYPercent,
     lookStyle,
+    clipSpeed,
   ]);
 
   // ---- The documentary's graphics inside the clip (dates, names, stamps, theses, quotes) ----
@@ -3462,6 +3508,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           // The documentary's design (absent: the classic look)
           docStyle: lookStyle,
           coverClipSec: typeof clip.coverSec === 'number' ? clip.coverSec : undefined,
+          // The documentary's clip speed (picture and voice), as the player plays it
+          speed: clipSpeed,
           // The documentary's graphics the viewer shows in this clip, on the documentary's timeline (the Mac
           // places them on the clip as the viewer does)
           graphics:
@@ -4208,6 +4256,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       onTimeUpdate={handleTimeUpdate}
                       onLoadedMetadata={(e) => {
                         sendPlayerDiag('loadedmetadata', e.currentTarget);
+                        applyPlayerSpeed(e.currentTarget);
                         // Keep the place (on the clip's own timeline) when the player switches source or preview
                         seekClipTime(captionSec);
                         sendPlayerDiag('after-first-jump', e.currentTarget);
@@ -4228,6 +4277,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       onRateChange={(e) => anchorPlayerClock(e.currentTarget)}
                       onPlay={(e) => {
                         sendPlayerDiag('play', e.currentTarget);
+                        applyPlayerSpeed(e.currentTarget);
                         setIsPlaying(true);
                       }}
                       onPause={(e) => {
@@ -4639,8 +4689,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <span>{isPlaying ? 'Pausar' : 'Reproducir Clip'}</span>
                   </button>
                   <span className="font-mono text-xs text-amber-300">
-                    {formatMMSS(Math.max(0, captionSec))} /{' '}
-                    {formatMMSS(clipCuts ? clipCuts.totalDurSec : selectedClip.endSec - selectedClip.startSec)}
+                    {/* Seconds as seen: at a faster speed the clip lasts less */}
+                    {formatMMSS(Math.max(0, captionSec) / clipSpeed)} /{' '}
+                    {formatMMSS((clipCuts ? clipCuts.totalDurSec : selectedClip.endSec - selectedClip.startSec) / clipSpeed)}
                   </span>
                 </div>
                 {/* Time bar: move through the clip */}
@@ -4654,6 +4705,37 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   className="w-full accent-amber-400 cursor-pointer"
                   aria-label="Posición dentro del clip"
                 />
+
+                {/* Speed of all the documentary's clips (picture and voice; the voice keeps its pitch) */}
+                {sourceMode === 'doc' && selectedDocId && (
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-bold text-slate-300">Velocidad de los clips de este documental:</span>
+                      <div className="flex items-center rounded-lg overflow-hidden border border-slate-700" role="group" aria-label="Velocidad de los clips">
+                        {VIRAL_CLIP_SPEEDS.map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            aria-pressed={clipSpeed === s}
+                            onClick={() => setClipSpeedForDoc(s)}
+                            className={`px-2 py-1 text-[11px] font-extrabold cursor-pointer ${
+                              clipSpeed === s ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-amber-200 hover:bg-slate-800'
+                            }`}
+                          >
+                            ×{String(s).replace('.', ',')}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      {clipSpeed === 1
+                        ? 'Imagen y voz a su velocidad normal. Si el narrador habla despacio, súbela: la voz no cambia de tono.'
+                        : `Imagen, voz, subtítulos y gráficos van ×${String(clipSpeed).replace('.', ',')} más rápido, sin cambiar el tono de la voz; el título y el aviso de YouTube duran lo mismo en pantalla. Este clip: ${formatMMSS(
+                            clipCuts ? clipCuts.totalDurSec : 0
+                          )} → ${formatMMSS((clipCuts ? clipCuts.totalDurSec : 0) / clipSpeed)}. Vale para todos los clips de este documental (vuelve a guardar los que ya exportaste).`}
+                    </p>
+                  </div>
+                )}
 
                 {/* Reframe & Caption Controls */}
                 <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-2 text-xs">

@@ -196,6 +196,20 @@ export function computeViralPieceHolds(
   });
 }
 
+/**
+ * Speed of a documentary's viral clips, picture and voice together (the voice keeps its pitch). A narrator
+ * that speaks slowly (the CapCut voices of Reels 70 and 71: ~120 words a minute, against 160–200 in the other
+ * documentaries) makes a one-minute reel drag. The clip is put together on its own timeline as always and the
+ * whole of it is sped up at the end (render), or played faster (preview); the title and the YouTube notice keep
+ * their seconds on screen (computeViralTitleTimeline's `speed`). 1 = as it was recorded.
+ */
+export const VIRAL_CLIP_SPEEDS = [1, 1.1, 1.15, 1.2, 1.25, 1.3] as const;
+export function normalizeViralClipSpeed(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 1.001) return 1;
+  return Math.round(Math.min(1.5, n) * 100) / 100;
+}
+
 /** Where each cut falls on the exported clip (a caption line never spans a cut). */
 export function viralCutTimes(cuts: ViralClipCuts): number[] {
   return cuts.parts.slice(1).map((p) => p.clipStart);
