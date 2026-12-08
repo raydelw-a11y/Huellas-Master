@@ -181,14 +181,16 @@ export function useViralFullyPublishedDocIds(docIds: string[]): Set<string> {
  * published most recently, so publishing something sends its documentary to the end of the list. Documentaries
  * with no viral clips at all stay after them, in their usual order, and the ones with everything published last.
  */
-export function useDocsByLastViralPublished<T extends { id: string; createdAt?: string | number }>(docs: T[]): T[] {
+export function useDocsByLastViralPublished<T extends { id: string; createdAt?: string | number; title?: string }>(docs: T[]): T[] {
   const done = useViralFullyPublishedDocIds(docs.map((d) => d.id));
   const at = (d: T) => Math.max(counts.get(d.id)?.lastPublishedAt || 0, trailerMarkOf(d.id));
   const born = (d: T) => (typeof d.createdAt === 'number' ? d.createdAt : Date.parse(String(d.createdAt || '')) || 0);
   // 0: nothing published yet — the newest documentary first (one just created or imported goes to the top,
   //    12/07/2026); 1: something published (oldest mark first); 3: everything published (clips and both
   //    trailers): they stay at the bottom, the oldest finished first
-  const rank = (d: T) => (done.has(d.id) ? 3 : at(d) > 0 ? 1 : 0);
+  // 4: the test documentary («Prueba»), always last
+  const isTest = (d: T) => String(d.title || '').trim().toLowerCase() === 'prueba';
+  const rank = (d: T) => (isTest(d) ? 4 : done.has(d.id) ? 3 : at(d) > 0 ? 1 : 0);
   return docs
     .map((d, i) => ({ d, i }))
     .sort((a, b) => rank(a.d) - rank(b.d) || (rank(a.d) === 0 ? born(b.d) - born(a.d) : at(a.d) - at(b.d)) || a.i - b.i)
