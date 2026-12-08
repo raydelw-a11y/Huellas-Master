@@ -13769,10 +13769,7 @@
     "docGraphicsAuto": {
       "off": true
     },
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "clip1Line1LocationTime": "",
-    "clip1Line2Hook": "",
-    "clip1OptionsRaw": ""
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
   },
   {
     "id": "doc-1796692321074-6d98",
@@ -15605,10 +15602,7 @@
     "docGraphicsAuto": {
       "off": true
     },
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "clip1Line1LocationTime": "",
-    "clip1Line2Hook": "",
-    "clip1OptionsRaw": ""
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
   },
   {
     "id": "doc-1796684121317-7cf5",
