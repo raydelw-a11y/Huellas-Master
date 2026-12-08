@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796695135390-103f",
-  "savedAt": 1796700015463,
+  "savedAt": 1796746730115,
   "selectedClipId": "vc-1796699977901-0",
   "selectedClipAt": 1796699978057,
   "youtubeUrl": "https://youtu.be/O-ewFhxFahk",
@@ -22,6 +22,7 @@
     "source": "gemini",
     "reason": "Las mayúsculas clásicas en tono piedra caliza con acentos ámbar de candil y textura de tierra seca evocan la sobriedad rural y la antigüedad de Nazaret en el año 7 a. C."
   },
+  "clipSpeed": 1.25,
   "clips": [
     {
       "id": "vc-1796699977901-0",
