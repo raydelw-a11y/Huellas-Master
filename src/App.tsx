@@ -199,6 +199,23 @@ import {
   stage1ProposalFields,
   type Stage1Proposal,
 } from './utils/stage1Proposals';
+import {
+  PRIMARY_LANGUAGE_LABEL,
+  docPrimaryLanguage,
+  isDocEnglish,
+  isNewEraDoc,
+  isPrimaryLanguageLocked,
+  primaryLanguagePatch,
+  usesNeutralGraphics,
+} from './utils/docLanguage';
+import PrimaryLanguageSelector from './components/PrimaryLanguageSelector';
+
+// The brand-safety rewording rules are Spanish ("mortal" -> "letal"...): English documentaries get their own rule
+// inside the Gemini order instead, so their answers are not rewritten.
+const sanitizeEditorialForDoc = (
+  text: string,
+  doc: { primaryLanguage?: string | null } | null | undefined
+): string => (isDocEnglish(doc) ? text : sanitizeBrandSafeEditorialText(text));
 import Stage1ProposalsPanel from './components/Stage1ProposalsPanel';
 import LanguagesStage from './components/LanguagesStage';
 import {
@@ -280,7 +297,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '04:26 PM - 12/08/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '06:57 PM - 12/08/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -451,7 +468,15 @@ function formatConcisePinnedComment(raw: string): string {
   // If Gemini prepended a heavy historical summary sentence before the concise 3-sentence structure (> 580 chars),
   // keep only the last declarative connection sentence right before the "¿...?" question + the question + CTA.
   if (clean.length > 580) {
-    const qIdx = clean.indexOf('¿');
+    // Spanish questions open with "¿"; an English one starts after the sentence before its "?"
+    let qIdx = clean.indexOf('¿');
+    if (qIdx < 0) {
+      const qMark = clean.indexOf('?');
+      if (qMark > 0) {
+        const sentenceStart = Math.max(clean.lastIndexOf('. ', qMark), clean.lastIndexOf('! ', qMark));
+        qIdx = sentenceStart >= 0 ? sentenceStart + 2 : -1;
+      }
+    }
     if (qIdx > 140) {
       const beforeQuestion = clean.slice(0, qIdx).trim();
       const preSentences = beforeQuestion
@@ -541,7 +566,7 @@ function fitYoutubeTitle(title: string): string {
   const budget = YOUTUBE_TITLE_MAX_CHARS - suffix.length;
   if (base.length > budget) {
     const cut = base.slice(0, budget);
-    const natural = Math.max(cut.lastIndexOf(':'), cut.lastIndexOf(','), cut.lastIndexOf(' y '), cut.lastIndexOf(' tras '));
+    const natural = Math.max(cut.lastIndexOf(':'), cut.lastIndexOf(','), cut.lastIndexOf(' y '), cut.lastIndexOf(' tras '), cut.lastIndexOf(' and '), cut.lastIndexOf(' after '));
     base = (natural >= budget * 0.5 ? cut.slice(0, natural) : cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : budget))
       .replace(/[\s,:;—–-]+$/, '')
       .trim();
@@ -549,10 +574,17 @@ function fitYoutubeTitle(title: string): string {
   return `${base}${suffix}`.slice(0, YOUTUBE_TITLE_MAX_CHARS);
 }
 
-/** El hashtag #DocumentalEnEspañol va siempre: sustituye al hashtag genérico (o al último) si Gemini no lo puso. */
-function ensureDocumentalEnEspanolHashtag(text: string): string {
+/**
+ * The channel hashtag always goes in: #DocumentalEnEspañol (#HistoryDocumentary for English documentaries). It
+ * replaces the generic hashtag (or the last one) when Gemini left it out.
+ */
+function ensureDocumentalEnEspanolHashtag(text: string, doc?: { primaryLanguage?: string | null } | null): string {
   const raw = String(text || '');
-  if (!raw.trim() || /#DocumentalEnEspa(?:ñ|n)ol\b/i.test(raw)) {
+  const english = isDocEnglish(doc);
+  const required = english ? '#HistoryDocumentary' : '#DocumentalEnEspañol';
+  if (english) {
+    if (!raw.trim() || /#HistoryDocumentary\b/i.test(raw)) return raw;
+  } else if (!raw.trim() || /#DocumentalEnEspa(?:ñ|n)ol\b/i.test(raw)) {
     return raw.replace(/#DocumentalEnEspanol\b/gi, '#DocumentalEnEspañol');
   }
   const lines = raw.split(/\r?\n/);
@@ -565,8 +597,9 @@ function ensureDocumentalEnEspanolHashtag(text: string): string {
   }
   if (idx === -1) return raw;
   const tags = lines[idx].match(/#[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_]+/g) || [];
-  const generic = tags.find((t) => /^#Documental/i.test(t)) || tags[tags.length - 1];
-  lines[idx] = lines[idx].replace(generic, '#DocumentalEnEspañol');
+  const generic =
+    tags.find((t) => (english ? /^#(?:History)?Documentar/i : /^#Documental/i).test(t)) || tags[tags.length - 1];
+  lines[idx] = lines[idx].replace(generic, required);
   return lines.join('\n');
 }
 
@@ -586,8 +619,8 @@ function fitFacebookDescription(text: string): string {
   const firstContentIdx = lines.findIndex((l) => !isSeparator(l));
   const isProtected = (l: string, idx: number) =>
     idx === firstContentIdx ||
-    /^\s*\(Nota:/i.test(l) ||
-    /Cada historia deja una huella/i.test(l) ||
+    /^\s*\((?:Nota|Note):/i.test(l) ||
+    /Cada historia deja una huella|Every story leaves a trace/i.test(l) ||
     (l.match(/#[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_]+/g) || []).length >= 2;
   const total = () => lines.join('\n').length;
   let guard = 0;
@@ -733,7 +766,9 @@ function parseStage11FourSections(rawText: string): {
 }
 
 function parseClip1OptionsFromRawText(
-  rawText: string
+  rawText: string,
+  /** Documentaries created after the language selector: Line 1 only (place + year), kept as written. */
+  neutral = false
 ): Array<{ line1: string; line2: string }> {
   const clean = String(rawText || '').trim();
   if (!clean) return [];
@@ -753,13 +788,17 @@ function parseClip1OptionsFromRawText(
       /^(?:\*\*?)?(?:L[íi]nea|Line)\s*2(?:\*\*?)?\s*[:\-–—]\s*(.+)$/i
     );
     if (l1Match) {
-      pendingLine1 = normalizeClip1Line1Format(
-        l1Match[1]
-          .replace(/^\[|\]$/g, '')
-          .replace(/^["'«»“”*]+|["'«»“”*]+$/g, '')
-          .trim()
-      );
-    } else if (l2Match && pendingLine1) {
+      const line1Val = l1Match[1]
+        .replace(/^\[|\]$/g, '')
+        .replace(/^["'«»“”*]+|["'«»“”*]+$/g, '')
+        .trim();
+      if (neutral) {
+        // Universal opening card: place and year only, no hook line and no "Año" added
+        if (line1Val) results.push({ line1: line1Val, line2: '' });
+        continue;
+      }
+      pendingLine1 = normalizeClip1Line1Format(line1Val);
+    } else if (l2Match && pendingLine1 && !neutral) {
       const line2Val = l2Match[1]
         .replace(/^\[|\]$/g, '')
         .replace(/^["'«»“”*]+|["'«»“”*]+$/g, '')
@@ -6057,6 +6096,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       status: 'planificacion',
       createdAt: now,
       updatedAt: now,
+      // New documentaries carry a primary language (Spanish by default); older ones have none
+      primaryLanguage: 'es',
+      primaryLanguageLocked: false,
       promptConfig: {
         TIPO_PRODUCCION: 'REELS',
         SUB_OPCION_POST: 'EXPECTATIVA_ESTRENO',
@@ -6340,7 +6382,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   ) => {
     if (!activeDoc) return;
     setStage1StepFailure((prev) => (prev && prev.stage === stageNum && prev.docId === activeDoc.id ? null : prev));
-    const text = stageNum === 9 ? rawStageText : sanitizeBrandSafeEditorialText(rawStageText);
+    const text = stageNum === 9 ? rawStageText : sanitizeEditorialForDoc(rawStageText, activeDoc);
     const orientationForThumb = getDefaultThumbnailOrientation(activeDoc);
 
     if (stageNum === 10) {
@@ -6458,8 +6500,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       }
       updateActiveDoc(patch);
     } else if (stageNum === 4) {
+      // "70 mil" and "primero de mayo" are Spanish narration rules: an English script is kept as written
       const normalizedScript = autoFitVoiceoverScriptToDuration(
-        normalizeFirstDayOfMonthInVoiceover(normalizeQuantitiesToMil(text)),
+        isDocEnglish(activeDoc) ? text : normalizeFirstDayOfMonthInVoiceover(normalizeQuantitiesToMil(text)),
         activeDoc
       );
       // Audio-First: Paso 4C se extrae automáticamente DESPUÉS de crear/cargar el audio de la voz narrativa para garantizar timestamps exactos
@@ -6624,7 +6667,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         references: nextRefs,
       });
     } else if (stageNum === 7) {
-      const parsedOptions = parseClip1OptionsFromRawText(text);
+      const parsedOptions = parseClip1OptionsFromRawText(text, usesNeutralGraphics(activeDoc));
       const firstOpt = parsedOptions[0];
       updateActiveDoc({
         clip1OptionsRaw: text,
@@ -6879,14 +6922,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             parsed4.youtube,
             activeDocRef.current?.publishTitle
           );
-          patch.rawYoutubeMetadata = ensureDocumentalEnEspanolHashtag(ytStripped.body);
-          patch.rawMetadataText = ensureDocumentalEnEspanolHashtag(ytStripped.body);
+          patch.rawYoutubeMetadata = ensureDocumentalEnEspanolHashtag(ytStripped.body, activeDoc);
+          patch.rawMetadataText = ensureDocumentalEnEspanolHashtag(ytStripped.body, activeDoc);
           if (!activeDocRef.current?.publishTitle && ytStripped.extractedTitle) {
             patch.publishTitle = fitYoutubeTitle(ytStripped.extractedTitle);
           }
         }
         if (parsed4.facebook) {
-          patch.rawFacebookMetadata = fitFacebookDescription(ensureDocumentalEnEspanolHashtag(parsed4.facebook));
+          patch.rawFacebookMetadata = fitFacebookDescription(ensureDocumentalEnEspanolHashtag(parsed4.facebook, activeDoc));
         }
         if (parsed4.pinnedComment) {
           patch.pinnedComment = parsed4.pinnedComment;
@@ -6911,8 +6954,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           activeDocRef.current?.publishTitle
         );
         updateActiveDoc({
-          rawYoutubeMetadata: ensureDocumentalEnEspanolHashtag(ytStripped.body),
-          rawMetadataText: ensureDocumentalEnEspanolHashtag(ytStripped.body),
+          rawYoutubeMetadata: ensureDocumentalEnEspanolHashtag(ytStripped.body, activeDoc),
+          rawMetadataText: ensureDocumentalEnEspanolHashtag(ytStripped.body, activeDoc),
           ...(!activeDocRef.current?.publishTitle && ytStripped.extractedTitle
             ? { publishTitle: fitYoutubeTitle(ytStripped.extractedTitle) }
             : {}),
@@ -6946,7 +6989,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         lines[0] = lockedTitle;
         fbClean = lines.join('\n');
       }
-      updateActiveDoc({ rawFacebookMetadata: fitFacebookDescription(ensureDocumentalEnEspanolHashtag(fbClean)) });
+      updateActiveDoc({ rawFacebookMetadata: fitFacebookDescription(ensureDocumentalEnEspanolHashtag(fbClean, activeDoc)) });
       if (pendingStage11QueueRef.current.length > 0) {
         const nextSubStage = pendingStage11QueueRef.current.shift()!;
         setAiGenerating(true);
@@ -7013,7 +7056,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         .split(/\r?\n/)
         .map((l) =>
           l
-            .replace(/^\s*(?:Opci[oó]n\s*\d+\s*[:.-]?|\d+\s*[.)-]|[-•*])\s*/i, '')
+            .replace(/^\s*(?:(?:Opci[oó]n|Option)\s*\d+\s*[:.-]?|\d+\s*[.)-]|[-•*])\s*/i, '')
             .replace(/^["«“]+|["»”]+$/g, '')
             .trim()
         )
@@ -14361,7 +14404,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         const targetStage = Number(msg.stageNumber) || activeStage;
         const rawIncomingText = String(msg.text || '');
         const text =
-          targetStage === 9 ? rawIncomingText : sanitizeBrandSafeEditorialText(rawIncomingText);
+          targetStage === 9
+            ? rawIncomingText
+            : sanitizeEditorialForDoc(rawIncomingText, activeDocRef.current || activeDoc);
         const images = Array.isArray(msg.images) ? msg.images : [];
         // A generic Gemini refusal is never a stage result: do not save it over the field
         if (
@@ -14502,16 +14547,16 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           rawBundle && !(msg.taskType === 'AUTO_RECOVER_STAGE11' && isLockedHistoricalDoc)
             ? {
                 youtube: rawBundle.youtube
-                  ? sanitizeBrandSafeEditorialText(rawBundle.youtube)
+                  ? sanitizeEditorialForDoc(rawBundle.youtube, activeDocRef.current || activeDoc)
                   : rawBundle.youtube,
                 facebook: rawBundle.facebook
-                  ? sanitizeBrandSafeEditorialText(rawBundle.facebook)
+                  ? sanitizeEditorialForDoc(rawBundle.facebook, activeDocRef.current || activeDoc)
                   : rawBundle.facebook,
                 pinnedComment: rawBundle.pinnedComment
-                  ? sanitizeBrandSafeEditorialText(rawBundle.pinnedComment)
+                  ? sanitizeEditorialForDoc(rawBundle.pinnedComment, activeDocRef.current || activeDoc)
                   : rawBundle.pinnedComment,
                 youtubeTags: rawBundle.youtubeTags
-                  ? sanitizeBrandSafeEditorialText(rawBundle.youtubeTags)
+                  ? sanitizeEditorialForDoc(rawBundle.youtubeTags, activeDocRef.current || activeDoc)
                   : rawBundle.youtubeTags,
               }
             : rawBundle;
@@ -15206,6 +15251,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   ) => {
     const baseDoc = activeDocRef.current || activeDoc;
     if (!baseDoc) return;
+    // The primary language locks when Etapa 1 is first sent to Gemini, so the process never mixes languages
+    // ("Limpiar Etapa 1" unlocks it)
+    if ([10, 1, 2, 3, 13, 14].includes(stageNum) && isNewEraDoc(baseDoc) && !baseDoc.primaryLanguageLocked) {
+      updateActiveDoc({ primaryLanguageLocked: true });
+    }
     // Every stage and every Gemini Web order runs on Gemini's Neon model (user decision 2026-11-25)
     const geminiModelName = 'Neon';
     const currentDoc = options?.overridePromptConfig
@@ -17606,7 +17656,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       !(activeDoc.clip1Line1LocationTime || '').trim() &&
       !(activeDoc.clip1Line2Hook || '').trim()
     ) {
-      const parsedClip1 = parseClip1OptionsFromRawText(rawClip1Opts);
+      const parsedClip1 = parseClip1OptionsFromRawText(rawClip1Opts, usesNeutralGraphics(activeDoc));
       if (parsedClip1.length > 0) {
         updateActiveDoc({
           clip1Line1LocationTime: parsedClip1[0].line1,
@@ -19705,7 +19755,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         type="button"
                         onClick={() => {
                           const confirmed = window.confirm(
-                            `¿Estás seguro de que deseas limpiar toda la Etapa 1 de "${activeDoc.title}"?\n\nSe borrarán:\n• Definición Histórica (Tipología, Tema Central, Tiempo/Época, Lugar y Continuidad)\n• Video de referencia, Link pegado, Comentarios marcados y Videos de investigación marcados\n• Resumen por Partes de la Proposición (Paso 1)\n• Prompt de Investigación y Resultado de Investigación Profunda (Paso 2)\n• Diseño narrativo (Paso 3) y Comprobación (Paso 4)\n• Prompt Maestro Compilado\n\n(Se conservará el Nombre del Video y su Carpeta de Descarga).`
+                            `¿Estás seguro de que deseas limpiar toda la Etapa 1 de "${activeDoc.title}"?\n\nSe borrarán:\n• Definición Histórica (Tipología, Tema Central, Tiempo/Época, Lugar y Continuidad)\n• Video de referencia, Link pegado, Comentarios marcados y Videos de investigación marcados\n• Resumen por Partes de la Proposición (Paso 1)\n• Prompt de Investigación y Resultado de Investigación Profunda (Paso 2)\n• Diseño narrativo (Paso 3) y Comprobación (Paso 4)\n• Prompt Maestro Compilado${isNewEraDoc(activeDoc) ? '\n\nEl Idioma principal se desbloquea para poder elegirlo de nuevo.' : ''}\n\n(Se conservará el Nombre del Video y su Carpeta de Descarga).`
                           );
                           if (!confirmed) return;
                           setSelectedAnalyzedVideoId('');
@@ -19826,6 +19876,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               deepResearchResult: '',
                               compiledMasterPrompt: '',
                               promptConfig: cleanedCfg,
+                              // Nothing from Etapa 1 is left, so the primary language can be chosen again
+                              ...(isNewEraDoc(activeDoc) ? { primaryLanguageLocked: false } : {}),
                             },
                             {
                               allowClearFields: [
@@ -19927,6 +19979,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         Sincronizado con el Prompt Maestro
                       </span>
                     </div>
+
+                    <PrimaryLanguageSelector
+                      doc={activeDoc}
+                      onChange={(lang) => {
+                        if (isPrimaryLanguageLocked(activeDoc)) return;
+                        updateActiveDoc(primaryLanguagePatch(activeDoc, lang));
+                      }}
+                    />
 
                     <div className="bg-emerald-950/20 border border-emerald-500/30 rounded-xl p-3 text-[11px] text-emerald-200/90 leading-relaxed flex items-center justify-between flex-wrap gap-2">
                       <span>
@@ -21710,6 +21770,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               selectedResearchCommentIds.length === 1 ? '' : 's'
                             } ×N elegido${selectedResearchCommentIds.length === 1 ? '' : 's'}${
                               (activeDoc.topic || '').trim() ? '' : ' · Tema en blanco'
+                            } · Idioma: ${PRIMARY_LANGUAGE_LABEL[docPrimaryLanguage(activeDoc)]}${
+                              isNewEraDoc(activeDoc) && isPrimaryLanguageLocked(activeDoc) ? ' 🔒' : ''
                             }`}
                             open={isStage1StepOpen('material')}
                             onToggle={() => toggleStage1Step('material')}
@@ -23930,7 +23992,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Línea 1: Ciudad, País, Tiempo (&quot;Año&quot; delante del año en dígitos o &quot;Siglo&quot; con mayúscula en romanos)
+                      {usesNeutralGraphics(activeDoc)
+                        ? 'Línea 1: Ciudad, País, Año en dígitos (solo nombres propios y cifras)'
+                        : 'Línea 1: Ciudad, País, Tiempo ("Año" delante del año en dígitos o "Siglo" con mayúscula en romanos)'}
                     </label>
                     <input
                       type="text"
@@ -23939,16 +24003,28 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         updateActiveDoc({ clip1Line1LocationTime: e.target.value })
                       }
                       onBlur={(e) => {
+                        // New documentaries keep the universal text as written (no "Año" / "Siglo" added)
+                        if (usesNeutralGraphics(activeDoc)) return;
                         const formatted = normalizeClip1Line1Format(e.target.value);
                         if (formatted && formatted !== activeDoc.clip1Line1LocationTime) {
                           updateActiveDoc({ clip1Line1LocationTime: formatted });
                         }
                       }}
-                      placeholder="Ej. Santander, España, Año 1885 | París, Francia, Siglo XIII"
+                      placeholder={
+                        usesNeutralGraphics(activeDoc)
+                          ? 'Ej. London, England, 1888 | Sevilla, España, 1519 (solo lugar y año)'
+                          : 'Ej. Santander, España, Año 1885 | París, Francia, Siglo XIII'
+                      }
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-amber-200 font-semibold"
                     />
                   </div>
 
+                  {usesNeutralGraphics(activeDoc) ? (
+                    <div className="text-[11px] text-sky-200/90 bg-sky-950/20 border border-sky-500/30 rounded-lg px-3 py-2 leading-relaxed">
+                      🌐 Documental nuevo: el letrero lleva solo el lugar y el año, sin frase de gancho, para que se lea
+                      igual en todos los idiomas del doblaje de YouTube.
+                    </div>
+                  ) : (
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1">
                       Línea 2: Título Gancho Intrigante y Revelador (Sugerente del Tema del Documental)
@@ -23961,6 +24037,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white font-bold"
                     />
                   </div>
+                  )}
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-400 mb-1">
@@ -23968,7 +24045,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     </label>
                     {(() => {
                       const parsedClip1Opts = parseClip1OptionsFromRawText(
-                        activeDoc.clip1OptionsRaw || ''
+                        activeDoc.clip1OptionsRaw || '',
+                        usesNeutralGraphics(activeDoc)
                       );
                       if (parsedClip1Opts.length === 0) return null;
                       return (
@@ -24000,9 +24078,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   <div className="text-[11px] font-bold text-amber-300">
                                     Opción {idx + 1}: {opt.line1}
                                   </div>
-                                  <div className="text-xs font-extrabold text-white mt-0.5">
-                                    {opt.line2}
-                                  </div>
+                                  {opt.line2 && (
+                                    <div className="text-xs font-extrabold text-white mt-0.5">
+                                      {opt.line2}
+                                    </div>
+                                  )}
                                 </button>
                               );
                             })}
@@ -24027,12 +24107,16 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   </h3>
                   <div className="aspect-video bg-gradient-to-b from-slate-900 via-black to-slate-950 rounded-xl border border-amber-500/40 flex flex-col items-center justify-center p-8 text-center shadow-2xl relative overflow-hidden">
                     <div className="text-xs uppercase tracking-[0.25em] text-amber-300/90 font-semibold mb-2">
-                      {normalizeClip1Line1Format(activeDoc.clip1Line1LocationTime) ||
-                        'CIUDAD, PAÍS, AÑO 1885'}
+                      {(usesNeutralGraphics(activeDoc)
+                        ? (activeDoc.clip1Line1LocationTime || '').trim()
+                        : normalizeClip1Line1Format(activeDoc.clip1Line1LocationTime)) ||
+                        (usesNeutralGraphics(activeDoc) ? 'CIUDAD, PAÍS, 1885' : 'CIUDAD, PAÍS, AÑO 1885')}
                     </div>
-                    <div className="text-xl md:text-2xl font-bold text-white tracking-wide max-w-md leading-snug drop-shadow">
-                      {activeDoc.clip1Line2Hook || 'TÍTULO GANCHO DEL DOCUMENTAL'}
-                    </div>
+                    {!usesNeutralGraphics(activeDoc) && (
+                      <div className="text-xl md:text-2xl font-bold text-white tracking-wide max-w-md leading-snug drop-shadow">
+                        {activeDoc.clip1Line2Hook || 'TÍTULO GANCHO DEL DOCUMENTAL'}
+                      </div>
+                    )}
                     <div className="absolute bottom-2.5 right-3 text-[10px] font-mono text-slate-500">
                       00:00 - 00:06 (Sin Voz Narrativa • Solo Foley)
                     </div>
@@ -29147,7 +29231,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 .split(/\r?\n/)
                 .map((l) =>
                   l
-                    .replace(/^\s*(?:Opci[oó]n\s*\d+\s*[:.-]?|\d+\s*[.)-]|[-•*])\s*/i, '')
+                    .replace(/^\s*(?:(?:Opci[oó]n|Option)\s*\d+\s*[:.-]?|\d+\s*[.)-]|[-•*])\s*/i, '')
                     .replace(/^["«“]+|["»”]+$/g, '')
                     .trim()
                 )

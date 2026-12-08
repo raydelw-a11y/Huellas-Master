@@ -1,3 +1,4 @@
+import { usesNeutralGraphics } from '../utils/docLanguage';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Film,
@@ -2481,7 +2482,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     if (initialDocOverlays && typeof initialDocOverlays.clip1Line1 === 'string') {
       return initialDocOverlays.clip1Line1;
     }
-    return normalizeClip1Line1Format(activeDoc?.clip1Line1LocationTime || '');
+    // New documentaries keep the universal card as written (place + year, no "Año")
+    return usesNeutralGraphics(activeDoc)
+      ? activeDoc?.clip1Line1LocationTime || ''
+      : normalizeClip1Line1Format(activeDoc?.clip1Line1LocationTime || '');
   });
   const [clip1Line2, setClip1Line2] = useState<string>(() => {
     if (initialDocOverlays && typeof initialDocOverlays.clip1Line2 === 'string') {
@@ -7873,11 +7877,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         }
       }
     } else if (isDocSwitch || userEditedHookDocIdRef.current !== docId) {
-      const defaultLine1 = normalizeClip1Line1Format(
+      const neutralCard = usesNeutralGraphics(activeDoc);
+      const rawDefaultLine1 =
         activeDoc.clip1Line1LocationTime ||
-          [activeDoc.historicalLocation, activeDoc.historicalTime].filter(Boolean).join(', ')
-      );
-      const defaultLine2 = activeDoc.clip1Line2Hook || activeDoc.title || '';
+        [activeDoc.historicalLocation, activeDoc.historicalTime].filter(Boolean).join(', ');
+      const defaultLine1 = neutralCard ? rawDefaultLine1 : normalizeClip1Line1Format(rawDefaultLine1);
+      // New documentaries carry no hook line: never fall back to the (internal) title there
+      const defaultLine2 = neutralCard ? activeDoc.clip1Line2Hook || '' : activeDoc.clip1Line2Hook || activeDoc.title || '';
       setClip1Line1((prev) => (isDocSwitch || !prev ? defaultLine1 : prev));
       setClip1Line2((prev) => (isDocSwitch || !prev ? defaultLine2 : prev));
     }

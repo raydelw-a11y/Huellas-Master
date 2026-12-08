@@ -44,6 +44,7 @@ import {
   detectPromptSceneHasHumanSubjects,
 } from './src/utils/smartParsers';
 import { buildShotDirectionClause } from './src/utils/shotCatalogue';
+import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish } from './src/utils/docLanguage';
 import {
   STAGE1_PASO2_SOURCE_KEY,
   STAGE1_PASO3_RESULT_KEY,
@@ -3053,6 +3054,9 @@ app.post('/api/documentaries', (req, res) => {
     status: body.status || 'planificacion',
     createdAt: now,
     updatedAt: now,
+    // New documentaries carry a primary language (Spanish by default); older ones have none
+    primaryLanguage: body.primaryLanguage === 'en' ? 'en' : 'es',
+    primaryLanguageLocked: false,
     promptConfig: body.promptConfig || {
       TIPO_PRODUCCION: 'REELS',
       SUB_OPCION_POST: 'EXPECTATIVA_ESTRENO',
@@ -3708,7 +3712,7 @@ function cleanServerVoiceoverNarrationOnly(rawText: string): string {
     ''
   );
   s = s.replace(
-    /\[\s*(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[-–—a]\s*\d{1,2}:\d{2}(?::\d{2})?)?\s*(?:\||[-–—:])[^[\]]*|(?:Intro\s+Oficial|Outro\s+Oficial|Clip\s+\d+|Hook\s+Visual|Sin\s+voz|Entrada\s+(?:exacta\s+)?de\s+la\s+voz|P[aá]rrafo\s+(?:\d+|final)|Slogan\s+(?:Completo|Corto)|Cierre\s+en\s+p[aá]rrafo|Foley|SFX|M[uú]sica|Texto\s+en\s+pantalla|Narrador|Voz\s+en\s+off|Locutor)[^[\]]*)\s*\]\s*:?\s*/gi,
+    /\[\s*(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[-–—a]\s*\d{1,2}:\d{2}(?::\d{2})?)?\s*(?:\||[-–—:])[^[\]]*|(?:Intro\s+Oficial|Outro\s+Oficial|Clip\s+\d+|Hook\s+Visual|Sin\s+voz|Entrada\s+(?:exacta\s+)?de\s+la\s+voz|P[aá]rrafo\s+(?:\d+|final)|Slogan\s+(?:Completo|Corto)|Cierre\s+en\s+p[aá]rrafo|Foley|SFX|M[uú]sica|Texto\s+en\s+pantalla|Narrador|Voz\s+en\s+off|Locutor|Narrator|Voice[\s-]?over|Paragraph\s+(?:\d+|final)|Music|On-screen\s+text)[^[\]]*)\s*\]\s*:?\s*/gi,
     ''
   );
   const outLines: string[] = [];
@@ -3717,25 +3721,25 @@ function cleanServerVoiceoverNarrationOnly(rawText: string): string {
     if (!l) continue;
     const plain = l.replace(/^#{1,6}\s+/, '').replace(/^\*+|\*+$/g, '').trim();
     if (
-      /^(?:[-—*]+\s*)?(?:ETAPA\s+\d+|PASO\s+\d+[A-Z]?|GUION\s+DE\s+(?:LA\s+)?VOZ\s+EN\s+OFF|GUION\s+NARRATIVO|VOZ\s+EN\s+OFF\s+COMPLETA|LOCUCI[OÓ]N\s+DOCUMENTAL)(?:\s*[:—\-|(].*)?$/i.test(
+      /^(?:[-—*]+\s*)?(?:ETAPA\s+\d+|PASO\s+\d+[A-Z]?|GUION\s+DE\s+(?:LA\s+)?VOZ\s+EN\s+OFF|GUION\s+NARRATIVO|VOZ\s+EN\s+OFF\s+COMPLETA|LOCUCI[OÓ]N\s+DOCUMENTAL|STAGE\s+\d+|STEP\s+\d+[A-Z]?|(?:FULL\s+)?VOICE[\s-]?OVER\s+SCRIPT|NARRATION\s+SCRIPT)(?:\s*[:—\-|(].*)?$/i.test(
         plain
       )
     ) {
       continue;
     }
-    if (/^(?:BLOQUE|SECCI[OÓ]N|CAP[IÍ]TULO|PARTE)\s+\d+\s*(?:[:.\-—|(].*)?$/i.test(plain)) continue;
-    if (/^ACTO\s+(?:[IVXLC]+|\d+)\s*(?:[:.\-—|(].*)?$/i.test(plain)) continue;
+    if (/^(?:BLOQUE|SECCI[OÓ]N|CAP[IÍ]TULO|PARTE|BLOCK|SECTION|CHAPTER|PART)\s+\d+\s*(?:[:.\-—|(].*)?$/i.test(plain)) continue;
+    if (/^(?:ACTO|ACT)\s+(?:[IVXLC]+|\d+)\s*(?:[:.\-—|(].*)?$/i.test(plain)) continue;
     if (/^[-—*_]{3,}$/.test(plain)) continue;
     if (/^\d{1,2}:\d{2}(?::\d{2})?(?:\s*[-–—a]\s*\d{1,2}:\d{2}(?::\d{2})?)?\s*(?:\|.*)?$/i.test(plain)) continue;
     if (
-      /^(?:[-—*•]+\s*)?(?:Caracteres\s+Totales|Palabras\s+Totales|Conteo\s+de\s+(?:palabras|caracteres)|Extensi[oó]n\s+(?:total|estimada|aproximada|final)|Pausas\s+Narrativas\s*:|Duraci[oó]n\s+Total\s+Estimada|Tiempo\s+Neto\s+de\s+Voz|Reporte\s+al\s+pie|¿Deseas\s+(?:pasar|continuar|que\s+proceda|avanzar)|¿Est[aá]s\s+listo\s+para\s+(?:pasar|proceder)|Por\s+favor\s+confirma\s+si\s+el\s+guion)/i.test(
+      /^(?:[-—*•]+\s*)?(?:Caracteres\s+Totales|Palabras\s+Totales|Conteo\s+de\s+(?:palabras|caracteres)|Extensi[oó]n\s+(?:total|estimada|aproximada|final)|Pausas\s+Narrativas\s*:|Duraci[oó]n\s+Total\s+Estimada|Tiempo\s+Neto\s+de\s+Voz|Reporte\s+al\s+pie|¿Deseas\s+(?:pasar|continuar|que\s+proceda|avanzar)|¿Est[aá]s\s+listo\s+para\s+(?:pasar|proceder)|Por\s+favor\s+confirma\s+si\s+el\s+guion|(?:Total\s+)?Word\s+count\b|Total\s+(?:words|characters)\b|Character\s+count\b|Estimated\s+(?:duration|length|runtime)\b|Net\s+speech\s+time\b|Would\s+you\s+like\s+(?:me\s+)?to\b|Shall\s+I\s+(?:proceed|continue|move)\b|Let\s+me\s+know\s+if\b)/i.test(
         plain
       )
     ) {
       continue;
     }
     l = l.replace(/^#{1,6}\s+/, '');
-    l = l.replace(/^\s*(?:\*+)?(?:Narrador|Voz\s+en\s+[Oo]ff|Locutor|Audio|Voiceover)\s*(?:\*+)?\s*:\s*/i, '');
+    l = l.replace(/^\s*(?:\*+)?(?:Narrador|Voz\s+en\s+[Oo]ff|Locutor|Audio|Voiceover|Voice[\s-]over|Narrator)\s*(?:\*+)?\s*:\s*/i, '');
     l = l.replace(/^\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[-–—]\s*\d{1,2}:\d{2}(?::\d{2})?)?\s*(?:\||[-–—:])\s*/, '');
     l = l.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/\s{2,}/g, ' ').trim();
     if (l) outLines.push(l);
@@ -20938,7 +20942,23 @@ Return EXCLUSIVELY a valid JSON object with this structure:
   ]
 }`;
 
-    const parts: any[] = [{ text: promptText }];
+    // English documentaries: the viewers write and read in English, so the replies go in English (the internal
+    // note for the producer stays in Spanish)
+    const replyPromptText = isDocEnglish(doc)
+      ? promptText
+          .replace('for the Spanish-language historical documentary channel', 'for the English-language historical documentary channel')
+          .replace('REPLIES IN NEUTRAL SPANISH', 'REPLIES IN NATURAL ENGLISH')
+          .replace('write IN NEUTRAL SPANISH:', 'write IN NATURAL ENGLISH (the internal note in Spanish):')
+          .replace('concise Spanish reply**', 'concise English reply**')
+          .replace('A second brief Spanish reply option', 'A second brief English reply option')
+          .replace('FOR ALL SPANISH REPLIES', 'FOR ALL ENGLISH REPLIES')
+          .replace('(e.g., siglo XIX, Felipe II, Luis XIV)', '(e.g., Philip II, Louis XIV; centuries as "the 19th century")')
+          .replace('Thousands written as digits followed by the Spanish word "mil" (e.g., 70 mil).', 'Large numbers in digits with comma separators (e.g., 70,000).')
+          .replace('ZERO exclamation marks (¡!)', 'ZERO exclamation marks (!)')
+          .replace('"Primary concise Spanish reply', '"Primary concise English reply')
+          .replace('"Alternative brief Spanish reply', '"Alternative brief English reply')
+      : promptText;
+    const parts: any[] = [{ text: replyPromptText }];
     if (imageBase64) {
       const cleanBase64 = String(imageBase64).replace(/^data:[^;]+;base64,/, '');
       parts.push({
@@ -32772,8 +32792,9 @@ app.post('/api/hook-block/build', (req, res) => {
 app.post('/api/hook-block/voice', async (req, res) => {
   try {
     const docId = String(req.body?.docId || '');
-    const text = sanitizeBrandSafeEditorialText(String(req.body?.text || '').replace(/\s+/g, ' ').trim());
     const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    const rawLine = String(req.body?.text || '').replace(/\s+/g, ' ').trim();
+    const text = isDocEnglish(doc) ? rawLine : sanitizeBrandSafeEditorialText(rawLine);
     if (!doc || text.length < 2) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
     const line = await ensureHookVoiceLine(
       docId,
@@ -34860,18 +34881,20 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
         }
       }
       const extraPatch: Record<string, any> = {};
+      // The brand-safety rewording rules are Spanish: English documentaries keep their answer as written
+      const sanitizeForThisDoc = (t: string) => (isDocEnglish(list[idx]) ? t : sanitizeBrandSafeEditorialText(t));
       // promptConfig keys written together with the result (extraPatch.promptConfig would be overwritten)
       const stage1PasoConfig: Record<string, string> = {};
       if (stageNumber === 1 || stageNumber === 2 || stageNumber === 3) {
         // What Paso 2 researched: if the topic changes later, the screen shows it as out of date
         stage1PasoConfig[STAGE1_PASO2_SOURCE_KEY] = stage1Paso2SourceFingerprint(list[idx]);
       } else if (stageNumber === STAGE1_PASO3_STAGE) {
-        const paso3 = stage1Paso3AnswerPatch(list[idx], sanitizeBrandSafeEditorialText(text));
-        Object.assign(stage1PasoConfig, paso3 ? paso3.promptConfig : { [fieldKey]: sanitizeBrandSafeEditorialText(text) });
+        const paso3 = stage1Paso3AnswerPatch(list[idx], sanitizeForThisDoc(text));
+        Object.assign(stage1PasoConfig, paso3 ? paso3.promptConfig : { [fieldKey]: sanitizeForThisDoc(text) });
         if (paso3?.targetDurationSeconds) extraPatch.targetDurationSeconds = paso3.targetDurationSeconds;
       } else if (stageNumber === STAGE1_PASO4_STAGE) {
-        const paso4 = stage1Paso4AnswerPatch(list[idx], sanitizeBrandSafeEditorialText(text));
-        Object.assign(stage1PasoConfig, paso4 ? paso4.promptConfig : { [fieldKey]: sanitizeBrandSafeEditorialText(text) });
+        const paso4 = stage1Paso4AnswerPatch(list[idx], sanitizeForThisDoc(text));
+        Object.assign(stage1PasoConfig, paso4 ? paso4.promptConfig : { [fieldKey]: sanitizeForThisDoc(text) });
         // Its @characters and @places fill the reference list while it is empty or nobody has worked on it
         const refs = paso4?.check.references ? parseReferencesFromRawText(paso4.check.references) : [];
         if (refs.length > 0 && stage1CheckMayReplaceReferences(list[idx])) {
@@ -34984,7 +35007,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
           );
         }
       } else if (stageNumber === 6) {
-        const cleanedRefText = sanitizeBrandSafeEditorialText(text);
+        const cleanedRefText = sanitizeForThisDoc(text);
         const parsedRefs = parseReferencesFromRawText(cleanedRefText);
         if (parsedRefs.length > 0) {
           const prevRefs = Array.isArray(list[idx].references) ? list[idx].references : [];
@@ -35014,7 +35037,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
         const cleanOpHeader = sanitizeOperationalHeaderServer(list[idx].operationalHeader, eng8);
         extraPatch.operationalHeader = cleanOpHeader;
         extraPatch.rawClipsText = ensureOperationalHeaderText(
-          repairBrokenBrollTags(sanitizeBrandSafeEditorialText(text)),
+          repairBrokenBrollTags(sanitizeForThisDoc(text)),
           cleanOpHeader,
           eng8
         );
@@ -35102,13 +35125,13 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
               [fieldKey]:
                 stageNumber === 4
                   ? normalizeFirstDayOfMonthInVoiceover(
-                      sanitizeBrandSafeEditorialText(
+                      sanitizeForThisDoc(
                         autoFitVoiceoverScriptToDuration(text, list[idx])
                       )
                     )
                   : stageNumber === 9
                     ? text
-                    : sanitizeBrandSafeEditorialText(text),
+                    : sanitizeForThisDoc(text),
             }),
         ...extraPatch,
         ...(nextDeepChatUrl ? { geminiDeepResearchChatUrl: nextDeepChatUrl } : {}),
