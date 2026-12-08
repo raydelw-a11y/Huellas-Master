@@ -3020,7 +3020,18 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     if (!selectedClip || !coverWanted || posterTitleLines.length === 0) return;
     let cancelled = false;
     setCoverLoading(true);
-    const timer = window.setTimeout(() => {
+    // On the iPhone (GitHub Pages + tunnel) the first ask right after the page opens can fail on the connection;
+    // without a new try the picker stayed on "se elegirá sola". Asked again a few times, further apart each time.
+    let timer = 0;
+    let attempt = 0;
+    const MAX_ATTEMPTS = 5;
+    const ask = () => {
+      attempt += 1;
+      const retry = () => {
+        if (cancelled || attempt >= MAX_ATTEMPTS) return false;
+        timer = window.setTimeout(ask, 2500 * attempt);
+        return true;
+      };
       fetch(viralApi('/api/viral-clips/cover-candidates'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -3041,18 +3052,21 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (cancelled) return;
-          if (d?.ok && Array.isArray(d.candidates)) {
+          if (d?.ok && Array.isArray(d.candidates) && d.candidates.length > 0) {
             setCoverCandidates({
               candidates: d.candidates,
               bestClipSec: typeof d.bestClipSec === 'number' ? d.bestClipSec : null,
             });
+            setCoverLoading(false);
+            return;
           }
+          if (!retry()) setCoverLoading(false);
         })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setCoverLoading(false);
+        .catch(() => {
+          if (!cancelled && !retry()) setCoverLoading(false);
         });
-    }, 900);
+    };
+    timer = window.setTimeout(ask, 900);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
