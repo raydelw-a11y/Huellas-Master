@@ -637,12 +637,32 @@ export function ViralTrailerPanel(props: {
     if (!coverOpen || coverCands || !trailerFile || offline) return;
     let cancelled = false;
     setCoverLoading(true);
-    fetch(api(`/api/viral-clips/trailer/cover-candidates?docId=${encodeURIComponent(docId)}&slot=${slot}`), { cache: 'no-store' })
-      .then((r) => r.json().catch(() => ({})))
+    // Asked again when it fails (12/08/2026: on the iPhone the first try, while the Mac cut ~40 frames from the 4K
+    // clips, could die in the tunnel and the picker stayed empty; the Mac keeps cutting, so a later try is quick)
+    let attempt = 0;
+    let retryTimer = 0;
+    const MAX_ATTEMPTS = 5;
+    const ask = (): Promise<any> => {
+      attempt += 1;
+      return fetch(api(`/api/viral-clips/trailer/cover-candidates?docId=${encodeURIComponent(docId)}&slot=${slot}`), { cache: 'no-store' })
+        .then((r) => r.json().catch(() => ({})))
+        .catch(() => ({ ok: false, unreachable: true }))
+        .then((d) => {
+          if (cancelled || d?.ok || attempt >= MAX_ATTEMPTS) return d;
+          return new Promise((resolve) => {
+            retryTimer = window.setTimeout(() => resolve(ask()), 3000 * attempt);
+          });
+        });
+    };
+    ask()
       .then((d) => {
         if (cancelled || docIdRef.current !== docId) return;
         if (!d?.ok) {
-          notify(`⚠️ ${d?.error || 'No se pudieron preparar las portadas.'}`);
+          notify(
+            d?.unreachable
+              ? '⚠️ No se pudo conectar con la Mac para preparar las portadas.'
+              : `⚠️ ${d?.error || 'No se pudieron preparar las portadas.'}`
+          );
           return;
         }
         setCoverPick(null);
@@ -666,6 +686,8 @@ export function ViralTrailerPanel(props: {
       });
     return () => {
       cancelled = true;
+      window.clearTimeout(retryTimer);
+      setCoverLoading(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coverOpen, coverCands, trailerFile, docId, offline]);
@@ -1308,7 +1330,11 @@ export function ViralTrailerPanel(props: {
             {trailer.savedInDocFolder && <p className="text-[11px] text-slate-400">Guardado en 07_Viral_Clips: {String(trailer.savedInDocFolder).split('/').pop()}</p>}
             {scriptNewerThanTrailer && <p className="text-[11px] text-amber-300">El guion cambió después de este montaje: pulsa «Montar de nuevo» para aplicarlo.</p>}
             <a
-              href={media(String(trailer.url || ''))}
+              href={media(
+                `${String(trailer.url || '')}?download=${encodeURIComponent(
+                  String(trailer.savedInDocFolder || trailer.fileName).split('/').pop() || 'trailer.mp4'
+                )}`
+              )}
               download={String(trailer.savedInDocFolder || trailer.fileName).split('/').pop()}
               className="inline-block px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200"
             >

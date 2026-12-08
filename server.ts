@@ -24526,6 +24526,13 @@ for (const d of [VIRAL_CLIPS_DIR, VIRAL_UPLOADS_DIR, VIRAL_YOUTUBE_DIR, VIRAL_EX
   }
 }
 
+// "?download=<name>": saved as a file with that name instead of opened. The page lives on another origin (GitHub
+// Pages), where a link's "download" attribute is ignored: without this the button only opened the video (12/08/2026).
+app.use('/viral-clips-media', (req, res, next) => {
+  const name = path.basename(String(req.query.download || '')).trim();
+  if (name) res.attachment(name);
+  next();
+});
 app.use('/viral-clips-media', express.static(VIRAL_CLIPS_DIR));
 // Fonts of the documentaries' designs, for the page's preview (only the files of the fonts list)
 app.get('/api/viral-clips/font/:file', (req, res) => {
@@ -31700,6 +31707,11 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
       job.step = 'Listo';
       job.pct = 100;
       job.finishedAt = Date.now();
+      // The cover picker's frames are cut now, while the clips are still downloaded: the first time they were
+      // asked for took ~40 s from the 4K clips, and through the iPhone's tunnel the picker stayed empty (12/08/2026)
+      fetch(
+        `http://127.0.0.1:${PORT}/api/viral-clips/trailer/cover-candidates?docId=${encodeURIComponent(docId)}&slot=${viralTrailerSlotParam(req.body?.slot)}`
+      ).catch(() => {});
     })
     .catch((err: any) => {
       job.status = 'error';
