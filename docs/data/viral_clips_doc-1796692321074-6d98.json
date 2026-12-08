@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796692321074-6d98",
-  "savedAt": 1796745741063,
+  "savedAt": 1796747213908,
   "selectedClipId": "vc-1796743107880-0",
   "selectedClipAt": 1796743107938,
   "youtubeUrl": "https://youtu.be/muZvqVzTTQ4",
@@ -22,6 +22,7 @@
     "source": "gemini",
     "reason": "La tipografía condensada moderna junto al blanco acero y el azul cristal evocan la ingeniería y la atmósfera corporativa de los rascacielos de Nueva York en 1999."
   },
+  "clipSpeed": 1.25,
   "clips": [
     {
       "id": "vc-1796743107880-0",
