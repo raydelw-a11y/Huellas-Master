@@ -10162,6 +10162,8 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       filePath: string;
       startSec: number;
       durationSec: number;
+      /** Second of the song the block starts from (0 = its beginning; the CapCut imports' blocks, scripts/capcut-remix-audio.ts) */
+      sourceStartSec: number;
       volume?: number;
       fadeInSec: number;
       fadeOutSec: number;
@@ -10200,6 +10202,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
             filePath: foundTrackPath,
             startSec: Math.max(0, Number(mt.startSec ?? mt.start ?? 0)),
             durationSec: Math.max(10, Number(mt.durationSec ?? mt.duration ?? 90)),
+            sourceStartSec: Math.max(0, Number(mt.sourceStartSec) || 0),
             volume: normalizedVol,
             fadeInSec:
               mt.fadeInSec !== undefined && mt.fadeInSec !== null
@@ -10446,7 +10449,11 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         // Intro Opción B (mid-timeline Intro): the song never sounds during the Intro. It fades out before it,
         // stops, and resumes after it from the point where it stopped, fading back in (same as the editor,
         // utils/audioMix musicSourceSecAtTimeline / introMusicGainAtTimeline). Times below are local to the block.
-        let songSourceChain = `[${nextInputIdx}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${dur},asetpts=N/SR/TB`;
+        // A block can start further into its song (sourceStartSec); 0 = from the song's beginning, as always
+        const songOffsetSec = Math.max(0, Number(mItem.sourceStartSec) || 0);
+        const songHead =
+          songOffsetSec > 0.0005 ? `,atrim=start=${songOffsetSec.toFixed(4)},asetpts=PTS-STARTPTS` : '';
+        let songSourceChain = `[${nextInputIdx}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo${songHead},atrim=0:${dur},asetpts=N/SR/TB`;
         let introGainFilter = '';
         if (midTimelineIntroBounds && midTimelineIntroBounds.durationSec > 0.05) {
           const introS = midTimelineIntroBounds.startSec - mItem.startSec;
@@ -10458,7 +10465,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
             // The block covers part of the Intro: song[0..A] + silence for the covered part + song from A on
             const tail = Math.max(0, dur - gapB);
             const parts: string[] = [];
-            const pre: string[] = [`[${nextInputIdx}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo`];
+            const pre: string[] = [`[${nextInputIdx}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo${songHead}`];
             const hasP1 = gapA > 0.02;
             const hasP2 = tail > 0.02;
             const splitN = (hasP1 ? 1 : 0) + (hasP2 ? 1 : 0);

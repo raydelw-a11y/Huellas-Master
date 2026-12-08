@@ -12,6 +12,8 @@
  *     renames or copies its clips, and only this importer writes its 9:16 recipe), with the text of each scene
  *     taken from the corrected subtitles.
  *  4. Saves the 9:16 recipe through the local-only route /api/capcut-import/recipe.
+ *  5. Makes the sound again from the folder's own voice, songs and scenes, with music where CapCut left none
+ *     (scripts/capcut-remix-audio.ts, 12/08/2026); --no-remix keeps CapCut's mix as it is.
  *
  * Usage (the server must be running on this Mac):
  *   npx tsx scripts/import-capcut-doc.ts --folder "<…/Videos/Video 73 Cruzadas de Antioquia>" \
@@ -621,6 +623,20 @@ const main = async () => {
   const recJson: any = await rec.json().catch(() => ({}));
   if (!rec.ok || !recJson.ok) throw new Error(`No se pudo guardar el montaje: ${JSON.stringify(recJson)}`);
   console.log(`Montaje 9:16 guardado (${scenes.length} escenas).`);
+
+  // The sound made again from the folder's voice, songs and scenes, with music where CapCut left none
+  // (scripts/capcut-remix-audio.ts). If it cannot be done, the clips keep CapCut's mix.
+  if (!flag('no-remix')) {
+    console.log('Rehaciendo el sonido para los Viral Clips (voz, canciones y sonido de las escenas)...');
+    try {
+      execFileSync(process.execPath, [path.join(APP, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join(APP, 'scripts', 'capcut-remix-audio.ts'), '--doc', docId], {
+        stdio: 'inherit',
+      });
+    } catch {
+      console.log('No se pudo rehacer el sonido: los Viral Clips usan la mezcla de CapCut tal cual. Se puede repetir con:');
+      console.log(`  npx tsx scripts/capcut-remix-audio.ts --doc ${docId}`);
+    }
+  }
 };
 
 /** Logo and clip animation of the viral clips: the ones of the newest recipe of a documentary made in the app */
