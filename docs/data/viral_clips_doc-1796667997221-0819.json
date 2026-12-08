@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796667997221-0819",
-  "savedAt": 1796691986988,
+  "savedAt": 1796693653779,
   "selectedClipId": "vc-1796680539462-0",
   "selectedClipAt": 1796680539519,
   "youtubeUrl": "https://youtu.be/PPgK7kuznm0",
@@ -9,7 +9,7 @@
     "captionFont": "passion_one",
     "titleColor": "#F2E6D0",
     "titleAccentColor": "#D9381E",
-    "captionColor": "#F2E6D0",
+    "captionColor": "#FFE600",
     "captionActiveColor": "#F59E0B",
     "texture": "stone",
     "textureAmount": 22,
@@ -19,8 +19,8 @@
     "captionAnimation": "pop",
     "titleShrink": "drop",
     "captionEdge": "thick",
-    "source": "gemini",
-    "reason": "La tipografía uncial con textura de piedra caliza, tonos pergamino, carmesí cruzado y ámbar de antorcha evoca la crudeza medieval, la fe desesperada y las murallas de Antioquía en 1098."
+    "source": "manual",
+    "reason": ""
   },
   "clips": [
     {
