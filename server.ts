@@ -31699,6 +31699,16 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
   const recipe =
     req.body?.recipe || readJsonSafe(viralTrailerDraftFile(tid))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe;
   if (!recipe) return res.status(400).json({ ok: false, error: 'Este tráiler todavía no tiene guion.' });
+  // A cover picked on the page and not saved yet: this montage puts it (the montage keeps the saved one)
+  const pickedCover = req.body?.cover;
+  if (pickedCover && Number(pickedCover.clip) > 0 && Number.isFinite(Number(pickedCover.sec))) {
+    const stateFile = path.join(viralTrailerDirFor(tid), 'trailer.json');
+    const saved = readJsonSafe(stateFile);
+    if (saved) {
+      saved.cover = { clip: Number(pickedCover.clip), sec: Number(pickedCover.sec) };
+      writeFileAtomicUtf8(stateFile, JSON.stringify(saved));
+    }
+  }
   const job: ViralTrailerJob = { docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
   viralTrailerJobs.set(tid, job);
   renderViralTrailer(tid, recipe, job)

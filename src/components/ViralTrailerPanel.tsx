@@ -186,7 +186,8 @@ export function ViralTrailerPanel(props: {
   const [waitingScriptSince, setWaitingScriptSince] = useState(0);
   const [phase, setPhase] = useState<'' | 'song' | 'render' | 'cover'>('');
   // The trailer's cover (its last frame): the frames it can be taken from, as for the other viral clips
-  const [coverOpen, setCoverOpen] = useState(false);
+  // The cover picker is always open under a finished trailer, as in Viral Clips (12/08/2026)
+  const coverOpen = true;
   const [coverCands, setCoverCands] = useState<{
     candidates: Array<{ clip: number; sec: number; role: string; url: string; trailerSec: number }>;
     chosen: { clip: number; sec: number } | null;
@@ -608,11 +609,14 @@ export function ViralTrailerPanel(props: {
         }
       }
       setPhase('render');
+      // A cover picked and not saved yet goes into this montage, as a picked cover goes into a clip saved in Viral Clips
+      const picked = coverPick && coverCands ? coverCands.candidates.find((c) => c.trailerSec === coverPick.sec) : undefined;
       const resp = await fetch(api('/api/viral-clips/trailer/render'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, slot }),
+        body: JSON.stringify({ docId, slot, ...(picked ? { cover: { clip: picked.clip, sec: picked.sec } } : {}) }),
       });
+      if (picked) setCoverPick(null);
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) {
         setPhase('');
@@ -1343,18 +1347,12 @@ export function ViralTrailerPanel(props: {
           </div>
           {!offline && (
             <div className="flex-1 min-w-[320px] space-y-2">
-              <button
-                type="button"
-                onClick={() => setCoverOpen((o) => !o)}
-                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-amber-500/40 text-amber-200 font-bold"
-              >
-                🖼️ Portada (último fotograma) {coverOpen ? '▲' : '▼'}
-              </button>
+              <p className="font-bold text-amber-200">🖼️ Portada (último fotograma)</p>
               {coverOpen && (
                 <div className="space-y-2">
                   <p className="text-[11px] text-slate-400">
-                    Elige el fotograma de la portada, como en los demás Viral Clips, y pulsa «Guardar portada». Se cambia sin montar el
-                    tráiler de nuevo, y se mantiene si lo vuelves a montar.
+                    Elige el fotograma de la portada, como en los Viral Clips: se aplica al pulsar «Guardar el tráiler» (o al montarlo de
+                    nuevo), y se mantiene en los montajes siguientes.
                   </p>
                   {coverLoading && <p className="text-[11px] text-amber-200">Preparando los fotogramas…</p>}
                   {coverCands?.needsMontage && (
@@ -1396,7 +1394,7 @@ export function ViralTrailerPanel(props: {
                               }}
                               className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-black disabled:opacity-40"
                             >
-                              {phase === 'cover' ? '⏳ Guardando la portada…' : '💾 Guardar portada'}
+                              {phase === 'cover' ? '⏳ Guardando el tráiler…' : '💾 Guardar el tráiler'}
                             </button>
                             {dirty && !working && (
                               <button type="button" onClick={() => setCoverPick(null)} className="text-[11px] text-slate-400 hover:text-slate-200">
@@ -1405,7 +1403,7 @@ export function ViralTrailerPanel(props: {
                             )}
                             <span className="text-[11px] text-slate-400">
                               {dirty
-                                ? 'Sin guardar: el tráiler sigue con su portada de antes.'
+                                ? 'Portada nueva elegida: pulsa «Guardar el tráiler» para aplicarla.'
                                 : `Guardada: ${coverCands.chosen ? `escena ${coverCands.chosen.clip}` : 'la automática (la última escena, oscurecida)'}.`}
                             </span>
                           </div>
