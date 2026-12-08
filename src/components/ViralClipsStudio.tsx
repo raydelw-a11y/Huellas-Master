@@ -2016,7 +2016,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       // changeable by hand afterwards
       parsedStyle =
         parsed?.style && typeof parsed.style === 'object'
-          ? normalizeViralStyle({ ...parsed.style, captionActiveColor: parsed.style.titleAccentColor || parsed.style.captionActiveColor, source: 'gemini' })
+          ? normalizeViralStyle({
+              ...parsed.style,
+              // (and the captions take the title's own colour)
+              captionColor: parsed.style.titleColor || parsed.style.captionColor,
+              captionActiveColor: parsed.style.titleAccentColor || parsed.style.captionActiveColor,
+              source: 'gemini',
+            })
           : null;
     } catch {
       parsedList = [];
