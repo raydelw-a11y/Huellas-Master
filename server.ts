@@ -141,6 +141,7 @@ import {
   type TrailerMusicAnalysis,
 } from './server/trailerSound';
 import { buildHookFfmpeg, buildHookSoundStems, hookWordsAss, type HookShotSource } from './server/hookBlock';
+import { musicTracksWithGapFills } from './server/musicGapFill';
 import {
   HOOK_FPS,
   hookCaptions,
@@ -28718,6 +28719,33 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     if (slot.dur > 0) running = slot.start + slot.dur;
     slots.push(slot);
   }
+  // Music where the documentary has none (this copy only, for its viral clips): the user's rule of 12/08/2026,
+  // server/musicGapFill.ts. A documentary without any song block keeps its silence.
+  try {
+    const timelineEnd = slots.reduce((m, sl) => (sl.dur > 0 ? Math.max(m, sl.start + sl.dur) : m), 0);
+    const songDurs = viralSongDurations(rootFolder);
+    // Every song the documentary uses must be readable here (one only in iCloud would look like a gap)
+    const usesKnownSongs = (Array.isArray(body.musicTracks) ? body.musicTracks : []).every((t: any) =>
+      songDurs.has(Number(t?.trackNumber || 0))
+    );
+    const filled = usesKnownSongs
+      ? musicTracksWithGapFills(
+          body.musicTracks,
+          songDurs,
+          timelineEnd,
+          Number(body.sunoMasterVolume) > 0 ? Number(body.sunoMasterVolume) : 0.12589
+        )
+      : { tracks: body.musicTracks, fills: [], gaps: [] };
+    if (filled.fills.length > 0) {
+      body.musicTracks = filled.tracks;
+      console.log(
+        `[ViralClips] Música en los tramos sin canción (${docId}): ` +
+          filled.fills.map((f) => `canción ${f.track} desde su segundo ${f.srcStart.toFixed(0)} en ${f.mixStart.toFixed(0)}–${f.mixEnd.toFixed(0)} s`).join('; ')
+      );
+    }
+  } catch (e) {
+    console.warn('[ViralClips] No se pudo rellenar la música de los tramos sin canción:', e);
+  }
   // A scene, with its neighbours: fades and joins are decided looking at the scene before and the one after
   const cleanClips = clips.map((c) => {
     const { videoUrl, videoDataUrl, opticalFlowUrl, ...rest } = c || {};
@@ -28753,6 +28781,47 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   return info;
 }
 /** The voice and the songs of the documentary as they are on disk (a new voice file makes every stretch old). */
+/**
+ * How long each of a documentary's songs lasts, by its number, found exactly as the exporter finds them ("Pista 2…",
+ * "Canción_3…": the first file of that number in 02_Audio, Audio or the folder itself). A song only in iCloud is
+ * left out (reading it would make the Mac wait for the download).
+ */
+const viralSongDurCache = new Map<string, number>();
+function viralSongDurations(rootFolder: string): Map<number, number> {
+  const out = new Map<number, number>();
+  if (!rootFolder) return out;
+  for (const dir of [path.join(rootFolder, '02_Audio'), path.join(rootFolder, 'Audio'), rootFolder]) {
+    let names: string[] = [];
+    try {
+      if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) continue;
+      names = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const f of names) {
+      if (!/\.(mp3|m4a|wav)$/i.test(f)) continue;
+      const m = f.normalize('NFC').match(/(?:canci[oó_]n|suno|flowmusic|flow_music|musica|pista|track)[_\-\s]*0*(\d+)/i);
+      if (!m) continue;
+      const n = parseInt(m[1], 10);
+      if (out.has(n) || !(n > 0)) continue;
+      const file = path.join(dir, f);
+      try {
+        const st = fs.statSync(file);
+        if (isDatalessIcloudStub(f, st)) continue;
+        const key = `${file}|${st.size}|${Math.round(st.mtimeMs)}`;
+        let dur = viralSongDurCache.get(key);
+        if (dur === undefined) {
+          const r = spawnSync(getFfmpegPath(), ['-hide_banner', '-i', file], { encoding: 'utf8', timeout: 20000 });
+          const d = String(r.stderr || '').match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+          dur = d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0;
+          viralSongDurCache.set(key, dur);
+        }
+        if (dur > 1) out.set(n, dur);
+      } catch {}
+    }
+  }
+  return out;
+}
 function viralDocAudioStamp(info: ViralRecipeInfo): string {
   const hit = viralAudioStampCache.get(info.docId);
   if (hit && Date.now() - hit.at < 5000) return hit.stamp;
@@ -30083,9 +30152,18 @@ function viralTrailerOtherRule(tid: string, template: TrailerTemplate): string {
     ),
   ];
   const name = other.template === 'timeline' ? 'TIMELINE' : 'EPIC';
+  // Its closing question: the last line that asks something, before the end card (Video 33: both trailers
+  // ended asking who keeps the San José's treasure, 12/08/2026)
+  const spoken = lines.filter((l: any) => !/documental completo/i.test(String(l?.text || '')));
+  const question = [...spoken].reverse().find((l: any) => /[¿?]/.test(String(l?.text || '')))?.text || spoken[spoken.length - 1]?.text;
+  const otherComment = String(r.pinnedComment || '');
   return [
     `THE DOCUMENTARY ALREADY HAS ANOTHER TRAILER (${name}), posted apart from this one, so this one must feel like a DIFFERENT trailer, never a copy of it.`,
     `Its title is "${clean(r.title, 60)}": use another title. Its hook is "${clean(lines[0]?.text, 160)}": open on a different person, moment or contradiction of the story.`,
+    question
+      ? `ITS CLOSING QUESTION is "${clean(question, 200)}": end this one on a DIFFERENT open question, about another unknown the documentary answers (why or how instead of who, another protagonist, another consequence, what is still missing), and lead the lines before it toward that question. Never the same question in other words: it must point at a different unknown.`
+      : '',
+    otherComment ? `Its pinned comment asks "${clean(otherComment, 200)}": the pinned comment of this one asks something else.` : '',
     other.template === template
       ? `Both trailers use the same template: build this one around another thread of the story (another protagonist, another turning point at its center), with other figures and other facts where the VOICE texts allow it.`
       : '',

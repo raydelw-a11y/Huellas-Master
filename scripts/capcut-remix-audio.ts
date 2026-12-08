@@ -27,6 +27,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { planMusicGapFills } from '../server/musicGapFill';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FF = path.join(APP, 'node_modules', 'ffmpeg-static', 'ffmpeg');
@@ -45,10 +46,6 @@ const MUSIC_VOLUME = 0.12589;
 const VOICE_GAIN_DB = 5;
 const SCENE_SOUND_LEVEL = 0.2;
 const CROSSFADE_SEC = 3;
-/** A stretch without music shorter than this is left as it is */
-const MIN_GAP_SEC = 8;
-/** Pieces of a song used to fill a gap are never shorter than this */
-const MIN_FILL_PIECE_SEC = 15;
 
 // ---------------------------------------------------------------------------------------------------------
 // Sound helpers
@@ -616,64 +613,9 @@ function separateOverlaps(placements: Placement[]): Placement[] {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// 3. Music where CapCut left none
+// 3. Music where CapCut left none: server/musicGapFill.ts (the same rule the server uses for the documentaries
+//    made in the app)
 // ---------------------------------------------------------------------------------------------------------
-function fillGaps(placements: Placement[], songs: Map<number, { file: string; dur: number }>, mixDur: number) {
-  const sorted = placements.slice().sort((a, b) => a.mixStart - b.mixStart);
-  // What of each song is already heard
-  const used = new Map<number, Array<[number, number]>>();
-  const markUsed = (track: number, a: number, b: number) => {
-    const list = used.get(track) || [];
-    list.push([a, b]);
-    used.set(track, list);
-  };
-  for (const p of sorted) markUsed(p.track, p.srcStart, p.srcStart + (p.mixEnd - p.mixStart));
-  const unusedOf = (track: number): Array<[number, number]> => {
-    const dur = songs.get(track)!.dur;
-    const list = (used.get(track) || []).slice().sort((a, b) => a[0] - b[0]);
-    const free: Array<[number, number]> = [];
-    let cur = 0;
-    for (const [a, b] of list) {
-      if (a - cur >= MIN_FILL_PIECE_SEC) free.push([cur, a]);
-      cur = Math.max(cur, b);
-    }
-    if (dur - cur >= MIN_FILL_PIECE_SEC) free.push([cur, dur]);
-    return free;
-  };
-  // The stretches without music
-  const gaps: Array<[number, number]> = [];
-  let cur = 0;
-  for (const p of sorted) {
-    if (p.mixStart - cur >= MIN_GAP_SEC) gaps.push([cur, p.mixStart]);
-    cur = Math.max(cur, p.mixEnd);
-  }
-  if (mixDur - cur >= MIN_GAP_SEC) gaps.push([cur, mixDur]);
-  const fills: Placement[] = [];
-  for (const [ga, gb] of gaps) {
-    const before = sorted.filter((p) => p.mixEnd <= ga + 0.5).pop();
-    const after = sorted.find((p) => p.mixStart >= gb - 0.5);
-    let t = ga;
-    while (gb - t >= 1) {
-      const need = gb - t;
-      // The longest part of a song not heard yet, else the song before the gap again from its start
-      let pick: { track: number; a: number; b: number } | null = null;
-      for (const tr of songs.keys()) {
-        for (const [a, b] of unusedOf(tr)) if (!pick || b - a > pick.b - pick.a) pick = { track: tr, a, b };
-      }
-      if (!pick) {
-        const tr = (before || after || sorted[0])?.track ?? [...songs.keys()][0];
-        pick = { track: tr, a: 0, b: songs.get(tr)!.dur };
-      }
-      let len = Math.min(need, pick.b - pick.a);
-      // Never a last piece too short to be worth it: the one before stretches into it instead
-      if (need - len > 0 && need - len < MIN_FILL_PIECE_SEC && pick.b - pick.a >= need) len = need;
-      fills.push({ track: pick.track, file: songs.get(pick.track)!.file, mixStart: t, mixEnd: t + len, srcStart: pick.a, fill: true });
-      markUsed(pick.track, pick.a, pick.a + len);
-      t += len;
-    }
-  }
-  return { fills, gaps };
-}
 
 // ---------------------------------------------------------------------------------------------------------
 // Main
@@ -797,7 +739,9 @@ const main = async () => {
   for (const p of placements) {
     say(`Canción ${p.track}: ${p.mixStart.toFixed(1)}–${p.mixEnd.toFixed(1)} s del video, desde su segundo ${p.srcStart.toFixed(1)}`);
   }
-  const { fills, gaps } = fillGaps(placements, songs, mixDur);
+  const plan = planMusicGapFills(placements, new Map([...songs].map(([n, s]) => [n, s.dur])), mixDur);
+  const fills: Placement[] = plan.fills.map((f) => ({ ...f, file: songs.get(f.track)!.file }));
+  const gaps = plan.gaps;
   say(`Sin música en CapCut: ${gaps.map(([a, b]) => `${a.toFixed(0)}–${b.toFixed(0)} s`).join(', ') || 'ningún tramo'}`);
   for (const f of fills) say(`  relleno: canción ${f.track} desde su segundo ${f.srcStart.toFixed(1)} en ${f.mixStart.toFixed(1)}–${f.mixEnd.toFixed(1)} s`);
 
