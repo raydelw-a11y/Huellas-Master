@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-09T04:02:25.807Z",
+    "updatedAt": "2026-12-09T04:02:59.967Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -38,7 +38,7 @@
       "REMOTE_GEMINI_STAGE_ERROR": "",
       "FIELD_CLEARED_AT_deepResearchResult": "0",
       "DEEP_RESEARCH_RESULT_UPDATED_AT": "1796788269438",
-      "DURACION_TOTAL_SEGUNDOS": "1200",
+      "DURACION_TOTAL_SEGUNDOS": "1800",
       "DURACION_MANUAL_CONFIRMADA": "SI"
     },
     "compiledMasterPrompt": "",
@@ -46,7 +46,7 @@
     "typology": "2. Un lugar histórico + 8. Una curiosidad + 6. Una conciencia o realidad colectiva",
     "historicalTime": "Year 1999",
     "historicalLocation": "World Trade Center, Lower Manhattan, New York City, United States",
-    "targetDurationSeconds": 1200,
+    "targetDurationSeconds": 1800,
     "clipDurationMode": "8_SEGUNDOS",
     "clip1SyncMode": "VOZ_EN_CLIP_2",
     "clip1DurationSeconds": 6,
