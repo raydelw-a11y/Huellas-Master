@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-09T01:33:49.432Z",
+    "updatedAt": "2026-12-09T01:33:54.957Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -19,7 +19,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "UBICACION_INTRO_MARCA": "INTRO_POST_GANCHO",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
-      "PROMPTS_RESTORED_AT": "1796780029432",
+      "PROMPTS_RESTORED_AT": "1796780034957",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "GEMINI_CHAT_URL": "https://gemini.google.com/app/bdee564ddf4bf54b",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Se quitó la marca de B-roll antigua de los clips 4, 18, 28, 39, 43, 47: en esta generación Gemini escribió clip de video para ellos.",
@@ -299,6 +299,17 @@
     "geminiChatTitle": "Prueba",
     "docGraphics": [
       {
+        "id": "date_card_mxfgfvot_sfyew",
+        "startSec": 7.95,
+        "durationSec": 6,
+        "editedAt": 1796780034605,
+        "kind": "date_card",
+        "line1": "Año 1209",
+        "line2": "Puente de Londres, Inglaterra",
+        "position": "lower_left",
+        "anchorSpoken": "Año 1209, Puente de Londres, Inglaterra."
+      },
+      {
         "id": "date_card_mx7vizkw_6mf0a",
         "startSec": 230.96,
         "durationSec": 6,
@@ -379,6 +390,17 @@
         "anchorSpoken": "En 1683"
       },
       {
+        "id": "date_card_mxfgfvot_hbxee",
+        "startSec": 877.82,
+        "durationSec": 6,
+        "editedAt": 1796780034605,
+        "kind": "date_card",
+        "line1": "350",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "Durante 350"
+      },
+      {
         "id": "date_card_mx7vizkw_2ij6t",
         "startSec": 963.14,
         "durationSec": 6,
@@ -397,12 +419,35 @@
         "line2": "",
         "position": "center",
         "anchorSpoken": "primero de agosto de 1831"
+      },
+      {
+        "id": "date_card_mxfgfvot_k3bgt",
+        "startSec": 1525.15,
+        "durationSec": 6,
+        "editedAt": 1796780034605,
+        "kind": "date_card",
+        "line1": "1758 – 1762",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "Entre 1758 y 1762"
+      },
+      {
+        "id": "date_card_mxfgfvot_07zlm",
+        "startSec": 1837.55,
+        "durationSec": 6,
+        "editedAt": 1796780034605,
+        "kind": "date_card",
+        "line1": "1968",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "En 1968"
       }
     ],
     "docGraphicsAuto": {
       "quoteKeys": [],
       "screenKeys": [],
-      "datesSig": "v2|6333:4ytubc"
+      "datesSig": "v3|6333:4ytubc",
+      "openingDateCard": true
     },
     "clipFaces": {
       "02_B_Roll_STATIC_PAN_LEFT_Broll_4K.mp4": {
