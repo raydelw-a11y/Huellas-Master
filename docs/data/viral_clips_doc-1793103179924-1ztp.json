@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793103179924-1ztp",
-  "savedAt": 1796679713738,
+  "savedAt": 1796842648172,
   "selectedClipId": "vc-1796265450468-2",
   "selectedClipAt": 1796678524553,
   "youtubeUrl": "https://youtu.be/7oexZOHGQ8k",
@@ -51,6 +51,22 @@
       "published": true,
       "publishedAt": "2026-12-03T13:33:35.826Z",
       "publishedChangedAt": 1796304815826,
+      "textsByLang": {
+        "es": {
+          "title": "Siglo XIII: los cosméticos con plomo y arsénico de las princesas",
+          "hookBannerText": "SIGLO XIII: MAQUILLAJE DE PLOMO Y ARSÉNICO",
+          "socialCaption": "En las cortes europeas del siglo XIII, lucir una piel pálida y una frente despejada exigía cubrirse el rostro cada mañana con albayalde de plomo y pasta hirviendo de arsénico con cal viva. Aquellas fórmulas del tratado de la Trotula provocaban quemaduras químicas, dañaban el sistema nervioso y se combinaban con belladona tóxica para dilatar las pupilas. ¿Qué otros sacrificios físicos imponía el protocolo diario dentro del palacio?",
+          "hashtags": "#CosmeticosToxicos #BellezaMedieval #VenenoReal #ModaGotica #SecretosCorte",
+          "pinnedComment": "🧪 ¿Cuál de estos rituales de belleza medievales te pareció más aterrador: el plomo o la pasta de arsénico?"
+        },
+        "en": {
+          "title": "13th Century: The Lead and Arsenic Makeup of Princesses",
+          "hookBannerText": "13TH CENTURY: PRINCESSES WORE LEAD AND ARSENIC",
+          "socialCaption": "In 13th-century European courts, pale skin and a smooth, high forehead meant coating the face every morning with lead white and a scalding paste of arsenic and quicklime. These recipes from the Trotula treatise caused chemical burns, damaged the nervous system, and were paired with toxic belladonna to dilate the pupils. What other physical sacrifices did daily palace protocol demand?",
+          "hashtags": "#ToxicCosmetics #MedievalBeauty #RoyalPoison #GothicFashion #CourtSecrets",
+          "pinnedComment": "🧪 Which medieval beauty ritual sounds scarier to you: the lead or the arsenic paste?"
+        }
+      },
       "downloaded": true
     },
     {
@@ -82,6 +98,22 @@
       "published": true,
       "publishedAt": "2026-12-07T20:29:54.874Z",
       "publishedChangedAt": 1796675394874,
+      "textsByLang": {
+        "es": {
+          "title": "Amiens, 1193: la noche de bodas que desató una crisis en Francia",
+          "hookBannerText": "FRANCIA, 1193: LA NOCHE DE BODAS CON TESTIGOS",
+          "socialCaption": "En las cortes del siglo XIII no existía la intimidad conyugal, pues obispos y cortesanos bendecían el lecho nupcial y aguardaban tras las cortinas como testigos legales. En agosto de 1193, tras su noche de bodas en Amiens, el rey Felipe II Augusto tembló en plena misa, acusó brujería y exigió anular su matrimonio con Ingeborg de Dinamarca. ¿Qué terrible destino aguardaba a una reina cuando el rey decidía rechazarla?",
+          "hashtags": "#FelipeSegundo #IngeborgDinamarca #NocheBodas #EscandaloReal #HistoriaFrancia",
+          "pinnedComment": "🕯️ ¿Crees que el rechazo de Felipe II Augusto fue superstición o una excusa política?"
+        },
+        "en": {
+          "title": "Amiens, 1193: The Wedding Night That Sparked a Crisis in France",
+          "hookBannerText": "FRANCE, 1193: A WEDDING NIGHT WITH WITNESSES",
+          "socialCaption": "In 13th-century courts there was no such thing as marital privacy: bishops and courtiers blessed the bridal bed and waited behind the curtains as legal witnesses. In August 1193, after his wedding night in Amiens, King Philip II Augustus trembled in the middle of Mass, cried witchcraft, and demanded an annulment of his marriage to Ingeborg of Denmark. What grim fate awaited a queen once the king decided to reject her?",
+          "hashtags": "#PhilipAugustus #IngeborgDenmark #WeddingNight #RoyalScandal #FrenchHistory",
+          "pinnedComment": "🕯️ Do you think Philip II Augustus rejected Ingeborg out of superstition or as a political excuse?"
+        }
+      },
       "downloaded": true
     },
     {
@@ -108,7 +140,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Europa, año 1200: el examen médico que decidía a una futura reina",
+          "hookBannerText": "AÑO 1200: EL EXAMEN MÉDICO PARA SER REINA",
+          "socialCaption": "En la Europa del año 1200, antes de sellar una boda real, obispos y médicos inspeccionaban la columna, los dientes y el aliento de las princesas para medir su resistencia al parto. Así fue como Leonor de Aquitania, casi a los 80 años, descartó a la infanta más bella de Castilla y eligió a Blanca por su temple. ¿Cómo lograban sobrevivir estas jóvenes al llegar solas a una corte extranjera?",
+          "hashtags": "#BlancaCastilla #LeonorAquitania #BodasReales #MedicinaMedieval #AlianzasDinasticas",
+          "pinnedComment": "⚖️ Si fueras Leonor de Aquitania, ¿habrías elegido belleza o carácter para gobernar París?"
+        },
+        "en": {
+          "title": "Europe, 1200: The Medical Exam That Chose a Future Queen",
+          "hookBannerText": "EUROPE, 1200: THE MEDICAL EXAM TO BECOME QUEEN",
+          "socialCaption": "In Europe around 1200, before a royal wedding was sealed, bishops and physicians inspected a princess's spine, teeth, and breath to judge whether she could endure childbirth. That is how Eleanor of Aquitaine, at nearly 80, passed over the most beautiful princess of Castile and chose Blanche for her strength of character. How did these young women survive arriving alone at a foreign court?",
+          "hashtags": "#BlancheCastile #EleanorAquitaine #RoyalWeddings #MedievalMedicine #DynasticAlliances",
+          "pinnedComment": "⚖️ If you were Eleanor of Aquitaine, would you have picked beauty or character to rule in Paris?"
+        }
+      }
     },
     {
       "id": "vc-1796265450473-3",
@@ -134,7 +182,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Torre de Étampes, 1193-1213: 20 años presa por no aceptar el divorcio",
+          "hookBannerText": "FRANCIA, 1193: 20 AÑOS PRESA POR SER REINA",
+          "socialCaption": "Entre 1193 y 1213, el rey Felipe II Augusto encerró a su esposa Ingeborg de Dinamarca en conventos y en la helada torre de Étampes por negarse a firmar la anulación matrimonial. Desde su celda, la reina escribió en latín al papa Inocencio III denunciando insultos, falta de ropa y la prohibición de bañarse o confesarse, resistiendo dos décadas hasta recuperar su corona. ¿Cómo lograron algunas de estas mujeres pasar de prisioneras a gobernar reinos enteros?",
+          "hashtags": "#ReinaCautiva #TorreEtampes #InocencioTercero #ResistenciaFemenina #CronicasMedievales",
+          "pinnedComment": "⛓️ ¿Habrías resistido 20 años en una torre de piedra para defender tu título como hizo Ingeborg?"
+        },
+        "en": {
+          "title": "Tower of Étampes, 1193-1213: 20 Years Jailed for Refusing Divorce",
+          "hookBannerText": "FRANCE, 1193: 20 YEARS IMPRISONED FOR BEING QUEEN",
+          "socialCaption": "Between 1193 and 1213, King Philip II Augustus locked his wife Ingeborg of Denmark away in convents and in the freezing tower of Étampes for refusing to sign the annulment. From her cell, the queen wrote in Latin to Pope Innocent III about insults, a lack of clothing, and being forbidden to bathe or confess, and she held out for two decades until she regained her crown. How did some of these women go from prisoners to ruling entire kingdoms?",
+          "hashtags": "#CaptiveQueen #EtampesTower #PopeInnocent #FemaleResilience #MedievalChronicles",
+          "pinnedComment": "⛓️ Would you have endured 20 years in a stone tower to defend your title, like Ingeborg did?"
+        }
+      }
     },
     {
       "id": "vc-1796265450474-4",
@@ -160,7 +224,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Reinas del siglo XIII: baños perfumados y 15 kilos de ropa real",
+          "hookBannerText": "REINAS DEL SIGLO XIII: 15 KILOS DE ARMADURA TEXTIL",
+          "socialCaption": "Lejos del mito de la falta de higiene, las reinas del siglo XIII se bañaban en cubas de cedro con agua de rosas de Damasco, jabón francés y hierbas aromáticas. Pero al salir del baño debían cargar hasta 15 kilos de seda y miles de pieles de armiño y ardilla, con el cuello inmovilizado bajo la corona de oro. ¿Por qué ni todo ese lujo bastaba para protegerlas al caer la noche?",
+          "hashtags": "#HigieneMedieval #VestidosReales #LujoPalacio #ArmiñoReal #ProtocoloCortesano",
+          "pinnedComment": "👗 ¿Sabías que las reinas medievales se bañaban con agua de rosas y cargaban 15 kilos de ropa?"
+        },
+        "en": {
+          "title": "13th-Century Queens: Perfumed Baths and 33 Pounds of Royal Clothes",
+          "hookBannerText": "13TH-CENTURY QUEENS: 33 POUNDS OF TEXTILE ARMOR",
+          "socialCaption": "Far from the myth of medieval filth, 13th-century queens bathed in cedar tubs with Damascus rose water, French soap, and aromatic herbs. But once out of the bath, they had to carry up to 33 pounds of silk and thousands of ermine and squirrel furs, their necks held rigid beneath a golden crown. Why wasn't all that luxury enough to protect them when night fell?",
+          "hashtags": "#MedievalHygiene #RoyalGowns #PalaceLuxury #ErmineFur #CourtProtocol",
+          "pinnedComment": "👗 Did you know medieval queens bathed in rose water and wore about 33 pounds of clothing?"
+        }
+      }
     },
     {
       "id": "vc-1796265450478-5",
@@ -186,7 +266,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Francia, 1229: las reinas que pasaron de cautivas a dirigir ejércitos",
+          "hookBannerText": "FRANCIA, 1229: DE REHENES A LÍDERES DE EJÉRCITOS",
+          "socialCaption": "En el siglo XIII, cuando un rey moría o partía a las Cruzadas, las leyes dinásticas convertían a la reina madre en la máxima defensora del trono. Leonor de Aquitania dirigió la defensa de un castillo a los 80 años, y su nieta Blanca de Castilla cabalgó vestida de blanco en enero de 1229 para someter a los nobles rebeldes junto a sus soldados. ¿Qué símbolo grabaron estas soberanas en sus sellos de plata para demostrar su autoridad?",
+          "hashtags": "#ReinasGuerreras #RegenciaFrancia #EjercitosMedievales #PoderFemenino #EdadMedia",
+          "pinnedComment": "⚔️ ¿Conocías la historia de Blanca de Castilla cabalgando al frente de su ejército en pleno invierno?"
+        },
+        "en": {
+          "title": "France, 1229: The Queens Who Went From Captives to Leading Armies",
+          "hookBannerText": "FRANCE, 1229: FROM HOSTAGES TO ARMY COMMANDERS",
+          "socialCaption": "In the 13th century, when a king fell or left for the Crusades, dynastic law made the queen mother the chief defender of the throne. Eleanor of Aquitaine led the defense of a castle at nearly 80, and her granddaughter Blanche of Castile rode out dressed in white in January 1229 to subdue rebel nobles alongside her soldiers. What symbol did these rulers engrave on their silver seals to prove their authority?",
+          "hashtags": "#WarriorQueens #FrenchRegency #MedievalArmies #FemalePower #MiddleAges",
+          "pinnedComment": "⚔️ Had you heard of Blanche of Castile riding at the head of her army in the middle of winter?"
+        }
+      }
     },
     {
       "id": "vc-1796265450481-6",
@@ -212,7 +308,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "París, siglo XIII: el engaño detrás del amor cortés en palacio",
+          "hookBannerText": "PARÍS, SIGLO XIII: EL ENGAÑO DEL AMOR CORTÉS",
+          "socialCaption": "En los salones reales de París durante el siglo XIII, los trovadores se arrodillaban ante las reinas y los caballeros les juraban obediencia absoluta. Sin embargo, al apagarse la música, su cuerpo y su destino pertenecían por completo a los intereses dinásticos de la corona. ¿Qué sucedía realmente tras las puertas de piedra cuando una princesa dejaba de ser un símbolo poético?",
+          "hashtags": "#AmorCortes #CorteFrancesa #TrovadoresMedievales #PrincesasReales #SigloTrece",
+          "pinnedComment": "👑 ¿Pensabas que el amor cortés de la Edad Media era tan romántico como lo pintan las películas?"
+        },
+        "en": {
+          "title": "Paris, 13th Century: The Deception Behind Courtly Love in the Palace",
+          "hookBannerText": "PARIS, 13TH CENTURY: THE LIE OF COURTLY LOVE",
+          "socialCaption": "In the royal halls of 13th-century Paris, troubadours knelt before queens and knights swore them absolute obedience. Yet once the music stopped, a royal woman's body and destiny belonged entirely to the dynastic interests of the crown. What really happened behind the stone doors once a princess stopped being a poetic symbol?",
+          "hashtags": "#CourtlyLove #FrenchMonarchy #MedievalTroubadours #RoyalPrincesses #ThirteenthCentury",
+          "pinnedComment": "👑 Did you think medieval courtly love was as romantic as the movies make it look?"
+        }
+      }
     }
   ]
 }
