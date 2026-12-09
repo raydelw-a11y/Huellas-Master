@@ -815,13 +815,13 @@ export default function LanguagesStage({
           )}
           {!seoReady && (
             <div className="text-[11px] leading-snug text-amber-300 font-semibold">
-              ⚠️ Título y descripción: falta {status.seoSource?.title ? 'la descripción' : 'el título'} de YouTube en español; créalo
+              ⚠️ Título y descripción: falta {status.seoSource?.title ? 'la descripción' : 'el título'} de YouTube en {original.name.toLowerCase()}; créalo
               primero en la Etapa 9.
             </div>
           )}
           {(!status.thumbSource || (!status.officialThumb.horizontal && !status.officialThumb.vertical)) && (
             <div className="text-[11px] leading-snug text-amber-300 font-semibold">
-              ⚠️ Miniatura: falta {!status.thumbSource ? 'el «Texto en Pantalla»' : 'la miniatura oficial'} en español; créala primero
+              ⚠️ Miniatura: falta {!status.thumbSource ? 'el «Texto en Pantalla»' : 'la miniatura oficial'} en {original.name.toLowerCase()}; créala primero
               en la Etapa 3.
             </div>
           )}

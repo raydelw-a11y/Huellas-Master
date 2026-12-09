@@ -2831,12 +2831,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     if (!root) return 'el documental no tiene su carpeta en la Mac (Etapa 1)';
     if (step.kind === 'seo') {
       const src = seoSource(doc);
-      if (!src.title || !src.description) return 'falta el título o la descripción de YouTube en español (Etapa 9)';
+      if (!src.title || !src.description) return `falta el título o la descripción de YouTube en ${primaryCodeOf(doc) === 'en' ? 'inglés' : 'español'} (Etapa 9)`;
     }
     if (step.kind === 'thumbnail') {
-      if (!thumbSourceText(doc).join('').trim()) return 'falta el «Texto en Pantalla» en español (Etapa 3)';
+      if (!thumbSourceText(doc).join('').trim()) return `falta el «Texto en Pantalla» en ${primaryCodeOf(doc) === 'en' ? 'inglés' : 'español'} (Etapa 3)`;
       if (!fs.existsSync(officialThumbFile(root, step.orientation))) {
-        return `falta la miniatura oficial ${step.orientation === 'vertical' ? '9:16' : '16:9'} en español (Etapa 3)`;
+        return `falta la miniatura oficial ${step.orientation === 'vertical' ? '9:16' : '16:9'} en ${primaryCodeOf(doc) === 'en' ? 'inglés' : 'español'} (Etapa 3)`;
       }
     }
     if ((step.kind === 'srt' || step.kind === 'voice') && !base) return 'faltan los tiempos del montaje (abre el documental en el editor)';
