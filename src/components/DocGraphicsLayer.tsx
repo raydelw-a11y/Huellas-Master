@@ -16,6 +16,7 @@ import {
   layoutNameTag,
   layoutThesisCard,
   layoutStamp,
+  layoutSourceCredit,
   stampPose,
   routeHeadAt,
   routeIconPolygons,
@@ -234,6 +235,7 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
       else if (g.kind === 'name_tag') m.set(g.id, layoutNameTag(g, stageW, stageH, measure, aspect));
       else if (g.kind === 'thesis_card') m.set(g.id, layoutThesisCard(g, stageW, stageH, measure));
       else if (g.kind === 'stamp') m.set(g.id, layoutStamp(g, stageW, stageH, measure));
+      else if (g.kind === 'source_credit') m.set(g.id, layoutSourceCredit(g, stageW, stageH, measure));
     }
     return m;
     // fontsReady / designFontsTick: re-measure once the fonts have loaded
@@ -567,6 +569,14 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
               >
                 {S.text}
               </text>
+            </g>
+          );
+        }
+        if (g.kind === 'source_credit' && lay) {
+          const C = lay as ReturnType<typeof layoutSourceCredit>;
+          return (
+            <g key={g.id} opacity={alpha}>
+              <TextRow row={C.row} t={tv} withShadow opacity={C.opacity} design={design} pal={pal} />
             </g>
           );
         }

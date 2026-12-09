@@ -72,6 +72,7 @@ const KIND_ICON: Record<DocGraphic['kind'], string> = {
   name_tag: '🏷️',
   thesis_card: '✖️',
   stamp: '🟥',
+  source_credit: '🏛️',
 };
 
 const summaryOf = (g: DocGraphic): string => {
@@ -89,6 +90,8 @@ const summaryOf = (g: DocGraphic): string => {
     case 'thesis_card':
       return `${g.oldText} → ${g.newText}`;
     case 'stamp':
+      return g.text;
+    case 'source_credit':
       return g.text;
   }
 };
@@ -387,24 +390,49 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
             <span className={`text-[10px] truncate flex-1 ${g.kind === 'route_map' && g.aspect !== aspect ? 'text-slate-500' : 'text-slate-200'}`}>
               {summaryOf(g) || DOC_GRAPHIC_KIND_LABEL[g.kind]}
             </span>
-            <button
-              type="button"
-              className="text-slate-500 hover:text-red-400 text-[11px] px-1 cursor-pointer"
-              title="Borrar este gráfico"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (routeCaptureId === g.id) onRouteCaptureChange(null);
-                if (selectedId === g.id) onSelect(null);
-                onChange(graphics.filter((x) => x.id !== g.id));
-              }}
-            >
-              ✕
-            </button>
+            {/* Archive credits come from the clips themselves: nothing to delete here */}
+            {g.kind === 'source_credit' ? (
+              <span
+                className="text-slate-600 text-[10px] px-1 shrink-0"
+                title="Crédito de la imagen de archivo del clip: sale solo mientras dura el clip"
+              >
+                auto
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="text-slate-500 hover:text-red-400 text-[11px] px-1 cursor-pointer"
+                title="Borrar este gráfico"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (routeCaptureId === g.id) onRouteCaptureChange(null);
+                  if (selectedId === g.id) onSelect(null);
+                  onChange(graphics.filter((x) => x.id !== g.id));
+                }}
+              >
+                ✕
+              </button>
+            )}
           </div>
         ))}
       </div>
 
-      {selected && (
+      {selected && selected.kind === 'source_credit' && (
+        <div className="bg-slate-950/90 border border-slate-700 rounded-xl p-3 flex flex-col gap-1.5">
+          <div className="text-[11px] font-bold text-slate-200">
+            {KIND_ICON.source_credit} {DOC_GRAPHIC_KIND_LABEL.source_credit}
+            {selected.clipNumber ? ` · clip ${selected.clipNumber}` : ''}
+          </div>
+          <div className="text-[11px] text-slate-100">{selected.text}</div>
+          <div className="text-[10px] text-slate-400 leading-snug">
+            {fmt(selected.startSec)} – {fmt(graphicEndSec(selected))}. Lo pone solo la imagen real de archivo de este clip
+            y sale mientras dura el clip, igual en el visor y en el video exportado. No se edita ni se borra aquí: si
+            descartas la imagen de archivo, el crédito desaparece.
+          </div>
+        </div>
+      )}
+
+      {selected && selected.kind !== 'source_credit' && (
         <div className="bg-slate-950/90 border border-amber-700/60 rounded-xl p-3 flex flex-col gap-2">
           <div className="text-[11px] font-bold text-amber-300">
             {KIND_ICON[selected.kind]} {DOC_GRAPHIC_KIND_LABEL[selected.kind]}

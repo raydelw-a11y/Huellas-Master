@@ -9,7 +9,15 @@
 
 export const DOC_GRAPHICS_STAGE_HEIGHT = 520;
 
-export type DocGraphicKind = 'date_card' | 'quote_card' | 'route_map' | 'circle_mark' | 'name_tag' | 'thesis_card' | 'stamp';
+export type DocGraphicKind =
+  | 'date_card'
+  | 'quote_card'
+  | 'route_map'
+  | 'circle_mark'
+  | 'name_tag'
+  | 'thesis_card'
+  | 'stamp'
+  | 'source_credit';
 
 export interface DocGraphicBase {
   id: string;
@@ -186,6 +194,18 @@ export interface StampGraphic extends DocGraphicBase {
   anchorSpoken?: string;
 }
 
+/**
+ * Small neutral credit of a real archive image ("Library of Congress · 1931") in a top corner while its clip is
+ * on screen. The editor makes these from the clips on every read (never saved in the documentary); the export
+ * receives them with the other graphics.
+ */
+export interface SourceCreditGraphic extends DocGraphicBase {
+  kind: 'source_credit';
+  text: string;
+  /** Clip whose archive image it credits. */
+  clipNumber?: number;
+}
+
 export type DocGraphic =
   | DateCardGraphic
   | QuoteCardGraphic
@@ -193,7 +213,8 @@ export type DocGraphic =
   | CircleMarkGraphic
   | NameTagGraphic
   | ThesisCardGraphic
-  | StampGraphic;
+  | StampGraphic
+  | SourceCreditGraphic;
 
 export const DOC_GRAPHIC_FADE_IN_SEC = 0.35;
 export const DOC_GRAPHIC_FADE_OUT_SEC = 0.45;
@@ -206,6 +227,7 @@ export const DOC_GRAPHIC_DEFAULT_DURATION: Record<DocGraphicKind, number> = {
   name_tag: 7,
   thesis_card: 8,
   stamp: 4.5,
+  source_credit: 5,
 };
 
 /**
@@ -237,6 +259,7 @@ export const DOC_GRAPHIC_KIND_LABEL: Record<DocGraphicKind, string> = {
   name_tag: 'Etiqueta de nombre',
   thesis_card: 'Tesis tachada',
   stamp: 'Sello',
+  source_credit: 'Crédito de archivo',
 };
 
 /** Fonts used by the layer (CSS family name = libass font name). */
@@ -329,6 +352,7 @@ export function isGraphicDrawable(g: DocGraphic): boolean {
     case 'thesis_card':
       return Boolean(String(g.oldText || '').trim() || String(g.newText || '').trim());
     case 'stamp':
+    case 'source_credit':
       return Boolean(String(g.text || '').trim());
     case 'route_map':
       return Array.isArray(g.points) && g.points.length >= 2;
@@ -1313,6 +1337,64 @@ export function stampPoseTimes(s: StampLayout): number[] {
 }
 
 // ---------------------------------------------------------------------------------------------------
+// Archive source credit (one small neutral line in the top right corner)
+// ---------------------------------------------------------------------------------------------------
+
+/** Opacity of the credit line (text and shadow) on top of the common fades. */
+export const SOURCE_CREDIT_OPACITY = 0.8;
+
+export interface SourceCreditLayout {
+  row: GraphicTextRow;
+  opacity: number;
+}
+
+/**
+ * One line of small white text, no box: ~2.3% of the frame height, top right (16:9: 3.5% from the top, 3% from
+ * the right; 9:16: 12% from the top, under the TikTok / Shorts top bar). Set in the name-tag letters, which a
+ * design never makes smaller than the classic ones. A text too long for its corner gets a smaller size and, at
+ * the smallest, loses the end of the source name (the year is kept).
+ */
+export function layoutSourceCredit(
+  g: SourceCreditGraphic,
+  stageW: number,
+  stageH: number,
+  measure: DocGraphicMeasure
+): SourceCreditLayout {
+  const isV = stageW < stageH;
+  const font: DocGraphicFontName = 'Courier New';
+  const maxW = stageW * (isV ? 0.6 : 0.42);
+  let text = String(g.text || '').replace(/\s+/g, ' ').trim();
+  let fontPx = stageH * 0.023;
+  const w0 = measure(text, font, fontPx);
+  if (w0 > maxW) fontPx = Math.max(stageH * 0.016, (fontPx * maxW) / w0);
+  const fits = (s: string) => measure(s, font, fontPx) <= maxW + 1e-6;
+  if (!fits(text)) {
+    const cut = text.lastIndexOf(' · ');
+    const tail = cut > 0 ? text.slice(cut) : '';
+    const head = Array.from(cut > 0 ? text.slice(0, cut) : text);
+    while (head.length > 4 && !fits(`${head.join('').trimEnd()}…${tail}`)) head.pop();
+    text = `${head.join('').trimEnd()}…${tail}`;
+  }
+  const w = measure(text, font, fontPx);
+  const right = stageW * (isV ? 0.04 : 0.03);
+  const top = stageH * (isV ? 0.12 : 0.035);
+  return {
+    row: {
+      text,
+      font,
+      fontPx: Number(fontPx.toFixed(3)),
+      letterSpacingEm: 0,
+      color: DOC_GRAPHIC_COLORS.dateText,
+      anchor: 'start',
+      x: Math.max(stageW * 0.02, stageW - right - w),
+      // the line box (libass \an4) starts at `top`
+      yCenter: top + fontPx * 0.6,
+    },
+    opacity: SOURCE_CREDIT_OPACITY,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------
 // Finding graphics in the narration and the research
 // ---------------------------------------------------------------------------------------------------
 
@@ -1602,7 +1684,7 @@ export function findSpokenInCaptions(
 export function resolveSpokenAnchors(graphics: DocGraphic[], captions: TimedCaptionLike[]): DocGraphic[] {
   if (!captions.length) return assignNameTagSlots(graphics);
   const resolved = graphics.map((g) => {
-    const anchor = g.kind === 'route_map' ? '' : g.anchorSpoken || '';
+    const anchor = g.kind === 'route_map' || g.kind === 'source_credit' ? '' : g.anchorSpoken || '';
     if (!anchor) return g;
     const hit = findSpokenInCaptions(anchor, captions, { nearSec: g.startSec });
     if (!hit) return g;
@@ -1680,6 +1762,8 @@ function graphicAreaPct(g: DocGraphic, aspect: '16:9' | '9:16', measure: DocGrap
       const B = layoutNameTag(g, W, H, measure, aspect).box;
       return toPct(B.x, B.y, B.x + B.w, B.y + B.h);
     }
+    // An archive credit (source_credit) has no area here: it always keeps its small corner and never moves
+    // another graphic or keeps off faces
   } catch {
     return null;
   }
@@ -2113,6 +2197,13 @@ export function sanitizeDocGraphics(raw: unknown): DocGraphic[] {
         ...(Number.isFinite(Number(it.yPct)) ? { yPct: clamp(Number(it.yPct), 0, 100) } : {}),
         ...(it.anchorSpoken ? { anchorSpoken: String(it.anchorSpoken) } : {}),
       });
+    } else if (it.kind === 'source_credit') {
+      out.push({
+        ...base,
+        kind: 'source_credit',
+        text: String(it.text || '').slice(0, 160),
+        ...(Number(it.clipNumber) > 0 ? { clipNumber: Number(it.clipNumber) } : {}),
+      });
     }
   }
   // Exact copies (same card, same second, same text: only the id differs) are one card. Two windows open on the
@@ -2331,6 +2422,8 @@ export function docGraphicSfxEvents(
   };
   for (const g of graphics) {
     if (!graphicShowsInAspect(g, aspect) || !isGraphicDrawable(g)) continue;
+    // The archive credit comes and goes in silence
+    if (g.kind === 'source_credit') continue;
     const end = graphicEndSec(g);
     if (g.kind === 'date_card') {
       ticks(layoutDateCard(g, stageW, stageH, measure).rows, end);

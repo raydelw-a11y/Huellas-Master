@@ -39,6 +39,19 @@ import {
 import PromptGenerator from './components/PromptGenerator';
 import { auditShotPlan, extractRoutePlans } from './utils/shotCatalogue';
 import {
+  ARCHIVE_REAL_INTERVAL_KEY,
+  ARCHIVE_REAL_INTERVAL_DEFAULT_MIN,
+  BROLL_REGULAR_KEY,
+  archiveOnScreenCredit,
+  brollKeepClipNums,
+  buildArchiveCreditsBlock,
+  extractArchiveSearchTermsByScene,
+  isBrollRegularDoc,
+  realArchiveIntervalMin,
+  usedArchiveImages,
+  withArchiveCredits,
+} from './utils/archiveImages';
+import {
   mergeScreenPlans,
   newDocGraphicId,
   splitScreenGraphicsBlock,
@@ -83,6 +96,7 @@ import {
   ServerStatus,
   Sentence,
   DocumentaryClip,
+  ArchiveImageCredit,
   ReferenceAsset,
   SunoTrack,
   MusicEngine,
@@ -297,7 +311,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:40 PM - 12/08/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:44 PM - 12/08/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -2444,6 +2458,9 @@ export default function App() {
   const [acceptingBrollClipMap, setAcceptingBrollClipMap] = useState<
     Record<number, 'loading' | 'done'>
   >({});
+  // Real archive images (Stage 6): clip being worked on, and clip whose list of other real images is open
+  const [archiveBusyClipMap, setArchiveBusyClipMap] = useState<Record<number, string>>({});
+  const [archiveChooserClipNum, setArchiveChooserClipNum] = useState<number | null>(null);
   const quarantinedClipSigRef = useRef<Set<string>>(new Set());
   const purgedDiscardedClipSigRef = useRef<Set<string>>(new Set());
 
@@ -6110,6 +6127,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         DURACION_CLIP_1: '6',
         DURACION_CLIPS: '8_SEGUNDOS',
         BROLL_ESTATICO_INTERVALO_MIN: '2',
+        // New documentaries (12/08/2026): regular AI B-roll (only the planned rows) + real archive images
+        [BROLL_REGULAR_KEY]: '1',
+        [ARCHIVE_REAL_INTERVAL_KEY]: String(ARCHIVE_REAL_INTERVAL_DEFAULT_MIN),
         VOZ_NARRATIVA_EN_CLIPS: 'INCLUIR',
         UBICACION_INTRO_MARCA: 'INTRO_INICIO_00',
       },
@@ -6801,8 +6821,57 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             ? sanitizeVideoClipPromptForFlowSafety(c.videoPrompt || '', docRefs, docCtxText)
             : c.videoPrompt,
       }));
+      // Real archive rows (new documentaries): the search phrases Gemini wrote in "[Real Archive Search: ...]" are
+      // kept on the clip (the prompt parser drops the tag) and the Mac then looks for the real images by itself.
+      const archiveTermsByScene =
+        realArchiveIntervalMin(activeDoc.promptConfig) > 0
+          ? extractArchiveSearchTermsByScene(stage8Text)
+          : new Map<number, string[]>();
+      const archiveStampAt = Date.now();
+      const clipsWithArchive = syncedClips.map((c) => {
+        const terms = archiveTermsByScene.get(Number(c.clipNumber));
+        if (!terms) return c;
+        const sameTerms = JSON.stringify(c.archiveSearchTerms || []) === JSON.stringify(terms);
+        const hasRealImage =
+          c.brollOrigin === 'archive' && c.archiveStatus === 'found' && String(c.videoSavedFileName || '').trim();
+        const nextStatus = hasRealImage ? 'found' : sameTerms && c.archiveStatus ? c.archiveStatus : 'pending';
+        if (sameTerms && nextStatus === c.archiveStatus) return c;
+        return {
+          ...c,
+          archiveSearchTerms: terms,
+          archiveStatus: nextStatus as DocumentaryClip['archiveStatus'],
+          archiveUpdatedAt: Math.max(archiveStampAt, Number(c.archiveUpdatedAt || 0) + 1),
+        };
+      });
+      // Regular AI B-roll (new documentaries): one still plate every interval only. A plate Gemini added on a row
+      // that was not planned goes back to a normal clip; the page never turns new rows into plates here.
+      let extraBrollDemoted: number[] = [];
+      let clipsForDoc = clipsWithArchive;
+      {
+        const rawInt = String(activeDoc.promptConfig?.BROLL_ESTATICO_INTERVALO_MIN ?? '2').trim();
+        const intMin = rawInt.toUpperCase() === 'OFF' || rawInt === '0' ? 0 : Math.max(1, parseFloat(rawInt) || 2);
+        if (intMin > 0 && isBrollRegularDoc(activeDoc.promptConfig) && clipsWithArchive.length > 0) {
+          const regular = autoAssignPeriodicStaticBrollClips(clipsWithArchive, intMin, standardClipSec, docRefs, {
+            strict: true,
+            keepClipNums: brollKeepClipNums(clipsWithArchive),
+          });
+          const demotedAt = Date.now();
+          clipsForDoc = clipsWithArchive.map((c, i) => {
+            const r = regular[i];
+            if (!c.isStaticBroll || !r || r.isStaticBroll || r.clipNumber !== c.clipNumber) return c;
+            extraBrollDemoted.push(Number(c.clipNumber));
+            return {
+              ...r,
+              videoPrompt: (r.videoPrompt || '').trim()
+                ? sanitizeVideoClipPromptForFlowSafety(r.videoPrompt || '', docRefs, docCtxText)
+                : r.videoPrompt,
+              promptUpdatedAt: Math.max(demotedAt, Number(c.promptUpdatedAt || 0) + 1),
+            };
+          });
+        }
+      }
       const rebuiltRaw = safeRebuildRawClipsText({
-        clips: syncedClips,
+        clips: clipsForDoc,
         previousRawText: textWithHeader || activeDoc.rawClipsText || '',
         operationalHeader: cleanOpHeader,
         engineMode: activeDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER',
@@ -6813,16 +6882,33 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
       // Auto-calculate total documentary duration from Clip 1 (after intro) to the last clip before outro
       const autoFinalDuration = computeDocumentaryContentDuration(
-        syncedClips,
+        clipsForDoc,
         activeDoc.audioTracks,
         activeDoc.confirmedFinalDuration || '02:00'
       );
       // Check what Gemini delivered against the quotas the page asked for (support shots, period archival
       // image, eras). The tags are read from Gemini's raw answer because the parser drops them.
-      const shotPlanAudit = auditShotPlan(syncedClips, {
-        totalDocSec: syncedClips.length * standardClipSec,
+      const shotPlanAudit = auditShotPlan(clipsForDoc, {
+        totalDocSec: clipsForDoc.length * standardClipSec,
         rawText: stage8Text,
       });
+      if (extraBrollDemoted.length > 0) {
+        shotPlanAudit.warnings.push(
+          `Gemini puso B-roll de más en ${extraBrollDemoted.length === 1 ? 'el clip' : 'los clips'} ${extraBrollDemoted.join(
+            ', '
+          )}: ${extraBrollDemoted.length === 1 ? 'vuelve' : 'vuelven'} a ser clip normal para mantener un B-roll cada ${
+            activeDoc.promptConfig?.BROLL_ESTATICO_INTERVALO_MIN || '2'
+          } minutos.`
+        );
+      }
+      const archiveSlotNums = clipsForDoc
+        .filter((c) => Array.isArray(c.archiveSearchTerms) && c.archiveSearchTerms.length > 0)
+        .map((c) => Number(c.clipNumber));
+      if (realArchiveIntervalMin(activeDoc.promptConfig) > 0 && archiveSlotNums.length === 0) {
+        shotPlanAudit.warnings.push(
+          'Imágenes reales de archivo: Gemini no escribió los términos de búsqueda ([Real Archive Search: ...]); esos huecos quedan como B-roll de IA.'
+        );
+      }
       if (staleBrollNums.length > 0) {
         shotPlanAudit.warnings.push(
           `Se quitó la marca de B-roll antigua de ${staleBrollNums.length === 1 ? 'el clip' : 'los clips'} ${staleBrollNums.join(
@@ -6849,7 +6935,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       updateActiveDoc({
         operationalHeader: cleanOpHeader,
         rawClipsText: rebuiltRaw,
-        clips: syncedClips.length > 0 ? syncedClips : activeDoc.clips,
+        clips: clipsForDoc.length > 0 ? clipsForDoc : activeDoc.clips,
         confirmedFinalDuration: autoFinalDuration,
         promptConfig: {
           ...(activeDoc.promptConfig || {}),
@@ -6861,6 +6947,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         },
         ...designPatch,
       });
+
+      // Real archive images: the Mac searches the public archives for the rows still waiting (after the save lands)
+      const pendingArchiveSlots = clipsForDoc
+        .filter((c) => c.archiveStatus === 'pending' && Array.isArray(c.archiveSearchTerms) && c.archiveSearchTerms.length)
+        .map((c) => ({ clipNumber: Number(c.clipNumber), terms: c.archiveSearchTerms as string[] }));
+      if (pendingArchiveSlots.length > 0) {
+        const archiveDocId = activeDoc.id;
+        setTimeout(() => void requestArchiveAutoFillRef.current(archiveDocId, pendingArchiveSlots), 10000);
+      }
 
       // Stage 80 (Flow Music) is never chained automatically after the clips: the user asks for it with its own
       // button (decided 11/25/2026)
@@ -7184,6 +7279,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     activeDoc?.promptConfig?.UBICACION_INTRO_MARCA,
   ]);
 
+  // Full credits of the real archive images used (Stage 9 description); the heading follows the main language
+  const archiveCreditsBlock = useMemo(
+    () =>
+      buildArchiveCreditsBlock(activeDoc?.clips || [], activeDoc && isDocEnglish(activeDoc) ? 'en' : 'es'),
+    [activeDoc?.clips, activeDoc?.promptConfig, activeDoc]
+  );
+
   // Automatically strip any unwanted Stage 12 closing chatter ("¡Metadata completada!...") and recover complete Stage 9 sections (YouTube, Facebook, Comentario Fijado, Tags) from the active Gemini tab
   useEffect(() => {
     if (!activeDoc) return;
@@ -7223,7 +7325,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const ytStripped = rawYt
       ? stripLeadingTitleFromYoutubeMetadata(rawYt, activeDoc.publishTitle)
       : { body: '' };
-    const cleanedYt = ytStripped.body;
+    // Real archive images in the documentary: their full credits close the YouTube description (kept up to date)
+    const cleanedYt = ytStripped.body.trim() ? withArchiveCredits(ytStripped.body, archiveCreditsBlock) : ytStripped.body;
     const cleanedFb = rawFb ? cleanStage11SingleMetadataText(rawFb) : '';
     const cleanedPinned = rawPinned ? formatConcisePinnedComment(rawPinned) : '';
     const cleanedTags = rawTags ? stripStage12ClosingChatter(rawTags) : '';
@@ -7281,6 +7384,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     activeDoc?.youtubeTags,
     extensionInstalled,
     aiGenerating,
+    archiveCreditsBlock,
   ]);
 
   const extractDocVideoNumber = (text?: string): string => {
@@ -10605,6 +10709,375 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       });
     }
   };
+
+  // ---------------------------------------------------------------------------------------------------------
+  // REAL ARCHIVE IMAGES AS B-ROLL: the Mac searches public archives (Wikimedia Commons, Library of Congress),
+  // keeps only public domain / free licences, and turns the chosen image into a normal 4K 60fps B-roll.
+  // ---------------------------------------------------------------------------------------------------------
+  const postToMacBridge = async (route: string, body: any): Promise<{ ok: boolean; data: any; error: string }> => {
+    let lastError = '';
+    for (const baseOrigin of getMacMediaBridgeBases()) {
+      try {
+        const res = await fetch(`${baseOrigin}${route}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.ok) return { ok: true, data, error: '' };
+        lastError = String(data?.error || `HTTP ${res.status}`);
+        if (res.status >= 400 && res.status < 500 && res.status !== 404) break;
+      } catch (err: any) {
+        lastError = String(err?.message || err || 'sin conexión');
+      }
+    }
+    return { ok: false, data: null, error: lastError || 'No se pudo hablar con la Mac.' };
+  };
+
+  // Server copy of a clip (archive fields + the B-roll file it made) merged into the live documentary
+  const applyServerClipPatch = (clipNum: number, serverClip: any) => {
+    if (!serverClip || typeof serverClip !== 'object') return;
+    const latestDoc = activeDocRef.current || activeDoc;
+    if (!latestDoc) return;
+    const { clip1Sec, standardClipSec } = getStage1ClipDurations(latestDoc);
+    const baseClips = hydrateClipsFromRawIfNeeded(latestDoc, clip1Sec, standardClipSec);
+    const nextClips = baseClips.map((c) => {
+      if (c.clipNumber !== clipNum) return c;
+      const merged: any = { ...c, ...serverClip, id: c.id, clipNumber: c.clipNumber };
+      for (const k of ['videoSavedFileName', 'videoSavedAt', 'discardedVideoFileName', 'videoDiscardedAt']) {
+        if (!(k in serverClip)) delete merged[k];
+      }
+      return merged as DocumentaryClip;
+    });
+    updateActiveDoc({ clips: nextClips }, { docId: latestDoc.id, source: 'archive-images' } as any);
+  };
+
+  const requestArchiveAutoFill = async (
+    docId: string,
+    slots?: Array<{ clipNumber: number; terms: string[] }>,
+    quiet = true
+  ): Promise<boolean> => {
+    const r = await postToMacBridge('/api/archive-images/auto-fill', { docId, ...(slots && slots.length ? { slots } : {}) });
+    if (r.ok) {
+      setFlowStatusLog(
+        `🏛️ La Mac está buscando imágenes reales de archivo (dominio público o licencia libre)${
+          slots?.length ? ` para ${slots.length} hueco${slots.length === 1 ? '' : 's'}` : ''
+        }. Aparecerán en sus clips para revisarlas.`
+      );
+      return true;
+    }
+    if (!quiet || slots?.length) {
+      setFlowStatusLog(
+        `🏛️ No se pudo pedir a la Mac que busque las imágenes de archivo (${r.error}). Pulsa «🔎 Buscar ahora» en el clip cuando la Mac esté encendida.`
+      );
+    }
+    return false;
+  };
+  const requestArchiveAutoFillRef = useRef(requestArchiveAutoFill);
+  requestArchiveAutoFillRef.current = requestArchiveAutoFill;
+
+  const handleUseArchiveCandidate = async (clip: DocumentaryClip, candidate: ArchiveImageCredit) => {
+    const currentDoc = activeDocRef.current || activeDoc;
+    if (!currentDoc || !candidate?.imageUrl) return;
+    const clipNum = clip.clipNumber;
+    const padded = String(clipNum).padStart(2, '0');
+    const { clip1Sec, standardClipSec } = getStage1ClipDurations(currentDoc);
+    setArchiveBusyClipMap((p) => ({ ...p, [clipNum]: 'use' }));
+    setFlowStatusLog(`⏳ Clip ${padded}: preparando la imagen real «${archiveOnScreenCredit(candidate)}» como B-Roll 4K 60fps...`);
+    const ctx = resolveDocServerFolderContext(currentDoc);
+    const r = await postToMacBridge('/api/archive-images/use', {
+      docId: ctx.docId,
+      folderPath: ctx.folderPath,
+      folderName: ctx.folderName,
+      docTitle: ctx.docTitle,
+      aspectRatio: ctx.aspectRatio,
+      clipNumber: clipNum,
+      candidate,
+      motion: clip.brollCameraMotion || undefined,
+      durationSec: clipNum === 1 ? clip1Sec : standardClipSec,
+    });
+    setArchiveBusyClipMap((p) => {
+      const n = { ...p };
+      delete n[clipNum];
+      return n;
+    });
+    if (!r.ok) {
+      setFlowStatusLog(`⚠️ Clip ${padded}: no se pudo usar esa imagen de archivo (${r.error}).`);
+      return;
+    }
+    const data = r.data || {};
+    const at = Math.max(Date.now(), Number(data.acceptedAt || 0));
+    const fullVideoUrl = data.url ? appendMediaVersionParam(toCanonicalMediaBridgePath(String(data.url)), at) : '';
+    const fullFrameUrl = data.frameUrl ? appendMediaVersionParam(toCanonicalMediaBridgePath(String(data.frameUrl)), at) : '';
+    if (fullVideoUrl) setCapturedClipVideosMap((prev) => ({ ...prev, [clipNum]: fullVideoUrl }));
+    if (fullFrameUrl) setCapturedClipFramesMap((prev) => ({ ...prev, [clipNum]: fullFrameUrl }));
+    if (data.fileName) setFolderClipFileNamesMap((prev) => ({ ...prev, [clipNum]: String(data.fileName) }));
+    applyServerClipPatch(clipNum, data.clip);
+    setArchiveChooserClipNum(null);
+    mountAndPlayStage8Clip(clipNum, false);
+    setFlowStatusLog(`🏛️ Clip ${padded}: imagen real puesta (${archiveOnScreenCredit(candidate)} · ${candidate.license}). Revísala y acéptala o cámbiala.`);
+  };
+
+  const handleDiscardArchiveImage = async (clip: DocumentaryClip) => {
+    const currentDoc = activeDocRef.current || activeDoc;
+    if (!currentDoc) return;
+    const clipNum = clip.clipNumber;
+    const padded = String(clipNum).padStart(2, '0');
+    setArchiveBusyClipMap((p) => ({ ...p, [clipNum]: 'discard' }));
+    const ctx = resolveDocServerFolderContext(currentDoc);
+    const r = await postToMacBridge('/api/archive-images/discard', {
+      docId: ctx.docId,
+      folderPath: ctx.folderPath,
+      folderName: ctx.folderName,
+      docTitle: ctx.docTitle,
+      clipNumber: clipNum,
+    });
+    setArchiveBusyClipMap((p) => {
+      const n = { ...p };
+      delete n[clipNum];
+      return n;
+    });
+    if (!r.ok) {
+      setFlowStatusLog(`⚠️ Clip ${padded}: no se pudo descartar la imagen de archivo (${r.error}).`);
+      return;
+    }
+    for (const setMap of [setCapturedClipVideosMap, setCapturedClipFramesMap, setFolderClipFileNamesMap] as Array<
+      React.Dispatch<React.SetStateAction<Record<number, string>>>
+    >) {
+      setMap((prev) => {
+        if (!(clipNum in prev)) return prev;
+        const n = { ...prev };
+        delete n[clipNum];
+        return n;
+      });
+    }
+    applyServerClipPatch(clipNum, r.data?.clip);
+    setFlowStatusLog(`🗑️ Clip ${padded}: imagen de archivo descartada. Vuelve a ser B-Roll de IA: genera su imagen en Flow.`);
+  };
+
+  const handleSearchMoreArchive = async (clip: DocumentaryClip) => {
+    const terms = Array.isArray(clip.archiveSearchTerms) ? clip.archiveSearchTerms : [];
+    const clipNum = clip.clipNumber;
+    const padded = String(clipNum).padStart(2, '0');
+    if (!terms.length) {
+      setFlowStatusLog(`⚠️ Clip ${padded}: no tiene términos de búsqueda de archivo (pide de nuevo la Etapa 6).`);
+      return;
+    }
+    setArchiveBusyClipMap((p) => ({ ...p, [clipNum]: 'search' }));
+    const yearM = String(activeDoc?.historicalTime || '').match(/\b(1\d{3}|20[0-2]\d)\b/);
+    const r = await postToMacBridge('/api/archive-images/search', { terms, year: yearM ? yearM[1] : '', limit: 10 });
+    setArchiveBusyClipMap((p) => {
+      const n = { ...p };
+      delete n[clipNum];
+      return n;
+    });
+    const found: ArchiveImageCredit[] = Array.isArray(r.data?.candidates) ? r.data.candidates : [];
+    if (!r.ok || !found.length) {
+      setFlowStatusLog(
+        r.ok
+          ? `🏛️ Clip ${padded}: no apareció ninguna imagen real con licencia libre para «${terms.join(' | ')}».`
+          : `⚠️ Clip ${padded}: falló la búsqueda de archivo (${r.error}).`
+      );
+      return;
+    }
+    const latestDoc = activeDocRef.current || activeDoc;
+    if (!latestDoc) return;
+    const at = Math.max(Date.now(), Number(clip.archiveUpdatedAt || 0) + 1);
+    updateActiveDoc({
+      clips: (latestDoc.clips || []).map((c) =>
+        c.clipNumber === clipNum ? { ...c, archiveCandidates: found, archiveUpdatedAt: at } : c
+      ),
+    });
+    setArchiveChooserClipNum(clipNum);
+  };
+
+  // Panel of a real archive row in its Stage 6 card: status, credit and the Accept / Change / Discard controls
+  const renderArchiveRowPanel = (clip: DocumentaryClip, paddedNum: string) => {
+    const hasTerms = Array.isArray(clip.archiveSearchTerms) && clip.archiveSearchTerms.length > 0;
+    if (!hasTerms && clip.brollOrigin !== 'archive') return null;
+    const busy = archiveBusyClipMap[clip.clipNumber];
+    const img = clip.archiveImage;
+    const inUse = clip.brollOrigin === 'archive' && clip.archiveStatus === 'found' && Boolean(img);
+    const others = (clip.archiveCandidates || []).filter((c) => c && c.imageUrl && c.imageUrl !== img?.imageUrl);
+    const chooserOpen = archiveChooserClipNum === clip.clipNumber;
+    const btn =
+      'px-2 py-0.5 rounded-md border text-[11px] font-black cursor-pointer disabled:opacity-50 disabled:cursor-wait';
+    return (
+      <div className="rounded-lg border border-yellow-600/50 bg-yellow-950/20 p-1.5 space-y-1.5 text-[11px] text-yellow-100">
+        <div className="flex items-start gap-2 flex-wrap">
+          {inUse && (img?.thumbUrl || img?.imageUrl) ? (
+            <a href={img?.sourceUrl} target="_blank" rel="noreferrer noopener" className="shrink-0" title="Abrir la página original">
+              <img
+                src={img?.thumbUrl || img?.imageUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="h-14 w-24 object-cover rounded border border-yellow-700/60"
+              />
+            </a>
+          ) : null}
+          <div className="flex-1 min-w-[200px] space-y-0.5">
+            <div className="font-black text-yellow-200">
+              🏛️ Imagen real de archivo · Clip {paddedNum}{' '}
+              <span className="font-bold text-yellow-300/80">
+                {inUse
+                  ? clip.reviewedForEditor
+                    ? '— aceptada'
+                    : '— pendiente de revisión'
+                  : clip.archiveStatus === 'pending'
+                  ? '— buscando en los archivos…'
+                  : clip.archiveStatus === 'none'
+                  ? '— no se encontró ninguna con licencia libre: queda B-Roll de IA'
+                  : clip.archiveStatus === 'rejected'
+                  ? '— descartada: queda B-Roll de IA (genera su imagen en Flow)'
+                  : clip.archiveStatus === 'error'
+                  ? '— falló la búsqueda (sin red o Mac apagada)'
+                  : ''}
+              </span>
+            </div>
+            {inUse && img ? (
+              <div className="text-yellow-100/90">
+                En pantalla: <b>{archiveOnScreenCredit(img)}</b> · {img.license}
+                {img.title ? <> · «{img.title.slice(0, 90)}»</> : null}{' '}
+                <a href={img.sourceUrl} target="_blank" rel="noreferrer noopener" className="underline text-yellow-300">
+                  ver fuente
+                </a>
+              </div>
+            ) : null}
+            {hasTerms ? (
+              <div className="text-yellow-200/60 truncate" title={(clip.archiveSearchTerms || []).join(' | ')}>
+                Búsqueda: {(clip.archiveSearchTerms || []).join(' | ')}
+              </div>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-1 flex-wrap">
+            {inUse && !clip.reviewedForEditor && (
+              <button
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => {
+                  const latestDoc = activeDocRef.current || activeDoc;
+                  if (!latestDoc) return;
+                  const revTs = Math.max(Date.now(), Number(clip.reviewedUpdatedAt || 0) + 1);
+                  updateActiveDoc({
+                    clips: (latestDoc.clips || []).map((c) =>
+                      c.clipNumber === clip.clipNumber
+                        ? { ...c, reviewedForEditor: true, reviewedUpdatedAt: revTs, videoReady: true }
+                        : c
+                    ),
+                  });
+                }}
+                className={`${btn} bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-300`}
+              >
+                ✅ Aceptar
+              </button>
+            )}
+            {(inUse || clip.archiveStatus === 'rejected' || clip.archiveStatus === 'none') && (
+              <button
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() =>
+                  others.length && !chooserOpen
+                    ? setArchiveChooserClipNum(clip.clipNumber)
+                    : chooserOpen
+                    ? setArchiveChooserClipNum(null)
+                    : void handleSearchMoreArchive(clip)
+                }
+                className={`${btn} bg-yellow-600/30 hover:bg-yellow-600/50 text-yellow-100 border-yellow-500/60`}
+              >
+                {busy === 'search' ? '⏳ Buscando…' : chooserOpen ? '✖ Cerrar' : others.length ? `🔄 Cambiar (${others.length})` : '🔎 Buscar otras'}
+              </button>
+            )}
+            {inUse && (
+              <button
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => void handleDiscardArchiveImage(clip)}
+                className={`${btn} bg-rose-600/30 hover:bg-rose-600/50 text-rose-100 border-rose-500/60`}
+                title="Quita la imagen real: el clip vuelve a ser B-Roll de IA y hay que generar su imagen en Flow"
+              >
+                {busy === 'discard' ? '⏳ Descartando…' : '🗑️ Descartar'}
+              </button>
+            )}
+            {(clip.archiveStatus === 'pending' || clip.archiveStatus === 'error') && (
+              <button
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => {
+                  const docId = (activeDocRef.current || activeDoc)?.id;
+                  if (docId) void requestArchiveAutoFill(docId, undefined, false);
+                }}
+                className={`${btn} bg-yellow-600/30 hover:bg-yellow-600/50 text-yellow-100 border-yellow-500/60`}
+              >
+                🔎 Buscar ahora
+              </button>
+            )}
+            {busy === 'use' && <span className="text-yellow-300 animate-pulse">⏳ Preparando B-Roll 4K…</span>}
+          </div>
+        </div>
+        {chooserOpen && (
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            {others.map((cand, i) => (
+              <button
+                key={`${cand.imageUrl}-${i}`}
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() => void handleUseArchiveCandidate(clip, cand)}
+                className="shrink-0 w-36 text-left rounded border border-yellow-700/60 bg-slate-950/80 hover:border-yellow-400 p-1 cursor-pointer disabled:opacity-50"
+                title={`${cand.title || ''}\n${cand.license} · ${cand.sourceUrl}`}
+              >
+                <img
+                  src={cand.thumbUrl || cand.imageUrl}
+                  alt=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="h-20 w-full object-cover rounded"
+                />
+                <div className="mt-0.5 text-[10px] leading-tight text-yellow-100 line-clamp-2">
+                  {archiveOnScreenCredit(cand)} · {cand.license}
+                </div>
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={Boolean(busy)}
+              onClick={() => void handleSearchMoreArchive(clip)}
+              className="shrink-0 w-28 rounded border border-dashed border-yellow-700/60 text-yellow-200 text-[11px] font-bold cursor-pointer"
+            >
+              {busy === 'search' ? '⏳ Buscando…' : '🔎 Buscar más'}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // Rows still waiting for their real archive image (also when the Stage 8 answer was saved by the Mac with the
+  // Gemini tab hidden and never went through this page): ask the Mac once per documentary and session.
+  const archiveAutoFillAskedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const doc = activeDoc;
+    if (!doc?.id || realArchiveIntervalMin(doc.promptConfig) <= 0) return;
+    if (archiveAutoFillAskedRef.current.has(doc.id)) return;
+    const rawTerms = extractArchiveSearchTermsByScene(String(doc.rawClipsText || ''));
+    const waiting = (doc.clips || []).filter(
+      (c) =>
+        !String(c.videoSavedFileName || '').trim() &&
+        (c.archiveStatus === 'pending' ||
+          (!c.archiveStatus && (rawTerms.has(Number(c.clipNumber)) || (c.archiveSearchTerms || []).length > 0)))
+    );
+    if (!waiting.length) return;
+    const docId = doc.id;
+    const slots = waiting
+      .map((c) => ({ clipNumber: Number(c.clipNumber), terms: (c.archiveSearchTerms || rawTerms.get(Number(c.clipNumber)) || []) as string[] }))
+      .filter((sl) => sl.terms.length > 0);
+    const timer = setTimeout(() => {
+      if (archiveAutoFillAskedRef.current.has(docId)) return;
+      archiveAutoFillAskedRef.current.add(docId);
+      void requestArchiveAutoFillRef.current(docId, slots);
+    }, 4000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDoc?.id, activeStage, activeDoc?.rawClipsText]);
 
   // Single Clip Button ("Cargar Clip"): Finds latest generated version of the clip in 05_Clips_Video / Downloads, upscales it to 4K (_4K.mp4), and updates the documentary & Video Editor
   const handleLoadAndUpscaleSingleClip = async (clip: DocumentaryClip) => {
@@ -24421,7 +24894,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   baseClipsForBroll,
                                   intMin,
                                   bStd,
-                                  activeDoc.references || []
+                                  activeDoc.references || [],
+                                  isBrollRegularDoc(activeDoc.promptConfig)
+                                    ? { strict: true, keepClipNums: brollKeepClipNums(baseClipsForBroll) }
+                                    : undefined
                                 );
                                 const activeEngine =
                                   activeDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER';
@@ -25242,6 +25718,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         🖼️ {BROLL_MOTION_UI_LABEL_ES[clip.brollCameraMotion || 'zoom_in'] || 'B-Roll'}
                                       </span>
                                     )}
+                                    {clip.brollOrigin === 'archive' && clip.archiveStatus === 'found' ? (
+                                      <span className="px-1.5 py-0.5 rounded bg-yellow-500/25 border border-yellow-400/60 text-[10px] font-black text-yellow-100">
+                                        🏛️ Archivo real
+                                      </span>
+                                    ) : clip.archiveStatus === 'pending' ? (
+                                      <span className="px-1.5 py-0.5 rounded bg-yellow-500/15 border border-yellow-400/40 text-[10px] font-bold text-yellow-200">
+                                        🏛️ Buscando…
+                                      </span>
+                                    ) : null}
                                     {clip.reviewedForEditor && (
                                       <span className="px-1.5 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/50 text-[10px] font-black text-emerald-200">
                                         ☑️ Revisado
@@ -25731,7 +26216,25 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   getStage1ClipDurations(activeDoc);
                                 const docRefsList = activeDoc.references || [];
                                 const batchDocCtx = `${activeDoc.topic || ''} ${activeDoc.voiceoverScript || ''}`;
-                                const visible = visibleFilteredClips;
+                                // Real archive rows still being searched (or already holding their real image) never
+                                // go to Flow: their AI still plate is only the fallback.
+                                const archiveHeldNums = visibleFilteredClips
+                                  .filter(
+                                    (c) =>
+                                      c.archiveStatus === 'pending' ||
+                                      (c.brollOrigin === 'archive' && c.archiveStatus === 'found')
+                                  )
+                                  .map((c) => c.clipNumber);
+                                const visible = archiveHeldNums.length
+                                  ? visibleFilteredClips.filter((c) => !archiveHeldNums.includes(c.clipNumber))
+                                  : visibleFilteredClips;
+                                if (archiveHeldNums.length) {
+                                  setFlowStatusLog(
+                                    `🏛️ No se copiaron ${archiveHeldNums.length === 1 ? 'el clip' : 'los clips'} ${archiveHeldNums.join(
+                                      ', '
+                                    )}: ${archiveHeldNums.length === 1 ? 'es una imagen real de archivo' : 'son imágenes reales de archivo'} (buscándose o ya puestas), no hace falta Flow.`
+                                  );
+                                }
                                 const isVisibleContiguous = visible.every(
                                   (c, idx) =>
                                     idx === 0 ||
@@ -25867,6 +26370,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           >
                             {/* 1. COMPACT TOP CONTROL BAR: Clip Header + Single "Marcar Revisado" Button + "Cargar Clip" (Latest + 4K Upscale) + Quick Flow Actions */}
                             <div className="bg-slate-950/95 border border-amber-500/30 rounded-xl p-1.5 space-y-1 shadow-md">
+                              {renderArchiveRowPanel(clip, paddedNum)}
                               {/* Row 1: Clip Badge + Time + Marcar Revisado + Cargar Clip (4K) + Voice + Quick Actions */}
                               <div className="flex flex-wrap items-center justify-between gap-1.5">
                                 <div className="flex items-center gap-1.5 flex-wrap flex-1 min-w-[240px]">
