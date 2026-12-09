@@ -18,6 +18,9 @@ import {
   type QuoteCardGraphic,
   type RouteMapGraphic,
   type TimedCaptionLike,
+  TRADE_ICONS,
+  TRADE_ICON_LABELS,
+  type TradeIcon,
 } from '../utils/docGraphics';
 import DocGraphicsDesignPanel from './DocGraphicsDesignPanel';
 import type { DocGraphicsDesign } from '../utils/docGraphicsDesign';
@@ -50,6 +53,8 @@ export interface DocGraphicsPanelProps {
   onDesignChange?: (next: DocGraphicsDesign | null) => void;
   designUsedByOthers?: string[];
   onAskGeminiDesign?: () => void;
+  /** Documentaries created after the language selector: dates written the same in every language. */
+  neutralText?: boolean;
 }
 
 const fmt = (sec: number) => {
@@ -118,6 +123,7 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
     onDesignChange,
     designUsedByOthers,
     onAskGeminiDesign,
+    neutralText,
   } = props;
   const [notice, setNotice] = useState('');
   const sorted = useMemo(() => [...graphics].sort((a, b) => a.startSec - b.startSec), [graphics]);
@@ -218,7 +224,11 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
 
   const detectDates = () => {
     const lastEnd = captions.reduce((m, c) => Math.max(m, Number(c.end) || 0), 0);
-    const found = detectDateCardSuggestions(captions, { skipBeforeSec, max: maxAutoDateCards(lastEnd - skipBeforeSec) });
+    const found = detectDateCardSuggestions(captions, {
+      skipBeforeSec,
+      max: maxAutoDateCards(lastEnd - skipBeforeSec),
+      neutral: Boolean(neutralText),
+    });
     const existing = graphics.filter((g) => g.kind === 'date_card');
     const fresh = found.filter((f) => !existing.some((g) => Math.abs(g.startSec - f.startSec) < 3));
     if (fresh.length === 0) {
@@ -245,7 +255,7 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
   };
 
   const quoteRows = researchQuotes.map((q) => {
-    const hit = findQuoteInCaptions(q.quote, captions);
+    const hit = findQuoteInCaptions(q.spoken || q.quote, captions);
     const added = graphics.some((g) => g.kind === 'quote_card' && g.quote.trim() === q.quote.trim());
     return { ...q, hit, added };
   });
@@ -714,7 +724,24 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
-                Quién es (opcional)
+                Icono del oficio (se lee igual en todos los idiomas)
+                <select
+                  className={inputCls}
+                  value={selected.icon || ''}
+                  onChange={(e) =>
+                    replace(selected.id, { icon: (e.target.value || undefined) as TradeIcon | undefined } as Partial<DocGraphic>)
+                  }
+                >
+                  <option value="">Sin icono</option>
+                  {TRADE_ICONS.map((id) => (
+                    <option key={id} value={id}>
+                      {TRADE_ICON_LABELS[id]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
+                Quién es (opcional; los documentales nuevos usan solo el icono)
                 <input
                   className={inputCls}
                   value={selected.role || ''}

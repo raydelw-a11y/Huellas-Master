@@ -379,6 +379,13 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
       }
       push(gStart, gEnd, layer, `{\\an7\\pos(0,0)${rotTags}\\bord0\\shad0\\blur${(5 * k).toFixed(1)}\\1c&H000000&\\1a${assAlpha(0.45)}\\p1}${rectDrawing(bx.x * k, (bx.y + 3) * k, bx.w * k, bx.h * k)}{\\p0}`);
       push(gStart, gEnd, layer + 1, `{\\an7\\pos(0,0)${rotTags}\\bord0\\shad0\\blur${(0.5 * k).toFixed(1)}\\1c${assHex(PAL.tape)}\\1a${assAlpha(0.92)}\\p1}${rectDrawing(bx.x * k, bx.y * k, bx.w * k, bx.h * k)}{\\p0}`);
+      if (N.icon && N.icon.appearSec < gEnd) {
+        // Trade icon before the name (new documentaries), same rotation as the tape
+        const drawing = N.icon.polygons
+          .map((poly) => polygonDrawing(poly.map(([x, y]) => [x * k, y * k] as [number, number])))
+          .join(' ');
+        push(Math.max(gStart, N.icon.appearSec), gEnd, layer + 2, `{\\an7\\pos(0,0)${rotTags}\\fad(250,0)\\bord0\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex(PAL.tapeText)}\\1a&H00&\\p1}${drawing}{\\p0}`);
+      }
       for (const row of N.rows) rowEvents(row, layer + 1, { rot, noShadow: true });
     } else if (g.kind === 'thesis_card') {
       const T = layoutThesisCard(g, stageW, stageH, measure);

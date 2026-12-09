@@ -380,6 +380,15 @@ export interface DocumentaryProject {
   createdAt: string;
   updatedAt: string;
 
+  /**
+   * Language the documentary is written and narrated in ('es' | 'en'). Only documentaries created after
+   * the selector existed carry it; a missing value means an older documentary (Spanish, old graphics rules).
+   * See src/utils/docLanguage.ts.
+   */
+  primaryLanguage?: 'es' | 'en';
+  /** Set when Etapa 1 is first sent to Gemini; "Limpiar Etapa 1" clears it. */
+  primaryLanguageLocked?: boolean;
+
   // Etapa 1: Configuración, Carpeta de Descarga Obligatoria y Prompt Maestro
   downloadFolderName?: string;
   downloadFolderPath?: string;

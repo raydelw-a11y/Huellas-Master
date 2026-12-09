@@ -1,3 +1,4 @@
+import { docChannelSlogan } from './docLanguage';
 import { splitScreenGraphicsBlock } from './docGraphics';
 import {
   BrollCameraMotion,
@@ -3001,7 +3002,7 @@ export function openingSloganPausePlan(
 ): { pauseIdx: number; clipSec: number } | null {
   if (!doc || typeof doc !== 'object') return null;
   if (String(doc?.promptConfig?.UBICACION_INTRO_MARCA || '') === 'INTRO_POST_SLOGAN') return null;
-  const slogan = plainForSloganMatch(String(doc?.slogan || '').trim() || DEFAULT_OPENING_SLOGAN);
+  const slogan = plainForSloganMatch(docChannelSlogan(doc) || DEFAULT_OPENING_SLOGAN);
   if (!slogan) return null;
   const textIdx = segments.findIndex((s) => s.type === 'text' && plainForSloganMatch(s.text || '').includes(slogan));
   if (textIdx < 0) return null;
@@ -3314,7 +3315,7 @@ export function cleanVoiceoverNarrationOnly(rawText: string): string {
 
   // 2. Eliminar corchetes de estructura/etiquetas técnicas (preservando intactas [pausa: Xs] / [1.5s])
   s = s.replace(
-    /\[\s*(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[-–—a]\s*\d{1,2}:\d{2}(?::\d{2})?)?\s*(?:\||[-–—:])[^[\]]*|(?:Intro\s+Oficial|Outro\s+Oficial|Clip\s+\d+|Hook\s+Visual|Sin\s+voz|Entrada\s+(?:exacta\s+)?de\s+la\s+voz|P[aá]rrafo\s+(?:\d+|final)|Slogan\s+(?:Completo|Corto)|Cierre\s+en\s+p[aá]rrafo|Foley|SFX|M[uú]sica|Texto\s+en\s+pantalla|Narrador|Voz\s+en\s+off|Locutor)[^[\]]*)\s*\]\s*:?\s*/gi,
+    /\[\s*(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[-–—a]\s*\d{1,2}:\d{2}(?::\d{2})?)?\s*(?:\||[-–—:])[^[\]]*|(?:Intro\s+Oficial|Outro\s+Oficial|Clip\s+\d+|Hook\s+Visual|Sin\s+voz|Entrada\s+(?:exacta\s+)?de\s+la\s+voz|P[aá]rrafo\s+(?:\d+|final)|Slogan\s+(?:Completo|Corto)|Cierre\s+en\s+p[aá]rrafo|Foley|SFX|M[uú]sica|Texto\s+en\s+pantalla|Narrador|Voz\s+en\s+off|Locutor|Narrator|Voice[\s-]?over|Paragraph\s+(?:\d+|final)|Music|On-screen\s+text)[^[\]]*)\s*\]\s*:?\s*/gi,
     ''
   );
 
@@ -3329,17 +3330,17 @@ export function cleanVoiceoverNarrationOnly(rawText: string): string {
 
     // Encabezados de etapa o guion
     if (
-      /^(?:[-—*]+\s*)?(?:ETAPA\s+\d+|PASO\s+\d+[A-Z]?|GUION\s+DE\s+(?:LA\s+)?VOZ\s+EN\s+OFF|GUION\s+NARRATIVO|VOZ\s+EN\s+OFF\s+COMPLETA|LOCUCI[OÓ]N\s+DOCUMENTAL)(?:\s*[:—\-|(].*)?$/i.test(
+      /^(?:[-—*]+\s*)?(?:ETAPA\s+\d+|PASO\s+\d+[A-Z]?|GUION\s+DE\s+(?:LA\s+)?VOZ\s+EN\s+OFF|GUION\s+NARRATIVO|VOZ\s+EN\s+OFF\s+COMPLETA|LOCUCI[OÓ]N\s+DOCUMENTAL|STAGE\s+\d+|STEP\s+\d+[A-Z]?|(?:FULL\s+)?VOICE[\s-]?OVER\s+SCRIPT|NARRATION\s+SCRIPT)(?:\s*[:—\-|(].*)?$/i.test(
         plain
       )
     ) {
       continue;
     }
     // Títulos sueltos de bloques / secciones / capítulos / actos ("Acto I:...", pero NUNCA "Acto seguido,...")
-    if (/^(?:BLOQUE|SECCI[OÓ]N|CAP[IÍ]TULO|PARTE)\s+\d+\s*(?:[:.\-—|(].*)?$/i.test(plain)) {
+    if (/^(?:BLOQUE|SECCI[OÓ]N|CAP[IÍ]TULO|PARTE|BLOCK|SECTION|CHAPTER|PART)\s+\d+\s*(?:[:.\-—|(].*)?$/i.test(plain)) {
       continue;
     }
-    if (/^ACTO\s+(?:[IVXLC]+|\d+)\s*(?:[:.\-—|(].*)?$/i.test(plain)) {
+    if (/^(?:ACTO|ACT)\s+(?:[IVXLC]+|\d+)\s*(?:[:.\-—|(].*)?$/i.test(plain)) {
       continue;
     }
     if (/^[-—*_]{3,}$/.test(plain)) {
@@ -3355,7 +3356,7 @@ export function cleanVoiceoverNarrationOnly(rawText: string): string {
     }
     // Reportes finales de conteo / duración o preguntas de cierre de la IA
     if (
-      /^(?:[-—*•]+\s*)?(?:Caracteres\s+Totales|Palabras\s+Totales|Conteo\s+de\s+(?:palabras|caracteres)|Extensi[oó]n\s+(?:total|estimada|aproximada|final)|Pausas\s+Narrativas\s*:|Duraci[oó]n\s+Total\s+Estimada|Tiempo\s+Neto\s+de\s+Voz|Reporte\s+al\s+pie|¿Deseas\s+(?:pasar|continuar|que\s+proceda|avanzar)|¿Est[aá]s\s+listo\s+para\s+(?:pasar|proceder)|Por\s+favor\s+confirma\s+si\s+el\s+guion)/i.test(
+      /^(?:[-—*•]+\s*)?(?:Caracteres\s+Totales|Palabras\s+Totales|Conteo\s+de\s+(?:palabras|caracteres)|Extensi[oó]n\s+(?:total|estimada|aproximada|final)|Pausas\s+Narrativas\s*:|Duraci[oó]n\s+Total\s+Estimada|Tiempo\s+Neto\s+de\s+Voz|Reporte\s+al\s+pie|¿Deseas\s+(?:pasar|continuar|que\s+proceda|avanzar)|¿Est[aá]s\s+listo\s+para\s+(?:pasar|proceder)|Por\s+favor\s+confirma\s+si\s+el\s+guion|(?:Total\s+)?Word\s+count\b|Total\s+(?:words|characters)\b|Character\s+count\b|Estimated\s+(?:duration|length|runtime)\b|Net\s+speech\s+time\b|Would\s+you\s+like\s+(?:me\s+)?to\b|Shall\s+I\s+(?:proceed|continue|move)\b|Let\s+me\s+know\s+if\b)/i.test(
         plain
       )
     ) {
@@ -3364,7 +3365,7 @@ export function cleanVoiceoverNarrationOnly(rawText: string): string {
 
     l = l.replace(/^#{1,6}\s+/, '');
     l = l.replace(
-      /^\s*(?:\*+)?(?:Narrador|Voz\s+en\s+[Oo]ff|Locutor|Audio|Voiceover)\s*(?:\*+)?\s*:\s*/i,
+      /^\s*(?:\*+)?(?:Narrador|Voz\s+en\s+[Oo]ff|Locutor|Audio|Voiceover|Voice[\s-]over|Narrator)\s*(?:\*+)?\s*:\s*/i,
       ''
     );
     l = l.replace(
@@ -3461,7 +3462,7 @@ function splitParagraphIntoSentencesWithPauses(paragraph: string): string[] {
 
   // Protect common abbreviations ("St. Mary", "Dr. Fleming", "Sr.", "EE. UU.") so they never split mid-sentence
   masked = masked.replace(
-    /\b(St|Dr|Dra|Sr|Sra|Prof|Gral|Cap|Cnel|Mons|Sto|Sta|Av|EE|UU|Jr|Inc|Ltd|vs|ej|aprox)\.\s+/gi,
+    /\b(St|Dr|Dra|Sr|Sra|Prof|Gral|Cap|Cnel|Mons|Sto|Sta|Av|EE|UU|Jr|Inc|Ltd|vs|ej|aprox|Mr|Mrs|Ms|Gen|Col|Lt|Sgt|Capt|Mt|Ft|Rev|Gov|Sen|Rep|Pres)\.\s+/gi,
     '$1\u0000 '
   );
   // A name's initial ("Carlo M. Cipolla", "Earl J. Hamilton") is not the end of a sentence: split there and the
@@ -3508,7 +3509,7 @@ function splitParagraphIntoSentencesWithPauses(paragraph: string): string[] {
  */
 export function normalizeOpeningSloganIntroPause(script: string): string {
   const text = String(script || '');
-  const m = /seguimos\s+sus\s+rastros[.…"”»']*/i.exec(text.slice(0, 4000));
+  const m = /(?:seguimos\s+sus\s+rastros|we\s+follow\s+its\s+trail)[.…"”»']*/i.exec(text.slice(0, 4000));
   if (!m) return text;
   const afterIdx = m.index + m[0].length;
   const rest = text.slice(afterIdx);
@@ -3561,10 +3562,12 @@ export function buildPostSloganIntroGridBlocks(
   for (let w = 2; w < wordIdxs.length; w++) {
     const cur = positioned[wordIdxs[w]];
     if (cur.start > voiceStartSec + 150) break;
+    // End of the slogan: "...seguimos sus rastros" or, in English documentaries, "...we follow its trail"
+    const prev1 = norm(positioned[wordIdxs[w - 1]].text);
+    const prev2 = norm(positioned[wordIdxs[w - 2]].text);
     if (
-      norm(cur.text) === 'rastros' &&
-      norm(positioned[wordIdxs[w - 1]].text) === 'sus' &&
-      norm(positioned[wordIdxs[w - 2]].text) === 'seguimos'
+      (norm(cur.text) === 'rastros' && prev1 === 'sus' && prev2 === 'seguimos') ||
+      (norm(cur.text) === 'trail' && prev1 === 'its' && prev2 === 'follow')
     ) {
       sloganLastWordPos = w;
       break;
@@ -3782,7 +3785,7 @@ export function autoFitVoiceoverScriptToDuration(
 
   const headCount =
     paragraphs.length > 3 &&
-    /En los pr[oó]ximos minutos|Cada historia deja una huella|Aqu[ií] seguimos sus rastros/i.test(
+    /En los pr[oó]ximos minutos|Cada historia deja una huella|Aqu[ií] seguimos sus rastros|In the next few minutes|Every story leaves a trace|we follow its trail/i.test(
       paragraphs[1]
     )
       ? 2
@@ -3791,7 +3794,7 @@ export function autoFitVoiceoverScriptToDuration(
   let tailCount = 1;
   if (
     paragraphs.length > headCount + 2 &&
-    /D[eé]janos saber en los comentarios|Cada historia deja una huella/i.test(
+    /D[eé]janos saber en los comentarios|Cada historia deja una huella|Let us know in the comments|Every story leaves a trace/i.test(
       paragraphs[paragraphs.length - 2]
     )
   ) {
@@ -5246,12 +5249,18 @@ const WEAK_END_WORDS = new Set([
   'muy','tan','ya','y','e','o','u','ni','que','quien','cuyo','cuya','cuyos','cuyas',
   'san','santa','santo','don','doña','dona','siglo','año','ano','rey','reina','princesa',
   'príncipe','principe','duque','conde','papa','obispo','tratado','castillo',
+  // English narration (English documentaries): these words never end a caption line either
+  'the','an','of','to','in','on','at','for','with','by','from','into','onto','and','or','nor','but',
+  'his','her','its','their','our','my','your','this','these','those','is','was','were','be',
+  'saint','st','mr','mrs','dr','sir','lord','king','queen','prince','princess','century','year',
 ]);
 
 const CLAUSE_STARTERS = new Set([
   'y','e','o','u','ni','pero','sino','aunque','donde','cuando','como','mientras',
   'hasta','desde','para','por','según','segun','hacia','contra','sobre','entre',
   'sin','tras','ante','bajo','que','quien','cuyo','cuya',
+  'and','but','or','nor','although','where','when','while','because','which','who','whose',
+  'until','since','after','before','though',
 ]);
 
 function cleanWordLower(w: string): string {

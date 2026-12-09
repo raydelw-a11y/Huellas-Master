@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 33) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 33;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 34) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 34;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -380,7 +380,7 @@
       .replace(/[ \t]+\n/g, '\n')
       .replace(/\n{3,}/g, '\n\n')
       .replace(
-        /(?:^|\n)[⠀\s]*(?:[-—*]+\s*\n)?[⠀\s]*(?:¡?Metadata\s+completada!?|Una\s+vez\s+publicado\s+el\s+video|entramos\s+en\s+la\s+Etapa\s+12|Etapa\s+12\s*\(?Post-Producci[oó]n|A\s+medida\s+que\s+tu\s+audiencia\s+comente)[\s\S]*$/i,
+        /(?:^|\n)[⠀\s]*(?:[-—*]+\s*\n)?[⠀\s]*(?:¡?Metadata\s+completada!?|Metadata\s+complete[d!]?|Una\s+vez\s+publicado\s+el\s+video|Once\s+the\s+video\s+is\s+published|entramos\s+en\s+la\s+Etapa\s+12|Etapa\s+12\s*\(?Post-Producci[oó]n|Stage\s+12\s*\(?Post-Production|A\s+medida\s+que\s+tu\s+audiencia\s+comente)[\s\S]*$/i,
         ''
       )
       .replace(/[⠀\s]+$/g, '')
@@ -598,12 +598,12 @@
     if (!clean) return false;
     const num = Number(stageNum) || 0;
     const hashtags = clean.match(/#[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_]+/g) || [];
-    const hasSlogan = /Cada historia deja una huella/i.test(clean);
-    const hasAiNote = /inteligencia artificial generativa|incongruencias o errores visuales/i.test(clean);
+    const hasSlogan = /Cada historia deja una huella|Every story leaves a trace/i.test(clean);
+    const hasAiNote = /inteligencia artificial generativa|incongruencias o errores visuales|generative artificial intelligence|visual inconsistencies/i.test(clean);
 
     if (num === 111 || num === 11) {
       const hasChapters =
-        /Cap[ií]tulos\s*:/i.test(clean) || (clean.match(/\b\d{2}:\d{2}\b/g) || []).length >= 3;
+        /(?:Cap[ií]tulos|Chapters)\s*:/i.test(clean) || (clean.match(/\b\d{2}:\d{2}\b/g) || []).length >= 3;
       const hasEnding = hashtags.length >= 3 || (hasSlogan && hashtags.length >= 1);
       return clean.length >= 1200 && hasChapters && hasEnding;
     }
@@ -724,10 +724,10 @@
       }
 
       const hasChapters =
-        /Cap[ií]tulos\s*:/i.test(clean) || (clean.match(/\b\d{2}:\d{2}\s*[-–—:]/g) || []).length >= 3;
+        /(?:Cap[ií]tulos|Chapters)\s*:/i.test(clean) || (clean.match(/\b\d{2}:\d{2}\s*[-–—:]/g) || []).length >= 3;
       const hashtags = clean.match(/#[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_]+/g) || [];
-      const hasSlogan = /Cada historia deja una huella/i.test(clean);
-      const hasAiNote = /inteligencia artificial generativa|incongruencias o errores visuales/i.test(clean);
+      const hasSlogan = /Cada historia deja una huella|Every story leaves a trace/i.test(clean);
+      const hasAiNote = /inteligencia artificial generativa|incongruencias o errores visuales|generative artificial intelligence|visual inconsistencies/i.test(clean);
       const commaParts = clean
         .split(',')
         .map((s) => s.trim())
@@ -2296,9 +2296,11 @@
                 }
                 const refsLineMatch = masterStage8Prompt.match(/Mandatory visual references[^\n]+/i);
                 const durLineMatch = masterStage8Prompt.match(/-\s*Clips\s+02\s+through[^\n]+/i);
+                // English documentaries carry this marker at the end of the first message (Huellas Master app)
+                const isEnglishDocStage8 = /LANGUAGE OF THIS DOCUMENTARY: ENGLISH/.test(masterStage8Prompt);
                 const sliceBlock =
                   sliceTimelineRows.length > 0
-                    ? `\nExact Pre-Numbered Timeline Rows to generate in this batch (copy each exact (MM:SS - MM:SS) timestamp verbatim — ZERO Spanish inside Image N or Clip N):\n"""\n${sliceTimelineRows.join('\n')}\n"""`
+                    ? `\nExact Pre-Numbered Timeline Rows to generate in this batch (copy each exact (MM:SS - MM:SS) timestamp verbatim — ${isEnglishDocStage8 ? 'ZERO narration text' : 'ZERO Spanish'} inside Image N or Clip N):\n"""\n${sliceTimelineRows.join('\n')}\n"""`
                     : '';
                 // The last part also carries the on-screen graphics block (names, theses, stamps). The first part
                 // tells Gemini to leave it for later, and no continuation asked for it, so a documentary asked in
@@ -2307,7 +2309,7 @@
                 const graphicsAt = masterStage8Prompt.indexOf('ON-SCREEN GRAPHICS BLOCK');
                 const stage8GraphicsTail =
                   batchEndClip >= expectedClips && graphicsAt >= 0
-                    ? `\n\nTHIS IS THE LAST PART: right after Clip ${expectedClips}, write the on-screen graphics block ONCE for the WHOLE documentary (all ${expectedClips} scenes, taking the narration excerpts word for word from the Spanish narration table of the first message):\n${masterStage8Prompt.slice(graphicsAt).trim()}`
+                    ? `\n\nTHIS IS THE LAST PART: right after Clip ${expectedClips}, write the on-screen graphics block ONCE for the WHOLE documentary (all ${expectedClips} scenes, taking the narration excerpts word for word from the ${isEnglishDocStage8 ? 'English' : 'Spanish'} narration table of the first message):\n${masterStage8Prompt.slice(graphicsAt).trim()}`
                     : '';
                 const contPrompt = `Continue Stage 8 in 100% PURE ENGLISH starting EXACTLY at Image ${nextStartClip < 10 ? '0' + nextStartClip : nextStartClip} and Clip ${nextStartClip < 10 ? '0' + nextStartClip : nextStartClip} through Image ${batchEndClip} and Clip ${batchEndClip} (out of ${expectedClips} total clips). Do NOT repeat the 9-line operational header or clips 1..${maxGenClipNum}. ${refsLineMatch ? refsLineMatch[0] : ''} ${durLineMatch ? durLineMatch[0] : ''}${sliceBlock}\nKeep the exact single-line format for every Image N (ending in "no text.") and every Clip N ("Clip NN (MM:SS - MM:SS): Create a cinematic {D}-second video showing ... [Duration: {D}s] [Model: Omni 1.2 Flash or Veo 3.1 - Lite [Lower Priority]] fix the name"), honoring every ★ [MANDATORY STATIC B-ROLL CAMERA CLIP] row with its "[B-Roll: STATIC_...] [Duration: {D}s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name" tag and 100% frozen still plate, zero Spanish words inside prompts, and zero duplicate consecutive settings.${stage8GraphicsTail}`;
                 reportStatus(

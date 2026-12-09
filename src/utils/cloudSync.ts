@@ -70,6 +70,13 @@ import {
 } from './geminiTtsAudioClean';
 import { groupTtsSegments, joinParagraphsForTake, slicePcm16AtCuts, type TtsSegmentGroup } from './ttsParagraphCuts';
 import { HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './hdBadge';
+import { isDocEnglish, usesNeutralGraphics } from './docLanguage';
+import {
+  BRAND_SAFETY_LEXICAL_RULE_ENGLISH_DOC,
+  UNIVERSAL_SCREEN_TEXT_RULE,
+  localizeStagePromptToEnglish,
+  neutralizeScreenTextInPrompt,
+} from './promptLanguage';
 import { fieldsOwnedByRecordedVoice } from './recordedVoiceGuard';
 import {
   STAGE1_PASO3_STAGE,
@@ -1112,7 +1119,10 @@ export function normalizeDocumentaryVoiceoverAudio(docIn: DocumentaryProject): D
     }
   }
 
-  let nextClip1Line1 = normalizeClip1Line1Format(doc.clip1Line1LocationTime || '');
+  // New documentaries keep the universal opening card as written (no "Año" / "Siglo" added)
+  let nextClip1Line1 = usesNeutralGraphics(doc)
+    ? doc.clip1Line1LocationTime || ''
+    : normalizeClip1Line1Format(doc.clip1Line1LocationTime || '');
   let nextClip1Line2 = doc.clip1Line2Hook || '';
   let nextClip1OptionsRaw = doc.clip1OptionsRaw || '';
 
@@ -4507,7 +4517,31 @@ Generate STAGE 6: REFERENCE MODEL IMAGE PROMPTS 100% IN ENGLISH for Nano Banana 
       .trim()
       .slice(0, 900);
     const clip1VisualContext = (doc.clips?.[0]?.imagePrompt || '').trim();
-    stagePrompt = `Act as Creative Director for the Spanish-language documentary channel "Huellas de la Humanidad".
+    if (usesNeutralGraphics(doc)) {
+      // Documentaries created after the language selector: the opening card reads the same in every language
+      stagePrompt = `Act as Creative Director for the documentary channel "Huellas de la Humanidad".
+Topic: ${doc.topic || doc.title || ''} | Location: ${doc.historicalLocation || 'Determine from script'} | Era: ${doc.historicalTime || 'Determine from script'}
+Video Title: ${doc.title || doc.topic || ''}
+${clip1VisualContext ? `Clip 1 Visual Scene: ${clip1VisualContext}\n` : ''}Reference Script: "${scriptContext}"
+
+UNIVERSAL ON-SCREEN TEXT (YouTube dubs this video into many languages, so this opening card must read the same in all of them):
+Write ONLY the place and the year (proper names and digits), never words such as "Año", "Year", "Siglo" or "Century", and NO hook sentence: there is no Line 2.
+
+Propose EXACTLY 3 options for the CLIP 1 ON-SCREEN TEXT (shown during Clip 1, which lasts ${clip2StartSec}s on screen with no voiceover; the voiceover enters at second ${voiceEntrySec}):
+Opción 1:
+Línea 1: [City, Country, YEAR — place names in their local form, e.g., "London, England, 1888", "Sevilla, España, 1519", "New York, USA, 1931"]
+
+Opción 2:
+Línea 1: [City, Country, YEAR]
+
+Opción 3:
+Línea 1: [City, Country, YEAR]
+
+UNBREAKABLE STAGE 7 RULES:
+1. LINE 1 ONLY: place names in their local form plus the year in digits. For an era without an exact year, write an approximate year with "c." (e.g., "Tenochtitlan, c. 1325") or a span of years (e.g., "1347–1351").
+2. ZERO common words in any language and ZERO exclamation marks: ${UNIVERSAL_SCREEN_TEXT_RULE}.
+3. The 3 options must differ (another real place or year of the story).`;
+    } else stagePrompt = `Act as Creative Director for the Spanish-language documentary channel "Huellas de la Humanidad".
 Topic: ${doc.topic || doc.title || ''} | Location: ${doc.historicalLocation || 'Determine from script'} | Era: ${doc.historicalTime || 'Determine from script'}
 Video Title: ${doc.title || doc.topic || ''}
 Thumbnail On-Screen Text: ${doc.thumbnailTextOverlay || 'None'}
@@ -4838,6 +4872,22 @@ Generate **STAGE 8: SOUNDTRACK MUSIC (FLOWMUSIC — flowmusic.app)** strictly ob
    4. Lyrics Prompt: [100% English instrumental dynamic cue map with [00:00 Soft 2.5s Fade-In Intro], [Warm Documentary Underscore Below Voice], [Subtle Emotional Swell], [Gentle 3s Fade-Out Outro] and ending with [End - 2:30] matching exact duration]
    5. Style Prompt: [Complete 100% English prompt ready for FlowMusic (flowmusic.app), 100% instrumental, period instruments, BPM tempo, mood, fade-in intro, fade-out outro, and warm ducking below narrator]
    6. Scene Explanation: [Brief explanation in Spanish for our producer UI explaining why the score shifts here and what 30s-60s music-free gap precedes it]`;
+  } else if (stageNumber === 101 && usesNeutralGraphics(doc)) {
+    // Documentaries created after the language selector: thumbnail text that reads the same in every language
+    stagePrompt = `Act as a YouTube CTR Neuropsychology Expert and Creative Thumbnail Director for the documentary channel "Huellas de la Humanidad".
+Video Title: ${doc.title || ''}
+Historical Topic: ${doc.topic || doc.title || ''} (${doc.historicalTime || doc.clip1Line1LocationTime || ''}, ${doc.historicalLocation || ''})
+REAL Documentary Script (ABSOLUTE PRIORITY over any provisional title):
+"""
+${(doc.voiceoverScript || doc.deepResearchResult || doc.deepResearchPrompt || doc.sectionsStructure || '').slice(0, 1400)}
+"""
+
+Applying the CURIOSITY GAP principle and 13-millisecond visual processing:
+Generate EXACTLY 3 magnetic ON-SCREEN OVERLAY TEXT options for the thumbnail based 100% on the REAL Script above, in UPPERCASE, 1 to 3 tokens each, ZERO exclamation marks. YouTube dubs this video into many languages, so the text must be UNIVERSAL: ${UNIVERSAL_SCREEN_TEXT_RULE} (e.g., "1928", "2 996", "TITANIC 1912", "$0"). Each option must:
+1. Trigger an immediate open question in the viewer's mind without giving away the answer.
+2. Complement the video title WITHOUT repeating it.
+3. Be instantly legible in 13 milliseconds on a mobile screen.
+Output ONLY the 3 lines, one per line, without numbering or quotation marks.`;
   } else if (stageNumber === 101) {
     stagePrompt = `Act as a YouTube CTR Neuropsychology Expert and Creative Thumbnail Director for the Spanish-language documentary channel "Huellas de la Humanidad".
 Video Title: ${doc.title || ''}
@@ -5019,7 +5069,7 @@ Act as Publishing Strategist for the Spanish-language documentary channel "Huell
 Topic: ${doc.topic || doc.title} (${doc.historicalTime || ''}, ${doc.historicalLocation || ''})
 Confirmed Final Duration: ${resolvedFinalDuration11}
 Platform: FACEBOOK
-${selectedPublishTitle ? `Official Selected Spanish Title for Line 1 (use verbatim on line 1 without "| Documental Completo"): ${selectedPublishTitle.replace(/\s*\|\s*Documental\s+Completo\s*$/i, '')}\n` : ''}Thumbnail Overlay Text: ${doc.thumbnailTextOverlay || ''}
+${selectedPublishTitle ? `Official Selected Spanish Title for Line 1 (use verbatim on line 1 without "| Documental Completo"): ${selectedPublishTitle.replace(/\s*\|\s*(?:Documental\s+Completo|Full\s+Documentary)\s*$/i, '')}\n` : ''}Thumbnail Overlay Text: ${doc.thumbnailTextOverlay || ''}
 Clip 1 Opening Hook (Clip 1 lasts ${clip2StartSec}s; voiceover enters at second ${voiceEntrySec}): ${doc.clip1Line2Hook || ''}
 REAL Reference Script: ${(doc.voiceoverScript || doc.sectionsStructure || '').slice(0, 1800)}
 
@@ -5028,7 +5078,7 @@ Generate STAGE 11: FACEBOOK PUBLICATION METADATA in continuous format separated 
 1. ZERO section labels and ZERO conversational intros. No markdown code blocks (\`\`\`).
 2. NO Chapters section and NO SEO Tags block.
 3. Total length ~2800 to 3000 characters from Title through the 5th hashtag. HARD FACEBOOK / TIKTOK LIMIT: the ENTIRE text, from the title through the 5th hashtag and counting spaces and braille lines, must be 4000 characters or fewer; never exceed it.
-4. ${selectedPublishTitle ? `On Line 1 write EXACTLY this Spanish title: "${selectedPublishTitle.replace(/\s*\|\s*Documental\s+Completo\s*$/i, '')}"` : specificTitleLaw11.replace(/\s*\|\s*Documental Completo/g, '')}
+4. ${selectedPublishTitle ? `On Line 1 write EXACTLY this Spanish title: "${selectedPublishTitle.replace(/\s*\|\s*(?:Documental\s+Completo|Full\s+Documentary)\s*$/i, '')}"` : specificTitleLaw11.replace(/\s*\|\s*Documental Completo/g, '')}
 5. Spanish description divided into EXACTLY 3 paragraphs separated by a braille line (⠀).
 6. Verbatim Spanish AI Note: (Nota: Este video inmersivo ha sido recreado utilizando herramientas de inteligencia artificial generativa basándonos estrictamente en registros históricos de la época. Es posible que existan incongruencias o errores visuales).
 7. Verbatim Spanish Slogan: Cada historia deja una huella. Aquí seguimos sus rastros.
@@ -5084,8 +5134,17 @@ UNBREAKABLE RULES:
     }
   }
 
+  // Documentaries created after the language selector: universal thumbnail text (any language)
+  if (stagePrompt && usesNeutralGraphics(doc)) {
+    stagePrompt = neutralizeScreenTextInPrompt(stagePrompt, stageNumber, isDocEnglish(doc) ? 'English' : 'Spanish');
+  }
+  const englishDoc = isDocEnglish(doc);
   if (stagePrompt && stageNumber !== 9) {
-    stagePrompt += `\n${BRAND_SAFETY_LEXICAL_RULE_ES}`;
+    stagePrompt += `\n${englishDoc ? BRAND_SAFETY_LEXICAL_RULE_ENGLISH_DOC : BRAND_SAFETY_LEXICAL_RULE_ES}`;
+  }
+  // English documentaries: the viewer-facing deliverables are written directly in English
+  if (stagePrompt && englishDoc) {
+    stagePrompt = localizeStagePromptToEnglish(stagePrompt);
   }
   if (customInstruction) {
     stagePrompt += `\n\nAdditional director instruction: ${customInstruction}`;
@@ -5341,8 +5400,17 @@ ${commentText ? `Viewer Comment(s):\n${commentText}\n` : ''}
 ${customInstruction ? `Additional Director Instruction: ${customInstruction}\n` : ''}
 CRITICAL OUTPUT LANGUAGE REQUIREMENT: Write all suggested replies ("replyConcise", "replyAlternative", "historicalContextNote") in warm, cultivated Neutral Spanish (1-3 sentences, years in digits, centuries/monarchs in Roman numerals, thousands with "mil", ZERO exclamation marks "!").
 Return EXCLUSIVELY valid JSON: {"replies": [{"author": "@user", "commentText": "...", "replyConcise": "...", "replyAlternative": "...", "historicalContextNote": "..."}]}`;
+  // English documentaries: replies in English (the internal note for the producer stays in Spanish)
+  const replyPromptText = isDocEnglish(doc)
+    ? promptText
+        .replace('Director of the Spanish-language documentary channel', 'Director of the English-language documentary channel')
+        .replace(
+          'Write all suggested replies ("replyConcise", "replyAlternative", "historicalContextNote") in warm, cultivated Neutral Spanish (1-3 sentences, years in digits, centuries/monarchs in Roman numerals, thousands with "mil", ZERO exclamation marks "!").',
+          'Write the suggested replies ("replyConcise", "replyAlternative") in warm, cultivated natural English and "historicalContextNote" in Spanish (1-3 sentences, years in digits, monarchs in Roman numerals, large numbers with comma separators such as 70,000, ZERO exclamation marks "!").'
+        )
+    : promptText;
 
-  const parts: any[] = [{ text: promptText }];
+  const parts: any[] = [{ text: replyPromptText }];
   if (imageBase64) {
     const cleanB64 = String(imageBase64).replace(/^data:[^;]+;base64,/, '');
     parts.push({
@@ -5753,7 +5821,8 @@ export async function synthesizeTtsClientSide(params: {
   }
 
   // Takes of several paragraphs (Spanish only: it is the aligner's language), by the index of their first paragraph
-  let groupingOn = Boolean(params.cutTakeAtParagraphs) && /^es/i.test(String(params.language || 'es-la'));
+  // (Spanish and English: the languages the word aligner has a model for)
+  let groupingOn = Boolean(params.cutTakeAtParagraphs) && /^(?:es|en)/i.test(String(params.language || 'es-la'));
   const groupByFirstIdx = new Map<number, TtsSegmentGroup>();
   if (groupingOn) {
     for (const g of groupTtsSegments(segments)) if (g.textIdx.length >= 2) groupByFirstIdx.set(g.textIdx[0], g);

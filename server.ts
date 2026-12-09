@@ -44,6 +44,7 @@ import {
   detectPromptSceneHasHumanSubjects,
 } from './src/utils/smartParsers';
 import { buildShotDirectionClause } from './src/utils/shotCatalogue';
+import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish } from './src/utils/docLanguage';
 import {
   STAGE1_PASO2_SOURCE_KEY,
   STAGE1_PASO3_RESULT_KEY,
@@ -3098,6 +3099,9 @@ app.post('/api/documentaries', (req, res) => {
     status: body.status || 'planificacion',
     createdAt: now,
     updatedAt: now,
+    // New documentaries carry a primary language (Spanish by default); older ones have none
+    primaryLanguage: body.primaryLanguage === 'en' ? 'en' : 'es',
+    primaryLanguageLocked: false,
     promptConfig: body.promptConfig || {
       TIPO_PRODUCCION: 'REELS',
       SUB_OPCION_POST: 'EXPECTATIVA_ESTRENO',
@@ -3756,7 +3760,7 @@ function cleanServerVoiceoverNarrationOnly(rawText: string): string {
     ''
   );
   s = s.replace(
-    /\[\s*(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[-–—a]\s*\d{1,2}:\d{2}(?::\d{2})?)?\s*(?:\||[-–—:])[^[\]]*|(?:Intro\s+Oficial|Outro\s+Oficial|Clip\s+\d+|Hook\s+Visual|Sin\s+voz|Entrada\s+(?:exacta\s+)?de\s+la\s+voz|P[aá]rrafo\s+(?:\d+|final)|Slogan\s+(?:Completo|Corto)|Cierre\s+en\s+p[aá]rrafo|Foley|SFX|M[uú]sica|Texto\s+en\s+pantalla|Narrador|Voz\s+en\s+off|Locutor)[^[\]]*)\s*\]\s*:?\s*/gi,
+    /\[\s*(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[-–—a]\s*\d{1,2}:\d{2}(?::\d{2})?)?\s*(?:\||[-–—:])[^[\]]*|(?:Intro\s+Oficial|Outro\s+Oficial|Clip\s+\d+|Hook\s+Visual|Sin\s+voz|Entrada\s+(?:exacta\s+)?de\s+la\s+voz|P[aá]rrafo\s+(?:\d+|final)|Slogan\s+(?:Completo|Corto)|Cierre\s+en\s+p[aá]rrafo|Foley|SFX|M[uú]sica|Texto\s+en\s+pantalla|Narrador|Voz\s+en\s+off|Locutor|Narrator|Voice[\s-]?over|Paragraph\s+(?:\d+|final)|Music|On-screen\s+text)[^[\]]*)\s*\]\s*:?\s*/gi,
     ''
   );
   const outLines: string[] = [];
@@ -3765,25 +3769,25 @@ function cleanServerVoiceoverNarrationOnly(rawText: string): string {
     if (!l) continue;
     const plain = l.replace(/^#{1,6}\s+/, '').replace(/^\*+|\*+$/g, '').trim();
     if (
-      /^(?:[-—*]+\s*)?(?:ETAPA\s+\d+|PASO\s+\d+[A-Z]?|GUION\s+DE\s+(?:LA\s+)?VOZ\s+EN\s+OFF|GUION\s+NARRATIVO|VOZ\s+EN\s+OFF\s+COMPLETA|LOCUCI[OÓ]N\s+DOCUMENTAL)(?:\s*[:—\-|(].*)?$/i.test(
+      /^(?:[-—*]+\s*)?(?:ETAPA\s+\d+|PASO\s+\d+[A-Z]?|GUION\s+DE\s+(?:LA\s+)?VOZ\s+EN\s+OFF|GUION\s+NARRATIVO|VOZ\s+EN\s+OFF\s+COMPLETA|LOCUCI[OÓ]N\s+DOCUMENTAL|STAGE\s+\d+|STEP\s+\d+[A-Z]?|(?:FULL\s+)?VOICE[\s-]?OVER\s+SCRIPT|NARRATION\s+SCRIPT)(?:\s*[:—\-|(].*)?$/i.test(
         plain
       )
     ) {
       continue;
     }
-    if (/^(?:BLOQUE|SECCI[OÓ]N|CAP[IÍ]TULO|PARTE)\s+\d+\s*(?:[:.\-—|(].*)?$/i.test(plain)) continue;
-    if (/^ACTO\s+(?:[IVXLC]+|\d+)\s*(?:[:.\-—|(].*)?$/i.test(plain)) continue;
+    if (/^(?:BLOQUE|SECCI[OÓ]N|CAP[IÍ]TULO|PARTE|BLOCK|SECTION|CHAPTER|PART)\s+\d+\s*(?:[:.\-—|(].*)?$/i.test(plain)) continue;
+    if (/^(?:ACTO|ACT)\s+(?:[IVXLC]+|\d+)\s*(?:[:.\-—|(].*)?$/i.test(plain)) continue;
     if (/^[-—*_]{3,}$/.test(plain)) continue;
     if (/^\d{1,2}:\d{2}(?::\d{2})?(?:\s*[-–—a]\s*\d{1,2}:\d{2}(?::\d{2})?)?\s*(?:\|.*)?$/i.test(plain)) continue;
     if (
-      /^(?:[-—*•]+\s*)?(?:Caracteres\s+Totales|Palabras\s+Totales|Conteo\s+de\s+(?:palabras|caracteres)|Extensi[oó]n\s+(?:total|estimada|aproximada|final)|Pausas\s+Narrativas\s*:|Duraci[oó]n\s+Total\s+Estimada|Tiempo\s+Neto\s+de\s+Voz|Reporte\s+al\s+pie|¿Deseas\s+(?:pasar|continuar|que\s+proceda|avanzar)|¿Est[aá]s\s+listo\s+para\s+(?:pasar|proceder)|Por\s+favor\s+confirma\s+si\s+el\s+guion)/i.test(
+      /^(?:[-—*•]+\s*)?(?:Caracteres\s+Totales|Palabras\s+Totales|Conteo\s+de\s+(?:palabras|caracteres)|Extensi[oó]n\s+(?:total|estimada|aproximada|final)|Pausas\s+Narrativas\s*:|Duraci[oó]n\s+Total\s+Estimada|Tiempo\s+Neto\s+de\s+Voz|Reporte\s+al\s+pie|¿Deseas\s+(?:pasar|continuar|que\s+proceda|avanzar)|¿Est[aá]s\s+listo\s+para\s+(?:pasar|proceder)|Por\s+favor\s+confirma\s+si\s+el\s+guion|(?:Total\s+)?Word\s+count\b|Total\s+(?:words|characters)\b|Character\s+count\b|Estimated\s+(?:duration|length|runtime)\b|Net\s+speech\s+time\b|Would\s+you\s+like\s+(?:me\s+)?to\b|Shall\s+I\s+(?:proceed|continue|move)\b|Let\s+me\s+know\s+if\b)/i.test(
         plain
       )
     ) {
       continue;
     }
     l = l.replace(/^#{1,6}\s+/, '');
-    l = l.replace(/^\s*(?:\*+)?(?:Narrador|Voz\s+en\s+[Oo]ff|Locutor|Audio|Voiceover)\s*(?:\*+)?\s*:\s*/i, '');
+    l = l.replace(/^\s*(?:\*+)?(?:Narrador|Voz\s+en\s+[Oo]ff|Locutor|Audio|Voiceover|Voice[\s-]over|Narrator)\s*(?:\*+)?\s*:\s*/i, '');
     l = l.replace(/^\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[-–—]\s*\d{1,2}:\d{2}(?::\d{2})?)?\s*(?:\||[-–—:])\s*/, '');
     l = l.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/\s{2,}/g, ' ').trim();
     if (l) outLines.push(l);
@@ -4404,7 +4408,9 @@ function convertWavToMp3(wavPath: string, mp3Path: string): Promise<boolean> {
  */
 async function cutTtsTakeAtParagraphsOnServer(
   pcm: Buffer,
-  paragraphs: string[]
+  paragraphs: string[],
+  /** Narration language: English takes are cut with the English model. */
+  language: 'es' | 'en' = 'es'
 ): Promise<{ pieces: Buffer[]; cuts: Array<{ start: number; end: number }>; anchorHitRate: number } | { error: string }> {
   if (paragraphs.length <= 1) return { pieces: [pcm], cuts: [], anchorHitRate: 1 };
   const tmpBase = path.join(os.tmpdir(), `huellas_tts_cut_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
@@ -4414,12 +4420,27 @@ async function cutTtsTakeAtParagraphsOnServer(
   try {
     const alignScriptPy = path.join(process.cwd(), 'scripts', 'align_voiceover_vosk.py');
     if (!fs.existsSync(alignScriptPy)) return { error: 'falta el alineador de palabras' };
-    const { pythonBin, modelDir } = await ensureVoskAlignerRuntime();
+    const { pythonBin, modelDir: spanishModelDir } = await ensureVoskAlignerRuntime();
+    const englishModelDir = path.join(path.dirname(spanishModelDir), VOSK_ENGLISH_MODEL);
+    const useEnglish = language === 'en' && fs.existsSync(path.join(englishModelDir, 'am', 'final.mdl'));
+    if (language === 'en' && !useEnglish) return { error: 'falta el modelo inglés del alineador' };
+    const modelDir = useEnglish ? englishModelDir : spanishModelDir;
     fs.writeFileSync(tmpWav, pcmToWav(pcm, 24000));
     fs.writeFileSync(tmpTxt, joinParagraphsForTake(paragraphs), 'utf8');
     await runExecFileAsync(
       pythonBin,
-      [alignScriptPy, '--audio', tmpWav, '--script-file', tmpTxt, '--model-dir', modelDir, '--output', tmpOut],
+      [
+        alignScriptPy,
+        '--audio',
+        tmpWav,
+        '--script-file',
+        tmpTxt,
+        '--model-dir',
+        modelDir,
+        '--output',
+        tmpOut,
+        ...(useEnglish ? ['--language', 'en'] : []),
+      ],
       { timeout: 240000, maxBuffer: 16 * 1024 * 1024 }
     );
     const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf8'));
@@ -4454,7 +4475,11 @@ app.post('/api/tts/paragraph-cuts', async (req, res) => {
       res.status(400).json({ ok: false, error: 'Faltan el audio o los párrafos.' });
       return;
     }
-    const cut = await cutTtsTakeAtParagraphsOnServer(Buffer.from(b64, 'base64'), paragraphs);
+    const cut = await cutTtsTakeAtParagraphsOnServer(
+      Buffer.from(b64, 'base64'),
+      paragraphs,
+      req.body?.language === 'en' ? 'en' : 'es'
+    );
     if ('error' in cut) {
       res.json({ ok: false, error: cut.error });
       return;
@@ -4541,7 +4566,8 @@ app.post('/api/tts', async (req, res) => {
       // Fewer requests: consecutive paragraphs joined by short pauses are recorded in one take and cut back into
       // paragraphs by the word aligner (Spanish). What cannot be cut with certainty is recorded one by one below.
       const takeOfSegment = new Map<number, Buffer>();
-      if (/^es/i.test(String(language || 'es-la'))) {
+      // (Spanish and English: the languages the word aligner has a model for)
+      if (/^(?:es|en)/i.test(String(language || 'es-la'))) {
         for (const group of groupTtsSegments(segments)) {
           if (group.textIdx.length < 2) continue;
           const paragraphs = group.textIdx.map((ix) => String(segments[ix].text || ''));
@@ -4555,7 +4581,11 @@ app.post('/api/tts', async (req, res) => {
               consistencyMode,
               customStyleDescription,
             });
-            const cut = await cutTtsTakeAtParagraphsOnServer(extractPcmFromWav(result.buffer), paragraphs);
+            const cut = await cutTtsTakeAtParagraphsOnServer(
+              extractPcmFromWav(result.buffer),
+              paragraphs,
+              /^en/i.test(String(language || '')) ? 'en' : 'es'
+            );
             if ('error' in cut) {
               console.warn(`[TTS Bloques] ${paragraphs.length} párrafos juntos sin corte seguro (${cut.error}); se graban uno por uno.`);
             } else {
@@ -4959,11 +4989,36 @@ async function ensureVoskAlignerRuntime(): Promise<{ pythonBin: string; modelDir
   return voskRuntimeInitPromise;
 }
 
+/** Vosk model of the English narration (English documentaries), next to the Spanish one. */
+const VOSK_ENGLISH_MODEL = 'vosk-model-small-en-us-0.15';
+
+/** Narration language of the documentary that owns a voice stem ('es' unless it is an English documentary). */
+function voiceLanguageForStem(docId: string | undefined, stem: string): 'es' | 'en' {
+  try {
+    const docs = readDocumentaries() || [];
+    const cleanStem = String(stem || '').trim();
+    const doc =
+      (docId ? docs.find((d: any) => d && d.id === docId) : null) ||
+      (cleanStem
+        ? docs.find((d: any) =>
+            [d?.masterAudioUrl, ...(Array.isArray(d?.audioTracks) ? d.audioTracks.map((t: any) => t?.url) : [])].some(
+              (u: any) => typeof u === 'string' && u.includes(cleanStem)
+            )
+          )
+        : null);
+    return docPrimaryLanguage(doc);
+  } catch {
+    return 'es';
+  }
+}
+
 async function alignTtsStemWithVosk(opts: {
   stem: string;
   mp3Path: string;
   voiceoverScript: string;
   force?: boolean;
+  /** Narration language (English documentaries use the English model and English number reading). */
+  language?: 'es' | 'en';
 }): Promise<{
   ok: boolean;
   cached: boolean;
@@ -5043,7 +5098,14 @@ async function alignTtsStemWithVosk(opts: {
       if (!fs.existsSync(alignScriptPy)) {
         throw new Error(`Aligner script not found at ${alignScriptPy}`);
       }
-      const { pythonBin, modelDir } = await ensureVoskAlignerRuntime();
+      const { pythonBin, modelDir: spanishModelDir } = await ensureVoskAlignerRuntime();
+      // English documentaries: English model and English reading of numbers (falls back to Spanish if missing)
+      const englishModelDir = path.join(path.dirname(spanishModelDir), VOSK_ENGLISH_MODEL);
+      const useEnglish = opts.language === 'en' && fs.existsSync(path.join(englishModelDir, 'am', 'final.mdl'));
+      if (opts.language === 'en' && !useEnglish) {
+        console.warn(`[VoskAligner] English model missing (${englishModelDir}); aligning ${cleanStem} with the Spanish one.`);
+      }
+      const modelDir = useEnglish ? englishModelDir : spanishModelDir;
       fs.writeFileSync(tmpScriptPath, scriptText, 'utf8');
 
       await runExecFileAsync(
@@ -5058,6 +5120,7 @@ async function alignTtsStemWithVosk(opts: {
           modelDir,
           '--output',
           tmpOutPath,
+          ...(useEnglish ? ['--language', 'en'] : []),
         ],
         { timeout: 300000, maxBuffer: 16 * 1024 * 1024 }
       );
@@ -5184,6 +5247,7 @@ function triggerBackgroundVoskAlignment(opts: {
         mp3Path: finalMp3Path,
         voiceoverScript: finalScript,
         force: false,
+        language: voiceLanguageForStem(opts.docId, finalStem),
       })
         .then(() => {
           // The sidecar exists now: let the next push carry it to GitHub with the voice
@@ -5225,6 +5289,7 @@ app.post('/api/editor/align-captions', async (req, res) => {
       mp3Path: resolved.mp3Path,
       voiceoverScript: resolved.voiceoverScript,
       force: Boolean(force),
+      language: voiceLanguageForStem(typeof docId === 'string' ? docId : undefined, resolved.stem),
     });
     res.json(result);
   } catch (err: any) {
@@ -8061,6 +8126,7 @@ app.post('/api/lang-versions/base', (req, res) => {
       hookSec,
       totalSec: endSec > 0 ? Math.max(0, endSec - hiddenSec) + hookSec : 0,
       source: 'editor',
+      hiddenRanges: ranges,
     });
     res.json({ ok: true, unchanged: false, at: info.at, hookSec: info.hookSec });
   } catch (err: any) {
@@ -10641,6 +10707,10 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         'aac',
         '-b:a',
         '256k',
+        // Language of the soundtrack, so YouTube reads the original language correctly (English documentaries
+        // "eng"; Spanish ones "spa"). Later re-encodes copy the stream tag.
+        '-metadata:s:a:0',
+        `language=${docPrimaryLanguage((readDocumentaries() || []).find((d: any) => d && d.id === docId)) === 'en' ? 'eng' : 'spa'}`,
         tempMuxOutputPath
       );
       // (second output of the same run: sound only)
@@ -11006,6 +11076,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         hookSec: langHookSec,
         totalSec,
         source,
+        hiddenRanges: brandSkipRanges,
       });
     };
     if (langStemOnly) {
@@ -22425,7 +22496,23 @@ Return EXCLUSIVELY a valid JSON object with this structure:
   ]
 }`;
 
-    const parts: any[] = [{ text: promptText }];
+    // English documentaries: the viewers write and read in English, so the replies go in English (the internal
+    // note for the producer stays in Spanish)
+    const replyPromptText = isDocEnglish(doc)
+      ? promptText
+          .replace('for the Spanish-language historical documentary channel', 'for the English-language historical documentary channel')
+          .replace('REPLIES IN NEUTRAL SPANISH', 'REPLIES IN NATURAL ENGLISH')
+          .replace('write IN NEUTRAL SPANISH:', 'write IN NATURAL ENGLISH (the internal note in Spanish):')
+          .replace('concise Spanish reply**', 'concise English reply**')
+          .replace('A second brief Spanish reply option', 'A second brief English reply option')
+          .replace('FOR ALL SPANISH REPLIES', 'FOR ALL ENGLISH REPLIES')
+          .replace('(e.g., siglo XIX, Felipe II, Luis XIV)', '(e.g., Philip II, Louis XIV; centuries as "the 19th century")')
+          .replace('Thousands written as digits followed by the Spanish word "mil" (e.g., 70 mil).', 'Large numbers in digits with comma separators (e.g., 70,000).')
+          .replace('ZERO exclamation marks (¡!)', 'ZERO exclamation marks (!)')
+          .replace('"Primary concise Spanish reply', '"Primary concise English reply')
+          .replace('"Alternative brief Spanish reply', '"Alternative brief English reply')
+      : promptText;
+    const parts: any[] = [{ text: replyPromptText }];
     if (imageBase64) {
       const cleanBase64 = String(imageBase64).replace(/^data:[^;]+;base64,/, '');
       parts.push({
@@ -32050,7 +32137,11 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const fontsDir = path.join(process.cwd(), 'data', 'fonts');
 
   // 1. Voice: one line at a time (the voice service allows 10 a minute)
-  const voiceCfg = { voice: String(doc.selectedVoice || 'Charon'), language: String(doc.selectedLanguage || 'es-la') };
+  // Trailers stay in Spanish for every documentary (an English documentary's own voice language is not used here)
+  const voiceCfg = {
+    voice: String(doc.selectedVoice || 'Charon'),
+    language: isDocEnglish(doc) ? 'es-la' : String(doc.selectedLanguage || 'es-la'),
+  };
   const voice: Array<TrailerVoiceLine & { file: string }> = [];
   for (let i = 0; i < recipe.lines.length; i++) {
     setStep(`Voz del tráiler: línea ${i + 1} de ${recipe.lines.length}`, Math.round((i / recipe.lines.length) * 30));
@@ -33539,7 +33630,19 @@ function buildHookBlockOrder(doc: any, scenesDoc: any): string {
     `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"gancho":{"lines":[{"text":"...","display":"...","clips":[1,2,3]},{"text":"...","clips":[4,5]},{"text":"...","clips":[6,7,8]},{"text":"...","clips":[9,10]},{"text":"...","clips":[11,12,13]},{"text":"...","clips":[14,15]}],"opening":[16],"progress":[{"clip":17,"label":"1929"},{"clip":18,"label":"1930"},{"clip":19,"label":"1931"}],"burst":[20,21,22,23],"word":"...","musicPrompt":"..."}}`,
     `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
   ].filter(Boolean);
-  return rules.join('   |   ');
+  const order = rules.join('   |   ');
+  // English documentaries: the gancho is written and spoken in English (its own lines, never translated)
+  return isDocEnglish(scenesDoc) || isDocEnglish(doc)
+    ? order
+        .replace('in neutral Latin American Spanish:', 'in natural American English:')
+        .replace('(never a greeting, never "en este video" or "hoy veremos")', '(never a greeting, never "in this video" or "today we will see")')
+        .replace('such as "prepárate" or "nada volverá a ser igual"', 'such as "get ready" or "nothing will ever be the same"')
+        .replace('("mil novecientos treinta")', '("nineteen thirty")')
+        .replace(
+          '"word" is ONE word or very short name in capitals',
+          '"word" is ONE proper name in capitals (it must read the same in every language)'
+        )
+    : order;
 }
 
 /** Saves a gancho's script as the documentary's draft (Gemini's, or the one edited on the page). Returns its instant. */
@@ -34259,8 +34362,9 @@ app.post('/api/hook-block/build', (req, res) => {
 app.post('/api/hook-block/voice', async (req, res) => {
   try {
     const docId = String(req.body?.docId || '');
-    const text = sanitizeBrandSafeEditorialText(String(req.body?.text || '').replace(/\s+/g, ' ').trim());
     const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    const rawLine = String(req.body?.text || '').replace(/\s+/g, ' ').trim();
+    const text = isDocEnglish(doc) ? rawLine : sanitizeBrandSafeEditorialText(rawLine);
     if (!doc || text.length < 2) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
     const line = await ensureHookVoiceLine(
       docId,
@@ -36347,18 +36451,20 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
         }
       }
       const extraPatch: Record<string, any> = {};
+      // The brand-safety rewording rules are Spanish: English documentaries keep their answer as written
+      const sanitizeForThisDoc = (t: string) => (isDocEnglish(list[idx]) ? t : sanitizeBrandSafeEditorialText(t));
       // promptConfig keys written together with the result (extraPatch.promptConfig would be overwritten)
       const stage1PasoConfig: Record<string, string> = {};
       if (stageNumber === 1 || stageNumber === 2 || stageNumber === 3) {
         // What Paso 2 researched: if the topic changes later, the screen shows it as out of date
         stage1PasoConfig[STAGE1_PASO2_SOURCE_KEY] = stage1Paso2SourceFingerprint(list[idx]);
       } else if (stageNumber === STAGE1_PASO3_STAGE) {
-        const paso3 = stage1Paso3AnswerPatch(list[idx], sanitizeBrandSafeEditorialText(text));
-        Object.assign(stage1PasoConfig, paso3 ? paso3.promptConfig : { [fieldKey]: sanitizeBrandSafeEditorialText(text) });
+        const paso3 = stage1Paso3AnswerPatch(list[idx], sanitizeForThisDoc(text));
+        Object.assign(stage1PasoConfig, paso3 ? paso3.promptConfig : { [fieldKey]: sanitizeForThisDoc(text) });
         if (paso3?.targetDurationSeconds) extraPatch.targetDurationSeconds = paso3.targetDurationSeconds;
       } else if (stageNumber === STAGE1_PASO4_STAGE) {
-        const paso4 = stage1Paso4AnswerPatch(list[idx], sanitizeBrandSafeEditorialText(text));
-        Object.assign(stage1PasoConfig, paso4 ? paso4.promptConfig : { [fieldKey]: sanitizeBrandSafeEditorialText(text) });
+        const paso4 = stage1Paso4AnswerPatch(list[idx], sanitizeForThisDoc(text));
+        Object.assign(stage1PasoConfig, paso4 ? paso4.promptConfig : { [fieldKey]: sanitizeForThisDoc(text) });
         // Its @characters and @places fill the reference list while it is empty or nobody has worked on it
         const refs = paso4?.check.references ? parseReferencesFromRawText(paso4.check.references) : [];
         if (refs.length > 0 && stage1CheckMayReplaceReferences(list[idx])) {
@@ -36471,7 +36577,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
           );
         }
       } else if (stageNumber === 6) {
-        const cleanedRefText = sanitizeBrandSafeEditorialText(text);
+        const cleanedRefText = sanitizeForThisDoc(text);
         const parsedRefs = parseReferencesFromRawText(cleanedRefText);
         if (parsedRefs.length > 0) {
           const prevRefs = Array.isArray(list[idx].references) ? list[idx].references : [];
@@ -36501,7 +36607,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
         const cleanOpHeader = sanitizeOperationalHeaderServer(list[idx].operationalHeader, eng8);
         extraPatch.operationalHeader = cleanOpHeader;
         extraPatch.rawClipsText = ensureOperationalHeaderText(
-          repairBrokenBrollTags(sanitizeBrandSafeEditorialText(text)),
+          repairBrokenBrollTags(sanitizeForThisDoc(text)),
           cleanOpHeader,
           eng8
         );
@@ -36589,13 +36695,13 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
               [fieldKey]:
                 stageNumber === 4
                   ? normalizeFirstDayOfMonthInVoiceover(
-                      sanitizeBrandSafeEditorialText(
+                      sanitizeForThisDoc(
                         autoFitVoiceoverScriptToDuration(text, list[idx])
                       )
                     )
                   : stageNumber === 9
                     ? text
-                    : sanitizeBrandSafeEditorialText(text),
+                    : sanitizeForThisDoc(text),
             }),
         ...extraPatch,
         ...(nextDeepChatUrl ? { geminiDeepResearchChatUrl: nextDeepChatUrl } : {}),

@@ -121,6 +121,10 @@ interface LangStatus {
   extensionSeenAgoMs: number | null;
   /** The last «Crear todo» / «Retomar» of this documentary (older servers do not send it) */
   batch?: LangBatchInfo | null;
+  /** The documentary's own language ('en': an English documentary, Spanish is then one of the versions). */
+  primaryLanguage?: 'es' | 'en';
+  /** false for new documentaries: «Crear todo» makes no per-language thumbnail. */
+  autoThumbnails?: boolean;
   languages: LangRow[];
 }
 
@@ -483,7 +487,7 @@ export default function LanguagesStage({
         (n, l) =>
           n +
           (l.seo ? 1 : 0) +
-          (l.thumbnail.horizontal || l.thumbnail.vertical ? 1 : 0) +
+          (autoThumbnails && (l.thumbnail.horizontal || l.thumbnail.vertical) ? 1 : 0) +
           (l.srt ? 1 : 0) +
           (l.mix ? 1 : 0),
         0
@@ -575,7 +579,7 @@ export default function LanguagesStage({
   const reveal = async (code: string, kind: LangKind | 'mix', orientation?: Orientation) => {
     setNotice(code, '');
     // The Spanish subtitles too: those of the montage the editor has now
-    if (code === 'es' && kind === 'srt' && !(await refreshBaseTiming('es'))?.base) return;
+    if (code === original.code && kind === 'srt' && !(await refreshBaseTiming(code))?.base) return;
     try {
       const resp = await post('/api/lang-versions/reveal', { docId, lang: code, kind, orientation });
       const data = await resp.json().catch(() => null);
@@ -601,6 +605,9 @@ export default function LanguagesStage({
   const batch = status?.batch || null;
   const batchRunning = batch?.status === 'running';
   const langName = (code: string) => rows.find((l) => l.code === code)?.name || code;
+  // The documentary's own language (Spanish, or English for English documentaries)
+  const original = status?.primaryLanguage === 'en' ? { code: 'en', name: 'Inglés' } : { code: 'es', name: 'Español' };
+  const autoThumbnails = status?.autoThumbnails !== false;
 
   return (
     <div className="bg-[#14120f] border border-sky-500/30 rounded-2xl p-5 space-y-4">
@@ -608,7 +615,7 @@ export default function LanguagesStage({
         <div className="min-w-0">
           <h3 className="text-base font-bold text-sky-300">🌍 Idiomas para YouTube</h3>
           <p className="text-[11px] text-slate-400 mt-0.5 leading-snug max-w-3xl">
-            El español es el del documental y es el único que usan el editor y el video exportado. Aquí está todo lo demás,
+            El {original.name.toLowerCase()} es el del documental y es el único que usan el editor y el video exportado. Aquí está todo lo demás,
             ordenado por idioma: título y descripción, miniatura, subtítulos y audio. Cada pieza se crea a mano y se guarda
             sola en la carpeta de su idioma dentro de <strong className="text-slate-200">08_Idiomas</strong> del documental en la
             Mac al crearla: no se descarga nada ni hay que elegir carpeta; debajo de cada pieza dice dónde quedó.
@@ -748,23 +755,25 @@ export default function LanguagesStage({
         <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1.5">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <span className="text-sm font-extrabold text-slate-100">Español</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">es</span>
+              <span className="text-sm font-extrabold text-slate-100">{original.name}</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">{original.code}</span>
               <Chip tone="done">✓ El del documental</Chip>
               <span className="text-[11px] text-slate-400">Se crea en sus etapas (2, 3, 7 y 9); de él salen los demás idiomas.</span>
             </div>
             {(base || prepareBaseTiming) && !isPhone() && (
               <button
                 type="button"
-                onClick={() => void reveal('es', 'srt')}
+                onClick={() => void reveal(original.code, 'srt')}
                 className={BTN_GET}
-                title="Guarda los subtítulos (y el título y la descripción) en español en 08_Idiomas/Español (es), sin abrir ninguna ventana"
+                title={`Guarda los subtítulos (y el título y la descripción) en ${original.name.toLowerCase()} en 08_Idiomas/${original.name} (${original.code}), sin abrir ninguna ventana`}
               >
-                💾 Guardar español en su carpeta
+                💾 Guardar {original.name.toLowerCase()} en su carpeta
               </button>
             )}
           </div>
-          {notices.es && <div className="text-[11px] font-semibold text-emerald-300 break-all">{notices.es}</div>}
+          {notices[original.code] && (
+            <div className="text-[11px] font-semibold text-emerald-300 break-all">{notices[original.code]}</div>
+          )}
           <div className={`text-[11px] leading-snug ${base || prepareBaseTiming ? 'text-slate-400' : 'text-amber-300 font-semibold'}`}>
             {base ? (
               base.fromMontage ? (
@@ -806,13 +815,13 @@ export default function LanguagesStage({
           )}
           {!seoReady && (
             <div className="text-[11px] leading-snug text-amber-300 font-semibold">
-              ⚠️ Título y descripción: falta {status.seoSource?.title ? 'la descripción' : 'el título'} de YouTube en español; créalo
+              ⚠️ Título y descripción: falta {status.seoSource?.title ? 'la descripción' : 'el título'} de YouTube en {original.name.toLowerCase()}; créalo
               primero en la Etapa 9.
             </div>
           )}
           {(!status.thumbSource || (!status.officialThumb.horizontal && !status.officialThumb.vertical)) && (
             <div className="text-[11px] leading-snug text-amber-300 font-semibold">
-              ⚠️ Miniatura: falta {!status.thumbSource ? 'el «Texto en Pantalla»' : 'la miniatura oficial'} en español; créala primero
+              ⚠️ Miniatura: falta {!status.thumbSource ? 'el «Texto en Pantalla»' : 'la miniatura oficial'} en {original.name.toLowerCase()}; créala primero
               en la Etapa 3.
             </div>
           )}
@@ -855,7 +864,8 @@ export default function LanguagesStage({
                 </span>
                 <span className="flex items-center gap-1.5 flex-wrap">
                   {summary
-                    .filter((p) => has(p.k))
+                    // New documentaries: a per-language thumbnail only shows once one was made by hand
+                    .filter((p) => has(p.k) && (p.k !== 'thumbnail' || autoThumbnails || p.done))
                     .map((p) => (
                       <Chip key={p.k} tone={isRunning(jobs[p.k]) ? 'busy' : p.warn ? 'warn' : p.done ? 'done' : 'todo'}>
                         {isRunning(jobs[p.k]) ? '⏳' : p.warn ? '⚠️' : p.done ? '✓' : '·'} {p.label}
