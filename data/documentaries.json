@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-09T05:38:11.927Z",
+    "updatedAt": "2026-12-09T05:38:21.225Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -2654,7 +2654,7 @@
     "capcutRawSrt": "",
     "correctedSrt": "",
     "srtFileName": "captions_corregidos",
-    "confirmedFinalDuration": "02:00",
+    "confirmedFinalDuration": "14:46",
     "rawSunoText": "",
     "sunoTracks": [],
     "thumbnailOrientation": "HORIZONTAL_16X9",
