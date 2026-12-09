@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796684121317-7cf5",
-  "savedAt": 1796842648265,
+  "savedAt": 1796854995879,
   "selectedClipId": "vc-1796685425012-0",
   "selectedClipAt": 1796685425048,
   "youtubeUrl": "https://youtu.be/rJdAGfxEYkw",
@@ -26,7 +26,7 @@
     {
       "id": "vc-1796685425012-0",
       "rank": 1,
-      "title": "Letrinas en la muralla y ropa sin lavar en el Louvre de 1200",
+      "title": "Wall Toilets and Unwashed Cloaks in the Louvre of 1200",
       "viralityScore": 98,
       "scoreBreakdown": {
         "hook": 95,
@@ -39,10 +39,10 @@
       "startSec": 399.39,
       "endSec": 467.72,
       "durationSec": 68.3,
-      "hookBannerText": "PARÍS, AÑO 1200: ASÍ ERAN LOS BAÑOS DE LA FORTALEZA",
-      "socialCaption": "En el París del año 1200, las letrinas de la fortaleza del Louvre estaban empotradas en la muralla y descargaban directo al foso entre corrientes de aire helado. El baño completo era un lujo muy raro y las pesadas capas de lana casi nunca se lavaban para no perder la grasa natural que repelía la lluvia. ¿Cómo lograban protegerse del frío extremo cuando caía la noche sobre el Sena?",
-      "hashtags": "#BanosMedievales #CostumbresAntiguas #RopaMedieval #IngenieriaMilitar #HistoriaReal",
-      "pinnedComment": "🧥 ¿Te sorprendió saber que no lavaban sus capas de lana para conservar la lanolina natural contra la lluvia?",
+      "hookBannerText": "PARIS, 1200: THE SECRET OF THE LOUVRE'S TOILETS",
+      "socialCaption": "In Paris around 1200, the Louvre fortress had latrines built right into its walls, emptying straight into the moat amid icy drafts. A full bath was a rare luxury, and heavy wool cloaks were almost never washed, so they kept the natural grease that repelled rain. How did people shield themselves from the brutal cold when night fell over the Seine?",
+      "hashtags": "#MedievalToilets #AncientCustoms #WoolClothing #MilitaryEngineering #RealHistory",
+      "pinnedComment": "🧥 Would you have guessed they skipped washing their wool cloaks to keep the natural lanolin that kept the rain out?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -63,7 +63,9 @@
           "hashtags": "#MedievalToilets #AncientCustoms #WoolClothing #MilitaryEngineering #RealHistory",
           "pinnedComment": "🧥 Would you have guessed they skipped washing their wool cloaks to keep the natural lanolin that kept the rain out?"
         }
-      }
+      },
+      "lang": "en",
+      "coverSec": 8.45
     },
     {
       "id": "vc-1796685425013-1",
