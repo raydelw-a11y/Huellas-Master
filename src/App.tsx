@@ -7282,19 +7282,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   // Full credits of the real archive images used (Stage 9 description); the heading follows the main language
   const archiveCreditsBlock = useMemo(
     () =>
-      buildArchiveCreditsBlock(
-        activeDoc?.clips || [],
-        /^(?:en|english|ingl[eé]s)/i.test(
-          String(
-            (activeDoc?.promptConfig as any)?.IDIOMA_PRINCIPAL ||
-              (activeDoc?.promptConfig as any)?.PRIMARY_LANGUAGE ||
-              (activeDoc as any)?.primaryLanguage ||
-              ''
-          )
-        )
-          ? 'en'
-          : 'es'
-      ),
+      buildArchiveCreditsBlock(activeDoc?.clips || [], activeDoc && isDocEnglish(activeDoc) ? 'en' : 'es'),
     [activeDoc?.clips, activeDoc?.promptConfig, activeDoc]
   );
 
