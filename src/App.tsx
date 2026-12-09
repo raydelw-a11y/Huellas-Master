@@ -312,7 +312,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:58 PM - 12/08/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:03 PM - 12/08/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -1213,14 +1213,14 @@ const STAGES_LIST = [
     num: 5,
     displayNum: 3,
     title: '3. Miniatura Oficial',
-    subtitle: 'Nano Banana 2.1 (8K / HD)',
+    subtitle: 'Nano Banana 3 (8K / HD)',
     icon: ImageIcon,
   },
   {
     num: 6,
     displayNum: 4,
     title: '4. Referencias (@)',
-    subtitle: '@Personas y Lugares en Banana 2.1',
+    subtitle: '@Personas y Lugares en Banana 3',
     icon: ImageIcon,
   },
   {
@@ -13747,7 +13747,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const batchAspect = isVerticalProductionDoc(doc) ? '9:16' : '16:9';
     const headerLines = [
       'Act as a historian and documentary director of photography.',
-      'Use Nano Banana 2.1 to generate all of these reference model images.',
+      'Use Nano Banana 3 to generate all of these reference model images.',
       `Every image MUST contain all 6 views inside a single ${batchAspect} image (6-view reference sheet in a 3x2 grid with 100% visual continuity).`,
       `Mandatory: rename every generated image strictly to the exact @identifier with underscores specified in each prompt (${exactNamesList}).`,
     ].join('\n');
@@ -22960,7 +22960,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             )}
 
             {/* ===============================================================
-                ETAPA 5: MINIATURA OFICIAL (NANO BANANA 2.1)
+                ETAPA 5: MINIATURA OFICIAL (NANO BANANA 3)
             =============================================================== */}
             {activeStage === 5 && (() => {
               const currentOrientation = getDefaultThumbnailOrientation(activeDoc);
@@ -23128,7 +23128,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     <div className="flex items-center justify-between flex-wrap gap-3">
                       <div>
                         <h3 className="text-base font-bold text-amber-300">
-                          Prompt Técnico de la Miniatura (Nano Banana 2.1)
+                          Prompt Técnico de la Miniatura (Nano Banana 3)
                         </h3>
                         <p className="text-[11px] text-slate-400 mt-0.5">
                           1) Genera o escribe el texto en pantalla obligatorio y 2) selecciona Horizontal o Vertical para insertar sus características automáticamente.
@@ -24245,7 +24245,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         Genera automáticamente en <strong className="text-amber-300">Gemini</strong> los prompts de{' '}
                         <strong className="text-amber-300">@Personas y @Lugares (6 Views)</strong> para que aparezcan en
                         la caja inferior, luego cópialos en un solo texto a{' '}
-                        <strong className="text-amber-300">Google Flow (Nano Banana 2.1)</strong>. Las imágenes se quedan
+                        <strong className="text-amber-300">Google Flow (Nano Banana 3)</strong>. Las imágenes se quedan
                         dentro de Flow con su nombre <code className="text-emerald-300">@Etiqueta</code>: no hace falta
                         descargarlas.
                       </p>
@@ -25072,7 +25072,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           }
                         }}
                         placeholder={
-                          'Act as a professional historian, film director, and investigative journalist.\nUse Omni 1.2 Flash strictly for video clips containing people, and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 2.1 for all initial clip images.\n\nImage 1: Create an image...\nClip 1 (00:00 - 00:06): Create a video... [Model: Omni 1.2 Flash] fix the name'
+                          'Act as a professional historian, film director, and investigative journalist.\nUse Omni 1.2 Flash strictly for video clips containing people, and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for all initial clip images.\n\nImage 1: Create an image...\nClip 1 (00:00 - 00:06): Create a video... [Model: Omni 1.2 Flash] fix the name'
                         }
                         className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-200 leading-relaxed"
                       />
@@ -27629,8 +27629,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                 <div className="flex items-center justify-between flex-wrap gap-1.5">
                                   <span className="text-xs font-semibold text-amber-300">
                                     {clip.isStaticBroll
-                                      ? '🖼️ Prompt de Imagen B-Roll (Nano Banana 2.1 • SOLO IMAGEN en Flow)'
-                                      : '🖼️ Prompt de Imagen Inicial (Nano Banana 2.1)'}
+                                      ? '🖼️ Prompt de Imagen B-Roll (Nano Banana 3 • SOLO IMAGEN en Flow)'
+                                      : '🖼️ Prompt de Imagen Inicial (Nano Banana 3)'}
                                   </span>
                                   <div className="flex items-center gap-1.5">
                                     <button
@@ -27729,7 +27729,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       </div>
                                     </div>
                                     <p className="text-xs text-amber-100/90 leading-relaxed">
-                                      Para esta escena B-Roll, <strong>Google Flow solo genera la imagen fija</strong> (Nano Banana 2.1, sin gastar créditos ni tiempo en Veo/Omni). Al pulsar <strong>🖼️ Aceptar Imagen como B-Roll</strong>, <strong>⚡ Procesar Clips</strong> o <strong>📥 Cargar Clip</strong>, nuestra app aplica localmente el movimiento óptico <strong>{BROLL_MOTION_UI_LABEL_ES[clip.brollCameraMotion || 'zoom_in']}</strong> en <strong>4K UHD a 60fps</strong> ({cardClipDurSec}s, audio Foley 0%) y podrás cambiarlo en vivo aquí o en el Editor de Video.
+                                      Para esta escena B-Roll, <strong>Google Flow solo genera la imagen fija</strong> (Nano Banana 3, sin gastar créditos ni tiempo en Veo/Omni). Al pulsar <strong>🖼️ Aceptar Imagen como B-Roll</strong>, <strong>⚡ Procesar Clips</strong> o <strong>📥 Cargar Clip</strong>, nuestra app aplica localmente el movimiento óptico <strong>{BROLL_MOTION_UI_LABEL_ES[clip.brollCameraMotion || 'zoom_in']}</strong> en <strong>4K UHD a 60fps</strong> ({cardClipDurSec}s, audio Foley 0%) y podrás cambiarlo en vivo aquí o en el Editor de Video.
                                     </p>
                                   </div>
                                   <div className="text-[11px] text-amber-300/80 font-mono">

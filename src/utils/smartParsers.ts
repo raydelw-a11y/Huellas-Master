@@ -42,7 +42,7 @@ export const BROLL_MOTION_ENGLISH_PHRASE: Record<BrollCameraMotion, string> = {
 };
 
 /** Image model every thumbnail is created with (user request 2026-11-25). */
-export const THUMBNAIL_IMAGE_MODEL_SENTENCE = 'Generate this image with the Nano Banana 2.1 image model.';
+export const THUMBNAIL_IMAGE_MODEL_SENTENCE = 'Generate this image with the Nano Banana 3 image model.';
 
 /** Closing sentence of every thumbnail image prompt: a real documentary photograph, never a render. */
 export const THUMBNAIL_PHOTO_REALISM_CLOSING =
@@ -290,7 +290,7 @@ export function ensureOperationalHeaderInRawClips(
 }
 
 /**
- * Blindaje automático Anti-Filtro "Prominent People", Anti-Menores y Anti-Violencia para Google Flow / Nano Banana 2.1 / Veo 3.1.
+ * Blindaje automático Anti-Filtro "Prominent People", Anti-Menores y Anti-Violencia para Google Flow / Nano Banana 3 / Veo 3.1.
  * Se aplica automáticamente desde la construcción de cualquier prompt (Miniatura, Referencias, Imágenes y Videos).
  */
 export function applyAutomaticFlowPolicyShield(
@@ -792,7 +792,7 @@ export function sanitizeBrandSafeEditorialText(rawText: string): string {
 
 /**
  * Inyecta automáticamente desde la construcción del prompt TODOS los blindajes:
- * 1) Blindaje Anti-Filtro "Prominent People", Menores y Violencia (Google Flow / Nano Banana 2.1 / Veo 3.1)
+ * 1) Blindaje Anti-Filtro "Prominent People", Menores y Violencia (Google Flow / Nano Banana 3 / Veo 3.1)
  * 2) Blindaje de Física Rígida y Anti-Mutación (0s a 10s en Documental / 0s a 5s en Reel), conservando todos los movimientos de cámara del Prompt Maestro de forma controlada y estabilizada
  * 3) Escudo Anti-Violencia y Alucinaciones (cero explosiones o destellos no solicitados)
  */
@@ -2867,7 +2867,7 @@ export function safeRebuildRawClipsText(
     if (effEngineMode !== 'VEO_3_1_LITE_LOWER_PRIORITY') {
       return withHeader;
     }
-    // Clean legacy [Model: Omni ...] / [Model: Veo ...] video clip tags while preserving [Model: Nano Banana 2.1]
+    // Clean legacy [Model: Omni ...] / [Model: Veo ...] video clip tags while preserving [Model: Nano Banana 3]
     return withHeader
       .replace(/\s*\[Model:\s*(?!Nano\s+Banana\b)(?:[^\[\]]|\[[^\]]*\])*\]/gi, '')
       .replace(/[ \t]{2,}/g, ' ')

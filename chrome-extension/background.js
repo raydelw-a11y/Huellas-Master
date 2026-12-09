@@ -1856,10 +1856,10 @@ async function generateSingleImageViaFlowSdk(
           .trim()
           .slice(0, 3950);
 
-        // Prioridad estricta de Imagen: 1) Nano Banana 2.1 -> 2) Nano Banana Pro (siempre x1 item)
+        // Prioridad estricta de Imagen: 1) Nano Banana 3 -> 2) Nano Banana Pro (siempre x1 item)
         const modelsToTry = [
-          '🍌 Nano Banana 2.1',
-          'Nano Banana 2.1',
+          '🍌 Nano Banana 3',
+          'Nano Banana 3',
           '🍌 Nano Banana Pro',
           'Nano Banana Pro',
         ];
@@ -2456,7 +2456,7 @@ async function runReferencesQueueViaDirectFlowSdk(
         type: 'BRIDGE_STATUS',
         service: 'FLOW',
         status: 'GENERATING',
-        message: `🍌 Flow SDK (${completed + 1}/${total}): Generando imagen de referencia para ${item.tag} en Nano Banana 2...`,
+        message: `🍌 Flow SDK (${completed + 1}/${total}): Generando imagen de referencia para ${item.tag} en Nano Banana 3...`,
         mediaType: 'REFERENCES',
       });
 
@@ -2514,7 +2514,7 @@ async function runReferencesQueueViaDirectFlowSdk(
     status: completed > 0 ? 'SUCCESS' : 'ERROR',
     message:
       completed > 0
-        ? `✅ ¡${completed}/${total} imágenes de @Referencias generadas con Flow SDK (🍌 Nano Banana 2), guardadas en tu Media Gallery de Flow, importadas a tus tarjetas de Etapa 6 y guardadas en 04_Referencias!`
+        ? `✅ ¡${completed}/${total} imágenes de @Referencias generadas con Flow SDK (🍌 Nano Banana 3), guardadas en tu Media Gallery de Flow, importadas a tus tarjetas de Etapa 6 y guardadas en 04_Referencias!`
         : `⚠️ No se pudieron generar las imágenes vía Flow SDK (${failed} fallidas).`,
     mediaType: 'REFERENCES',
   });
@@ -3411,7 +3411,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   type: 'BRIDGE_STATUS',
                   service: 'FLOW',
                   status: 'GENERATING',
-                  message: `🍌 Flow SDK: Generando Imagen Inicial del Clip #${padded} (${ratio}) en Nano Banana 2...`,
+                  message: `🍌 Flow SDK: Generando Imagen Inicial del Clip #${padded} (${ratio}) en Nano Banana 3...`,
                   clipNumber: clipNum,
                   clipId: payload.clipId,
                   mediaType: 'IMAGE',

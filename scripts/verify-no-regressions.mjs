@@ -421,12 +421,12 @@ try {
         if (doc.productionType === 'SHORT_9X16' || doc.productionType === 'REELS_9X16') {
           jErrors.push(`J2 (${label}): Doc ${doc.id} has legacy productionType=${doc.productionType}`);
         }
-        // J5: No lowercase "use nano banana 2.1"
+        // J5: No lowercase "use nano banana"
         if (
-          (typeof doc.operationalHeader === 'string' && /\buse nano banana 2\.1\b/.test(doc.operationalHeader)) ||
-          (typeof doc.rawClipsText === 'string' && /\buse nano banana 2\.1\b/.test(doc.rawClipsText))
+          (typeof doc.operationalHeader === 'string' && /\buse nano banana (?:2\.1|3)\b/.test(doc.operationalHeader)) ||
+          (typeof doc.rawClipsText === 'string' && /\buse nano banana (?:2\.1|3)\b/.test(doc.rawClipsText))
         ) {
-          jErrors.push(`J5 (${label}): Doc ${doc.id} has lowercase "use nano banana 2.1"`);
+          jErrors.push(`J5 (${label}): Doc ${doc.id} has lowercase "use nano banana"`);
         }
         // J3 & J4 on references and clips
         const badUrlRe = /^https?:\/\/(?:(?:localhost|127\.0\.0\.1)(?::\d+)?|[a-z0-9-]+\.trycloudflare\.com)\/api\/flow\/serve-folder-file\b/i;

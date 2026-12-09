@@ -23734,7 +23734,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                         navigator.clipboard.writeText(
                           "Image Intro: Create an image 16:9 horizontal, studio minimal dark aesthetic, ancient weathered limestone wall in pitch-black darkness, a subtle warm torchlight glow from off-camera left grazing the rough damp stone surface to reveal the official 3D aged gold emblem and text 'HUELLAS DE LA HUMANIDAD' deeply carved into the center of the rock and dusted with fine ancient gold powder, chiaroscuro lighting, 35mm film grain, center-weighted safe framing for 2.35:1, cinematic documentary realism, no modern objects, no CGI look, no speech, no music."
                         );
-                        setStatusMessage('📋 Prompt de Imagen Inicial del Intro Oficial (Nano Banana 2.1) copiado.');
+                        setStatusMessage('📋 Prompt de Imagen Inicial del Intro Oficial (Nano Banana 3) copiado.');
                       }}
                       className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-amber-200 font-semibold cursor-pointer"
                     >

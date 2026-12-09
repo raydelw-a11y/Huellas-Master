@@ -53,7 +53,7 @@
       const isVideo = targetMode !== 'IMAGE' && targetMode !== 'REFERENCES' && targetMode !== 'THUMBNAILS';
       const targetPatterns = isVideo
         ? [/veo\s*3\.1\s*-\s*lite\s*\[lower priority\]/i, /veo\s*3\.1\s*-\s*lite/i]
-        : [/nano\s*banana\s*2\.1/i, /nano\s*banana\s*pro/i, /nano\s*banana\s*2/i];
+        : [/nano\s*banana\s*3/i, /nano\s*banana\s*pro/i, /nano\s*banana\s*2/i];
 
       const allButtons = Array.from(
         document.querySelectorAll('button, [role="button"], [role="combobox"], mat-select')

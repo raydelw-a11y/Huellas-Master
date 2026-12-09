@@ -46,7 +46,7 @@ function normalizeFolderServedMediaUrl(rawUrl) {
 
 function normalizeNanoBananaCasing(text) {
   if (typeof text !== 'string') return text;
-  return text.replace(/\buse nano banana 2\.1\b/g, 'use Nano Banana 2.1');
+  return text.replace(/\buse nano banana (?:2\.1|3)\b/g, 'use Nano Banana 3');
 }
 
 function sanitizeDoc(doc, { stripHeavyMedia }) {

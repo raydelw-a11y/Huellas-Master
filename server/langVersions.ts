@@ -2567,7 +2567,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       `Change ONLY the large headline text: replace it with this text in ${lang.english}, written exactly as given in ${lines.length} line(s), with the same lettering style, colour, size, effects and position as the original headline: ${lines.map((l) => `"${l}"`).join(' / ')}.`,
       lang.rtl ? `It is Arabic script: written right to left with correctly joined letters.` : `Spell every character exactly as given.`,
       `Do not add any other text, subtitles, watermarks or borders. Same aspect ratio (${orientation === 'vertical' ? '9:16' : '16:9'}), 8k resolution, sharp focus.`,
-      `Generate this image with the Nano Banana 2.1 image model.`,
+      `Generate this image with the Nano Banana 3 image model.`,
     ]);
     // (its turn with Gemini: no other order of these languages is sent while this picture is being made)
     let releaseTurn: () => void = () => {};
