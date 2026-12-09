@@ -105,6 +105,22 @@ import { ViralTrailerPanel, type TrailerPublishedMark, type TrailerSlot, type Tr
 import { getBrowserGitHubToken, GITHUB_OWNER, GITHUB_REPO, GITHUB_BRANCH } from '../utils/cloudSync';
 import { archiveOnScreenCredit, usedArchiveImages } from '../utils/archiveImages';
 import {
+  adaptViralClipTimesToLang,
+  cleanViralClipLangTexts,
+  VIRAL_CLIP_LANG_TEXT_KEYS,
+  VIRAL_DESCRIPTION_CTA_BY_LANG,
+  VIRAL_FACEBOOK_COMMENT_CLOSING_BY_LANG,
+  VIRAL_LANG_FLAG,
+  VIRAL_LANG_LABEL,
+  VIRAL_LANGS,
+  VIRAL_NOTICE_LINES,
+  VIRAL_TAP_HERE_TEXTS_EN,
+  VIRAL_WEBSITE_COMMENT_BY_LANG,
+  viralLangOf,
+  type ViralClipLangTexts,
+  type ViralLang,
+} from '../utils/viralLang';
+import {
   getMediaBridgeSnapshot,
   getOrderedMediaBridgeBases,
   isLocalMediaRuntimeOrigin,
@@ -182,6 +198,13 @@ export interface ViralClipSuggestion {
   graphicsOff?: boolean;
   /** Captions switched off for this clip (preview and saved MP4) */
   captionsOff?: boolean;
+  /**
+   * The clip's language (12/09/2026; absent: Spanish). Its own fields (title, hookBannerText, socialCaption,
+   * hashtags, pinnedComment) always hold the texts of this language; `textsByLang` keeps both, and the selector
+   * swaps them. The documentary's own language uses its voice; the other one, Etapa 11's track.
+   */
+  lang?: ViralLang;
+  textsByLang?: Partial<Record<ViralLang, ViralClipLangTexts>>;
   /** Graphics switched off one by one for this clip (their ids) */
   hiddenGraphicIds?: string[];
   /** Marked by hand once the clip is posted; saved with the list, so it shows on the Mac and on the iPhone */
@@ -490,21 +513,21 @@ function viralCommentQuestionOnly(comment: string): string {
   const sentences = String(comment || '')
     .trim()
     .split(/(?<=[.!?…])\s+/)
-    .filter((s) => s && !/youtube|enlace|\bbio\b|biograf[ií]a|documental completo|video completo/i.test(s));
+    .filter((s) => s && !/youtube|enlace|\blink\b|\bbio\b|biograf[ií]a|documental completo|video completo|full documentary|full video/i.test(s));
   return sentences.join(' ').trim();
 }
 
 /** Pinned comment as it is copied: the question alone, plus the link line on Facebook. */
-function buildViralPinnedComment(comment: string, place: ViralLinkPlace, youtubeUrl: string): string {
+function buildViralPinnedComment(comment: string, place: ViralLinkPlace, youtubeUrl: string, lang: ViralLang = 'es'): string {
   const question = viralCommentQuestionOnly(comment) || String(comment || '').trim();
   if (place !== 'comments') return question;
   const link = String(youtubeUrl || '').trim() || VIRAL_YOUTUBE_CHANNEL_URL;
-  return [question, `${VIRAL_FACEBOOK_COMMENT_CLOSING} 👉 ${link}`].filter(Boolean).join('\n\n');
+  return [question, `${VIRAL_FACEBOOK_COMMENT_CLOSING_BY_LANG[lang] || VIRAL_FACEBOOK_COMMENT_CLOSING} 👉 ${link}`].filter(Boolean).join('\n\n');
 }
 
 /** Description as it is copied: the clip's text, the fixed closing paragraph of the network and the 5 hashtags. */
-function buildViralDescription(caption: string, hashtags: string, place: ViralLinkPlace): string {
-  return [String(caption || '').trim(), VIRAL_DESCRIPTION_CTA[place], limitToFiveHashtags(hashtags)]
+function buildViralDescription(caption: string, hashtags: string, place: ViralLinkPlace, lang: ViralLang = 'es'): string {
+  return [String(caption || '').trim(), VIRAL_DESCRIPTION_CTA_BY_LANG[lang]?.[place] || VIRAL_DESCRIPTION_CTA[place], limitToFiveHashtags(hashtags)]
     .filter(Boolean)
     .join('\n\n');
 }
@@ -790,6 +813,18 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const [docRootFolder, setDocRootFolder] = useState<string>('');
   const [sourceDurationSec, setSourceDurationSec] = useState<number>(180);
   const [transcriptSegments, setTranscriptSegments] = useState<TranscriptSegmentItem[]>([]);
+  // The language of that narration (the documentary's own; 12/09/2026). A clip in the other language reads the
+  // Etapa 11 track of that language (langTranscript) and its 9:16 stretch carries that voice.
+  const [docLanguage, setDocLanguage] = useState<ViralLang>('es');
+  const [langTranscript, setLangTranscript] = useState<{
+    docId: string;
+    lang: ViralLang;
+    segments: TranscriptSegmentItem[];
+    aligned: boolean;
+    stale: boolean;
+    missing: string;
+    loading: boolean;
+  } | null>(null);
   // The transcript loaded now has estimated times (the Mac did not answer, or the documentary has no final
   // video's subtitles): it must never replace words that were read from the real subtitles
   const [transcriptEstimated, setTranscriptEstimated] = useState<boolean>(false);
@@ -1001,6 +1036,62 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     [viralClips, selectedClipId]
   );
 
+  // A clip in the documentary's other language reads that language's Etapa 11 track from the Mac (its sentences
+  // and words on the documentary's clock). Asked again now and then while its words are still being placed or
+  // while Etapa 11 is still making it.
+  const [langTranscriptTick, setLangTranscriptTick] = useState(0);
+  const wantedLang: ViralLang | '' =
+    sourceMode === 'doc' && selectedDocId && selectedClip && viralLangOf(selectedClip.lang) !== docLanguage
+      ? viralLangOf(selectedClip.lang)
+      : '';
+  useEffect(() => {
+    if (!wantedLang || !selectedDocId) return;
+    const docId = selectedDocId;
+    const lang = wantedLang;
+    let cancelled = false;
+    let timer: number | null = null;
+    setLangTranscript((prev) =>
+      prev && prev.docId === docId && prev.lang === lang ? { ...prev, loading: true } : { docId, lang, segments: [], aligned: false, stale: false, missing: '', loading: true }
+    );
+    const ask = async () => {
+      let again = 0;
+      try {
+        const r = await fetch(viralApi(`/api/viral-clips/lang-transcript?docId=${encodeURIComponent(docId)}&lang=${lang}`), { cache: 'no-store' });
+        const data = r.ok ? await r.json() : null;
+        if (cancelled) return;
+        if (data?.ok) {
+          const segments: TranscriptSegmentItem[] = Array.isArray(data.segments) ? data.segments : [];
+          setLangTranscript((prev) => {
+            const same =
+              prev &&
+              prev.docId === docId &&
+              prev.lang === lang &&
+              prev.aligned === Boolean(data.aligned) &&
+              prev.missing === String(data.missing || '') &&
+              prev.segments.length === segments.length &&
+              !prev.loading;
+            return same
+              ? prev
+              : { docId, lang, segments, aligned: Boolean(data.aligned), stale: Boolean(data.stale), missing: String(data.missing || ''), loading: false };
+          });
+          // Words still being placed, or the track still being made: look again later
+          if (data.missing) again = 45000;
+          else if (!data.aligned) again = 30000;
+        } else {
+          again = 30000;
+        }
+      } catch {
+        again = 30000;
+      }
+      if (!cancelled && again) timer = window.setTimeout(ask, again);
+    };
+    void ask();
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [wantedLang, selectedDocId, langTranscriptTick]);
+
   // Each clip's caption words always come from the transcript loaded now (the final video's Subtitulos.srt),
   // never from the copy saved with the clip: lists saved from an older, estimated script had words ~2 s off
   // and missing the first phrase. Also follows start/end edits.
@@ -1010,6 +1101,25 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     let changed = false;
     const wordsSource: 'real' | 'estimated' = transcriptEstimated ? 'estimated' : 'real';
     const next = viralClips.map((c) => {
+      // A clip in the documentary's other language: the words of that language's track, over its moved pieces
+      // (left as they are while that track is not loaded)
+      if (viralLangOf(c.lang) !== docLanguage) {
+        const lt = langTranscript;
+        if (!lt || lt.docId !== selectedDocId || lt.lang !== viralLangOf(c.lang) || lt.segments.length === 0) return c;
+        const moved = adaptViralClipTimesToLang(c, lt.segments);
+        const ws: WordTimestamp[] = [];
+        for (const seg of lt.segments) {
+          if (!(seg.end > moved.startSec && seg.start < moved.endSec)) continue;
+          for (const w of seg.words || buildWordsFromSegmentClient(seg.text, seg.start, seg.end)) {
+            if (w.end > moved.startSec && w.start < moved.endSec) ws.push(w);
+          }
+        }
+        if (ws.length === 0) return c;
+        const src: 'real' | 'estimated' = lt.aligned ? 'real' : 'estimated';
+        if (sig(ws) === sig(c.words) && c.wordsSource === src) return c;
+        changed = true;
+        return { ...c, words: ws, wordsSource: src, transcriptExcerpt: ws.map((w) => w.word).join(' ') };
+      }
       // Real words are kept while only an estimate is at hand (a clip saved with estimated words had its
       // captions up to a second ahead of the voice)
       if (transcriptEstimated && c.wordsSource === 'real' && (c.words || []).length > 0) return c;
@@ -1031,7 +1141,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       return { ...c, words, wordsSource, transcriptExcerpt: words.map((w) => w.word).join(' ') };
     });
     if (changed) setViralClips(next);
-  }, [transcriptSegments, viralClips, isLoadingSource, transcriptEstimated]);
+  }, [transcriptSegments, viralClips, isLoadingSource, transcriptEstimated, langTranscript, docLanguage, selectedDocId]);
 
   // Goes up each time the Mac answers again after not answering (it was off, or its address changed): what is
   // read from it only once is then read again
@@ -1085,9 +1195,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       transcriptDocIdRef.current = '';
       setTranscriptSegments([]);
     }
-    // English documentaries: Viral Clips stay in Spanish and are cut with the Spanish track of Etapa 11 (the Mac
-    // lays its voice in the 9:16 stretches and sends its sentences). Never with the English voice.
-    const englishDoc = isDocEnglish(documentaries.find((d) => d.id === docIdToLoad));
+    // The documentary's own language (12/09/2026: its narration is the clips' base in either language; a clip in
+    // the other language takes Etapa 11's track of it)
+    setDocLanguage(isDocEnglish(documentaries.find((d) => d.id === docIdToLoad)) ? 'en' : 'es');
     setIsLoadingSource(true);
     setSourceStatusMsg('Cargando video master y transcripción del documental...');
     setSceneCuts([]);
@@ -1113,21 +1223,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           setIsLoadingSource(false);
           return;
         }
-        if (data.ok && englishDoc && data.spanishTrackMissing) {
-          // (the Mac answered: the narration of the clips is simply not there yet)
-          docSourceFromMacRef.current = docIdToLoad;
-          transcriptDocIdRef.current = docIdToLoad;
-          setDocSourceMissing(false);
-          setSourceTitle(data.title || 'Documental');
-          setSourceVideoUrl('');
-          setSourceLocalPath('');
-          setDocRootFolder(data.rootFolder || '');
-          setTranscriptSegments([]);
-          setSourceStatusMsg(`🌐 ${String(data.spanishTrackMissing)}`);
-          setIsLoadingSource(false);
-          return;
-        }
         if (data.ok) {
+          if (data.docLanguage === 'en' || data.docLanguage === 'es') setDocLanguage(data.docLanguage);
           docSourceFromMacRef.current = docIdToLoad;
           transcriptDocIdRef.current = docIdToLoad;
           setDocSourceMissing(false);
@@ -1170,19 +1267,6 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   (data.transcriptSegments || []).length
                 } segmentos). No hace falta exportar el video: los clips salen directo del editor.`
           );
-          if (englishDoc) {
-            setSourceStatusMsg(
-              `🌐 Clips en español con la pista de la Etapa 11 (${(data.transcriptSegments || []).length} frases)${
-                data.transcriptSource === 'pista_espanola_alineada'
-                  ? '.'
-                  : ': la Mac está colocando sus palabras (unos minutos); vuelve a elegir el documental antes de guardar clips para que los subtítulos vayan exactos.'
-              }${
-                data.spanishTrackStale
-                  ? ' ⚠️ El montaje del editor cambió después de crear el audio en español: si algo no cuadra, vuelve a crearlo en la Etapa 11.'
-                  : ''
-              }`
-            );
-          }
           if (data.transcriptSrtUnreadable) {
             setSourceStatusMsg(
               '⚠️ Los subtítulos del video final están solo en iCloud y la Mac no pudo leerlos: los tiempos de ahora son estimados. Vuelve a elegir este documental en un momento antes de pedir clips a Gemini.'
@@ -1201,14 +1285,6 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
 
     // Client-side fallback if backend is offline
     if (docSourceFromMacRef.current === docIdToLoad) docSourceFromMacRef.current = '';
-    if (englishDoc) {
-      // Without the Mac there is no Spanish track: the English narration is never used for the Spanish clips
-      setDocSourceMissing(!macAnswered);
-      setTranscriptSegments([]);
-      setSourceStatusMsg('🌐 Este documental es en inglés: sus Viral Clips salen en español con la pista de la Etapa 11, y para eso hace falta la Mac encendida.');
-      setIsLoadingSource(false);
-      return;
-    }
     setDocSourceMissing(!macAnswered);
     setCloudOnlyMaster(null);
     setStaleMasterClips([]);
@@ -1868,6 +1944,26 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         socialCaption: c.socialCaption || '',
         hashtags: limitToFiveHashtags(c.hashtags || '#HistoriaMedieval #DatosCuriosos #CulturaGeneral #EdadMedia #HistoriaUniversal'),
         pinnedComment: String(c.pinnedComment || '').trim(),
+        // Both languages' texts (12/09/2026): the clip starts in Spanish and the selector swaps them
+        lang: 'es' as ViralLang,
+        textsByLang: (() => {
+          const es = cleanViralClipLangTexts({
+            title: c.title,
+            hookBannerText: String(c.hookBannerText || c.title || '').toUpperCase(),
+            socialCaption: c.socialCaption,
+            hashtags: limitToFiveHashtags(c.hashtags || ''),
+            pinnedComment: c.pinnedComment,
+          });
+          const enRaw = cleanViralClipLangTexts(c.en);
+          const en = enRaw
+            ? {
+                ...enRaw,
+                ...(enRaw.hookBannerText ? { hookBannerText: enRaw.hookBannerText.toUpperCase() } : {}),
+                ...(enRaw.hashtags ? { hashtags: limitToFiveHashtags(enRaw.hashtags) } : {}),
+              }
+            : null;
+          return { ...(es ? { es } : {}), ...(en ? { en } : {}) };
+        })(),
         transcriptExcerpt: overlapping.map((o) => o.text).join(' '),
         words,
         wordsSource: transcriptEstimated ? 'estimated' : 'real',
@@ -2383,34 +2479,47 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // The preview plays exactly what gets exported (src/utils/viralClipCuts.ts, same as the render): the clip's
   // pieces one after another, cut between whole words. captionSec is the CLIP time (0 = first frame of the
   // exported Reel); partRef says which piece of the source video is playing.
+  // A clip in the documentary's other language: its pieces follow that track's sentences (src/utils/viralLang.ts,
+  // the Mac moves them the same way when it saves the clip)
+  const selectedClipLang: ViralLang = viralLangOf(selectedClip?.lang);
+  const selectedClipOtherLang = sourceMode === 'doc' && selectedClipLang !== docLanguage;
+  const clipTapHereText =
+    selectedClipLang === 'en' ? VIRAL_TAP_HERE_TEXTS_EN[tapHereIdx % VIRAL_TAP_HERE_TEXTS_EN.length] || VIRAL_TAP_HERE_TEXTS_EN[0] : tapHereText;
+  const langTranscriptReady =
+    !!langTranscript &&
+    langTranscript.docId === selectedDocId &&
+    langTranscript.lang === selectedClipLang &&
+    langTranscript.segments.length > 0;
+  const selectedClipTimes = useMemo(() => {
+    if (!selectedClip) return null;
+    if (selectedClipOtherLang && langTranscriptReady && langTranscript) {
+      return adaptViralClipTimesToLang(selectedClip, langTranscript.segments);
+    }
+    return { startSec: selectedClip.startSec, endSec: selectedClip.endSec, segments: selectedClip.segments };
+  }, [selectedClip?.id, selectedClip?.startSec, selectedClip?.endSec, selectedClip?.segments, selectedClipOtherLang, langTranscriptReady, langTranscript]);
   const clipCuts = useMemo(
     () =>
-      selectedClip
+      selectedClip && selectedClipTimes
         ? computeViralClipCuts({
-            startSec: selectedClip.startSec,
-            endSec: selectedClip.endSec,
-            segments: selectedClip.segments,
+            startSec: selectedClipTimes.startSec,
+            endSec: selectedClipTimes.endSec,
+            segments: selectedClipTimes.segments,
             words: selectedClip.words || [],
             tightenPauses: selectedClip.wordsSource === 'real',
           })
         : null,
-    [
-      selectedClip?.id,
-      selectedClip?.startSec,
-      selectedClip?.endSec,
-      selectedClip?.segments,
-      selectedClip?.words,
-      selectedClip?.wordsSource,
-    ]
+    [selectedClip?.id, selectedClipTimes, selectedClip?.words, selectedClip?.wordsSource]
   );
 
   // The clip's pieces on the documentary's timeline: what its 9:16 stretch has to hold
   const clipPartsKey = useMemo(
     () =>
       sourceMode === 'doc' && selectedDocId && clipCuts && clipCuts.parts.length > 0
-        ? `${selectedDocId}|${clipCuts.parts.map((p) => `${p.srcStart.toFixed(2)}-${(p.srcStart + p.dur).toFixed(2)}`).join(',')}`
+        ? `${selectedDocId}|${clipCuts.parts.map((p) => `${p.srcStart.toFixed(2)}-${(p.srcStart + p.dur).toFixed(2)}`).join(',')}${
+            selectedClipLang === 'es' ? '' : `|${selectedClipLang}`
+          }`
         : '',
-    [sourceMode, selectedDocId, clipCuts]
+    [sourceMode, selectedDocId, clipCuts, selectedClipLang]
   );
   // The stretch in use by the player. A new one is taken up only while the player is stopped: a preview that
   // is playing is never cut short because its 9:16 picture just got ready.
@@ -2424,6 +2533,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     if (!activeStretch?.exists || !activeStretch.path || !clipCuts || !clipPartsKey) return false;
     if (activeStretch.forKey === clipPartsKey) return true;
     if (!String(activeStretch.forKey || '').startsWith(`${selectedDocId}|`)) return false;
+    // (a stretch carries one language's voice)
+    if (String(activeStretch.forKey || '').endsWith('|en') !== (selectedClipLang === 'en')) return false;
     const ranges = activeStretch.ranges || [];
     return clipCuts.parts.every((p) =>
       ranges.some((r) => r.start <= p.srcStart + 0.05 && r.end >= p.srcStart + p.dur - 0.05)
@@ -2502,7 +2613,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           cache: 'no-store',
-          body: JSON.stringify({ docId, parts: clipPartsRef.current, ask: askedStretchKeysRef.current.has(clipPartsKey) }),
+          body: JSON.stringify({
+            docId,
+            parts: clipPartsRef.current,
+            ask: askedStretchKeysRef.current.has(clipPartsKey),
+            // The voice of the clip's language (the documentary's other language: Etapa 11's track)
+            lang: clipPartsKey.endsWith('|en') ? 'en' : 'es',
+          }),
         });
         const data = r.ok ? await r.json() : null;
         if (!cancelled && data?.ok && data.source) {
@@ -2628,6 +2745,79 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     }
   };
 
+  // The clip's language (12/09/2026): its own text fields always hold that language's texts; both are kept in
+  // textsByLang and swapped here. Its voice, words and 9:16 stretch follow on their own.
+  const switchClipLang = (l: ViralLang) => {
+    if (!selectedClip) return;
+    const cur = viralLangOf(selectedClip.lang);
+    if (l === cur) return;
+    const store: Partial<Record<ViralLang, ViralClipLangTexts>> = { ...(selectedClip.textsByLang || {}) };
+    const curTexts: ViralClipLangTexts = {};
+    for (const k of VIRAL_CLIP_LANG_TEXT_KEYS) {
+      const v = String((selectedClip as any)[k] || '').trim();
+      if (v) curTexts[k] = v;
+    }
+    store[cur] = curTexts;
+    const nextTexts = store[l];
+    updateSelectedClip({ lang: l, textsByLang: store, ...(nextTexts || {}) });
+  };
+  // Etapa 11 makes the other language's voice when it is missing (translation with Gemini Web and the recording:
+  // it can take a while); what it is doing, read from it while it works
+  const [langTrackJob, setLangTrackJob] = useState<{ docId: string; lang: ViralLang; text: string; error: string } | null>(null);
+  const startLangTrack = async (lang: ViralLang) => {
+    const docId = selectedDocId;
+    if (!docId) return;
+    setLangTrackJob({ docId, lang, text: 'Pidiendo a la Etapa 11 que cree la voz…', error: '' });
+    try {
+      const r = await fetch(viralApi('/api/lang-versions/start'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, lang, kind: 'voice' }),
+      });
+      const data = r.ok ? await r.json() : await r.json().catch(() => null);
+      if (!data?.ok) throw new Error(data?.error || 'la Mac no respondió');
+      setLangTrackJob({ docId, lang, text: 'La Etapa 11 está creando la voz (traduce con Gemini y graba; puede tardar un rato).', error: '' });
+      setLangTranscriptTick((n) => n + 1);
+    } catch (e: any) {
+      setLangTrackJob({ docId, lang, text: '', error: String(e?.message || e) });
+    }
+  };
+  useEffect(() => {
+    const job = langTrackJob;
+    if (!job || job.error || job.docId !== selectedDocId) return;
+    // Done: the track is there
+    if (langTranscript && langTranscript.docId === job.docId && langTranscript.lang === job.lang && !langTranscript.missing && !langTranscript.loading) {
+      setLangTrackJob(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const r = await fetch(viralApi(`/api/lang-versions?docId=${encodeURIComponent(job.docId)}`), { cache: 'no-store' });
+        const data = r.ok ? await r.json() : null;
+        const entry = (data?.languages || []).find((x: any) => x?.code === job.lang);
+        const vj = entry?.jobs?.voice;
+        if (cancelled || !vj) return;
+        const err = String(vj.error || '');
+        const step = String(vj.step || vj.stepLabel || vj.message || '');
+        const pct = Number(vj.total) > 0 ? (100 * Number(vj.done || 0)) / Number(vj.total) : NaN;
+        setLangTrackJob((prev) =>
+          prev && prev.docId === job.docId && prev.lang === job.lang
+            ? {
+                ...prev,
+                error: vj.status === 'error' ? err || 'falló' : '',
+                text: vj.status === 'done' ? 'Voz creada: preparando los clips…' : `La Etapa 11 está creando la voz${step ? `: ${step}` : ''}${Number.isFinite(pct) && pct > 0 ? ` (${Math.round(pct)}%)` : ''}`,
+              }
+            : prev
+        );
+        if (vj.status === 'done') setLangTranscriptTick((n) => n + 1);
+      } catch {}
+    }, 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [langTrackJob?.docId, langTrackJob?.lang, langTrackJob?.error, langTranscript, selectedDocId]);
   const updateSelectedClip = (patch: Partial<ViralClipSuggestion>) => {
     if (!selectedClip) return;
     setViralClips((prev) =>
@@ -3103,7 +3293,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     // that the Mac has no frames to read) and when the Mac comes back
   }, [titleFacesKey, titleStyle, showHookBanner, sourceMode, noticeSpansKey, stretchHoldsClip, macBackTick]);
   const posterNoticeFontPx = useViralPosterFontPx(
-    VIRAL_TITLE_LOOK.noticeLines as unknown as string[],
+    VIRAL_NOTICE_LINES[selectedClipLang],
     previewFrameW,
     previewFrameH,
     VIRAL_TITLE_LOOK.noticeTextWFrac,
@@ -3581,6 +3771,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           speed: clipSpeed,
           // Captions switched off for this clip
           captionsOff: clip.captionsOff === true,
+          // The clip's language: its voice (the documentary's other language: Etapa 11's track), words and notice
+          lang: viralLangOf(clip.lang),
           // The documentary's graphics the viewer shows in this clip, on the documentary's timeline (the Mac
           // places them on the clip as the viewer does)
           graphics:
@@ -4050,13 +4242,15 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         .map((c) => `"${c.hookBannerText || c.title}" (${Number(c.startSec).toFixed(1)}s–${Number(c.endSec).toFixed(1)}s)`)
                         .join('; ')}. A NEW clip MAY reuse stretches of those ranges when it tells a different, longer story around them.`
                     : '';
-                  const webPrompt = `Act as OpusClip Pro and an expert viral short-form video editor. From the following timestamped Spanish transcript of "${
+                  const webPrompt = `Act as OpusClip Pro and an expert viral short-form video editor. From the following timestamped ${
+                    docLanguage === 'en' ? 'English' : 'Spanish'
+                  } transcript of "${
                     (ctxDoc?.publishTitle as string) || sourceTitle
                   }",${docContextBlock} ${desiredClipCount > 0 ? `select the ${desiredClipCount} most viral standalone clips` : 'decide yourself how many standalone clips this transcript genuinely supports with strong viral potential (at most about one per 75 seconds of narration, so a longer documentary can give more, never fewer than 3, and never a weak one just to reach a number), and select them'}, each lasting between ${minDur}s and ${maxDur}s IN TOTAL${
                     targetDurationRange === '60_90'
                       ? ' (HARD MINIMUM: never a clip under 62 seconds, because TikTok only pays for videos longer than one minute; reach the length with more real content of the same story, joining pieces if needed, never with filler)'
                       : ''
-                  }.${publishedBlock} CLIP STRUCTURE: a clip is built from 1 to 4 pieces ("segments") of the transcript, ALWAYS in chronological order (never a flash-forward, hook teaser or any later moment placed before an earlier one). Use several pieces only when cutting out filler, a tangent or a slow passage makes the clip stronger: skip what is in between and keep the best lines. Every piece starts at the beginning of a phrase and ends at the end of a phrase (never in the middle of a sentence), is at least 4 seconds long, and the pieces together must read as one clear, self-contained story. FORBIDDEN LINES (never inside any piece, not even partly): the documentary's YouTube hook that promises what the video will show ("En los próximos minutos descubrirás…" and whatever that sentence goes on to say), the full channel call ("Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete…"), the short slogan ("Cada historia deja una huella. Aquí seguimos sus rastros."), and the closing invitation ("Déjanos saber en los comentarios…"). End the piece before such a line or start it after; a clip must never open, close or pass through one of them. The first piece opens with the strongest possible line, because the first 3 seconds decide whether people keep watching. If the moment already works as one continuous stretch, use a single piece. The clip length is the SUM of its pieces. CRITICAL OUTPUT LANGUAGE REQUIREMENT: Return ONLY a valid JSON object (no markdown commentary) where all audience-facing text fields ("title", "viralityReason", "hookBannerText", "socialCaption", "hashtags", "pinnedComment") are written in Neutral Spanish: {"clips":[{"title":"...","viralityScore":96,"viralityReason":"...","segments":[{"startSec":120.5,"endSec":138.2},{"startSec":146.0,"endSec":171.4}],"hookBannerText":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}]}. EVERY clip has its OWN publication text, written for that clip only, for a COLD VIEWER who has never seen the channel or the documentary and scrolls past in 2 seconds: every text must say WHERE and WHEN (or WHO) it happens and why it matters, never vague abstractions like "El lujo mortal" or "La gran paradoja", never pronouns or references that only make sense inside the documentary ("él", "esto", "la fortaleza" without naming it). "hookBannerText" is the on-screen title shown during the first 8 seconds (UPPERCASE, max 55 characters): it names the concrete place/era or protagonist AND the intrigue, e.g. "PARÍS, AÑO 1200: EL LUJO QUE ENVENENABA A LOS REYES". "title" is a clear headline for that clip (max 70 characters), also with place/era or protagonist, used only as the clip name and NEVER repeated inside the description. "socialCaption" is 2 or 3 short sentences in this order: (1) the context in one line (where, when, who, e.g. "En el París del año 1200, dentro de la fortaleza del Louvre…"), (2) the specific fact or revelation this clip shows, (3) an open question or curiosity gap about what the full documentary explains, so the viewer wants to watch it; it must not start with or contain the title, and it must NOT include links or invitations like "mira el video completo" or "enlace en la bio" (a fixed closing paragraph with that invitation is added automatically). "hashtags" holds EXACTLY 5 hashtags specific to that clip (no generic repeats across all clips, never more than 5, never fewer), and EVERY hashtag is made of EXACTLY TWO Spanish words joined in CamelCase with no spaces or accents (e.g. #HistoriaMedieval #EdadMedia #DatosCuriosos), never a single-word hashtag like #Historia or #Reels. "pinnedComment" is the comment the channel pins under that clip: 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the clip's topic that makes people want to answer (an opinion, a choice, or "¿sabías que…?"), and nothing else: it must NOT mention YouTube, the channel, the full documentary or any link (the page adds that where it belongs); no hashtags, different for every clip.${styleRequest} TIMESTAMPED TRANSCRIPT: ${formattedTranscript}`;
+                  }.${publishedBlock} CLIP STRUCTURE: a clip is built from 1 to 4 pieces ("segments") of the transcript, ALWAYS in chronological order (never a flash-forward, hook teaser or any later moment placed before an earlier one). Use several pieces only when cutting out filler, a tangent or a slow passage makes the clip stronger: skip what is in between and keep the best lines. Every piece starts at the beginning of a phrase and ends at the end of a phrase (never in the middle of a sentence), is at least 4 seconds long, and the pieces together must read as one clear, self-contained story. FORBIDDEN LINES (never inside any piece, not even partly): the documentary's YouTube hook that promises what the video will show ("En los próximos minutos descubrirás…" and whatever that sentence goes on to say), the full channel call ("Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete…"), the short slogan ("Cada historia deja una huella. Aquí seguimos sus rastros."), and the closing invitation ("Déjanos saber en los comentarios…"), and their English versions in an English transcript. End the piece before such a line or start it after; a clip must never open, close or pass through one of them. The first piece opens with the strongest possible line, because the first 3 seconds decide whether people keep watching. If the moment already works as one continuous stretch, use a single piece. The clip length is the SUM of its pieces. CRITICAL OUTPUT LANGUAGE REQUIREMENT: Return ONLY a valid JSON object (no markdown commentary) where all audience-facing text fields ("title", "viralityReason", "hookBannerText", "socialCaption", "hashtags", "pinnedComment") are written in Neutral Spanish, and every clip ALSO carries "en", the same five publication texts written natively in American English for an English-speaking audience (each clip is published in Spanish or in English; not a word-for-word translation, same rules as below: "hookBannerText" UPPERCASE max 55 characters, exactly 5 hashtags of EXACTLY TWO English words in CamelCase, "pinnedComment" starting with one emoji): {"clips":[{"title":"...","viralityScore":96,"viralityReason":"...","segments":[{"startSec":120.5,"endSec":138.2},{"startSec":146.0,"endSec":171.4}],"hookBannerText":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"...","en":{"title":"...","hookBannerText":"...","socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree #WordFour #WordFive","pinnedComment":"..."}}]}. EVERY clip has its OWN publication text, written for that clip only, for a COLD VIEWER who has never seen the channel or the documentary and scrolls past in 2 seconds: every text must say WHERE and WHEN (or WHO) it happens and why it matters, never vague abstractions like "El lujo mortal" or "La gran paradoja", never pronouns or references that only make sense inside the documentary ("él", "esto", "la fortaleza" without naming it). "hookBannerText" is the on-screen title shown during the first 8 seconds (UPPERCASE, max 55 characters): it names the concrete place/era or protagonist AND the intrigue, e.g. "PARÍS, AÑO 1200: EL LUJO QUE ENVENENABA A LOS REYES". "title" is a clear headline for that clip (max 70 characters), also with place/era or protagonist, used only as the clip name and NEVER repeated inside the description. "socialCaption" is 2 or 3 short sentences in this order: (1) the context in one line (where, when, who, e.g. "En el París del año 1200, dentro de la fortaleza del Louvre…"), (2) the specific fact or revelation this clip shows, (3) an open question or curiosity gap about what the full documentary explains, so the viewer wants to watch it; it must not start with or contain the title, and it must NOT include links or invitations like "mira el video completo" or "enlace en la bio" (a fixed closing paragraph with that invitation is added automatically). "hashtags" holds EXACTLY 5 hashtags specific to that clip (no generic repeats across all clips, never more than 5, never fewer), and EVERY hashtag is made of EXACTLY TWO Spanish words joined in CamelCase with no spaces or accents (e.g. #HistoriaMedieval #EdadMedia #DatosCuriosos), never a single-word hashtag like #Historia or #Reels. "pinnedComment" is the comment the channel pins under that clip: 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the clip's topic that makes people want to answer (an opinion, a choice, or "¿sabías que…?"), and nothing else: it must NOT mention YouTube, the channel, the full documentary or any link (the page adds that where it belongs); no hashtags, different for every clip.${styleRequest} TIMESTAMPED TRANSCRIPT: ${formattedTranscript}`;
                   // A documentary's order goes to ITS Gemini chat (same conversation as its stages, so Gemini
                   // knows the documentary); other sources (MP4, YouTube link) use a new chat. The answer comes back
                   // to this screen (VIRAL_CLIPS_GEMINI_STAGE), never into a stage.
@@ -4448,7 +4642,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 )}
                 {posterTitle.timeline.notices.length > 0 && (
                   <ViralPosterTitle
-                    lines={[...VIRAL_TITLE_LOOK.noticeLines]}
+                    lines={[...VIRAL_NOTICE_LINES[selectedClipLang]]}
                     frameW={posterTitle.frameW}
                     frameH={previewFrameH}
                     maxTextWFrac={VIRAL_TITLE_LOOK.noticeTextWFrac}
@@ -4990,11 +5184,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <span className="text-[11px] font-bold text-slate-300">📝 Descripción:</span>
                     <ViralCopyButton
                       label="Copiar descripción"
-                      getText={() => buildViralDescription(selectedClip.socialCaption, selectedClip.hashtags, linkPlace)}
+                      getText={() => buildViralDescription(selectedClip.socialCaption, selectedClip.hashtags, linkPlace, selectedClipLang)}
                     />
                   </div>
                   <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
-                    {buildViralDescription(selectedClip.socialCaption, selectedClip.hashtags, linkPlace)}
+                    {buildViralDescription(selectedClip.socialCaption, selectedClip.hashtags, linkPlace, selectedClipLang)}
                   </p>
                 </div>
 
@@ -5006,12 +5200,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       label="Copiar comentario"
                       disabled={!selectedClip.pinnedComment}
                       getText={() =>
-                        buildViralPinnedComment(String(selectedClip.pinnedComment || ''), linkPlace, docYoutubeUrl)
+                        buildViralPinnedComment(String(selectedClip.pinnedComment || ''), linkPlace, docYoutubeUrl, selectedClipLang)
                       }
                     />
                   </div>
                   <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
-                    {buildViralPinnedComment(String(selectedClip.pinnedComment || ''), linkPlace, docYoutubeUrl) || '—'}
+                    {buildViralPinnedComment(String(selectedClip.pinnedComment || ''), linkPlace, docYoutubeUrl, selectedClipLang) || '—'}
                   </p>
                 </div>
 
@@ -5077,10 +5271,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-slate-300">🌐 Comentario del sitio web (solo Facebook):</span>
-                      <ViralCopyButton label="Copiar comentario del sitio web" getText={() => VIRAL_WEBSITE_COMMENT} />
+                      <ViralCopyButton label="Copiar comentario del sitio web" getText={() => VIRAL_WEBSITE_COMMENT_BY_LANG[selectedClipLang]} />
                     </div>
                     <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words whitespace-pre-line">
-                      {VIRAL_WEBSITE_COMMENT}
+                      {VIRAL_WEBSITE_COMMENT_BY_LANG[selectedClipLang]}
                     </p>
                   </div>
                 )}
@@ -5099,11 +5293,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         <RefreshCw className="w-3 h-3" />
                         <span>Otro texto</span>
                       </button>
-                      <ViralCopyButton label="Copiar texto del enlace" getText={() => tapHereText} />
+                      <ViralCopyButton label="Copiar texto del enlace" getText={() => clipTapHereText} />
                     </div>
                   </div>
                   <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words">
-                    {tapHereText}
+                    {clipTapHereText}
                   </p>
                 </div>
 
@@ -5578,6 +5772,71 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <p className="text-[11px] text-slate-400 italic px-1">
                     La portada solo se añade con el título "Póster dorado".
                   </p>
+                )}
+                {/* The clip's language (12/09/2026): its texts, voice and captions */}
+                {sourceMode === 'doc' && (
+                  <div className="rounded-xl border border-slate-700/70 bg-slate-950/50 px-2.5 py-2 space-y-1.5 text-xs">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-amber-300">🌐 Idioma del clip:</span>
+                      {VIRAL_LANGS.map((l) => (
+                        <button
+                          key={l}
+                          type="button"
+                          onClick={() => switchClipLang(l)}
+                          className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
+                            selectedClipLang === l ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-700'
+                          }`}
+                        >
+                          {VIRAL_LANG_FLAG[l]} {VIRAL_LANG_LABEL[l]}
+                        </button>
+                      ))}
+                      <span className="text-[10px] text-slate-400">
+                        {selectedClipOtherLang ? 'voz de la Etapa 11' : 'voz original del documental'}
+                      </span>
+                    </div>
+                    {!selectedClip.textsByLang?.[selectedClipLang] && (selectedClip.textsByLang?.es || selectedClip.textsByLang?.en) && (
+                      <p className="text-[11px] text-amber-300">
+                        ⚠️ Este clip no trae textos en {selectedClipLang === 'en' ? 'inglés' : 'español'}: escríbelos abajo o vuelve a pedir los clips a
+                        Gemini (ahora los devuelve en los dos idiomas).
+                      </p>
+                    )}
+                    {selectedClipOtherLang && langTranscript?.docId === selectedDocId && langTranscript.lang === selectedClipLang && (
+                      <>
+                        {langTranscript.loading && langTranscript.segments.length === 0 && !langTranscript.missing && (
+                          <p className="text-[11px] text-slate-400">⏳ Leyendo la pista en {selectedClipLang === 'en' ? 'inglés' : 'español'} de la Etapa 11…</p>
+                        )}
+                        {langTranscript.missing && (
+                          <div className="text-[11px] text-amber-200 space-y-1">
+                            <p>⚠️ {langTranscript.missing}</p>
+                            {langTrackJob && langTrackJob.docId === selectedDocId && langTrackJob.lang === selectedClipLang ? (
+                              <p className={langTrackJob.error ? 'text-rose-300' : 'text-amber-300'}>
+                                {langTrackJob.error ? `⚠️ No se pudo crear la voz: ${langTrackJob.error}` : `⚙️ ${langTrackJob.text}`}
+                              </p>
+                            ) : null}
+                            {(!langTrackJob || langTrackJob.docId !== selectedDocId || langTrackJob.lang !== selectedClipLang || langTrackJob.error) && (
+                              <button
+                                type="button"
+                                onClick={() => void startLangTrack(selectedClipLang)}
+                                className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
+                              >
+                                🎙️ Crear la voz en {selectedClipLang === 'en' ? 'inglés' : 'español'} (Etapa 11)
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {!langTranscript.missing && langTranscript.segments.length > 0 && !langTranscript.aligned && (
+                          <p className="text-[11px] text-slate-400">
+                            ⏳ La Mac está colocando las palabras de esa voz (unos minutos): los subtítulos quedan exactos cuando termine.
+                          </p>
+                        )}
+                        {!langTranscript.missing && langTranscript.stale && (
+                          <p className="text-[11px] text-amber-300">
+                            ⚠️ El montaje del editor cambió después de crear esa voz: si algo no cuadra, vuelve a crearla en la Etapa 11.
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
                 )}
                 {/* Captions on or off for this clip (12/09/2026): the preview and the saved MP4 */}
                 <label className="flex items-center gap-2 rounded-xl border border-slate-700/70 bg-slate-950/50 px-2.5 py-2 text-xs font-bold text-amber-300 cursor-pointer">

@@ -32,15 +32,15 @@ export interface LangVersionDef {
 }
 
 // The order the user gave (2026-12-04): from the most to the least watched on YouTube; the page shows the
-// cards in this order. English: only the title, description and thumbnail, YouTube dubs and subtitles it by
-// itself. Chinese is written in Traditional characters (YouTube is blocked in mainland China; its Chinese
+// cards in this order. English: title, description and thumbnail for YouTube (it dubs and subtitles by itself),
+// and since 12/09/2026 also its subtitles and voice: the Viral Clips and trailers can be made in English. Chinese is written in Traditional characters (YouTube is blocked in mainland China; its Chinese
 // audience is Taiwan and Hong Kong) and keeps the code 'zh' and the name 'Chino', so its folder stays the same.
 export const LANG_VERSIONS: LangVersionDef[] = [
   {
     code: 'en',
     name: 'Inglés',
     english: 'English',
-    kinds: ['seo', 'thumbnail'],
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in English with a native, neutral documentary narrator accent.',
   },
   {
@@ -742,6 +742,7 @@ export function alignSentenceBoundaries(
 /** Vosk model of each language, in ~/.huellas-runtime/models (12/07/2026). No model (Indonesian): the silences alone */
 export const VOSK_MODEL_BY_LANG: Record<string, string> = {
   es: 'vosk-model-small-es-0.42',
+  en: 'vosk-model-small-en-us-0.15',
   pt: 'vosk-model-small-pt-0.3',
   ar: 'vosk-model-ar-mgb2-0.4',
   hi: 'vosk-model-small-hi-0.22',

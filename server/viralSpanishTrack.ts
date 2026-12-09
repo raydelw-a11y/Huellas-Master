@@ -114,6 +114,10 @@ export function spanishVoicePieces(vc: VoiceTimelineClock, clock: FinalVideoCloc
 }
 
 export const spanishTrackDir = (root: string) => path.join(root, LANG_OUTPUT_FOLDER, 'Español (es)');
+/** Viral Clips and trailers in either language (12/09/2026): the folder of a language's Etapa 11 track. */
+export const VIRAL_TRACK_LANG_NAME: Record<'es' | 'en', string> = { es: 'Español', en: 'Inglés' };
+export const langTrackDir = (root: string, code: 'es' | 'en') =>
+  path.join(root, LANG_OUTPUT_FOLDER, `${VIRAL_TRACK_LANG_NAME[code]} (${code})`);
 
 export type SpanishTrack =
   | {
@@ -140,22 +144,27 @@ const isLocalFile = (f: string, minBytes: number): boolean => {
 
 /** The Spanish track of an English documentary, or why it cannot be used yet. */
 export function readSpanishTrack(dataDir: string, docId: string, root: string): SpanishTrack {
+  return readLangTrack(dataDir, docId, root, 'es');
+}
+
+/** A language's Etapa 11 track (voice + subtitles on the finished video's clock), or why it cannot be used yet. */
+export function readLangTrack(dataDir: string, docId: string, root: string, code: 'es' | 'en'): SpanishTrack {
   if (!root) return { ok: false, problem: 'El documental no tiene su carpeta en esta Mac.' };
-  const dir = spanishTrackDir(root);
-  const voiceFile = path.join(dir, 'Voz_Narrativa_es.mp3');
-  const srtFile = path.join(dir, 'Subtitulos_es.srt');
+  const dir = langTrackDir(root, code);
+  const voiceFile = path.join(dir, `Voz_Narrativa_${code}.mp3`);
+  const srtFile = path.join(dir, `Subtitulos_${code}.srt`);
+  const inName = code === 'en' ? 'en inglés' : 'en español';
   if (!isLocalFile(voiceFile, 20000) || !isLocalFile(srtFile, 50)) {
     return {
       ok: false,
-      problem:
-        'Este documental es en inglés y los Viral Clips van en español: primero crea en la Etapa 11 (Idiomas) los subtítulos y el audio en español; los clips salen con esa voz.',
+      problem: `Falta la voz ${inName} de la Etapa 11 (Idiomas): créala y los clips ${inName} salen con esa voz.`,
     };
   }
   const timing = readLangBaseTiming(dataDir, docId);
   if (!timing) {
     return {
       ok: false,
-      problem: 'Faltan los tiempos del montaje de la pista en español: vuelve a crear el audio en español en la Etapa 11.',
+      problem: `Faltan los tiempos del montaje de la pista ${inName}: vuelve a crear el audio ${inName} en la Etapa 11.`,
     };
   }
   const clock: FinalVideoClock = {

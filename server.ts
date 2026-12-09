@@ -218,10 +218,18 @@ import {
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
   readSpanishTrack,
+  readLangTrack,
   spanishVoicePieces,
   finalToDocSec,
   type VoiceTimelineClock,
 } from './server/viralSpanishTrack';
+import {
+  adaptViralClipTimesToLang,
+  viralLangOf,
+  VIRAL_NOTICE_LINES,
+  VIRAL_TRAILER_NOTICE,
+  type ViralLang,
+} from './src/utils/viralLang';
 import {
   ARCHIVE_REAL_INTERVAL_DEFAULT_MIN,
   ARCHIVE_REAL_INTERVAL_KEY,
@@ -27642,7 +27650,10 @@ function viralVoiceLufs(file: string): Promise<number> {
 
 // (inside the viral masters folder: the exporter only takes a voice file from there)
 const viralSpanishVoiceDir = () => path.join(VIRAL_MASTERS_DIR, 'pista-espanola');
+const viralLangVoiceDir = (lang: ViralLang) => (lang === 'es' ? viralSpanishVoiceDir() : path.join(VIRAL_MASTERS_DIR, `pista-${lang}`));
 const viralSpanishVoiceJobs = new Map<string, Promise<{ file: string } | { problem: string }>>();
+/** The documentary's own language: its clips in that language keep the original voice. */
+const viralDocLang = (docId: string): ViralLang => (isViralDocEnglish(docId) ? 'en' : 'es');
 
 /**
  * The Spanish voice of an English documentary laid on the clock of the documentary's own voice file, as loud as that
@@ -27650,18 +27661,23 @@ const viralSpanishVoiceJobs = new Map<string, Promise<{ file: string } | { probl
  * 9:16 stretches carry it with the documentary's music and effects. Made once per Spanish track (about a minute).
  */
 async function ensureViralSpanishVoice(info: ViralRecipeInfo): Promise<{ file: string } | { problem: string }> {
-  const track = readSpanishTrack(DATA_DIR, info.docId, info.rootFolder);
+  return ensureViralLangVoice(info, 'es');
+}
+/** The same for any language of Etapa 11 (12/09/2026): the English voice of a Spanish documentary, too. */
+async function ensureViralLangVoice(info: ViralRecipeInfo, lang: ViralLang): Promise<{ file: string } | { problem: string }> {
+  const track = readLangTrack(DATA_DIR, info.docId, info.rootFolder, lang);
   if ('problem' in track) return { problem: track.problem };
+  const inName = lang === 'en' ? 'en inglés' : 'en español';
   const audioDirs = ['02_Audio', 'Audio'].map((d) => path.join(info.rootFolder, d));
   const englishVoice = audioDirs.map((d) => path.join(d, 'Voz_Narrativa.mp3')).find((f) => fs.existsSync(f)) || '';
   if (!englishVoice) {
-    return { problem: 'Falta la voz del documental (02_Audio/Voz_Narrativa.mp3): sin ella no se sabe dónde va la voz en español.' };
+    return { problem: `Falta la voz del documental (02_Audio/Voz_Narrativa.mp3): sin ella no se sabe dónde va la voz ${inName}.` };
   }
   const vc = viralVoiceClockOf(info);
   const est = fs.statSync(englishVoice);
-  const key = sha1Of(`es1|${track.stamp}|${JSON.stringify(vc)}|${est.size}|${Math.round(est.mtimeMs)}`).slice(0, 16);
-  const dir = path.join(viralSpanishVoiceDir(), String(info.docId).replace(/[^a-zA-Z0-9_-]+/g, '_'));
-  const file = path.join(dir, `voz_es_${key}.m4a`);
+  const key = sha1Of(`${lang}1|${track.stamp}|${JSON.stringify(vc)}|${est.size}|${Math.round(est.mtimeMs)}`).slice(0, 16);
+  const dir = path.join(viralLangVoiceDir(lang), String(info.docId).replace(/[^a-zA-Z0-9_-]+/g, '_'));
+  const file = path.join(dir, `voz_${lang}_${key}.m4a`);
   try {
     if (fs.statSync(file).size > 5000) return { file };
   } catch {}
@@ -27704,31 +27720,31 @@ async function ensureViralSpanishVoice(info: ViralRecipeInfo): Promise<{ file: s
         : `${pieces.map((_, i) => `[p${i}]`).join('')}concat=n=${pieces.length}:v=0:a=1,${tail}`
     );
     fs.mkdirSync(dir, { recursive: true });
-    const tmp = path.join(dir, `.voz_es_${key}.${process.pid}.m4a`);
+    const tmp = path.join(dir, `.voz_${lang}_${key}.${process.pid}.m4a`);
     try {
       await runExecFileAsync(
         getFfmpegPath(),
         ['-hide_banner', '-loglevel', 'error', '-y', '-i', track.voiceFile, '-filter_complex', parts.join(';'), '-map', '[out]', '-c:a', 'aac', '-b:a', '192k', '-f', 'mp4', tmp],
         { timeout: 600000 }
       );
-      if (!fs.existsSync(tmp) || fs.statSync(tmp).size < 5000) throw new Error('la voz en español salió vacía');
+      if (!fs.existsSync(tmp) || fs.statSync(tmp).size < 5000) throw new Error(`la voz ${inName} salió vacía`);
       fs.renameSync(tmp, file);
     } catch (e: any) {
       try {
         fs.unlinkSync(tmp);
       } catch {}
-      return { problem: `No se pudo preparar la voz en español para los clips: ${String(e?.message || e).slice(0, 300)}` };
+      return { problem: `No se pudo preparar la voz ${inName} para los clips: ${String(e?.message || e).slice(0, 300)}` };
     }
-    // Older versions of this documentary's Spanish voice are no longer used
+    // Older versions of this documentary's voice in this language are no longer used
     for (const f of fs.readdirSync(dir)) {
-      if (/^voz_es_.*\.m4a$/.test(f) && path.join(dir, f) !== file) {
+      if (new RegExp(`^voz_${lang}_.*\\.m4a$`).test(f) && path.join(dir, f) !== file) {
         try {
           fs.unlinkSync(path.join(dir, f));
         } catch {}
       }
     }
     console.log(
-      `[ViralClips] Voz en español preparada para los clips de ${info.docId} (${pieces.length} pieza(s), ${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(1)} dB).`
+      `[ViralClips] Voz ${inName} preparada para los clips de ${info.docId} (${pieces.length} pieza(s), ${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(1)} dB).`
     );
     return { file };
   })().finally(() => viralSpanishVoiceJobs.delete(file));
@@ -27738,31 +27754,53 @@ async function ensureViralSpanishVoice(info: ViralRecipeInfo): Promise<{ file: s
 
 const VIRAL_SPANISH_ALIGN_DIR = path.join(DATA_DIR, 'viral-spanish-track');
 const viralSpanishAlignJobs = new Set<string>();
-const viralSpanishAlignFile = (docId: string) =>
-  path.join(VIRAL_SPANISH_ALIGN_DIR, String(docId).replace(/[^a-zA-Z0-9_-]+/g, '_'), 'alineacion.json');
+const viralSpanishAlignFile = (docId: string, lang: ViralLang = 'es') =>
+  path.join(VIRAL_SPANISH_ALIGN_DIR, String(docId).replace(/[^a-zA-Z0-9_-]+/g, '_'), lang === 'es' ? 'alineacion.json' : `alineacion_${lang}.json`);
 
 /**
  * When each Spanish word is said in the Spanish track (the Spanish recogniser over its whole voice, a few minutes
  * in the background, kept until the track changes). null while it is being made or when it failed.
  */
-function viralSpanishAlignWords(docId: string, voiceFile: string, scriptText: string, key: string): AlignWordTuple[] | null {
-  const f = viralSpanishAlignFile(docId);
+function viralSpanishAlignWords(
+  docId: string,
+  voiceFile: string,
+  scriptText: string,
+  key: string,
+  lang: ViralLang = 'es'
+): AlignWordTuple[] | null {
+  const f = viralSpanishAlignFile(docId, lang);
   const kept = readJsonSafe(f);
   if (kept && kept.key === key && Array.isArray(kept.words) && kept.words.length > 0) return kept.words as AlignWordTuple[];
   // A failed run is not tried again for an hour (same track)
   if (kept && kept.key === key && kept.failedAt && Date.now() - Number(kept.failedAt) < 3600000) return null;
-  if (viralSpanishAlignJobs.has(docId)) return null;
-  viralSpanishAlignJobs.add(docId);
+  const jobKey = `${docId}|${lang}`;
+  if (viralSpanishAlignJobs.has(jobKey)) return null;
+  viralSpanishAlignJobs.add(jobKey);
   void (async () => {
     const tmpScript = path.join(os.tmpdir(), `huellas_viral_es_${process.pid}_${Date.now()}.txt`);
     const tmpOut = path.join(os.tmpdir(), `huellas_viral_es_${process.pid}_${Date.now()}.align.json`);
     try {
       const alignScriptPy = path.join(process.cwd(), 'scripts', 'align_voiceover_vosk.py');
-      const { pythonBin, modelDir } = await ensureVoskAlignerRuntime();
+      const { pythonBin, modelDir: spanishModelDir } = await ensureVoskAlignerRuntime();
+      // An English track: the English model and the English reading of numbers
+      const englishModelDir = path.join(path.dirname(spanishModelDir), VOSK_ENGLISH_MODEL);
+      const useEnglish = lang === 'en' && fs.existsSync(path.join(englishModelDir, 'am', 'final.mdl'));
+      const modelDir = useEnglish ? englishModelDir : spanishModelDir;
       fs.writeFileSync(tmpScript, scriptText, 'utf8');
       await runExecFileAsync(
         pythonBin,
-        [alignScriptPy, '--audio', voiceFile, '--script-file', tmpScript, '--model-dir', modelDir, '--output', tmpOut],
+        [
+          alignScriptPy,
+          '--audio',
+          voiceFile,
+          '--script-file',
+          tmpScript,
+          '--model-dir',
+          modelDir,
+          '--output',
+          tmpOut,
+          ...(useEnglish ? ['--language', 'en'] : []),
+        ],
         { timeout: 1800000, maxBuffer: 64 * 1024 * 1024 }
       );
       const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf8'));
@@ -27770,15 +27808,15 @@ function viralSpanishAlignWords(docId: string, voiceFile: string, scriptText: st
       if (words.length === 0) throw new Error('el alineador no devolvió palabras');
       fs.mkdirSync(path.dirname(f), { recursive: true });
       writeFileAtomicUtf8(f, JSON.stringify({ key, at: Date.now(), words }));
-      console.log(`[ViralClips] Palabras de la pista en español colocadas (${docId}: ${words.length}).`);
+      console.log(`[ViralClips] Palabras de la pista (${lang}) colocadas (${docId}: ${words.length}).`);
     } catch (e: any) {
-      console.warn(`[ViralClips] No se pudieron colocar las palabras de la pista en español (${docId}):`, e?.message || e);
+      console.warn(`[ViralClips] No se pudieron colocar las palabras de la pista (${lang}) de ${docId}:`, e?.message || e);
       try {
         fs.mkdirSync(path.dirname(f), { recursive: true });
         writeFileAtomicUtf8(f, JSON.stringify({ key, failedAt: Date.now(), words: [] }));
       } catch {}
     } finally {
-      viralSpanishAlignJobs.delete(docId);
+      viralSpanishAlignJobs.delete(jobKey);
       for (const t of [tmpScript, tmpOut]) {
         try {
           fs.unlinkSync(t);
@@ -27798,20 +27836,33 @@ async function viralSpanishTranscript(
   doc: any,
   rootFolder: string
 ): Promise<{ segments: TranscriptSegmentItem[]; aligned: boolean; stale: boolean; problem: string }> {
-  const track = readSpanishTrack(DATA_DIR, String(doc?.id || ''), rootFolder);
+  return viralLangTranscript(doc, rootFolder, 'es');
+}
+/** The same for any language of Etapa 11 (12/09/2026): the English track of a Spanish documentary, too. */
+async function viralLangTranscript(
+  doc: any,
+  rootFolder: string,
+  lang: ViralLang
+): Promise<{ segments: TranscriptSegmentItem[]; aligned: boolean; stale: boolean; problem: string }> {
+  const track = readLangTrack(DATA_DIR, String(doc?.id || ''), rootFolder, lang);
   if ('problem' in track) return { segments: [], aligned: false, stale: false, problem: track.problem };
   let srtText = '';
   try {
     srtText = await readTextFileAskingIcloud(track.srtFile);
   } catch {
-    return { segments: [], aligned: false, stale: track.stale, problem: 'No se pudieron leer los subtítulos en español de la Etapa 11.' };
+    return {
+      segments: [],
+      aligned: false,
+      stale: track.stale,
+      problem: `No se pudieron leer los subtítulos ${lang === 'en' ? 'en inglés' : 'en español'} de la Etapa 11.`,
+    };
   }
   const scriptText = parseSrtCues(srtText)
     .map((c) => String(c.text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .join('\n');
   const key = sha1Of(`${track.stamp}|${sha1Of(scriptText)}`).slice(0, 20);
-  const words = viralSpanishAlignWords(String(doc.id), track.voiceFile, scriptText, key);
+  const words = viralSpanishAlignWords(String(doc.id), track.voiceFile, scriptText, key, lang);
   const cueAligner = words ? makeSrtCueWordAligner(words) : null;
   const onFinal = buildSentenceSegmentsFromSrt(srtText, cueAligner ? cueAligner.aligner : undefined);
   const segments: TranscriptSegmentItem[] = [];
@@ -27857,20 +27908,31 @@ async function applyRealViralWords(body: any): Promise<void> {
       String(body?.docRootFolder || ''),
     ].find((f) => f && fs.existsSync(f));
     if (!rootFolder) return;
-    // English documentaries: the clip's words are the Spanish track's (its voice is the one the clip carries)
-    if (isDocEnglish(doc)) {
-      const es = await viralSpanishTranscript(doc, rootFolder);
+    // A clip in the other language (12/09/2026: any documentary, either language): its words are that track's (its
+    // voice is the one the clip carries), and its pieces follow that track's sentences
+    const clipLang = viralLangOf(body?.lang);
+    if (clipLang !== (isDocEnglish(doc) ? 'en' : 'es')) {
+      const tr = await viralLangTranscript(doc, rootFolder, clipLang);
+      if (tr.segments.length > 0) {
+        const moved = adaptViralClipTimesToLang(
+          { startSec: Number(body?.startSec) || 0, endSec: Number(body?.endSec) || 0, segments: body?.segments },
+          tr.segments
+        );
+        body.startSec = moved.startSec;
+        body.endSec = moved.endSec;
+        if (moved.segments) body.segments = moved.segments;
+      }
       const st = Number(body?.startSec) || 0;
       const en = Number(body?.endSec) || st;
-      const esWords: WordTimestamp[] = [];
-      for (const seg of es.segments) {
+      const trWords: WordTimestamp[] = [];
+      for (const seg of tr.segments) {
         if (!(seg.end > st && seg.start < en)) continue;
-        for (const w of seg.words || []) if (w.end > st && w.start < en) esWords.push(w);
+        for (const w of seg.words || []) if (w.end > st && w.start < en) trWords.push(w);
       }
-      if (esWords.length > 0) {
-        body.words = esWords;
+      if (trWords.length > 0) {
+        body.words = trWords;
         // Only words the recogniser placed are exact enough to shorten the voice's pauses
-        body.tightenPauses = es.aligned;
+        body.tightenPauses = tr.aligned;
       }
       return;
     }
@@ -27978,15 +28040,11 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
       }
     }
 
-    // English documentaries: the clips are in Spanish, cut with the Spanish track of Etapa 11. Their exported
-    // finals carry the English voice, so they are never the picture, the sound or the clock of the clips.
-    const englishDoc = isDocEnglish(doc);
-    let spanishTrackMissing = '';
-    let spanishTrackStale = false;
-    if (englishDoc) {
-      masterVideoPath = '';
-      masterVideo9x16Path = '';
-    }
+    // Since 12/09/2026 every documentary's clips can be in Spanish or English: this is the documentary's own
+    // narration (English documentaries too); a clip in the other language reads that track from Etapa 11
+    // (/api/viral-clips/lang-transcript) and its 9:16 stretch carries that voice.
+    const spanishTrackMissing = '';
+    const spanishTrackStale = false;
 
     // Build transcript segments. Prioridad: el SRT que escribió la exportación del video final
     // (tiempos exactos del video maestro, ya incluyen Intro y pausas), agrupado en oraciones completas.
@@ -27995,16 +28053,7 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
     // The final video's subtitles exist but could not be read (file only in iCloud): the page is told, because
     // the fallback below has estimated times and clips cut with them start and end in the wrong place
     let transcriptSrtUnreadable = false;
-    if (englishDoc) {
-      const es = await viralSpanishTranscript(doc, rootFolder);
-      if (es.problem) {
-        spanishTrackMissing = es.problem;
-      } else {
-        transcriptSegments.push(...es.segments);
-        transcriptSource = es.aligned ? 'pista_espanola_alineada' : 'pista_espanola';
-        spanishTrackStale = es.stale;
-      }
-    } else if (masterVideoPath && rootFolder) {
+    if (masterVideoPath && rootFolder) {
       const real = await readViralSrtTranscript(doc, rootFolder);
       transcriptSrtUnreadable = real.unreadable;
       if (real.segments.length > 0) {
@@ -28012,7 +28061,7 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
         transcriptSource = real.source;
       }
     }
-    if (transcriptSegments.length === 0 && !englishDoc) {
+    if (transcriptSegments.length === 0) {
       // No final video (or no subtitles of it): the voice's own word times, on the editor's timeline
       const fromVoice = buildViralVoiceTimelineTranscript(doc, String(doc.id || ''));
       if (fromVoice.length > 0) {
@@ -28020,7 +28069,7 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
         transcriptSource = 'voice_timeline_aligned';
       }
     }
-    if (transcriptSegments.length > 0 || englishDoc) {
+    if (transcriptSegments.length > 0) {
       // ya resuelto desde el SRT del video final o desde la voz alineada (o la pista en español)
     } else if (Array.isArray(doc.timelineSentences) && doc.timelineSentences.length > 0) {
       for (const s of doc.timelineSentences) {
@@ -28124,6 +28173,8 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
       // track is older than the editor's montage
       spanishTrackMissing,
       spanishTrackStale,
+      // The language of this narration (the documentary's own); a clip in the other one uses Etapa 11's track
+      docLanguage: isDocEnglish(doc) ? 'en' : 'es',
       docId: doc.id,
       title: doc.title,
       rootFolder,
@@ -28160,6 +28211,30 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
   } catch (err: any) {
     console.error('[ViralClips] resolve-doc-source error:', err);
     res.status(500).json({ ok: false, error: err?.message || 'Error al cargar documental.' });
+  }
+});
+
+// A documentary's narration in the other language (12/09/2026): the Etapa 11 track's sentences and words on the
+// documentary's clock, for its clips in that language. `missing` says what Etapa 11 still has to make.
+app.get('/api/viral-clips/lang-transcript', async (req, res) => {
+  try {
+    const docId = String(req.query.docId || '').trim();
+    const lang = viralLangOf(req.query.lang);
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc) return res.status(404).json({ ok: false, error: 'Documental no encontrado.' });
+    const docLang: ViralLang = isDocEnglish(doc) ? 'en' : 'es';
+    if (lang === docLang) return res.json({ ok: true, lang, original: true, segments: [], aligned: true, stale: false, missing: '' });
+    const icloudVideosBase = path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube', 'Huellas de la Humanidad', 'Videos');
+    const rootFolder =
+      [
+        String(doc.downloadFolderPath || ''),
+        doc.downloadFolderName ? path.join(icloudVideosBase, String(doc.downloadFolderName)) : '',
+        viralRecipeInfoFor(docId)?.rootFolder || '',
+      ].find((f) => f && fs.existsSync(f)) || '';
+    const tr = await viralLangTranscript(doc, rootFolder, lang);
+    res.json({ ok: true, lang, original: false, segments: tr.segments, aligned: tr.aligned, stale: tr.stale, missing: tr.problem });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudo leer la pista de ese idioma.' });
   }
 });
 
@@ -29014,6 +29089,8 @@ async function renderViralClipMp4Internal(params: {
   speed?: number;
   /** The clip's captions switched off (its words still cut the clip's pieces) */
   captionsOff?: boolean;
+  /** The clip's language ('es' | 'en'; absent: Spanish): its notice is written in it */
+  lang?: string;
 }): Promise<{
   outputFilePath: string;
   savedInDocFolderPath?: string;
@@ -29210,7 +29287,7 @@ async function renderViralClipMp4Internal(params: {
       }
       // The notice is shown with either title style (with the yellow banner it comes after the banner is gone)
       if (timeline.notices.length > 0) {
-        const notice = draw('yt', [...L.noticeLines], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
+        const notice = draw('yt', [...VIRAL_NOTICE_LINES[viralLangOf(params.lang)]], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
         if (notice) {
           const noticeDefaultTopY = smallTextBottomY + Math.round(outH * L.noticeGapHFrac);
           const noticeTextH = notice.height - 2 * notice.padTop;
@@ -30003,6 +30080,8 @@ const VIRAL_TRAMOS_MAX_AGE_MS = 21 * 24 * 3600 * 1000;
 
 type ViralTramoMeta = {
   id: string;
+  /** The language of the voice it carries (absent: Spanish) */
+  lang?: ViralLang;
   docId: string;
   quality: ViralTramoQuality;
   baseKey: string;
@@ -30030,6 +30109,8 @@ type ViralTramoRequest = {
   failedRecipeKey: string;
   /** Files it needs that are only in iCloud and were asked for (0: none; it renders when they are on the Mac) */
   downloading?: number;
+  /** The language of the voice it carries (absent: Spanish) */
+  lang?: ViralLang;
 };
 type ViralRecipeInfo = {
   docId: string;
@@ -30046,6 +30127,10 @@ type ViralRecipeInfo = {
   sceneSync: ViralSceneSyncReport;
   /** English documentaries: the Spanish track their stretches carry ('' = a Spanish documentary) */
   spanishStamp: string;
+  /** Since 12/09/2026, a stretch in each language: the stamp of the voice it carries ('' = the original voice) and
+   *  its base keys (baseKeys is Spanish's) */
+  voiceStamps: Record<ViralLang, string>;
+  baseKeysByLang: Record<ViralLang, Record<ViralTramoQuality, string>>;
 };
 const viralTramos = new Map<string, ViralTramoMeta>();
 let viralTramosLoaded = false;
@@ -30664,18 +30749,21 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   }
   const hit = viralRecipeInfoCache.get(docId);
   const sceneSyncStamp = viralSceneSyncStamp(docId);
-  // English documentaries: their stretches carry the Spanish track's voice, so a new track makes them old
-  const spanishStampOf = (root: string) => {
-    if (!isViralDocEnglish(docId)) return '';
-    const t = readSpanishTrack(DATA_DIR, docId, root);
+  // A stretch in the documentary's other language carries that track's voice (Etapa 11), so a new track makes it
+  // old ('' = the documentary's own voice)
+  const langStampOf = (root: string, lang: ViralLang) => {
+    if (lang === viralDocLang(docId)) return '';
+    const t = readLangTrack(DATA_DIR, docId, root, lang);
     return 'problem' in t ? 'sin-pista' : t.stamp;
   };
+  const spanishStampOf = (root: string) => langStampOf(root, 'es');
   if (
     hit &&
     hit.mtimeMs === mtimeMs &&
     hit.flashRev === viralFlashScanRev &&
     hit.sceneSyncStamp === sceneSyncStamp &&
-    hit.spanishStamp === spanishStampOf(hit.rootFolder)
+    hit.spanishStamp === spanishStampOf(hit.rootFolder) &&
+    hit.voiceStamps.en === langStampOf(hit.rootFolder, 'en')
   ) {
     return hit;
   }
@@ -30698,6 +30786,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   const rootFolder =
     resolveLocalDocumentaryFolder(String(body.folderPath || ''), String(body.folderName || ''), String(body.docTitle || '')) || '';
   const spanishStamp = spanishStampOf(rootFolder);
+  const voiceStamps: Record<ViralLang, string> = { es: spanishStamp, en: langStampOf(rootFolder, 'en') };
   // Scenes whose own sound carries a voice go silent (this copy only)
   try {
     applyViralSceneVoiceMutes(rootFolder, clips);
@@ -30748,17 +30837,21 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   // Everything that is not a scene: voice, music, logo, sizes. An Intro in the middle of the voice moves the
   // voice and stops the music from there on, so its place counts for every stretch.
   const { clips: _clips, voiceoverDataUrl: _vo, resolution: _res, bitrateMbps: _br, ...rest } = body;
-  const general = JSON.stringify({
-    ...rest,
-    musicTracks: (Array.isArray(body.musicTracks) ? body.musicTracks : []).map((m: any) => {
-      const { audioDataUrl, ...track } = m || {};
-      return track;
-    }),
-    intros: slots.map((sl, i) => (sl.isIntro ? [i, sl.start, sl.dur] : null)).filter(Boolean),
-    ...(spanishStamp ? { spanishTrack: spanishStamp } : {}),
-  });
-  const baseKeyOf = (quality: ViralTramoQuality) =>
-    sha1Of(`${VIRAL_TRAMO_VERSION}|${VIRAL_TRAMO_QUALITY[quality].resolution}|${VIRAL_TRAMO_QUALITY[quality].bitrateMbps}|${general}`);
+  // (the Spanish key is written as before: the stretches already made keep serving)
+  const generalFor = (lang: ViralLang) =>
+    JSON.stringify({
+      ...rest,
+      musicTracks: (Array.isArray(body.musicTracks) ? body.musicTracks : []).map((m: any) => {
+        const { audioDataUrl, ...track } = m || {};
+        return track;
+      }),
+      intros: slots.map((sl, i) => (sl.isIntro ? [i, sl.start, sl.dur] : null)).filter(Boolean),
+      ...(lang === 'es' && voiceStamps.es ? { spanishTrack: voiceStamps.es } : {}),
+      ...(lang === 'en' && voiceStamps.en ? { langTrack: `en:${voiceStamps.en}` } : {}),
+    });
+  const baseKeyFor = (quality: ViralTramoQuality, lang: ViralLang) =>
+    sha1Of(`${VIRAL_TRAMO_VERSION}|${VIRAL_TRAMO_QUALITY[quality].resolution}|${VIRAL_TRAMO_QUALITY[quality].bitrateMbps}|${generalFor(lang)}`);
+  const baseKeyOf = (quality: ViralTramoQuality) => baseKeyFor(quality, 'es');
   const info: ViralRecipeInfo = {
     docId,
     mtimeMs,
@@ -30771,6 +30864,11 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     sceneSyncStamp,
     sceneSync,
     spanishStamp,
+    voiceStamps,
+    baseKeysByLang: {
+      es: { final: baseKeyOf('final'), preview: baseKeyOf('preview') },
+      en: { final: baseKeyFor('final', 'en'), preview: baseKeyFor('preview', 'en') },
+    },
   };
   viralRecipeInfoCache.set(docId, info);
   return info;
@@ -30908,7 +31006,12 @@ function viralTramoSkipRanges(ranges: RenderTimeRange[]): RenderTimeRange[] {
   return out;
 }
 /** A finished stretch that still shows these pieces exactly as the editor has them now (null: none). */
-function findViralTramo(info: ViralRecipeInfo, quality: ViralTramoQuality, parts: RenderTimeRange[]): ViralTramoMeta | null {
+function findViralTramo(
+  info: ViralRecipeInfo,
+  quality: ViralTramoQuality,
+  parts: RenderTimeRange[],
+  lang: ViralLang = 'es'
+): ViralTramoMeta | null {
   loadViralTramos();
   if (parts.length === 0) return null;
   const scenes = viralScenesForRanges(info, normalizeRenderWindows(parts));
@@ -30917,7 +31020,7 @@ function findViralTramo(info: ViralRecipeInfo, quality: ViralTramoQuality, parts
   let best: ViralTramoMeta | null = null;
   for (const t of viralTramos.values()) {
     if (t.docId !== info.docId || t.quality !== quality) continue;
-    if (t.baseKey !== info.baseKeys[quality] || t.audioStamp !== audioStamp) continue;
+    if (t.baseKey !== info.baseKeysByLang[lang][quality] || t.audioStamp !== audioStamp) continue;
     const hashByIndex = new Map(t.clips.map((c) => [c.index, c.hash]));
     if (!scenes.every((i) => hashByIndex.get(i) === info.clipHashes[i])) continue;
     // The scene files themselves, unchanged since the render
@@ -30999,8 +31102,8 @@ function askIcloudForFiles(files: string[]) {
     execFile('brctl', ['download', file], { timeout: 20000 }, () => {});
   }
 }
-const viralTramoRequestKey = (docId: string, quality: ViralTramoQuality, parts: RenderTimeRange[]) =>
-  `${docId}|${quality}|${parts.map((p) => `${p.start.toFixed(2)}-${p.end.toFixed(2)}`).join(',')}`;
+const viralTramoRequestKey = (docId: string, quality: ViralTramoQuality, parts: RenderTimeRange[], lang: ViralLang = 'es') =>
+  `${docId}|${quality}|${parts.map((p) => `${p.start.toFixed(2)}-${p.end.toFixed(2)}`).join(',')}${lang === 'es' ? '' : `|${lang}`}`;
 
 type ViralTramoStatus = {
   state: 'ready' | 'building' | 'waiting' | 'no_recipe' | 'error';
@@ -31022,14 +31125,20 @@ function viralTramoFlashPending(info: ViralRecipeInfo, quality: ViralTramoQualit
   // ...and listened to for a voice in their own sound
   return viralFlashScansPending(info, scenes) + viralVoiceScansPending(info, scenes);
 }
-function viralTramoStatus(docId: string, quality: ViralTramoQuality, rawParts: RenderTimeRange[], ask: boolean): ViralTramoStatus {
+function viralTramoStatus(
+  docId: string,
+  quality: ViralTramoQuality,
+  rawParts: RenderTimeRange[],
+  ask: boolean,
+  lang: ViralLang = 'es'
+): ViralTramoStatus {
   const parts = normalizeViralParts(rawParts);
   const info = viralRecipeInfoFor(docId);
   if (!info) return { state: 'no_recipe', tramo: null, progressPct: 0, error: '' };
   if (parts.length === 0) {
     return { state: 'error', tramo: null, progressPct: 0, error: 'El clip no tiene ningún tramo de la línea de tiempo.' };
   }
-  const key = viralTramoRequestKey(docId, quality, parts);
+  const key = viralTramoRequestKey(docId, quality, parts, lang);
   // Scene files never looked at for fleeting shots are looked at first (about a second each): the stretch
   // made, or found, before that could show one of them
   if (viralTramoFlashPending(info, quality, parts) > 0) {
@@ -31037,12 +31146,12 @@ function viralTramoStatus(docId: string, quality: ViralTramoQuality, rawParts: R
       const waiting = viralTramoRequests.get(key);
       if (waiting) waiting.askedAt = Date.now();
       else {
-        viralTramoRequests.set(key, { key, docId, quality, parts, createdAt: Date.now(), askedAt: Date.now(), error: '', failedAt: 0, failedRecipeKey: '' });
+        viralTramoRequests.set(key, { key, docId, quality, parts, lang, createdAt: Date.now(), askedAt: Date.now(), error: '', failedAt: 0, failedRecipeKey: '' });
       }
     }
     return { state: 'waiting', tramo: null, progressPct: 0, error: '' };
   }
-  const ready = findViralTramo(info, quality, parts);
+  const ready = findViralTramo(info, quality, parts, lang);
   if (ready) {
     if (ask) ready.usedAt = Date.now();
     if (viralTramoBuilding?.key !== key) viralTramoRequests.delete(key);
@@ -31058,7 +31167,7 @@ function viralTramoStatus(docId: string, quality: ViralTramoQuality, rawParts: R
   }
   let req = viralTramoRequests.get(key);
   if (!req && ask) {
-    req = { key, docId, quality, parts, createdAt: Date.now(), askedAt: Date.now(), error: '', failedAt: 0, failedRecipeKey: '' };
+    req = { key, docId, quality, parts, lang, createdAt: Date.now(), askedAt: Date.now(), error: '', failedAt: 0, failedRecipeKey: '' };
     viralTramoRequests.set(key, req);
   }
   if (!req) return { state: 'waiting', tramo: null, progressPct: 0, error: '' };
@@ -31112,7 +31221,8 @@ function pruneViralTramos() {
     const info = viralRecipeInfoFor(t.docId);
     const stale =
       !!info &&
-      (t.baseKey !== info.baseKeys[t.quality] || t.clips.some((c) => info.clipHashes[c.index] !== c.hash));
+      ((t.baseKey !== info.baseKeysByLang.es[t.quality] && t.baseKey !== info.baseKeysByLang.en[t.quality]) ||
+        t.clips.some((c) => info.clipHashes[c.index] !== c.hash));
     if (stale || now - t.usedAt > VIRAL_TRAMOS_MAX_AGE_MS || total + t.sizeBytes > VIRAL_TRAMOS_MAX_BYTES) {
       drop(t);
       continue;
@@ -31144,10 +31254,11 @@ async function buildViralTramo(req: ViralTramoRequest) {
     console.warn(`[ViralTramo] No se pudo preparar el tramo (${label}):`, req.error);
   };
   try {
-    // English documentaries: the stretch carries the Spanish track's voice instead of the English one
+    // A stretch in the documentary's other language carries that track's voice instead of the original one
+    const reqLang: ViralLang = req.lang === 'en' ? 'en' : 'es';
     let spanishVoice = '';
-    if (isViralDocEnglish(req.docId)) {
-      const sv = await ensureViralSpanishVoice(info);
+    if (reqLang !== viralDocLang(req.docId)) {
+      const sv = await ensureViralLangVoice(info, reqLang);
       if ('problem' in sv) {
         fail(sv.problem);
         return;
@@ -31184,7 +31295,8 @@ async function buildViralTramo(req: ViralTramoRequest) {
         id,
         docId: req.docId,
         quality: req.quality,
-        baseKey: info.baseKeys[req.quality],
+        baseKey: info.baseKeysByLang[reqLang][req.quality],
+        lang: reqLang,
         audioStamp,
         clips: sources.map((src) => ({ index: src.index, hash: info.clipHashes[src.index] || '' })),
         ranges,
@@ -31198,7 +31310,7 @@ async function buildViralTramo(req: ViralTramoRequest) {
       viralTramos.set(id, meta);
       // Made, yet it does not serve the clip it was made for, with the editor unchanged meanwhile: never loop on it
       const infoNow = viralRecipeInfoFor(req.docId);
-      if (infoNow && viralRecipeKey(infoNow) === viralRecipeKey(info) && !findViralTramo(infoNow, req.quality, req.parts)) {
+      if (infoNow && viralRecipeKey(infoNow) === viralRecipeKey(info) && !findViralTramo(infoNow, req.quality, req.parts, reqLang)) {
         fail('El tramo 9:16 se preparó, pero no contiene todas las escenas del clip. Revisa que sus clips estén en la línea de tiempo del editor.');
       } else {
         viralTramoRequests.delete(req.key);
@@ -31294,7 +31406,7 @@ function viralClipNameForParts(docId: string, parts: RenderTimeRange[]): string 
   }
 }
 /** In plain words, what the Mac is doing while the 9:16 view of a clip waits its turn. */
-function viralTramoWaitingFor(docId: string, parts: RenderTimeRange[]): string {
+function viralTramoWaitingFor(docId: string, parts: RenderTimeRange[], lang: ViralLang = 'es'): string {
   try {
     const info = viralRecipeInfoFor(docId);
     const scans = info ? viralTramoFlashPending(info, 'preview', parts) : 0;
@@ -31302,7 +31414,7 @@ function viralTramoWaitingFor(docId: string, parts: RenderTimeRange[]): string {
       return `la Mac está revisando las escenas de este clip (${scans === 1 ? 'falta 1' : `faltan ${scans}`}) antes de montarlo`;
     }
     const b = viralTramoBuilding;
-    if (b && b.key !== viralTramoRequestKey(docId, 'preview', parts)) {
+    if (b && b.key !== viralTramoRequestKey(docId, 'preview', parts, lang)) {
       const breq = viralTramoRequests.get(b.key);
       const name = breq ? viralClipNameForParts(b.docId, breq.parts) : '';
       const where = b.docId === docId ? '' : ' de otro documental';
@@ -31317,12 +31429,12 @@ function viralTramoWaitingFor(docId: string, parts: RenderTimeRange[]): string {
 }
 
 /** What the page needs to know about the 9:16 source of the clip it is showing. */
-function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], ask = true) {
+function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], ask = true, lang: ViralLang = 'es') {
   // `ask` false (12/09/2026, the user's rule): the page only looks; the stretch is made when the user presses
   // «Crear vista previa 9:16» (or one asked for earlier is still on its way)
-  const key = viralTramoRequestKey(docId, 'preview', normalizeViralParts(parts));
+  const key = viralTramoRequestKey(docId, 'preview', normalizeViralParts(parts), lang);
   const requested = viralTramoRequests.has(key) || viralTramoBuilding?.key === key;
-  const st = viralTramoStatus(docId, 'preview', parts, ask || requested);
+  const st = viralTramoStatus(docId, 'preview', parts, ask || requested, lang);
   const t = st.tramo;
   const idle = !ask && !requested && !t && st.state !== 'no_recipe' && st.state !== 'error';
   return {
@@ -31340,7 +31452,7 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], as
     // The exporter is busy with something else (an export of the user, another clip): this one waits its turn
     waiting: st.state === 'waiting',
     // ...and what that something is, in words for the page
-    waitingFor: st.state === 'waiting' ? viralTramoWaitingFor(docId, parts) : '',
+    waitingFor: st.state === 'waiting' ? viralTramoWaitingFor(docId, parts, lang) : '',
     // A user export is running: the stretch is made beside it on the CPU, slower than usual
     besideExport: userRenderLane.state.running,
     // Files of the clip that are only in iCloud and are coming down to the Mac first
@@ -31482,7 +31594,10 @@ app.post('/api/viral-clips/clip-source', (req, res) => {
     const docId = String(req.body?.docId || '').trim();
     if (!docId) return res.json({ ok: true, source: null });
     // Older pages send no `ask`: they keep asking for it as before
-    res.json({ ok: true, source: viralClipSourcePublicStatus(docId, normalizeViralParts(req.body?.parts), req.body?.ask !== false) });
+    res.json({
+      ok: true,
+      source: viralClipSourcePublicStatus(docId, normalizeViralParts(req.body?.parts), req.body?.ask !== false, viralLangOf(req.body?.lang)),
+    });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: e?.message || 'No se pudo consultar el tramo 9:16 del clip.' });
   }
@@ -31517,7 +31632,7 @@ function pumpViralRenderQueue() {
   for (const job of viralRenderJobs.values()) {
     if (job.status !== 'queued' && job.status !== 'waiting_master') continue;
     if (!job.docId || !job.body) continue;
-    const st = viralTramoStatus(job.docId, 'final', viralClipPartsFromBody(job.body), true);
+    const st = viralTramoStatus(job.docId, 'final', viralClipPartsFromBody(job.body), true, viralLangOf(job.body.lang));
     if (st.state === 'error') {
       job.status = 'error';
       job.error = st.error;
@@ -31599,7 +31714,7 @@ function publicViralRenderJob(j: ViralRenderJob) {
     error: j.error || '',
     ...(j.status === 'waiting_master' && j.docId && j.body
       ? (() => {
-          const st = viralTramoStatus(j.docId, 'final', viralClipPartsFromBody(j.body), false);
+          const st = viralTramoStatus(j.docId, 'final', viralClipPartsFromBody(j.body), false, viralLangOf(j.body.lang));
           return {
             masterState:
               st.state === 'no_recipe' ? 'no_recipe' : st.state === 'building' ? 'building' : st.downloading ? 'downloading' : 'waiting',
@@ -31684,7 +31799,7 @@ app.post('/api/viral-clips/render-cancel', (req, res) => {
     job.cancel.cancelled = true;
     if (!wasRunning && job.docId && job.body) {
       const parts = viralClipPartsFromBody(job.body);
-      const key = parts.length > 0 ? viralTramoRequestKey(job.docId, 'final', parts) : '';
+      const key = parts.length > 0 ? viralTramoRequestKey(job.docId, 'final', parts, viralLangOf(job.body.lang)) : '';
       const wantedByAnother =
         !!key &&
         [...viralRenderJobs.values()].some(
@@ -31693,7 +31808,7 @@ app.post('/api/viral-clips/render-cancel', (req, res) => {
             (j.status === 'queued' || j.status === 'waiting_master') &&
             j.docId === job.docId &&
             j.body &&
-            viralTramoRequestKey(j.docId, 'final', viralClipPartsFromBody(j.body)) === key
+            viralTramoRequestKey(j.docId, 'final', viralClipPartsFromBody(j.body), viralLangOf(j.body.lang)) === key
         );
       if (key && !wantedByAnother) {
         viralTramoRequests.delete(key);
@@ -31728,7 +31843,8 @@ function viralFrameSourceFromBody(body: any): ViralClipFrameSource {
   const info = docId ? viralRecipeInfoFor(docId) : null;
   if (info) {
     const parts = viralClipPartsFromBody(body);
-    const tramo = findViralTramo(info, 'final', parts) || findViralTramo(info, 'preview', parts);
+    const lang = viralLangOf(body?.lang);
+    const tramo = findViralTramo(info, 'final', parts, lang) || findViralTramo(info, 'preview', parts, lang);
     if (tramo) {
       sourceVideoPath = viralTramoVideoFile(tramo.id);
       sourceIsViralMaster = true;
