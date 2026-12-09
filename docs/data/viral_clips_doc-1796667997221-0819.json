@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796667997221-0819",
-  "savedAt": 1796694415360,
+  "savedAt": 1796842648254,
   "selectedClipId": "vc-1796680539462-1",
   "selectedClipAt": 1796694063861,
   "youtubeUrl": "https://youtu.be/PPgK7kuznm0",
@@ -61,6 +61,22 @@
       "published": true,
       "publishedAt": "2026-12-08T01:38:48.495Z",
       "publishedChangedAt": 1796693928495,
+      "textsByLang": {
+        "es": {
+          "title": "Antioquía, 1098: Botas hervidas y nobles huyendo por cuerdas",
+          "hookBannerText": "ANTIOQUÍA, 1098: HIRVIERON SUS BOTAS PARA VIVIR",
+          "socialCaption": "En junio de 1098, atrapados dentro de Antioquía, los cruzados sufrieron una hambruna donde un solo huevo costaba seis peniques y quedaban menos de 200 caballos vivos. Los caballeros hervían el cuero de sus botas y escudos para masticarlo, mientras varios nobles huyeron de noche descolgándose por sogas que les arrancaron la piel de las manos hasta el hueso. ¿Qué ocurrencia desesperada evitó que el ejército colapsara por completo?",
+          "hashtags": "#HambrunaExtrema #TrepadoresCuerdas #CrisisMedieval #SitioAntioquia #DatosImpactantes",
+          "pinnedComment": "🪢 ¿Sabías que Bohemundo prohibió quitar las cuerdas de las murallas para que quedaran colgando como monumento a la vergüenza de los desertores?"
+        },
+        "en": {
+          "title": "Antioch, 1098: Boiled Boots and Nobles Fleeing Down Ropes",
+          "hookBannerText": "ANTIOCH, 1098: THEY BOILED THEIR BOOTS TO SURVIVE",
+          "socialCaption": "In June 1098, the crusaders were trapped inside Antioch by a famine so severe that a single egg cost six pennies and fewer than 200 horses were still alive. Knights boiled the leather of their boots and shields to chew on, while several nobles fled at night down ropes that tore the skin of their hands to the bone. What desperate idea kept the army from collapsing completely?",
+          "hashtags": "#ExtremeFamine #RopeClimbers #MedievalCrisis #AntiochSiege #ShockingFacts",
+          "pinnedComment": "🪢 Bohemond ordered the ropes left hanging on the walls as a monument to the deserters' shame. Would you have stayed inside or climbed down?"
+        }
+      },
       "downloaded": true
     },
     {
@@ -87,7 +103,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Antioquía, 1098: El misterioso hallazgo de la Lanza Sagrada",
+          "hookBannerText": "ANTIOQUÍA, 1098: ¿MILAGRO O ENGAÑO EN LA FOSA?",
+          "socialCaption": "El 10 de junio de 1098, el campesino Pedro Bartolomé aseguró a los líderes cruzados en Antioquía que San Andrés le había revelado dónde estaba enterrada la Lanza Sagrada. Aunque el obispo Ademar y Bohemundo sabían que la reliquia oficial descansaba en Constantinopla, el sirviente bajó solo a la fosa oscura y emergió con una punta de hierro oxidada. ¿Fue una señal divina o la mayor maniobra psicológica del siglo XI?",
+          "hashtags": "#LanzaSagrada #PedroBartolome #ReliquiasHistoricas #EnigmaMedieval #PsicologiaMasas",
+          "pinnedComment": "🤔 Con la reliquia oficial ya exhibida en Constantinopla, ¿crees que Pedro Bartolomé realmente encontró algo o plantó ese hierro en la oscuridad?"
+        },
+        "en": {
+          "title": "Antioch, 1098: The Mysterious Discovery of the Holy Lance",
+          "hookBannerText": "ANTIOCH, 1098: MIRACLE OR HOAX IN THE PIT?",
+          "socialCaption": "On June 10, 1098, in Antioch, the peasant Peter Bartholomew told the crusader leaders that Saint Andrew had revealed where the Holy Lance was buried. Bishop Adhemar and Bohemond knew the official relic was already in Constantinople, yet the servant went down alone into the dark pit and came back with a rusty iron tip. Was it a divine sign or the greatest psychological move of the 11th century?",
+          "hashtags": "#HolyLance #PeterBartholomew #HistoricRelics #MedievalMystery #CrowdPsychology",
+          "pinnedComment": "🤔 With the official relic already on display in Constantinople, do you think Peter Bartholomew really found something or planted that iron in the dark?"
+        }
+      }
     },
     {
       "id": "vc-1796680539462-2",
@@ -113,7 +145,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Antioquía, 1098: La traición nocturna que abrió la ciudad",
+          "hookBannerText": "ANTIOQUÍA, 1098: UN TRAIDOR ABRIÓ LA MURALLA",
+          "socialCaption": "En junio de 1098, Bohemundo de Tarento tejió un pacto secreto con Firuz, un comandante armenio resentido que custodiaba la Torre de las Dos Hermanas en Antioquía. Sesenta guerreros francos escalaron en silencio por una cuerda de cuero y tomaron la ciudad en plena noche, pero la euforia duró exactamente veinticuatro horas. ¿Por qué conquistar la urbe se convirtió de inmediato en su peor trampa mortal?",
+          "hashtags": "#TraicionMedieval #BohemundoTarento #TomaAntioquia #IntrigaPolitica #SigloOnce",
+          "pinnedComment": "🗡️ Si hubieras sido Firuz tras perder todos tus bienes a manos del gobernador, ¿habrías abierto la torre o mantenido tu lealtad?"
+        },
+        "en": {
+          "title": "Antioch, 1098: The Night Betrayal That Opened the City",
+          "hookBannerText": "ANTIOCH, 1098: A TRAITOR OPENED THE WALLS",
+          "socialCaption": "In June 1098, Bohemond of Taranto made a secret pact with Firuz, a resentful Armenian commander guarding the Tower of the Two Sisters in Antioch. Sixty Frankish warriors silently climbed a leather rope and seized the city in the middle of the night, but the euphoria lasted exactly twenty-four hours. Why did conquering the city instantly turn into their most fatal trap?",
+          "hashtags": "#MedievalBetrayal #BohemondTaranto #AntiochCapture #PoliticalIntrigue #EleventhCentury",
+          "pinnedComment": "🗡️ If you were Firuz and had lost everything you owned to the governor, would you have opened the tower or stayed loyal?"
+        }
+      }
     },
     {
       "id": "vc-1796680539462-3",
@@ -139,7 +187,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Antioquía, 1098: Cómo perder los caballos salvó a los cruzados",
+          "hookBannerText": "ANTIOQUÍA, 1098: JUGABA AJEDREZ Y PERDIÓ TODO",
+          "socialCaption": "Al amanecer del 28 de junio de 1098, los cruzados famélicos salieron de Antioquía a pie o sobre mulas para enfrentar al gigantesco ejército de Kerbogha. Confiado mientras jugaba al ajedrez en su tienda, el líder de Mosul los dejó cruzar el puente, sin imaginar que la falta de caballos obligaría a los francos a avanzar como un muro compacto imposible de romper. ¿Cuál fue el cruel destino del hombre que desenterró la lanza?",
+          "hashtags": "#BatallaAntioquia #TacticaMilitar #ErrorFatal #CruzadosPie #HistoriaEpica",
+          "pinnedComment": "♟️ ¿Cuál crees que pesó más en esta victoria imposible: la arrogancia de Kerbogha o la fe ciega de los soldados?"
+        },
+        "en": {
+          "title": "Antioch, 1098: How Losing Their Horses Saved the Crusaders",
+          "hookBannerText": "ANTIOCH, 1098: KERBOGHA PLAYED CHESS AND LOST IT ALL",
+          "socialCaption": "At dawn on June 28, 1098, the starving crusaders marched out of Antioch on foot or on mules to face Kerbogha's massive army. The ruler of Mosul was so confident that he kept playing chess in his tent and let them cross the bridge, never imagining that the lack of horses would force the Franks to advance as a tight wall that could not be broken. What cruel fate awaited the man who dug up the lance?",
+          "hashtags": "#AntiochBattle #MilitaryTactics #FatalMistake #FootCrusaders #EpicHistory",
+          "pinnedComment": "♟️ What mattered more in this impossible victory: Kerbogha's arrogance or the soldiers' blind faith?"
+        }
+      }
     },
     {
       "id": "vc-1796680539462-4",
@@ -165,7 +229,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Anatolia, 1097: La marcha que aniquiló a los cruzados",
+          "hookBannerText": "ANATOLIA, 1097: 500 MUERTOS EN UN DÍA DE SED",
+          "socialCaption": "En el verano de 1097, el ejército de la Primera Cruzada cruzó la meseta de Anatolia hacia Antioquía bajo la táctica de tierra quemada del sultán Kilij Arslan I. Sin agua ni pasto, 500 personas murieron de sed en una sola jornada y los caballeros abandonaron sus armaduras para cargar su equipo sobre perros y cabras. ¿Cómo lograron 40 000 sobrevivientes exhaustos enfrentar la fortaleza más temida de Siria?",
+          "hashtags": "#PrimeraCruzada #MesetaAnatolia #TierraQuemada #CaballerosMedievales #SupervivenciaExtrema",
+          "pinnedComment": "🥵 ¿Cuánto tiempo crees que aguantarías caminando bajo el sol del desierto con una cota de malla de 15 kilos?"
+        },
+        "en": {
+          "title": "Anatolia, 1097: The March That Crushed the Crusaders",
+          "hookBannerText": "ANATOLIA, 1097: 500 LOST TO THIRST IN ONE DAY",
+          "socialCaption": "In the summer of 1097, the army of the First Crusade crossed the Anatolian plateau toward Antioch while Sultan Kilij Arslan I used a scorched-earth strategy against them. With no water or grazing land, 500 people perished of thirst in a single day, and knights abandoned their armor and loaded their gear onto dogs and goats. How did 40,000 exhausted survivors manage to face the most feared fortress in Syria?",
+          "hashtags": "#FirstCrusade #AnatolianPlateau #ScorchedEarth #MedievalKnights #ExtremeSurvival",
+          "pinnedComment": "🥵 How long do you think you could last walking under the desert sun in 33 pounds of chain mail?"
+        }
+      }
     },
     {
       "id": "vc-1796680539463-5",
@@ -191,7 +271,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Antioquía, 1097: La fortaleza imposible de 400 torres",
+          "hookBannerText": "ANTIOQUÍA, 1097: 400 TORRES CONTRA LOS CRUZADOS",
+          "socialCaption": "En octubre de 1097, los cruzados llegaron frente a Antioquía, una fortaleza bizantina con 400 torres que trepaban 300 metros por los riscos del monte Silpio. Sin madera para construir catapultas, sufrieron ocho meses de flechas selyúcidas, lluvias torrenciales, un terremoto y una aurora boreal roja que sembró el pánico. ¿De qué manera lograron cruzar unas murallas que parecían invencibles?",
+          "hashtags": "#MurallasBizantinas #AsedioAntioquia #GuerraAsimetrica #ArquerosTurcos #HistoriaMilitar",
+          "pinnedComment": "🏰 ¿Qué te habría dado más miedo en ese campamento: las 400 torres enemigas o ver el cielo teñido de rojo en pleno invierno?"
+        },
+        "en": {
+          "title": "Antioch, 1097: The Impossible Fortress of 400 Towers",
+          "hookBannerText": "ANTIOCH, 1097: 400 TOWERS AGAINST THE CRUSADERS",
+          "socialCaption": "In October 1097, the crusaders reached Antioch, a Byzantine fortress whose 400 towers climbed nearly 1,000 feet up the cliffs of Mount Silpius. With no timber to build catapults, they endured eight months of Seljuk arrows, torrential rain, an earthquake and a red aurora that spread panic. How did they finally get past walls that seemed invincible?",
+          "hashtags": "#ByzantineWalls #AntiochSiege #AsymmetricWarfare #TurkishArchers #MilitaryHistory",
+          "pinnedComment": "🏰 What would have scared you more in that camp: the 400 enemy towers or a sky turned red in the middle of winter?"
+        }
+      }
     }
   ]
 }
