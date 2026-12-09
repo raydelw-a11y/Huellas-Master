@@ -1081,16 +1081,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       transcriptDocIdRef.current = '';
       setTranscriptSegments([]);
     }
-    // English documentaries: Viral Clips and trailers stay in Spanish, so they need the Spanish track of Etapa 11
-    // (voice and subtitles on the documentary's clock). Until then nothing is cut with the English voice.
-    const docForLanguage = documentaries.find((d) => d.id === docIdToLoad);
-    if (isDocEnglish(docForLanguage)) {
-      setIsLoadingSource(false);
-      setSourceStatusMsg(
-        '🌐 Este documental es en inglés y los Viral Clips van en español: primero crea la pista en español en la Etapa 11 (Idiomas). Los clips con esa pista se activan en una próxima actualización; mientras tanto no se corta nada con la voz en inglés.'
-      );
-      return;
-    }
+    // English documentaries: Viral Clips stay in Spanish and are cut with the Spanish track of Etapa 11 (the Mac
+    // lays its voice in the 9:16 stretches and sends its sentences). Never with the English voice.
+    const englishDoc = isDocEnglish(documentaries.find((d) => d.id === docIdToLoad));
     setIsLoadingSource(true);
     setSourceStatusMsg('Cargando video master y transcripción del documental...');
     setSceneCuts([]);
@@ -1116,6 +1109,20 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           setIsLoadingSource(false);
           return;
         }
+        if (data.ok && englishDoc && data.spanishTrackMissing) {
+          // (the Mac answered: the narration of the clips is simply not there yet)
+          docSourceFromMacRef.current = docIdToLoad;
+          transcriptDocIdRef.current = docIdToLoad;
+          setDocSourceMissing(false);
+          setSourceTitle(data.title || 'Documental');
+          setSourceVideoUrl('');
+          setSourceLocalPath('');
+          setDocRootFolder(data.rootFolder || '');
+          setTranscriptSegments([]);
+          setSourceStatusMsg(`🌐 ${String(data.spanishTrackMissing)}`);
+          setIsLoadingSource(false);
+          return;
+        }
         if (data.ok) {
           docSourceFromMacRef.current = docIdToLoad;
           transcriptDocIdRef.current = docIdToLoad;
@@ -1129,7 +1136,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           setDocRootFolder(data.rootFolder || '');
           setSourceDurationSec(Number(data.durationSec) || 180);
           // Real word times: the final video's subtitles, or the voice's alignment on the editor's timeline
-          setTranscriptEstimated(!/^(srt_video_final|voice_timeline_aligned)/.test(String(data.transcriptSource || '')));
+          setTranscriptEstimated(
+            !/^(srt_video_final|voice_timeline_aligned|pista_espanola_alineada)/.test(String(data.transcriptSource || ''))
+          );
           setTranscriptSegments(
             Array.isArray(data.transcriptSegments) ? data.transcriptSegments : []
           );
@@ -1157,6 +1166,19 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   (data.transcriptSegments || []).length
                 } segmentos). No hace falta exportar el video: los clips salen directo del editor.`
           );
+          if (englishDoc) {
+            setSourceStatusMsg(
+              `🌐 Clips en español con la pista de la Etapa 11 (${(data.transcriptSegments || []).length} frases)${
+                data.transcriptSource === 'pista_espanola_alineada'
+                  ? '.'
+                  : ': la Mac está colocando sus palabras (unos minutos); vuelve a elegir el documental antes de guardar clips para que los subtítulos vayan exactos.'
+              }${
+                data.spanishTrackStale
+                  ? ' ⚠️ El montaje del editor cambió después de crear el audio en español: si algo no cuadra, vuelve a crearlo en la Etapa 11.'
+                  : ''
+              }`
+            );
+          }
           if (data.transcriptSrtUnreadable) {
             setSourceStatusMsg(
               '⚠️ Los subtítulos del video final están solo en iCloud y la Mac no pudo leerlos: los tiempos de ahora son estimados. Vuelve a elegir este documental en un momento antes de pedir clips a Gemini.'
@@ -1175,6 +1197,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
 
     // Client-side fallback if backend is offline
     if (docSourceFromMacRef.current === docIdToLoad) docSourceFromMacRef.current = '';
+    if (englishDoc) {
+      // Without the Mac there is no Spanish track: the English narration is never used for the Spanish clips
+      setDocSourceMissing(!macAnswered);
+      setTranscriptSegments([]);
+      setSourceStatusMsg('🌐 Este documental es en inglés: sus Viral Clips salen en español con la pista de la Etapa 11, y para eso hace falta la Mac encendida.');
+      setIsLoadingSource(false);
+      return;
+    }
     setDocSourceMissing(!macAnswered);
     setCloudOnlyMaster(null);
     setStaleMasterClips([]);

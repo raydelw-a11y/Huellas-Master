@@ -1,0 +1,173 @@
+/**
+ * English documentaries (12/08/2026): their Viral Clips stay in Spanish, so they are cut with the Spanish track the
+ * app made in Etapa 11 (08_Idiomas/Español (es)). That track is on the clock of the FINISHED video (the gancho in
+ * front, a hidden Intro / Outro left out), while the clips work on the documentary's own (editor's) clock. This
+ * module only does the clock arithmetic and finds the files; server.ts builds the voice and reads the words.
+ */
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { LANG_OUTPUT_FOLDER, readLangBaseTiming } from './langVersions';
+
+export interface FinalVideoClock {
+  /** Seconds of gancho in front of the documentary in the finished video (0 = none) */
+  hookSec: number;
+  /** Ranges of the documentary's clock left out of the finished video, sorted and without overlaps */
+  hidden: Array<{ start: number; end: number }>;
+}
+
+/** How the exporter lays the documentary's voice on its timeline (see server.ts render-ffmpeg). */
+export interface VoiceTimelineClock {
+  /** Where the voice starts on the timeline */
+  voStart: number;
+  /** An Intro in the middle of the voice: where it starts and how long the voice waits (-1 / 0 = none) */
+  introStart: number;
+  introDur: number;
+}
+
+export function normalizeHiddenRanges(raw: unknown): Array<{ start: number; end: number }> {
+  const list = (Array.isArray(raw) ? raw : [])
+    .map((r: any) => ({ start: Math.max(0, Number(r?.start) || 0), end: Math.max(0, Number(r?.end) || 0) }))
+    .filter((r) => r.end > r.start + 0.001)
+    .sort((a, b) => a.start - b.start);
+  const out: Array<{ start: number; end: number }> = [];
+  for (const r of list) {
+    const last = out[out.length - 1];
+    if (last && r.start <= last.end) last.end = Math.max(last.end, r.end);
+    else out.push({ ...r });
+  }
+  return out;
+}
+
+/** A second of the documentary's clock on the finished video's clock. */
+export function docToFinalSec(t: number, clock: FinalVideoClock): number {
+  let hiddenBefore = 0;
+  for (const r of clock.hidden) {
+    if (r.start >= t) break;
+    hiddenBefore += Math.min(t, r.end) - r.start;
+  }
+  return t - hiddenBefore + clock.hookSec;
+}
+
+/** A second of the finished video on the documentary's clock; null inside the gancho. */
+export function finalToDocSec(f: number, clock: FinalVideoClock): number | null {
+  let t = f - clock.hookSec;
+  if (t < -0.0005) return null;
+  t = Math.max(0, t);
+  for (const r of clock.hidden) {
+    // Each left-out range before this point pushes it further along the documentary's clock
+    if (r.start <= t + 0.0005) t += r.end - r.start;
+    else break;
+  }
+  return t;
+}
+
+/** A second of the voice file on the documentary's timeline (the voice waits out an Intro placed in its middle). */
+export function voiceAudioToDocSec(a: number, vc: VoiceTimelineClock): number {
+  const split = vc.introStart >= 0 ? vc.introStart - vc.voStart : Infinity;
+  return vc.voStart + a + (a >= split - 0.001 ? vc.introDur : 0);
+}
+
+export interface SpanishVoicePiece {
+  /** Where the piece goes in the voice file being built (seconds) */
+  audioStart: number;
+  len: number;
+  /** Where it is taken from in the Spanish track (finished video's clock); null = silence */
+  finalStart: number | null;
+}
+
+/**
+ * The Spanish track cut into pieces that, laid end to end, make a voice file on the clock of the documentary's own
+ * voice file: the exporter then places it exactly as it places the original voice (same start, same wait for the
+ * Intro). Inside a left-out range there is nothing to take, so the piece is silence.
+ */
+export function spanishVoicePieces(vc: VoiceTimelineClock, clock: FinalVideoClock, voiceDurSec: number): SpanishVoicePiece[] {
+  const dur = Math.max(0, voiceDurSec);
+  const split = vc.introStart >= 0 && vc.introDur > 0.05 ? vc.introStart - vc.voStart : Infinity;
+  const audioSpans: Array<[number, number]> =
+    split > 0.08 && split < dur - 0.08 ? [[0, split], [split, dur]] : [[0, dur]];
+  const out: SpanishVoicePiece[] = [];
+  for (const [a0, a1] of audioSpans) {
+    const d0 = voiceAudioToDocSec(a0, vc);
+    const d1 = d0 + (a1 - a0);
+    // Split the span at every left-out range it crosses
+    const cuts = [d0, d1];
+    for (const r of clock.hidden) {
+      if (r.start > d0 && r.start < d1) cuts.push(r.start);
+      if (r.end > d0 && r.end < d1) cuts.push(r.end);
+    }
+    cuts.sort((x, y) => x - y);
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const s = cuts[i];
+      const e = cuts[i + 1];
+      if (e - s < 0.0005) continue;
+      const mid = (s + e) / 2;
+      const hidden = clock.hidden.some((r) => mid > r.start && mid < r.end);
+      out.push({
+        audioStart: Number((a0 + (s - d0)).toFixed(4)),
+        len: Number((e - s).toFixed(4)),
+        finalStart: hidden ? null : Number(docToFinalSec(s, clock).toFixed(4)),
+      });
+    }
+  }
+  return out;
+}
+
+export const spanishTrackDir = (root: string) => path.join(root, LANG_OUTPUT_FOLDER, 'Español (es)');
+
+export type SpanishTrack =
+  | {
+      ok: true;
+      voiceFile: string;
+      srtFile: string;
+      clock: FinalVideoClock;
+      /** Changes when the voice, the subtitles or the montage's clock change */
+      stamp: string;
+      /** The montage's clock was saved again after the voice was made (the editor changed since) */
+      stale: boolean;
+    }
+  | { ok: false; problem: string };
+
+const isLocalFile = (f: string, minBytes: number): boolean => {
+  try {
+    const st = fs.statSync(f);
+    // (a file iCloud has taken off this Mac is not asked for)
+    return st.isFile() && st.size >= minBytes && st.blocks * 512 >= st.size * 0.9;
+  } catch {
+    return false;
+  }
+};
+
+/** The Spanish track of an English documentary, or why it cannot be used yet. */
+export function readSpanishTrack(dataDir: string, docId: string, root: string): SpanishTrack {
+  if (!root) return { ok: false, problem: 'El documental no tiene su carpeta en esta Mac.' };
+  const dir = spanishTrackDir(root);
+  const voiceFile = path.join(dir, 'Voz_Narrativa_es.mp3');
+  const srtFile = path.join(dir, 'Subtitulos_es.srt');
+  if (!isLocalFile(voiceFile, 20000) || !isLocalFile(srtFile, 50)) {
+    return {
+      ok: false,
+      problem:
+        'Este documental es en inglés y los Viral Clips van en español: primero crea en la Etapa 11 (Idiomas) los subtítulos y el audio en español; los clips salen con esa voz.',
+    };
+  }
+  const timing = readLangBaseTiming(dataDir, docId);
+  if (!timing) {
+    return {
+      ok: false,
+      problem: 'Faltan los tiempos del montaje de la pista en español: vuelve a crear el audio en español en la Etapa 11.',
+    };
+  }
+  const clock: FinalVideoClock = {
+    hookSec: Math.max(0, Number(timing.info.hookSec) || 0),
+    hidden: normalizeHiddenRanges(timing.info.hiddenRanges),
+  };
+  const vst = fs.statSync(voiceFile);
+  const sst = fs.statSync(srtFile);
+  const stamp = crypto
+    .createHash('sha1')
+    .update(`${vst.size}|${Math.round(vst.mtimeMs)}|${sst.size}|${Math.round(sst.mtimeMs)}|${JSON.stringify(clock)}`)
+    .digest('hex')
+    .slice(0, 16);
+  return { ok: true, voiceFile, srtFile, clock, stamp, stale: timing.info.at > vst.mtimeMs + 60000 };
+}

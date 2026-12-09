@@ -24,6 +24,7 @@ import {
   layoutNameTag,
   layoutThesisCard,
   layoutStamp,
+  stampMarkPolygons,
   layoutSourceCredit,
   stampPose,
   stampPoseTimes,
@@ -419,7 +420,14 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         const sf = rowFont('League Gothic', S.fontPx * pose.scale);
         const font = sf.font;
         const fsAss = Math.max(4, Math.round(sf.px * k * font.heightRatio * 10) / 10);
-        push(tt, en, layer + 1, `{\\an5\\pos(${(cx * k).toFixed(1)},${(cy * k).toFixed(1)})${rot}\\fn${font.assName}\\fs${fsAss}\\b${sf.bold}\\fsp${(0.06 * sf.px * k).toFixed(2)}\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(PAL.stampInk)}\\1a${a}}${escapeAssText(S.text)}`);
+        if (S.mark) {
+          const polys = stampMarkPolygons(S.mark.kind, S.mark.size * pose.scale * k, (cx + S.mark.dx * pose.scale) * k, cy * k);
+          push(tt, en, layer + 1, `{\\an7\\pos(0,0)${rot}\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(PAL.stampInk)}\\1a${a}\\p1}${polys.map((pl) => polygonDrawing(pl)).join(' ')}{\\p0}`);
+        }
+        if (S.text) {
+          const tx = cx + (S.textDx || 0) * pose.scale;
+          push(tt, en, layer + 1, `{\\an5\\pos(${(tx * k).toFixed(1)},${(cy * k).toFixed(1)})${rot}\\fn${font.assName}\\fs${fsAss}\\b${sf.bold}\\fsp${(0.06 * sf.px * k).toFixed(2)}\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(PAL.stampInk)}\\1a${a}}${escapeAssText(S.text)}`);
+        }
       });
     } else if (g.kind === 'source_credit') {
       // Archive credit: one small line in its corner for the whole graphic, with the common fades

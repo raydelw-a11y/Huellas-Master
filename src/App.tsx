@@ -149,6 +149,7 @@ import {
   voiceoverTrimNoteJson,
   parseVoiceoverTrimNote,
   CALIBRATED_TTS_WORDS_PER_SEC,
+  ttsWordsPerSecFor,
   parseTimelineTextToSentences,
   ensureOperationalHeaderInRawClips,
   buildRawClipsTextWithHeader,
@@ -311,7 +312,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:44 PM - 12/08/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '08:07 PM - 12/08/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -6553,7 +6554,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         targetDurationSec,
         effectiveVoiceEntrySec,
         outroSec,
-        pInfo.count > 0 ? pInfo.totalSeconds : undefined
+        pInfo.count > 0 ? pInfo.totalSeconds : undefined,
+        ttsWordsPerSecFor(activeDoc)
       );
       const spokenWords = stripPauseTags(normalizedScript)
         .trim()
@@ -7234,7 +7236,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       const tDur = Number(leadTrack?.duration) || 0;
       const pInfo = extractPausesInfo(fittedVo);
       const wCount = stripPauseTags(fittedVo).trim().split(/\s+/).filter(Boolean).length;
-      const estSec = wCount / CALIBRATED_TTS_WORDS_PER_SEC + pInfo.totalSeconds;
+      const estSec = wCount / ttsWordsPerSecFor(activeDoc) + pInfo.totalSeconds;
       const hasMatchingPlayableAudio =
         tDur > 2 &&
         Boolean(leadTrack?.audioUrl && !leadTrack.audioUrl.startsWith('blob:')) &&
@@ -17430,7 +17432,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         scriptPauseSum === 0 && Array.isArray(externalSilences) ? externalSilences : [];
       const extSilenceSum = extSilences.reduce((acc, s) => acc + s.durationSec, 0);
 
-      const estSpeechSec = allWordsList.length / CALIBRATED_TTS_WORDS_PER_SEC;
+      const estSpeechSec = allWordsList.length / ttsWordsPerSecFor(activeDoc);
       totalAudioSec =
         audioDurationSec && audioDurationSec > 2
           ? audioDurationSec
@@ -18786,7 +18788,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       const emptyBudget = computeCalibratedVoiceoverBudget(
         targetDurationSec,
         effectiveVoiceEntrySec,
-        outroSec
+        outroSec,
+        undefined,
+        ttsWordsPerSecFor(activeDoc)
       );
       return {
         cleanChars: 0,
@@ -18810,12 +18814,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       targetDurationSec,
       effectiveVoiceEntrySec,
       outroSec,
-      pauseInfo.count > 0 ? pauseInfo.totalSeconds : undefined
+      pauseInfo.count > 0 ? pauseInfo.totalSeconds : undefined,
+      ttsWordsPerSecFor(activeDoc)
     );
     const cleanText = stripPauseTags(sanitized).trim();
     const cleanChars = cleanText.length;
     const words = cleanText ? cleanText.split(/\s+/).filter(Boolean).length : 0;
-    const spokenSeconds = Math.round(words / CALIBRATED_TTS_WORDS_PER_SEC);
+    const spokenSeconds = Math.round(words / ttsWordsPerSecFor(activeDoc));
     const totalSeconds = Math.round(spokenSeconds + pauseInfo.totalSeconds);
     const estimatedVideoSeconds = Math.round(totalSeconds + effectiveVoiceEntrySec + outroSec);
     return {
@@ -22492,7 +22497,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         const dur = effUrl ? await measureAudioDurationInBrowser(effUrl) : 0;
                         const pInfo = extractPausesInfo(fitted);
                         const wCount = stripPauseTags(fitted).trim().split(/\s+/).filter(Boolean).length;
-                        const estSec = wCount / CALIBRATED_TTS_WORDS_PER_SEC + pInfo.totalSeconds;
+                        const estSec = wCount / ttsWordsPerSecFor(activeDoc) + pInfo.totalSeconds;
                         const matchesExistingAudio =
                           dur > 2 && Math.abs(dur - estSec) <= Math.max(25, estSec * 0.2);
 
