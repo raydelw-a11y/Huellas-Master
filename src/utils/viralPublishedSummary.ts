@@ -188,8 +188,8 @@ export function useDocsByLastViralPublished<T extends { id: string; createdAt?: 
   // 0: nothing published yet — the newest documentary first (one just created or imported goes to the top,
   //    12/07/2026); 1: something published (oldest mark first); 3: everything published (clips and both
   //    trailers): they stay at the bottom, the oldest finished first
-  // 4: the test documentary («Prueba»), always last
-  const isTest = (d: T) => String(d.title || '').trim().toLowerCase() === 'prueba';
+  // 4: the test documentaries («Prueba» and «Prueba Inglés»), always last
+  const isTest = (d: T) => /^prueba(\s+ingl[eé]s)?$/i.test(String(d.title || '').trim());
   const rank = (d: T) => (isTest(d) ? 4 : done.has(d.id) ? 3 : at(d) > 0 ? 1 : 0);
   return docs
     .map((d, i) => ({ d, i }))
