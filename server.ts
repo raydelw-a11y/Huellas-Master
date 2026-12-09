@@ -2557,6 +2557,31 @@ function stripHeavyMediaForGitHubServer(list: any[], stripReferenceImages = fals
   }));
 }
 
+// Real archive image fields of every clip: whatever path the document merge took, the copy that changed them
+// last wins (the GitHub copy of an older state must never undo a newer real image saved on the Mac).
+function withNewestClipArchiveFields(doc: any, sources: any[]): any {
+  if (!doc || !Array.isArray(doc.clips)) return doc;
+  const byNumPerSource = sources.map((src) => {
+    const m = new Map<number, any>();
+    for (const c of Array.isArray(src?.clips) ? src.clips : []) {
+      if (c && Number(c.archiveUpdatedAt || 0) > 0) m.set(Number(c.clipNumber), c);
+    }
+    return m;
+  });
+  if (byNumPerSource.every((m) => m.size === 0)) return doc;
+  let changed = false;
+  const clips = doc.clips.map((c: any) => {
+    let out = c;
+    for (const m of byNumPerSource) {
+      const other = m.get(Number(c?.clipNumber));
+      if (other) out = withNewerArchiveFields(out, other);
+    }
+    if (out !== c) changed = true;
+    return out;
+  });
+  return changed ? { ...doc, clips } : doc;
+}
+
 function mergeServerDocumentariesLists(localList: any[], remoteList: any[]): any[] {
   const byId = new Map<string, any>();
   for (const r of remoteList || []) {
@@ -2570,11 +2595,9 @@ function mergeServerDocumentariesLists(localList: any[], remoteList: any[]): any
     } else {
       const lTime = Date.parse(l.updatedAt || l.createdAt || '') || 0;
       const rTime = Date.parse(existing.updatedAt || existing.createdAt || '') || 0;
-      if (lTime >= rTime) {
-        byId.set(l.id, mergeServerDocObjects(l, existing));
-      } else {
-        byId.set(l.id, mergeServerDocObjects(existing, l));
-      }
+      const mergedDoc =
+        lTime >= rTime ? mergeServerDocObjects(l, existing) : mergeServerDocObjects(existing, l);
+      byId.set(l.id, withNewestClipArchiveFields(mergedDoc, [l, existing]));
     }
   }
   return Array.from(byId.values()).sort((a, b) => {
