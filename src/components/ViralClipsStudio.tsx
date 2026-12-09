@@ -120,6 +120,7 @@ import {
   type ViralClipLangTexts,
   type ViralLang,
 } from '../utils/viralLang';
+import { lengthenViralClipToMin, VIRAL_CLIP_SHORT_SEC } from '../utils/viralMinDuration';
 import {
   getMediaBridgeSnapshot,
   getOrderedMediaBridgeBases,
@@ -640,6 +641,12 @@ const VIRAL_FORBIDDEN_LINE_RES = [
   /cada historia deja una huella/,
   /aqui seguimos sus rastros/,
   /dejanos saber en los comentarios/,
+  // (an English documentary's)
+  /^in the next few minutes/,
+  /keep crossing the threshold of time/,
+  /every story leaves a trace/,
+  /we follow its trail/,
+  /let us know in the comments/,
 ];
 function isViralForbiddenLine(text: string): boolean {
   const t = String(text || '')
@@ -1911,15 +1918,28 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
               sceneCuts
             )
           : givenPieces;
-      const st = Math.max(
+      let st = Math.max(
         0,
         rawPieces.length > 0 ? Math.min(...rawPieces.map((r) => r.startSec)) : Number(c.startSec) || 0
       );
-      const en = Math.max(
+      let en = Math.max(
         st + 15,
         rawPieces.length > 0 ? Math.max(...rawPieces.map((r) => r.endSec)) : Number(c.endSec) || st + 40
       );
-      const pieces = normalizeViralSegments({ startSec: st, endSec: en, segments: rawPieces });
+      let pieces = normalizeViralSegments({ startSec: st, endSec: en, segments: rawPieces });
+      // More than one minute as it is really played (its pauses taken out, the clip speed): a short one takes
+      // the whole sentences that follow it (src/utils/viralMinDuration.ts)
+      if (origin === 'gemini' && !transcriptEstimated && transcriptSegments.length > 0) {
+        const longer = lengthenViralClipToMin(
+          { startSec: st, endSec: en, segments: pieces },
+          { docSentences: transcriptSegments, speed: clipSpeed, isForbidden: isViralForbiddenLine }
+        );
+        if (longer) {
+          st = longer.times.startSec;
+          en = longer.times.endSec;
+          pieces = normalizeViralSegments({ startSec: st, endSec: en, segments: longer.times.segments });
+        }
+      }
       const overlapping = transcriptSegments.filter((s) => s.end > st && s.start < en);
       const words: WordTimestamp[] = [];
       for (const seg of overlapping) {
@@ -2510,6 +2530,58 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         : null,
     [selectedClip?.id, selectedClipTimes, selectedClip?.words, selectedClip?.wordsSource]
   );
+  // Seconds the clip on screen lasts as it is played (pauses taken out, the documentary's clip speed, its language)
+  const selectedClipPlayedSec = clipCuts ? clipCuts.parts.reduce((acc, p) => acc + p.dur, 0) / (clipSpeed > 0 ? clipSpeed : 1) : 0;
+  // Viral clips last more than one minute (TikTok only pays from one minute; user rule 12/09/2026): an unpublished
+  // clip that plays shorter (its pauses taken out, the clip speed, the English track is shorter than the Spanish
+  // voice) takes the whole sentences after it (or before it) until it lasts 62 s in its own language. Only with
+  // real word times; a published clip is never changed.
+  const lengthenedClipRef = useRef<string>('');
+  useEffect(() => {
+    if (sourceMode !== 'doc' || !selectedClip || selectedClip.published) return;
+    if (isLoadingSource || transcriptEstimated || transcriptSegments.length === 0) return;
+    const track = selectedClipOtherLang ? (langTranscriptReady && langTranscript?.aligned ? langTranscript.segments : null) : null;
+    if (selectedClipOtherLang && !track) return;
+    const key = `${selectedClip.id}|${selectedClipLang}|${selectedClip.startSec}|${selectedClip.endSec}|${clipSpeed}`;
+    if (lengthenedClipRef.current === key) return;
+    lengthenedClipRef.current = key;
+    const longer = lengthenViralClipToMin(
+      { startSec: selectedClip.startSec, endSec: selectedClip.endSec, segments: selectedClip.segments },
+      { docSentences: transcriptSegments, playedOn: track, speed: clipSpeed, isForbidden: isViralForbiddenLine }
+    );
+    if (!longer) return;
+    const id = selectedClip.id;
+    lengthenedClipRef.current = `${id}|${selectedClipLang}|${longer.times.startSec}|${longer.times.endSec}|${clipSpeed}`;
+    setViralClips((prev) =>
+      prev.map((c) => {
+        if (c.id !== id) return c;
+        const u = { ...c, startSec: longer.times.startSec, endSec: longer.times.endSec, segments: longer.times.segments };
+        u.durationSec = Number(Math.max(3, viralSegmentsDurationSec(normalizeViralSegments(u))).toFixed(1));
+        return u;
+      })
+    );
+    setActionToast(
+      longer.reached
+        ? `⏱️ Clip alargado a ${Math.round(longer.playedSec)} s con frases enteras del documental: TikTok solo paga a partir de 1 minuto.`
+        : `⚠️ El clip solo llega a ${Math.round(longer.playedSec)} s: no hay más frases que añadir.`
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    sourceMode,
+    selectedClip?.id,
+    selectedClip?.published,
+    selectedClip?.startSec,
+    selectedClip?.endSec,
+    selectedClip?.segments,
+    selectedClipLang,
+    selectedClipOtherLang,
+    langTranscriptReady,
+    langTranscript,
+    transcriptSegments,
+    transcriptEstimated,
+    isLoadingSource,
+    clipSpeed,
+  ]);
 
   // The clip's pieces on the documentary's timeline: what its 9:16 stretch has to hold
   const clipPartsKey = useMemo(
@@ -3730,6 +3802,19 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   }, [renderJobsDocId, hasActiveRenderJobs, renderJobsTick]);
 
   const handleRenderViralClip = async (clip: ViralClipSuggestion) => {
+    // Never a clip of one minute or less (TikTok only pays from one minute; the clip on screen, as it is played)
+    if (
+      sourceMode === 'doc' &&
+      clip.id === selectedClip?.id &&
+      !clip.published &&
+      selectedClipPlayedSec > 0 &&
+      selectedClipPlayedSec < VIRAL_CLIP_SHORT_SEC - 0.5
+    ) {
+      alert(
+        `Este clip dura ${Math.round(selectedClipPlayedSec)} s. Los Viral Clips tienen que durar más de 1 minuto (TikTok solo paga a partir de 1 minuto): alárgalo antes de guardarlo.`
+      );
+      return;
+    }
     // A documentary clip comes straight from the editor's exporter (its own 9:16 stretch): no exported video needed
     if (!sourceLocalPath && !(sourceMode === 'doc' && renderJobsDocId)) {
       alert('Para guardar el clip, sube un archivo MP4 o usa un enlace de YouTube.');
@@ -4056,8 +4141,15 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   ))}
                   <span className="text-[10px] text-slate-400">
                     {selectedClipOtherLang ? 'voz de la Etapa 11' : 'voz original del documental'}
+                    {selectedClipPlayedSec > 0 ? ` · dura ${Math.round(selectedClipPlayedSec)} s` : ''}
                   </span>
                 </div>
+                {selectedClipPlayedSec > 0 && selectedClipPlayedSec < VIRAL_CLIP_SHORT_SEC - 0.5 && (
+                  <p className="text-[11px] text-amber-300">
+                    ⚠️ Este clip dura {Math.round(selectedClipPlayedSec)} s: los Viral Clips tienen que durar más de 1 minuto (TikTok solo paga a partir
+                    de 1 minuto).{selectedClip.published ? ' Ya está publicado: no se cambia.' : ''}
+                  </p>
+                )}
                 {!selectedClip.textsByLang?.[selectedClipLang] && (selectedClip.textsByLang?.es || selectedClip.textsByLang?.en) && (
                   <p className="text-[11px] text-amber-300">
                     ⚠️ Este clip no trae textos en {selectedClipLang === 'en' ? 'inglés' : 'español'}: escríbelos abajo o vuelve a pedir los clips a
