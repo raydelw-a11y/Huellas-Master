@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 33) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 33;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 34) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 34;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
