@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 34) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 34;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 35) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 35;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -4066,11 +4066,13 @@
     let responseSeenAt = 0;
     let lastStatusAt = 0;
     let busyStep = false;
-    // Plan recovery (verified 11/25/2026, Video 32): a Gemini tab in the background can stay on "Generating
-    // research plan" after the plan is ready; only a reload shows "Start research". Reload THIS tab (same chat
-    // URL): the prompt is never resent and no chat is created; the resume code at load re-attaches here.
+    // Plan recovery: a Gemini tab in the background can stay on "Generating research plan" after the plan is
+    // ready (11/25/2026, Video 32, fixed then by a reload). Since 12/08/2026 the tab is only woken, never
+    // reloaded, before "Start research": a reload while the plan was still being written made Gemini start the
+    // order again in a new chat (Video 34). planReloads now counts those wake-ups.
     let planReloads = Number(meta && meta.planReloads) || 0;
     const waitPlanSince = meta && meta.resumeWaitPlan ? Date.now() : startedAt;
+    let waitPlanSinceWake = 0;
     const MAX_PLAN_RELOADS = 3;
     // Same freeze at the END: the report finishes but a background tab never repaints it, so the watcher never
     // sees "done". If the page DOM does not change at all for 8 min while researching, reload this chat tab
@@ -4155,9 +4157,31 @@
 
     reportStatus('GENERATING', '🔬 Deep Research: esperando que Gemini cree el plan de investigación...', meta);
 
+    // Gemini moving this order to ANOTHER chat id is how the duplicate investigation showed itself (Video 34):
+    // say so once, so a second running investigation is noticed at once instead of later in the sidebar.
+    let watchedChatPath = /^\/(?:u\/\d+\/)?app\/[a-zA-Z0-9_-]{6,}/.test(window.location.pathname)
+      ? window.location.pathname
+      : '';
+    let chatSwitchReported = false;
     activeWatchTimer = setInterval(async () => {
       if (busyStep) return;
       const now = Date.now();
+      const pathNow = /^\/(?:u\/\d+\/)?app\/[a-zA-Z0-9_-]{6,}/.test(window.location.pathname)
+        ? window.location.pathname
+        : '';
+      if (pathNow && !watchedChatPath) watchedChatPath = pathNow;
+      if (pathNow && watchedChatPath && pathNow !== watchedChatPath && !chatSwitchReported) {
+        chatSwitchReported = true;
+        try {
+          chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:deep-research-chat-changed', data: { stage: meta && meta.stageNumber, from: watchedChatPath, to: pathNow, phase } }).catch(() => {});
+        } catch {}
+        reportStatus(
+          'GENERATING',
+          `⚠️ Gemini pasó esta investigación a otro chat (${watchedChatPath.split('/').pop()} → ${pathNow.split('/').pop()}). Revisa en el Notebook que no haya dos investigaciones de este documental.`,
+          meta
+        );
+        watchedChatPath = pathNow;
+      }
       if (now - lastPersistAt > 20000) {
         lastPersistAt = now;
         persistActiveOrder();
@@ -4214,31 +4238,43 @@
           return;
         }
         const onChatUrl = /^\/(?:u\/\d+\/)?app\/[a-zA-Z0-9_-]{6,}/.test(window.location.pathname);
+        // The plan is late: wake the tab (focus emulation, or the tab in front) instead of reloading it.
+        // Reloading BEFORE the plan exists made Gemini start the order over in a NEW chat (Video 34, 12/08/2026:
+        // reload of /app/681a… at 2.5 min, Gemini switched to /app/0be9… and wrote a second plan there, so two
+        // investigations ran). A reload is only safe once "Start research" was pressed (RESEARCHING below).
         if (
           submitted &&
           onChatUrl &&
           planReloads < MAX_PLAN_RELOADS &&
-          now - waitPlanSince >= (planReloads ? 180000 : 150000) &&
+          now - (waitPlanSinceWake || waitPlanSince) >= (planReloads ? 180000 : 150000) &&
           now - startedAt < MAX_PLAN_WAIT_MS - 30000
         ) {
           busyStep = true;
           planReloads += 1;
           try {
             chrome.runtime
-              .sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:deep-research-plan-reload', data: { stage: meta && meta.stageNumber, reload: planReloads, hidden: document.hidden } })
+              .sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:deep-research-plan-wake', data: { stage: meta && meta.stageNumber, wake: planReloads, hidden: document.hidden, generating: isGeminiStillGenerating() } })
               .catch(() => {});
           } catch {}
           reportStatus(
             'GENERATING',
-            `🔄 El plan de investigación no aparece en la pestaña; recargándola para ver "Start research" (intento ${planReloads}/${MAX_PLAN_RELOADS}, sin reenviar la orden)...`,
+            `👁️ El plan de investigación tarda en aparecer; despertando la pestaña de Gemini sin recargarla (intento ${planReloads}/${MAX_PLAN_RELOADS}). Si ves el plan, puedes pulsar "Start research" a mano.`,
             meta
           );
           try {
             await persistActiveOrder();
-            const res = await chrome.runtime.sendMessage({ type: 'GEMINI_RELOAD_TAB_KEEP_ORDER' });
-            if (res && res.ok) return; // the page goes away; the watcher resumes after the load
+            await chrome.runtime.sendMessage({
+              type: 'GEMINI_ENSURE_AWAKE',
+              stage: meta && meta.stageNumber,
+              reason: 'deep-research-plan-late',
+              requirePicker: false,
+              keepTicks: true,
+              forceFront: planReloads >= 2,
+              maxWaitMs: 8000,
+            });
           } catch {}
-          busyStep = false; // reload refused: keep waiting here
+          waitPlanSinceWake = Date.now();
+          busyStep = false;
           return;
         }
         const latest = extractLatestGeminiResponse();
