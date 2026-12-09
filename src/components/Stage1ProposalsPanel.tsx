@@ -53,6 +53,22 @@ export function EditOnBlur({ label, value, onCommit }: { label: string; value: s
   );
 }
 
+/** The active text when it matches none of Gemini's variants (edited by hand): shown as the active one */
+export function EditedByHandCard({ noun, text }: { noun: string; text: string }) {
+  return (
+    <div className="p-3 rounded-xl border bg-emerald-500/15 border-emerald-400 text-slate-100 shadow-md shadow-emerald-500/10 min-w-0 max-w-full break-words space-y-1.5">
+      <div className="flex items-center justify-between gap-1 flex-wrap">
+        <span className="text-[11px] font-black px-2 py-0.5 rounded-md bg-emerald-400 text-slate-950">
+          ✏️ {noun}: versión editada a mano
+        </span>
+        <span className="text-[10px] font-bold text-emerald-300">✓ Activo en Documental</span>
+      </div>
+      <p className="text-xs leading-relaxed break-words whitespace-pre-line">{text}</p>
+      <p className="text-[10px] text-sky-300">Pulsa una de las variantes de abajo para volver a ella.</p>
+    </div>
+  );
+}
+
 export function VariantList({
   title,
   noun,
@@ -88,11 +104,7 @@ export function VariantList({
           <strong className="text-amber-300">⭐ Recomendado por Gemini:</strong> {reason}
         </p>
       )}
-      {editedByHand && (
-        <p className="text-[11px] text-sky-300 break-words">
-          ✏️ El texto activo fue editado a mano; pulsa una variante para volver a ella.
-        </p>
-      )}
+      {editedByHand && <EditedByHandCard noun={noun} text={current} />}
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2.5 min-w-0">
         {variants.map((text, idx) => {
           const isSelected = same(text, current);

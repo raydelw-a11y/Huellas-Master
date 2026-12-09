@@ -18,7 +18,7 @@ import {
   stage1Paso3SourceFingerprint,
   stage1Paso4SourceFingerprint,
 } from '../utils/stage1Proposals';
-import { EditOnBlur, VariantList } from './Stage1ProposalsPanel';
+import { EditedByHandCard, EditOnBlur, VariantList } from './Stage1ProposalsPanel';
 
 export type Stage1StepId = 'material' | 'paso1' | 'paso2' | 'paso3' | 'paso4';
 export type Stage1StepStatus = 'done' | 'stale' | 'pending';
@@ -325,6 +325,9 @@ export function Stage1DesignPanel({
             badge="🔬 Apoyadas en la investigación"
             onPick={(text) => onSetDesign({ PROPOSICION_ESCALETA: text })}
           />
+          {design.climax && txt(currentClimax) && !same(design.climax, currentClimax) && (
+            <EditedByHandCard noun="Clímax y cierre" text={currentClimax} />
+          )}
           {design.climax && (
             <button
               type="button"
