@@ -218,7 +218,6 @@ export function Stage1DesignPanel({
   busy,
   running,
   onGenerate,
-  onCheck,
   onSetDesign,
   onApplyDuration,
 }: {
@@ -226,7 +225,6 @@ export function Stage1DesignPanel({
   busy: boolean;
   running: boolean;
   onGenerate: () => void;
-  onCheck: () => void;
   onSetDesign: (patch: Record<string, string>) => void;
   onApplyDuration: (seconds: number) => void;
 }) {
@@ -415,19 +413,12 @@ export function Stage1DesignPanel({
         </div>
       )}
 
-      <div className="flex items-center justify-between flex-wrap gap-3 border-t border-slate-800 pt-3 min-w-0">
+      <div className="border-t border-slate-800 pt-3 min-w-0">
         <p className="text-[11px] text-slate-400 break-words max-w-2xl">
-          Cuando el gancho, la escaleta y el clímax activos te gusten, pásalos a la comprobación: Gemini los revisa contra
-          la investigación antes de escribir el guion.
+          Cuando el gancho, la escaleta y el clímax activos te gusten, pulsa{' '}
+          <strong className="text-emerald-300">✅ Comprobar el diseño (Neon)</strong> en el Paso 4: Gemini los revisa
+          contra la investigación antes de escribir el guion.
         </p>
-        <button
-          type="button"
-          disabled={busy || !designChosen || !hasDossier}
-          onClick={onCheck}
-          className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 cursor-pointer whitespace-normal"
-        >
-          ✅ Usar este diseño y comprobar
-        </button>
       </div>
     </div>
   );
@@ -540,7 +531,7 @@ export function Stage1CheckPanel({
       {!txt(result) && (
         <div className="bg-slate-900/70 border border-slate-700 rounded-xl p-3 text-xs text-slate-300 break-words">
           {designChosen
-            ? 'Pulsa "✅ Usar este diseño y comprobar" en el Paso 3 (o el botón de arriba) para revisar el diseño activo.'
+            ? 'Pulsa "✅ Comprobar el diseño (Neon)" (arriba) para revisar el gancho, la escaleta y el clímax activos del Paso 3.'
             : 'Primero elige en el Paso 3 el gancho, la escaleta y el clímax.'}
         </div>
       )}

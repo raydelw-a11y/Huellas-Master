@@ -3680,6 +3680,9 @@ export function buildStagePromptText(
   // no time of the documentary's clock, and the trailer's seconds are not part of the documentary's duration.
   const introIsHook = isHookIntroPlacement(doc);
   const hookTrailerSec = introIsHook ? Math.max(0, Math.round(Number(doc.promptConfig?.GANCHO_DURACION_SEG) || 0)) : 0;
+  // The gancho is a ~1-minute tour of the documentary (12/06/2026); its real length once it is built in the editor
+  const hookTrailerLabel = hookTrailerSec > 0 ? `~${hookTrailerSec}s` : '~1 min';
+  const hookTrailerAdjective = hookTrailerSec > 0 ? `~${hookTrailerSec}-second` : '~1-minute';
   // Intro / Outro unticked in the editor (utils/brandClips): they keep their place on the documentary's clock, so
   // every timestamp of the orders below stays where it is whether they are shown or not (the switches can be
   // changed at any time, also after the script exists), but they are not in the published video and take
@@ -3709,15 +3712,20 @@ export function buildStagePromptText(
   const silentClip2Sec = Math.max(0, clip1TimelineSec - clip1OnTimelineSec);
   const buildIntroCalibrationLines = (clip1Label: string, introNote: string, narrationLabel = '') => {
     if (introIsHook) {
-      return `  • OPENING HOOK TRAILER ("Gancho de apertura", ~45s): the published video opens with a short, calm cold open built APART in the editor from this documentary's own clips, with its own short lines. It is NOT part of this script and is NOT counted in the duration or in any timestamp below
-  • Official Brand Intro: ${
+      // Without the Intro the order says nothing about its 8 seconds: the narration simply starts right after the
+      // gancho and the act times are counted from there (00:00).
+      return `  • OPENING HOOK TRAILER ("Gancho de apertura", ${hookTrailerLabel}): the published video opens with a calm, fast tour through this documentary built APART in the editor from its own clips, with its own short lines, ending with a fade to black. It is NOT part of this script and is NOT counted in the duration or in any timestamp below
+${
         introOnAir
-          ? `00:00 - 00:08 (${fixedIntroSec}s fixed${introNote}), right after that trailer; every timestamp of this documentary is counted from the start of this Intro`
-          : `${introOffNote}. Its place on this clock is 00:00 - 00:08, right after that trailer: ${introOffSlotNote}; every timestamp of this documentary is counted from the start of that slot`
-      }
-  • Clip 1 (${clip1Label}): a ${c1Dur}s scene WITHOUT voiceover and WITHOUT on-screen text, used as the OPENING SHOT OF THE TRAILER (before the Intro); it takes no time of the documentary's clock
-  • Narrative Voiceover Entry: Second ${fixedIntroSec} (${fmtCalibClock(fixedIntroSec)}), together with Clip 2, immediately after ${
-        introOnAir ? 'the Intro' : 'that empty slot (in the published video, right after the trailer)'
+          ? `  • Official Brand Intro: 00:00 - 00:08 (${fixedIntroSec}s fixed${introNote}), right after that trailer; every timestamp of this documentary is counted from the start of this Intro\n`
+          : ''
+      }  • Clip 1 (${clip1Label}): a ${c1Dur}s scene WITHOUT voiceover and WITHOUT on-screen text, used as the OPENING SHOT OF THE TRAILER${
+        introOnAir ? ' (before the Intro)' : ''
+      }; it takes no time of the documentary's clock
+  • Narrative Voiceover Entry: ${
+        introOnAir
+          ? `Second ${fixedIntroSec} (${fmtCalibClock(fixedIntroSec)}), together with Clip 2, immediately after the Intro`
+          : `00:00, together with Clip 2, immediately after the trailer; every timestamp of this documentary is counted from this moment`
       }: there is NO silent opening. The trailer already hooked the viewer, so the narration starts directly inside the story
   • Body Clips (${clipDurationLabel} each) carry ${narrationLabel || `~${effectiveNarratedSec}s of effective narration`}`;
     }
@@ -4127,16 +4135,16 @@ RULES (mandatory):
 - Build the strongest moments with the dossier's "MICRO-HISTORIAS" and "CITAS PARA PANTALLA", and use its "HUECOS Y PREGUNTAS ABIERTAS" and "ERRORES DE OTROS VIDEOS CORREGIDOS" as revelations our documentary can offer.
 - The 3 hooks differ in the opening image and first sentence (not in the subject). Each hook works with each of the 2 outlines and leads to the same climax: check the six combinations before writing them. ${
       introIsHook
-        ? `The video opens with a ~45s hook trailer built apart in the editor (it is not in the script); Clip 1 is that trailer's opening shot (no voiceover, no on-screen text, outside the documentary's clock) and the voiceover enters at ${fmtCalibClock(fixedIntroSec)}, right after ${
-            introOnAir ? 'the 8s Intro' : 'the 8s slot reserved for the Intro (which is not in the published video)'
+        ? `The video opens with a ${hookTrailerAdjective} hook trailer built apart in the editor (it is not in the script and you do not design it: never describe it, time it or mention it in the hooks or outlines); Clip 1 is that trailer's opening shot (no voiceover, no on-screen text, outside the documentary's clock) and the voiceover enters at ${
+            introOnAir ? `${fmtCalibClock(fixedIntroSec)}, right after the 8s Intro` : '00:00, right after the trailer'
           }, directly inside the story: use exactly those times.`
         : `Clip 1 runs ${hookStartClock}–${clip1EndClock} without voiceover and the voiceover enters at ${voiceEntryClock}: use exactly those times.`
     }
 - The 2 outlines differ in structure (for example chronological vs. starting in the middle of the action, or one axis vs. two) telling the same story towards the same climax, with ${
-      introOnAir ? 'the 8s Intro' : 'the empty 8s slot of the Intro (the Intro itself is not in the published video)'
-    }${introIsPostSlogan ? ' placed right after the opening Slogan (NOT at 00:00)' : ' at 00:00'} and ${
-      outroOnAir ? 'the 8s Outro' : 'no Outro (the video ends on the last clip)'
-    }.
+      introOnAir
+        ? `the 8s Intro${introIsPostSlogan ? ' placed right after the opening Slogan (NOT at 00:00)' : introIsHook ? ' at 00:00, right after the trailer' : ' at 00:00'}`
+        : 'no Brand Intro (never mention an Intro, its place or its seconds)'
+    } and ${outroOnAir ? 'the 8s Outro' : 'no Outro (the video ends on the last clip)'}.
 
 FORMAT (mandatory), with the labels exactly as written:
 0. DISEÑO NARRATIVO:
@@ -4358,7 +4366,7 @@ Write the complete VOICEOVER SCRIPT 100% in Neutral Latin American Documentary S
           : ''
       }.${
         introIsHook
-          ? `\n- HOOK TRAILER BEFORE YOUR FIRST WORD (this documentary uses the "Gancho de apertura"): before the narration starts, the viewer has already seen a ~45-second hook trailer (built apart from this script, with its own lines)${
+          ? `\n- HOOK TRAILER BEFORE YOUR FIRST WORD (this documentary uses the "Gancho de apertura"): before the narration starts, the viewer has already seen a ${hookTrailerAdjective} hook trailer (built apart from this script, with its own lines)${
               introOnAir ? ' and the 8-second Official Brand Intro' : ' (this documentary carries no Brand Intro after it for now)'
             }. So the narration enters directly inside the story: Paragraph 1 opens on the first scene itself, with no silent opening before it; never tease, summarize or re-sell what is coming beyond the mandatory Paragraph 2, and never refer to the trailer.`
           : ''

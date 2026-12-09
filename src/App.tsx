@@ -312,7 +312,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:03 PM - 12/08/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:42 PM - 12/08/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -20821,7 +20821,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             Opción B (Intro 8s Post-Slogan tras "Aquí seguimos sus rastros."): Abre con el Hook en 00:00 y el mismo Intro 8s (Intro.mp4) entra exactamente después del Slogan Completo sin cortar ningún clip
                           </option>
                           <option value={INTRO_PLACEMENT_HOOK}>
-                            Opción C (Gancho de apertura → Intro 8s → documental): Abre con un gancho tranquilo (~45s, se arma en el editor con clips del propio documental), luego el Intro 8s y la voz entra justo después, sin Clip 1 mudo ni texto
+                            Opción C (Gancho de apertura → Intro 8s → documental): Abre con un gancho tranquilo (~1 min, un recorrido rápido por el documental que se arma en el editor con sus propios clips), luego el Intro 8s y la voz entra justo después, sin Clip 1 mudo ni texto
                           </option>
                         </select>
                         {isHookIntroPlacement(activeDoc) && (
@@ -22345,7 +22345,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             busy={aiGenerating}
                             running={runningStage === STAGE1_PASO3_STAGE}
                             onGenerate={() => void handleGenerateWithGemini(STAGE1_PASO3_STAGE)}
-                            onCheck={() => void handleGenerateWithGemini(STAGE1_PASO4_STAGE)}
                             onSetDesign={setDesign}
                             onApplyDuration={(seconds) =>
                               updateActiveDoc({
