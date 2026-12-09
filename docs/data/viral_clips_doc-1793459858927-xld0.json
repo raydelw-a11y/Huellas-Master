@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793459858927-xld0",
-  "savedAt": 1796342462768,
+  "savedAt": 1796842648183,
   "selectedClipId": "vc-1796095910677-1",
   "selectedClipAt": 1796307768332,
   "youtubeUrl": "https://youtu.be/Iswv7f6AoCU",
@@ -52,6 +52,22 @@
       "published": true,
       "publishedAt": "2026-12-01T12:55:09.030Z",
       "publishedChangedAt": 1796129709030,
+      "textsByLang": {
+        "es": {
+          "title": "México y Cuba, 1885: dormir en el mostrador sin sueldo",
+          "hookBannerText": "MÉXICO Y CUBA, 1885: DORMIR EN EL MOSTRADOR SIN SUELDO",
+          "socialCaption": "En las tiendas de abarrotes de Puebla, Ciudad de México y La Habana, los jóvenes españoles recién llegados vivían bajo el rígido sistema de dependientes. Trabajaban de 5 de la mañana a 10 de la noche, dormían sobre el mostrador de madera y tenían prohibido casarse o salir a cantinas. ¿Cuántos años debían soportar esta disciplina para poder tocar su propio dinero?",
+          "hashtags": "#ComercioAntiguo #VidaLaboral #HistoriaMexicana #TiendasAntiguas #InmigrantesEspanoles",
+          "pinnedComment": "🏪 ¿Aceptarías trabajar 17 horas al día y dormir sobre el mostrador a cambio de una oportunidad de futuro?"
+        },
+        "en": {
+          "title": "Mexico and Cuba, 1885: Sleeping on the Shop Counter, No Pay",
+          "hookBannerText": "MEXICO & CUBA, 1885: SLEEPING ON THE COUNTER, NO PAY",
+          "socialCaption": "In the grocery stores of Puebla, Mexico City and Havana, young Spaniards who had just arrived lived under a strict clerk system. They worked from 5 a.m. to 10 p.m., slept on the wooden counter and were not allowed to marry or go to taverns. How many years did they have to put up with this before they could touch their own money?",
+          "hashtags": "#GroceryStores #WorkingLife #MexicanHistory #SpanishImmigrants #CounterClerks",
+          "pinnedComment": "🏪 Would you work 17 hours a day and sleep on a shop counter for a shot at a better future?"
+        }
+      },
       "downloaded": true
     },
     {
@@ -83,6 +99,22 @@
       "published": true,
       "publishedAt": "2026-12-03T16:27:25.778Z",
       "publishedChangedAt": 1796315245781,
+      "textsByLang": {
+        "es": {
+          "title": "España, 1885: el impuesto de sangre que obligó a emigrar",
+          "hookBannerText": "ESPAÑA, 1885: EL IMPUESTO QUE EXPULSÓ A LOS JÓVENES",
+          "socialCaption": "En la España rural de 1885, el servicio militar obligatorio aterrorizaba a las familias campesinas. Librarse de las guerras coloniales costaba 2.000 pesetas, mientras que un boleto de vapor hacia La Habana o Veracruz costaba apenas una décima parte. ¿Cómo lograron sobrevivir estos jóvenes una vez que lograron subir al barco?",
+          "hashtags": "#EspanaAntigua #ServicioMilitar #EmigracionEspanola #HistoriaReal #SigloDiecinueve",
+          "pinnedComment": "🚢 Si hubieras tenido 19 años en la España de 1885, ¿habrías cruzado el océano con lo puesto o te habrías quedado?"
+        },
+        "en": {
+          "title": "Spain, 1885: The Blood Tax That Forced Young Men to Emigrate",
+          "hookBannerText": "SPAIN, 1885: THE TAX THAT DROVE YOUNG MEN AWAY",
+          "socialCaption": "In rural Spain in 1885, mandatory military service terrified farming families. Buying your way out of the colonial wars cost 2,000 pesetas, while a steamship ticket to Havana or Veracruz cost barely a tenth of that. How did these young men survive once they finally got on the ship?",
+          "hashtags": "#MilitaryService #SpanishEmigration #ColonialWars #RuralSpain #NineteenthCentury",
+          "pinnedComment": "🚢 If you were 19 in 1885 Spain, would you have crossed the ocean with only the clothes on your back, or stayed home?"
+        }
+      },
       "downloaded": true
     },
     {
@@ -109,7 +141,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "La Habana, 1900: el temido Campamento de Triscornia",
+          "hookBannerText": "LA HABANA, 1900: LA CÁRCEL DE ROSALES PARA INMIGRANTES",
+          "socialCaption": "Al llegar a la bahía de La Habana a inicios del siglo XX, los inmigrantes españoles sin padrinos eran llevados al Campamento de Triscornia. Entre 35 mil rosales y alambre de púas, los médicos revisaban sus párpados con una varilla de vidrio buscando una infección que significaba la deportación inmediata. ¿Qué ocurría con los miles de viajeros que quedaban atrapados dentro de ese recinto?",
+          "hashtags": "#HabanaAntigua #CampamentoTriscornia #CuarentenaMedica #HistoriaCubana #MigracionHistorica",
+          "pinnedComment": "🌹 ¿Habías escuchado alguna vez sobre el Campamento de Triscornia en Cuba y sus estrictas inspecciones médicas?"
+        },
+        "en": {
+          "title": "Havana, 1900: The Dreaded Triscornia Camp",
+          "hookBannerText": "HAVANA, 1900: THE ROSE-GARDEN PRISON FOR IMMIGRANTS",
+          "socialCaption": "When they arrived in Havana Bay in the early 1900s, Spanish immigrants with no sponsors were taken to the Triscornia Camp. Surrounded by 35,000 rose bushes and barbed wire, doctors checked their eyelids with a glass rod, looking for an infection that meant immediate deportation. What happened to the thousands of travelers trapped inside?",
+          "hashtags": "#OldHavana #TriscorniaCamp #MedicalQuarantine #CubanHistory #ImmigrationStories",
+          "pinnedComment": "🌹 Had you ever heard of Cuba's Triscornia Camp and its strict medical inspections?"
+        }
+      }
     },
     {
       "id": "vc-1796095910677-3",
@@ -135,7 +183,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Atlántico, 1885: 20 días atrapados en tercera clase",
+          "hookBannerText": "ATLÁNTICO, 1885: ASÍ ERA VIAJAR EN TERCERA CLASE",
+          "socialCaption": "Desde puertos como La Coruña, Vigo y Santander, cientos de miles de españoles zarparon hacia América a finales del siglo XIX. En tercera clase viajaban bajo la línea de flotación, respirando carbón y creolina durante más de 20 días sobre colchonetas de paja marina. ¿Qué les esperaba exactamente al pisar tierra firme tras bajar de ese infierno?",
+          "hashtags": "#BarcosAntiguos #TerceraClase #OceanoAtlantico #ViajesHistoricos #PuertosEspanoles",
+          "pinnedComment": "🌊 ¿Sabías que los pasajeros de tercera clase viajaban debajo de la línea de flotación y sin camarotes? ¿Habrías resistido 20 días así?"
+        },
+        "en": {
+          "title": "Atlantic, 1885: 20 Days Trapped in Third Class",
+          "hookBannerText": "ATLANTIC, 1885: WHAT THIRD CLASS WAS REALLY LIKE",
+          "socialCaption": "In the late 1800s, hundreds of thousands of Spaniards sailed for the Americas from ports like A Coruña, Vigo and Santander. In third class they traveled below the waterline for more than 20 days, breathing coal smoke and creolin on straw mattresses. What exactly was waiting for them when they finally set foot on solid ground?",
+          "hashtags": "#SteamshipEra #ThirdClass #AtlanticOcean #SeaVoyages #SpanishPorts",
+          "pinnedComment": "🌊 Third-class passengers traveled below the waterline with no cabins. Could you have lasted 20 days like that?"
+        }
+      }
     },
     {
       "id": "vc-1796095910677-4",
@@ -161,7 +225,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Cuba y México, 1929: el éxito y el silencio de los derrotados",
+          "hookBannerText": "CUBA Y MÉXICO, 1929: EL LADO OCULTO DE HACER LA AMÉRICA",
+          "socialCaption": "El esfuerzo de los inmigrantes españoles en México y Cuba levantó hospitales colosales y cientos de escuelas en el norte de España. Sin embargo, tras las crisis de 1921 y 1929, miles cayeron en la indigencia y dejaron de escribir a sus madres para ocultar su fracaso. ¿Qué giro histórico cambió para siempre el destino de esta comunidad en 1939?",
+          "hashtags": "#CrisisEconomica #EscuelasIndianos #MemoriaHistorica #LazoTransatlantico #RaicesFamiliares",
+          "pinnedComment": "✉️ ¿Tienes en tu familia alguna historia de antepasados que emigraron buscando una vida mejor y nunca pudieron volver?"
+        },
+        "en": {
+          "title": "Cuba and Mexico, 1929: Success and the Silence of the Defeated",
+          "hookBannerText": "CUBA & MEXICO, 1929: THE HIDDEN SIDE OF THE DREAM",
+          "socialCaption": "The hard work of Spanish immigrants in Mexico and Cuba paid for huge hospitals and hundreds of schools back in northern Spain. But after the crises of 1921 and 1929, thousands fell into poverty and stopped writing to their mothers to hide their failure. What historic turn changed this community's fate forever in 1939?",
+          "hashtags": "#EconomicCrisis #HistoricalMemory #TransatlanticTies #FamilyRoots #ImmigrantSchools",
+          "pinnedComment": "✉️ Does your family have a story of ancestors who emigrated for a better life and never made it back home?"
+        }
+      }
     },
     {
       "id": "vc-1796096615766-5",
@@ -187,7 +267,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Veracruz, 1939: el barco que cambió a México para siempre",
+          "hookBannerText": "VERACRUZ, 1939: EL BARCO QUE CAMBIÓ A MÉXICO",
+          "socialCaption": "El 13 de junio de 1939 atracó en Veracruz el vapor Sinaia con la primera gran expedición del exilio español acogida por México. En su cubierta viajaban poetas, médicos, maestros y obreros que al día siguiente se sumaron al esfuerzo de los antiguos inmigrantes. ¿Cuánto de aquella travesía sigue vivo hoy en el pan, las calles y las familias de América?",
+          "hashtags": "#VaporSinaia #ExilioRepublicano #VeracruzAntiguo #HerenciaCompartida #AbuelosEmigrantes",
+          "pinnedComment": "🧳 ¿Algún abuelo o bisabuelo tuyo cruzó el mar con una maleta de madera? Cuéntanos de dónde salió y a dónde llegó."
+        },
+        "en": {
+          "title": "Veracruz, 1939: The Ship That Changed Mexico Forever",
+          "hookBannerText": "VERACRUZ, 1939: THE SHIP THAT CHANGED MEXICO",
+          "socialCaption": "On June 13, 1939, the steamship Sinaia docked in Veracruz with the first large group of Spanish exiles welcomed by Mexico. On board were poets, doctors, teachers and workers who soon joined the efforts of earlier immigrants. How much of that voyage still lives on today in the bread, streets and families of the Americas?",
+          "hashtags": "#SinaiaSteamship #RepublicanExile #OldVeracruz #SharedHeritage #ImmigrantGrandparents",
+          "pinnedComment": "🧳 Did a grandparent or great-grandparent of yours cross the sea with a wooden suitcase? Where did they leave from, and where did they land?"
+        }
+      }
     },
     {
       "id": "vc-1796096615766-6",
@@ -213,7 +309,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Asturias y Galicia, 1885: vivir con una peseta al día",
+          "hookBannerText": "ESPAÑA, 1885: VIVIR CON UNA PESETA AL DÍA",
+          "socialCaption": "En las aldeas de Asturias, Lugo y Orense de 1885, las familias dormían encima de la cuadra para aprovechar el calor del ganado y cocinaban en la lareira, un fuego a ras del suelo. Más del 83 por ciento de las parcelas no llegaba a media hectárea y un bracero ganaba apenas una peseta al día. ¿Qué otro miedo, además del hambre, empujó a aquellos jóvenes hacia el mar?",
+          "hashtags": "#AldeasGallegas #AsturiasRural #PobrezaCampesina #CasasGraniticas #NorteEspanol",
+          "pinnedComment": "🏚️ ¿Habrías aguantado un invierno en una casa de piedra sin chimenea, durmiendo encima del ganado para no pasar frío?"
+        },
+        "en": {
+          "title": "Asturias and Galicia, 1885: Living on One Peseta a Day",
+          "hookBannerText": "SPAIN, 1885: SURVIVING ON ONE PESETA A DAY",
+          "socialCaption": "In the villages of Asturias, Lugo and Ourense in 1885, families slept above the stable to stay warm from the livestock's heat and cooked over the lareira, an open fire at floor level. More than 83 percent of plots were smaller than half a hectare, and a farmhand earned barely one peseta a day. Besides hunger, what other fear pushed these young men toward the sea?",
+          "hashtags": "#GalicianVillages #RuralAsturias #PeasantPoverty #GraniteHouses #NorthernSpain",
+          "pinnedComment": "🏚️ Could you get through a winter in a stone house with no chimney, sleeping above the livestock to stay warm?"
+        }
+      }
     }
   ]
 }
