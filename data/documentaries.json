@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-09T02:22:26.084Z",
+    "updatedAt": "2026-12-09T02:24:03.139Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": false,
     "promptConfig": {
@@ -21,11 +21,12 @@
       "BROLL_REGULAR": "1",
       "ARCHIVO_REAL_INTERVALO_MIN": "4",
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
-      "UBICACION_INTRO_MARCA": "INTRO_INICIO_00"
+      "UBICACION_INTRO_MARCA": "INTRO_INICIO_00",
+      "TIPOLOGIA_VIDEO": "2. Un lugar histórico"
     },
     "compiledMasterPrompt": "",
     "topic": "",
-    "typology": "",
+    "typology": "2. Un lugar histórico",
     "historicalTime": "",
     "historicalLocation": "",
     "targetDurationSeconds": 900,
