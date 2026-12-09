@@ -26964,6 +26964,14 @@ app.post('/api/viral-clips/saved', (req, res) => {
           else delete c.publishedAt;
           c.publishedChangedAt = Number(old.publishedChangedAt);
         }
+        // A language's texts the page does not bring (a page opened before they were added, 12/09/2026) are kept
+        const oldTexts = old?.textsByLang && typeof old.textsByLang === 'object' ? old.textsByLang : null;
+        if (oldTexts && c && typeof c === 'object') {
+          const mine = c.textsByLang && typeof c.textsByLang === 'object' ? c.textsByLang : {};
+          const mergedTexts = { ...mine };
+          for (const k of Object.keys(oldTexts)) if (!mergedTexts[k]) mergedTexts[k] = oldTexts[k];
+          c.textsByLang = mergedTexts;
+        }
       }
       prevPending = prev?.pendingGeminiAnswer || null;
       prevYoutubeUrl = String(prev?.youtubeUrl || '');
