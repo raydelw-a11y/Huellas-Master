@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793066748998-7if4",
-  "savedAt": 1796691921253,
+  "savedAt": 1796842648155,
   "selectedClipId": "vc-1795362366209-0",
   "selectedClipAt": 1796453574044,
   "youtubeUrl": "https://youtu.be/ZJVaGxrCmlU",
@@ -53,7 +53,23 @@
       "published": true,
       "publishedAt": "2026-11-22T17:00:00.000Z",
       "publishedChangedAt": 1795568087554,
-      "wordsSource": "real"
+      "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "La dieta de lujo que enfermaba a los reyes del Louvre en el año 1200",
+          "hookBannerText": "PARÍS, AÑO 1200: EL LUJO QUE ENFERMABA A LOS REYES",
+          "socialCaption": "En el París del año 1200, la nobleza del castillo del Louvre comía casi solo carne de caza y vino dulce, y despreciaba las verduras por ser comida de siervos. Esa dieta les provocaba gota y cálculos renales, mientras las damas se envenenaban poco a poco con el maquillaje de plomo. ¿Qué otros secretos del lujo de la corte terminaban pasándoles factura?",
+          "hashtags": "#LujoMedieval #EdadMedia #CuriosidadesHistoricas #CastilloLouvre #NoblezaFrancesa",
+          "pinnedComment": "🍷 ¿Cambiarías una dieta de reyes por unos años más de vida?"
+        },
+        "en": {
+          "title": "The Luxury Menu That Made the Kings of the Louvre Sick in 1200",
+          "hookBannerText": "PARIS, 1200: THE LUXURY THAT MADE KINGS SICK",
+          "socialCaption": "In Paris around 1200, the nobles of the Louvre castle ate almost nothing but game meat and sweet wine, and they scorned vegetables as peasant food. That menu brought on gout and kidney stones, while noblewomen slowly poisoned themselves with lead makeup. What other courtly luxuries came at a hidden price?",
+          "hashtags": "#MedievalLuxury #MiddleAges #HistoryFacts #LouvreCastle #FrenchNobility",
+          "pinnedComment": "🍷 Would you trade a royal feast every day for a few extra years of life?"
+        }
+      }
     },
     {
       "id": "vc-1795362366209-1",
@@ -85,7 +101,23 @@
       "published": true,
       "publishedAt": "2026-11-23T17:00:00.000Z",
       "publishedChangedAt": 1795568081303,
-      "wordsSource": "real"
+      "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "Así era un banquete real en el castillo del Louvre en el año 1200",
+          "hookBannerText": "LOUVRE, AÑO 1200: PAVOS REALES QUE ESCUPÍAN FUEGO",
+          "socialCaption": "En el castillo del Louvre del año 1200, cada banquete real era un espectáculo pensado para impresionar a la corte francesa. Sin tenedores, los nobles se lavaban las manos con agua de rosas y veían llegar pavos reales asados, cosidos de nuevo en su plumaje, que escupían fuego. ¿Qué más se servía en la mesa del rey Felipe II Augusto?",
+          "hashtags": "#HistoriaMedieval #GastronomiaHistorica #BanquetesReales #DatosCuriosos #CastilloLouvre",
+          "pinnedComment": "🦚 Sin tenedores y con pavos reales que escupían fuego: ¿te habrías sentado a esa mesa?"
+        },
+        "en": {
+          "title": "What a Royal Banquet Looked Like at the Louvre Castle in 1200",
+          "hookBannerText": "LOUVRE, 1200: FIRE-BREATHING ROAST PEACOCKS",
+          "socialCaption": "At the Louvre castle in 1200, every royal banquet was a show designed to dazzle the French court. With no forks, nobles washed their hands in rosewater and watched roasted peacocks arrive, sewn back into their feathers and breathing fire. What else was served at King Philip II Augustus's table?",
+          "hashtags": "#MedievalCuisine #RoyalBanquets #FunFacts #LouvreCastle #HistoricFood",
+          "pinnedComment": "🦚 No forks and fire-breathing peacocks: would you have sat at that table?"
+        }
+      }
     },
     {
       "id": "vc-1795362366209-2",
@@ -117,7 +149,23 @@
       "published": true,
       "publishedAt": "2026-11-25T00:23:23.862Z",
       "publishedChangedAt": 1795566203862,
-      "wordsSource": "real"
+      "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "Por qué en el París de 1200 los nobles vivían el doble que el pueblo",
+          "hookBannerText": "PARÍS, AÑO 1200: NOBLES QUE VIVÍAN EL DOBLE",
+          "socialCaption": "En el París del año 1200, una sola muralla separaba a los nobles del Louvre del pueblo de los callejones. Un jornalero apenas llegaba a los 30 años, mientras un noble vivía hasta los 60 o más. ¿Qué secreto les permitía duplicar los años de vida?",
+          "hashtags": "#VidaMedieval #EdadMedia #ParisMedieval #CulturaGeneral #NoblezaFrancesa",
+          "pinnedComment": "⏳ ¿Sabías que en el París de 1200 una muralla podía duplicar tu esperanza de vida? Cuéntanos qué te sorprendió más."
+        },
+        "en": {
+          "title": "Why Nobles in 1200 Paris Lived Twice as Long as Commoners",
+          "hookBannerText": "PARIS, 1200: THE NOBLES WHO LIVED TWICE AS LONG",
+          "socialCaption": "In Paris around 1200, a single wall separated the nobles of the Louvre from the people of the back alleys. A day laborer barely reached 30, while a noble could live to 60 or beyond. What secret let them double their years?",
+          "hashtags": "#MedievalLife #ParisHistory #GeneralKnowledge #FrenchNobility #OldWorld",
+          "pinnedComment": "⏳ Did you know a single wall in 1200 Paris could double your life expectancy? What surprised you most?"
+        }
+      }
     },
     {
       "id": "vc-1795362366209-3",
@@ -150,7 +198,23 @@
       "published": true,
       "publishedAt": "2026-11-25T17:00:00.000Z",
       "publishedChangedAt": 1795675142380,
-      "wordsSource": "real"
+      "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "Baños de rosas y armiño: la higiene de la nobleza francesa en 1200",
+          "hookBannerText": "EDAD MEDIA: ¿DE VERDAD ERA TAN SUCIA?",
+          "socialCaption": "Contra el mito de una Edad Media sucia, la nobleza del castillo del Louvre, en el París del año 1200, se bañaba en tinas de cedro con agua caliente perfumada. Cambiaban su camisa de lino cada día y vestían mantos de armiño que costaban lo mismo que la cosecha de tres aldeas. ¿Cómo era el día a día de la élite medieval francesa?",
+          "hashtags": "#MitosHistoricos #EdadMedia #HigieneMedieval #LujoMedieval #DatosCuriosos",
+          "pinnedComment": "🛁 ¿Creías que en la Edad Media nadie se bañaba? Dinos si este dato te cambió la idea."
+        },
+        "en": {
+          "title": "Rose Baths and Ermine: How French Nobles Stayed Clean in 1200",
+          "hookBannerText": "MIDDLE AGES: WAS IT REALLY THAT DIRTY?",
+          "socialCaption": "Contrary to the myth of a filthy Middle Ages, the nobles of the Louvre castle in 1200 Paris bathed in cedar tubs filled with hot, perfumed water. They changed their linen shirts every day and wore ermine cloaks worth as much as the harvest of three villages. What was daily life like for the medieval French elite?",
+          "hashtags": "#HistoryMyths #MiddleAges #MedievalHygiene #RoyalLuxury #FunFacts",
+          "pinnedComment": "🛁 Did you think no one bathed in the Middle Ages? Did this change your mind?"
+        }
+      }
     },
     {
       "id": "vc-1795362366209-4",
@@ -182,7 +246,23 @@
       "published": true,
       "publishedAt": "2026-11-27T13:51:27.319Z",
       "publishedChangedAt": 1795787487319,
-      "wordsSource": "real"
+      "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "Especias, vino hervido y colmillos de narval en la corte del Louvre",
+          "hookBannerText": "LOUVRE, AÑO 1200: EL MIEDO DE LOS REYES AL VENENO",
+          "socialCaption": "En la corte del Louvre del año 1200, una libra de azafrán valía en París lo mismo que un caballo de guerra. Los nobles nunca bebían el agua del Sena, solo vino hervido con miel, y metían colmillos de narval en sus copas para detectar venenos. ¿Funcionaban de verdad esos remedios contra el veneno y las epidemias?",
+          "hashtags": "#VenenosReales #EdadMedia #ReyesMedievales #CastilloLouvre #DatosCuriosos",
+          "pinnedComment": "🧪 Colmillos de narval contra el veneno: ¿crees que funcionaba o era pura superstición?"
+        },
+        "en": {
+          "title": "Spices, Boiled Wine and Narwhal Tusks at the Louvre Court",
+          "hookBannerText": "LOUVRE, 1200: THE KINGS' FEAR OF POISON",
+          "socialCaption": "At the Louvre court in 1200, a pound of saffron was worth as much in Paris as a warhorse. Nobles never drank water from the Seine, only wine boiled with honey, and they dipped narwhal tusks into their cups to detect poison. Did these remedies actually work against poison and plague?",
+          "hashtags": "#RoyalPoison #MiddleAges #MedievalKings #LouvreCastle #FunFacts",
+          "pinnedComment": "🧪 Narwhal tusks against poison: real protection or pure superstition?"
+        }
+      }
     },
     {
       "id": "vc-1795362366209-5",
@@ -214,7 +294,23 @@
       "published": true,
       "publishedAt": "2026-11-27T17:00:00.000Z",
       "publishedChangedAt": 1795899594880,
-      "wordsSource": "real"
+      "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "Cómo olía por dentro el castillo del Louvre en el año 1200",
+          "hookBannerText": "LOUVRE, AÑO 1200: SUELOS DE FLORES Y VELAS DE MIEL",
+          "socialCaption": "En el castillo del Louvre del año 1200, cada mañana los sirvientes cubrían el suelo con menta, lavanda y pétalos de rosa. Mientras en las calles de París se alumbraban con velas de grasa animal, los salones reales olían a cera de abeja y miel. ¿Cómo era vivir dentro de los muros del Louvre?",
+          "hashtags": "#CastillosMedievales #EdadMedia #HistoriaFrancesa #CastilloLouvre #DatosHistoricos",
+          "pinnedComment": "🌿 Suelos de menta y lavanda frente a calles de barro: ¿en qué lado de la muralla habrías vivido?"
+        },
+        "en": {
+          "title": "What the Inside of the Louvre Castle Smelled Like in 1200",
+          "hookBannerText": "LOUVRE, 1200: FLOWER FLOORS AND HONEY CANDLES",
+          "socialCaption": "At the Louvre castle in 1200, servants covered the floors every morning with mint, lavender and rose petals. While the streets of Paris were lit by animal-fat candles, the royal halls smelled of beeswax and honey. What was it like to live behind the walls of the Louvre?",
+          "hashtags": "#MedievalCastles #MiddleAges #FrenchHistory #LouvreFortress #HistoricFacts",
+          "pinnedComment": "🌿 Mint-scented floors or muddy streets: which side of the wall would you have lived on?"
+        }
+      }
     },
     {
       "id": "vc-1795905165347-0",
@@ -244,6 +340,22 @@
       "publishedAt": "2026-11-29T02:41:00.731Z",
       "publishedChangedAt": 1795920060731,
       "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "París en el año 1200: Notre Dame, ciencia y azul más caro que el oro",
+          "hookBannerText": "PARÍS, AÑO 1200: EL PIGMENTO MÁS CARO QUE EL ORO",
+          "socialCaption": "En el año 1200, a pocos pasos de la fortaleza del Louvre, París se convirtió en el mayor centro cultural e intelectual de Occidente. Mientras se alzaban los vitrales de Notre Dame y nacía la Universidad de París, los talleres reales molían lapislázuli de Afganistán para crear un pigmento azul más costoso que el oro. ¿Qué ironía silenciosa se escondía detrás de todo este esplendor intelectual y artístico?",
+          "hashtags": "#ParisMedieval #NotreDame #UniversidadParis #BlancaCastilla #ArteGotico",
+          "pinnedComment": "💎 ¿Sabías que en el año 1200 existía un pigmento azul más caro por gramo que el oro puro?"
+        },
+        "en": {
+          "title": "Paris in 1200: Notre Dame, Learning and a Blue Pricier Than Gold",
+          "hookBannerText": "PARIS, 1200: THE PIGMENT WORTH MORE THAN GOLD",
+          "socialCaption": "In 1200, just steps from the Louvre fortress, Paris became the greatest cultural and intellectual center of the West. As Notre Dame's stained glass rose and the University of Paris was born, royal workshops ground Afghan lapis lazuli into a blue pigment costlier than gold. What quiet irony hid behind all this splendor?",
+          "hashtags": "#MedievalParis #NotreDame #GothicArt #BlancheCastile #LapisLazuli",
+          "pinnedComment": "💎 Did you know that in 1200 a blue pigment cost more per gram than pure gold?"
+        }
+      },
       "downloaded": true
     },
     {
@@ -285,6 +397,22 @@
       "published": true,
       "publishedAt": "2026-11-29T21:35:53.394Z",
       "publishedChangedAt": 1795988153394,
+      "textsByLang": {
+        "es": {
+          "title": "Louvre, año 1200: el palacio medieval sin frío ni humedad",
+          "hookBannerText": "LOUVRE, AÑO 1200: EL CASTILLO QUE NO TENÍA FRÍO",
+          "socialCaption": "En el París del año 1200, el rey Felipe II Augusto levantó la fortaleza del Louvre como un refugio de piedra caliza blanca junto al río Sena. Mientras afuera el invierno castigaba los barrios bajos, adentro las chimeneas de roble ardían las 24 horas y muros de cuatro metros cubiertos con tapices de oro retenían el calor. ¿Cómo lograba este entorno artificial duplicar los años de vida de la nobleza frente al pueblo?",
+          "hashtags": "#LouvreMedieval #ParisAntiguo #FelipeSegundo #EdadMedia #HistoriaFrancia",
+          "pinnedComment": "🔥 ¿Creías que todos los castillos de la Edad Media eran oscuros y helados o ya sabías cómo se calefaccionaban los palacios reales?"
+        },
+        "en": {
+          "title": "The Louvre in 1200: A Medieval Palace Without Cold or Damp",
+          "hookBannerText": "LOUVRE, 1200: THE CASTLE THAT NEVER GOT COLD",
+          "socialCaption": "In Paris around 1200, King Philip II Augustus built the Louvre fortress as a white limestone refuge beside the Seine. While winter battered the poor quarters outside, oak fires burned around the clock inside and 13-foot-thick walls hung with gold tapestries held in the heat. How did this artificial comfort double the nobles' lifespan compared to commoners?",
+          "hashtags": "#MedievalLouvre #OldParis #PhilipAugustus #MiddleAges #FrenchHistory",
+          "pinnedComment": "🔥 Did you think every medieval castle was dark and freezing, or did you know how royal palaces stayed warm?"
+        }
+      },
       "downloaded": true
     },
     {
@@ -326,6 +454,22 @@
       "published": true,
       "publishedAt": "2026-11-30T20:42:08.565Z",
       "publishedChangedAt": 1796071328568,
+      "textsByLang": {
+        "es": {
+          "title": "La Gran Torre del Louvre en 1200: tesoro real y medicina de oro",
+          "hookBannerText": "LOUVRE, AÑO 1200: ORO POTABLE Y SIETE LLAVES",
+          "socialCaption": "En el centro de la fortaleza del Louvre en el año 1200 se alzaba una torre de 31 metros donde Felipe II Augusto guardaba el tesoro real bajo siete llaves de hierro. Allí, médicos de Salerno y Montpellier trataban a la nobleza con azúcar de caña, perlas trituradas y oro potable, y sus cimientos originales aún sobreviven bajo el museo actual. ¿Qué enfermedad terminó cobrando factura a los reyes pese a toda esta medicina de élite?",
+          "hashtags": "#GranTorre #MuseoLouvre #MedicinaMedieval #TesoroReal #ArqueologiaParis",
+          "pinnedComment": "🗝️ Si pudieras bajar hoy a los cimientos medievales del Museo del Louvre, ¿qué secreto del año 1200 te gustaría ver de cerca?"
+        },
+        "en": {
+          "title": "The Louvre's Great Tower in 1200: Royal Treasure and Golden Medicine",
+          "hookBannerText": "LOUVRE, 1200: DRINKABLE GOLD AND SEVEN KEYS",
+          "socialCaption": "At the heart of the Louvre fortress in 1200 stood a 100-foot tower where Philip II Augustus kept the royal treasure behind seven iron locks. There, physicians from Salerno and Montpellier treated nobles with cane sugar, crushed pearls and drinkable gold, and the tower's original foundations still survive beneath today's museum. What illness still took its toll on the kings despite all this elite medicine?",
+          "hashtags": "#GreatTower #LouvreMuseum #MedievalMedicine #RoyalTreasure #ParisArchaeology",
+          "pinnedComment": "🗝️ If you could visit the medieval foundations under the Louvre Museum today, what would you want to see up close?"
+        }
+      },
       "downloaded": true
     }
   ]
