@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796692321074-6d98",
-  "savedAt": 1796791143001,
+  "savedAt": 1796842648277,
   "selectedClipId": "vc-1796743107880-0",
   "selectedClipAt": 1796791141749,
   "youtubeUrl": "https://youtu.be/muZvqVzTTQ4",
@@ -62,6 +62,22 @@
       "published": true,
       "publishedAt": "2026-12-09T01:22:50.039Z",
       "publishedChangedAt": 1796779370039,
+      "textsByLang": {
+        "es": {
+          "title": "Nueva York 1999: Ventanas de 48 cm y oficinas que se movían",
+          "hookBannerText": "NUEVA YORK, 1999: POR QUÉ LAS TORRES SE BALANCEABAN",
+          "socialCaption": "En 1999, trabajar en el piso 82 de la Torre Norte en Nueva York exigía adaptarse a una arquitectura muy peculiar. Sus ventanas medían apenas 48 centímetros por el miedo a las alturas de su diseñador, y durante las tormentas el rascacielos llegaba a oscilar casi un metro, agitando el café en los escritorios. ¿Qué otros secretos escondía la vida diaria dentro de estas colosales estructuras?",
+          "hashtags": "#ArquitecturaModerna #VentanasEstrechas #VientoFuerte #TorreNorte #CuriosidadesArquitectonicas",
+          "pinnedComment": "☕ ¿Podrías concentrarte trabajando si vieras tu café moverse y escucharas crujir las paredes?"
+        },
+        "en": {
+          "title": "New York 1999: 19-Inch Windows and Offices That Swayed",
+          "hookBannerText": "NEW YORK, 1999: WHY THE TWIN TOWERS SWAYED",
+          "socialCaption": "In 1999, working on the 82nd floor of New York's North Tower meant getting used to some very unusual architecture. The windows were only 19 inches wide because the designer was afraid of heights, and during storms the skyscraper could sway nearly three feet, making the coffee ripple on every desk. What other secrets were hidden in daily life inside these giant towers?",
+          "hashtags": "#ModernArchitecture #NarrowWindows #HighWinds #NorthTower #SkyscraperSecrets",
+          "pinnedComment": "☕ Could you focus on work while your coffee rippled and the walls creaked around you?"
+        }
+      },
       "downloaded": true
     },
     {
@@ -88,7 +104,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Torres Gemelas 1999: Tormentas bajo tus pies y teléfonos en mesa",
+          "hookBannerText": "TORRES GEMELAS, 1999: TORMENTAS BAJO TUS PIES",
+          "socialCaption": "En 1999, almorzar en la cima de las Torres Gemelas ofrecía un espectáculo natural casi irreal sobre Nueva York. Las nubes quedaban atrapadas entre los pisos 70 y 90, permitiendo ver tormentas eléctricas por debajo de las mesas mientras los meseros acercaban teléfonos con cable para cerrar tratos millonarios. ¿Cómo era salir al aire libre en la azotea que estaba justo encima de este restaurante?",
+          "hashtags": "#TormentasInvertidas #NubesBajas #TelefonosAntiguos #AcuerdosMillonarios #ClimaExtremo",
+          "pinnedComment": "⚡ ¿Te animarías a almorzar tranquilamente viendo caer rayos y lluvia debajo de tus pies?"
+        },
+        "en": {
+          "title": "Twin Towers 1999: Storms Below Your Feet and Phones at the Table",
+          "hookBannerText": "TWIN TOWERS, 1999: STORMS BENEATH YOUR FEET",
+          "socialCaption": "In 1999, lunch at the top of the Twin Towers came with an almost unreal view of nature over New York. Clouds got trapped between the 70th and 90th floors, so diners could watch lightning storms below their tables while waiters brought over corded phones to close million-dollar deals. What was it like to step out onto the rooftop right above this restaurant?",
+          "hashtags": "#InvertedStorms #LowClouds #VintagePhones #PowerLunch #ExtremeWeather",
+          "pinnedComment": "⚡ Could you calmly eat lunch while lightning and rain moved below your feet?"
+        }
+      }
     },
     {
       "id": "vc-1796743107881-2",
@@ -114,7 +146,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Torres Gemelas 1999: Por qué sus ascensores no subían directo",
+          "hookBannerText": "TORRES GEMELAS, 1999: EL SECRETO DE SUS ASCENSORES",
+          "socialCaption": "En la Nueva York de 1999, subir a las oficinas de las Torres Gemelas era un reto de ingeniería que pocos conocen. Los cables de acero no soportaban su propio peso a lo largo de 110 pisos, por lo que los trabajadores debían hacer transbordos en vestíbulos aéreos mientras la velocidad les destapaba los oídos. ¿Cómo lograban los oficinistas soportar el resto de la jornada a más de 300 metros de altura?",
+          "hashtags": "#TorresGemelas #AscensoresRapidos #IngenieriaCivil #NuevaYorkNoventa #VestibulosAereos",
+          "pinnedComment": "🛗 ¿Te habría dado vértigo subir a 40 kilómetros por hora en un ascensor hasta el piso 78?"
+        },
+        "en": {
+          "title": "Twin Towers 1999: Why the Elevators Didn't Go Straight Up",
+          "hookBannerText": "TWIN TOWERS, 1999: THE SECRET OF THEIR ELEVATORS",
+          "socialCaption": "In 1999 New York, getting up to the Twin Towers offices was an engineering feat few people know about. Steel cables couldn't hold their own weight over 110 floors, so workers had to switch elevators at sky lobbies while the speed made their ears pop. How did office workers get through the rest of the day nearly 1,000 feet up?",
+          "hashtags": "#TwinTowers #FastElevators #CivilEngineering #RetroManhattan #SkyLobbies",
+          "pinnedComment": "🛗 Would an elevator ride at 25 miles per hour up to the 78th floor have made you dizzy?"
+        }
+      }
     },
     {
       "id": "vc-1796743107881-3",
@@ -140,7 +188,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Azotea de las Torres Gemelas en 1999: Pájaros bajo tus ojos",
+          "hookBannerText": "AZOTEA DE LAS TORRES GEMELAS, 1999: A 410 METROS",
+          "socialCaption": "Durante un breve descanso laboral en 1999, los oficinistas de Nueva York podían subir a la plataforma exterior del piso 110 en la Torre Norte. A más de 410 metros de altura, el viento helado del Atlántico golpeaba el rostro mientras los pájaros y los helicópteros volaban por debajo del nivel de sus ojos. ¿Cómo vivían estos trabajadores el vertiginoso descenso al terminar su jornada a las cinco de la tarde?",
+          "hashtags": "#MiradorExterior #AzoteaManhattan #AlturaExtrema #AntenaGigante #HorizonteUrbano",
+          "pinnedComment": "🚁 ¿Alguna vez has estado tan alto que viste volar pájaros o helicópteros por debajo de ti?"
+        },
+        "en": {
+          "title": "Twin Towers Rooftop in 1999: Birds Flying Below Eye Level",
+          "hookBannerText": "TWIN TOWERS ROOFTOP, 1999: BIRDS FLEW BELOW YOU",
+          "socialCaption": "During a short work break in 1999, New York office workers could head up to the outdoor platform on the 110th floor of the North Tower. More than 1,340 feet up, the icy Atlantic wind hit their faces while birds and helicopters flew below eye level. How did these workers handle the dizzying trip down when their workday ended at 5 p.m.?",
+          "hashtags": "#ObservationDeck #ManhattanRooftop #ExtremeHeight #GiantAntenna #UrbanSkyline",
+          "pinnedComment": "🚁 Have you ever been high enough to see birds or helicopters flying below you?"
+        }
+      }
     },
     {
       "id": "vc-1796743107881-4",
@@ -166,7 +230,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Piso 107 en 1999: El exclusivo club de las Torres Gemelas",
+          "hookBannerText": "PISO 107, 1999: EL LUJOSO CLUB DE LAS TORRES GEMELAS",
+          "socialCaption": "A finales de los años 90, el piso 107 de la Torre Norte albergaba el restaurante Windows on the World, que al mediodía operaba como un club privado de negocios. Sus mesas usaban manteles de lino grueso para evitar que las copas chocaran por la vibración del edificio, mientras sus meseros ganaban más de 40.000 dólares al año con propinas. ¿Qué ocurría en ese mismo salón cuando el cielo de Manhattan se cubría de nubes?",
+          "hashtags": "#SalariosNoventa #LujoCorporativo #ClubPrivado #MeserosElite #ComidaEjecutiva",
+          "pinnedComment": "🍽️ ¿Sabías que usaban manteles pesados para que no chocaran las copas por el movimiento de la torre?"
+        },
+        "en": {
+          "title": "107th Floor in 1999: The Twin Towers' Exclusive Club",
+          "hookBannerText": "107TH FLOOR, 1999: THE TWIN TOWERS' LUXURY CLUB",
+          "socialCaption": "In the late 1990s, the 107th floor of the North Tower was home to Windows on the World, which became a private business club at lunchtime. Its tables had heavy linen tablecloths to keep glasses from clinking as the building vibrated, and its waiters earned more than $40,000 a year including tips. What happened in that same dining room when clouds covered the Manhattan sky?",
+          "hashtags": "#NinetiesSalaries #CorporateLuxury #PrivateClub #EliteWaiters #ExecutiveDining",
+          "pinnedComment": "🍽️ Did you know they used heavy tablecloths so the glasses wouldn't clink when the tower moved?"
+        }
+      }
     },
     {
       "id": "vc-1796743107881-5",
@@ -192,7 +272,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Nueva York 1999: Así era salir de las Torres Gemelas a las 5 PM",
+          "hookBannerText": "TORRES GEMELAS, 1999: ASÍ ERA SALIR A LAS 5 PM",
+          "socialCaption": "Al terminar la jornada laboral en la Nueva York de 1999, miles de oficinistas abandonaban las Torres Gemelas enfrentando la gravedad en sentido inverso. Tras una caída controlada en los ascensores expresos que dejaba el estómago suspendido, salían a la plaza central para mirar las fachadas iluminadas contra el atardecer. ¿Cómo comenzaba cada mañana esta rutina subterránea antes de tocar el cielo?",
+          "hashtags": "#SalidaLaboral #CaidaControlada #PlazaCentral #EsculturaBronce #AtardecerUrbano",
+          "pinnedComment": "🌆 ¿Qué sensación te produce imaginar a miles de personas saliendo de allí cada tarde al atardecer?"
+        },
+        "en": {
+          "title": "New York 1999: Leaving the Twin Towers at 5 PM",
+          "hookBannerText": "TWIN TOWERS, 1999: WHAT LEAVING AT 5 PM WAS LIKE",
+          "socialCaption": "At the end of the workday in 1999 New York, thousands of office workers left the Twin Towers and felt gravity in reverse. After a controlled descent in express elevators that left their stomachs floating, they walked out onto the central plaza to look up at the facades glowing against the sunset. How did this underground routine begin each morning before they reached the sky?",
+          "hashtags": "#RushHour #ExpressElevators #CentralPlaza #BronzeSculpture #CitySunset",
+          "pinnedComment": "🌆 What do you feel picturing thousands of people pouring out of those towers every evening at sunset?"
+        }
+      }
     }
   ]
 }
