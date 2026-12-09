@@ -1,6 +1,6 @@
 {
   "docId": "doc-1795644959273-rmqo",
-  "savedAt": 1796488465632,
+  "savedAt": 1796842648212,
   "selectedClipId": "vc-1795905309433-1",
   "selectedClipAt": 1796321145664,
   "youtubeUrl": "https://youtu.be/XiJYAztvZSQ",
@@ -51,6 +51,22 @@
       "publishedAt": "2026-11-28T15:03:18.980Z",
       "publishedChangedAt": 1795878198980,
       "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "Por qué la Ciudad de México se hunde como una esponja exprimida",
+          "hookBannerText": "CDMX: POR QUÉ EL ÁNGEL TIENE MÁS ESCALONES",
+          "socialCaption": "Al secar el antiguo lago de Texcoco y pavimentar su lecho para 22 millones de personas, la Ciudad de México comenzó a extraer el 70 por ciento de su agua de un subsuelo de arcilla porosa. Como demostró Nabor Carrillo Flores, el sobrebombeo comprime el terreno como una esponja exprimida y ha hundido el Centro Histórico hasta 14 metros desde 1862. ¿Cuántos kilómetros cuesta arriba debe bombear hoy la capital para traer agua desde fuera?",
+          "hashtags": "#HundimientoCDMX #AngelIndependencia #NaborCarrillo #AcuiferoSubterraneo #CrisisHidrica",
+          "pinnedComment": "🏛️ ¿Sabías que al Ángel de la Independencia le tuvieron que añadir más de una decena de escalones porque la avenida se hunde a su alrededor?"
+        },
+        "en": {
+          "title": "Why Mexico City Is Sinking Like a Squeezed Sponge",
+          "hookBannerText": "MEXICO CITY: WHY THE ANGEL KEEPS GAINING STEPS",
+          "socialCaption": "After draining ancient Lake Texcoco and paving its bed for 22 million people, Mexico City began drawing 70 percent of its water from porous clay underground. As engineer Nabor Carrillo Flores showed, overpumping squeezes the ground like a wrung-out sponge and has sunk the Historic Center up to 14 meters since 1862. How far uphill does the capital now have to pump water in from outside?",
+          "hashtags": "#MexicoCity #LandSubsidence #AquiferDepletion #WaterCrisis #UrbanHistory",
+          "pinnedComment": "🏛️ Did you know the Angel of Independence needed more than ten extra steps because the avenue keeps sinking around it?"
+        }
+      },
       "downloaded": true
     },
     {
@@ -81,6 +97,22 @@
       "published": true,
       "publishedAt": "2026-11-30T02:02:52.051Z",
       "publishedChangedAt": 1796004172051,
+      "textsByLang": {
+        "es": {
+          "title": "CDMX en 2026: se hunde 50 cm al año y pierde el 40% del agua en fugas",
+          "hookBannerText": "CDMX, 2026: HUNDIRSE MIENTRAS FALTA EL AGUA",
+          "socialCaption": "En 2026, mediciones satelitales confirman que sectores de la Ciudad de México descienden hasta 50 centímetros al año por sobreexplotar su subsuelo de arcilla. Para compensar el déficit, el Sistema Cutzamala bombea agua más de mil 100 metros cuesta arriba, pero casi el 40 por ciento se pierde en fugas por tuberías fracturadas mientras las calles se inundan cada verano. ¿Cómo empezó esta paradoja hídrica hace siete siglos en medio de un lago salado?",
+          "hashtags": "#SistemaCutzamala #HundimientoCDMX #CrisisHidrica #AguaPotable #CiudadMexico",
+          "pinnedComment": "🏙️ ¿Vivirías en una metrópoli que se hunde cada año mientras bombea agua más de un kilómetro cuesta arriba?"
+        },
+        "en": {
+          "title": "Mexico City in 2026: Sinking 20 Inches a Year, Losing 40% to Leaks",
+          "hookBannerText": "MEXICO CITY, 2026: SINKING WHILE WATER RUNS OUT",
+          "socialCaption": "In 2026, satellite measurements confirm that parts of Mexico City are sinking up to 20 inches a year from overdrawn clay ground. To cover the shortfall, the Cutzamala System pumps water more than 3,600 feet uphill, yet nearly 40 percent leaks out of fractured pipes while the streets flood every summer. How did this water paradox begin seven centuries ago in the middle of a salt lake?",
+          "hashtags": "#SinkingCity #WaterShortage #SatelliteData #LeakyPipes #MexicanCapital",
+          "pinnedComment": "🏙️ Would you live in a city that sinks every year while pumping its water more than half a mile uphill?"
+        }
+      },
       "downloaded": true
     },
     {
@@ -107,7 +139,23 @@
       "focusX": 50,
       "captionStyle": "yellow_white",
       "origin": "gemini",
-      "wordsSource": "real"
+      "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "26 de mayo de 1521: cómo Cortés cortó el agua y cayó Tenochtitlan",
+          "hookBannerText": "CHAPULTEPEC, 1521: ASÍ CORTARON EL AGUA",
+          "socialCaption": "En 1520, Hernán Cortés se asombró al ver el doble acueducto de piedra de Chapultepec que abastecía de agua dulce a toda Tenochtitlan. El 26 de mayo de 1521 ordenó quebrar los caños y durante casi 80 días de sitio los defensores solo pudieron sacar agua rojiza y salitrosa de pozos improvisados hasta la caída de la ciudad. ¿Qué grave error cometieron los conquistadores al reconstruir la nueva capital sobre la misma isla?",
+          "hashtags": "#AcueductoChapultepec #AsedioTenochtitlan #HernanCortes #AnalesTlatelolco #CaidaTenochtitlan",
+          "pinnedComment": "⚔️ ¿Sabías que la ruptura del acueducto de Chapultepec fue tan decisiva para la caída de Tenochtitlan en 1521?"
+        },
+        "en": {
+          "title": "May 26, 1521: How Cortés Cut the Water and Tenochtitlan Fell",
+          "hookBannerText": "CHAPULTEPEC, 1521: HOW THEY CUT OFF THE WATER",
+          "socialCaption": "In 1520, Hernán Cortés marveled at the double stone aqueduct of Chapultepec that carried fresh water to all of Tenochtitlan. On May 26, 1521, he ordered its channels smashed, and for nearly 80 days of siege the defenders could only draw reddish, brackish water from makeshift wells until the city fell. What grave mistake did the conquistadors make when they rebuilt the new capital on the same island?",
+          "hashtags": "#AztecHistory #SpanishConquest #AncientAqueduct #SiegeWarfare #FallenEmpire",
+          "pinnedComment": "⚔️ Did you know that breaking the Chapultepec aqueduct helped bring down Tenochtitlan in 1521?"
+        }
+      }
     },
     {
       "id": "vc-1795905309433-2",
@@ -133,7 +181,23 @@
       "focusX": 50,
       "captionStyle": "yellow_white",
       "origin": "gemini",
-      "wordsSource": "real"
+      "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "Ciudad de México en 1629: cinco años bajo dos metros de agua",
+          "hookBannerText": "CIUDAD DE MÉXICO, 1629: CINCO AÑOS INUNDADA",
+          "socialCaption": "En 1607 el virreinato encargó a Enrico Martínez vaciar los ríos de la cuenca de México, ignorando al ingeniero holandés Adrian Boot, quien advirtió en 1614 que los mexicas tenían razón al regular el lago con diques. Tras 36 horas de lluvia en septiembre de 1629, Martínez tapó su túnel y la capital pasó cinco años hasta dos metros bajo el agua, con cerca de 30 mil bajas humanas. ¿Qué venganza geológica despertó siglos después cuando finalmente lograron secar el lago?",
+          "hashtags": "#DiluvioSanMateo #InundacionColonial #EnricoMartinez #AdrianBoot #CentroHistorico",
+          "pinnedComment": "🦁 ¿Alguna vez has visto la cabeza de león en Madero y Motolinia que todavía marca la altura del agua en 1629?"
+        },
+        "en": {
+          "title": "Mexico City in 1629: Five Years Under Six Feet of Water",
+          "hookBannerText": "MEXICO CITY, 1629: FIVE YEARS UNDERWATER",
+          "socialCaption": "In 1607, colonial authorities hired Enrico Martínez to drain the rivers of the Valley of Mexico, ignoring Dutch engineer Adrian Boot, who warned in 1614 that the Aztecs had been right to manage the lake with dikes. After 36 hours of rain in September 1629, Martínez sealed his tunnel and the capital spent five years under up to six feet of water, as some 30,000 people lost their lives. What geological revenge awoke centuries later when they finally drained the lake?",
+          "hashtags": "#ColonialMexico #GreatFlood #DutchEngineer #DrainageTunnel #UrbanDisaster",
+          "pinnedComment": "🦁 Have you ever spotted the lion's head at Madero and Motolinía streets that still marks the 1629 flood level?"
+        }
+      }
     },
     {
       "id": "vc-1795905309433-3",
@@ -159,7 +223,23 @@
       "focusX": 50,
       "captionStyle": "yellow_white",
       "origin": "gemini",
-      "wordsSource": "real"
+      "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "Tenochtitlan 1325: por qué fundaron un imperio en un lago salado",
+          "hookBannerText": "TENOCHTITLAN, 1325: EL PEOR TERRENO DEL VALLE",
+          "socialCaption": "En 1325, los mexicas fundaron Tenochtitlan sobre un islote pantanoso del lago de Texcoco que ningún señorío vecino quería. Al estar en el fondo de una cuenca volcánica cerrada sin salida al mar, el agua concentró sales durante milenios hasta alcanzar un pH de 9.8 y volverse imbebible. ¿Cómo lograron alimentar a cientos de miles de habitantes sobre un lago que quemaba las raíces?",
+          "hashtags": "#LagoTexcoco #ImperioMexica #CuencaMexico #AguaSalada #HistoriaPrehispanica",
+          "pinnedComment": "💧 ¿Sabías que el agua del lago de Texcoco era salobre y alcalina? ¿Habrías elegido un terreno así para fundar una ciudad?"
+        },
+        "en": {
+          "title": "Tenochtitlan, 1325: Why an Empire Was Founded on a Salt Lake",
+          "hookBannerText": "TENOCHTITLAN, 1325: THE WORST LAND IN THE VALLEY",
+          "socialCaption": "In 1325, the Mexica founded Tenochtitlan on a swampy islet in Lake Texcoco that no neighboring lordship wanted. Lying at the bottom of a closed volcanic basin with no outlet to the sea, the lake had built up salts for millennia, reaching a pH of 9.8 and becoming undrinkable. How did they feed hundreds of thousands of people on a lake that burned plant roots?",
+          "hashtags": "#AztecEmpire #SaltLake #VolcanicBasin #AncientMexico #CityFounding",
+          "pinnedComment": "💧 Did you know Lake Texcoco's water was salty and alkaline? Would you have picked that spot to build a city?"
+        }
+      }
     },
     {
       "id": "vc-1795905309433-4",
@@ -195,7 +275,23 @@
       "focusX": 50,
       "captionStyle": "yellow_white",
       "origin": "gemini",
-      "wordsSource": "real"
+      "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "Las chinampas de Tenochtitlan nunca flotaron y así las salvaron",
+          "hookBannerText": "CHINAMPAS MEXICAS: EL MITO DE QUE FLOTABAN",
+          "socialCaption": "En la Tenochtitlan prehispánica, las chinampas alimentaban hasta a 250 mil personas con tres cosechas anuales, pero jamás fueron huertos flotantes sino islas ancladas al fondo con estacas y sauces. Cuando las tormentas empujaban el agua salobre de Texcoco sobre los cultivos, Nezahualcóyotl levantó en 1449 un dique de 16 kilómetros que partió el lago en dos químicas distintas. ¿Qué ocurrió cuando el orgullo por domar el agua llevó a un gobernante mexica a cometer un error catastrófico?",
+          "hashtags": "#ChinampasMexicas #AlbarradonNezahualcoyotl #IngenieriaPrehispanica #SaucesAhuejotes #CultivosAntiguos",
+          "pinnedComment": "🌱 ¿A ti también te enseñaron en la escuela que las chinampas flotaban sobre el lago?"
+        },
+        "en": {
+          "title": "Tenochtitlan's Chinampas Never Floated, and Here's How They Survived",
+          "hookBannerText": "AZTEC CHINAMPAS: THE MYTH THAT THEY FLOATED",
+          "socialCaption": "In pre-Hispanic Tenochtitlan, chinampas fed up to 250,000 people with three harvests a year, yet they were never floating gardens but islands anchored to the lakebed with stakes and willow trees. When storms pushed Texcoco's brackish water onto the crops, Nezahualcóyotl built a 10-mile dike in 1449 that split the lake into two different chemistries. What happened when pride in taming the water led a Mexica ruler into a catastrophic mistake?",
+          "hashtags": "#FloatingGardens #AztecFarming #WillowTrees #AncientEngineering #HistoryMyths",
+          "pinnedComment": "🌱 Were you also taught in school that the chinampas floated on the lake?"
+        }
+      }
     },
     {
       "id": "vc-1795905309433-5",
@@ -221,7 +317,23 @@
       "focusX": 50,
       "captionStyle": "yellow_white",
       "origin": "gemini",
-      "wordsSource": "real"
+      "wordsSource": "real",
+      "textsByLang": {
+        "es": {
+          "title": "Nezahualcóyotl en 1449 y el error de Ahuízotl que inundó la capital",
+          "hookBannerText": "TENOCHTITLAN, 1499: EL ERROR DE AHUÍZOTL",
+          "socialCaption": "En 1449, Nezahualcóyotl salvó a Tenochtitlan de las crecidas con un albarradón de 16 kilómetros que separó el agua dulce de la salada. Cincuenta años después, el gobernante Ahuízotl ignoró la advertencia del señor de Coyoacán sobre el manantial de Acuecuexcatl y a los cuarenta días el agua inundó su propio palacio. ¿Cómo lograban llevar agua potable limpia a toda la isla sin depender del lago?",
+          "hashtags": "#GobernanteAhuizotl #ManantialCoyoacan #ObrasHidraulicas #InundacionTenochtitlan #CronicasAntiguas",
+          "pinnedComment": "🌊 ¿Qué opinas de lo que le ocurrió a Ahuízotl por ignorar la advertencia de quien sí conocía el manantial?"
+        },
+        "en": {
+          "title": "Ahuízotl's Blunder: The Spring That Flooded Tenochtitlan",
+          "hookBannerText": "TENOCHTITLAN, 1499: AHUÍZOTL'S FATAL MISTAKE",
+          "socialCaption": "In 1449, Nezahualcóyotl shielded Tenochtitlan from floods with a 10-mile dike that separated fresh water from salt water. Fifty years later, the ruler Ahuízotl ignored the lord of Coyoacán's warning about the Acuecuexcatl spring, and within forty days the water flooded his own palace. How did they bring clean drinking water to the whole island without relying on the lake?",
+          "hashtags": "#AztecRulers #FloodControl #HydraulicEngineering #RoyalPalace #IgnoredWarning",
+          "pinnedComment": "🌊 What do you think of what happened to Ahuízotl after he ignored the warning of someone who truly knew the spring?"
+        }
+      }
     }
   ]
 }
