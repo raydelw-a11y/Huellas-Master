@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T00:26:38.810Z",
-    "updatedAt": "2026-12-09T01:14:51.782Z",
+    "updatedAt": "2026-12-09T01:15:30.303Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -21,7 +21,8 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "UBICACION_INTRO_MARCA": "INTRO_INICIO_00",
       "LUGAR_HISTORICO": "",
-      "FIELD_CLEARED_AT_sectionsStructure": "0"
+      "FIELD_CLEARED_AT_sectionsStructure": "0",
+      "GEMINI_CHAT_URL": "https://gemini.google.com/app/90a616cffe0ada3f"
     },
     "compiledMasterPrompt": "",
     "topic": "",
@@ -95,7 +96,9 @@
     "pinnedComment": "",
     "downloadFolderName": "Prueba Inglés",
     "downloadFolderPath": "/Users/raydelsantana/Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Videos/Prueba Inglés",
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
+    "geminiChatUrl": "https://gemini.google.com/app/90a616cffe0ada3f",
+    "geminiChatTitle": "Prueba Inglés"
   },
   {
     "id": "doc-1795222673241-r5vg",
