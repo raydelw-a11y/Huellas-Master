@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796684121317-7cf5",
-  "savedAt": 1796763170220,
+  "savedAt": 1796842648265,
   "selectedClipId": "vc-1796685425012-0",
   "selectedClipAt": 1796685425048,
   "youtubeUrl": "https://youtu.be/rJdAGfxEYkw",
@@ -47,7 +47,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Letrinas en la muralla y ropa sin lavar en el Louvre de 1200",
+          "hookBannerText": "PARÍS, AÑO 1200: ASÍ ERAN LOS BAÑOS DE LA FORTALEZA",
+          "socialCaption": "En el París del año 1200, las letrinas de la fortaleza del Louvre estaban empotradas en la muralla y descargaban directo al foso entre corrientes de aire helado. El baño completo era un lujo muy raro y las pesadas capas de lana casi nunca se lavaban para no perder la grasa natural que repelía la lluvia. ¿Cómo lograban protegerse del frío extremo cuando caía la noche sobre el Sena?",
+          "hashtags": "#BanosMedievales #CostumbresAntiguas #RopaMedieval #IngenieriaMilitar #HistoriaReal",
+          "pinnedComment": "🧥 ¿Te sorprendió saber que no lavaban sus capas de lana para conservar la lanolina natural contra la lluvia?"
+        },
+        "en": {
+          "title": "Wall Toilets and Unwashed Cloaks in the Louvre of 1200",
+          "hookBannerText": "PARIS, 1200: THE SECRET OF THE LOUVRE'S TOILETS",
+          "socialCaption": "In Paris around 1200, the Louvre fortress had latrines built right into its walls, emptying straight into the moat amid icy drafts. A full bath was a rare luxury, and heavy wool cloaks were almost never washed, so they kept the natural grease that repelled rain. How did people shield themselves from the brutal cold when night fell over the Seine?",
+          "hashtags": "#MedievalToilets #AncientCustoms #WoolClothing #MilitaryEngineering #RealHistory",
+          "pinnedComment": "🧥 Would you have guessed they skipped washing their wool cloaks to keep the natural lanolin that kept the rain out?"
+        }
+      }
     },
     {
       "id": "vc-1796685425013-1",
@@ -83,7 +99,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Por qué en el Louvre del año 1200 bebían vino y cerveza",
+          "hookBannerText": "LOUVRE, AÑO 1200: POR QUÉ NO BEBÍAN AGUA EN EL CASTILLO",
+          "socialCaption": "En la fortaleza del Louvre de París en el año 1200, la dieta dependía de pan de centeno, carne salada en cubas y cereales vigilados contra hongos peligrosos. Ante el riesgo sanitario del agua estancada, soldados y sirvientes bebían a diario vino joven aguado o cerveza de baja graduación para mantenerse sanos. ¿Cómo se organizaba el resto de la supervivencia durante un asedio prolongado?",
+          "hashtags": "#DietaMedieval #CervezaAntigua #ComidaHistorica #SupervivenciaMedieval #CuriosidadesHistoricas",
+          "pinnedComment": "🍺 ¿Conocías la razón higiénica por la que en la Edad Media preferían beber cerveza suave o vino aguado en lugar de agua?"
+        },
+        "en": {
+          "title": "Why the Louvre's Garrison Drank Wine and Beer in 1200",
+          "hookBannerText": "LOUVRE, 1200: WHY NO ONE DRANK WATER IN THE CASTLE",
+          "socialCaption": "At the Louvre fortress in Paris around 1200, meals relied on rye bread, salted meat stored in barrels, and grain carefully checked for dangerous mold. Because stagnant water was a real health risk, soldiers and servants drank watered-down young wine or weak beer every day to stay healthy. How was the rest of survival organized during a long siege?",
+          "hashtags": "#MedievalDiet #AncientBeer #CastleFood #SiegeSurvival #HistoryFacts",
+          "pinnedComment": "🍺 Did you know medieval people often chose weak beer or watered-down wine over plain water for hygiene reasons?"
+        }
+      }
     },
     {
       "id": "vc-1796685425013-2",
@@ -109,7 +141,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "El donjon del Louvre en 1200: frío de 8 grados y humo",
+          "hookBannerText": "LOUVRE, SIGLO XIII: ASÍ SE VIVÍA EN SU TORRE HELADA",
+          "socialCaption": "En el siglo XIII, la torre maestra del Louvre en París contaba con muros de piedra caliza de más de cuatro metros de espesor para resistir ataques. Sin embargo, esa misma piedra retenía la humedad a menos de ocho grados en invierno y las chimeneas devolvían el humo de la leña hacia las salas. ¿Qué otros sacrificios exigía la seguridad militar a quienes custodiaban el castillo?",
+          "hashtags": "#TorreMaestra #ArquitecturaMedieval #InviernoMedieval #CastillosAntiguos #VidaCotidiana",
+          "pinnedComment": "❄️ ¿Crees que soportarías pasar un invierno completo a 8 grados y con humo constante dentro de estos muros de piedra?"
+        },
+        "en": {
+          "title": "Inside the Louvre's Keep in 1200: Bitter Cold and Smoke",
+          "hookBannerText": "LOUVRE, 13TH CENTURY: LIFE IN ITS FREEZING TOWER",
+          "socialCaption": "In the 13th century, the great tower of the Louvre in Paris had limestone walls more than 13 feet thick to withstand attacks. Yet that same stone trapped the damp, keeping rooms below about 46°F in winter, while the chimneys pushed wood smoke back inside. What other sacrifices did military security demand from those who guarded the castle?",
+          "hashtags": "#CastleKeep #MedievalArchitecture #WinterHardship #StoneWalls #DailyLife",
+          "pinnedComment": "❄️ Could you make it through a whole winter at 46°F with constant smoke inside these stone walls?"
+        }
+      }
     },
     {
       "id": "vc-1796685425013-3",
@@ -135,7 +183,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Velas de sebo y suelos con insectos en el Louvre de 1200",
+          "hookBannerText": "PARÍS, AÑO 1200: LO QUE ESCONDÍA EL SUELO DEL LOUVRE",
+          "socialCaption": "Dentro de la fortaleza del Louvre en el año 1200, solo el castellano usaba velas de cera limpia mientras los pasillos se ennegrecían con candiles de sebo de oveja. Para aislar el frío, cubrían los suelos de piedra con juncos y paja que, al no cambiarse a tiempo, acumulaban restos de comida e insectos. ¿Qué otras incomodidades extremas marcaban la rutina nocturna de la guarnición?",
+          "hashtags": "#DatosMedievales #IluminacionAntigua #HigieneMedieval #CronicasAntiguas #LouvreAntiguo",
+          "pinnedComment": "🕯️ Si hubieras vivido en el Louvre del año 1200, ¿qué te habría costado más soportar: la penumbra o dormir sobre paja con insectos?"
+        },
+        "en": {
+          "title": "Tallow Candles and Bug-Filled Floors in the Louvre of 1200",
+          "hookBannerText": "PARIS, 1200: WHAT HID IN THE LOUVRE'S FLOORS",
+          "socialCaption": "Inside the Louvre fortress around 1200, only the castellan used clean beeswax candles, while the hallways turned black from lamps burning sheep tallow. To block the cold, the stone floors were covered with rushes and straw that, when not changed in time, piled up with food scraps and insects. What other harsh discomforts shaped the garrison's nightly routine?",
+          "hashtags": "#MedievalFacts #CandleLighting #StrawFloors #CastleLife #OldLouvre",
+          "pinnedComment": "🕯️ If you lived in the Louvre in 1200, what would bother you more: the constant gloom or sleeping on bug-filled straw?"
+        }
+      }
     },
     {
       "id": "vc-1796685425013-4",
@@ -161,7 +225,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "El foso del Louvre en el año 1200: agua estancada y lodo",
+          "hookBannerText": "PARÍS, AÑO 1200: EL OSCURO SECRETO DEL FOSO DEL LOUVRE",
+          "socialCaption": "En el París del año 1200, antes de ser un museo famoso, el Louvre era una fortaleza militar rodeada por un foso alimentado por el río Sena. El agua permanecía estancada casi todo el año mientras recibía desagües de los establos, y su patio principal era un barrizal envuelto en el humo de las fraguas. ¿Cómo lograban sobrevivir y defenderse sus habitantes dentro de un entorno tan hostil?",
+          "hashtags": "#FortalezaLouvre #ParisMedieval #EdadMedia #FosoMilitar #HistoriaFrancia",
+          "pinnedComment": "🏰 ¿Sabías que el famoso museo del Louvre nació en el año 1200 como una fortaleza militar rodeada de agua estancada?"
+        },
+        "en": {
+          "title": "The Louvre's Moat in 1200: Stagnant Water and Mud",
+          "hookBannerText": "PARIS, 1200: THE DARK SECRET OF THE LOUVRE'S MOAT",
+          "socialCaption": "In Paris around 1200, long before it became a famous museum, the Louvre was a military fortress surrounded by a moat fed by the Seine. The water sat stagnant most of the year while collecting runoff from the stables, and the main courtyard was a mud pit wrapped in smoke from the forges. How did its residents survive and defend themselves in such a hostile place?",
+          "hashtags": "#LouvreFortress #MedievalParis #MiddleAges #MilitaryMoat #FrenchHistory",
+          "pinnedComment": "🏰 Did you know the famous Louvre museum began around 1200 as a military fortress ringed by stagnant water?"
+        }
+      }
     }
   ]
 }
