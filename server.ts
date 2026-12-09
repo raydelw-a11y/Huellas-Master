@@ -29012,6 +29012,8 @@ async function renderViralClipMp4Internal(params: {
   /** The whole clip played this much faster, voice included (normalizeViralClipSpeed); absent, the speed saved
    *  for the documentary's clips */
   speed?: number;
+  /** The clip's captions switched off (its words still cut the clip's pieces) */
+  captionsOff?: boolean;
 }): Promise<{
   outputFilePath: string;
   savedInDocFolderPath?: string;
@@ -29419,7 +29421,8 @@ async function renderViralClipMp4Internal(params: {
   const assContent = buildOpusClipAssSubtitles({
     outW,
     outH,
-    words: captionWords,
+    // Captions switched off for this clip: only the yellow banner (when it is drawn here) is left
+    words: params.captionsOff === true ? [] : captionWords,
     captionStyle,
     wordsPerLine,
     fontSizeScale,
@@ -31314,11 +31317,24 @@ function viralTramoWaitingFor(docId: string, parts: RenderTimeRange[]): string {
 }
 
 /** What the page needs to know about the 9:16 source of the clip it is showing. */
-function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[]) {
-  const st = viralTramoStatus(docId, 'preview', parts, true);
+function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], ask = true) {
+  // `ask` false (12/09/2026, the user's rule): the page only looks; the stretch is made when the user presses
+  // «Crear vista previa 9:16» (or one asked for earlier is still on its way)
+  const key = viralTramoRequestKey(docId, 'preview', normalizeViralParts(parts));
+  const requested = viralTramoRequests.has(key) || viralTramoBuilding?.key === key;
+  const st = viralTramoStatus(docId, 'preview', parts, ask || requested);
   const t = st.tramo;
+  const idle = !ask && !requested && !t && st.state !== 'no_recipe' && st.state !== 'error';
   return {
-    state: st.state === 'ready' ? 'ready' : st.state === 'no_recipe' ? 'no_recipe' : st.state === 'error' ? 'error' : 'building',
+    state: idle
+      ? 'idle'
+      : st.state === 'ready'
+      ? 'ready'
+      : st.state === 'no_recipe'
+      ? 'no_recipe'
+      : st.state === 'error'
+      ? 'error'
+      : 'building',
     reasons: [] as string[],
     building: st.state === 'building' || st.state === 'waiting',
     // The exporter is busy with something else (an export of the user, another clip): this one waits its turn
@@ -31465,7 +31481,8 @@ app.post('/api/viral-clips/clip-source', (req, res) => {
   try {
     const docId = String(req.body?.docId || '').trim();
     if (!docId) return res.json({ ok: true, source: null });
-    res.json({ ok: true, source: viralClipSourcePublicStatus(docId, normalizeViralParts(req.body?.parts)) });
+    // Older pages send no `ask`: they keep asking for it as before
+    res.json({ ok: true, source: viralClipSourcePublicStatus(docId, normalizeViralParts(req.body?.parts), req.body?.ask !== false) });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: e?.message || 'No se pudo consultar el tramo 9:16 del clip.' });
   }
@@ -32929,7 +32946,8 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
       buildOpusClipAssSubtitles({
         outW,
         outH,
-        words,
+        // Captions switched off for this trailer: the black cards, years and credits stay
+        words: readViralTrailerSettings(tid).captionsOff ? [] : words,
         captionStyle: 'yellow_white',
         // Trailers show one word at a time, at the viral size of the other clips
         wordsPerLine: 1,
@@ -33205,6 +33223,8 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     url: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/${fileName}`,
     durationSec: Number(timeline.totalSec.toFixed(3)),
     builtAt: stamp,
+    // Made with its captions off (the panel says when the switch differs from the montage)
+    captionsOff: readViralTrailerSettings(tid).captionsOff,
     loudnessLufs: Number.isFinite(integrated) ? Number((integrated + graphInput.mixGainDb).toFixed(1)) : null,
     music: musicFile ? path.basename(musicFile) : 'provisional',
     musicFit: music
@@ -33331,6 +33351,7 @@ app.get('/api/viral-clips/trailer', (req, res) => {
     song: song ? path.basename(song) : '',
     texts: viralTrailerTexts(tid),
     published: viralTrailerPublished(tid),
+    settings: readViralTrailerSettings(tid),
     // The template of this trailer's script ('' with none), the one its next script is asked in, and the
     // documentary's other trailer (its template and title), which this one must not repeat
     template: {
@@ -33342,6 +33363,31 @@ app.get('/api/viral-clips/trailer', (req, res) => {
       other: other ? { slot: other.slot, template: other.template, title: String(other.recipe?.title || ''), built: other.built } : null,
     },
   });
+});
+
+// A trailer's own switches (12/09/2026): its captions on or off. Kept apart from the script and the finished
+// trailer, so a new script or montage never loses them; they count from the next montage.
+type ViralTrailerSettings = { captionsOff: boolean };
+const viralTrailerSettingsFile = (tid: string) => path.join(viralTrailerDirFor(tid), 'ajustes.json');
+function readViralTrailerSettings(tid: string): ViralTrailerSettings {
+  const raw = readJsonSafe(viralTrailerSettingsFile(tid)) || {};
+  return { captionsOff: raw.captionsOff === true };
+}
+app.post('/api/viral-clips/trailer/settings', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    const tid = viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
+    const prev = readViralTrailerSettings(tid);
+    const next: ViralTrailerSettings = {
+      captionsOff: typeof req.body?.captionsOff === 'boolean' ? req.body.captionsOff : prev.captionsOff,
+    };
+    fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
+    writeFileAtomicUtf8(viralTrailerSettingsFile(tid), JSON.stringify({ ...next, updatedAt: Date.now() }));
+    res.json({ ok: true, settings: next });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || 'No se pudieron guardar los ajustes del tráiler.' });
+  }
 });
 
 // The trailer's publication texts (description, hashtags, pinned comment) as edited on the page. They are not

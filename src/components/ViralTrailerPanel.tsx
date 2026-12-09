@@ -229,6 +229,23 @@ export function ViralTrailerPanel(props: {
   const [textsDirty, setTextsDirty] = useState(false);
   const [editTexts, setEditTexts] = useState(false);
   const [offline, setOffline] = useState(false);
+  // The trailer's own switches, kept on the Mac (captions on or off); they count from the next montage
+  const [settings, setSettings] = useState<{ captionsOff: boolean } | null>(null);
+  const saveSettings = async (patch: { captionsOff?: boolean }) => {
+    setSettings((prev) => ({ captionsOff: false, ...(prev || {}), ...patch }));
+    try {
+      const r = await fetch(api('/api/viral-clips/trailer/settings'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, slot, ...patch }),
+      });
+      const data = r.ok ? await r.json() : null;
+      if (!data?.ok) throw new Error(data?.error || 'sin respuesta');
+      if (docId === docIdRef.current) setSettings(data.settings);
+    } catch (e: any) {
+      notify(`⚠️ No se pudo guardar el ajuste del tráiler: ${e?.message || e}`);
+    }
+  };
   // The template chosen by hand for the next script ('': the documentary's turn, as the Mac says)
   const [chosenTemplate, setChosenTemplate] = useState<TrailerTemplate | ''>('');
   // The template the next script is asked in: the one chosen by hand, or the documentary's turn
@@ -257,6 +274,7 @@ export function ViralTrailerPanel(props: {
       setOffline(false);
       if (!textsDirtyRef.current) setTexts(textsOf(data.texts));
       takeMark(markOf(data.published));
+      if (data.settings && typeof data.settings === 'object') setSettings({ captionsOff: data.settings.captionsOff === true });
       const next: TrailerInfo = {
         trailer: data.trailer || null,
         job: data.job || null,
@@ -1292,6 +1310,24 @@ export function ViralTrailerPanel(props: {
               <span className="text-[11px] text-slate-400">Canción: {info.song}</span>
             ) : (
               <span className="text-[11px] text-slate-400">La canción se pide a Suno al crear (en Chrome de la Mac).</span>
+            )}
+            {settings && !offline && (
+              <label
+                className="flex items-center gap-1.5 text-[11px] font-bold text-amber-200 cursor-pointer"
+                title="Se aplica al montar el tráiler (o al montarlo de nuevo)"
+              >
+                <input
+                  type="checkbox"
+                  checked={!settings.captionsOff}
+                  disabled={working}
+                  onChange={(e) => void saveSettings({ captionsOff: !e.target.checked })}
+                  className="accent-amber-400"
+                />
+                💬 Subtítulos
+                {trailer && (trailer.captionsOff === true) !== settings.captionsOff && (
+                  <span className="font-normal text-amber-300">(pulsa «Montar de nuevo» para aplicarlo)</span>
+                )}
+              </label>
             )}
           </div>
           {working && (

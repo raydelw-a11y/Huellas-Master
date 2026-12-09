@@ -180,6 +180,8 @@ export interface ViralClipSuggestion {
   coverSec?: number;
   /** The documentary's graphics (dates, names, stamps...) are left out of this clip */
   graphicsOff?: boolean;
+  /** Captions switched off for this clip (preview and saved MP4) */
+  captionsOff?: boolean;
   /** Graphics switched off one by one for this clip (their ids) */
   hiddenGraphicIds?: string[];
   /** Marked by hand once the clip is posted; saved with the list, so it shows on the Mac and on the iPhone */
@@ -799,7 +801,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // editor's exporter (the editor's framing per scene, logo, no captions). The preview plays it and a saved clip
   // is cut from one like it; there is no whole-documentary 9:16 master any more.
   type ViralClipStretch = {
-    state: 'ready' | 'building' | 'no_recipe' | 'error';
+    /** idle: not made and not asked for (it is made with «Crear vista previa 9:16») */
+    state: 'ready' | 'building' | 'no_recipe' | 'error' | 'idle';
     reasons: string[];
     building: boolean;
     /** The Mac's exporter is busy with something else: this stretch waits its turn */
@@ -2478,6 +2481,15 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // editor changed one of its scenes. Starts a moment after the last change, so dragging the times asks once.
   const clipPartsRef = useRef<Array<{ start: number; end: number }>>([]);
   clipPartsRef.current = clipCuts ? clipCuts.parts.map((p) => ({ start: p.srcStart, end: p.srcStart + p.dur })) : [];
+  // Since 12/09/2026 the Mac makes a clip's 9:16 picture only when the user presses «Crear vista previa 9:16»
+  // (choosing a documentary or a clip no longer starts any render). The clips asked for in this page:
+  const askedStretchKeysRef = useRef<Set<string>>(new Set());
+  const [stretchAskTick, setStretchAskTick] = useState(0);
+  const askStretchForClip = () => {
+    if (!clipPartsKey) return;
+    askedStretchKeysRef.current.add(clipPartsKey);
+    setStretchAskTick((n) => n + 1);
+  };
   useEffect(() => {
     if (!clipPartsKey) return;
     const docId = selectedDocId;
@@ -2490,7 +2502,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           cache: 'no-store',
-          body: JSON.stringify({ docId, parts: clipPartsRef.current }),
+          body: JSON.stringify({ docId, parts: clipPartsRef.current, ask: askedStretchKeysRef.current.has(clipPartsKey) }),
         });
         const data = r.ok ? await r.json() : null;
         if (!cancelled && data?.ok && data.source) {
@@ -2509,7 +2521,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
               ? prev
               : next
           );
-          nextMs = next.state === 'ready' ? 30000 : next.state === 'building' ? 4000 : 15000;
+          nextMs = next.state === 'ready' ? 30000 : next.state === 'building' ? 4000 : next.state === 'idle' ? 20000 : 15000;
         } else if (!cancelled && !data) {
           // The Mac did not answer (it slept and woke up under a new address while this page was open)
           void viralLookForMac();
@@ -2524,7 +2536,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       cancelled = true;
       if (timer) window.clearTimeout(timer);
     };
-  }, [clipPartsKey]);
+  }, [clipPartsKey, stretchAskTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -3567,6 +3579,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           coverClipSec: typeof clip.coverSec === 'number' ? clip.coverSec : undefined,
           // The documentary's clip speed (picture and voice), as the player plays it
           speed: clipSpeed,
+          // Captions switched off for this clip
+          captionsOff: clip.captionsOff === true,
           // The documentary's graphics the viewer shows in this clip, on the documentary's timeline (the Mac
           // places them on the clip as the viewer does)
           graphics:
@@ -3848,6 +3862,20 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 >
                   {state === 'ready' ? (
                     <>🎞 Vista previa 9:16 de este clip lista: sale directo del editor, con su encuadre escena por escena.</>
+                  ) : state === 'idle' ? (
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        🎞 La vista previa 9:16 de este clip aún no está hecha
+                        {sourceVideoUrl ? ' (mientras tanto se ve el video 16:9 recortado)' : ''}.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={askStretchForClip}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
+                      >
+                        🎬 Crear vista previa 9:16
+                      </button>
+                    </span>
                   ) : state === 'no_recipe' ? (
                     <>
                       ⏳ Falta que el editor mande sus ajustes: abre este documental en el Editor de Video en la Mac y espera
@@ -4468,7 +4496,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   className="absolute inset-x-3 z-20 flex justify-center pointer-events-none"
                   style={{ top: `${captionYPercent}%`, transform: 'translateY(-100%)' }}
                 >
-                  {captionsHiddenByGraphic ? null : activeCaptionChunk && lookStyle && captionFontDef ? (
+                  {captionsHiddenByGraphic || selectedClip?.captionsOff ? null : activeCaptionChunk && lookStyle && captionFontDef ? (
                     (() => {
                       // The design's captions, as the exported clip draws them (buildOpusClipAssSubtitles): its
                       // font (capitals as tall as the classic ones), colours, edge and the animation of the word
@@ -5551,6 +5579,17 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     La portada solo se añade con el título "Póster dorado".
                   </p>
                 )}
+                {/* Captions on or off for this clip (12/09/2026): the preview and the saved MP4 */}
+                <label className="flex items-center gap-2 rounded-xl border border-slate-700/70 bg-slate-950/50 px-2.5 py-2 text-xs font-bold text-amber-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={!selectedClip.captionsOff}
+                    onChange={(e) => updateSelectedClip({ captionsOff: !e.target.checked })}
+                    className="accent-amber-400"
+                  />
+                  💬 Subtítulos en este clip
+                  {selectedClip.captionsOff && <span className="font-normal text-slate-400">(apagados: el clip sale sin subtítulos)</span>}
+                </label>
                 {/* The documentary's graphics (dates, names, stamps...) that fall in this clip: all on by
                     default, one switch for the clip and one per graphic */}
                 {sourceMode === 'doc' && viralGraphicsCfg.docId === selectedDocId && viralGraphicsCfg.list.length > 0 && (
