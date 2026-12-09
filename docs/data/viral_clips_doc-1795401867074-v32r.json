@@ -1,6 +1,6 @@
 {
   "docId": "doc-1795401867074-v32r",
-  "savedAt": 1796662997238,
+  "savedAt": 1796842648196,
   "selectedClipId": "vc-1796261037955-1",
   "selectedClipAt": 1796261489217,
   "youtubeUrl": "https://youtu.be/uTP3Y66RvMg",
@@ -51,7 +51,23 @@
       "coverSec": 50.45,
       "published": true,
       "publishedAt": "2026-12-07T05:56:12.779Z",
-      "publishedChangedAt": 1796622972782
+      "publishedChangedAt": 1796622972782,
+      "textsByLang": {
+        "es": {
+          "title": "Nueva York, 1930: Así lanzaban remaches a 1.000 °C en el Empire State",
+          "hookBannerText": "NUEVA YORK, 1930: REMACHES A 1.000 °C EN EL VACÍO",
+          "socialCaption": "En 1930, sobre las vigas abiertas del Empire State Building en Nueva York, no se usaba soldadura estructural. Cuadrillas de cuatro obreros lanzaban remaches de acero a mil grados por el aire y los sellaban en segundos antes de que el metal se enfriara y agrietara. ¿Cómo lograban coordinarse en medio del estruendo ensordecedor sin caer al abismo?",
+          "hashtags": "#NuevaYork #EmpireState #AceroCaliente #ObrerosAereos #HistoriaReal",
+          "pinnedComment": "🔥 ¿Te atreverías a atrapar un remache de acero a mil grados sobre una viga a 300 metros de altura?"
+        },
+        "en": {
+          "title": "New York, 1930: How Workers Tossed 1,800°F Rivets on the Empire State",
+          "hookBannerText": "NEW YORK, 1930: RED-HOT RIVETS TOSSED OVER THE VOID",
+          "socialCaption": "In 1930, high on the open beams of New York's Empire State Building, nobody used structural welding. Four-man gangs tossed steel rivets heated to about 1,800°F through the air and hammered them home in seconds, before the metal cooled and cracked. How did they stay in sync through the deafening noise without falling into the abyss?",
+          "hashtags": "#NewYork #EmpireState #HotSteel #IronWorkers #TrueHistory",
+          "pinnedComment": "🔥 Would you dare catch a red-hot steel rivet while standing on a beam 1,000 feet up?"
+        }
+      }
     },
     {
       "id": "vc-1796261037955-1",
@@ -87,7 +103,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Empire State, 1930: Comedores en el cielo y el sueldo que salvaba vidas",
+          "hookBannerText": "EMPIRE STATE, 1930: COMER A 300 METROS DE ALTURA",
+          "socialCaption": "En el Nueva York de 1930, bajar a la calle a almorzar desde lo alto del Empire State Building habría consumido medio descanso. Los constructores instalaron cinco cafeterías que subían con la obra por solo cuarenta centavos, mientras abajo cientos esperaban a que un obrero cayera para pedir su puesto. ¿Cuánto ganaban realmente por arriesgar la vida cada mañana?",
+          "hashtags": "#GranDepresion #NuevaYork #DatosHistoricos #VidaObrera #HistoriaUrbana",
+          "pinnedComment": "🍽️ ¿Sabías que construyeron cafeterías portátiles hasta el piso 64 para que los obreros no tuvieran que bajar a comer?"
+        },
+        "en": {
+          "title": "Empire State, 1930: Lunch in the Sky and a Paycheck That Saved Lives",
+          "hookBannerText": "EMPIRE STATE, 1930: LUNCH 1,000 FEET ABOVE THE STREET",
+          "socialCaption": "In 1930s New York, riding down from the top of the Empire State Building for lunch would have used up half the break. So the builders set up five cafeterias that climbed with the construction and served meals for just 40 cents, while hundreds of men waited below for a worker to fall so they could ask for his job. How much did these men really earn for risking their lives every morning?",
+          "hashtags": "#GreatDepression #NewYork #HistoricFacts #WorkingClass #UrbanLife",
+          "pinnedComment": "🍽️ Did you know they built portable cafeterias as high as the 64th floor so workers never had to go down to eat?"
+        }
+      }
     },
     {
       "id": "vc-1796261037955-2",
@@ -113,7 +145,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Empire State, 1930: Los indígenas mohawk que dominaron las alturas",
+          "hookBannerText": "NUEVA YORK, 1930: LOS MOHAWK SOBRE EL ACERO",
+          "socialCaption": "Entre los montadores que levantaron el Empire State Building en 1930 sobresalieron trabajadores indígenas mohawk llegados desde Kahnawake. Marcados por la tragedia del puente de Quebec de 1907, se coordinaban en su propia lengua sobre las vigas para enfrentar el viento sin bajar la guardia. ¿Cómo convivían sus cuadrillas con inmigrantes de toda Europa en las alturas?",
+          "hashtags": "#PuebloMohawk #NuevaYork #HistoriaOculta #HeroesAnonimos #CulturaIndigena",
+          "pinnedComment": "🦅 ¿Conocías el papel fundamental de los trabajadores mohawk en la construcción de los rascacielos de Nueva York?"
+        },
+        "en": {
+          "title": "Empire State, 1930: The Mohawk Ironworkers Who Mastered the Heights",
+          "hookBannerText": "NEW YORK, 1930: THE MOHAWK WALKING THE STEEL",
+          "socialCaption": "Mohawk ironworkers from Kahnawake stood out among the crews who raised the Empire State Building in 1930. Shaped by the tragedy of the 1907 Quebec Bridge collapse, they talked to each other in their own language on the beams and faced the wind without ever letting their guard down. How did their crews get along with immigrants from all over Europe up in the sky?",
+          "hashtags": "#MohawkPeople #NewYork #HiddenHistory #UnsungHeroes #IndigenousCulture",
+          "pinnedComment": "🦅 Did you know about the key role Mohawk ironworkers played in building New York's skyscrapers?"
+        }
+      }
     },
     {
       "id": "vc-1796261037955-3",
@@ -139,7 +187,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Empire State, 1931: Cuántas personas murieron realmente en la obra",
+          "hookBannerText": "EMPIRE STATE, 1931: LA VERDAD SOBRE LAS BAJAS",
+          "socialCaption": "Al concluir el Empire State Building en abril de 1931, los rumores callejeros aseguraban que había muerto un obrero por cada piso levantado. Investigaciones históricas recientes documentan al menos ocho fallecidos, además del colapso nervioso y físico que golpeó a los hermanos Starrett tras dirigir la obra. ¿Qué pasó con el edificio el día de su inauguración?",
+          "hashtags": "#VerdadHistorica #NuevaYork #MitosReales #HistoriaDramatica #SeguridadLaboral",
+          "pinnedComment": "⚖️ ¿Pensabas que habían muerto decenas de obreros en la obra o te sorprende que la cifra real sea menor al mito?"
+        },
+        "en": {
+          "title": "Empire State, 1931: How Many Workers Really Lost Their Lives?",
+          "hookBannerText": "EMPIRE STATE, 1931: THE TRUTH ABOUT THE FALLEN",
+          "socialCaption": "When the Empire State Building was finished in April 1931, street rumors claimed one worker had perished for every floor raised. Recent historical research documents at least eight fatalities, plus the physical and nervous collapse that hit the Starrett brothers after they ran the project. What happened to the building on its opening day?",
+          "hashtags": "#HistoricalTruth #NewYork #MythBusting #DramaticStories #WorkplaceSafety",
+          "pinnedComment": "⚖️ Did you think dozens of workers lost their lives on the project, or are you surprised the real number is lower than the myth?"
+        }
+      }
     },
     {
       "id": "vc-1796261037955-4",
@@ -165,7 +229,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Nueva York, 1930: El puerto de dirigibles fallido del Empire State",
+          "hookBannerText": "NUEVA YORK, 1930: EL PUERTO AÉREO QUE FRACASÓ",
+          "socialCaption": "En septiembre de 1930, tras superar a la torre Chrysler, los constructores del Empire State Building añadieron una aguja de catorce pisos diseñada para amarrar dirigibles transatlánticos. Las violentas corrientes de aire hicieron imposible el acoplamiento y la célebre foto de una aeronave atracada resultó ser solo un fotomontaje. ¿Qué ocurrió realmente cuando un dirigible intentó acercarse?",
+          "hashtags": "#DirigiblesAntiguos #NuevaYork #MitosHistoricos #AviacionClasica #SecretosUrbanos",
+          "pinnedComment": "🎈 ¿Alguna vez viste la famosa foto del dirigible amarrado al Empire State y creíste que era real?"
+        },
+        "en": {
+          "title": "New York, 1930: The Empire State's Failed Airship Dock",
+          "hookBannerText": "NEW YORK, 1930: THE SKY PORT THAT NEVER WORKED",
+          "socialCaption": "In September 1930, after the builders of the Empire State Building surpassed the Chrysler Building, they added a 14-story mast meant to moor transatlantic airships. Violent wind currents made docking impossible, and the famous photo of a moored airship turned out to be just a photomontage. What really happened when an airship tried to get close?",
+          "hashtags": "#VintageAirships #NewYork #HistoricalMyths #ClassicAviation #UrbanSecrets",
+          "pinnedComment": "🎈 Have you ever seen the famous photo of an airship docked at the Empire State and believed it was real?"
+        }
+      }
     },
     {
       "id": "vc-1796261037955-5",
@@ -201,7 +281,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Nueva York, 1929: El lápiz que originó el Empire State en plena crisis",
+          "hookBannerText": "NUEVA YORK, 1929: UN RASCACIELOS EN PLENO CRAC",
+          "socialCaption": "En agosto de 1929, en Nueva York, John Raskob puso un lápiz de pie sobre su escritorio para retar a su arquitecto a superar la torre Chrysler. Semanas después se desplomó la Bolsa de Nueva York, pero los socios apostaron millones igual porque detener la obra los arruinaría aún más. ¿Cómo logró la crisis acelerar la construcción del edificio más alto del mundo?",
+          "hashtags": "#CrisisMundial #NuevaYork #HistoriaEconomica #RascacielosAntiguos #ArquitecturaClasica",
+          "pinnedComment": "✏️ ¿Habrías seguido invirtiendo millones en un rascacielos justo después del desplome de la Bolsa en 1929?"
+        },
+        "en": {
+          "title": "New York, 1929: The Pencil That Sparked the Empire State in a Crisis",
+          "hookBannerText": "NEW YORK, 1929: A SKYSCRAPER AMID THE CRASH",
+          "socialCaption": "In August 1929 in New York, John Raskob stood a pencil on end on his desk and challenged his architect to beat the Chrysler Building. Weeks later the stock market crashed, but the partners bet millions anyway because stopping the project would have ruined them even more. How did the crisis end up speeding up construction of the world's tallest building?",
+          "hashtags": "#GlobalCrisis #NewYork #EconomicHistory #VintageSkyscrapers #ClassicArchitecture",
+          "pinnedComment": "✏️ Would you have kept investing millions in a skyscraper right after the 1929 stock market crash?"
+        }
+      }
     },
     {
       "id": "vc-1796261037955-6",
@@ -227,7 +323,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Manhattan, 1930: Vías de tren dentro del Empire State Building",
+          "hookBannerText": "MANHATTAN, 1930: TRENES DENTRO DEL EMPIRE STATE",
+          "socialCaption": "En las estrechas calles de Midtown Manhattan en 1930 no había espacio para almacenar las 52 mil toneladas de acero del Empire State Building. El metal llegaba aún tibio desde Pensilvania en camiones con horarios milimétricos y se movía por cada piso sobre vías férreas portátiles. ¿Qué pasaba si un camión perdía su turno de descarga?",
+          "hashtags": "#IngenieriaCivil #NuevaYork #LogisticaExtrema #ConstruccionHistorica #DatosCuriosos",
+          "pinnedComment": "🚂 ¿Imaginabas que tendieron vías de tren portátiles dentro de cada piso para mover el acero del rascacielos?"
+        },
+        "en": {
+          "title": "Manhattan, 1930: Railroad Tracks Inside the Empire State Building",
+          "hookBannerText": "MANHATTAN, 1930: TRAINS INSIDE THE EMPIRE STATE",
+          "socialCaption": "In 1930, the narrow streets of Midtown Manhattan had no room to store the 52,000 tons of steel for the Empire State Building. The metal came from Pennsylvania still warm, on trucks running on split-second schedules, and moved across each floor on portable rail tracks. What happened if a truck missed its unloading slot?",
+          "hashtags": "#CivilEngineering #NewYork #ExtremeLogistics #ConstructionHistory #FunFacts",
+          "pinnedComment": "🚂 Did you picture them laying portable rail tracks on every floor just to move the skyscraper's steel?"
+        }
+      }
     }
   ]
 }
