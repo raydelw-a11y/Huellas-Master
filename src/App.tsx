@@ -312,7 +312,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '01:57 PM - 12/09/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '02:15 PM - 12/09/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -18255,14 +18255,54 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     try {
       let data: (TTSRecord & { audioBlob?: Blob }) | null = null;
       if (!isCloudMode) {
+        // The Mac keeps every take as it is recorded (server.ts, TTS_RESUME_DIR): when the server restarts in the
+        // middle, the page waits for it and asks again, and the recording goes on from where it was cut. The
+        // progress the server reports is shown meanwhile.
+        const progressId = `tts-${activeDoc.id}-${Date.now()}`;
+        let progressNote = '';
+        const progressTimer = window.setInterval(async () => {
+          try {
+            const pr = await fetch(`/api/tts/progress?id=${encodeURIComponent(progressId)}`, { cache: 'no-store' });
+            const pj = await pr.json();
+            if (pj?.ok && !pj.finished && Number(pj.total) > 0) {
+              setTtsProgressMsg(
+                `🎙️ Grabando la voz: ${pj.done} de ${pj.total} párrafos${
+                  pj.reused > 0 ? ` (${pj.reused} ya estaban grabados y no se repiten)` : ''
+                }${progressNote}...`
+              );
+            }
+          } catch {}
+        }, 5000);
+        const waitForLocalServer = async (maxMs: number) => {
+          const until = Date.now() + maxMs;
+          while (Date.now() < until) {
+            await new Promise((r) => window.setTimeout(r, 4000));
+            try {
+              const h = await fetch('/api/health', { cache: 'no-store' });
+              if (h.ok) return true;
+            } catch {}
+          }
+          return false;
+        };
         try {
           setTtsProgressMsg(
             '🎙️ Sintetizando guion completo en VoxFlow local (respetando ritmo seguro de 10 llamadas/min Tier 1)...'
           );
-          const res = await fetch('/api/tts', {
+          for (let attempt = 0; attempt <= 3 && !data; attempt++) {
+            if (attempt > 0) {
+              progressNote = ` · retomada tras reiniciarse el servidor (${attempt})`;
+              setTtsProgressMsg(
+                '🔄 El servidor se reinició a mitad de la grabación. Esperando a que vuelva para retomarla donde se quedó (lo ya grabado no se repite)...'
+              );
+              if (!(await waitForLocalServer(4 * 60 * 1000))) break;
+            }
+            let res: Response;
+            try {
+          res = await fetch('/api/tts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+              progressId,
               text: sanitizedScript,
               voice: activeDoc.selectedVoice || 'Charon',
               style: activeDoc.selectedStyle || 'dramatic',
@@ -18285,15 +18325,26 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 : {}),
             }),
           });
-          if ((res.headers.get('content-type') || '').includes('application/json')) {
-            const respJson = await res.json();
-            if (!res.ok) {
-              alert(respJson.error || 'Error al generar audio en VoxFlow.');
-              return;
+            } catch {
+              // The connection was cut (the server restarted): wait for it and ask again
+              continue;
             }
-            data = respJson;
+            // (a server that is starting up again answers 502/503 for a moment)
+            if (res.status >= 502 && res.status <= 504) continue;
+            if ((res.headers.get('content-type') || '').includes('application/json')) {
+              const respJson = await res.json();
+              if (!res.ok) {
+                alert(respJson.error || 'Error al generar audio en VoxFlow.');
+                return;
+              }
+              data = respJson;
+            }
+            break;
           }
-        } catch {}
+        } catch {
+        } finally {
+          window.clearInterval(progressTimer);
+        }
       }
 
       // Fewer voice requests need the Mac's word aligner: which of its addresses answers right now ('' = none)

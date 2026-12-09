@@ -4553,7 +4553,76 @@ app.post('/api/tts/paragraph-cuts', async (req, res) => {
   }
 });
 
+// Voice recordings that resume (12/09/2026): a long voice is one request of many takes, and a server restart in the
+// middle used to lose all of it (Video 34 lost two recordings that way). Every take Gemini returns is now kept on disk,
+// in a folder of its own recording (same script and same voice settings). When the same recording is asked again, the
+// takes already there are reused and only the missing ones go to Gemini. A recording that finishes deletes its folder,
+// so recording the same script again on purpose gives new takes; an unfinished one (restart, daily cap) is kept for
+// TTS_RESUME_MAX_AGE_MS. data/tts-files is not in git.
+const TTS_RESUME_DIR = path.join(TTS_DIR, '.resume');
+const TTS_RESUME_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** Progress of the voice recordings in course, by the id the page sends (in memory: a restart starts it again). */
+const ttsRecordingProgress = new Map<
+  string,
+  { done: number; total: number; reused: number; updatedAt: number; finished: boolean; error?: string }
+>();
+
+function pruneTtsResumeDirs() {
+  try {
+    if (!fs.existsSync(TTS_RESUME_DIR)) return;
+    const now = Date.now();
+    for (const name of fs.readdirSync(TTS_RESUME_DIR)) {
+      const dir = path.join(TTS_RESUME_DIR, name);
+      try {
+        if (now - fs.statSync(dir).mtimeMs > TTS_RESUME_MAX_AGE_MS) fs.rmSync(dir, { recursive: true, force: true });
+      } catch {}
+    }
+    for (const [id, p] of ttsRecordingProgress) {
+      if (now - p.updatedAt > 6 * 60 * 60 * 1000) ttsRecordingProgress.delete(id);
+    }
+  } catch {}
+}
+
+/** One take of a recording: the one kept on disk when there is one, else a new one from Gemini (kept at once). */
+async function synthesizeResumableTake(
+  resumeDir: string,
+  params: Parameters<typeof synthesizeSpeechCore>[0]
+): Promise<{ buffer: Buffer; providerUsed: string; reused: boolean }> {
+  const takeKey = crypto.createHash('sha1').update(JSON.stringify(params)).digest('hex').slice(0, 24);
+  const wavPath = path.join(resumeDir, `${takeKey}.wav`);
+  const metaPath = path.join(resumeDir, `${takeKey}.json`);
+  try {
+    if (fs.existsSync(wavPath) && fs.statSync(wavPath).size > 44) {
+      let providerUsed = 'Gemini TTS';
+      try {
+        providerUsed = String(JSON.parse(fs.readFileSync(metaPath, 'utf8')).providerUsed || providerUsed);
+      } catch {}
+      return { buffer: fs.readFileSync(wavPath), providerUsed, reused: true };
+    }
+  } catch {}
+  const result = await synthesizeSpeechCore(params);
+  try {
+    fs.mkdirSync(resumeDir, { recursive: true });
+    // Written whole or not at all: a restart in the middle of a write never leaves half a take to reuse
+    fs.writeFileSync(`${wavPath}.tmp`, result.buffer);
+    fs.renameSync(`${wavPath}.tmp`, wavPath);
+    fs.writeFileSync(metaPath, JSON.stringify({ providerUsed: result.providerUsed, text: params.text.slice(0, 200) }));
+    fs.utimesSync(resumeDir, new Date(), new Date());
+  } catch (e: any) {
+    console.warn('[TTS Retomar] No se pudo guardar la toma para retomarla:', e?.message || e);
+  }
+  return { ...result, reused: false };
+}
+
+app.get('/api/tts/progress', (req, res) => {
+  const id = String(req.query.id || '');
+  const p = id ? ttsRecordingProgress.get(id) : undefined;
+  res.json(p ? { ok: true, ...p } : { ok: false });
+});
+
 app.post('/api/tts', async (req, res) => {
+  const progressId = typeof req.body?.progressId === 'string' ? req.body.progressId.slice(0, 120) : '';
   try {
     const {
       text,
@@ -4585,6 +4654,58 @@ app.post('/api/tts', async (req, res) => {
     const segments = parseTextWithPauses(cleanedScriptForTts);
     const hasPauses = segments.some((s) => s.type === 'pause');
 
+    // This recording's folder of kept takes (see TTS_RESUME_DIR): the same script with the same voice resumes there
+    pruneTtsResumeDirs();
+    const resumeKey = crypto
+      .createHash('sha1')
+      .update(
+        JSON.stringify({
+          t: cleanedScriptForTts,
+          voice,
+          style,
+          speed,
+          language,
+          consistencyMode,
+          customStyleDescription: customStyleDescription || '',
+        })
+      )
+      .digest('hex')
+      .slice(0, 20);
+    const resumeDir = path.join(TTS_RESUME_DIR, resumeKey);
+    const keptTakesAtStart = (() => {
+      try {
+        return fs.readdirSync(resumeDir).filter((f) => f.endsWith('.wav')).length;
+      } catch {
+        return 0;
+      }
+    })();
+    if (keptTakesAtStart > 0) {
+      console.log(`[TTS Retomar] Se retoma una grabación a medias: ${keptTakesAtStart} toma(s) ya grabada(s) no se repiten.`);
+    }
+    const progress = {
+      done: 0,
+      total: Math.max(1, segments.filter((s) => s.type === 'text' && s.text).length),
+      reused: 0,
+      updatedAt: Date.now(),
+      finished: false,
+    };
+    if (progressId) ttsRecordingProgress.set(progressId, progress);
+    const markDone = (paragraphs: number, reused: boolean) => {
+      progress.done = Math.min(progress.total, progress.done + paragraphs);
+      if (reused) progress.reused += paragraphs;
+      progress.updatedAt = Date.now();
+    };
+    const synthTake = async (takeText: string) =>
+      synthesizeResumableTake(resumeDir, {
+        text: takeText,
+        voice,
+        style,
+        speed,
+        language,
+        consistencyMode,
+        customStyleDescription,
+      });
+
     let buffer: Buffer;
     let providerUsed = 'Gemini TTS';
 
@@ -4598,15 +4719,8 @@ app.post('/api/tts', async (req, res) => {
 
     if (!hasPauses && segments.length <= 1) {
       const singleSegmentText = (segments[0]?.type === 'text' && segments[0].text) ? segments[0].text : cleanedScriptForTts;
-      const result = await synthesizeSpeechCore({
-        text: singleSegmentText,
-        voice,
-        style,
-        speed,
-        language,
-        consistencyMode,
-        customStyleDescription,
-      });
+      const result = await synthTake(singleSegmentText);
+      markDone(1, result.reused);
       const singlePcm = applyMicroFade(extractPcmFromWav(result.buffer), 288);
       buffer = pcmToWav(singlePcm, 24000);
       providerUsed = result.providerUsed;
@@ -4635,15 +4749,7 @@ app.post('/api/tts', async (req, res) => {
           if (group.textIdx.length < 2) continue;
           const paragraphs = group.textIdx.map((ix) => String(segments[ix].text || ''));
           try {
-            const result = await synthesizeSpeechCore({
-              text: joinParagraphsForTake(paragraphs),
-              voice,
-              style,
-              speed,
-              language,
-              consistencyMode,
-              customStyleDescription,
-            });
+            const result = await synthTake(joinParagraphsForTake(paragraphs));
             const cut = await cutTtsTakeAtParagraphsOnServer(
               extractPcmFromWav(result.buffer),
               paragraphs,
@@ -4654,6 +4760,7 @@ app.post('/api/tts', async (req, res) => {
             } else {
               cut.pieces.forEach((piece, k) => takeOfSegment.set(group.textIdx[k], piece));
               providerUsed = result.providerUsed;
+              markDone(paragraphs.length, result.reused);
             }
           } catch (groupErr: any) {
             // (the daily cap ends everything; anything else falls back to one paragraph per request)
@@ -4691,17 +4798,10 @@ app.post('/api/tts', async (req, res) => {
         } else if (seg.type === 'text' && seg.text) {
           let rawPcm = takeOfSegment.get(segIdx) || null;
           if (!rawPcm) {
-            const result = await synthesizeSpeechCore({
-              text: seg.text,
-              voice,
-              style,
-              speed,
-              language,
-              consistencyMode,
-              customStyleDescription,
-            });
+            const result = await synthTake(seg.text);
             providerUsed = result.providerUsed;
             rawPcm = extractPcmFromWav(result.buffer);
+            markDone(1, result.reused);
           }
           const pcm = applyMicroFade(rawPcm, 288);
           pcmBuffers.push(pcm);
@@ -4767,10 +4867,30 @@ app.post('/api/tts', async (req, res) => {
       segmentTimings,
     };
 
+    // The recording is complete: its kept takes are not needed any more (recording it again gives new takes)
+    try {
+      fs.rmSync(resumeDir, { recursive: true, force: true });
+    } catch {}
+    progress.done = progress.total;
+    progress.finished = true;
+    progress.updatedAt = Date.now();
     res.json(newRecord);
   } catch (error: any) {
     console.error('Error en /api/tts:', error);
-    res.status(500).json({ error: error.message || 'Error interno al sintetizar locución.' });
+    const p = progressId ? ttsRecordingProgress.get(progressId) : undefined;
+    const kept = p && p.done > 0;
+    if (p) {
+      p.finished = true;
+      p.error = error?.message || 'Error';
+      p.updatedAt = Date.now();
+    }
+    res.status(500).json({
+      error:
+        (error.message || 'Error interno al sintetizar locución.') +
+        (kept
+          ? ` Lo ya grabado (${p!.done} de ${p!.total} párrafos) queda guardado: al volver a pulsar «Generar» con el mismo guion y la misma voz se retoma desde ahí.`
+          : ''),
+    });
   }
 });
 
