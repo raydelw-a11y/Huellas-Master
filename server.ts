@@ -4360,7 +4360,9 @@ function convertWavToMp3(wavPath: string, mp3Path: string): Promise<boolean> {
  */
 async function cutTtsTakeAtParagraphsOnServer(
   pcm: Buffer,
-  paragraphs: string[]
+  paragraphs: string[],
+  /** Narration language: English takes are cut with the English model. */
+  language: 'es' | 'en' = 'es'
 ): Promise<{ pieces: Buffer[]; cuts: Array<{ start: number; end: number }>; anchorHitRate: number } | { error: string }> {
   if (paragraphs.length <= 1) return { pieces: [pcm], cuts: [], anchorHitRate: 1 };
   const tmpBase = path.join(os.tmpdir(), `huellas_tts_cut_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
@@ -4370,12 +4372,27 @@ async function cutTtsTakeAtParagraphsOnServer(
   try {
     const alignScriptPy = path.join(process.cwd(), 'scripts', 'align_voiceover_vosk.py');
     if (!fs.existsSync(alignScriptPy)) return { error: 'falta el alineador de palabras' };
-    const { pythonBin, modelDir } = await ensureVoskAlignerRuntime();
+    const { pythonBin, modelDir: spanishModelDir } = await ensureVoskAlignerRuntime();
+    const englishModelDir = path.join(path.dirname(spanishModelDir), VOSK_ENGLISH_MODEL);
+    const useEnglish = language === 'en' && fs.existsSync(path.join(englishModelDir, 'am', 'final.mdl'));
+    if (language === 'en' && !useEnglish) return { error: 'falta el modelo inglés del alineador' };
+    const modelDir = useEnglish ? englishModelDir : spanishModelDir;
     fs.writeFileSync(tmpWav, pcmToWav(pcm, 24000));
     fs.writeFileSync(tmpTxt, joinParagraphsForTake(paragraphs), 'utf8');
     await runExecFileAsync(
       pythonBin,
-      [alignScriptPy, '--audio', tmpWav, '--script-file', tmpTxt, '--model-dir', modelDir, '--output', tmpOut],
+      [
+        alignScriptPy,
+        '--audio',
+        tmpWav,
+        '--script-file',
+        tmpTxt,
+        '--model-dir',
+        modelDir,
+        '--output',
+        tmpOut,
+        ...(useEnglish ? ['--language', 'en'] : []),
+      ],
       { timeout: 240000, maxBuffer: 16 * 1024 * 1024 }
     );
     const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf8'));
@@ -4410,7 +4427,11 @@ app.post('/api/tts/paragraph-cuts', async (req, res) => {
       res.status(400).json({ ok: false, error: 'Faltan el audio o los párrafos.' });
       return;
     }
-    const cut = await cutTtsTakeAtParagraphsOnServer(Buffer.from(b64, 'base64'), paragraphs);
+    const cut = await cutTtsTakeAtParagraphsOnServer(
+      Buffer.from(b64, 'base64'),
+      paragraphs,
+      req.body?.language === 'en' ? 'en' : 'es'
+    );
     if ('error' in cut) {
       res.json({ ok: false, error: cut.error });
       return;
@@ -4497,7 +4518,8 @@ app.post('/api/tts', async (req, res) => {
       // Fewer requests: consecutive paragraphs joined by short pauses are recorded in one take and cut back into
       // paragraphs by the word aligner (Spanish). What cannot be cut with certainty is recorded one by one below.
       const takeOfSegment = new Map<number, Buffer>();
-      if (/^es/i.test(String(language || 'es-la'))) {
+      // (Spanish and English: the languages the word aligner has a model for)
+      if (/^(?:es|en)/i.test(String(language || 'es-la'))) {
         for (const group of groupTtsSegments(segments)) {
           if (group.textIdx.length < 2) continue;
           const paragraphs = group.textIdx.map((ix) => String(segments[ix].text || ''));
@@ -4511,7 +4533,11 @@ app.post('/api/tts', async (req, res) => {
               consistencyMode,
               customStyleDescription,
             });
-            const cut = await cutTtsTakeAtParagraphsOnServer(extractPcmFromWav(result.buffer), paragraphs);
+            const cut = await cutTtsTakeAtParagraphsOnServer(
+              extractPcmFromWav(result.buffer),
+              paragraphs,
+              /^en/i.test(String(language || '')) ? 'en' : 'es'
+            );
             if ('error' in cut) {
               console.warn(`[TTS Bloques] ${paragraphs.length} párrafos juntos sin corte seguro (${cut.error}); se graban uno por uno.`);
             } else {
@@ -4915,11 +4941,36 @@ async function ensureVoskAlignerRuntime(): Promise<{ pythonBin: string; modelDir
   return voskRuntimeInitPromise;
 }
 
+/** Vosk model of the English narration (English documentaries), next to the Spanish one. */
+const VOSK_ENGLISH_MODEL = 'vosk-model-small-en-us-0.15';
+
+/** Narration language of the documentary that owns a voice stem ('es' unless it is an English documentary). */
+function voiceLanguageForStem(docId: string | undefined, stem: string): 'es' | 'en' {
+  try {
+    const docs = readDocumentaries() || [];
+    const cleanStem = String(stem || '').trim();
+    const doc =
+      (docId ? docs.find((d: any) => d && d.id === docId) : null) ||
+      (cleanStem
+        ? docs.find((d: any) =>
+            [d?.masterAudioUrl, ...(Array.isArray(d?.audioTracks) ? d.audioTracks.map((t: any) => t?.url) : [])].some(
+              (u: any) => typeof u === 'string' && u.includes(cleanStem)
+            )
+          )
+        : null);
+    return docPrimaryLanguage(doc);
+  } catch {
+    return 'es';
+  }
+}
+
 async function alignTtsStemWithVosk(opts: {
   stem: string;
   mp3Path: string;
   voiceoverScript: string;
   force?: boolean;
+  /** Narration language (English documentaries use the English model and English number reading). */
+  language?: 'es' | 'en';
 }): Promise<{
   ok: boolean;
   cached: boolean;
@@ -4999,7 +5050,14 @@ async function alignTtsStemWithVosk(opts: {
       if (!fs.existsSync(alignScriptPy)) {
         throw new Error(`Aligner script not found at ${alignScriptPy}`);
       }
-      const { pythonBin, modelDir } = await ensureVoskAlignerRuntime();
+      const { pythonBin, modelDir: spanishModelDir } = await ensureVoskAlignerRuntime();
+      // English documentaries: English model and English reading of numbers (falls back to Spanish if missing)
+      const englishModelDir = path.join(path.dirname(spanishModelDir), VOSK_ENGLISH_MODEL);
+      const useEnglish = opts.language === 'en' && fs.existsSync(path.join(englishModelDir, 'am', 'final.mdl'));
+      if (opts.language === 'en' && !useEnglish) {
+        console.warn(`[VoskAligner] English model missing (${englishModelDir}); aligning ${cleanStem} with the Spanish one.`);
+      }
+      const modelDir = useEnglish ? englishModelDir : spanishModelDir;
       fs.writeFileSync(tmpScriptPath, scriptText, 'utf8');
 
       await runExecFileAsync(
@@ -5014,6 +5072,7 @@ async function alignTtsStemWithVosk(opts: {
           modelDir,
           '--output',
           tmpOutPath,
+          ...(useEnglish ? ['--language', 'en'] : []),
         ],
         { timeout: 300000, maxBuffer: 16 * 1024 * 1024 }
       );
@@ -5140,6 +5199,7 @@ function triggerBackgroundVoskAlignment(opts: {
         mp3Path: finalMp3Path,
         voiceoverScript: finalScript,
         force: false,
+        language: voiceLanguageForStem(opts.docId, finalStem),
       })
         .then(() => {
           // The sidecar exists now: let the next push carry it to GitHub with the voice
@@ -5181,6 +5241,7 @@ app.post('/api/editor/align-captions', async (req, res) => {
       mp3Path: resolved.mp3Path,
       voiceoverScript: resolved.voiceoverScript,
       force: Boolean(force),
+      language: voiceLanguageForStem(typeof docId === 'string' ? docId : undefined, resolved.stem),
     });
     res.json(result);
   } catch (err: any) {
@@ -8017,6 +8078,7 @@ app.post('/api/lang-versions/base', (req, res) => {
       hookSec,
       totalSec: endSec > 0 ? Math.max(0, endSec - hiddenSec) + hookSec : 0,
       source: 'editor',
+      hiddenRanges: ranges,
     });
     res.json({ ok: true, unchanged: false, at: info.at, hookSec: info.hookSec });
   } catch (err: any) {
@@ -10597,6 +10659,10 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         'aac',
         '-b:a',
         '256k',
+        // Language of the soundtrack, so YouTube reads the original language correctly (English documentaries
+        // "eng"; Spanish ones "spa"). Later re-encodes copy the stream tag.
+        '-metadata:s:a:0',
+        `language=${docPrimaryLanguage((readDocumentaries() || []).find((d: any) => d && d.id === docId)) === 'en' ? 'eng' : 'spa'}`,
         tempMuxOutputPath
       );
       // (second output of the same run: sound only)
@@ -10962,6 +11028,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         hookSec: langHookSec,
         totalSec,
         source,
+        hiddenRanges: brandSkipRanges,
       });
     };
     if (langStemOnly) {
@@ -30583,7 +30650,11 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const fontsDir = path.join(process.cwd(), 'data', 'fonts');
 
   // 1. Voice: one line at a time (the voice service allows 10 a minute)
-  const voiceCfg = { voice: String(doc.selectedVoice || 'Charon'), language: String(doc.selectedLanguage || 'es-la') };
+  // Trailers stay in Spanish for every documentary (an English documentary's own voice language is not used here)
+  const voiceCfg = {
+    voice: String(doc.selectedVoice || 'Charon'),
+    language: isDocEnglish(doc) ? 'es-la' : String(doc.selectedLanguage || 'es-la'),
+  };
   const voice: Array<TrailerVoiceLine & { file: string }> = [];
   for (let i = 0; i < recipe.lines.length; i++) {
     setStep(`Voz del tráiler: línea ${i + 1} de ${recipe.lines.length}`, Math.round((i / recipe.lines.length) * 30));
@@ -32072,7 +32143,19 @@ function buildHookBlockOrder(doc: any, scenesDoc: any): string {
     `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"gancho":{"lines":[{"text":"...","display":"...","clips":[1,2,3]},{"text":"...","clips":[4,5]},{"text":"...","clips":[6,7,8]},{"text":"...","clips":[9,10]},{"text":"...","clips":[11,12,13]},{"text":"...","clips":[14,15]}],"opening":[16],"progress":[{"clip":17,"label":"1929"},{"clip":18,"label":"1930"},{"clip":19,"label":"1931"}],"burst":[20,21,22,23],"word":"...","musicPrompt":"..."}}`,
     `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
   ].filter(Boolean);
-  return rules.join('   |   ');
+  const order = rules.join('   |   ');
+  // English documentaries: the gancho is written and spoken in English (its own lines, never translated)
+  return isDocEnglish(scenesDoc) || isDocEnglish(doc)
+    ? order
+        .replace('in neutral Latin American Spanish:', 'in natural American English:')
+        .replace('(never a greeting, never "en este video" or "hoy veremos")', '(never a greeting, never "in this video" or "today we will see")')
+        .replace('such as "prepárate" or "nada volverá a ser igual"', 'such as "get ready" or "nothing will ever be the same"')
+        .replace('("mil novecientos treinta")', '("nineteen thirty")')
+        .replace(
+          '"word" is ONE word or very short name in capitals',
+          '"word" is ONE proper name in capitals (it must read the same in every language)'
+        )
+    : order;
 }
 
 /** Saves a gancho's script as the documentary's draft (Gemini's, or the one edited on the page). Returns its instant. */

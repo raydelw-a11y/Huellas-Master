@@ -236,6 +236,8 @@ def levenshtein_distance(a: str, b: str) -> int:
 
 def expand_token_to_spoken_words(display_tok: str) -> List[str]:
     """Expand a visual Spanish token (numbers, years, Romans, abbreviations, compounds) into spoken words."""
+    if ALIGN_LANG == 'en':
+        return expand_token_english(display_tok)
     core = display_tok.strip('"\'«»()[]¡¿.,;:!?…—–')
     if not core:
         return []
@@ -316,6 +318,146 @@ def expand_token_to_spoken_words(display_tok: str) -> List[str]:
     return [clean] + suffix_words
 
 
+# --- English documentaries (--language en) -------------------------------------------------------------
+# The narration language of the documentary: 'es' (default, unchanged behaviour) or 'en'.
+ALIGN_LANG = 'es'
+
+EN_ONES = [
+    'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+    'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen',
+]
+EN_TENS = {20: 'twenty', 30: 'thirty', 40: 'forty', 50: 'fifty', 60: 'sixty', 70: 'seventy', 80: 'eighty', 90: 'ninety'}
+EN_ROMAN_ORDINALS: Dict[str, List[str]] = {
+    'II': ['the', 'second'], 'III': ['the', 'third'], 'IV': ['the', 'fourth'], 'V': ['the', 'fifth'],
+    'VI': ['the', 'sixth'], 'VII': ['the', 'seventh'], 'VIII': ['the', 'eighth'], 'IX': ['the', 'ninth'],
+    'X': ['the', 'tenth'], 'XI': ['the', 'eleventh'], 'XII': ['the', 'twelfth'], 'XIII': ['the', 'thirteenth'],
+    'XIV': ['the', 'fourteenth'], 'XV': ['the', 'fifteenth'], 'XVI': ['the', 'sixteenth'],
+}
+
+
+def integer_to_english_words(n: int) -> List[str]:
+    if n < 0:
+        return ['minus'] + integer_to_english_words(-n)
+    if n < 20:
+        return [EN_ONES[n]]
+    if n < 100:
+        tens, rem = (n // 10) * 10, n % 10
+        return [EN_TENS[tens]] + ([EN_ONES[rem]] if rem else [])
+    if n < 1000:
+        h, rem = n // 100, n % 100
+        return [EN_ONES[h], 'hundred'] + (integer_to_english_words(rem) if rem else [])
+    for size, name in ((10 ** 9, 'billion'), (10 ** 6, 'million'), (1000, 'thousand')):
+        if n >= size:
+            big, rem = n // size, n % size
+            return integer_to_english_words(big) + [name] + (integer_to_english_words(rem) if rem else [])
+    return [c for ch in str(n) for c in integer_to_english_words(int(ch))]
+
+
+def year_to_english_words(n: int) -> List[str]:
+    """How a narrator reads a year: 1928 -> nineteen twenty eight, 1905 -> nineteen oh five, 2001 -> two thousand one."""
+    if 2000 <= n <= 2009:
+        return ['two', 'thousand'] + ([EN_ONES[n - 2000]] if n > 2000 else [])
+    hi, lo = n // 100, n % 100
+    if lo == 0:
+        return integer_to_english_words(hi) + ['hundred']
+    if lo < 10:
+        return integer_to_english_words(hi) + ['oh', EN_ONES[lo]]
+    return integer_to_english_words(hi) + integer_to_english_words(lo)
+
+
+def english_phonetic_key(raw: str) -> str:
+    """Normalize an English word into a comparison key tolerant of ASR spelling variants."""
+    s = strip_accents_lower(raw or '')
+    s = ''.join(ch for ch in s if 'a' <= ch <= 'z')
+    if not s:
+        return ''
+    s = s.replace('ph', 'f').replace('ck', 'k').replace('gh', 'g').replace('wh', 'w')
+    s = re.sub(r'c([eiy])', r's\1', s)
+    s = s.replace('c', 'k').replace('q', 'k').replace('x', 'ks').replace('z', 's')
+    s = re.sub(r'e$', '', s) or s
+    dedup: List[str] = []
+    for ch in s:
+        if not dedup or dedup[-1] != ch:
+            dedup.append(ch)
+    return ''.join(dedup)
+
+
+def phonetic_key(raw: str) -> str:
+    return english_phonetic_key(raw) if ALIGN_LANG == 'en' else spanish_phonetic_key(raw)
+
+
+def expand_token_english(display_tok: str) -> List[str]:
+    """Expand a visual English token (numbers, years, Romans, abbreviations, compounds) into spoken words."""
+    core = display_tok.strip('"\'«»()[]¡¿.,;:!?…—–“”‘’')
+    if not core:
+        return []
+    low = core.lower()
+    fixed = {
+        'dr': ['doctor'], 'mr': ['mister'], 'mrs': ['missus'], 'ms': ['miss'], 'st': ['saint'], 'mt': ['mount'],
+        'gen': ['general'], 'col': ['colonel'], 'capt': ['captain'], 'lt': ['lieutenant'], 'sgt': ['sergeant'],
+        'u.s': ['u', 's'], 'u.s.': ['u', 's'], 'us': ['us'], 'u.k': ['u', 'k'], 'u.k.': ['u', 'k'],
+        'b.c': ['b', 'c'], 'b.c.': ['b', 'c'], 'bc': ['b', 'c'], 'a.d': ['a', 'd'], 'a.d.': ['a', 'd'],
+        'km²': ['square', 'kilometers'], 'km2': ['square', 'kilometers'],
+    }
+    key = low.rstrip('.')
+    if key in fixed:
+        return list(fixed[key])
+    suffix: List[str] = []
+    if core.endswith('%'):
+        core, suffix = core[:-1], ['percent']
+    elif re.fullmatch(r'[\d.,]+km', low):
+        core, suffix = core[:-2], ['kilometers']
+    elif re.fullmatch(r'[\d.,]+kg', low):
+        core, suffix = core[:-2], ['kilograms']
+    m_money = re.fullmatch(r'\$([\d.,]+)', core)
+    if m_money:
+        return expand_token_english(m_money.group(1)) + ['dollars'] + suffix
+    # Ordinals: 1st, 2nd, 19th
+    m_ord = re.fullmatch(r'(\d+)(st|nd|rd|th)', low)
+    if m_ord:
+        words = integer_to_english_words(int(m_ord.group(1)))
+        last = words[-1]
+        irregular = {'one': 'first', 'two': 'second', 'three': 'third', 'five': 'fifth', 'eight': 'eighth', 'nine': 'ninth', 'twelve': 'twelfth'}
+        if last in irregular:
+            words[-1] = irregular[last]
+        elif last.endswith('y'):
+            words[-1] = last[:-1] + 'ieth'
+        else:
+            words[-1] = last + 'th'
+        return words + suffix
+    # Thousands with commas: 1,500 / 70,000
+    if re.fullmatch(r'\d{1,3}(?:,\d{3})+', core):
+        return integer_to_english_words(int(core.replace(',', ''))) + suffix
+    # Decades: 1920s
+    m_dec = re.fullmatch(r'(\d{2,4})s', core)
+    if m_dec:
+        words = year_to_english_words(int(m_dec.group(1))) if len(m_dec.group(1)) == 4 else integer_to_english_words(int(m_dec.group(1)))
+        last = words[-1]
+        words[-1] = (last[:-1] + 'ies') if last.endswith('y') else (last + 's')
+        return words + suffix
+    if re.fullmatch(r'\d+', core):
+        val = int(core)
+        if len(core) == 4 and 1100 <= val <= 2099 and not suffix:
+            return year_to_english_words(val)
+        return integer_to_english_words(val) + suffix
+    m_dot = re.fullmatch(r'(\d+)\.(\d+)', core)
+    if m_dot:
+        frac = [EN_ONES[int(ch)] for ch in m_dot.group(2)]
+        return integer_to_english_words(int(m_dot.group(1))) + ['point'] + frac + suffix
+    if core in EN_ROMAN_ORDINALS:
+        return list(EN_ROMAN_ORDINALS[core])
+    if '-' in core or '/' in core:
+        out: List[str] = []
+        for part in [p for p in re.split(r'[-/]+', core) if p]:
+            out.extend(expand_token_english(part))
+        return out + suffix
+    # Contractions and possessives stay one word: didn't -> didnt, Columbus's -> columbuss
+    clean = strip_accents_lower(re.sub(r"[^a-zA-Z0-9À-ÿ]", '', core))
+    if not clean:
+        return suffix
+    return [clean] + suffix
+
+
 def tokenize_voiceover_script(raw_script: str) -> Tuple[List[dict], List[dict]]:
     """
     Tokenize voiceoverScript into display tokens with breakFlags and 1-to-M spoken atoms.
@@ -346,7 +488,7 @@ def tokenize_voiceover_script(raw_script: str) -> Tuple[List[dict], List[dict]]:
         for sw in spoken_list:
             atoms.append({
                 'word': sw,
-                'pkey': spanish_phonetic_key(sw),
+                'pkey': phonetic_key(sw),
                 'parentIdx': idx,
             })
 
@@ -493,7 +635,7 @@ def run_vosk_asr(pcm_bytes: bytes, model_dir: str) -> List[dict]:
                 if txt and txt != '[unk]':
                     stt_words.append({
                         'word': txt,
-                        'pkey': spanish_phonetic_key(txt),
+                        'pkey': phonetic_key(txt),
                         'start': float(w['start']),
                         'end': float(w['end']),
                         'conf': float(w.get('conf', 1.0)),
@@ -505,7 +647,7 @@ def run_vosk_asr(pcm_bytes: bytes, model_dir: str) -> List[dict]:
         if txt and txt != '[unk]':
             stt_words.append({
                 'word': txt,
-                'pkey': spanish_phonetic_key(txt),
+                'pkey': phonetic_key(txt),
                 'start': float(w['start']),
                 'end': float(w['end']),
                 'conf': float(w.get('conf', 1.0)),
@@ -818,7 +960,12 @@ def detect_slogan_split_bounds(
     ]
 
     match_end_idx = -1
-    for target in (['seguimos', 'sus', 'rastros'], ['deja', 'una', 'huella']):
+    targets = (
+        (['we', 'follow', 'its', 'trail'], ['leaves', 'a', 'trace'])
+        if ALIGN_LANG == 'en'
+        else (['seguimos', 'sus', 'rastros'], ['deja', 'una', 'huella'])
+    )
+    for target in targets:
         tlen = len(target)
         for i in range(0, max(0, len(norm_words) - tlen + 1)):
             if norm_words[i : i + tlen] == target and words_out[i + tlen - 1][2] <= 120.0:
@@ -927,7 +1074,10 @@ def main() -> int:
     parser.add_argument('--script-file', required=True, help='Path to UTF-8 voiceoverScript text file')
     parser.add_argument('--model-dir', required=True, help='Path to vosk-model-small-es-0.42 directory')
     parser.add_argument('--output', required=True, help='Output .align.json path')
+    parser.add_argument('--language', default='es', choices=['es', 'en'], help='Narration language of the documentary')
     args = parser.parse_args()
+    global ALIGN_LANG
+    ALIGN_LANG = args.language
 
     try:
         summary = align_voiceover(args.audio, args.script_file, args.model_dir, args.output)

@@ -481,6 +481,18 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
               <g transform={`rotate(${b.angle} ${b.x + b.w / 2} ${b.y + b.h / 2})`}>
                 <rect x={b.x} y={b.y + 3} width={b.w} height={b.h} fill="#000" fillOpacity={0.45} style={{ filter: 'blur(2.5px)' }} />
                 <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={pal.tape} fillOpacity={0.92} />
+                {N.icon && (
+                  <g opacity={clamp01((tv - N.icon.appearSec) / 0.25)}>
+                    {N.icon.polygons.map((poly, i) => (
+                      <polygon
+                        key={`ti${i}`}
+                        points={poly.map(([x, y]) => `${x},${y}`).join(' ')}
+                        fill={pal.tapeText}
+                        strokeLinejoin="round"
+                      />
+                    ))}
+                  </g>
+                )}
                 {N.rows.map((row, i) => (
                   <TextRow key={i} row={row} t={tv} withShadow={false} design={design} pal={pal} />
                 ))}

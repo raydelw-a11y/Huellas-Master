@@ -45,6 +45,11 @@ export interface QuoteCardGraphic extends DocGraphicBase {
   highlight?: string;
   /** Who wrote it and where: "Bartolomé de las Casas, Historia de las Indias, 1527". */
   source: string;
+  /**
+   * Show the source as it is, without the Spanish "Fuente:" label (new documentaries: "Name, year" reads the
+   * same in every language).
+   */
+  plainSource?: boolean;
   side?: 'left' | 'right' | 'center';
   /** Height of the card's centre, percent of the frame (default 45; 42 in 9:16): lower it to clear a face. */
   yPct?: number;
@@ -147,6 +152,11 @@ export interface NameTagGraphic extends DocGraphicBase {
   kind: 'name_tag';
   name: string;
   role?: string;
+  /**
+   * Trade icon drawn before the name (documentaries created after the language selector use name + icon
+   * instead of a written role, so the tag reads the same in every language).
+   */
+  icon?: TradeIcon;
   /** Point the red line goes to, marked in `targetAspect` (no line in the other format). */
   target?: RoutePoint | null;
   targetAspect?: '16:9' | '9:16';
@@ -528,7 +538,7 @@ export function layoutQuoteCard(
   const quote = normalizeQuoteText(g.quote);
   const textW = w - 2 * pad;
   const qRows = wrapWords(quote, textW, (s) => measure(s, 'Georgia', fontPx));
-  const srcText = g.source ? `Fuente: ${String(g.source).trim()}` : '';
+  const srcText = g.source ? (g.plainSource ? String(g.source).trim() : `Fuente: ${String(g.source).trim()}`) : '';
   const sRows = srcText ? wrapWords(srcText, textW, (s) => measure(s, 'Georgia', srcPx)) : [];
   const srcGap = sRows.length ? 10 : 0;
   const h = pad + qRows.length * lineH + srcGap + sRows.length * srcLineH + pad;
@@ -848,6 +858,8 @@ export interface NameTagLayout {
   box: { x: number; y: number; w: number; h: number; angle: number };
   rows: GraphicTextRow[];
   line: { x1: number; y1: number; x2: number; y2: number; t0: number; t1: number } | null;
+  /** Trade icon before the name (stage px, same rotation as the box); it fades in with the first letter. */
+  icon: { polygons: Array<Array<[number, number]>>; appearSec: number } | null;
 }
 
 export function layoutNameTag(
@@ -873,10 +885,15 @@ export function layoutNameTag(
     ...roleRows.map((r) => measure(r, 'Courier New', rolePx)),
     40
   );
-  const w = textW + 2 * padX;
   const nameLh = namePx * 1.3;
   const roleLh = rolePx * 1.35;
-  const h = padY * 2 + nameRows.length * nameLh + (roleRows.length ? 3 + roleRows.length * roleLh : 0);
+  const textH = nameRows.length * nameLh + (roleRows.length ? 3 + roleRows.length * roleLh : 0);
+  // Trade icon (new documentaries): a square as tall as the text, before it
+  const tradeIcon = g.icon ? normalizeTradeIcon(g.icon) : '';
+  const iconSize = tradeIcon ? Math.max(namePx * 1.25, Math.min(textH, namePx * 2.2)) : 0;
+  const iconGap = tradeIcon ? 9 : 0;
+  const w = textW + 2 * padX + iconSize + iconGap;
+  const h = padY * 2 + Math.max(textH, iconSize);
   const hasTarget = Boolean(g.target) && (g.targetAspect || '16:9') === aspect;
   let x: number;
   let y: number;
@@ -916,8 +933,8 @@ export function layoutNameTag(
       letterSpacingEm: 0,
       color: DOC_GRAPHIC_COLORS.tapeText,
       anchor: 'start',
-      x: x + padX,
-      yCenter: y + padY + (i + 0.5) * nameLh,
+      x: x + padX + iconSize + iconGap,
+      yCenter: y + padY + Math.max(0, (iconSize - textH) / 2) + (i + 0.5) * nameLh,
       charAppear: appear,
     });
   });
@@ -930,8 +947,8 @@ export function layoutNameTag(
       letterSpacingEm: 0,
       color: DOC_GRAPHIC_COLORS.tapeRole,
       anchor: 'start',
-      x: x + padX,
-      yCenter: y + padY + nameRows.length * nameLh + 3 + (i + 0.5) * roleLh,
+      x: x + padX + iconSize + iconGap,
+      yCenter: y + padY + Math.max(0, (iconSize - textH) / 2) + nameRows.length * nameLh + 3 + (i + 0.5) * roleLh,
       appearSec: Number((typedEnd + 0.1).toFixed(3)),
       appearFadeSec: 0.3,
     });
@@ -943,7 +960,221 @@ export function layoutNameTag(
     const ly = fromRight || tx < x ? y + h / 2 : y + h;
     line = { x1: lx, y1: ly, x2: tx, y2: ty, t0: Number((t0 + 0.1).toFixed(3)), t1: Number((t0 + 0.45).toFixed(3)) };
   }
-  return { box: { x, y, w, h, angle: -1.5 }, rows, line };
+  const icon = tradeIcon
+    ? {
+        polygons: tradeIconPolygons(tradeIcon, iconSize * 0.92, x + padX + iconSize / 2, y + h / 2),
+        appearSec: Number(t0.toFixed(3)),
+      }
+    : null;
+  return { box: { x, y, w, h, angle: -1.5 }, rows, line, icon };
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Trade icons of the name tags (language-neutral: a pictogram instead of a written role)
+// ---------------------------------------------------------------------------------------------------
+
+export const TRADE_ICONS = [
+  'ruler',
+  'soldier',
+  'priest',
+  'scientist',
+  'doctor',
+  'engineer',
+  'worker',
+  'sailor',
+  'explorer',
+  'merchant',
+  'politician',
+  'writer',
+  'judge',
+  'farmer',
+  'aviator',
+  'scholar',
+  'artist',
+  'person',
+] as const;
+export type TradeIcon = (typeof TRADE_ICONS)[number];
+
+/** Names shown in the editor's selector. */
+export const TRADE_ICON_LABELS: Record<TradeIcon, string> = {
+  ruler: '👑 Rey, reina, gobernante',
+  soldier: '⚔️ Soldado, militar',
+  priest: '✝️ Religioso',
+  scientist: '⚗️ Científico',
+  doctor: '➕ Médico, enfermera',
+  engineer: '⚙️ Ingeniero, inventor',
+  worker: '🔨 Obrero, constructor',
+  sailor: '⚓ Marinero, capitán',
+  explorer: '🧭 Explorador',
+  merchant: '💰 Comerciante, banquero',
+  politician: '🏛️ Político',
+  writer: '🪶 Escritor, periodista',
+  judge: '⚖️ Juez, abogado',
+  farmer: '🌾 Agricultor',
+  aviator: '✈️ Aviador',
+  scholar: '📖 Erudito, maestro',
+  artist: '🖌️ Artista',
+  person: '👤 Persona',
+};
+
+const TRADE_ICON_SYNONYMS: Record<string, TradeIcon> = {
+  king: 'ruler', queen: 'ruler', emperor: 'ruler', monarch: 'ruler', crown: 'ruler',
+  warrior: 'soldier', general: 'soldier', military: 'soldier', sword: 'soldier',
+  monk: 'priest', nun: 'priest', bishop: 'priest', pope: 'priest', religious: 'priest',
+  chemist: 'scientist', physicist: 'scientist', researcher: 'scientist',
+  nurse: 'doctor', physician: 'doctor', surgeon: 'doctor', medic: 'doctor',
+  inventor: 'engineer', architect: 'engineer',
+  builder: 'worker', laborer: 'worker', labourer: 'worker', miner: 'worker',
+  captain: 'sailor', navigator: 'sailor', admiral: 'sailor',
+  conqueror: 'explorer', traveler: 'explorer', traveller: 'explorer',
+  banker: 'merchant', trader: 'merchant', businessman: 'merchant',
+  president: 'politician', governor: 'politician', mayor: 'politician', diplomat: 'politician', senator: 'politician',
+  journalist: 'writer', poet: 'writer', author: 'writer', chronicler: 'writer', reporter: 'writer',
+  lawyer: 'judge',
+  peasant: 'farmer',
+  pilot: 'aviator',
+  teacher: 'scholar', professor: 'scholar', historian: 'scholar',
+  painter: 'artist', sculptor: 'artist', musician: 'artist',
+  man: 'person', woman: 'person', child: 'person', other: 'person',
+};
+
+/** A trade icon id from Gemini's answer or the selector ("" when it is not one). */
+export function normalizeTradeIcon(raw: unknown): TradeIcon | '' {
+  const key = String(raw || '').trim().toLowerCase().replace(/^icon\s*[:=]\s*/, '').replace(/[^a-z]/g, '');
+  if (!key) return '';
+  if ((TRADE_ICONS as readonly string[]).includes(key)) return key as TradeIcon;
+  return TRADE_ICON_SYNONYMS[key] || '';
+}
+
+type Poly = Array<[number, number]>;
+const rectPoly = (x0: number, y0: number, x1: number, y1: number): Poly => [
+  [x0, y0],
+  [x1, y0],
+  [x1, y1],
+  [x0, y1],
+];
+const circlePoly = (cx: number, cy: number, r: number, n = 18): Poly =>
+  Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)] as [number, number];
+  });
+const gearPoly = (): Poly => {
+  const pts: Poly = [];
+  const teeth = 8;
+  for (let i = 0; i < teeth; i++) {
+    const a0 = (i / teeth) * Math.PI * 2;
+    const step = (Math.PI * 2) / teeth;
+    for (const [f, r] of [
+      [0, 0.34],
+      [0.2, 0.34],
+      [0.28, 0.47],
+      [0.62, 0.47],
+      [0.7, 0.34],
+    ] as Array<[number, number]>) {
+      const a = a0 + f * step;
+      pts.push([r * Math.cos(a), r * Math.sin(a)]);
+    }
+  }
+  return pts;
+};
+const grainPoly = (cx: number, cy: number, dir: number): Poly => [
+  [cx, cy - 0.11],
+  [cx + 0.09 * dir, cy - 0.02],
+  [cx, cy + 0.08],
+  [cx - 0.03 * dir, cy - 0.02],
+];
+
+/** Pictograms in a unit box centred on 0,0 (filled polygons, no holes; y grows downwards). */
+const TRADE_ICON_SHAPES: Record<TradeIcon, Poly[]> = {
+  ruler: [
+    [[-0.46, 0.3], [-0.46, -0.16], [-0.24, 0.06], [0, -0.34], [0.24, 0.06], [0.46, -0.16], [0.46, 0.3]],
+    rectPoly(-0.46, 0.34, 0.46, 0.44),
+  ],
+  soldier: [
+    [[0, -0.5], [0.06, -0.4], [0.06, 0.14], [-0.06, 0.14], [-0.06, -0.4]],
+    rectPoly(-0.24, 0.14, 0.24, 0.22),
+    rectPoly(-0.045, 0.22, 0.045, 0.4),
+    circlePoly(0, 0.44, 0.07, 10),
+  ],
+  priest: [
+    [[-0.08, -0.46], [0.08, -0.46], [0.08, -0.24], [0.3, -0.24], [0.3, -0.08], [0.08, -0.08], [0.08, 0.46], [-0.08, 0.46], [-0.08, -0.08], [-0.3, -0.08], [-0.3, -0.24], [-0.08, -0.24]],
+  ],
+  scientist: [
+    [[-0.08, -0.4], [0.08, -0.4], [0.08, -0.1], [0.38, 0.38], [0.32, 0.45], [-0.32, 0.45], [-0.38, 0.38], [-0.08, -0.1]],
+    rectPoly(-0.15, -0.47, 0.15, -0.39),
+  ],
+  doctor: [
+    [[-0.12, -0.42], [0.12, -0.42], [0.12, -0.12], [0.42, -0.12], [0.42, 0.12], [0.12, 0.12], [0.12, 0.42], [-0.12, 0.42], [-0.12, 0.12], [-0.42, 0.12], [-0.42, -0.12], [-0.12, -0.12]],
+  ],
+  engineer: [gearPoly()],
+  worker: [
+    [[-0.4, -0.44], [0.2, -0.44], [0.26, -0.36], [0.2, -0.22], [-0.4, -0.22], [-0.46, -0.33]],
+    rectPoly(-0.07, -0.22, 0.07, 0.47),
+  ],
+  sailor: [
+    circlePoly(0, -0.39, 0.08, 10),
+    rectPoly(-0.05, -0.32, 0.05, 0.36),
+    rectPoly(-0.24, -0.24, 0.24, -0.16),
+    [[-0.44, 0.02], [-0.34, -0.02], [-0.24, 0.24], [0, 0.32], [0.24, 0.24], [0.34, -0.02], [0.44, 0.02], [0.32, 0.34], [0, 0.46], [-0.32, 0.34]],
+  ],
+  explorer: [
+    [[0, -0.5], [0.11, -0.11], [0.5, 0], [0.11, 0.11], [0, 0.5], [-0.11, 0.11], [-0.5, 0], [-0.11, -0.11]],
+  ],
+  merchant: [
+    [[-0.12, -0.46], [0.12, -0.46], [0.07, -0.3], [0.3, -0.12], [0.42, 0.18], [0.32, 0.44], [-0.32, 0.44], [-0.42, 0.18], [-0.3, -0.12], [-0.07, -0.3]],
+  ],
+  politician: [
+    [[-0.48, -0.16], [0, -0.46], [0.48, -0.16]],
+    rectPoly(-0.38, -0.12, -0.26, 0.32),
+    rectPoly(-0.06, -0.12, 0.06, 0.32),
+    rectPoly(0.26, -0.12, 0.38, 0.32),
+    rectPoly(-0.48, 0.34, 0.48, 0.45),
+  ],
+  writer: [
+    [[0.44, -0.47], [0.12, -0.32], [-0.1, -0.04], [-0.2, 0.18], [-0.4, 0.47], [-0.15, 0.17], [0.12, 0.05], [0.32, -0.18]],
+  ],
+  judge: [
+    rectPoly(-0.04, -0.42, 0.04, 0.38),
+    rectPoly(-0.44, -0.3, 0.44, -0.23),
+    rectPoly(-0.24, 0.37, 0.24, 0.45),
+    rectPoly(-0.33, -0.25, -0.31, 0.02),
+    rectPoly(0.31, -0.25, 0.33, 0.02),
+    [[-0.47, 0.02], [-0.17, 0.02], [-0.24, 0.14], [-0.4, 0.14]],
+    [[0.17, 0.02], [0.47, 0.02], [0.4, 0.14], [0.24, 0.14]],
+  ],
+  farmer: [
+    rectPoly(-0.025, -0.16, 0.025, 0.48),
+    grainPoly(0, -0.34, 1),
+    grainPoly(0.02, -0.2, 1),
+    grainPoly(-0.02, -0.2, -1),
+    grainPoly(0.02, -0.04, 1),
+    grainPoly(-0.02, -0.04, -1),
+    grainPoly(0.02, 0.12, 1),
+    grainPoly(-0.02, 0.12, -1),
+  ],
+  aviator: [
+    [[-0.06, -0.48], [0.06, -0.48], [0.07, 0.38], [-0.07, 0.38]],
+    [[-0.48, 0.04], [0, -0.14], [0.48, 0.04], [0.48, 0.13], [0, 0.0], [-0.48, 0.13]],
+    rectPoly(-0.2, 0.36, 0.2, 0.44),
+  ],
+  scholar: [
+    [[-0.47, -0.3], [-0.03, -0.22], [-0.03, 0.38], [-0.47, 0.3]],
+    [[0.03, -0.22], [0.47, -0.3], [0.47, 0.3], [0.03, 0.38]],
+  ],
+  artist: [
+    [[0.42, -0.48], [0.48, -0.42], [0.02, 0.08], [-0.06, 0.0]],
+    [[-0.06, 0.02], [0.04, 0.12], [-0.06, 0.3], [-0.3, 0.46], [-0.42, 0.42], [-0.26, 0.2]],
+  ],
+  person: [
+    circlePoly(0, -0.24, 0.2, 18),
+    [[-0.44, 0.46], [-0.4, 0.16], [-0.2, 0.03], [0.2, 0.03], [0.4, 0.16], [0.44, 0.46]],
+  ],
+};
+
+/** A trade icon's polygons in stage px, centred at (cx, cy), `size` px wide. */
+export function tradeIconPolygons(icon: TradeIcon, size: number, cx: number, cy: number): Poly[] {
+  const shape = TRADE_ICON_SHAPES[icon] || TRADE_ICON_SHAPES.person;
+  return shape.map((poly) => poly.map(([px, py]) => [cx + px * size, cy + py * size] as [number, number]));
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -1134,12 +1365,35 @@ function tokenAtOffset(tokens: TimedToken[], offset: number): TimedToken | null 
 }
 
 const MONTHS = 'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre';
+const MONTHS_EN = 'January|February|March|April|May|June|July|August|September|October|November|December';
+const MONTH_NUMBER: Record<string, number> = {
+  enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9,
+  octubre: 10, noviembre: 11, diciembre: 12, january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
+  july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
+};
+/**
+ * Month abbreviations that read the same in Spanish and English; January, April, August and December do not
+ * (ENE/JAN, ABR/APR, AGO/AUG, DIC/DEC), so those dates show the year alone.
+ */
+const UNIVERSAL_MONTH: Record<number, string> = { 2: 'FEB', 3: 'MAR', 5: 'MAY', 6: 'JUN', 7: 'JUL', 9: 'SEPT', 10: 'OCT', 11: 'NOV' };
+
+/** A date that reads the same in every language: "SEPT 2001", or the year alone ("1513"); BC years as "−500". */
+export function universalDateText(year: string | number, month?: string | number | null, bc = false): string {
+  const y = String(year || '').trim();
+  if (!y) return '';
+  const yearText = bc ? `−${y}` : y;
+  const mNum = typeof month === 'number' ? month : MONTH_NUMBER[String(month || '').toLowerCase()] || 0;
+  const abbr = UNIVERSAL_MONTH[mNum];
+  return abbr ? `${abbr} ${yearText}` : yearText;
+}
 
 export interface DateCardSuggestion {
   startSec: number;
   line1: string;
   line2: string;
   spoken: string;
+  /** The opening triad ("Año 1513, Darién, Panamá." / "1928, London, England."). */
+  opening?: boolean;
 }
 
 /**
@@ -1149,23 +1403,43 @@ export interface DateCardSuggestion {
  */
 export function detectDateCardSuggestions(
   captions: TimedCaptionLike[],
-  opts: { skipBeforeSec?: number; minGapSec?: number; max?: number; legacy?: boolean } = {}
+  opts: {
+    skipBeforeSec?: number;
+    minGapSec?: number;
+    max?: number;
+    legacy?: boolean;
+    /**
+     * Documentaries created after the language selector: dates written so they read the same in every
+     * language ("SEPT 2001", "1513"), and English narration is searched too.
+     */
+    neutral?: boolean;
+  } = {}
 ): DateCardSuggestion[] {
   const { text, tokens } = buildTokenStream(captions);
   if (!text) return [];
+  const neutral = Boolean(opts.neutral);
   const found: Array<DateCardSuggestion & { prio: number }> = [];
-  const bc = (s?: string) => (s && /antes/i.test(s) ? ' A. C.' : '');
-  const push = (index: number, line1: string, line2: string, spoken: string, prio: number) => {
+  const isBc = (s?: string) => Boolean(s && /antes|B\.?\s?C\.?/i.test(s));
+  const bc = (s?: string) => (isBc(s) ? ' A. C.' : '');
+  const yearText = (year: string, era?: string) => (neutral ? universalDateText(year, null, isBc(era)) : `${year}${bc(era)}`);
+  const push = (index: number, line1: string, line2: string, spoken: string, prio: number, opening = false) => {
     const tk = tokenAtOffset(tokens, index);
     if (!tk) return;
-    found.push({ startSec: Math.max(0, Number((tk.at - 0.1).toFixed(2))), line1, line2, spoken, prio });
+    found.push({
+      startSec: Math.max(0, Number((tk.at - 0.1).toFixed(2))),
+      line1,
+      line2,
+      spoken,
+      prio,
+      ...(opening ? { opening: true } : {}),
+    });
   };
   // 1) "Año 1513, Darién, Panamá."
   const triad = /\bA[ñn]o\s+(\d{1,4})(\s+(?:antes|despu[eé]s)\s+de\s+Cristo)?\s*,\s*([^.;:?!]{3,70})[.;]/gi;
   for (const m of text.matchAll(triad)) {
     // A short place list ("Darién, Panamá"), not the start of a long sentence
     const place = m[3].trim();
-    push(m.index || 0, `${m[1]}${bc(m[2])}`, place.split(/\s+/).length <= 6 ? place : '', m[0], 3);
+    push(m.index || 0, yearText(m[1], m[2]), place.split(/\s+/).length <= 6 ? place : '', m[0], 3, true);
   }
   // 2) "29 de septiembre de 1513" / "primero de mayo de 1520"
   const full = new RegExp(
@@ -1173,9 +1447,47 @@ export function detectDateCardSuggestions(
     'gi'
   );
   for (const m of text.matchAll(full)) {
+    if (neutral) {
+      // A day without a year cannot be written the same way in every language: no card
+      if (m[3]) push(m.index || 0, universalDateText(m[3], m[2], isBc(m[4])), '', m[0], 2);
+      continue;
+    }
     const day = /primero/i.test(m[1]) ? '1' : m[1];
     const line1 = `${day} de ${m[2]}${m[3] ? ` de ${m[3]}${bc(m[4])}` : ''}`;
     push(m.index || 0, line1, '', m[0], m[3] ? 2 : 1);
+  }
+  if (neutral) {
+    // English narration (English documentaries)
+    // 1) "1928, London, England." opening a sentence
+    const triadEn = /(?:^|[.?!]\s+)((\d{3,4})(\s*(?:BC|B\.C\.|AD|A\.D\.))?\s*,\s*([^.;:?!]{3,70})[.;])/g;
+    for (const m of text.matchAll(triadEn)) {
+      const place = m[4].trim();
+      const idx = (m.index || 0) + m[0].indexOf(m[1]);
+      push(idx, yearText(m[2], m[3]), place.split(/\s+/).length <= 6 ? place : '', m[1], 3, true);
+    }
+    // 2) "September 11, 2001" / "11 September 2001" / "the 1st of May, 1520"
+    const fullEn = new RegExp(
+      `\\b(?:(${MONTHS_EN})\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+(\\d{3,4})|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTHS_EN}),?\\s+(\\d{3,4}))`,
+      'g'
+    );
+    for (const m of text.matchAll(fullEn)) {
+      const month = m[1] || m[3];
+      const year = m[2] || m[4];
+      push(m.index || 0, universalDateText(year, month), '', m[0], 2);
+    }
+    // 3) "In 1520," at the start of a sentence
+    const yearLeadEn =
+      /(?:^|[.?!]\s+)((?:In|By|From|During|Until|Since|Around|Toward|Towards)\s+(?:the\s+year\s+)?(\d{3,4})(\s*(?:BC|B\.C\.))?)\b/g;
+    for (const m of text.matchAll(yearLeadEn)) {
+      const idx = (m.index || 0) + m[0].indexOf(m[1]);
+      push(idx, yearText(m[2], m[3]), '', m[1], 0);
+    }
+    // 4) "Between 1522 and 1523," at the start of a sentence
+    const spanEn = /(?:^|[.?!]\s+)((?:Between|From)\s+(\d{3,4})\s+(?:and|to)\s+(\d{3,4}))\b/g;
+    for (const m of text.matchAll(spanEn)) {
+      const idx = (m.index || 0) + m[0].indexOf(m[1]);
+      push(idx, `${m[2]} – ${m[3]}`, '', m[1], 0);
+    }
   }
   // 3) "En 1520," at the start of a sentence (also "Durante", "Hasta", "A partir de" since v3; `legacy` is the
   // older search, used to tell which cards an earlier search already made)
@@ -1184,7 +1496,7 @@ export function detectDateCardSuggestions(
     : /(?:^|[.?!]\s+)((?:En|Hacia|Para|Desde|Durante|Hasta|A\s+partir\s+de)\s+(?:el\s+a[ñn]o\s+)?(\d{3,4})(\s+(?:antes|despu[eé]s)\s+de\s+Cristo)?)\b/g;
   for (const m of text.matchAll(yearLead)) {
     const idx = (m.index || 0) + m[0].indexOf(m[1]);
-    push(idx, `${m[2]}${bc(m[3])}`, '', m[1], 0);
+    push(idx, yearText(m[2], m[3]), '', m[1], 0);
   }
   // 4) "Entre 1522 y 1523," at the start of a sentence: a span of years
   if (!opts.legacy) {
@@ -1220,7 +1532,13 @@ export function detectDateCardSuggestions(
     out.length > max
       ? Array.from({ length: max }, (_, i) => out[Math.round((i * (out.length - 1)) / Math.max(1, max - 1))])
       : out;
-  return kept.map(({ startSec, line1, line2, spoken }) => ({ startSec, line1, line2, spoken }));
+  return kept.map(({ startSec, line1, line2, spoken, opening }) => ({
+    startSec,
+    line1,
+    line2,
+    spoken,
+    ...(opening ? { opening } : {}),
+  }));
 }
 
 const foldForMatch = (s: string) =>
@@ -1228,6 +1546,11 @@ const foldForMatch = (s: string) =>
     .toLocaleLowerCase('es-ES')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
+    // Marks inside a word or a number join it, so a caption token ("didn't", "twenty-two", "1,500") and the
+    // same words in a phrase fold the same way (English narration; harmless for Spanish)
+    .replace(/([a-z0-9ñ])['’]([a-z0-9ñ])/g, '$1$2')
+    .replace(/([a-z0-9ñ])-([a-z0-9ñ])/g, '$1$2')
+    .replace(/(\d)[.,](?=\d{3}\b)/g, '$1')
     .replace(/[^a-z0-9ñ\s]/g, ' ')
     .split(/\s+/)
     .filter(Boolean);
@@ -1639,6 +1962,11 @@ export function assignNameTagSlots(graphics: DocGraphic[]): DocGraphic[] {
 export interface ResearchScreenQuote {
   quote: string;
   source: string;
+  /**
+   * The same quote in the narration's language, as the narrator says it (new documentaries keep the quote in
+   * its original language on screen and write the spoken version after "||").
+   */
+  spoken?: string;
 }
 
 /**
@@ -1654,10 +1982,12 @@ export function parseResearchScreenQuotes(research: string): ResearchScreenQuote
   const out: ResearchScreenQuote[] = [];
   let started = false;
   for (const raw of lines) {
-    const line = raw.replace(/\*\*/g, '').replace(/^\s*[-*•]\s*/, '').trim();
-    if (!line) {
+    const fullLine = raw.replace(/\*\*/g, '').replace(/^\s*[-*•]\s*/, '').trim();
+    if (!fullLine) {
       continue;
     }
+    // «original» — Autor, año [n] || version the narration says (new documentaries)
+    const [line, spokenRaw = ''] = fullLine.split(/\s*\|\|\s*/);
     // Next sub-section or section: stop
     if (started && /^(?:#+\s*)?(?:REFERENCIAS|CIFRAS\s+EN\s+CONFLICTO|\d+\.\s+[A-ZÁÉÍÓÚ]{4,}|[A-ZÁÉÍÓÚÑ ]{8,}:?$)/.test(line)) break;
     const m = /^(?:\d+[.)]\s*)?[«"“](.+?)[»"”]\s*[—–-]+\s*(.+?)\s*$/.exec(line);
@@ -1667,7 +1997,12 @@ export function parseResearchScreenQuotes(research: string): ResearchScreenQuote
     }
     started = true;
     const source = m[2].replace(/(?:\s*\[\d+\])+\s*\.?\s*$/, '').replace(/[.\s]+$/, '').trim();
-    out.push({ quote: m[1].trim(), source });
+    const spoken = spokenRaw
+      .replace(/(?:\s*\[\d+\])+\s*\.?\s*$/, '')
+      .trim()
+      .replace(/^[«"“<]+|[»"”>]+$/g, '')
+      .trim();
+    out.push({ quote: m[1].trim(), source, ...(spoken && spoken !== m[1].trim() ? { spoken } : {}) });
     if (out.length >= 12) break;
   }
   return out;
@@ -1716,6 +2051,7 @@ export function sanitizeDocGraphics(raw: unknown): DocGraphic[] {
         quote: String(it.quote || ''),
         highlight: String(it.highlight || ''),
         source: String(it.source || ''),
+        ...(it.plainSource ? { plainSource: true } : {}),
         side: it.side === 'left' || it.side === 'center' ? it.side : 'right',
         ...(Number.isFinite(Number(it.yPct)) && it.yPct !== null && it.yPct !== '' ? { yPct: clamp(Number(it.yPct), 15, 85) } : {}),
         ...(it.anchorSpoken ? { anchorSpoken: String(it.anchorSpoken) } : {}),
@@ -1755,6 +2091,7 @@ export function sanitizeDocGraphics(raw: unknown): DocGraphic[] {
         kind: 'name_tag',
         name: String(it.name || ''),
         role: String(it.role || ''),
+        ...(normalizeTradeIcon(it.icon) ? { icon: normalizeTradeIcon(it.icon) as TradeIcon } : {}),
         target: tgt,
         ...(tgt ? { targetAspect: it.targetAspect === '9:16' ? '9:16' : '16:9' } : {}),
         ...(it.anchorSpoken ? { anchorSpoken: String(it.anchorSpoken) } : {}),

@@ -5249,12 +5249,18 @@ const WEAK_END_WORDS = new Set([
   'muy','tan','ya','y','e','o','u','ni','que','quien','cuyo','cuya','cuyos','cuyas',
   'san','santa','santo','don','doña','dona','siglo','año','ano','rey','reina','princesa',
   'príncipe','principe','duque','conde','papa','obispo','tratado','castillo',
+  // English narration (English documentaries): these words never end a caption line either
+  'the','an','of','to','in','on','at','for','with','by','from','into','onto','and','or','nor','but',
+  'his','her','its','their','our','my','your','this','these','those','is','was','were','be',
+  'saint','st','mr','mrs','dr','sir','lord','king','queen','prince','princess','century','year',
 ]);
 
 const CLAUSE_STARTERS = new Set([
   'y','e','o','u','ni','pero','sino','aunque','donde','cuando','como','mientras',
   'hasta','desde','para','por','según','segun','hacia','contra','sobre','entre',
   'sin','tras','ante','bajo','que','quien','cuyo','cuya',
+  'and','but','or','nor','although','where','when','while','because','which','who','whose',
+  'until','since','after','before','though',
 ]);
 
 function cleanWordLower(w: string): string {

@@ -61,10 +61,61 @@ const NEUTRAL_THUMBNAIL_RULES: Rule[] = [
   ['<THIRD 2 TO 4 WORD UPPERCASE SPANISH HOOK>', '<THIRD UNIVERSAL UPPERCASE TEXT (numbers, years, proper names or acronyms)>'],
 ];
 
-/** Thumbnail text that reads the same in every language (documentaries created after the language selector). */
-export function neutralizeScreenTextInPrompt(prompt: string, stageNumber: number): string {
+const TRADE_ICON_LIST =
+  'ruler, soldier, priest, scientist, doctor, engineer, worker, sailor, explorer, merchant, politician, writer, judge, farmer, aviator, scholar, artist, person';
+
+/** On-screen graphics block of Stage 8 (Etapa 6): names with a trade icon, figure-only theses, symbol stamps. */
+const NEUTRAL_GRAPHICS_RULES: Rule[] = [
+  ["<the person's name as it should appear on screen>", "<the person's name as it should appear on screen, in its usual written form>"],
+  [
+    /<who they were as a short index-card label of at most 5 Spanish words: role first[^\n]*?add the age only when the narration states it and it matters>/,
+    `<ONE trade icon id for what the person was, chosen ONLY from: ${TRADE_ICON_LIST} (write "person" when none fits). Never a written role: YouTube dubs this video into many languages and the tag must read the same in all of them>`,
+  ],
+  [
+    '| <the old belief, at most 8 Spanish words> | <what really happened, at most 8 Spanish words>',
+    '| <the old figure, year or proper name ONLY, written with digits or the name (e.g., "1 000", "1492")> | <the real figure, year or proper name, same format (e.g., "2 996", "1489")>',
+  ],
+  [
+    '<1 or 2 Spanish words in capitals, e.g. DENEGADO, FRACASÓ, CONDENADO>',
+    '<a UNIVERSAL stamp, never a word: a symbol or a figure such as "×", "?", "$0", "0%" or a year like "1929">',
+  ],
+  [
+    'at most 2 THESIS lines, only where the narration truly corrects a belief',
+    'at most 2 THESIS lines, only where the narration corrects a figure, a year or a name (never a sentence)',
+  ],
+];
+
+const neutralResearchQuoteRules = (narrationLanguage: string): Rule[] => [
+  [
+    'translated into Spanish when the original is in another language, one per line in exactly this format: 1. «<cita exacta>» — <autor>, <obra o documento>, <año> [n].',
+    `kept in their ORIGINAL language (the quote is shown on screen as a document, never translated there), one per line in exactly this format: 1. «<cita exacta en su idioma original>» — <autor>, <año> [n] || <the same quote in ${narrationLanguage}, exactly as the narration will say it (repeat it when the original is already in ${narrationLanguage})>.`,
+  ],
+];
+
+const NEUTRAL_SCRIPT_QUOTE_RULES: Rule[] = [
+  [
+    'When the narration quotes one of the "CITAS PARA PANTALLA", quote it word for word between quotation marks («...»)',
+    'When the narration quotes one of the "CITAS PARA PANTALLA", say word for word the version written after "||" between quotation marks («...»)',
+  ],
+];
+
+/**
+ * On-screen text that reads the same in every language (documentaries created after the language selector):
+ * thumbnail text, names with a trade icon, figure-only theses, symbol stamps, and quotes kept in their original
+ * language with the narrated version apart.
+ */
+export function neutralizeScreenTextInPrompt(
+  prompt: string,
+  stageNumber: number,
+  narrationLanguage: 'Spanish' | 'English' = 'Spanish'
+): string {
   if (!prompt) return prompt;
   if (stageNumber === 5) return applyRules(prompt, NEUTRAL_THUMBNAIL_RULES);
+  if (stageNumber === 8) return applyRules(prompt, NEUTRAL_GRAPHICS_RULES);
+  if (stageNumber === 1 || stageNumber === 2 || stageNumber === 3) {
+    return applyRules(prompt, neutralResearchQuoteRules(narrationLanguage));
+  }
+  if (stageNumber === 4) return applyRules(prompt, NEUTRAL_SCRIPT_QUOTE_RULES);
   return prompt;
 }
 
@@ -174,7 +225,7 @@ const ENGLISH_RULES: Rule[] = [
     `Begin directly with the first spoken word (the year of the opening triad) and finish directly with "...${CHANNEL_SLOGAN.en.split('. ').pop()}".`,
   ],
   ['narrate it with a hedge such as "según las crónicas" or "cerca de".', 'narrate it with a hedge such as "according to the chronicles" or "around".'],
-  ['quote it word for word between quotation marks («...»)', 'quote it word for word between quotation marks ("...")'],
+  ['between quotation marks («...»)', 'between quotation marks ("...")'],
 
   // --- Etapa 6 · production (stage 8) ----------------------------------------------------------------------------
   [

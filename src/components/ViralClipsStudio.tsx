@@ -36,6 +36,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { DocumentaryProject } from '../types';
+import { isDocEnglish } from '../utils/docLanguage';
 import {
   reportViralPublishedCount,
   reportViralTrailerPublished,
@@ -1079,6 +1080,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       // Another documentary's narration is not shown while this one's is on its way
       transcriptDocIdRef.current = '';
       setTranscriptSegments([]);
+    }
+    // English documentaries: Viral Clips and trailers stay in Spanish, so they need the Spanish track of Etapa 11
+    // (voice and subtitles on the documentary's clock). Until then nothing is cut with the English voice.
+    const docForLanguage = documentaries.find((d) => d.id === docIdToLoad);
+    if (isDocEnglish(docForLanguage)) {
+      setIsLoadingSource(false);
+      setSourceStatusMsg(
+        '🌐 Este documental es en inglés y los Viral Clips van en español: primero crea la pista en español en la Etapa 11 (Idiomas). Los clips con esa pista se activan en una próxima actualización; mientras tanto no se corta nada con la voz en inglés.'
+      );
+      return;
     }
     setIsLoadingSource(true);
     setSourceStatusMsg('Cargando video master y transcripción del documental...');

@@ -1,3 +1,4 @@
+import { PRIMARY_LANGUAGE_PROMPT_NAME, docPrimaryLanguage, usesNeutralGraphics } from '../src/utils/docLanguage';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -256,6 +257,41 @@ const sentenceKey = (text: string) => sha1(normText(text).toLocaleLowerCase('es-
 const wordCount = (s: string) => normText(s).split(' ').filter(Boolean).length;
 const langByCode = (code: string) => LANG_VERSIONS.find((l) => l.code === String(code || '').trim().toLowerCase()) || null;
 
+/**
+ * Spanish as a language version: only for documentaries whose primary language is English (12/08/2026). It is
+ * made by the app with the same voice quality and the same timings as the original (not YouTube's dubbing).
+ */
+export const SPANISH_LANG_VERSION: LangVersionDef = {
+  code: 'es',
+  name: 'Español',
+  english: 'neutral Latin American Spanish',
+  kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+  // the same words as the documentary voice's own Spanish (server.ts synthesizeSpeechCore, 'es-la')
+  ttsInstruction:
+    'Speak in Spanish with a neutral, solemn, warm Latin American documentary accent (Español Neutro). Do NOT use European Spanish ceceo.',
+};
+
+/**
+ * The language versions of a documentary: Spanish documentaries keep today's list; English ones drop English
+ * (it is the original) and add Spanish first.
+ */
+export function langVersionsFor(doc: any): LangVersionDef[] {
+  return docPrimaryLanguage(doc) === 'en'
+    ? [SPANISH_LANG_VERSION, ...LANG_VERSIONS.filter((l) => l.code !== 'en')]
+    : LANG_VERSIONS;
+}
+const langByCodeFor = (doc: any, code: string) =>
+  langVersionsFor(doc).find((l) => l.code === String(code || '').trim().toLowerCase()) || null;
+/** Code of the documentary's own language (its subtitles are the original ones, not a translation). */
+const primaryCodeOf = (doc: any): 'es' | 'en' => docPrimaryLanguage(doc);
+/** Language the orders translate from. */
+const sourceLanguageName = (doc: any): string => PRIMARY_LANGUAGE_PROMPT_NAME[docPrimaryLanguage(doc)];
+/**
+ * New documentaries have a thumbnail that already reads the same in every language: "Crear todo" leaves the
+ * per-language thumbnails out (they can still be made by hand).
+ */
+const autoThumbnailsFor = (doc: any): boolean => !usesNeutralGraphics(doc);
+
 // ---------------------------------------------------------------------------------------------------------
 // Subtitles text
 // ---------------------------------------------------------------------------------------------------------
@@ -304,7 +340,7 @@ const SENTENCE_END = /[.!?…。！？]["'»”’)\]]*$/;
 /** A caption that ends in a name's initial ("Earl J.", "Dennis O.") or a title ("Sr.", "Dr."): the sentence goes on
  *  in the next caption. Cutting there left the name alone in its own sentence, and languages that put the verb at
  *  the end (Hindi, Japanese, Korean, Chinese) translated only the name (12/07/2026). */
-const NOT_SENTENCE_END = /(?:^|[\s(«"“])(?:\p{Lu}|Sr|Sra|Srta|Dr|Dra|Sto|Sta|Fr|Fray|Gral|Mons|Cap|Excmo|Ilmo)\.$/u;
+const NOT_SENTENCE_END = /(?:^|[\s(«"“])(?:\p{Lu}|Sr|Sra|Srta|Dr|Dra|Sto|Sta|Fr|Fray|Gral|Mons|Cap|Excmo|Ilmo|Mr|Mrs|Ms|St|Mt|Gen|Col|Lt|Sgt|Capt|Gov|Sen|Rev)\.$/u;
 
 /** Captions joined into sentences: a sentence ends at its full stop (or before a long silence). */
 export function groupCuesIntoSentences(cues: Cue[]): Sentence[] {
@@ -705,6 +741,7 @@ export function alignSentenceBoundaries(
 
 /** Vosk model of each language, in ~/.huellas-runtime/models (12/07/2026). No model (Indonesian): the silences alone */
 export const VOSK_MODEL_BY_LANG: Record<string, string> = {
+  es: 'vosk-model-small-es-0.42',
   pt: 'vosk-model-small-pt-0.3',
   ar: 'vosk-model-ar-mgb2-0.4',
   hi: 'vosk-model-small-hi-0.22',
@@ -1199,11 +1236,25 @@ export interface LangBaseTimingInfo {
   /** Seconds of the whole finished video, gancho included */
   totalSec: number;
   source: 'editor' | 'export' | 'solo-audio';
+  /**
+   * Ranges of the documentary's clock left out of the finished video (hidden Intro / Outro), saved since
+   * 12/08/2026: with them and hookSec a second of the finished video can be taken back to the documentary's clock
+   * (an English documentary's Spanish track for its Viral Clips).
+   */
+  hiddenRanges?: Array<{ start: number; end: number }>;
 }
 
 export function saveLangBaseTiming(
   dataDir: string,
-  opts: { docId: string; srt: string; sig: string; hookSec: number; totalSec: number; source: LangBaseTimingInfo['source'] }
+  opts: {
+    docId: string;
+    srt: string;
+    sig: string;
+    hookSec: number;
+    totalSec: number;
+    source: LangBaseTimingInfo['source'];
+    hiddenRanges?: Array<{ start: number; end: number }>;
+  }
 ): LangBaseTimingInfo {
   const dir = langBaseStemDir(dataDir, opts.docId);
   fs.mkdirSync(dir, { recursive: true });
@@ -1214,6 +1265,13 @@ export function saveLangBaseTiming(
     hookSec: Math.max(0, Number(opts.hookSec) || 0),
     totalSec: Math.max(0, Number(opts.totalSec) || 0),
     source: opts.source,
+    ...(Array.isArray(opts.hiddenRanges) && opts.hiddenRanges.length
+      ? {
+          hiddenRanges: opts.hiddenRanges
+            .map((r) => ({ start: Number(r.start) || 0, end: Number(r.end) || 0 }))
+            .filter((r) => r.end > r.start),
+        }
+      : {}),
   };
   // Both files whole or not at all; the description last (it is what says the subtitles are there)
   const put = (name: string, data: string) => {
@@ -1469,12 +1527,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     return out;
   };
 
-  const translatePrompt = (lang: LangVersionDef, docTitle: string, lines: string[]) =>
+  const translatePrompt = (lang: LangVersionDef, docTitle: string, lines: string[], sourceName = 'Spanish') =>
     oneLine([
-      `You are a professional documentary translator and subtitler. Translate into ${lang.english} the numbered lines below: consecutive sentences of the Spanish narration of the history documentary "${docTitle}".`,
+      `You are a professional documentary translator and subtitler. Translate into ${lang.english} the numbered lines below: consecutive sentences of the ${sourceName} narration of the history documentary "${docTitle}".`,
       `RULES: (1) Answer ONLY with the translations, each one after its own marker exactly as given ([[1]], [[2]], ...), in the same order: no notes, no titles, no markdown, no line of your own.`,
       `(2) One translation per marker with the full meaning of that line only: never merge, split, drop or reorder lines.`,
-      `(3) It is read aloud by a narrator over the same video, so each translation must take about the same time to say as the Spanish line: natural, fluent and concise, never longer than the original.`,
+      `(3) It is read aloud by a narrator over the same video, so each translation must take about the same time to say as the ${sourceName} line: natural, fluent and concise, never longer than the original.`,
       `(4) People and places in their usual ${lang.english} form; the channel name "Huellas de la Humanidad" stays in Spanish.`,
       `(5) Years, dates and figures in digits${lang.rtl ? ' (Western digits 0-9)' : ''}. Sentence case with the normal punctuation of ${lang.english}.`,
       `LINES:`,
@@ -1512,7 +1570,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         if (job.cancel) throw new Error('Cancelado.');
         const keys = batches[b];
         job.step = `Traduciendo a ${lang.name} (${totalMissing - missingKeys().length}/${totalMissing} frases)…`;
-        const prompt = translatePrompt(lang, String(doc.title || doc.topic || ''), keys.map((k) => wanted.get(k) || ''));
+        const prompt = translatePrompt(
+          lang,
+          String(doc.title || doc.topic || ''),
+          keys.map((k) => wanted.get(k) || ''),
+          sourceLanguageName(doc)
+        );
         const outcome = await askGeminiQueued(prompt, 300000, doc.id);
         if (!outcome.ok || !String(outcome.response || '').trim()) {
           // The whole round fails when Gemini cannot be reached at all; a batch that came back short is asked again
@@ -2312,7 +2375,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     // The title is line 1; then every line of the description that has text (the blank ones keep their place)
     const wanted: string[] = [src.title, ...descLines.filter((l) => !isBlankLine(l)).map((l) => normText(l))];
     const prompt = oneLine([
-      `You are a professional translator and YouTube editor. Translate into ${lang.english} the title and the description of the Spanish history documentary "${String(doc.title || doc.topic || '')}" (the one of this chat), given below as numbered lines.`,
+      `You are a professional translator and YouTube editor. Translate into ${lang.english} the title and the description of the ${sourceLanguageName(doc)} history documentary "${String(doc.title || doc.topic || '')}" (the one of this chat), given below as numbered lines.`,
       `RULES: (1) Answer ONLY with the translations, each one after its own marker exactly as given ([[1]], [[2]], ...), in the same order, one marker per line: no notes, no headings of your own, no markdown.`,
       `(2) [[1]] is the video TITLE: a natural, compelling YouTube title in ${lang.english} with the same meaning and hook, at most 100 characters; if it ends with a label after a vertical bar (like "Documental Completo"), keep the bar and translate the label.`,
       `(3) The other lines are the description, line by line: never merge, split, drop or reorder lines. Natural, fluent ${lang.english}, as written by a native speaker.`,
@@ -2365,7 +2428,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     if (cached && cached.source === source && normText(cached.text)) return cached.text;
     if (job) job.step = `Traduciendo el texto de la miniatura a ${lang.name}…`;
     const prompt = oneLine([
-      `Translate into ${lang.english} the headline written on the YouTube thumbnail of the Spanish history documentary "${String(doc.title || doc.topic || '')}".`,
+      `Translate into ${lang.english} the headline written on the YouTube thumbnail of the ${sourceLanguageName(doc)} history documentary "${String(doc.title || doc.topic || '')}".`,
       `It has ${lines.length} line(s) of big text. Keep exactly ${lines.length} line(s), as short and striking as the original (a thumbnail hook, never a full sentence, never more words than the original needs), in capital letters where the script has them. Proper names stay as they are usually written in ${lang.english}.`,
       `Answer ONLY with the lines, each one after its marker: ${lines.map((_, i) => `[[${i + 1}]]`).join(' ')}. No notes.`,
       `TEXT:`,
@@ -2587,7 +2650,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const at = markedId.lastIndexOf(THUMB_ID_MARK);
     if (at <= 0) return null;
     const m = markedId.slice(at + THUMB_ID_MARK.length).match(/^([a-z]{2,8})_(h|v)$/);
-    const lang = m ? langByCode(m[1]) : null;
+    const lang = m ? langByCodeFor(findDoc(markedId.slice(0, at)), m[1]) : null;
     if (!m || !lang) return null;
     return { docId: markedId.slice(0, at), lang, orientation: m[2] === 'v' ? 'vertical' : 'horizontal', markedId };
   };
@@ -2807,7 +2870,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const doStep = async (step: BatchStep, line: 'gemini' | 'voice') => {
       if (b.cancel || stopped[line] || step.status === 'done' || step.status === 'skipped') return;
       const doc = findDoc(b.docId);
-      const lang = langByCode(step.lang);
+      const lang = langByCodeFor(doc, step.lang);
       if (!doc || !lang) {
         step.status = 'skipped';
         step.note = 'ya no existe';
@@ -2909,9 +2972,11 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         return asked[code] === 'vertical' ? 'vertical' : 'horizontal';
       };
       const steps: BatchStep[] = [];
-      for (const lang of LANG_VERSIONS) {
+      for (const lang of langVersionsFor(doc)) {
         for (const kind of BATCH_KIND_ORDER) {
           if (!lang.kinds.includes(kind)) continue;
+          // New documentaries: their thumbnail already reads the same in every language
+          if (kind === 'thumbnail' && !autoThumbnailsFor(doc)) continue;
           const orientation = orientationOf(lang.code);
           const current = mode === 'resume' && pieceIsCurrent(doc, lang, kind, orientation, base);
           steps.push({ lang: lang.code, kind, orientation, status: current ? 'done' : 'pending', note: current ? 'Ya estaba hecho.' : '' });
@@ -2990,7 +3055,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const seo = seoSource(doc);
       const officialThumb = (o: 'horizontal' | 'vertical') =>
         Boolean(root) && fs.existsSync(path.join(root, '03_Miniaturas', o === 'vertical' ? 'Miniatura_Vertical_9x16.png' : 'Miniatura_Horizontal_16x9.png'));
-      const languages = LANG_VERSIONS.map((lang) => {
+      const languages = langVersionsFor(doc).map((lang) => {
         const cache = readCache(docId, lang.code);
         const fileInfo = (kind: LangKind, o: 'horizontal' | 'vertical' = 'horizontal') => {
           if (!root) return null;
@@ -3095,6 +3160,10 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         extensionSeenAgoMs: deps.extensionSeenAgoMs(),
         // «Crear todo» / «Retomar»: the last list of pieces of every language, and how it went
         batch: publicBatch(readBatch(docId)),
+        // The documentary's own language ('en' for English documentaries: Spanish is then one of the versions)
+        primaryLanguage: primaryCodeOf(doc),
+        // New documentaries: «Crear todo» makes no per-language thumbnail (theirs reads the same in every language)
+        autoThumbnails: autoThumbnailsFor(doc),
         languages,
       });
     } catch (err: any) {
@@ -3105,7 +3174,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   app.post('/api/lang-versions/start', (req: any, res: any) => {
     try {
       const docId = String(req.body?.docId || '').trim();
-      const lang = langByCode(req.body?.lang);
+      const lang = langByCodeFor(findDoc(docId), req.body?.lang);
       const kind = String(req.body?.kind || '') as LangKind;
       const orientation: 'horizontal' | 'vertical' = String(req.body?.orientation || '') === 'vertical' ? 'vertical' : 'horizontal';
       const doc = findDoc(docId);
@@ -3128,7 +3197,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
 
   app.post('/api/lang-versions/cancel', (req: any, res: any) => {
     const docId = String(req.body?.docId || '').trim();
-    const lang = langByCode(req.body?.lang);
+    const lang = langByCodeFor(findDoc(docId), req.body?.lang);
     const kind = String(req.body?.kind || '') as LangKind;
     const job = lang ? jobs.get(jobKey(docId, lang.code, kind)) : undefined;
     if (job && job.status === 'running') job.cancel = true;
@@ -3139,8 +3208,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   app.post('/api/lang-versions/thumb-text', (req: any, res: any) => {
     try {
       const docId = String(req.body?.docId || '').trim();
-      const lang = langByCode(req.body?.lang);
       const doc = findDoc(docId);
+      const lang = langByCodeFor(doc, req.body?.lang);
       if (!doc || !lang) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
       const text = String(req.body?.text || '')
         .split(/\r?\n/)
@@ -3163,8 +3232,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   app.post('/api/lang-versions/seo-text', (req: any, res: any) => {
     try {
       const docId = String(req.body?.docId || '').trim();
-      const lang = langByCode(req.body?.lang);
       const doc = findDoc(docId);
+      const lang = langByCodeFor(doc, req.body?.lang);
       if (!doc || !lang) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
       const title = normText(req.body?.title || '').slice(0, 300);
       const description = String(req.body?.description || '').replace(/\r\n/g, '\n').trim().slice(0, 12000);
@@ -3192,16 +3261,17 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const root = doc ? docRoot(doc) : '';
       if (!doc || !root) return res.status(404).json({ ok: false, error: 'No se encontró la carpeta del documental en este Mac.' });
       let file = '';
-      if (code === 'es') {
-        const dir = path.join(root, LANG_OUTPUT_FOLDER, 'Español (es)');
+      // The documentary's own language (Spanish, or English for English documentaries): its original subtitles
+      if (code === primaryCodeOf(doc)) {
+        const dir = path.join(root, LANG_OUTPUT_FOLDER, code === 'en' ? 'Inglés (en)' : 'Español (es)');
         const { base, error } = loadBase(doc);
         if (!base) return res.status(400).json({ ok: false, error: error || 'No están los subtítulos del video exportado.' });
-        file = path.join(dir, 'Subtitulos_es.srt');
+        file = path.join(dir, `Subtitulos_${code}.srt`);
         writeFileWhole(file, serializeSrtCues(base.cues));
         const src = seoSource(doc);
-        if (src.title && src.description) writeFileWhole(path.join(dir, 'Titulo_y_Descripcion_es.txt'), seoFileText(src.title, src.description));
+        if (src.title && src.description) writeFileWhole(path.join(dir, `Titulo_y_Descripcion_${code}.txt`), seoFileText(src.title, src.description));
       } else {
-        const lang = langByCode(code);
+        const lang = langByCodeFor(doc, code);
         if (!lang || !['seo', 'srt', 'voice', 'thumbnail', 'mix'].includes(kind)) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
         file = kind === 'mix' ? mixOutFile(root, lang) : outFile(root, lang, kind as LangKind, orientation);
         if (kind === 'seo' && !fs.existsSync(file)) {
@@ -3219,18 +3289,18 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   app.get('/api/lang-versions/file', (req: any, res: any) => {
     try {
       const docId = String(req.query.docId || '').trim();
-      const lang = langByCode(String(req.query.lang || ''));
+      const lang = langByCodeFor(findDoc(docId), String(req.query.lang || ''));
       const kind = String(req.query.kind || '') as LangKind;
       const orientation: 'horizontal' | 'vertical' = String(req.query.orientation || '') === 'vertical' ? 'vertical' : 'horizontal';
       const doc = findDoc(docId);
       const root = doc ? docRoot(doc) : '';
       // Spanish: the subtitles of the finished video themselves (with the gancho's lines in front when it has one)
-      if (doc && kind === 'srt' && String(req.query.lang || '') === 'es') {
+      if (doc && kind === 'srt' && String(req.query.lang || '') === primaryCodeOf(doc)) {
         const { base } = loadBase(doc);
         if (!base) return res.status(404).end();
         res.setHeader('Content-Type', 'application/x-subrip; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
-        res.setHeader('Content-Disposition', 'attachment; filename="Subtitulos_es.srt"');
+        res.setHeader('Content-Disposition', `attachment; filename="Subtitulos_${primaryCodeOf(doc)}.srt"`);
         return res.end(serializeSrtCues(base.cues));
       }
       // Title and description: served from what is kept, also when the documentary's folder is not on this Mac

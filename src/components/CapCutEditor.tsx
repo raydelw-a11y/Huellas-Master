@@ -1,4 +1,4 @@
-import { usesNeutralGraphics } from '../utils/docLanguage';
+import { isDocEnglish, usesNeutralGraphics } from '../utils/docLanguage';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Film,
@@ -130,6 +130,7 @@ import {
   type DocGraphicsAutoState,
   type RouteMapGraphic,
   type TimedCaptionLike,
+  normalizeTradeIcon,
 } from '../utils/docGraphics';
 import {
   approxDocGraphicsMeasure,
@@ -1366,7 +1367,9 @@ function formatViewerTimecode(sec: number): string {
 
 function parseSrtToCaptionItems(
   srtText: string,
-  alignStartSec?: number
+  alignStartSec?: number,
+  /** English documentaries keep their numbers as written ("70,000", never "70 mil"). */
+  english = false
 ): TimelineCaptionItem[] {
   if (!srtText || !srtText.trim()) return [];
   const blocks = srtText.trim().split(/\r?\n\r?\n+/);
@@ -1402,7 +1405,7 @@ function parseSrtToCaptionItems(
     const text = lines
       .slice(timeLineIdx + 1)
       .map((line) =>
-        normalizeQuantitiesToMil(stripPauseTags(line))
+        (english ? stripPauseTags(line) : normalizeQuantitiesToMil(stripPauseTags(line)))
           .replace(/\[pausa[^\]]*\]?/gi, '')
           .replace(/\s{2,}/g, ' ')
           .trim()
@@ -1790,6 +1793,8 @@ function alignCaptionsToIntroPlacement(
         gap >= 7.2 &&
         (combinedTxt.includes('rastros') ||
           combinedTxt.includes('huella') ||
+          combinedTxt.includes('its trail') ||
+          combinedTxt.includes('leaves a trace') ||
           Math.abs(approxAudioEnd - sloganSplitAudioSec) <= 4.5)
       ) {
         existingPostSloganGapIdx = i;
@@ -3383,7 +3388,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       // 9:16: mayúsculas y sin puntos, comas ni otros signos (un signo suelto desaparece)
       return raw
         .split(/\s+/)
-        .map((t) => t.replace(/[.,;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, '').replace(/^-+|-+$/g, ''))
+        // An apostrophe inside a word stays (English "DIDN'T", "NAPOLEON'S"; Spanish "O'HIGGINS")
+        .map((t) =>
+          t
+            .replace(/(\p{L})['’](\p{L})/gu, '$1\u0001$2')
+            .replace(/[.,;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, '')
+            .replace(/^-+|-+$/g, '')
+            .replace(/\u0001/g, "'")
+        )
         .filter(Boolean)
         .join(' ')
         .toLocaleUpperCase('es-ES');
@@ -7172,11 +7184,18 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         .replace(/[\u0300-\u036f]/g, '');
       const idxRastros = norm.indexOf('seguimos sus rastros');
       const idxHuella = norm.indexOf('deja una huella');
+      // English documentaries: "Every story leaves a trace. Here, we follow its trail."
+      const idxTrail = norm.indexOf('we follow its trail');
+      const idxTrace = norm.indexOf('leaves a trace');
       const matchIdx =
         idxRastros > 0 && idxRastros < 1800
           ? idxRastros + 'seguimos sus rastros.'.length
+          : idxTrail > 0 && idxTrail < 1800
+          ? idxTrail + 'we follow its trail.'.length
           : idxHuella > 0 && idxHuella < 1800
           ? idxHuella + 'deja una huella.'.length
+          : idxTrace > 0 && idxTrace < 1800
+          ? idxTrace + 'leaves a trace.'.length
           : -1;
       if (matchIdx > 0) {
         const cleanBefore = stripPauseTags(rawScript.slice(0, matchIdx)).trim();
@@ -7307,7 +7326,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               !sc.videoReady &&
               !sc.reviewedForEditor &&
               (Boolean(sc.videoDiscardedAt) ||
-                /^(?:sus\s+)?rastros\.?$/i.test(String(sc.narrationSegment || '').trim()))
+                /^(?:(?:sus\s+)?rastros|(?:its\s+)?trail)\.?$/i.test(String(sc.narrationSegment || '').trim()))
             )
         )
         .map((sc) => sc.clipNumber)
@@ -7403,9 +7422,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       (sc) => sc && typeof sc.clipNumber === 'number' && sc.clipNumber > 1 && sc.clipNumber <= 15
     );
     const scriptSloganClipNumber =
-      openingScriptClips.find((sc) => normSloganText(sc.narrationSegment).includes('seguimos sus rastros'))
+      openingScriptClips.find((sc) => /seguimos sus rastros|we follow its trail/.test(normSloganText(sc.narrationSegment)))
         ?.clipNumber ??
-      openingScriptClips.find((sc) => normSloganText(sc.narrationSegment).includes('historia deja una huella'))
+      openingScriptClips.find((sc) => /historia deja una huella|story leaves a trace/.test(normSloganText(sc.narrationSegment)))
         ?.clipNumber ??
       0;
     // "Clip 7" is where the Slogan ends in Video 76. It was applied to every documentary, so in Opción B the Intro
@@ -7451,7 +7470,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         haystack.includes('seguimos_sus_rastros') ||
         haystack.includes('historia deja una huella') ||
         haystack.includes('historia_deja_una_huella') ||
-        haystack.includes('suscribete_cada_historia')
+        haystack.includes('suscribete_cada_historia') ||
+        haystack.includes('we follow its trail') ||
+        haystack.includes('story leaves a trace')
       ) {
         sloganClipIdx = i;
         break;
@@ -7977,7 +7998,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           !sc.videoReady &&
           !sc.reviewedForEditor &&
           (Boolean(sc.videoDiscardedAt) ||
-            /^(?:sus\s+)?rastros\.?$/i.test(String(sc.narrationSegment || '').trim()))
+            /^(?:(?:sus\s+)?rastros|(?:its\s+)?trail)\.?$/i.test(String(sc.narrationSegment || '').trim()))
         )
     );
     const hasStage6ScriptClips = allDocClips.length > 0;
@@ -9121,7 +9142,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       } else if (!hasScriptOrTtsAudio && activeDoc.correctedSrt && activeDoc.correctedSrt.trim()) {
         const alignedSrt = formatCapList(
           alignCaptionsToIntroPlacement(
-            parseSrtToCaptionItems(activeDoc.correctedSrt, entrySec),
+            parseSrtToCaptionItems(activeDoc.correctedSrt, entrySec, isDocEnglish(activeDoc)),
             docIntroPlacement,
             clip1HookDur,
             FIXED_INTRO_SEC,
@@ -10313,7 +10334,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
-      if (normTxt.includes('seguimos sus rastros') || normTxt.includes('deja una huella')) {
+      if (
+        normTxt.includes('seguimos sus rastros') ||
+        normTxt.includes('deja una huella') ||
+        normTxt.includes('we follow its trail') ||
+        normTxt.includes('leaves a trace')
+      ) {
         const nextB = macroBounds[uIdx + 1];
         if (nextB && nextB.start >= b.end) {
           resolvedWebAudioSplitSec = Number(((b.end + nextB.start) * 0.5).toFixed(3));
@@ -10388,7 +10414,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         clauses.forEach((clTxt, cIdx) => {
           const cBound = clauseBounds[cIdx];
           if (!cBound) return;
-          const cleanCl = normalizeQuantitiesToMil(stripPauseTags(clTxt))
+          const cleanCl = (isDocEnglish(activeDoc) ? stripPauseTags(clTxt) : normalizeQuantitiesToMil(stripPauseTags(clTxt)))
             .replace(/\[pausa[^\]]*\]?/gi, '')
             .replace(/\s+/g, ' ')
             .trim();
@@ -10622,7 +10648,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     }
     const applyPrealignedSrt76 = (srtText: string) => {
       const freshParsed = alignCaptionsToIntroPlacement(
-        parseSrtToCaptionItems(srtText, voiceStartOffsetSec),
+        parseSrtToCaptionItems(srtText, voiceStartOffsetSec, isDocEnglish(activeDoc)),
         effectiveMode,
         baseHook76,
         8,
@@ -11163,7 +11189,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
     if (activeDoc.correctedSrt && activeDoc.correctedSrt.trim()) {
       const aligned = alignCaptionsToIntroPlacement(
-        parseSrtToCaptionItems(activeDoc.correctedSrt, voiceStartOffsetSec),
+        parseSrtToCaptionItems(activeDoc.correctedSrt, voiceStartOffsetSec, isDocEnglish(activeDoc)),
         effectiveMode,
         baseHookSec,
         8,
@@ -11620,6 +11646,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       let found = detectDateCardSuggestions(timed, {
         skipBeforeSec: voiceStartOffsetSec + 20,
         max: maxAutoDateCards(voiceSeconds),
+        neutral: usesNeutralGraphics(activeDoc),
       });
       // The same narration was already searched with the older rules: the cards that search made (or that were
       // deleted after it) stay as they are, and only what the new rules find is added
@@ -11675,9 +11702,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     // Opción C: the opening sentence ("Año 1637, Portobelo, Panamá.") has no Clip 1 text on screen (Clip 1 went
     // to the gancho), so its date and place card is made here, once, in the lower left corner
     if (isHookIntroPlacement(activeDoc) && !auto.openingDateCard) {
-      const opening = detectDateCardSuggestions(timed, { skipBeforeSec: Math.max(0, voiceStartOffsetSec - 1), max: 3 }).find(
-        (f) => f.startSec <= voiceStartOffsetSec + 20 && /^\s*a[ñn]o\b/i.test(f.spoken)
-      );
+      const neutralDates = usesNeutralGraphics(activeDoc);
+      const opening = detectDateCardSuggestions(timed, {
+        skipBeforeSec: Math.max(0, voiceStartOffsetSec - 1),
+        max: 3,
+        neutral: neutralDates,
+      }).find((f) => f.startSec <= voiceStartOffsetSec + 20 && (f.opening || /^\s*a[ñn]o\b/i.test(f.spoken)));
       if (opening) {
         if (!next.some((g) => g.kind === 'date_card' && Math.abs(g.startSec - opening.startSec) < 3)) {
           next = [
@@ -11687,7 +11717,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               kind: 'date_card',
               startSec: opening.startSec,
               durationSec: DOC_GRAPHIC_DEFAULT_DURATION.date_card,
-              line1: `Año ${opening.line1}`,
+              // New documentaries: the year alone (reads the same in every language)
+              line1: neutralDates ? opening.line1 : `Año ${opening.line1}`,
               line2: opening.line2,
               position: 'lower_left',
               anchorSpoken: opening.spoken,
@@ -11703,7 +11734,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     for (const q of parseResearchScreenQuotes(String(activeDoc.deepResearchResult || ''))) {
       const k = quoteKey(q.quote);
       if (!k || keys.has(k)) continue;
-      const hit = findQuoteInCaptions(q.quote, timed);
+      // The narrator says the quote in the narration's language; the card shows it in its original language
+      const hit = findQuoteInCaptions(q.spoken || q.quote, timed);
       if (!hit) continue;
       keys.add(k);
       if (next.some((g) => g.kind === 'quote_card' && quoteKey(g.quote) === k)) continue;
@@ -11718,8 +11750,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           quote: q.quote,
           highlight: '',
           source: q.source,
+          ...(usesNeutralGraphics(activeDoc) ? { plainSource: true } : {}),
           side: quoteSide,
-          anchorSpoken: q.quote,
+          anchorSpoken: q.spoken || q.quote,
         },
       ];
       quoteSide = quoteSide === 'right' ? 'left' : 'right';
@@ -11759,7 +11792,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             startSec,
             durationSec: DOC_GRAPHIC_DEFAULT_DURATION.name_tag,
             name: it.a,
-            role: it.b || '',
+            // New documentaries: Gemini writes a trade icon instead of a role (the tag reads the same in every language)
+            ...(usesNeutralGraphics(activeDoc) && normalizeTradeIcon(it.b)
+              ? { role: '', icon: normalizeTradeIcon(it.b) || undefined }
+              : { role: it.b || '' }),
             target: null,
             anchorSpoken: it.spoken,
           },
@@ -22139,6 +22175,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           {/* TAB 5: DOCUMENTARY GRAPHICS (date cards, source quotes, routes) */}
           {activeInspectorTab === 'graphics' && (
             <DocGraphicsPanel
+              neutralText={usesNeutralGraphics(activeDoc)}
               graphics={resolvedDocGraphics}
               onChange={commitDocGraphics}
               currentTime={currentTime}

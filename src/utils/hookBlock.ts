@@ -388,7 +388,14 @@ export function hookCaptions(
     if (opts.plain) {
       text = text
         .split(' ')
-        .map((w) => w.replace(/[.,;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, '').replace(/^-+|-+$/g, ''))
+        // An apostrophe inside a word stays (English "DIDN'T")
+        .map((w) =>
+          w
+            .replace(/(\p{L})['’](\p{L})/gu, '$1\u0001$2')
+            .replace(/[.,;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, '')
+            .replace(/^-+|-+$/g, '')
+            .replace(/\u0001/g, "'")
+        )
         .filter(Boolean)
         .join(' ')
         .toLocaleUpperCase('es-ES');

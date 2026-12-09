@@ -5084,7 +5084,7 @@ UNBREAKABLE RULES:
 
   // Documentaries created after the language selector: universal thumbnail text (any language)
   if (stagePrompt && usesNeutralGraphics(doc)) {
-    stagePrompt = neutralizeScreenTextInPrompt(stagePrompt, stageNumber);
+    stagePrompt = neutralizeScreenTextInPrompt(stagePrompt, stageNumber, isDocEnglish(doc) ? 'English' : 'Spanish');
   }
   const englishDoc = isDocEnglish(doc);
   if (stagePrompt && stageNumber !== 9) {
@@ -5769,7 +5769,8 @@ export async function synthesizeTtsClientSide(params: {
   }
 
   // Takes of several paragraphs (Spanish only: it is the aligner's language), by the index of their first paragraph
-  let groupingOn = Boolean(params.cutTakeAtParagraphs) && /^es/i.test(String(params.language || 'es-la'));
+  // (Spanish and English: the languages the word aligner has a model for)
+  let groupingOn = Boolean(params.cutTakeAtParagraphs) && /^(?:es|en)/i.test(String(params.language || 'es-la'));
   const groupByFirstIdx = new Map<number, TtsSegmentGroup>();
   if (groupingOn) {
     for (const g of groupTtsSegments(segments)) if (g.textIdx.length >= 2) groupByFirstIdx.set(g.textIdx[0], g);
