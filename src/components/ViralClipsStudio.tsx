@@ -4037,6 +4037,71 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
               </div>
             )}
 
+            {/* The clip's language (12/09/2026): its texts, voice and captions; beside «Crear vista previa 9:16», which is made in that language */}
+            {sourceMode === 'doc' && selectedClip && (
+              <div className="mt-2 rounded-xl border border-slate-700/70 bg-slate-950/50 px-2.5 py-2 space-y-1.5 text-xs">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-bold text-amber-300">🌐 Idioma del clip:</span>
+                  {VIRAL_LANGS.map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      onClick={() => switchClipLang(l)}
+                      className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
+                        selectedClipLang === l ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-700'
+                      }`}
+                    >
+                      {VIRAL_LANG_FLAG[l]} {VIRAL_LANG_LABEL[l]}
+                    </button>
+                  ))}
+                  <span className="text-[10px] text-slate-400">
+                    {selectedClipOtherLang ? 'voz de la Etapa 11' : 'voz original del documental'}
+                  </span>
+                </div>
+                {!selectedClip.textsByLang?.[selectedClipLang] && (selectedClip.textsByLang?.es || selectedClip.textsByLang?.en) && (
+                  <p className="text-[11px] text-amber-300">
+                    ⚠️ Este clip no trae textos en {selectedClipLang === 'en' ? 'inglés' : 'español'}: escríbelos abajo o vuelve a pedir los clips a
+                    Gemini (ahora los devuelve en los dos idiomas).
+                  </p>
+                )}
+                {selectedClipOtherLang && langTranscript?.docId === selectedDocId && langTranscript.lang === selectedClipLang && (
+                  <>
+                    {langTranscript.loading && langTranscript.segments.length === 0 && !langTranscript.missing && (
+                      <p className="text-[11px] text-slate-400">⏳ Leyendo la pista en {selectedClipLang === 'en' ? 'inglés' : 'español'} de la Etapa 11…</p>
+                    )}
+                    {langTranscript.missing && (
+                      <div className="text-[11px] text-amber-200 space-y-1">
+                        <p>⚠️ {langTranscript.missing}</p>
+                        {langTrackJob && langTrackJob.docId === selectedDocId && langTrackJob.lang === selectedClipLang ? (
+                          <p className={langTrackJob.error ? 'text-rose-300' : 'text-amber-300'}>
+                            {langTrackJob.error ? `⚠️ No se pudo crear la voz: ${langTrackJob.error}` : `⚙️ ${langTrackJob.text}`}
+                          </p>
+                        ) : null}
+                        {(!langTrackJob || langTrackJob.docId !== selectedDocId || langTrackJob.lang !== selectedClipLang || langTrackJob.error) && (
+                          <button
+                            type="button"
+                            onClick={() => void startLangTrack(selectedClipLang)}
+                            className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
+                          >
+                            🎙️ Crear la voz en {selectedClipLang === 'en' ? 'inglés' : 'español'} (Etapa 11)
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {!langTranscript.missing && langTranscript.segments.length > 0 && !langTranscript.aligned && (
+                      <p className="text-[11px] text-slate-400">
+                        ⏳ La Mac está colocando las palabras de esa voz (unos minutos): los subtítulos quedan exactos cuando termine.
+                      </p>
+                    )}
+                    {!langTranscript.missing && langTranscript.stale && (
+                      <p className="text-[11px] text-amber-300">
+                        ⚠️ El montaje del editor cambió después de crear esa voz: si algo no cuadra, vuelve a crearla en la Etapa 11.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
             {sourceMode === 'doc' && selectedClip && clipPartsKey && (() => {
               // What the Mac says about the 9:16 picture of the clip on screen (an answer for other times is old)
               const mine = viralMaster && viralMaster.forKey === clipPartsKey ? viralMaster : null;
@@ -5772,71 +5837,6 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <p className="text-[11px] text-slate-400 italic px-1">
                     La portada solo se añade con el título "Póster dorado".
                   </p>
-                )}
-                {/* The clip's language (12/09/2026): its texts, voice and captions */}
-                {sourceMode === 'doc' && (
-                  <div className="rounded-xl border border-slate-700/70 bg-slate-950/50 px-2.5 py-2 space-y-1.5 text-xs">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-bold text-amber-300">🌐 Idioma del clip:</span>
-                      {VIRAL_LANGS.map((l) => (
-                        <button
-                          key={l}
-                          type="button"
-                          onClick={() => switchClipLang(l)}
-                          className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
-                            selectedClipLang === l ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-700'
-                          }`}
-                        >
-                          {VIRAL_LANG_FLAG[l]} {VIRAL_LANG_LABEL[l]}
-                        </button>
-                      ))}
-                      <span className="text-[10px] text-slate-400">
-                        {selectedClipOtherLang ? 'voz de la Etapa 11' : 'voz original del documental'}
-                      </span>
-                    </div>
-                    {!selectedClip.textsByLang?.[selectedClipLang] && (selectedClip.textsByLang?.es || selectedClip.textsByLang?.en) && (
-                      <p className="text-[11px] text-amber-300">
-                        ⚠️ Este clip no trae textos en {selectedClipLang === 'en' ? 'inglés' : 'español'}: escríbelos abajo o vuelve a pedir los clips a
-                        Gemini (ahora los devuelve en los dos idiomas).
-                      </p>
-                    )}
-                    {selectedClipOtherLang && langTranscript?.docId === selectedDocId && langTranscript.lang === selectedClipLang && (
-                      <>
-                        {langTranscript.loading && langTranscript.segments.length === 0 && !langTranscript.missing && (
-                          <p className="text-[11px] text-slate-400">⏳ Leyendo la pista en {selectedClipLang === 'en' ? 'inglés' : 'español'} de la Etapa 11…</p>
-                        )}
-                        {langTranscript.missing && (
-                          <div className="text-[11px] text-amber-200 space-y-1">
-                            <p>⚠️ {langTranscript.missing}</p>
-                            {langTrackJob && langTrackJob.docId === selectedDocId && langTrackJob.lang === selectedClipLang ? (
-                              <p className={langTrackJob.error ? 'text-rose-300' : 'text-amber-300'}>
-                                {langTrackJob.error ? `⚠️ No se pudo crear la voz: ${langTrackJob.error}` : `⚙️ ${langTrackJob.text}`}
-                              </p>
-                            ) : null}
-                            {(!langTrackJob || langTrackJob.docId !== selectedDocId || langTrackJob.lang !== selectedClipLang || langTrackJob.error) && (
-                              <button
-                                type="button"
-                                onClick={() => void startLangTrack(selectedClipLang)}
-                                className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
-                              >
-                                🎙️ Crear la voz en {selectedClipLang === 'en' ? 'inglés' : 'español'} (Etapa 11)
-                              </button>
-                            )}
-                          </div>
-                        )}
-                        {!langTranscript.missing && langTranscript.segments.length > 0 && !langTranscript.aligned && (
-                          <p className="text-[11px] text-slate-400">
-                            ⏳ La Mac está colocando las palabras de esa voz (unos minutos): los subtítulos quedan exactos cuando termine.
-                          </p>
-                        )}
-                        {!langTranscript.missing && langTranscript.stale && (
-                          <p className="text-[11px] text-amber-300">
-                            ⚠️ El montaje del editor cambió después de crear esa voz: si algo no cuadra, vuelve a crearla en la Etapa 11.
-                          </p>
-                        )}
-                      </>
-                    )}
-                  </div>
                 )}
                 {/* Captions on or off for this clip (12/09/2026): the preview and the saved MP4 */}
                 <label className="flex items-center gap-2 rounded-xl border border-slate-700/70 bg-slate-950/50 px-2.5 py-2 text-xs font-bold text-amber-300 cursor-pointer">
