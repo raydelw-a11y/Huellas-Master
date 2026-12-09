@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 35) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 35;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 36) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 36;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -4181,6 +4181,12 @@
           meta
         );
         watchedChatPath = pathNow;
+        // The documentary keeps the link it got at send time unless told the old chat is gone: mark the order so
+        // the link made when the report is captured replaces it with this chat (the old one was dead on Video 34)
+        try {
+          if (meta) meta.chatState = { ...((meta && meta.chatState) || {}), replacesDeletedChat: true };
+        } catch {}
+        persistActiveOrder();
       }
       if (now - lastPersistAt > 20000) {
         lastPersistAt = now;
@@ -4364,7 +4370,32 @@
       }
       const minLen = Math.max(1500, Math.round(planText.length * 1.3));
       const stableMs = now - lastChangeAt;
-      const requiredStableMs = report.hasReportActions ? 15000 : 25000;
+      // A page that was reloaded during the research no longer streams the report: the text arrives in chunks
+      // and nothing shows that Gemini is still writing, so a pause between chunks looked like the end (Video 34,
+      // 12/08/2026: 11,830 of ~68,000 characters captured one minute after the report started). "Sources used
+      // in the report" is drawn under the finished report; without it, wait for 2 minutes without a change.
+      const hasSourcesSection = Boolean(
+        (() => {
+          try {
+            const pnl = Array.from(document.querySelectorAll('deep-research-immersive-panel')).pop();
+            if (!pnl) return false;
+            if (pnl.querySelector('deep-research-source-lists')) return true;
+            return /\b(sources used in the report|fuentes usadas en el informe|fuentes utilizadas en el informe)\b/i.test(
+              String(pnl.textContent || '').slice(-60000)
+            );
+          } catch {
+            return false;
+          }
+        })()
+      );
+      const pageWasReloaded = researchReloads > 0 || Boolean(meta && meta.resumeResearching);
+      const requiredStableMs = hasSourcesSection
+        ? report.hasReportActions
+          ? 15000
+          : 25000
+        : pageWasReloaded
+          ? 120000
+          : 60000;
       if (
         now - planClickedAt >= 60000 &&
         !generating &&

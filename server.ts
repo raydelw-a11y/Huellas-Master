@@ -3420,9 +3420,34 @@ app.put('/api/documentaries/:id', (req, res) => {
       updatedAt: new Date().toISOString(),
     };
   } else {
-    const mergedFull = mergeServerDocObjects(incomingBody, currentDiskDoc);
+    // STALE FULL COPY GUARD (12/08/2026, Video 34): a page holding an older full copy of the documentary sent it
+    // back 56 ms after the Etapa 1 Paso 3 answer was saved and wiped it. A full copy older than the disk's no
+    // longer wins: the disk copy wins and only fields the disk does not have come from the page. And no full copy
+    // drops promptConfig keys the disk has (a full copy without them is an old one, not a deletion).
+    const incomingSavedMs = Date.parse(String(incomingBody?.updatedAt || '')) || 0;
+    const diskSavedMsFull = Date.parse(String(currentDiskDoc.updatedAt || '')) || 0;
+    const incomingIsOlder = incomingSavedMs > 0 && diskSavedMsFull > 0 && incomingSavedMs < diskSavedMsFull;
+    const mergedFull = incomingIsOlder
+      ? { ...incomingBody, ...mergeServerDocObjects(currentDiskDoc, incomingBody) }
+      : mergeServerDocObjects(incomingBody, currentDiskDoc);
+    const diskPcFull: Record<string, any> = currentDiskDoc.promptConfig || {};
+    const mergedPcFull: Record<string, any> = { ...(mergedFull.promptConfig || {}) };
+    const restoredPcKeys: string[] = [];
+    for (const k of Object.keys(diskPcFull)) {
+      if (!(k in mergedPcFull)) {
+        mergedPcFull[k] = diskPcFull[k];
+        restoredPcKeys.push(k);
+      }
+    }
+    if (incomingIsOlder || restoredPcKeys.length > 0) {
+      console.warn(
+        `[StaleCopyGuard] ${currentDiskDoc.id}: copia ${incomingIsOlder ? 'más vieja que el disco' : 'sin claves del disco'}; ` +
+          `${restoredPcKeys.length ? `claves conservadas: ${restoredPcKeys.slice(0, 12).join(', ')}` : 'se conserva el disco'}`
+      );
+    }
     updated = {
       ...mergedFull,
+      promptConfig: mergedPcFull,
       id: currentDiskDoc.id,
       updatedAt: new Date().toISOString(),
     };
