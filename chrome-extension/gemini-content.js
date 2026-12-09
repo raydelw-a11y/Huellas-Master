@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 36) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 36;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 37) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 37;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -1657,6 +1657,8 @@
     let lastObservedText = '';
     let maxObservedLen = 0;
     let lastTextGrowthAtMs = 0;
+    let stalledWakes = 0;
+    let lastStalledWakeAtMs = 0;
     // Real clock of the last change in the answer text. With the Mac screen locked (or the window covered)
     // Chrome freezes the page: timers run once a minute and Gemini never swaps its "Stop" button for the
     // finished state, so the tick counters above are useless there.
@@ -1677,7 +1679,26 @@
     // "An error occurred / Gemini said", i.e. like a thought title, so the watcher kept waiting for an answer
     // that was never coming (Video 33, Etapa 1 · Paso 3, 12/03/2026: six minutes thinking, then this).
     // Gemini draws it in its own <response-failure-notice> element, whatever the language.
+    // The notice can also come UNDER a half-written answer: Video 34's script stopped at 14,487 characters
+    // mid-sentence with «Demasiadas solicitudes. Inténtalo de nuevo más tarde. (1155)» below it (12/09/2026).
+    // Before 2.9.61 a turn of 160+ characters was never checked for the notice, so that cut answer would have
+    // been saved as the script. The notice element is checked first, whatever the length of the text.
+    const getGeminiFailureNoticeText = () => {
+      try {
+        const turnEls = getModelResponseElements();
+        const noticeEl = turnEls.length ? turnEls[turnEls.length - 1].querySelector('response-failure-notice') : null;
+        return noticeEl ? String(noticeEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      } catch {
+        return '';
+      }
+    };
+    // Gemini's usage limit: resending the order right away only hits it again, so it is reported, not retried
+    const isGeminiRateLimitText = (t) =>
+      /demasiadas solicitudes|too many requests|\(1155\)|rate limit|has alcanzado (?:el|tu) l[ií]mite|you(?:'|’)ve reached your limit/i.test(
+        String(t || '')
+      );
     const isGeminiFailureTurn = (t) => {
+      if (getGeminiFailureNoticeText().length > 0) return true;
       const probe = String(t || '').replace(/\s+/g, ' ').trim();
       if (probe.length >= 160) return false;
       if (
@@ -2005,6 +2026,47 @@
         return;
       }
 
+      // Stalled mid-answer (2.9.61): "Stop" still on, part of the answer written, and no new text for 90 s.
+      // In a hidden tab Gemini can end the answer with its error notice and never draw it: Video 34's script
+      // sat at 14,487 characters for six minutes as "receiving" (12/09/2026); the notice («Demasiadas
+      // solicitudes… (1155)») appeared the moment the tab was brought to the front. Wake the tab so the real
+      // state is drawn: first in place, then at the front.
+      if (
+        !isDeepResearch &&
+        !isImageOrder &&
+        stillStreamingRaw &&
+        hasStarted &&
+        maxObservedLen > 200 &&
+        latest.text &&
+        latest.text !== initialLastText &&
+        !isThinkingOnlyText(latest.text) &&
+        elapsedMs - lastTextGrowthAtMs >= 90000 &&
+        elapsedMs - lastStalledWakeAtMs >= 90000 &&
+        stalledWakes < 2
+      ) {
+        stalledWakes++;
+        lastStalledWakeAtMs = elapsedMs;
+        const stalledForS = Math.round((elapsedMs - lastTextGrowthAtMs) / 1000);
+        try {
+          chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:stalled-wake', data: { stage: meta && meta.stageNumber, wake: stalledWakes, stalledForS, len: latest.text.length, hidden: document.hidden } }).catch(() => {});
+        } catch {}
+        reportStatus(
+          'GENERATING',
+          `👁️ Gemini lleva ${stalledForS} s sin escribir (${latest.text.length} caracteres); despertando su pestaña para ver si terminó o dio error...`,
+          meta
+        );
+        chrome.runtime
+          .sendMessage({
+            type: 'GEMINI_ENSURE_AWAKE',
+            stage: meta && meta.stageNumber,
+            reason: 'stalled-mid-answer',
+            requirePicker: false,
+            forceFront: stalledWakes >= 2,
+            maxWaitMs: 8000,
+          })
+          .catch(() => {});
+      }
+
       if (hasStarted && isNewTurnResponse && (latest.text || latest.images.length > 0)) {
         // If Deep Research just clicked "Start research", wait until the final report replaces/expands the plan
         if (
@@ -2225,6 +2287,26 @@
               stageNum === 114;
             const stage11Bundle = isStage11Family ? scanAllStage11ResponsesFromChat() : undefined;
             const rawTurnText = finalLatest.text || latest.text;
+
+            // Gemini stopped on its usage limit («Demasiadas solicitudes… (1155)»), often under a half-written
+            // answer: nothing is saved and the order is not resent (it would only hit the limit again)
+            const finalFailureNotice = !isImageOrder ? getGeminiFailureNoticeText() : '';
+            if (finalFailureNotice && isGeminiRateLimitText(finalFailureNotice)) {
+              isBusyWithOrder = false;
+              try {
+                chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
+              } catch {}
+              try {
+                chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:rate-limited', data: { stage: meta && meta.stageNumber, notice: finalFailureNotice.slice(0, 120), partialLen: String(rawTurnText || '').length, hidden: document.hidden } }).catch(() => {});
+              } catch {}
+              reportStatus(
+                'ERROR',
+                `⛔ Gemini cortó la respuesta por su límite de uso («${finalFailureNotice.slice(0, 70)}»)${String(rawTurnText || '').length > 200 ? ` a los ${String(rawTurnText || '').length} caracteres` : ''}. No se guardó nada; espera unos minutos y vuelve a enviarla.`,
+                meta
+              );
+              processNextQueuedPrompt();
+              return;
+            }
 
             // Stage 8 Auto-Continuation (when 130-160+ clips exceed Gemini's single-turn output token limit)
             if (stageNum === 8) {
