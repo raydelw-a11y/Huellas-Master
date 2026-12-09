@@ -2754,6 +2754,10 @@ async function huellasReleaseAwakeHold(tabId, why) {
 const huellasReturnTabs = new Map(); // order tabId -> { prevTabId, timer }
 const HUELLAS_RETURN_TABS_KEY = 'huellasReturnTabs';
 const HUELLAS_RETURN_TAB_DELAY_MS = 4000;
+// Tabs whose chat is being renamed right now: going back to the previous tab hides the Gemini tab, and a hidden
+// tab neither takes the debugger clicks nor answers page scripts reliably, so the rename stayed on its open dialog
+// without pressing "Rename" (Video 34 Deep Research, 12/08/2026). The return waits for the rename (max 60 s).
+const huellasRenameInProgressTabs = new Map();
 async function huellasRememberTabBeforeFront(tabId, opts = {}) {
   try {
     const pending = huellasReturnTabs.get(tabId);
@@ -2794,6 +2798,7 @@ async function huellasReturnToPreviousTab(tabId, reason) {
         const saved = { ...((st && st[HUELLAS_RETURN_TABS_KEY]) || {}) };
         delete saved[tabId];
         await chrome.storage.session.set({ [HUELLAS_RETURN_TABS_KEY]: saved }).catch(() => {});
+        for (let w = 0; w < 120 && huellasRenameInProgressTabs.has(tabId); w++) await sleep(500);
         const tab = await chrome.tabs.get(tabId);
         if (!tab || !tab.active) return; // the user already moved to another tab
         const prevTab = await chrome.tabs.get(entry.prevTabId);
@@ -4654,6 +4659,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // /app/<chatId> AND the notebook nbPath is the active one (aria-current) -> never a chat outside the notebook.
   if (message.type === 'GEMINI_HARDWARE_RENAME_CURRENT_CHAT' && sender?.tab?.id) {
     const rnTabId = sender.tab.id;
+    huellasRenameInProgressTabs.set(rnTabId, Date.now());
     const newTitle = String(message.title || '').trim();
     const wantChatId = String(message.chatId || '');
     const wantNb = String(message.nbPath || '');
@@ -4664,7 +4670,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // Which step the rename stopped at, for the debug log (a failed rename used to leave no trace)
       const rnTrace = { title: newTitle, chatId: wantChatId, proven: Boolean(message.proven) };
       const locate = async (step, clickInDom = false) => {
-        const res = await chrome.scripting
+        // A page that does not answer (hidden or frozen tab) must not hold the rename forever
+        const res = await Promise.race([
+          sleep(5000).then(() => null),
+          chrome.scripting
           .executeScript({
             target: { tabId: rnTabId },
             world: 'MAIN',
@@ -4791,6 +4800,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 );
                 return btn ? act(btn) : { found: false };
               }
+              if (op === 'CLOSE_DIALOG_PROBE') {
+                const pInp = Array.from(
+                  document.querySelectorAll(
+                    'input[aria-label="Rename this chat"], [data-test-id="edit-title-input"] input, [data-test-id="edit-title-input"], [role="dialog"] input, mat-dialog-container input'
+                  )
+                ).find((el) => el && el.tagName === 'INPUT');
+                if (!pInp) return { found: false, open: false };
+                const normP = (x) => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim();
+                return { found: true, open: true, valueMatches: normP(pInp.value) === normP(title) };
+              }
               if (op === 'CLOSE_DIALOG') {
                 // Close a rename dialog left open (Cancel button, else Escape on its input)
                 const dInp = Array.from(
@@ -4849,7 +4868,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               return { found: false };
             },
           })
-          .catch(() => []);
+          .catch(() => []),
+        ]);
         return (res && res[0] && res[0].result) || { found: false };
       };
       // Gemini no longer shows the chat title inside the chat (12/03/2026: only a nameless "conversation actions"
@@ -4961,6 +4981,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
         }
 
+        // The dialog may already be open with the new name (the debugger click on "Rename" did not land, e.g. the
+        // tab was hidden): press "Rename" in the page first, before opening the menu again
+        if (!verified && !alreadyNamed) {
+          const openDlg = await locate('CLOSE_DIALOG_PROBE');
+          if (openDlg && openDlg.open && openDlg.valueMatches) {
+            const dConf = await waitLocate('CONFIRM', 4, true);
+            rnTrace.domConfirmOpenDialog = Boolean(dConf.found);
+            if (dConf.found) {
+              renameConfirmed = true;
+              for (let i = 0; i < 12 && !verified; i++) {
+                await sleep(250);
+                verified = titleSaved(await locate('VERIFY'));
+              }
+            }
+          }
+        }
+
         // Fallback: MAIN-world click pass if CDP was unavailable or did not verify
         if (!verified && !alreadyNamed) {
           const mTrig = await waitLocate('TRIGGER', 8, true);
@@ -5020,6 +5057,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         sendResponse({ ok: false, error: String(err?.message || err) });
       } finally {
+        huellasRenameInProgressTabs.delete(rnTabId);
         if (attached) await chrome.debugger.detach(target).catch(() => {});
         if (prevActiveTabId) await chrome.tabs.update(prevActiveTabId, { active: true }).catch(() => {});
       }
