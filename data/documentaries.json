@@ -98,7 +98,8 @@
         "category": "persona",
         "description": "Concourse Night Cleaner 1999",
         "prompt": "Create an image of a 44-year-old female building-service cleaner, warm tired eyes, dark hair tied back in a neat bun, light lines around her mouth, wearing a navy blue short-sleeve utility work shirt with a laminated 1999 photo ID badge clipped to the chest pocket, dark work trousers, rubber-soled shoes, and carrying a heavy-duty janitor key ring at her waist inside the World Trade Center, Lower Manhattan, New York City, United States, 1999. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1796792797736-2",
@@ -106,7 +107,8 @@
         "category": "persona",
         "description": "Subbasement Stationary Engineer 1999",
         "prompt": "Create an image of a 51-year-old male stationary operating engineer, weathered face with a trimmed salt-and-pepper mustache, alert expression, sturdy build, wearing a faded charcoal cotton work shirt with rolled sleeves, heavy canvas work pants, leather tool belt with a 1990s analog flashlight and wrench, steel-toe boots, and a clipped 1999 building access pass inside the World Trade Center, Lower Manhattan, New York City, United States, 1999. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1796792797737-3",
@@ -114,7 +116,8 @@
         "category": "persona",
         "description": "Concourse Shopkeeper 1999",
         "prompt": "Create an image of a 36-year-old female retail shopkeeper, friendly composed expression, shoulder-length brown hair styled in late-1990s layers, wearing a crisp cream knit cardigan over a tailored dark skirt, modest gold stud earrings, and a small leather wristwatch, standing ready for business inside the World Trade Center Concourse Mall, Lower Manhattan, New York City, United States, 1999. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1796792797737-4",
@@ -122,7 +125,8 @@
         "category": "persona",
         "description": "Geotechnical Field Engineer 1967",
         "prompt": "Create an image of a 31-year-old male geotechnical engineer, sharp focused gaze, short neatly combed dark hair, wearing a light tan trench coat over a 1960s narrow-lapel wool suit, slim dark tie, mud-spattered rubber work boots, and a white fiberglass construction hard hat while holding rolled paper blueprints at the World Trade Center excavation site, Lower Manhattan, New York City, United States, 1967. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1796792797737-5",
@@ -130,7 +134,8 @@
         "category": "persona",
         "description": "PATH Morning Commuter 1999",
         "prompt": "Create an image of a 38-year-old male financial district commuter, clean-shaven with wire-rimmed glasses, wearing a relaxed-fit late-1990s charcoal wool suit, white dress shirt, patterned silk tie, trench coat draped over one arm, leather briefcase in one hand and a folded print newspaper in the other, at the World Trade Center PATH station, Lower Manhattan, New York City, United States, 1999. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1796792797737-6",
@@ -138,7 +143,8 @@
         "category": "lugar",
         "description": "WTC PATH Platform 1999",
         "prompt": "Create an image of the subterranean World Trade Center PATH train terminal platform in 1999, establishing shot of the environment, no people, deep concrete-and-tile transit chamber with glowing fluorescent strip lighting, metal directional signage, a gleaming silver commuter train resting beside the platform edge, and a long bank of high-speed escalators rising toward the mezzanine above.",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1796792797738-7",
@@ -146,7 +152,8 @@
         "category": "lugar",
         "description": "WTC Concourse Mall 1999",
         "prompt": "Create an image of The Mall at the World Trade Center underground shopping concourse in 1999, establishing shot of the environment, no people, wide polished terrazzo pedestrian corridor lined with warmly lit late-1990s retail storefronts, glass display windows, brass-and-steel trim, recessed ceiling lights, and directional signs pointing toward subway lines and tower lobbies.",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1796792797738-8",
@@ -154,7 +161,8 @@
         "category": "lugar",
         "description": "WTC Bathtub Excavation 1967",
         "prompt": "Create an image of the World Trade Center Bathtub slurry-wall excavation pit in 1967, establishing shot of the environment, no people, massive muddy foundation trench cut through Lower Manhattan waterfront fill near the Hudson River, reinforced-concrete diaphragm wall panels braced with diagonal bedrock tiebacks",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       }
     ],
     "clip1TextMode": "CAPCUT_MANUAL",
