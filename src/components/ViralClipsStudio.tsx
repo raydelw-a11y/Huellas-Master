@@ -103,6 +103,7 @@ import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetr
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 import { ViralTrailerPanel, type TrailerPublishedMark, type TrailerSlot, type TrailerSummary } from './ViralTrailerPanel';
 import { getBrowserGitHubToken, GITHUB_OWNER, GITHUB_REPO, GITHUB_BRANCH } from '../utils/cloudSync';
+import { archiveOnScreenCredit, usedArchiveImages } from '../utils/archiveImages';
 import {
   getMediaBridgeSnapshot,
   getOrderedMediaBridgeBases,
@@ -3245,24 +3246,34 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // ---- The documentary's graphics inside the clip (dates, names, stamps, theses, quotes) ----
   // The graphics made in the editor plus the ones kept only for the clips, read from the Mac (the exporter is
   // sent the same ones). With the Mac off, the documentary's own graphics still come with the documentary.
-  const [viralGraphicsCfg, setViralGraphicsCfg] = useState<{ docId: string; off: boolean; list: DocGraphic[] }>({
+  // `credits`: the small credits of the real archive images, made by the Mac from the montage's times (always
+  // shown, even with the graphics off; never saved)
+  const [viralGraphicsCfg, setViralGraphicsCfg] = useState<{ docId: string; off: boolean; list: DocGraphic[]; credits: DocGraphic[] }>({
     docId: '',
     off: false,
     list: [],
+    credits: [],
   });
   // Changes when the documentary's graphics are edited in the editor (here or on another device)
   const selectedDocGraphicsSig = useMemo(() => {
-    const g = documentaries.find((d) => d.id === selectedDocId)?.docGraphics;
-    return Array.isArray(g) ? `${g.length}:${JSON.stringify(g).length}` : '';
+    const doc = documentaries.find((d) => d.id === selectedDocId);
+    const g = doc?.docGraphics;
+    // ...and when a real archive image is put in, accepted or taken out (its credit comes with the graphics)
+    const archive = usedArchiveImages(doc?.clips as any)
+      .map((c) => `${c.clipNumber}=${archiveOnScreenCredit(c.archiveImage)}`)
+      .join('|');
+    return `${Array.isArray(g) ? `${g.length}:${JSON.stringify(g).length}` : ''}#${archive}`;
   }, [documentaries, selectedDocId]);
   useEffect(() => {
     if (sourceMode !== 'doc' || !selectedDocId) {
-      setViralGraphicsCfg({ docId: '', off: false, list: [] });
+      setViralGraphicsCfg({ docId: '', off: false, list: [], credits: [] });
       return;
     }
     let cancelled = false;
     const fromDoc = sanitizeDocGraphics(documentaries.find((d) => d.id === selectedDocId)?.docGraphics);
-    setViralGraphicsCfg((prev) => (prev.docId === selectedDocId ? prev : { docId: selectedDocId, off: false, list: fromDoc }));
+    setViralGraphicsCfg((prev) =>
+      prev.docId === selectedDocId ? prev : { docId: selectedDocId, off: false, list: fromDoc, credits: [] }
+    );
     (async () => {
       try {
         const r = await fetch(viralApi(`/api/viral-clips/graphics?docId=${encodeURIComponent(selectedDocId)}`), {
@@ -3276,7 +3287,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           list: sanitizeDocGraphics([
             ...(Array.isArray(data.docGraphics) ? data.docGraphics : []),
             ...(Array.isArray(data.extra) ? data.extra : []),
-          ]),
+          ]).filter((g) => g.kind !== 'source_credit'),
+          credits: sanitizeDocGraphics(data.archiveCredits).filter((g) => g.kind === 'source_credit'),
         });
       } catch {}
     })();
@@ -3299,11 +3311,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // Each graphic's time follows the words it was made from, read from the final video's real subtitles (the
   // times saved with the documentary are used while only estimated subtitles are at hand)
   const timelineGraphics = useMemo(() => {
-    if (sourceMode !== 'doc' || viralGraphicsCfg.docId !== selectedDocId || viralGraphicsCfg.list.length === 0) {
-      return [] as DocGraphic[];
-    }
-    if (transcriptEstimated || transcriptSegments.length === 0) return viralGraphicsCfg.list;
-    return resolveSpokenAnchors(viralGraphicsCfg.list, viralTranscriptAsCaptions(transcriptSegments));
+    if (sourceMode !== 'doc' || viralGraphicsCfg.docId !== selectedDocId) return [] as DocGraphic[];
+    // With the documentary's graphics off only the archive credits are left
+    const own = viralGraphicsCfg.off ? [] : viralGraphicsCfg.list;
+    const anchored =
+      own.length === 0 || transcriptEstimated || transcriptSegments.length === 0
+        ? own
+        : resolveSpokenAnchors(own, viralTranscriptAsCaptions(transcriptSegments));
+    return [...anchored, ...viralGraphicsCfg.credits];
   }, [sourceMode, viralGraphicsCfg, selectedDocId, transcriptSegments, transcriptEstimated]);
   // Which of them this clip shows, at which second of the clip and how far each is moved so that it sits
   // between the title and the captions (src/utils/viralGraphics.ts: the exporter places them the same way)
@@ -3314,7 +3329,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   );
   const clipGraphicsPlan = useMemo((): ViralGraphicsPlan => {
     const empty: ViralGraphicsPlan = { placed: [], skipped: [], captionHideSpans: [] };
-    if (!clipCuts || !selectedClip || viralGraphicsCfg.off || timelineGraphics.length === 0) return empty;
+    if (!clipCuts || !selectedClip || timelineGraphics.length === 0) return empty;
     const H = Math.max(1, previewFrameH);
     const total = clipCuts.totalDurSec;
     const topFrac = (look916?.hookBannerTopPct ?? 13.5) / 100;
@@ -3358,6 +3373,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         captionTopFrac: captionBottomFrac - viralCaptionHeightFrac(look916?.captionEmOfHeight ?? 17 / 551, fontSizeScale),
       },
       measure: withDocGraphicsDesignMeasure(browserGraphicMeasure as any, viralGraphicsDesign),
+      // The archive credits are never switched off (planViralClipGraphics keeps them)
       hiddenIds: selectedClip.graphicsOff ? timelineGraphics.map((g) => g.id) : selectedClip.hiddenGraphicIds,
     });
     // graphicFontsReady: measured again once the graphics' fonts have loaded
@@ -5586,7 +5602,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             .sort((a, b) => a.sortSec - b.sortSec)
                             .map((row) => {
                               const on = !row.reason;
-                              const switchable = on || row.reason === 'hidden';
+                              // An archive credit always shows with its picture
+                              const switchable = (on || row.reason === 'hidden') && row.g.kind !== 'source_credit';
                               return (
                                 <li key={row.g.id} className="flex items-start gap-2 text-[11px] leading-snug">
                                   <input

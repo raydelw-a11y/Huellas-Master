@@ -95,10 +95,10 @@ import {
   makeServerGraphicMeasure,
   type GraphicAssEvent,
 } from './server/docGraphicsAss';
-import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections } from './src/utils/docGraphics';
+import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections, type DocGraphic } from './src/utils/docGraphics';
 import { docGraphicsDesignOf, makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
 import { hookWordsLook, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
-import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac } from './src/utils/viralGraphics';
+import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac, archiveCreditGraphics } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
   renderViralTitleWords,
@@ -230,6 +230,7 @@ import {
   archiveOnScreenCredit,
   archiveYearFromText,
   extractArchiveSearchTermsByScene,
+  usedArchiveImages,
   parseArchiveSearchTerms,
   realArchiveIntervalMin,
   withNewerArchiveFields,
@@ -26853,7 +26854,8 @@ app.get('/api/viral-clips/graphics', (req, res) => {
     try {
       docGraphics = sanitizeDocGraphics((readDocumentaries() || []).find((d: any) => d && d.id === docId)?.docGraphics);
     } catch {}
-    res.json({ ok: true, off: cfg.off, extra: cfg.extra, docGraphics, updatedAt: cfg.updatedAt });
+    // The credits of the real archive images: always on, made from the montage's times (never saved)
+    res.json({ ok: true, off: cfg.off, extra: cfg.extra, docGraphics, archiveCredits: viralArchiveCreditsFor(docId), updatedAt: cfg.updatedAt });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudieron leer los gráficos.' });
   }
@@ -29229,10 +29231,22 @@ async function renderViralClipMp4Internal(params: {
   let graphicsSfxPath = '';
   let captionWords: WordTimestamp[] = localWords;
   try {
-    const clipGraphics = sanitizeDocGraphics(params.graphics);
+    // The archive credits are made again here from the montage as it is now: one the page sent keeps its place
+    // but takes the current times and text (one whose image is no longer in use goes)
+    const freshCredits = sourceIsViralMaster && docId ? viralArchiveCreditsFor(docId) : [];
+    const freshCreditById = new Map(freshCredits.map((g) => [String(g.id), g]));
+    const clipGraphics = sanitizeDocGraphics(params.graphics).flatMap((g) => {
+      if (g.kind !== 'source_credit') return [g];
+      const fresh = freshCreditById.get(String(g.id));
+      return fresh ? [fresh] : [];
+    });
+    // The credits of the real archive images the page did not send (a clip saved while another one was open,
+    // an older page): they are always shown, so the Mac adds them, clear of the other graphics
+    const sentGraphicIds = new Set(clipGraphics.map((g) => String(g.id)));
+    const missingCredits = freshCredits.filter((g) => !sentGraphicIds.has(String(g.id)));
     // The documentary's own graphics design (colours + fonts)
     const viralGraphicsDesign = (readDocumentaries() || []).find((d: any) => d && d.id === docId)?.docGraphicsDesign;
-    if (clipGraphics.length > 0) {
+    if (clipGraphics.length > 0 || missingCredits.length > 0) {
       const fontsDir = path.join(process.cwd(), 'data', 'fonts');
       // The big title's 8 seconds on screen (more of the clip's own timeline when it is sped up)
       const bigEndSec = Math.min(totalClipDurSec, 8 * clipSpeed);
@@ -29255,6 +29269,14 @@ async function renderViralClipMp4Internal(params: {
         });
       }
       const captionBottomFrac = Math.max(0.2, Math.min(0.95, (Number(captionYPercent) || 75) / 100));
+      const graphicsFrame = {
+        totalDurSec: totalClipDurSec,
+        topSpans,
+        topFrac: titleTopY / outH,
+        captionBottomFrac,
+        captionTopFrac: captionBottomFrac - viralCaptionHeightFrac(look916.captionEmOfHeight, fontSizeScale),
+      };
+      const graphicsMeasure = makeServerGraphicMeasure(fontsDir, viralGraphicsDesign);
       const viewerDy =
         params.graphicsDy && typeof params.graphicsDy === 'object' && !Array.isArray(params.graphicsDy)
           ? (params.graphicsDy as Record<string, unknown>)
@@ -29291,18 +29313,26 @@ async function renderViralClipMp4Internal(params: {
         : planViralClipGraphics({
         graphics: clipGraphics,
         parts: cuts.parts,
-        frame: {
-          totalDurSec: totalClipDurSec,
-          topSpans,
-          topFrac: titleTopY / outH,
-          captionBottomFrac,
-          captionTopFrac: captionBottomFrac - viralCaptionHeightFrac(look916.captionEmOfHeight, fontSizeScale),
-        },
-        measure: makeServerGraphicMeasure(fontsDir, viralGraphicsDesign),
+        frame: graphicsFrame,
+        measure: graphicsMeasure,
       });
-      if (plan.placed.length > 0) {
+      const placedGraphics: Array<{ graphic: (typeof clipGraphics)[number]; dyFrac: number }> = plan.placed.map((p) => ({
+        graphic: p.graphic,
+        dyFrac: p.dyFrac,
+      }));
+      if (missingCredits.length > 0) {
+        const more = planViralClipGraphics({
+          graphics: missingCredits,
+          parts: cuts.parts,
+          frame: graphicsFrame,
+          measure: graphicsMeasure,
+          prePlaced: placedGraphics,
+        });
+        placedGraphics.push(...more.placed.map((p) => ({ graphic: p.graphic, dyFrac: p.dyFrac })));
+      }
+      if (placedGraphics.length > 0) {
         const events: GraphicAssEvent[] = [];
-        for (const p of plan.placed) {
+        for (const p of placedGraphics) {
           events.push(
             ...shiftGraphicAssEvents(
               buildDocGraphicsAssEvents({ graphics: [p.graphic], outW, outH, aspect: '9:16', fontsDir, design: viralGraphicsDesign }),
@@ -29338,7 +29368,7 @@ async function renderViralClipMp4Internal(params: {
         if (
           graphicsAssPath &&
           writeGraphicSfxWav({
-            graphics: plan.placed.map((p) => p.graphic),
+            graphics: placedGraphics.map((p) => p.graphic),
             aspect: '9:16',
             fontsDir,
             design: viralGraphicsDesign,
@@ -29349,7 +29379,7 @@ async function renderViralClipMp4Internal(params: {
           graphicsSfxPath = sfxPath;
         }
         console.log(
-          `[ViralClips] Gráficos del documental en el clip: ${plan.placed.length} colocados` +
+          `[ViralClips] Gráficos del documental en el clip: ${placedGraphics.length} colocados` +
             (plan.skipped.length ? `, ${plan.skipped.length} sin sitio o fuera del clip` : '')
         );
       }
@@ -30798,6 +30828,40 @@ function normalizeViralParts(raw: unknown): RenderTimeRange[] {
     .filter((r) => Number.isFinite(r.start) && Number.isFinite(r.end) && r.end > r.start + 0.01);
 }
 /** Scenes of the recipe (by index) that a window render of these ranges encodes. */
+/** On-screen credit of each scene with a real archive image in use ("Library of Congress · 1968"). */
+function archiveCreditTextsOf(doc: any): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const c of usedArchiveImages(Array.isArray(doc?.clips) ? doc.clips : [])) {
+    const text = archiveOnScreenCredit(c.archiveImage);
+    if (text) out.set(Number(c.clipNumber), text);
+  }
+  return out;
+}
+/**
+ * The archive credits of a documentary's viral clips, on the documentary's timeline: one while each scene with
+ * a real image in use is on screen, at the times of the montage the clips are cut from (so they follow the
+ * scene when the editor moves it). Never saved; the same ids and times as the editor's.
+ */
+function viralArchiveCreditsFor(docId: string): DocGraphic[] {
+  try {
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    const texts = archiveCreditTextsOf(doc);
+    if (texts.size === 0) return [];
+    const info = viralRecipeInfoFor(docId);
+    if (!info) return [];
+    const clips: any[] = Array.isArray(info.recipe?.body?.clips) ? info.recipe.body.clips : [];
+    const spans: Array<{ clipNumber: number; start: number; end: number }> = [];
+    clips.forEach((c, i) => {
+      const slot = info.slots[i];
+      if (!c || !slot || slot.isIntro || slot.isOutro || !(slot.dur > 0)) return;
+      spans.push({ clipNumber: Number(c.clipNumber), start: slot.start, end: slot.start + slot.dur });
+    });
+    return archiveCreditGraphics(spans, texts);
+  } catch (e) {
+    console.warn('[ViralClips] No se pudieron preparar los créditos de archivo:', e);
+    return [];
+  }
+}
 function viralScenesForRanges(info: ViralRecipeInfo, windows: RenderTimeRange[]): number[] {
   const out: number[] = [];
   info.slots.forEach((slot, i) => {
@@ -32861,6 +32925,44 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     ),
     'utf8'
   );
+  // The credits of the real archive images: while each of their shots is on screen, the documentary's small
+  // line at the top right (12% down, clear of the logo on the left)
+  try {
+    const creditTexts = archiveCreditTextsOf(doc);
+    const credits =
+      creditTexts.size > 0
+        ? archiveCreditGraphics(
+            timeline.segments
+              .filter((sg: any) => sg.type === 'shot')
+              .map((sg: any) => ({ clipNumber: Number(sg.clip), start: Number(sg.startSec), end: Number(sg.startSec) + Number(sg.durSec) })),
+            creditTexts,
+            { insetSec: 0.1, minDurSec: 0, idPrefix: 'trailer-source-credit-' }
+          )
+        : [];
+    if (credits.length > 0) {
+      const creditEvents = buildDocGraphicsAssEvents({ graphics: credits, outW, outH, aspect: '9:16', fontsDir, design: doc.docGraphicsDesign, prePlaced: true });
+      const creditAss = buildSegmentAss({
+        outW,
+        outH,
+        fontsDir,
+        segStartSec: 0,
+        segDurSec: timeline.totalSec,
+        captions: [],
+        captionStyle: null,
+        hook: null,
+        extraEvents: sliceDocGraphicsForSegment(creditEvents, 0, timeline.totalSec),
+      });
+      const creditLines = String(creditAss || '').split('\n');
+      const overlayStyle = creditLines.find((l) => l.startsWith('Style: Overlay'));
+      const dialogues = creditLines.filter((l) => l.startsWith('Dialogue:'));
+      if (overlayStyle && dialogues.length > 0) {
+        fs.writeFileSync(assFile, mergeAssParts(fs.readFileSync(assFile, 'utf8'), overlayStyle, dialogues), 'utf8');
+        console.log(`[Tráiler] Créditos de imágenes de archivo: ${credits.map((c: any) => `${c.text} (${c.startSec}s)`).join('; ')}`);
+      }
+    }
+  } catch (e) {
+    console.warn('[Tráiler] No se pudieron poner los créditos de las imágenes de archivo:', e);
+  }
 
   // 6. End card: the title and the notice as images, in the documentary's own design
   setStep('Pantalla final', 42);

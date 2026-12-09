@@ -17,6 +17,7 @@ import {
   layoutDateCard,
   layoutNameTag,
   layoutQuoteCard,
+  layoutSourceCredit,
   layoutStamp,
   layoutThesisCard,
   stageWidthFor,
@@ -101,6 +102,47 @@ export function viralTranscriptAsCaptions(
   return out;
 }
 
+/**
+ * The small credits of the real archive images ("Library of Congress · 1968"), one for every stretch of a
+ * timeline where a scene with a real image in use is on screen (pieces of one split scene that follow each
+ * other share one). Virtual, like the editor's: made from the scenes' times on every read, never saved.
+ * `spans` are on the timeline the credits are for (the documentary's, or a trailer's); `creditByClip` holds
+ * the on-screen text of each scene number with an image in use.
+ */
+export function archiveCreditGraphics(
+  spans: Array<{ clipNumber: number; start: number; end: number }>,
+  creditByClip: Map<number, string>,
+  opts: { insetSec?: number; minDurSec?: number; idPrefix?: string } = {}
+): DocGraphic[] {
+  const inset = opts.insetSec ?? 0.4;
+  const minDur = opts.minDurSec ?? 2;
+  const prefix = opts.idPrefix ?? 'source-credit-clip-';
+  const merged: Array<{ clipNumber: number; start: number; end: number }> = [];
+  for (const sp of [...spans].sort((a, b) => a.start - b.start)) {
+    if (!creditByClip.get(sp.clipNumber) || !(sp.end > sp.start)) continue;
+    const last = merged[merged.length - 1];
+    if (last && last.clipNumber === sp.clipNumber && Math.abs(sp.start - last.end) < 0.05) last.end = Math.max(last.end, sp.end);
+    else merged.push({ ...sp });
+  }
+  const seen = new Map<number, number>();
+  const out: DocGraphic[] = [];
+  for (const sp of merged) {
+    const durationSec = Math.max(minDur, sp.end - sp.start - 2 * inset);
+    if (!(durationSec > 0.5)) continue;
+    const n = (seen.get(sp.clipNumber) || 0) + 1;
+    seen.set(sp.clipNumber, n);
+    out.push({
+      id: n === 1 ? `${prefix}${sp.clipNumber}` : `${prefix}${sp.clipNumber}-${n}`,
+      kind: 'source_credit',
+      startSec: Number((sp.start + inset).toFixed(2)),
+      durationSec: Number(durationSec.toFixed(2)),
+      text: creditByClip.get(sp.clipNumber) || '',
+      clipNumber: sp.clipNumber,
+    } as DocGraphic);
+  }
+  return out;
+}
+
 /** Where a graphic of the documentary falls on the clip, or why it does not. */
 export function mapGraphicToClip(
   g: DocGraphic,
@@ -108,6 +150,27 @@ export function mapGraphicToClip(
   totalDurSec: number
 ): { startSec: number; durationSec: number } | { skip: 'outside' | 'ends_after' } {
   const gs = Number(g.startSec) || 0;
+  if (g.kind === 'source_credit') {
+    // An archive credit belongs to its picture, not to words: it shows for as long as the clip shows that
+    // picture, also when the clip starts in the middle of it
+    const ge = gs + Math.max(0, Number(g.durationSec) || 0);
+    let startSec = -1;
+    let endSec = -1;
+    for (const p of parts) {
+      const a = Math.max(gs, p.srcStart);
+      const b = Math.min(ge, p.srcEnd);
+      if (b - a <= 0.05) {
+        if (startSec >= 0) break;
+        continue;
+      }
+      if (startSec < 0) startSec = p.clipStart + (a - p.srcStart);
+      endSec = p.clipStart + (b - p.srcStart);
+    }
+    if (startSec < 0) return { skip: 'outside' };
+    endSec = Math.min(endSec, totalDurSec - 0.1);
+    if (endSec - startSec < 1.2) return { skip: 'ends_after' };
+    return { startSec: Number(startSec.toFixed(3)), durationSec: Number((endSec - startSec).toFixed(3)) };
+  }
   const part = parts.find((p) => gs >= p.srcStart - START_LEAD_TOLERANCE_SEC && gs < p.srcEnd - 0.4);
   if (!part) return { skip: 'outside' };
   const startSec = part.clipStart + Math.max(0, gs - part.srcStart);
@@ -163,6 +226,11 @@ function floatingBox(g: DocGraphic, measure: DocGraphicMeasure): { top: number; 
     const L = layoutNameTag({ ...g, slot: undefined }, stageW, stageH, measure, '9:16');
     return frac(L.box.y - 3, L.box.y + L.box.h + 6);
   }
+  if (g.kind === 'source_credit') {
+    // Keeps its right-hand side; only moved up or down, just under the title
+    const L = layoutSourceCredit(g, stageW, stageH, measure);
+    return frac(L.row.yCenter - L.row.fontPx * 0.62, L.row.yCenter + L.row.fontPx * 0.62);
+  }
   return null;
 }
 
@@ -206,8 +274,10 @@ export function planViralClipGraphics(input: {
   parts: ViralGraphicsPart[];
   frame: ViralGraphicsFrame;
   measure: DocGraphicMeasure;
-  /** Graphics the user switched off for this clip */
+  /** Graphics the user switched off for this clip (an archive credit is never switched off) */
   hiddenIds?: string[];
+  /** Graphics already on the clip (clip seconds, with their shift): the new ones keep clear of them */
+  prePlaced?: Array<{ graphic: DocGraphic; dyFrac: number }>;
 }): ViralGraphicsPlan {
   const plan: ViralGraphicsPlan = { placed: [], skipped: [], captionHideSpans: [] };
   const parts = (Array.isArray(input.parts) ? input.parts : []).filter((p) => p && p.dur > 0);
@@ -217,10 +287,18 @@ export function planViralClipGraphics(input: {
   const frame = input.frame;
   const candidates = (Array.isArray(input.graphics) ? input.graphics : [])
     .filter((g) => g && graphicShowsInAspect(g, '9:16') && isGraphicDrawable(g) && graphicTouchesClip(g, parts))
-    .sort((a, b) => a.startSec - b.startSec);
+    // The archive credits take their small place first, so they are never left without room
+    .sort((a, b) => Number(b.kind === 'source_credit') - Number(a.kind === 'source_credit') || a.startSec - b.startSec);
   const placedBoxes: Array<{ start: number; end: number; top: number; bottom: number }> = [];
+  for (const p of Array.isArray(input.prePlaced) ? input.prePlaced : []) {
+    const box = p && p.graphic ? floatingBox(p.graphic, input.measure) : null;
+    if (!box) continue;
+    const start = Number(p.graphic.startSec) || 0;
+    const dy = Number(p.dyFrac) || 0;
+    placedBoxes.push({ start, end: start + (Number(p.graphic.durationSec) || 0), top: box.top + dy, bottom: box.bottom + dy });
+  }
   for (const g of candidates) {
-    if (hidden.has(String(g.id))) {
+    if (hidden.has(String(g.id)) && g.kind !== 'source_credit') {
       plan.skipped.push({ graphic: g, reason: 'hidden' });
       continue;
     }
