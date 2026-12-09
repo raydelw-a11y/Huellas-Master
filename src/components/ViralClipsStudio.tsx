@@ -4318,8 +4318,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   notify={setActionToast}
                   linkPlace={linkPlace}
                   onLinkPlace={setLinkPlace}
-                  describe={(caption, hashtags) => buildViralDescription(caption, hashtags, linkPlace)}
-                  pinned={(comment) => buildViralPinnedComment(comment, linkPlace, docYoutubeUrl)}
+                  describe={(caption, hashtags, lang) => buildViralDescription(caption, hashtags, linkPlace, lang || 'es')}
+                  pinned={(comment, lang) => buildViralPinnedComment(comment, linkPlace, docYoutubeUrl, lang || 'es')}
                   CopyButton={ViralCopyButton}
                   youtubeUrl={docYoutubeUrl}
                   onYoutubeUrl={setDocYoutubeUrl}

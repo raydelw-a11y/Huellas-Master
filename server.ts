@@ -27668,8 +27668,28 @@ async function ensureViralLangVoice(info: ViralRecipeInfo, lang: ViralLang): Pro
   const track = readLangTrack(DATA_DIR, info.docId, info.rootFolder, lang);
   if ('problem' in track) return { problem: track.problem };
   const inName = lang === 'en' ? 'en inglés' : 'en español';
-  const audioDirs = ['02_Audio', 'Audio'].map((d) => path.join(info.rootFolder, d));
-  const englishVoice = audioDirs.map((d) => path.join(d, 'Voz_Narrativa.mp3')).find((f) => fs.existsSync(f)) || '';
+  // The documentary's own voice file, found exactly as the exporter finds it (Video 33 keeps it as
+  // "Voz_Narrativa_Master_Video_33_….mp3")
+  const audioDirs = ['02_Audio', 'Audio', ''].map((d) => (d ? path.join(info.rootFolder, d) : info.rootFolder));
+  const englishVoice =
+    ['02_Audio', 'Audio'].map((d) => path.join(info.rootFolder, d, 'Voz_Narrativa.mp3')).find((f) => fs.existsSync(f)) ||
+    (() => {
+      for (const ad of audioDirs) {
+        try {
+          if (!fs.existsSync(ad) || !fs.statSync(ad).isDirectory()) continue;
+          const m = fs
+            .readdirSync(ad)
+            .find(
+              (f) =>
+                /\.(mp3|m4a|wav)$/i.test(f) &&
+                /(?:voz[_\-\s]*narrativa|narracion|voiceover|voz_master)/i.test(f) &&
+                !/(?:canci[oó_]n|suno|flowmusic|flow_music|musica|pista|track)/i.test(f.normalize('NFC'))
+            );
+          if (m) return path.join(ad, m);
+        } catch {}
+      }
+      return '';
+    })();
   if (!englishVoice) {
     return { problem: `Falta la voz del documental (02_Audio/Voz_Narrativa.mp3): sin ella no se sabe dónde va la voz ${inName}.` };
   }
@@ -29841,6 +29861,8 @@ async function renderViralClipMp4Internal(params: {
           '-pix_fmt',
           'yuv420p',
           ...(sourceHasAudio ? ['-c:a', 'aac', '-b:a', '192k'] : []),
+          // The language the clip speaks (its selector: the documentary's own voice or Etapa 11's track)
+          ...(sourceHasAudio ? ['-metadata:s:a:0', `language=${viralLangOf(params.lang) === 'en' ? 'eng' : 'spa'}`] : []),
           '-movflags',
           '+faststart',
           // The looped title stills must never make the file longer than the clip (plus its cover frame)
@@ -32057,7 +32079,7 @@ function viralTrailerPlaces(doc: any): { audioDir: string; clipsDir: string; tag
 }
 /** Copies the finished trailer into the documentary's 07_Viral_Clips with its usual name, replacing the older one
  *  ("Video_31_Trailer_…", trailer 2 "Video_31_Trailer2_…"). The path, or '' when the documentary has no folder. */
-function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: string, srcFile: string): string {
+function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: string, srcFile: string, lang: ViralLang = 'es'): string {
   const places = viralTrailerPlaces(doc);
   if (!places.clipsDir) return '';
   fs.mkdirSync(places.clipsDir, { recursive: true });
@@ -32067,8 +32089,9 @@ function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: st
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 80);
-  // Trailer 2 goes as "Video_31_Trailer2_…" (never mistaken for trailer 1's "Video_31_Trailer_…")
-  const kind = slot === 2 ? 'Trailer2' : 'Trailer';
+  // Trailer 2 goes as "Video_31_Trailer2_…" (never mistaken for trailer 1's "Video_31_Trailer_…"); an English one
+  // as "…_TrailerEN_…" / "…_Trailer2EN_…", so the Spanish copy stays beside it
+  const kind = `${slot === 2 ? 'Trailer2' : 'Trailer'}${lang === 'en' ? 'EN' : ''}`;
   const docCopy = path.join(places.clipsDir, `${places.tag}_${kind}_${safeTitle}.mp4`);
   for (const n of fs.readdirSync(places.clipsDir)) {
     if (new RegExp(`^${places.tag}_${kind}_.*\\.mp4$`).test(n) && path.join(places.clipsDir, n) !== docCopy) fs.unlinkSync(path.join(places.clipsDir, n));
@@ -32196,6 +32219,15 @@ function saveViralTrailerDraft(tid: string, raw: any, source: 'gemini' | 'manual
   // that came without them, keeps the ones the documentary already has
   const kept = viralTrailerTexts(tid);
   if (source === 'manual' || !recipe.socialCaption) Object.assign(recipe, { socialCaption: kept.socialCaption || undefined, hashtags: kept.hashtags || undefined, pinnedComment: kept.pinnedComment || undefined });
+  // ...and the English ones the same way
+  const keptEn = viralTrailerTexts(tid, 'en');
+  if ((source === 'manual' || !recipe.textsEn) && (keptEn.socialCaption || keptEn.hashtags || keptEn.pinnedComment)) {
+    recipe.textsEn = {
+      socialCaption: keptEn.socialCaption || undefined,
+      hashtags: keptEn.hashtags || undefined,
+      pinnedComment: keptEn.pinnedComment || undefined,
+    };
+  }
   const at = Date.now();
   fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
   writeFileAtomicUtf8(viralTrailerDraftFile(tid), JSON.stringify({ recipe, at, source }));
@@ -32213,9 +32245,24 @@ function normalizeViralTrailerTexts(raw: any): { socialCaption?: string; hashtag
   };
 }
 /** The trailer's title and publication texts now: the script under review's when it has them, else the finished trailer's. */
-function viralTrailerTexts(docId: string): { title: string; socialCaption: string; hashtags: string; pinnedComment: string; durationSec: number } {
+function viralTrailerTexts(
+  docId: string,
+  lang: ViralLang = 'es'
+): { title: string; socialCaption: string; hashtags: string; pinnedComment: string; durationSec: number } {
   const state = readJsonSafe(path.join(viralTrailerDirFor(docId), 'trailer.json'));
   const draft = readJsonSafe(viralTrailerDraftFile(docId));
+  if (lang === 'en') {
+    // The English ones (12/09/2026): kept in the script as textsEn, and its title as titleEn
+    const r = draft?.recipe?.textsEn ? draft.recipe : state?.recipe?.textsEn ? state.recipe : draft?.recipe || state?.recipe || {};
+    const t = r.textsEn || {};
+    return {
+      title: String(draft?.recipe?.titleEn || state?.recipe?.titleEn || ''),
+      socialCaption: String(t.socialCaption || ''),
+      hashtags: String(t.hashtags || ''),
+      pinnedComment: String(t.pinnedComment || ''),
+      durationSec: Number(state?.durationSec) || 0,
+    };
+  }
   const from = draft?.recipe?.socialCaption || draft?.recipe?.pinnedComment ? draft.recipe : state?.recipe || draft?.recipe || {};
   return {
     title: String(draft?.recipe?.title || state?.recipe?.title || ''),
@@ -32396,6 +32443,11 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
   if (scenes.length < 20) throw new Error('Las escenas de este documental no están en esta Mac: no hay con qué montar el tráiler.');
   const title = clean(doc.publishTitle || doc.title).replace(/^video\s*\d+\s*[—–:-]?\s*/i, '');
   const publicationTexts = `PUBLICATION TEXTS (neutral Spanish, for a cold viewer who has never seen the channel): "socialCaption" is 2 or 3 short sentences: where, when and who; the strongest fact of the trailer; and an open question that makes people want the full documentary. No links and no invitations like "mira el video completo" (a fixed closing paragraph is added automatically). "hashtags" holds EXACTLY 5 hashtags about this documentary, each made of EXACTLY TWO Spanish words joined in CamelCase without accents (#NuevaYork #HistoriaReal), and no word repeated between hashtags. "pinnedComment" is 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the topic that people want to answer; it must not mention YouTube, the channel, the documentary or any link.`;
+  // Every trailer can be mounted in Spanish or in English (12/09/2026): the same script comes in both
+  const englishVersion = (withCards: boolean) =>
+    `ENGLISH VERSION: this trailer is also published in English. Add "en" with the SAME lines in the SAME order (exactly one English line for each Spanish line, same meaning and same scenes), written natively in American English to be spoken by a narrator (not a word-for-word translation; each about as long as the Spanish one; numbers in words in "text" as they are spoken, digits in "display" when the line has numbers). The last English line is exactly: "The full documentary, now on YouTube." The English "title" in capitals, at most 36 characters, as NAME: PROMISE.${
+      withCards ? ' "cards" has the same 3 cards in English, in capitals, at most 18 characters each.' : ''
+    } Its "socialCaption", "hashtags" (EXACTLY 5, each of EXACTLY TWO English words in CamelCase, no word repeated) and "pinnedComment" (starting with one emoji, a concrete question) follow the same rules as the Spanish ones, written for an English-speaking audience.`;
   // The documentary's other trailer, when it has one: this one must not repeat it
   const otherRule = viralTrailerOtherRule(tid, template);
   if (template === 'timeline') {
@@ -32421,8 +32473,9 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
       `TITLE: "title" in capitals, at most 36 characters, as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
       `MUSIC: "musicPrompt" is an order in English, under 300 characters, for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place: a soft, sparse opening over a ticking clock pulse, a steady build, a long riser from 0:38, ONE huge orchestral swell peaking at 0:50 (full strings, brass and choir), then a calm, melancholic ending. It must say NO drums, NO percussion, NO booms or hits anywhere: the trailer adds its own on its cuts.`,
       publicationTexts,
+      englishVersion(false),
       clean(BRAND_SAFETY_LEXICAL_RULE_EN),
-      `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"timeline","title":"...","lines":[{"year":"1325","text":"...","display":"...","clips":[1,2,3]}],"rush":[...],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}}`,
+      `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"timeline","title":"...","lines":[{"year":"1325","text":"...","display":"...","clips":[1,2,3]}],"rush":[...],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree #WordFour #WordFive","pinnedComment":"..."}}}`,
       `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
     ]
       .filter(Boolean)
@@ -32442,8 +32495,9 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
     `TITLE: "title" in capitals, at most 36 characters, as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
     `MUSIC: "musicPrompt" is an order in English for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place, that starts sparse and tense, rises without rest to a huge climax in its last third (strings, brass and choir) and ends on a long sustained chord. It must say NO drums, NO percussion, NO booms or hits anywhere: the trailer adds its own on its cuts.`,
     publicationTexts,
+    englishVersion(true),
     clean(BRAND_SAFETY_LEXICAL_RULE_EN),
-    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"epic","title":"...","lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"..."}}`,
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"epic","title":"...","lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"cards":[{"text":"..."}],"socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree #WordFour #WordFive","pinnedComment":"..."}}}`,
     `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
   ];
   return rules.filter(Boolean).join('   |   ');
@@ -32520,18 +32574,33 @@ function trimAndLevelTrailerVoice(pcm: Buffer): Buffer {
 }
 
 /** When each word of a narration line is spoken (the page's own aligner; shared out evenly if it fails). */
-async function alignViralTrailerLine(wavPath: string, text: string, durSec: number): Promise<TrailerWord[]> {
+async function alignViralTrailerLine(wavPath: string, text: string, durSec: number, language = 'es'): Promise<TrailerWord[]> {
   const scriptWords = text.split(/\s+/).filter(Boolean);
   const stamp = `${process.pid}_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
   const tmpScript = path.join(os.tmpdir(), `huellas_trailer_script_${stamp}.txt`);
   const tmpOut = path.join(os.tmpdir(), `huellas_trailer_align_${stamp}.json`);
   try {
     const alignScriptPy = path.join(process.cwd(), 'scripts', 'align_voiceover_vosk.py');
-    const { pythonBin, modelDir } = await ensureVoskAlignerRuntime();
+    const { pythonBin, modelDir: spanishModelDir } = await ensureVoskAlignerRuntime();
+    // An English line: the English model and the English reading of numbers
+    const englishModelDir = path.join(path.dirname(spanishModelDir), VOSK_ENGLISH_MODEL);
+    const useEnglish = language === 'en' && fs.existsSync(path.join(englishModelDir, 'am', 'final.mdl'));
+    const modelDir = useEnglish ? englishModelDir : spanishModelDir;
     fs.writeFileSync(tmpScript, text, 'utf8');
     await runExecFileAsync(
       pythonBin,
-      [alignScriptPy, '--audio', wavPath, '--script-file', tmpScript, '--model-dir', modelDir, '--output', tmpOut],
+      [
+        alignScriptPy,
+        '--audio',
+        wavPath,
+        '--script-file',
+        tmpScript,
+        '--model-dir',
+        modelDir,
+        '--output',
+        tmpOut,
+        ...(useEnglish ? ['--language', 'en'] : []),
+      ],
       { timeout: 180000, maxBuffer: 16 * 1024 * 1024 }
     );
     const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf8'));
@@ -32605,7 +32674,7 @@ async function ensureViralTrailerVoiceLine(
   const durSec = Number((pcm.length / 48000).toFixed(3));
   if (!(durSec > 0.3)) throw new Error('La voz devolvió una línea vacía.');
   fs.writeFileSync(wav, pcmToWav(pcm, 24000));
-  const words = await alignViralTrailerLine(wav, text, durSec);
+  const words = await alignViralTrailerLine(wav, text, durSec, cfg.language === 'en' ? 'en' : 'es');
   if (viralTrailerVoiceLineLooksWrong(text, durSec, words)) {
     console.warn(`[Tráiler] La voz repitió o alargó una línea (${durSec} s, intento ${attempt}): «${text.slice(0, 60)}…»`);
     try {
@@ -32649,14 +32718,26 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
   // «Línea del tiempo» when it says so, or (a script without the field) when its lines carry years
   const template: TrailerTemplate =
     String(raw?.template || '').toLowerCase() === 'timeline' || (!raw?.template && rawLines.some((l) => yearOf(l))) ? 'timeline' : 'epic';
+  // The English version (12/09/2026) comes as "en" with the same lines in the same order: each English line is
+  // joined to its Spanish one here, before any line is dropped (a script saved by the page already has them joined)
+  const plain = (text: any) => String(text || '').replace(/\s+/g, ' ').trim();
+  const noThousands = (t: string) => t.replace(/(\d)[.,](?=\d{3}(?:\D|$))/g, '$1');
+  const rawEn: any = raw?.en && typeof raw.en === 'object' ? raw.en : null;
+  const enLines: any[] = Array.isArray(rawEn?.lines) ? rawEn.lines : [];
+  const enCards: any[] = Array.isArray(rawEn?.cards) ? rawEn.cards : [];
   const lines: TrailerRecipe['lines'] = rawLines
-    .map((l: any) => ({
-      text: safe(l?.text),
-      // Figures on screen go without thousands separators ("3439", never "3,439"): one caption word each
-      display: safe(l?.display).replace(/(\d)[.,](?=\d{3}(?:\D|$))/g, '$1') || undefined,
-      clips: keep(l?.clips),
-      ...(template === 'timeline' && yearOf(l) ? { year: yearOf(l) } : {}),
-    }))
+    .map((l: any, i: number) => {
+      const enText = plain(l?.en?.text ?? enLines[i]?.text);
+      const enDisplay = noThousands(plain(l?.en?.display ?? enLines[i]?.display));
+      return {
+        text: safe(l?.text),
+        // Figures on screen go without thousands separators ("3439", never "3,439"): one caption word each
+        display: noThousands(safe(l?.display)) || undefined,
+        clips: keep(l?.clips),
+        ...(template === 'timeline' && yearOf(l) ? { year: yearOf(l) } : {}),
+        ...(enText ? { en: { text: enText, ...(enDisplay ? { display: enDisplay } : {}) } } : {}),
+      };
+    })
     .filter((l: any) => l.text);
   if (template === 'timeline' && lines.length >= 2) {
     // The closing line has no year; the question's is the epilogue's year Gemini gave, or «HOY» when it gave none
@@ -32672,7 +32753,10 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
       template === 'timeline'
         ? []
         : (Array.isArray(raw?.cards) ? raw.cards : [])
-            .map((c: any) => ({ afterLine: Number(c?.afterLine) || 0, text: safe(c?.text).slice(0, 28) }))
+            .map((c: any, i: number) => {
+              const textEn = plain(c?.textEn ?? enCards[i]?.text).toUpperCase().slice(0, 28);
+              return { afterLine: Number(c?.afterLine) || 0, text: safe(c?.text).slice(0, 28), ...(textEn ? { textEn } : {}) };
+            })
             .filter((c: any) => c.afterLine > 0 && c.text),
     ...(template === 'timeline' ? { rush: keep(raw?.rush) } : {}),
     burst: keep(raw?.burst),
@@ -32681,6 +32765,34 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
     notice: String(raw?.notice || '').trim() || undefined,
     musicPrompt: String(raw?.musicPrompt || '').trim() || undefined,
     ...normalizeViralTrailerTexts(raw),
+    ...(plain(raw?.titleEn ?? rawEn?.title) ? { titleEn: plain(raw?.titleEn ?? rawEn?.title).toUpperCase().slice(0, 80) } : {}),
+    ...(() => {
+      const src: any = raw?.textsEn && typeof raw.textsEn === 'object' ? raw.textsEn : rawEn;
+      const t = {
+        socialCaption: plain(src?.socialCaption) || undefined,
+        hashtags: plain(src?.hashtags) || undefined,
+        pinnedComment: plain(src?.pinnedComment) || undefined,
+      };
+      return t.socialCaption || t.hashtags || t.pinnedComment ? { textsEn: t } : {};
+    })(),
+  };
+}
+
+/**
+ * A script as it is mounted in one language: English swaps in each line's, card's and the title's English
+ * version (every line must have one: the script is asked again otherwise). Scenes, music and the rest stay.
+ */
+function localizeViralTrailerRecipe(recipe: TrailerRecipe, lang: ViralLang): TrailerRecipe {
+  if (lang !== 'en') return recipe;
+  if (!recipe.lines.length || recipe.lines.some((l) => !l.en?.text)) {
+    throw new Error('Este guion no trae la versión en inglés: pídelo de nuevo a Gemini (ahora lo devuelve en los dos idiomas).');
+  }
+  return {
+    ...recipe,
+    title: recipe.titleEn || recipe.title,
+    lines: recipe.lines.map((l) => ({ ...l, text: l.en!.text, display: l.en!.display })),
+    cards: recipe.cards.map((c) => ({ ...c, text: c.textEn || c.text })),
+    notice: VIRAL_TRAILER_NOTICE.en,
   };
 }
 
@@ -32712,7 +32824,11 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const fileOf = scenes.here;
   if (fileOf.size === 0) throw new Error('Las escenas del documental no están en esta Mac.');
   const stills = new Set<number>((Array.isArray(doc.clips) ? doc.clips : []).filter((c: any) => c?.isStaticBroll).map((c: any) => Number(c.clipNumber)));
-  const recipe = normalizeViralTrailerRecipe(rawRecipe, (n) => fileOf.has(n), (n) => stills.has(n));
+  // The language this montage is made in (the trailer's selector, 12/09/2026)
+  const trailerLang: ViralLang = readViralTrailerSettings(tid).lang;
+  // (the bilingual script is what the finished trailer keeps: the page edits it; the montage uses its language's)
+  const bilingualRecipe = normalizeViralTrailerRecipe(rawRecipe, (n) => fileOf.has(n), (n) => stills.has(n));
+  const recipe = localizeViralTrailerRecipe(bilingualRecipe, trailerLang);
   if (recipe.lines[0] && (recipe.lines[0].clips.length === 0 || stills.has(recipe.lines[0].clips[0]))) {
     throw new Error('El tráiler tiene que abrir con una escena con movimiento, no con una imagen fija.');
   }
@@ -32726,10 +32842,10 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const fontsDir = path.join(process.cwd(), 'data', 'fonts');
 
   // 1. Voice: one line at a time (the voice service allows 10 a minute)
-  // Trailers stay in Spanish for every documentary (an English documentary's own voice language is not used here)
+  // The trailer's language (its selector): Spanish in the documentary's Spanish (neutral for an English one), or English
   const voiceCfg = {
     voice: String(doc.selectedVoice || 'Charon'),
-    language: isDocEnglish(doc) ? 'es-la' : String(doc.selectedLanguage || 'es-la'),
+    language: trailerLang === 'en' ? 'en' : isDocEnglish(doc) ? 'es-la' : String(doc.selectedLanguage || 'es-la'),
   };
   const voice: Array<TrailerVoiceLine & { file: string }> = [];
   for (let i = 0; i < recipe.lines.length; i++) {
@@ -33050,7 +33166,16 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
       ? trailerYearAss({
           outW,
           outH,
-          marks: timeline.years,
+          // (an English trailer writes «TODAY» and «480 BC»)
+          marks:
+            trailerLang === 'en'
+              ? timeline.years.map((y: any) => ({
+                  ...y,
+                  text: String(y.text || '')
+                    .replace(/^HOY$/i, 'TODAY')
+                    .replace(/\s*A\.\s*C\.$/i, ' BC'),
+                }))
+              : timeline.years,
           corner: { x: Math.round((outW * look916.logoXPct) / 100), y: Math.round((outH * look916.hookBannerTopPct) / 100) },
         })
       : { style: '', events: [] as string[] };
@@ -33260,6 +33385,9 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     'aac',
     '-b:a',
     '192k',
+    // The language the trailer speaks (its selector)
+    '-metadata:s:a:0',
+    `language=${trailerLang === 'en' ? 'eng' : 'spa'}`,
     '-movflags',
     '+faststart',
     // The looped stills must never make the file longer than the trailer (plus its cover frame)
@@ -33318,14 +33446,17 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const places = viralTrailerPlaces(doc);
   let savedInDocFolder = '';
   try {
-    savedInDocFolder = copyViralTrailerToDocFolder(doc, slot, recipe.title, path.join(dir, fileName));
+    savedInDocFolder = copyViralTrailerToDocFolder(doc, slot, recipe.title, path.join(dir, fileName), trailerLang);
   } catch (e) {
     console.warn('[Tráiler] No se pudo copiar a 07_Viral_Clips:', e);
   }
   if (places.audioDir) {
     try {
       fs.mkdirSync(places.audioDir, { recursive: true });
-      const voiceCopy = path.join(places.audioDir, `Voz_Tráiler_${viralTrailerFileMark(slot)}${places.tag}.mp3`);
+      const voiceCopy = path.join(
+        places.audioDir,
+        `Voz_Tráiler_${viralTrailerFileMark(slot)}${trailerLang === 'en' ? 'EN_' : ''}${places.tag}.mp3`
+      );
       await new Promise<void>((resolve) => {
         execFile(ffmpegBin, ['-hide_banner', '-v', 'error', '-y', '-i', voiceFile, '-codec:a', 'libmp3lame', '-b:a', '192k', voiceCopy], { timeout: 120000 }, () => resolve());
       });
@@ -33339,8 +33470,9 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     url: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/${fileName}`,
     durationSec: Number(timeline.totalSec.toFixed(3)),
     builtAt: stamp,
-    // Made with its captions off (the panel says when the switch differs from the montage)
+    // Made with its captions off (the panel says when the switch differs from the montage), and in this language
     captionsOff: readViralTrailerSettings(tid).captionsOff,
+    lang: trailerLang,
     loudnessLufs: Number.isFinite(integrated) ? Number((integrated + graphInput.mixGainDb).toFixed(1)) : null,
     music: musicFile ? path.basename(musicFile) : 'provisional',
     musicFit: music
@@ -33358,7 +33490,9 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
         }
       : null,
     template,
-    recipe,
+    recipe: bilingualRecipe,
+    // The end card's title as mounted (in this montage's language): the name of its copy in 07_Viral_Clips
+    mountedTitle: recipe.title,
     timeline: {
       bpm: timeline.bpm,
       segments: timeline.segments,
@@ -33466,6 +33600,7 @@ app.get('/api/viral-clips/trailer', (req, res) => {
     draft: readJsonSafe(viralTrailerDraftFile(tid)) || null,
     song: song ? path.basename(song) : '',
     texts: viralTrailerTexts(tid),
+    textsEn: viralTrailerTexts(tid, 'en'),
     published: viralTrailerPublished(tid),
     settings: readViralTrailerSettings(tid),
     // The template of this trailer's script ('' with none), the one its next script is asked in, and the
@@ -33483,11 +33618,11 @@ app.get('/api/viral-clips/trailer', (req, res) => {
 
 // A trailer's own switches (12/09/2026): its captions on or off. Kept apart from the script and the finished
 // trailer, so a new script or montage never loses them; they count from the next montage.
-type ViralTrailerSettings = { captionsOff: boolean };
+type ViralTrailerSettings = { captionsOff: boolean; lang: ViralLang };
 const viralTrailerSettingsFile = (tid: string) => path.join(viralTrailerDirFor(tid), 'ajustes.json');
 function readViralTrailerSettings(tid: string): ViralTrailerSettings {
   const raw = readJsonSafe(viralTrailerSettingsFile(tid)) || {};
-  return { captionsOff: raw.captionsOff === true };
+  return { captionsOff: raw.captionsOff === true, lang: viralLangOf(raw.lang) };
 }
 app.post('/api/viral-clips/trailer/settings', (req, res) => {
   try {
@@ -33497,6 +33632,7 @@ app.post('/api/viral-clips/trailer/settings', (req, res) => {
     const prev = readViralTrailerSettings(tid);
     const next: ViralTrailerSettings = {
       captionsOff: typeof req.body?.captionsOff === 'boolean' ? req.body.captionsOff : prev.captionsOff,
+      lang: req.body?.lang === 'en' || req.body?.lang === 'es' ? req.body.lang : prev.lang,
     };
     fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
     writeFileAtomicUtf8(viralTrailerSettingsFile(tid), JSON.stringify({ ...next, updatedAt: Date.now() }));
@@ -33513,18 +33649,29 @@ app.post('/api/viral-clips/trailer/texts', (req, res) => {
     const docId = String(req.body?.docId || '');
     if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
     const tid = viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
-    const texts = normalizeViralTrailerTexts(req.body);
+    const lang = viralLangOf(req.body?.lang);
+    // (the channel's Spanish word rule is not applied to the English texts)
+    const plainText = (t: any, max: number) => String(t || '').replace(/[ \t]+/g, ' ').trim().slice(0, max) || undefined;
+    const texts =
+      lang === 'en'
+        ? {
+            socialCaption: plainText(req.body?.socialCaption, 900),
+            hashtags: plainText(req.body?.hashtags, 200),
+            pinnedComment: plainText(req.body?.pinnedComment, 500),
+          }
+        : normalizeViralTrailerTexts(req.body);
     let saved = false;
     for (const file of [path.join(viralTrailerDirFor(tid), 'trailer.json'), viralTrailerDraftFile(tid)]) {
       const data = readJsonSafe(file);
       if (!data?.recipe) continue;
-      Object.assign(data.recipe, { socialCaption: texts.socialCaption, hashtags: texts.hashtags, pinnedComment: texts.pinnedComment });
+      if (lang === 'en') data.recipe.textsEn = { ...texts };
+      else Object.assign(data.recipe, { socialCaption: texts.socialCaption, hashtags: texts.hashtags, pinnedComment: texts.pinnedComment });
       writeFileAtomicUtf8(file, JSON.stringify(data));
       saved = true;
     }
     if (!saved) return res.status(400).json({ ok: false, error: 'Este tráiler aún no tiene guion.' });
     scheduleViralTrailerPublicCopy(tid, 3000);
-    res.json({ ok: true, texts: viralTrailerTexts(tid) });
+    res.json({ ok: true, texts: viralTrailerTexts(tid, lang) });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: String(err?.message || 'No se pudieron guardar los textos.') });
   }
@@ -33542,7 +33689,7 @@ app.post('/api/viral-clips/trailer/save-to-folder', (req, res) => {
     const src = state?.fileName ? path.join(viralTrailerDirFor(tid), String(state.fileName)) : '';
     if (!src || !fs.existsSync(src)) return res.status(400).json({ ok: false, error: 'Este tráiler todavía no está montado.' });
     const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
-    const saved = copyViralTrailerToDocFolder(doc, slot, String(state.recipe?.title || ''), src);
+    const saved = copyViralTrailerToDocFolder(doc, slot, String(state.mountedTitle || state.recipe?.title || ''), src, viralLangOf(state.lang));
     if (!saved) return res.status(400).json({ ok: false, error: 'No se encontró la carpeta del documental.' });
     if (state.savedInDocFolder !== saved) writeFileAtomicUtf8(stateFile, JSON.stringify({ ...state, savedInDocFolder: saved }));
     res.json({ ok: true, savedInDocFolder: saved });
@@ -33910,7 +34057,7 @@ app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
       }),
       chosen: state.cover || null,
       coverUrl: state.coverUrl || '',
-      titleLines: trailerTitleLines(String(state.recipe?.title || ''), (text) => splitViralTitleLines(text, 1), 14),
+      titleLines: trailerTitleLines(String(state.mountedTitle || state.recipe?.title || ''), (text) => splitViralTitleLines(text, 1), 14),
       titleTopPct: look.hookBannerTopPct ?? 13.5,
       docStyle: viralSavedDocStyle(docId) || null,
       logo: art.logo?.file
@@ -33959,6 +34106,17 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
   const recipe =
     req.body?.recipe || readJsonSafe(viralTrailerDraftFile(tid))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe;
   if (!recipe) return res.status(400).json({ ok: false, error: 'Este tráiler todavía no tiene guion.' });
+  // The captions switch as it is on the page when «Guardar el tráiler» (or the montage) is pressed
+  if (typeof req.body?.captionsOff === 'boolean') {
+    const prevSettings = readViralTrailerSettings(tid);
+    if (prevSettings.captionsOff !== req.body.captionsOff) {
+      fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
+      writeFileAtomicUtf8(
+        viralTrailerSettingsFile(tid),
+        JSON.stringify({ ...prevSettings, captionsOff: req.body.captionsOff, updatedAt: Date.now() })
+      );
+    }
+  }
   // A cover picked on the page and not saved yet: this montage puts it (the montage keeps the saved one)
   const pickedCover = req.body?.cover;
   if (pickedCover && Number(pickedCover.clip) > 0 && Number.isFinite(Number(pickedCover.sec))) {

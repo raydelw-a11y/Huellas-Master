@@ -1,3 +1,4 @@
+import { VIRAL_LANG_FLAG, VIRAL_LANG_LABEL, VIRAL_LANGS, VIRAL_TAP_HERE_TEXTS_EN, VIRAL_WEBSITE_COMMENT_BY_LANG, viralLangOf, type ViralLang } from '../utils/viralLang';
 import React, { useEffect, useRef, useState } from 'react';
 import { ViralCoverPicker } from './ViralCoverPicker';
 import type { ViralDocStyle } from '../utils/viralStyle';
@@ -18,6 +19,8 @@ interface TrailerLine {
   clips: number[];
   /** «Línea del tiempo»: the year shown big when the line comes in ("HOY" on the question) */
   year?: string;
+  /** The same line in English (the trailer can be mounted in either language) */
+  en?: { text: string; display?: string };
 }
 /**
  * The two kinds of trailer: 'epic' (black cards, burst, question) and 'timeline' (the story told by its dates,
@@ -151,8 +154,8 @@ export function ViralTrailerPanel(props: {
   linkPlace: 'bio' | 'comments';
   onLinkPlace: (place: 'bio' | 'comments') => void;
   /** Description and pinned comment exactly as they are copied, built as for every viral clip */
-  describe: (caption: string, hashtags: string) => string;
-  pinned: (comment: string) => string;
+  describe: (caption: string, hashtags: string, lang?: ViralLang) => string;
+  pinned: (comment: string, lang?: ViralLang) => string;
   CopyButton: React.ComponentType<{ getText: () => string; label: string; disabled?: boolean; look?: 'link' | 'box' }>;
   /** The documentary's YouTube link (the one its viral clips use): it goes in the Facebook comment */
   youtubeUrl: string;
@@ -222,6 +225,10 @@ export function ViralTrailerPanel(props: {
   } | null>(null);
   // The frame picked in the picker and not saved yet (null: nothing picked; sec undefined: the automatic one)
   const [coverPick, setCoverPick] = useState<{ sec?: number } | null>(null);
+  // Captions on/off chosen and not saved yet: applied when «Guardar el tráiler» is pressed (or at the next
+  // montage), as a picked cover is; switching it creates nothing (null = no change)
+  const [captionsPick, setCaptionsPick] = useState<boolean | null>(null);
+  useEffect(() => setCaptionsPick(null), [docId, slot]);
   const [coverLoading, setCoverLoading] = useState(false);
   const [songNote, setSongNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -230,9 +237,13 @@ export function ViralTrailerPanel(props: {
   const [editTexts, setEditTexts] = useState(false);
   const [offline, setOffline] = useState(false);
   // The trailer's own switches, kept on the Mac (captions on or off); they count from the next montage
-  const [settings, setSettings] = useState<{ captionsOff: boolean } | null>(null);
-  const saveSettings = async (patch: { captionsOff?: boolean }) => {
-    setSettings((prev) => ({ captionsOff: false, ...(prev || {}), ...patch }));
+  const [settings, setSettings] = useState<{ captionsOff: boolean; lang: ViralLang } | null>(null);
+  // The language of the next montage (12/09/2026): its voice, captions, cards, title and publication texts
+  const trailerLang: ViralLang = settings?.lang || 'es';
+  const tapHereShown = trailerLang === 'en' ? VIRAL_TAP_HERE_TEXTS_EN[0] : props.tapHereText;
+  const websiteCommentShown = trailerLang === 'en' ? VIRAL_WEBSITE_COMMENT_BY_LANG.en : props.websiteComment;
+  const saveSettings = async (patch: { captionsOff?: boolean; lang?: ViralLang }) => {
+    setSettings((prev) => ({ captionsOff: false, lang: 'es' as ViralLang, ...(prev || {}), ...patch }));
     try {
       const r = await fetch(api('/api/viral-clips/trailer/settings'), {
         method: 'POST',
@@ -241,7 +252,13 @@ export function ViralTrailerPanel(props: {
       });
       const data = r.ok ? await r.json() : null;
       if (!data?.ok) throw new Error(data?.error || 'sin respuesta');
-      if (docId === docIdRef.current) setSettings(data.settings);
+      if (docId === docIdRef.current) setSettings({ captionsOff: data.settings?.captionsOff === true, lang: viralLangOf(data.settings?.lang) });
+      // The publication texts on screen are the chosen language's
+      if (patch.lang) {
+        textsDirtyRef.current = false;
+        setTextsDirty(false);
+        void load();
+      }
     } catch (e: any) {
       notify(`⚠️ No se pudo guardar el ajuste del tráiler: ${e?.message || e}`);
     }
@@ -272,9 +289,12 @@ export function ViralTrailerPanel(props: {
       if (docId !== docIdRef.current) return null;
       if (!data?.ok) throw new Error('not ready');
       setOffline(false);
-      if (!textsDirtyRef.current) setTexts(textsOf(data.texts));
+      const shownLang: ViralLang = viralLangOf(data.settings?.lang);
+      if (!textsDirtyRef.current) setTexts(textsOf(shownLang === 'en' ? data.textsEn || {} : data.texts));
       takeMark(markOf(data.published));
-      if (data.settings && typeof data.settings === 'object') setSettings({ captionsOff: data.settings.captionsOff === true });
+      if (data.settings && typeof data.settings === 'object') {
+        setSettings({ captionsOff: data.settings.captionsOff === true, lang: shownLang });
+      }
       const next: TrailerInfo = {
         trailer: data.trailer || null,
         job: data.job || null,
@@ -388,7 +408,7 @@ export function ViralTrailerPanel(props: {
       const resp = await fetch(api('/api/viral-clips/trailer/texts'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, slot, ...texts }),
+        body: JSON.stringify({ docId, slot, ...texts, lang: trailerLang }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) {
@@ -655,9 +675,15 @@ export function ViralTrailerPanel(props: {
       const resp = await fetch(api('/api/viral-clips/trailer/render'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, slot, ...(picked ? { cover: { clip: picked.clip, sec: picked.sec } } : {}) }),
+        body: JSON.stringify({
+          docId,
+          slot,
+          ...(picked ? { cover: { clip: picked.clip, sec: picked.sec } } : {}),
+          ...(captionsPick !== null ? { captionsOff: !captionsPick } : {}),
+        }),
       });
       if (picked) setCoverPick(null);
+      setCaptionsPick(null);
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) {
         setPhase('');
@@ -761,6 +787,10 @@ export function ViralTrailerPanel(props: {
 
   const trailer = info?.trailer || null;
   const job = info?.job || null;
+  // Captions of the mounted trailer, and of the next save
+  const mountedCaptionsOn = trailer ? trailer.captionsOff !== true : !settings?.captionsOff;
+  const captionsOnShown = captionsPick ?? mountedCaptionsOn;
+  const captionsDirty = captionsPick !== null && captionsPick !== mountedCaptionsOn;
   const coverJob = phase === 'cover' || /portada/i.test(job?.step || '');
   const working = Boolean(phase) || jobRunning;
   const scriptNewerThanTrailer = Boolean(trailer && info?.draft?.recipe && Number(info.draft.at) > Number(trailer.builtAt));
@@ -820,19 +850,19 @@ export function ViralTrailerPanel(props: {
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-300">📝 Descripción:</span>
-              <props.CopyButton label="Copiar descripción" disabled={!texts.socialCaption} getText={() => props.describe(texts.socialCaption, texts.hashtags)} />
+              <props.CopyButton label="Copiar descripción" disabled={!texts.socialCaption} getText={() => props.describe(texts.socialCaption, texts.hashtags, trailerLang)} />
             </div>
             <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
-              {texts.socialCaption ? props.describe(texts.socialCaption, texts.hashtags) : '— (aún sin descripción: escríbela en «Editar textos»)'}
+              {texts.socialCaption ? props.describe(texts.socialCaption, texts.hashtags, trailerLang) : '— (aún sin descripción: escríbela en «Editar textos»)'}
             </p>
           </div>
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-slate-300">📌 Comentario fijado:</span>
-              <props.CopyButton label="Copiar comentario" disabled={!texts.pinnedComment} getText={() => props.pinned(texts.pinnedComment)} />
+              <props.CopyButton label="Copiar comentario" disabled={!texts.pinnedComment} getText={() => props.pinned(texts.pinnedComment, trailerLang)} />
             </div>
             <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
-              {texts.pinnedComment ? props.pinned(texts.pinnedComment) : '—'}
+              {texts.pinnedComment ? props.pinned(texts.pinnedComment, trailerLang) : '—'}
             </p>
           </div>
           {/* The link the Facebook comment carries: the documentary's, shared with its viral clips */}
@@ -866,20 +896,20 @@ export function ViralTrailerPanel(props: {
                 >
                   🔄 Otro texto
                 </button>
-                <props.CopyButton label="Copiar texto del enlace" getText={() => props.tapHereText} />
+                <props.CopyButton label="Copiar texto del enlace" getText={() => tapHereShown} />
               </div>
             </div>
-            <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words">{props.tapHereText}</p>
+            <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words">{tapHereShown}</p>
           </div>
           {/* Website comment: Facebook only */}
           {props.linkPlace === 'comments' && (
             <div className="space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-slate-300">🌐 Comentario del sitio web (solo Facebook):</span>
-                <props.CopyButton label="Copiar comentario del sitio web" getText={() => props.websiteComment} />
+                <props.CopyButton label="Copiar comentario del sitio web" getText={() => websiteCommentShown} />
               </div>
               <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
-                {props.websiteComment}
+                {websiteCommentShown}
               </p>
             </div>
           )}
@@ -1170,6 +1200,20 @@ export function ViralTrailerPanel(props: {
                   onChange={(e) => edit((r) => void (r.lines[i].text = e.target.value))}
                   placeholder="Lo que dice la voz (los números, en letras)"
                 />
+                {(line.en || trailerLang === 'en') && (
+                  <textarea
+                    className={`${field} leading-snug border-sky-800/70`}
+                    rows={2}
+                    value={line.en?.text || ''}
+                    onChange={(e) =>
+                      edit((r) => {
+                        const text = e.target.value;
+                        r.lines[i].en = text ? { ...(r.lines[i].en || {}), text } : undefined;
+                      })
+                    }
+                    placeholder="🇺🇸 La misma frase en inglés (la que dice la voz en el tráiler en inglés)"
+                  />
+                )}
                 {!last && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     <input
@@ -1312,20 +1356,70 @@ export function ViralTrailerPanel(props: {
               <span className="text-[11px] text-slate-400">La canción se pide a Suno al crear (en Chrome de la Mac).</span>
             )}
             {settings && !offline && (
+              <span className="flex items-center gap-1 text-[11px]">
+                <span className="font-bold text-amber-200">🌐</span>
+                {VIRAL_LANGS.map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    disabled={working}
+                    onClick={() => void saveSettings({ lang: l })}
+                    className={`px-2 py-0.5 rounded font-bold disabled:opacity-50 ${
+                      trailerLang === l ? 'bg-amber-400 text-black' : 'bg-slate-900 border border-slate-700 text-slate-300'
+                    }`}
+                    title="Idioma del próximo montaje: voz, subtítulos, carteles, título y textos de publicación"
+                  >
+                    {VIRAL_LANG_FLAG[l]} {VIRAL_LANG_LABEL[l]}
+                  </button>
+                ))}
+                {trailer && viralLangOf(trailer.lang) !== trailerLang && (
+                  <span className="text-amber-300">(el montado está en {viralLangOf(trailer.lang) === 'en' ? 'inglés' : 'español'}: pulsa «Montar de nuevo»)</span>
+                )}
+              </span>
+            )}
+            {settings && !offline && trailerLang === 'en' && recipe && recipe.lines.some((l: any) => !l?.en?.text) && (
+              <span className="text-[11px] text-amber-300">
+                ⚠️ Este guion no trae la versión en inglés: pídelo de nuevo a Gemini (ahora lo devuelve en los dos idiomas).
+              </span>
+            )}
+            {settings && !offline && (
               <label
                 className="flex items-center gap-1.5 text-[11px] font-bold text-amber-200 cursor-pointer"
                 title="Se aplica al montar el tráiler (o al montarlo de nuevo)"
               >
                 <input
                   type="checkbox"
-                  checked={!settings.captionsOff}
+                  checked={captionsOnShown}
                   disabled={working}
-                  onChange={(e) => void saveSettings({ captionsOff: !e.target.checked })}
+                  onChange={(e) => setCaptionsPick(e.target.checked)}
                   className="accent-amber-400"
                 />
                 💬 Subtítulos
-                {trailer && (trailer.captionsOff === true) !== settings.captionsOff && (
-                  <span className="font-normal text-amber-300">(pulsa «Montar de nuevo» para aplicarlo)</span>
+                {captionsDirty && trailer && (
+                  <>
+                    <span className="font-normal text-amber-300">(se aplica al pulsar «Guardar el tráiler»)</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        void createTrailer(false);
+                      }}
+                      disabled={working || busy}
+                      className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black disabled:opacity-40"
+                    >
+                      💾 Guardar el tráiler
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setCaptionsPick(null);
+                      }}
+                      className="font-normal text-slate-400 hover:text-slate-200"
+                    >
+                      Descartar
+                    </button>
+                  </>
                 )}
               </label>
             )}
@@ -1447,8 +1541,14 @@ export function ViralTrailerPanel(props: {
                           <div className="flex items-center gap-2 flex-wrap">
                             <button
                               type="button"
-                              disabled={!dirty || working}
+                              disabled={!(dirty || captionsDirty) || working}
                               onClick={() => {
+                                // A captions change is burned into the picture: the trailer is mounted again (with the
+                                // picked cover); a new cover alone only swaps the last frame
+                                if (captionsDirty) {
+                                  void createTrailer(false);
+                                  return;
+                                }
                                 const c = pickSec === undefined ? null : coverCands.candidates.find((x) => x.trailerSec === pickSec);
                                 void chooseCover(c ? c.clip : 0, c ? c.sec : 0);
                               }}

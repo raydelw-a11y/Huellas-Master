@@ -17,6 +17,8 @@ export interface TrailerRecipeLine {
    * The dates and the climax have one; the question has "HOY" (or the epilogue's year when the documentary does not reach the present); the closing line none.
    */
   year?: string;
+  /** The same line in English (12/09/2026: every trailer can be made in either language) */
+  en?: { text: string; display?: string };
 }
 
 /**
@@ -39,7 +41,11 @@ export interface TrailerRecipe {
    */
   lines: TrailerRecipeLine[];
   /** Black cards: `afterLine` is the number (1 = first) of the body line each one follows */
-  cards: Array<{ afterLine: number; text: string }>;
+  cards: Array<{ afterLine: number; text: string; textEn?: string }>;
+  /** The end card's title in English */
+  titleEn?: string;
+  /** The publication texts in English */
+  textsEn?: { socialCaption?: string; hashtags?: string; pinnedComment?: string };
   /** Scenes of the fast run before the question (no voice) */
   burst: number[];
   /** Scene of the end card (first one that exists) */
