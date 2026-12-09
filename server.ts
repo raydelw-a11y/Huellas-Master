@@ -217,6 +217,12 @@ import {
 } from './server/langVersions';
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
+  readSpanishTrack,
+  spanishVoicePieces,
+  finalToDocSec,
+  type VoiceTimelineClock,
+} from './server/viralSpanishTrack';
+import {
   ARCHIVE_REAL_INTERVAL_DEFAULT_MIN,
   ARCHIVE_REAL_INTERVAL_KEY,
   BROLL_REGULAR_KEY,
@@ -4704,6 +4710,7 @@ app.post('/api/tts', async (req, res) => {
       mp3Path: mp3Success ? localMp3Path : localWavPath,
       voiceoverScript: text,
       docId: typeof req.body?.docId === 'string' ? req.body.docId : undefined,
+      language: typeof req.body?.language === 'string' ? req.body.language : undefined,
     });
 
     const actualDuration = getAudioDurationInSeconds(buffer);
@@ -4778,6 +4785,7 @@ app.post('/api/tts/persist-upload', uploadAsset.single('file'), async (req, res)
       mp3Path: path.join(TTS_DIR, finalFilename),
       voiceoverScript: typeof req.body?.voiceoverScript === 'string' ? req.body.voiceoverScript : undefined,
       docId: typeof req.body?.docId === 'string' ? req.body.docId : undefined,
+      language: typeof req.body?.language === 'string' ? req.body.language : undefined,
     });
 
     res.json({
@@ -4873,6 +4881,7 @@ app.post('/api/tts/merge', async (req, res) => {
       mp3Path: mp3Success ? localMp3Path : localWavPath,
       voiceoverScript: typeof text === 'string' ? text : undefined,
       docId: typeof req.body?.docId === 'string' ? req.body.docId : undefined,
+      language: typeof req.body?.language === 'string' ? req.body.language : undefined,
     });
 
     const duration = getAudioDurationInSeconds(combinedWav);
@@ -5250,6 +5259,8 @@ function triggerBackgroundVoskAlignment(opts: {
   mp3Path: string;
   voiceoverScript?: string;
   docId?: string;
+  /** Language the voice was recorded in ('en…' / 'es…'); absent, the documentary's own language */
+  language?: string;
 }) {
   setImmediate(() => {
     try {
@@ -5270,7 +5281,11 @@ function triggerBackgroundVoskAlignment(opts: {
         mp3Path: finalMp3Path,
         voiceoverScript: finalScript,
         force: false,
-        language: voiceLanguageForStem(opts.docId, finalStem),
+        language: opts.language
+          ? /^en/i.test(String(opts.language))
+            ? 'en'
+            : 'es'
+          : voiceLanguageForStem(opts.docId, finalStem),
       })
         .then(() => {
           // The sidecar exists now: let the next push carry it to GitHub with the voice
@@ -27530,6 +27545,265 @@ function buildViralVoiceTimelineTranscript(doc: any, docId: string): TranscriptS
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// English documentaries (12/08/2026): their Viral Clips stay in Spanish. The clips are cut with the Spanish track
+// of Etapa 11 (server/viralSpanishTrack.ts): its voice goes into the 9:16 stretches in place of the English voice,
+// and its subtitles (with the words the Spanish recogniser places) are the clips' narration and captions.
+// ---------------------------------------------------------------------------------------------------------
+const viralDocEnglishCache = new Map<string, { at: number; english: boolean }>();
+/** Whether a documentary's main language is English (kept for 30 s: the recipe is read many times a minute). */
+function isViralDocEnglish(docId: string): boolean {
+  if (!docId) return false;
+  const hit = viralDocEnglishCache.get(docId);
+  if (hit && Date.now() - hit.at < 30000) return hit.english;
+  let english = false;
+  try {
+    english = isDocEnglish((readDocumentaries() || []).find((d: any) => d && d.id === docId));
+  } catch {}
+  viralDocEnglishCache.set(docId, { at: Date.now(), english });
+  return english;
+}
+
+/** Where the exporter lays the documentary's voice: its start and the wait for an Intro in its middle. */
+function viralVoiceClockOf(info: ViralRecipeInfo): VoiceTimelineClock {
+  const body: any = info.recipe?.body || {};
+  const voStart = Math.max(0, Number(body.voiceoverStartSec || 0));
+  let introStart = -1;
+  let introDur = 0;
+  (Array.isArray(body.clips) ? body.clips : []).forEach((c: any, i: number) => {
+    const slot = info.slots[i];
+    const isIntro =
+      Number(c?.clipNumber) === 0 || c?.id === 'fixed-doc-intro' || /intro_huellas/i.test(String(c?.fileName || ''));
+    if (isIntro && i > 0 && slot && slot.dur > 0.05 && slot.start > voStart + 0.08) {
+      introStart = slot.start;
+      introDur = slot.dur;
+    }
+  });
+  return { voStart, introStart, introDur };
+}
+
+function viralMediaDurationSec(file: string): number {
+  try {
+    const r = spawnSync(getFfmpegPath(), ['-hide_banner', '-i', file], { encoding: 'utf8', timeout: 30000 });
+    const d = String(r.stderr || '').match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+    return d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Integrated loudness of a voice file as the exporter hears it (mono to stereo without loss); NaN if unknown. */
+function viralVoiceLufs(file: string): Promise<number> {
+  return new Promise((resolve) => {
+    const p = spawn(getFfmpegPath(), [
+      '-hide_banner', '-nostats', '-i', file,
+      '-af', 'aresample=44100,aformat=sample_fmts=fltp,pan=stereo|FL=FL+FC|FR=FR+FC,ebur128',
+      '-f', 'null', '-',
+    ]);
+    let err = '';
+    p.stderr?.on('data', (d) => {
+      err += d.toString();
+      if (err.length > 400000) err = err.slice(-200000);
+    });
+    p.on('close', () => {
+      const m = err.slice(err.lastIndexOf('Summary:')).match(/I:\s*(-?\d+(?:\.\d+)?) LUFS/);
+      resolve(m ? Number(m[1]) : NaN);
+    });
+    p.on('error', () => resolve(NaN));
+  });
+}
+
+// (inside the viral masters folder: the exporter only takes a voice file from there)
+const viralSpanishVoiceDir = () => path.join(VIRAL_MASTERS_DIR, 'pista-espanola');
+const viralSpanishVoiceJobs = new Map<string, Promise<{ file: string } | { problem: string }>>();
+
+/**
+ * The Spanish voice of an English documentary laid on the clock of the documentary's own voice file, as loud as that
+ * voice: the exporter places it exactly as it places the English one (same start, same wait for the Intro), so the
+ * 9:16 stretches carry it with the documentary's music and effects. Made once per Spanish track (about a minute).
+ */
+async function ensureViralSpanishVoice(info: ViralRecipeInfo): Promise<{ file: string } | { problem: string }> {
+  const track = readSpanishTrack(DATA_DIR, info.docId, info.rootFolder);
+  if ('problem' in track) return { problem: track.problem };
+  const audioDirs = ['02_Audio', 'Audio'].map((d) => path.join(info.rootFolder, d));
+  const englishVoice = audioDirs.map((d) => path.join(d, 'Voz_Narrativa.mp3')).find((f) => fs.existsSync(f)) || '';
+  if (!englishVoice) {
+    return { problem: 'Falta la voz del documental (02_Audio/Voz_Narrativa.mp3): sin ella no se sabe dónde va la voz en español.' };
+  }
+  const vc = viralVoiceClockOf(info);
+  const est = fs.statSync(englishVoice);
+  const key = sha1Of(`es1|${track.stamp}|${JSON.stringify(vc)}|${est.size}|${Math.round(est.mtimeMs)}`).slice(0, 16);
+  const dir = path.join(viralSpanishVoiceDir(), String(info.docId).replace(/[^a-zA-Z0-9_-]+/g, '_'));
+  const file = path.join(dir, `voz_es_${key}.m4a`);
+  try {
+    if (fs.statSync(file).size > 5000) return { file };
+  } catch {}
+  const running = viralSpanishVoiceJobs.get(file);
+  if (running) return running;
+  const job = (async (): Promise<{ file: string } | { problem: string }> => {
+    const voiceDur = viralMediaDurationSec(englishVoice);
+    if (!(voiceDur > 1)) return { problem: 'No se pudo leer la duración de la voz del documental.' };
+    const pieces = spanishVoicePieces(vc, track.clock, voiceDur);
+    if (pieces.length === 0) return { problem: 'La voz del documental está vacía.' };
+    const [enLufs, esLufs] = await Promise.all([viralVoiceLufs(englishVoice), viralVoiceLufs(track.voiceFile)]);
+    const gainDb =
+      Number.isFinite(enLufs) && Number.isFinite(esLufs) && esLufs > -60 ? Math.max(-12, Math.min(12, enLufs - esLufs)) : 0;
+    const fmt = 'aresample=44100,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=mono';
+    const takes = pieces.filter((p) => p.finalStart !== null);
+    const parts: string[] = [];
+    if (takes.length > 0) {
+      parts.push(
+        takes.length === 1
+          ? `[0:a]${fmt}[es0]`
+          : `[0:a]${fmt},asplit=${takes.length}${takes.map((_, i) => `[es${i}]`).join('')}`
+      );
+    }
+    let takeIdx = 0;
+    pieces.forEach((p, i) => {
+      const len = p.len.toFixed(4);
+      if (p.finalStart === null) {
+        parts.push(`anullsrc=r=44100:cl=mono,atrim=0:${len},asetpts=PTS-STARTPTS[p${i}]`);
+      } else {
+        const s = Math.max(0, p.finalStart);
+        parts.push(
+          `[es${takeIdx++}]atrim=start=${s.toFixed(4)}:end=${(s + p.len).toFixed(4)},asetpts=PTS-STARTPTS,apad=whole_dur=${len},atrim=0:${len}[p${i}]`
+        );
+      }
+    });
+    const tail = `volume=${gainDb.toFixed(2)}dB,apad=whole_dur=${voiceDur.toFixed(3)}[out]`;
+    parts.push(
+      pieces.length === 1
+        ? `[p0]${tail}`
+        : `${pieces.map((_, i) => `[p${i}]`).join('')}concat=n=${pieces.length}:v=0:a=1,${tail}`
+    );
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = path.join(dir, `.voz_es_${key}.${process.pid}.m4a`);
+    try {
+      await runExecFileAsync(
+        getFfmpegPath(),
+        ['-hide_banner', '-loglevel', 'error', '-y', '-i', track.voiceFile, '-filter_complex', parts.join(';'), '-map', '[out]', '-c:a', 'aac', '-b:a', '192k', '-f', 'mp4', tmp],
+        { timeout: 600000 }
+      );
+      if (!fs.existsSync(tmp) || fs.statSync(tmp).size < 5000) throw new Error('la voz en español salió vacía');
+      fs.renameSync(tmp, file);
+    } catch (e: any) {
+      try {
+        fs.unlinkSync(tmp);
+      } catch {}
+      return { problem: `No se pudo preparar la voz en español para los clips: ${String(e?.message || e).slice(0, 300)}` };
+    }
+    // Older versions of this documentary's Spanish voice are no longer used
+    for (const f of fs.readdirSync(dir)) {
+      if (/^voz_es_.*\.m4a$/.test(f) && path.join(dir, f) !== file) {
+        try {
+          fs.unlinkSync(path.join(dir, f));
+        } catch {}
+      }
+    }
+    console.log(
+      `[ViralClips] Voz en español preparada para los clips de ${info.docId} (${pieces.length} pieza(s), ${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(1)} dB).`
+    );
+    return { file };
+  })().finally(() => viralSpanishVoiceJobs.delete(file));
+  viralSpanishVoiceJobs.set(file, job);
+  return job;
+}
+
+const VIRAL_SPANISH_ALIGN_DIR = path.join(DATA_DIR, 'viral-spanish-track');
+const viralSpanishAlignJobs = new Set<string>();
+const viralSpanishAlignFile = (docId: string) =>
+  path.join(VIRAL_SPANISH_ALIGN_DIR, String(docId).replace(/[^a-zA-Z0-9_-]+/g, '_'), 'alineacion.json');
+
+/**
+ * When each Spanish word is said in the Spanish track (the Spanish recogniser over its whole voice, a few minutes
+ * in the background, kept until the track changes). null while it is being made or when it failed.
+ */
+function viralSpanishAlignWords(docId: string, voiceFile: string, scriptText: string, key: string): AlignWordTuple[] | null {
+  const f = viralSpanishAlignFile(docId);
+  const kept = readJsonSafe(f);
+  if (kept && kept.key === key && Array.isArray(kept.words) && kept.words.length > 0) return kept.words as AlignWordTuple[];
+  // A failed run is not tried again for an hour (same track)
+  if (kept && kept.key === key && kept.failedAt && Date.now() - Number(kept.failedAt) < 3600000) return null;
+  if (viralSpanishAlignJobs.has(docId)) return null;
+  viralSpanishAlignJobs.add(docId);
+  void (async () => {
+    const tmpScript = path.join(os.tmpdir(), `huellas_viral_es_${process.pid}_${Date.now()}.txt`);
+    const tmpOut = path.join(os.tmpdir(), `huellas_viral_es_${process.pid}_${Date.now()}.align.json`);
+    try {
+      const alignScriptPy = path.join(process.cwd(), 'scripts', 'align_voiceover_vosk.py');
+      const { pythonBin, modelDir } = await ensureVoskAlignerRuntime();
+      fs.writeFileSync(tmpScript, scriptText, 'utf8');
+      await runExecFileAsync(
+        pythonBin,
+        [alignScriptPy, '--audio', voiceFile, '--script-file', tmpScript, '--model-dir', modelDir, '--output', tmpOut],
+        { timeout: 1800000, maxBuffer: 64 * 1024 * 1024 }
+      );
+      const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf8'));
+      const words = Array.isArray(parsed?.words) ? parsed.words : [];
+      if (words.length === 0) throw new Error('el alineador no devolvió palabras');
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      writeFileAtomicUtf8(f, JSON.stringify({ key, at: Date.now(), words }));
+      console.log(`[ViralClips] Palabras de la pista en español colocadas (${docId}: ${words.length}).`);
+    } catch (e: any) {
+      console.warn(`[ViralClips] No se pudieron colocar las palabras de la pista en español (${docId}):`, e?.message || e);
+      try {
+        fs.mkdirSync(path.dirname(f), { recursive: true });
+        writeFileAtomicUtf8(f, JSON.stringify({ key, failedAt: Date.now(), words: [] }));
+      } catch {}
+    } finally {
+      viralSpanishAlignJobs.delete(docId);
+      for (const t of [tmpScript, tmpOut]) {
+        try {
+          fs.unlinkSync(t);
+        } catch {}
+      }
+    }
+  })();
+  return null;
+}
+
+/**
+ * The narration of an English documentary's Viral Clips: the Spanish track's sentences on the documentary's clock,
+ * with the words placed by the recogniser when it has finished (spread by length until then). The gancho's lines
+ * are left out (the clips are cut from the documentary itself).
+ */
+async function viralSpanishTranscript(
+  doc: any,
+  rootFolder: string
+): Promise<{ segments: TranscriptSegmentItem[]; aligned: boolean; stale: boolean; problem: string }> {
+  const track = readSpanishTrack(DATA_DIR, String(doc?.id || ''), rootFolder);
+  if ('problem' in track) return { segments: [], aligned: false, stale: false, problem: track.problem };
+  let srtText = '';
+  try {
+    srtText = await readTextFileAskingIcloud(track.srtFile);
+  } catch {
+    return { segments: [], aligned: false, stale: track.stale, problem: 'No se pudieron leer los subtítulos en español de la Etapa 11.' };
+  }
+  const scriptText = parseSrtCues(srtText)
+    .map((c) => String(c.text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+  const key = sha1Of(`${track.stamp}|${sha1Of(scriptText)}`).slice(0, 20);
+  const words = viralSpanishAlignWords(String(doc.id), track.voiceFile, scriptText, key);
+  const cueAligner = words ? makeSrtCueWordAligner(words) : null;
+  const onFinal = buildSentenceSegmentsFromSrt(srtText, cueAligner ? cueAligner.aligner : undefined);
+  const segments: TranscriptSegmentItem[] = [];
+  for (const seg of onFinal) {
+    const start = finalToDocSec(seg.start, track.clock);
+    const end = finalToDocSec(seg.end, track.clock);
+    if (start === null || end === null || !(end > start)) continue;
+    const segWords: WordTimestamp[] = [];
+    for (const w of seg.words || []) {
+      const ws = finalToDocSec(w.start, track.clock);
+      const we = finalToDocSec(w.end, track.clock);
+      if (ws === null || we === null) continue;
+      segWords.push({ word: w.word, start: Number(ws.toFixed(3)), end: Number(Math.max(ws + 0.05, we).toFixed(3)) });
+    }
+    segments.push({ start: Number(start.toFixed(3)), end: Number(end.toFixed(3)), text: seg.text, words: segWords });
+  }
+  return { segments, aligned: Boolean(cueAligner && cueAligner.matched() > 0), stale: track.stale, problem: '' };
+}
+
 // The words a clip is saved with are the Mac's own, read again from the final video's subtitles: the page's
 // copy can be an estimate (it spreads each sentence by length when it could not reach the Mac while the
 // documentary loaded), and a clip saved with it had its captions up to a second ahead of the voice.
@@ -27556,6 +27830,23 @@ async function applyRealViralWords(body: any): Promise<void> {
       String(body?.docRootFolder || ''),
     ].find((f) => f && fs.existsSync(f));
     if (!rootFolder) return;
+    // English documentaries: the clip's words are the Spanish track's (its voice is the one the clip carries)
+    if (isDocEnglish(doc)) {
+      const es = await viralSpanishTranscript(doc, rootFolder);
+      const st = Number(body?.startSec) || 0;
+      const en = Number(body?.endSec) || st;
+      const esWords: WordTimestamp[] = [];
+      for (const seg of es.segments) {
+        if (!(seg.end > st && seg.start < en)) continue;
+        for (const w of seg.words || []) if (w.end > st && w.start < en) esWords.push(w);
+      }
+      if (esWords.length > 0) {
+        body.words = esWords;
+        // Only words the recogniser placed are exact enough to shorten the voice's pauses
+        body.tightenPauses = es.aligned;
+      }
+      return;
+    }
     // As when the documentary is loaded: the subtitles count only next to an exported final video
     const finalDir = path.join(rootFolder, '06_Video_Final');
     // (an export of the editor: a final made elsewhere and kept in that folder has another cut)
@@ -27660,6 +27951,16 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
       }
     }
 
+    // English documentaries: the clips are in Spanish, cut with the Spanish track of Etapa 11. Their exported
+    // finals carry the English voice, so they are never the picture, the sound or the clock of the clips.
+    const englishDoc = isDocEnglish(doc);
+    let spanishTrackMissing = '';
+    let spanishTrackStale = false;
+    if (englishDoc) {
+      masterVideoPath = '';
+      masterVideo9x16Path = '';
+    }
+
     // Build transcript segments. Prioridad: el SRT que escribió la exportación del video final
     // (tiempos exactos del video maestro, ya incluyen Intro y pausas), agrupado en oraciones completas.
     const transcriptSegments: TranscriptSegmentItem[] = [];
@@ -27667,7 +27968,16 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
     // The final video's subtitles exist but could not be read (file only in iCloud): the page is told, because
     // the fallback below has estimated times and clips cut with them start and end in the wrong place
     let transcriptSrtUnreadable = false;
-    if (masterVideoPath && rootFolder) {
+    if (englishDoc) {
+      const es = await viralSpanishTranscript(doc, rootFolder);
+      if (es.problem) {
+        spanishTrackMissing = es.problem;
+      } else {
+        transcriptSegments.push(...es.segments);
+        transcriptSource = es.aligned ? 'pista_espanola_alineada' : 'pista_espanola';
+        spanishTrackStale = es.stale;
+      }
+    } else if (masterVideoPath && rootFolder) {
       const real = await readViralSrtTranscript(doc, rootFolder);
       transcriptSrtUnreadable = real.unreadable;
       if (real.segments.length > 0) {
@@ -27675,7 +27985,7 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
         transcriptSource = real.source;
       }
     }
-    if (transcriptSegments.length === 0) {
+    if (transcriptSegments.length === 0 && !englishDoc) {
       // No final video (or no subtitles of it): the voice's own word times, on the editor's timeline
       const fromVoice = buildViralVoiceTimelineTranscript(doc, String(doc.id || ''));
       if (fromVoice.length > 0) {
@@ -27683,8 +27993,8 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
         transcriptSource = 'voice_timeline_aligned';
       }
     }
-    if (transcriptSegments.length > 0) {
-      // ya resuelto desde el SRT del video final o desde la voz alineada
+    if (transcriptSegments.length > 0 || englishDoc) {
+      // ya resuelto desde el SRT del video final o desde la voz alineada (o la pista en español)
     } else if (Array.isArray(doc.timelineSentences) && doc.timelineSentences.length > 0) {
       for (const s of doc.timelineSentences) {
         const start = Math.max(0, Number(s.start) || 0);
@@ -27783,6 +28093,10 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
       ok: true,
       transcriptSource,
       transcriptSrtUnreadable,
+      // English documentaries: why their Spanish clips cannot be made yet ('' = they can), and whether the Spanish
+      // track is older than the editor's montage
+      spanishTrackMissing,
+      spanishTrackStale,
       docId: doc.id,
       title: doc.title,
       rootFolder,
@@ -29672,6 +29986,8 @@ type ViralRecipeInfo = {
   /** The "scenes in step with the voice" setting the recipe was read with, and what it did */
   sceneSyncStamp: string;
   sceneSync: ViralSceneSyncReport;
+  /** English documentaries: the Spanish track their stretches carry ('' = a Spanish documentary) */
+  spanishStamp: string;
 };
 const viralTramos = new Map<string, ViralTramoMeta>();
 let viralTramosLoaded = false;
@@ -30290,7 +30606,21 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   }
   const hit = viralRecipeInfoCache.get(docId);
   const sceneSyncStamp = viralSceneSyncStamp(docId);
-  if (hit && hit.mtimeMs === mtimeMs && hit.flashRev === viralFlashScanRev && hit.sceneSyncStamp === sceneSyncStamp) return hit;
+  // English documentaries: their stretches carry the Spanish track's voice, so a new track makes them old
+  const spanishStampOf = (root: string) => {
+    if (!isViralDocEnglish(docId)) return '';
+    const t = readSpanishTrack(DATA_DIR, docId, root);
+    return 'problem' in t ? 'sin-pista' : t.stamp;
+  };
+  if (
+    hit &&
+    hit.mtimeMs === mtimeMs &&
+    hit.flashRev === viralFlashScanRev &&
+    hit.sceneSyncStamp === sceneSyncStamp &&
+    hit.spanishStamp === spanishStampOf(hit.rootFolder)
+  ) {
+    return hit;
+  }
   const flashRev = viralFlashScanRev;
   const recipe = readJsonSafe(file);
   const body = recipe?.body;
@@ -30309,6 +30639,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   } catch {}
   const rootFolder =
     resolveLocalDocumentaryFolder(String(body.folderPath || ''), String(body.folderName || ''), String(body.docTitle || '')) || '';
+  const spanishStamp = spanishStampOf(rootFolder);
   // Scenes whose own sound carries a voice go silent (this copy only)
   try {
     applyViralSceneVoiceMutes(rootFolder, clips);
@@ -30366,6 +30697,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
       return track;
     }),
     intros: slots.map((sl, i) => (sl.isIntro ? [i, sl.start, sl.dur] : null)).filter(Boolean),
+    ...(spanishStamp ? { spanishTrack: spanishStamp } : {}),
   });
   const baseKeyOf = (quality: ViralTramoQuality) =>
     sha1Of(`${VIRAL_TRAMO_VERSION}|${VIRAL_TRAMO_QUALITY[quality].resolution}|${VIRAL_TRAMO_QUALITY[quality].bitrateMbps}|${general}`);
@@ -30380,6 +30712,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     flashRev,
     sceneSyncStamp,
     sceneSync,
+    spanishStamp,
   };
   viralRecipeInfoCache.set(docId, info);
   return info;
@@ -30719,8 +31052,19 @@ async function buildViralTramo(req: ViralTramoRequest) {
     console.warn(`[ViralTramo] No se pudo preparar el tramo (${label}):`, req.error);
   };
   try {
+    // English documentaries: the stretch carries the Spanish track's voice instead of the English one
+    let spanishVoice = '';
+    if (isViralDocEnglish(req.docId)) {
+      const sv = await ensureViralSpanishVoice(info);
+      if ('problem' in sv) {
+        fail(sv.problem);
+        return;
+      }
+      spanishVoice = sv.file;
+    }
     const result = await postInternalJson('/api/editor/render-ffmpeg', {
       ...info.recipe.body,
+      ...(spanishVoice ? { voiceoverFilePath: spanishVoice } : {}),
       resolution: quality.resolution,
       bitrateMbps: quality.bitrateMbps,
       docId: req.docId,

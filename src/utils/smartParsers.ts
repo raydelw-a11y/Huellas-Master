@@ -3387,12 +3387,24 @@ export function cleanVoiceoverNarrationOnly(rawText: string): string {
 // Velocidad real medida empíricamente en Gemini 3.8 Flash TTS (Charon, español neutro documental): ~147 palabras/min (2.45 palabras/seg)
 export const CALIBRATED_TTS_WORDS_PER_MINUTE = 147;
 export const CALIBRATED_TTS_WORDS_PER_SEC = CALIBRATED_TTS_WORDS_PER_MINUTE / 60; // 2.45
+// English narration, same voice and settings (Charon, dramatic, medium), measured 12/08/2026: 157 words in 59.1 s.
+// English words are shorter, so the same voice says more of them a minute.
+export const CALIBRATED_TTS_WORDS_PER_MINUTE_EN = 159;
+/** Words a minute of the documentary's narrator, by its main language (absent = Spanish). */
+export function ttsWordsPerMinuteFor(doc?: { primaryLanguage?: string } | null): number {
+  return doc?.primaryLanguage === 'en' ? CALIBRATED_TTS_WORDS_PER_MINUTE_EN : CALIBRATED_TTS_WORDS_PER_MINUTE;
+}
+export function ttsWordsPerSecFor(doc?: { primaryLanguage?: string } | null): number {
+  return ttsWordsPerMinuteFor(doc) / 60;
+}
 
 export function computeCalibratedVoiceoverBudget(
   targetDurationSeconds: number,
   effectiveVoiceEntrySec: number = 16,
   fixedOutroSec: number = 8,
-  actualPauseSeconds?: number
+  actualPauseSeconds?: number,
+  /** The narrator's words a second (ttsWordsPerSecFor: English documentaries speak faster) */
+  wordsPerSec: number = CALIBRATED_TTS_WORDS_PER_SEC
 ): {
   totalDurationSec: number;
   totalMinutesLabel: string;
@@ -3433,7 +3445,7 @@ export function computeCalibratedVoiceoverBudget(
     10,
     totalDurationSec - safeEntrySec - safeOutroSec - estPauseSec
   );
-  const targetWords = Math.max(25, Math.round(netSpeechSec * CALIBRATED_TTS_WORDS_PER_SEC));
+  const targetWords = Math.max(25, Math.round(netSpeechSec * (wordsPerSec > 0 ? wordsPerSec : CALIBRATED_TTS_WORDS_PER_SEC)));
   const minWords = Math.max(20, Math.round(targetWords * 0.92));
   const maxWords = Math.max(30, Math.round(targetWords * 1.06));
   const targetChars = Math.round(targetWords * 6.05);
@@ -3756,7 +3768,8 @@ export function autoFitVoiceoverScriptToDuration(
     targetDurationSec,
     effectiveVoiceEntrySec,
     outroSecForGuard,
-    pauseInfo.count > 0 ? pauseInfo.totalSeconds : undefined
+    pauseInfo.count > 0 ? pauseInfo.totalSeconds : undefined,
+    ttsWordsPerSecFor(docOrTargetSec && typeof docOrTargetSec === 'object' ? docOrTargetSec : null)
   );
 
   let currentWords = countSpokenWords(cleaned);

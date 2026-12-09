@@ -1281,6 +1281,12 @@ export function layoutThesisCard(
 // Rubber stamp
 // ---------------------------------------------------------------------------------------------------
 
+/**
+ * A tick or a cross on a stamp. The poster fonts have no ✓ / ✕ glyph, so they are drawn as shapes (the same in the
+ * editor and in the export); "×" (the multiplication sign) is in the fonts and stays a letter.
+ */
+export type StampMark = 'check' | 'cross';
+
 export interface StampLayout {
   cx: number;
   cy: number;
@@ -1291,21 +1297,91 @@ export interface StampLayout {
   text: string;
   angle: number;
   impactSec: number;
+  /** The drawn tick or cross: its kind, its size and how far its centre is from the stamp's centre (unscaled) */
+  mark?: { kind: StampMark; size: number; dx: number };
+  /** How far the text's centre is from the stamp's centre (unscaled; 0 without a mark) */
+  textDx?: number;
+}
+
+const STAMP_CHECK_RE = /[✓✔☑]/u;
+const STAMP_CROSS_RE = /[✕✗✘✖❌❎]/u;
+
+/** The stamp's text without its tick or cross, and which one it had (the first one found). */
+export function splitStampMark(raw: string): { mark: StampMark | null; text: string } {
+  const str = String(raw || '');
+  const check = str.search(STAMP_CHECK_RE);
+  const cross = str.search(STAMP_CROSS_RE);
+  const mark: StampMark | null =
+    check < 0 && cross < 0 ? null : cross < 0 || (check >= 0 && check < cross) ? 'check' : 'cross';
+  const text = str
+    .replace(new RegExp(`${STAMP_CHECK_RE.source}|${STAMP_CROSS_RE.source}`, 'gu'), ' ')
+    .replace(/\uFE0F/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return { mark, text };
+}
+
+/** Thick stroke from a to b (a quad), stretched by `ext` at both ends so two strokes join without a notch. */
+function strokeQuad(ax: number, ay: number, bx: number, by: number, thick: number, ext: number): Array<[number, number]> {
+  const len = Math.hypot(bx - ax, by - ay) || 1;
+  const ux = (bx - ax) / len;
+  const uy = (by - ay) / len;
+  const nx = (-uy * thick) / 2;
+  const ny = (ux * thick) / 2;
+  const sx = ax - ux * ext;
+  const sy = ay - uy * ext;
+  const ex = bx + ux * ext;
+  const ey = by + uy * ext;
+  return [
+    [sx + nx, sy + ny],
+    [ex + nx, ey + ny],
+    [ex - nx, ey - ny],
+    [sx - nx, sy - ny],
+  ];
+}
+
+/** The tick or cross as polygons, `size` px square around (cx, cy). */
+export function stampMarkPolygons(kind: StampMark, size: number, cx: number, cy: number): Array<Array<[number, number]>> {
+  const t = size * 0.17;
+  const P = (x: number, y: number): [number, number] => [cx + x * size, cy + y * size];
+  if (kind === 'check') {
+    const a = P(-0.42, 0.02);
+    const b = P(-0.12, 0.34);
+    const c = P(0.45, -0.36);
+    return [strokeQuad(a[0], a[1], b[0], b[1], t, t * 0.35), strokeQuad(b[0], b[1], c[0], c[1], t, t * 0.35)];
+  }
+  const d = 0.38;
+  const p1 = P(-d, -d);
+  const p2 = P(d, d);
+  const p3 = P(d, -d);
+  const p4 = P(-d, d);
+  return [strokeQuad(p1[0], p1[1], p2[0], p2[1], t, 0), strokeQuad(p3[0], p3[1], p4[0], p4[1], t, 0)];
 }
 
 export function layoutStamp(g: StampGraphic, stageW: number, stageH: number, measure: DocGraphicMeasure): StampLayout {
   const isV = stageW < stageH;
-  const text = upperEs(g.text);
+  const split = splitStampMark(g.text);
+  const text = upperEs(split.text);
   let fontPx = isV ? 36 : 46;
   const sp = 0.06;
   const maxW = stageW * (isV ? 0.78 : 0.5);
-  const textW = (px: number) => measure(text, 'League Gothic', px) + text.length * sp * px;
+  // The mark is as tall as the capitals; with text beside it, a small gap between them
+  const markW = (px: number) => (split.mark ? px * 0.95 + (text ? px * 0.28 : 0) : 0);
+  const textW = (px: number) => (text ? measure(text, 'League Gothic', px) + text.length * sp * px : 0) + markW(px);
   if (textW(fontPx) > maxW) fontPx = Math.max(18, (fontPx * maxW) / textW(fontPx));
   const w = textW(fontPx) + 30;
   const h = fontPx * 1.2 + 16;
   const cx = (clamp(Number(g.placed?.xPct ?? g.xPct ?? (isV ? 50 : 64)), 0, 100) / 100) * stageW;
   const cy = (clamp(Number(g.placed?.yPct ?? g.yPct ?? (isV ? 40 : 38)), 0, 100) / 100) * stageH;
-  return { cx, cy, w, h, fontPx, text, angle: -9, impactSec: g.startSec + 0.22 };
+  const out: StampLayout = { cx, cy, w, h, fontPx, text, angle: -9, impactSec: g.startSec + 0.22 };
+  if (split.mark) {
+    const size = fontPx * 0.95;
+    const inner = textW(fontPx);
+    // The mark goes first (on the left), the text after it; the whole is centred in the stamp
+    out.mark = { kind: split.mark, size, dx: -inner / 2 + size / 2 };
+    out.textDx = text ? -inner / 2 + markW(fontPx) + (inner - markW(fontPx)) / 2 : 0;
+  }
+  return out;
 }
 
 /** Scale, offset and opacity of the stamp at `t`: it drops from 1.9x, lands, shakes and settles. */

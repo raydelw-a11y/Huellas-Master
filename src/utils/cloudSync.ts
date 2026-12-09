@@ -31,6 +31,8 @@ import {
   stripPauseTags,
   cleanVoiceoverNarrationOnly,
   computeCalibratedVoiceoverBudget,
+  ttsWordsPerMinuteFor,
+  ttsWordsPerSecFor,
   autoFitVoiceoverScriptToDuration,
   openingSloganPausePlan,
   openingSloganPauseSec,
@@ -4254,7 +4256,9 @@ Deliver exactly these 5 sections, with these exact headers:
     const budget = computeCalibratedVoiceoverBudget(
       doc.targetDurationSeconds || 900,
       effectiveVoiceEntrySec,
-      publishedOutroSec
+      publishedOutroSec,
+      undefined,
+      ttsWordsPerSecFor(doc)
     );
     const perActWords6 = Math.max(40, Math.round(budget.targetWords / 6));
     const isRecalibratingExisting =
@@ -4296,7 +4300,7 @@ Deliver exactly these 5 sections, with these exact headers:
         .filter(Boolean).length;
       stagePrompt = `Act as Lead Historian and Chief Documentary Script Editor for the Spanish-language channel "Huellas de la Humanidad".
 In Stage 1 this documentary was configured for a TOTAL DURATION OF ${budget.totalMinutesLabel} MINUTES (${budget.totalDurationSec} seconds).
-However, the current script draft has ${currentWords} words, which when synthesized by our TTS engine (Charon at 147 words/minute) produces an audio duration far from the requested ${budget.totalMinutesLabel} minutes.
+However, the current script draft has ${currentWords} words, which when synthesized by our TTS engine (Charon at ${ttsWordsPerMinuteFor(doc)} words/minute) produces an audio duration far from the requested ${budget.totalMinutesLabel} minutes.
 
 CRITICAL OUTPUT LANGUAGE REQUIREMENT:
 Output the calibrated voiceover script EXCLUSIVELY in Neutral Latin American Documentary Spanish (Español Neutro Documental), containing ONLY the exact spoken words for the narrator plus [pausa: Xs] pause tags.
@@ -4339,7 +4343,7 @@ ${researchForVoiceoverScript(doc.deepResearchResult || (!doc.deepResearchPrompt 
 
 CRITICAL OUTPUT LANGUAGE REQUIREMENT:
 Write the complete VOICEOVER SCRIPT 100% in Neutral Latin American Documentary Spanish (Español Neutro Documental) obeying every unbreakable rule below:
-- STRICT DURATION & WORD BUDGET (${budget.totalMinutesLabel} REAL MINUTES IN VOXFLOW): Our TTS narrator (Charon) speaks at 147 words per minute. Subtracting ${nonSpokenOpeningLabel}, ${closingOutroBudgetLabel}, and ~${budget.estPauseSec}s of [pausa: Xs] tags leaves ~${budget.netSpeechSec}s of net speech. Therefore, THE ENTIRE SPANISH SCRIPT MUST CONTAIN BETWEEN ${budget.minWords} AND ${budget.maxWords} WORDS (exact target: ~${budget.targetWords} words / ~${budget.targetChars} characters; ~${perActWords6} words across each of 6 internal narrative blocks). Strictly FORBIDDEN to exceed ${budget.maxWords} words.
+- STRICT DURATION & WORD BUDGET (${budget.totalMinutesLabel} REAL MINUTES IN VOXFLOW): Our TTS narrator (Charon) speaks at ${ttsWordsPerMinuteFor(doc)} words per minute. Subtracting ${nonSpokenOpeningLabel}, ${closingOutroBudgetLabel}, and ~${budget.estPauseSec}s of [pausa: Xs] tags leaves ~${budget.netSpeechSec}s of net speech. Therefore, THE ENTIRE SPANISH SCRIPT MUST CONTAIN BETWEEN ${budget.minWords} AND ${budget.maxWords} WORDS (exact target: ~${budget.targetWords} words / ~${budget.targetChars} characters; ~${perActWords6} words across each of 6 internal narrative blocks). Strictly FORBIDDEN to exceed ${budget.maxWords} words.
 - 100% PURE SPOKEN NARRATION FORMAT (ZERO HEADERS OR TIMESTAMPS): Output SOLELY the exact spoken Spanish prose read by the narrator (plus [pausa: Xs] tags). Strictly FORBIDDEN to write titles ("STAGE 4", "GUION"), act names, timestamps like "(00:00 - 00:08 | Intro...)", camera/sound notes in parentheses, or word-count reports at the end. Begin directly with the first spoken Spanish word ("Año ...") and finish directly with "...Aquí seguimos sus rastros.".
 - Open mandatorily with the triad in the very first sentence closed by a period: "Año [year in digits], [Place, City, Country]. [Intriguing premise]." (Never write "en el" after the year).
 - Write years in digits, centuries and monarchs in Roman numerals (e.g., siglo XIX, Felipe II), thousands with the word "mil" (e.g., "70 mil"), and ZERO exclamation marks (!).

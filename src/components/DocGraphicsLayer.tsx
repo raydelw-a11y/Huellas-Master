@@ -16,6 +16,7 @@ import {
   layoutNameTag,
   layoutThesisCard,
   layoutStamp,
+  stampMarkPolygons,
   layoutSourceCredit,
   stampPose,
   routeHeadAt,
@@ -556,19 +557,25 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                 stroke={pal.stampInk}
                 strokeWidth={2.8 * pose.scale}
               />
-              <text
-                x={cx}
-                y={cy - (m.heightRatio * px) / 2 + m.ascentRatio * px}
-                textAnchor="middle"
-                fontFamily={cssFamilyOf(sf.font)}
-                fontWeight={sf.font.bold ? 700 : 400}
-                fontSize={px}
-                letterSpacing="0.06em"
-                fill={pal.stampInk}
-                style={{ whiteSpace: 'pre' }}
-              >
-                {S.text}
-              </text>
+              {S.mark &&
+                stampMarkPolygons(S.mark.kind, S.mark.size * pose.scale, cx + S.mark.dx * pose.scale, cy).map((poly, pi) => (
+                  <polygon key={`m${pi}`} points={poly.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} fill={pal.stampInk} />
+                ))}
+              {S.text && (
+                <text
+                  x={cx + (S.textDx || 0) * pose.scale}
+                  y={cy - (m.heightRatio * px) / 2 + m.ascentRatio * px}
+                  textAnchor="middle"
+                  fontFamily={cssFamilyOf(sf.font)}
+                  fontWeight={sf.font.bold ? 700 : 400}
+                  fontSize={px}
+                  letterSpacing="0.06em"
+                  fill={pal.stampInk}
+                  style={{ whiteSpace: 'pre' }}
+                >
+                  {S.text}
+                </text>
+              )}
             </g>
           );
         }

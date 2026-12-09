@@ -77,7 +77,7 @@ const NEUTRAL_GRAPHICS_RULES: Rule[] = [
   ],
   [
     '<1 or 2 Spanish words in capitals, e.g. DENEGADO, FRACASÓ, CONDENADO>',
-    '<a UNIVERSAL stamp, never a word: a symbol or a figure such as "×", "?", "$0", "0%" or a year like "1929">',
+    '<a UNIVERSAL stamp, never a word: a symbol or a figure such as "✓", "✗", "×", "?", "$0", "0%" or a year like "1929" (a tick or a cross may go beside a figure: "✗ 1929")>',
   ],
   [
     'at most 2 THESIS lines, only where the narration truly corrects a belief',
