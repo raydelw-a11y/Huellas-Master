@@ -161,16 +161,40 @@ export function readLangTrack(dataDir: string, docId: string, root: string, code
     };
   }
   const timing = readLangBaseTiming(dataDir, docId);
+  // No montage clock saved: Etapa 11 made the track from the subtitles the last export left. Subtitulos.srt is on
+  // the documentary's own clock (no gancho, nothing hidden); a newer finished-video one (a gancho in front, Intro
+  // or Outro left out) would need the montage's clock, which is not known
+  let fallbackClock: FinalVideoClock | null = null;
   if (!timing) {
+    const srtDir = [path.join(root, '01_Guion_y_SEO'), root].find((d) => fs.existsSync(path.join(d, 'Subtitulos.srt'))) || '';
+    const mt = (f: string) => {
+      try {
+        return fs.statSync(f).mtimeMs;
+      } catch {
+        return 0;
+      }
+    };
+    const plainAt = srtDir ? mt(path.join(srtDir, 'Subtitulos.srt')) : 0;
+    const finalNewer = srtDir
+      ? ['Subtitulos_video_final.srt', 'Subtitulos_con_gancho.srt'].some((n) => {
+          const at = mt(path.join(srtDir, n));
+          return at > 0 && at >= plainAt - 2000;
+        })
+      : false;
+    if (plainAt > 0 && !finalNewer) fallbackClock = { hookSec: 0, hidden: [] };
+  }
+  if (!timing && !fallbackClock) {
     return {
       ok: false,
       problem: `Faltan los tiempos del montaje de la pista ${inName}: vuelve a crear el audio ${inName} en la Etapa 11.`,
     };
   }
-  const clock: FinalVideoClock = {
-    hookSec: Math.max(0, Number(timing.info.hookSec) || 0),
-    hidden: normalizeHiddenRanges(timing.info.hiddenRanges),
-  };
+  const clock: FinalVideoClock = timing
+    ? {
+        hookSec: Math.max(0, Number(timing.info.hookSec) || 0),
+        hidden: normalizeHiddenRanges(timing.info.hiddenRanges),
+      }
+    : (fallbackClock as FinalVideoClock);
   const vst = fs.statSync(voiceFile);
   const sst = fs.statSync(srtFile);
   const stamp = crypto
@@ -178,5 +202,5 @@ export function readLangTrack(dataDir: string, docId: string, root: string, code
     .update(`${vst.size}|${Math.round(vst.mtimeMs)}|${sst.size}|${Math.round(sst.mtimeMs)}|${JSON.stringify(clock)}`)
     .digest('hex')
     .slice(0, 16);
-  return { ok: true, voiceFile, srtFile, clock, stamp, stale: timing.info.at > vst.mtimeMs + 60000 };
+  return { ok: true, voiceFile, srtFile, clock, stamp, stale: timing ? timing.info.at > vst.mtimeMs + 60000 : false };
 }

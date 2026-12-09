@@ -13606,6 +13606,10 @@ function extractVideoNumberFromText(text?: string): string {
   const t = String(text || '').normalize('NFC').toLowerCase();
   const m = t.match(/\b(?:video|documental|ep\.?)\s*0*(\d+)\b/i);
   if (m) return String(parseInt(m[1], 10));
+  // A Reel has its own number and folder: never one of the older videos found by topic below ("Reel 72" is about
+  // the Louvre too and was given Video 30's folder, 12/09/2026)
+  const reel = t.match(/\breel\s*0*(\d+)\b/i);
+  if (reel) return `reel-${parseInt(reel[1], 10)}`;
   if (t.includes('éxodo español') || t.includes('exodo espanol') || t.includes('maliaño')) return '76';
   if (t.includes('louvre')) return '30';
   if (t.includes('princesas de la edad media')) return '74';
