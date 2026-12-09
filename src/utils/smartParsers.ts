@@ -3732,7 +3732,8 @@ export function parseVoiceoverTrimNote(raw: unknown): VoiceoverTrimNote | null {
 
 export function autoFitVoiceoverScriptToDuration(
   rawText: string,
-  docOrTargetSec?: any
+  docOrTargetSec?: any,
+  options?: { allowTrim?: boolean }
 ): string {
   const cleanedRaw = cleanVoiceoverNarrationOnly(rawText);
   if (!cleanedRaw) return '';
@@ -3742,6 +3743,11 @@ export function autoFitVoiceoverScriptToDuration(
     docOrTargetSec?.promptConfig?.UBICACION_INTRO_MARCA === 'INTRO_POST_SLOGAN'
       ? normalizeOpeningSloganIntroPause(cleanedRaw)
       : cleanedRaw;
+
+  // 12/09/2026: the producer wants the script kept exactly as long as Gemini sent it. Trimming it to the target
+  // duration dropped whole sentences and even split one at "Warner Bros." (Video 34), so it only cleans now; the
+  // trim below runs only if a caller asks for it explicitly.
+  if (!options?.allowTrim) return cleaned;
 
   let targetDurationSec = 900;
   let effectiveVoiceEntrySec = 16;
