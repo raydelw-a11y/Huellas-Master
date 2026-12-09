@@ -312,7 +312,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '08:30 PM - 12/08/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:58 PM - 12/08/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -3194,6 +3194,42 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       return b.totalLikes - a.totalLikes;
     });
   }, [channelDeduplicatedComments, analyzedVideosDeduplicatedComments, analyzedVideosLibrary]);
+
+  // Etapa 1 comments list as the filters show it (source, kind, video and search)
+  const stage1VisibleComments = useMemo(() => {
+    const search = stage1CommentSearch.trim().toLowerCase();
+    return deduplicatedCommentsList.filter((c) => {
+      if (stage1CommentSourceFilter === 'OWN' && c.source !== 'OWN_CHANNEL') return false;
+      if (stage1CommentSourceFilter === 'EXTERNAL' && c.source !== 'ANALYZED_VIDEO') return false;
+      if (stage1CommentKindFilter !== 'ALL' && c.kind !== stage1CommentKindFilter) return false;
+      if (stage1CommentVideoFilter && c.videoTitle !== stage1CommentVideoFilter) return false;
+      if (search && !c.text.toLowerCase().includes(search) && !c.videoTitle.toLowerCase().includes(search)) {
+        return false;
+      }
+      return true;
+    });
+  }, [
+    deduplicatedCommentsList,
+    stage1CommentSourceFilter,
+    stage1CommentKindFilter,
+    stage1CommentVideoFilter,
+    stage1CommentSearch,
+  ]);
+
+  // Saves which audience comments go to the research (ids + the lines the prompts receive) on this documentary
+  const saveResearchCommentSelection = (nextIds: string[]) => {
+    setSelectedResearchCommentIds(nextIds);
+    const selectedLines = deduplicatedCommentsList
+      .filter((c) => nextIds.includes(c.id))
+      .map((c) => `- [Repeated ×${c.repeatCount} times | 👍 ${c.totalLikes}] "${c.text}" (${c.videoTitle})`)
+      .join('\n');
+    updateActiveDoc({
+      promptConfig: {
+        COMENTARIOS_AUDIENCIA_SELECCIONADOS: selectedLines,
+        SELECTED_RESEARCH_COMMENT_IDS: JSON.stringify(nextIds),
+      },
+    });
+  };
 
   const extractYoutubeVideoIdClient = (rawUrl: string): string => {
     const clean = String(rawUrl || '').trim();
@@ -21250,7 +21286,45 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           perVideo.set(c.videoTitle, (perVideo.get(c.videoTitle) || 0) + 1);
                         }
                         const videoOptions = [...perVideo.entries()].sort((a, b) => b[1] - a[1]);
+                        // Select (or clear) every comment the filters show: pick a video above to take all of its comments
+                        const visibleIds = stage1VisibleComments.map((c) => c.id);
+                        const allVisibleSelected =
+                          visibleIds.length > 0 && visibleIds.every((id) => selectedResearchCommentIds.includes(id));
+                        const selectAllButton = (
+                          <button
+                            type="button"
+                            disabled={visibleIds.length === 0}
+                            onClick={() => {
+                              const visibleSet = new Set(visibleIds);
+                              saveResearchCommentSelection(
+                                allVisibleSelected
+                                  ? selectedResearchCommentIds.filter((id) => !visibleSet.has(id))
+                                  : [
+                                      ...selectedResearchCommentIds,
+                                      ...visibleIds.filter((id) => !selectedResearchCommentIds.includes(id)),
+                                    ]
+                              );
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${
+                              allVisibleSelected
+                                ? 'bg-emerald-500 text-slate-950'
+                                : 'bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200'
+                            }`}
+                            title={
+                              stage1CommentVideoFilter
+                                ? 'Incluir en la investigación todos los comentarios de este video'
+                                : 'Incluir en la investigación todos los comentarios que se ven en la lista'
+                            }
+                          >
+                            {allVisibleSelected
+                              ? `✓ Quitar los ${visibleIds.length}${stage1CommentVideoFilter ? ' de este video' : ''}`
+                              : `☑️ Seleccionar los ${visibleIds.length}${
+                                  stage1CommentVideoFilter ? ' de este video' : ' visibles'
+                                }`}
+                          </button>
+                        );
                         return (
+                          <>
                           <select
                             value={stage1CommentVideoFilter}
                             onChange={(e) => setStage1CommentVideoFilter(e.target.value)}
@@ -21264,6 +21338,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               </option>
                             ))}
                           </select>
+                          {selectAllButton}
+                          </>
                         );
                       })()}
 
@@ -21278,32 +21354,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
                     {/* Lista de Comentarios Deduplicados Ordenados por ×N */}
                     <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                      {deduplicatedCommentsList
-                        .filter((c) => {
-                          if (stage1CommentSourceFilter === 'OWN' && c.source !== 'OWN_CHANNEL')
-                            return false;
-                          if (
-                            stage1CommentSourceFilter === 'EXTERNAL' &&
-                            c.source !== 'ANALYZED_VIDEO'
-                          )
-                            return false;
-                          if (
-                            stage1CommentKindFilter !== 'ALL' &&
-                            c.kind !== stage1CommentKindFilter
-                          )
-                            return false;
-                          if (stage1CommentVideoFilter && c.videoTitle !== stage1CommentVideoFilter)
-                            return false;
-                          if (
-                            stage1CommentSearch.trim() &&
-                            !c.text.toLowerCase().includes(stage1CommentSearch.toLowerCase()) &&
-                            !c.videoTitle
-                              .toLowerCase()
-                              .includes(stage1CommentSearch.toLowerCase())
-                          )
-                            return false;
-                          return true;
-                        })
+                      {stage1VisibleComments
                         .map((item) => {
                           const isSelected = selectedResearchCommentIds.includes(item.id);
                           return (
@@ -21371,23 +21422,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    const nextIds = isSelected
-                                      ? selectedResearchCommentIds.filter((id) => id !== item.id)
-                                      : [...selectedResearchCommentIds, item.id];
-                                    setSelectedResearchCommentIds(nextIds);
-                                    const selectedLines = deduplicatedCommentsList
-                                      .filter((c) => nextIds.includes(c.id))
-                                      .map(
-                                        (c) =>
-                                          `- [Repeated ×${c.repeatCount} times | 👍 ${c.totalLikes}] "${c.text}" (${c.videoTitle})`
-                                      )
-                                      .join('\n');
-                                    updateActiveDoc({
-                                      promptConfig: {
-                                        COMENTARIOS_AUDIENCIA_SELECCIONADOS: selectedLines,
-                                        SELECTED_RESEARCH_COMMENT_IDS: JSON.stringify(nextIds),
-                                      },
-                                    });
+                                    saveResearchCommentSelection(
+                                      isSelected
+                                        ? selectedResearchCommentIds.filter((id) => id !== item.id)
+                                        : [...selectedResearchCommentIds, item.id]
+                                    );
                                   }}
                                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition ${
                                     isSelected
