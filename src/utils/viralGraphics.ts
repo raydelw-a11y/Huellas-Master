@@ -68,6 +68,10 @@ export interface ViralGraphicsPart {
 
 /** A graphic that starts this long before a piece (inside the pause that was cut) still enters with the piece. */
 const START_LEAD_TOLERANCE_SEC = 0.6;
+/** A graphic this far past the end of a piece (in the pause the clip took out) still belongs to its words */
+const END_SNAP_SEC = 2;
+/** …and is shown this long before that piece ends */
+const END_SNAP_LEAD_SEC = 0.8;
 /** Air left between a graphic and the title, the captions or another graphic (fraction of the frame height). */
 const GAP_FRAC = 0.012;
 /** Graphics that share the screen for less than this are not treated as being on screen together. */
@@ -172,8 +176,16 @@ export function mapGraphicToClip(
     return { startSec: Number(startSec.toFixed(3)), durationSec: Number((endSec - startSec).toFixed(3)) };
   }
   const part = parts.find((p) => gs >= p.srcStart - START_LEAD_TOLERANCE_SEC && gs < p.srcEnd - 0.4);
-  if (!part) return { skip: 'outside' };
-  const startSec = part.clipStart + Math.max(0, gs - part.srcStart);
+  let startSec: number;
+  if (part) startSec = part.clipStart + Math.max(0, gs - part.srcStart);
+  else {
+    // It falls on the last words of a piece or in the pause the clip took out right after them (a stamp that
+    // lands as its sentence ends: «AIRE GÉLIDO», Reel 72, 12/09/2026): it shows over the end of that piece,
+    // where those words are said, instead of being left out
+    const prev = parts.filter((p) => gs >= p.srcEnd - 0.4 && gs <= p.srcEnd + END_SNAP_SEC).pop();
+    if (!prev) return { skip: 'outside' };
+    startSec = prev.clipStart + Math.max(0, prev.srcEnd - prev.srcStart - END_SNAP_LEAD_SEC);
+  }
   const dur = Math.max(0.5, Number(g.durationSec) || 0);
   // It must stay long enough to be read before the clip ends
   const room = totalDurSec - startSec - 0.2;
