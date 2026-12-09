@@ -8293,8 +8293,13 @@ app.post('/api/lang-versions/base', (req, res) => {
     if (parseSrtCues(srt).length === 0) {
       return res.status(400).json({ ok: false, error: 'El editor todavía no tiene subtítulos de este documental (Pista 2).' });
     }
-    const { sig, hook } = langMontageSig(req.body, docId);
     const kept = readLangBaseTiming(DATA_DIR, docId);
+    // The published video's own clock (fixed by hand), or a CapCut import (the editor's montage is not its final
+    // video): the editor never replaces it
+    if (kept?.info.fixed === true || doc?.capcutImport) {
+      return res.json({ ok: true, unchanged: true, fixed: true, at: kept?.info.at || 0 });
+    }
+    const { sig, hook } = langMontageSig(req.body, docId);
     if (kept && kept.info.sig === sig) return res.json({ ok: true, unchanged: true, at: kept.info.at });
     const ranges = normalizeRenderWindows(req.body?.hiddenBrandRanges);
     let hookSec = 0;

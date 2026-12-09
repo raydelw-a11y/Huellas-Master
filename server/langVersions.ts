@@ -1236,7 +1236,13 @@ export interface LangBaseTimingInfo {
   hookSec: number;
   /** Seconds of the whole finished video, gancho included */
   totalSec: number;
-  source: 'editor' | 'export' | 'solo-audio';
+  source: 'editor' | 'export' | 'solo-audio' | 'final-video';
+  /**
+   * The clock of the published video itself (a CapCut import's corrected subtitles, or the voice's real times
+   * the Viral Clips use), set by hand on 12/09/2026: the editor and the exporter never replace it, so the
+   * tracks in other languages made on it stay valid when the documentary is opened in the editor again.
+   */
+  fixed?: boolean;
   /**
    * Ranges of the documentary's clock left out of the finished video (hidden Intro / Outro), saved since
    * 12/08/2026: with them and hookSec a second of the finished video can be taken back to the documentary's clock
@@ -1255,8 +1261,12 @@ export function saveLangBaseTiming(
     totalSec: number;
     source: LangBaseTimingInfo['source'];
     hiddenRanges?: Array<{ start: number; end: number }>;
+    fixed?: boolean;
   }
 ): LangBaseTimingInfo {
+  // A fixed clock (the published video's own) is only replaced by another fixed one
+  const kept = readLangBaseTiming(dataDir, opts.docId);
+  if (kept && kept.info.fixed === true && opts.fixed !== true) return kept.info;
   const dir = langBaseStemDir(dataDir, opts.docId);
   fs.mkdirSync(dir, { recursive: true });
   const info: LangBaseTimingInfo = {
@@ -1266,6 +1276,7 @@ export function saveLangBaseTiming(
     hookSec: Math.max(0, Number(opts.hookSec) || 0),
     totalSec: Math.max(0, Number(opts.totalSec) || 0),
     source: opts.source,
+    ...(opts.fixed === true ? { fixed: true } : {}),
     ...(Array.isArray(opts.hiddenRanges) && opts.hiddenRanges.length
       ? {
           hiddenRanges: opts.hiddenRanges
