@@ -40,6 +40,7 @@ import {
   BROLL_MOTION_TAG_BY_KEY,
   BROLL_MOTION_ENGLISH_PHRASE,
   pickPeriodicStaticBrollTimelineTargets,
+  inferBestBrollMotionForNarration,
   BRAND_SAFETY_LEXICAL_RULE_ES,
   sanitizeBrandSafeEditorialText,
   normalizeFirstDayOfMonthInVoiceover,
@@ -53,6 +54,13 @@ import {
   sanitizeImagePromptForFlowSafety,
   sanitizeVideoClipPromptForFlowSafety,
 } from './smartParsers';
+import {
+  realArchiveIntervalMin,
+  isBrollRegularDoc,
+  pickRealArchiveSlots,
+  guessChapterStartSecs,
+  withNewerArchiveFields,
+} from './archiveImages';
 import {
   extractCleanPcmFromGeminiAudio,
   polishCleanTtsPcmBlock,
@@ -2835,6 +2843,10 @@ function mergeTwoDocumentaryObjects(
             : o.videoFrames,
       };
     });
+    // Real archive image fields: the copy that changed them last wins (a copy without them never erases them)
+    mergedClips = mergedClips.map((mc) =>
+      mc && typeof mc.clipNumber === 'number' ? withNewerArchiveFields(mc, otherClipByNum.get(mc.clipNumber)) : mc
+    );
     if (!rawClipsLegitimatelyTombstoned) {
       let maxWClipNum = 0;
       for (const wc of wClipsInit) {
@@ -4569,19 +4581,44 @@ UNBREAKABLE STAGE 7 RULES:
       rawBrollInterval.toUpperCase() === 'OFF' || rawBrollInterval === '0'
         ? 0
         : Math.max(1, parseFloat(rawBrollInterval) || 2);
+    const stage8TimelineRows = tlSentences.map((s, idx) => {
+      const num = idx + 2;
+      const needsOff = tlSentences[0].start < 2.0 && !clip1Marker;
+      const st = needsOff ? s.start + clip2StartSec : s.start;
+      const en = needsOff ? s.end + clip2StartSec : s.end;
+      return { clipNum: num, startSec: st, endSec: en, text: s.text };
+    });
     const periodicBrollTargets =
       brollIntervalMin > 0 && tlSentences.length > 0
-        ? pickPeriodicStaticBrollTimelineTargets(
-            tlSentences.map((s, idx) => {
-              const num = idx + 2;
-              const needsOff = tlSentences[0].start < 2.0 && !clip1Marker;
-              const st = needsOff ? s.start + clip2StartSec : s.start;
-              const en = needsOff ? s.end + clip2StartSec : s.end;
-              return { clipNum: num, startSec: st, endSec: en, text: s.text };
-            }),
-            brollIntervalMin
-          )
+        ? pickPeriodicStaticBrollTimelineTargets(stage8TimelineRows, brollIntervalMin)
         : new Map();
+    // New documentaries: the AI B-roll goes ONLY on the planned rows (one every interval, never extra ones)
+    const brollRegular = isBrollRegularDoc(doc.promptConfig);
+    // Real archive images (new documentaries): about one every 4 minutes, never next to an AI B-roll. Rows that
+    // already hold a real archive image keep their slot when the prompts are asked again.
+    const archiveIntervalMin = realArchiveIntervalMin(doc.promptConfig);
+    const inferArchiveRowMotion = (num: number) => {
+      const row = stage8TimelineRows.find((r) => r.clipNum === num);
+      return inferBestBrollMotionForNarration(row?.text || '', '', num);
+    };
+    const realArchiveSlots = new Set<number>(
+      archiveIntervalMin > 0 && stage8TimelineRows.length > 0
+        ? pickRealArchiveSlots(stage8TimelineRows, {
+            intervalMin: archiveIntervalMin,
+            brollNums: periodicBrollTargets.keys(),
+            chapterStartSecs: guessChapterStartSecs(stage8TimelineRows),
+          })
+        : []
+    );
+    if (archiveIntervalMin > 0) {
+      for (const c of doc.clips || []) {
+        const n = Number(c?.clipNumber);
+        if (c?.brollOrigin === 'archive' && c?.archiveStatus !== 'rejected' && n >= 2 && n <= tlSentences.length + 1) {
+          realArchiveSlots.add(n);
+          periodicBrollTargets.delete(n);
+        }
+      }
+    }
     // Rows whose static B-roll is already rendered ("..._Broll_4K.mp4") are B-roll rows too: tell Gemini,
     // so it designs a still plate there instead of a clip the page would have to throw away.
     if (tlSentences.length > 0) {
@@ -4592,7 +4629,8 @@ UNBREAKABLE STAGE 7 RULES:
           n >= 2 &&
           n <= tlSentences.length + 1 &&
           /_Broll_4K\.(?:mp4|mov|webm)$/i.test(String(c.videoSavedFileName || '')) &&
-          !periodicBrollTargets.has(n)
+          !periodicBrollTargets.has(n) &&
+          !realArchiveSlots.has(n)
         ) {
           periodicBrollTargets.set(n, (c.brollCameraMotion as any) || 'zoom_in');
         }
@@ -4615,7 +4653,13 @@ UNBREAKABLE STAGE 7 RULES:
               const st = needsOff ? s.start + clip2StartSec : s.start;
               const en = needsOff ? s.end + clip2StartSec : s.end;
               const brollMot = periodicBrollTargets.get(num);
-              const brollSuffix = brollMot
+              const archiveMot = realArchiveSlots.has(num)
+                ? (doc.clips || []).find((c) => Number(c?.clipNumber) === num)?.brollCameraMotion || inferArchiveRowMotion(num)
+                : null;
+              const archiveSuffix = archiveMot
+                ? ` ◆ [REAL ARCHIVE PHOTO ROW — Output ONLY "Image ${numLabel}: Create an image ... [Real Archive Search: phrase 1 | phrase 2 | phrase 3] [Time: ${fmtMmSs(st)} - ${fmtMmSs(en)}] [Duration: ${standardClipSec}s] [Model: Nano Banana 2.1] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: ${BROLL_MOTION_TAG_BY_KEY[archiveMot as keyof typeof BROLL_MOTION_TAG_BY_KEY] || 'STATIC_ZOOM_IN'}] fix the name" and DO NOT output a "Clip ${numLabel}:" line! The still plate is only the fallback; strictly zero live people, zero readable text]`
+                : '';
+              const brollSuffix = archiveSuffix ? archiveSuffix : brollMot
                 ? ` ★ [MANDATORY IMAGE-ONLY STATIC B-ROLL PLATE — Output ONLY "Image ${numLabel}: Create an image ... [Time: ${fmtMmSs(st)} - ${fmtMmSs(en)}] [Duration: ${standardClipSec}s] [Model: Nano Banana 2.1] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: ${BROLL_MOTION_TAG_BY_KEY[brollMot]}] fix the name" and DO NOT output a "Clip ${numLabel}:" line! Strictly zero live people, zero readable text; 4K 60fps ${BROLL_MOTION_ENGLISH_PHRASE[brollMot]} is rendered locally in our editor]`
                 : '';
               return `Clip ${numLabel} (${fmtMmSs(st)} - ${fmtMmSs(en)}) [Stage 1 Flow Duration: ${standardClipSec}s]: "${s.text}"${brollSuffix}`;
@@ -4623,8 +4667,14 @@ UNBREAKABLE STAGE 7 RULES:
           ].join('\n')
         : doc.timelineFormattedText || doc.voiceoverScript || '';
     const periodicBrollClause =
-      brollIntervalMin > 0
+      brollIntervalMin > 0 && brollRegular
+        ? `\n- IMAGE-ONLY STATIC B-ROLL PLATES ONLY ON THE ROWS MARKED ★ (ONE EVERY ${brollIntervalMin} MINUTES, ALREADY PLACED FOR YOU — ZERO VIDEO CLIP IN FLOW): On EVERY row marked ★ [MANDATORY IMAGE-ONLY STATIC B-ROLL PLATE] above, and on NO other row, design ONLY "Image NN: Create an image ..." as a 100% still archival/documentary B-roll plate (historical artifact, specimen, apparatus, architecture, scientific plate, map, or document with strictly zero live people and zero readable text/proper names) ending with "[Time: MM:SS - MM:SS] [Duration: ${standardClipSec}s] [Model: Nano Banana 2.1] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_<MOTION>] fix the name" (keeping the STATIC_<MOTION> written on that row), and STRICTLY OMIT "Clip NN:" for that scene number so Google Flow generates ONLY the still image while our Mac video editor applies the 4K 60fps camera movement locally. EVERY row without ★ or ◆ MUST get its normal "Image NN:" + "Clip NN:" pair: NEVER turn any other row into an image-only still plate, even when its narration seems to suit one (extra still plates break the regular one-every-${brollIntervalMin}-minutes rhythm).`
+        : brollIntervalMin > 0
         ? `\n- PERIODIC IMAGE-ONLY STATIC B-ROLL PLATES (~EVERY ${brollIntervalMin} MINUTES — ZERO VIDEO CLIP IN FLOW): Roughly every ${brollIntervalMin} minutes (and on every row marked ★ [MANDATORY IMAGE-ONLY STATIC B-ROLL PLATE] above), design ONLY "Image NN: Create an image ..." as a 100% still archival/documentary B-roll plate (historical artifact, specimen, apparatus, architecture, scientific plate, map, or document with strictly zero live people and zero readable text/proper names) ending with "[Time: MM:SS - MM:SS] [Duration: ${standardClipSec}s] [Model: Nano Banana 2.1] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_<MOTION>] fix the name" (choosing STATIC_ZOOM_IN, STATIC_ZOOM_OUT, STATIC_PAN_RIGHT, STATIC_PAN_LEFT, STATIC_TILT_UP, or STATIC_TILT_DOWN), and STRICTLY OMIT "Clip NN:" for that scene number so Google Flow generates ONLY the still image while our Mac video editor applies the 4K 60fps camera movement locally.`
+        : '';
+    const realArchiveClause =
+      realArchiveSlots.size > 0
+        ? `\n- REAL ARCHIVE PHOTO ROWS (marked ◆ — ${realArchiveSlots.size} in this documentary): our page will try to show, on each ◆ row, a REAL surviving public-domain photograph, engraving, painting, map or document found in public archives (Wikimedia Commons, Library of Congress). For each ◆ row output ONLY the "Image NN:" still plate line exactly as for a ★ static B-roll plate (IMAGE ONLY, the [B-Roll: STATIC_<MOTION>] written on that row, NO "Clip NN:" line) — that AI plate is only the fallback when no real image is found — and insert, right before "[Time:", the tag [Real Archive Search: phrase 1 | phrase 2 | phrase 3] with THREE short ENGLISH search phrases (2 to 6 words each, most specific first) that would find in those archives a REAL period image of exactly what that row narrates: concrete subject + place + year or decade (e.g. "Hudson Terminal excavation 1967 | Lower Manhattan skyline 1966 | Manhattan bedrock construction"), using only nouns, places, years and object names — no person names, no adjectives, no abstract words. If the moment narrated predates photography (before 1840), aim the phrases at period engravings, paintings, maps or documents (add "engraving", "painting", "map" or "manuscript"). Never put [Archive: ...] or [Support: ...] tags on a ◆ row, and never place a ★ plate or a support shot on a ◆ row.`
         : '';
     // Cinematography catalogue + historical support shots + one period archival image (quotas fixed here,
     // placement chosen by Gemini, result checked by the page when the prompts come back)
@@ -4641,7 +4691,9 @@ UNBREAKABLE STAGE 7 RULES:
         ? buildShotDirectionClause({
             totalDocSec: stage8TotalDocSec,
             expectedTotalClips,
-            brollSceneNumbers: Array.from(periodicBrollTargets.keys()).sort((a, b) => a - b),
+            brollSceneNumbers: Array.from(periodicBrollTargets.keys())
+              .filter((n) => !realArchiveSlots.has(n))
+              .sort((a, b) => a - b),
           })
         : '';
     const expectedClipsClause =
@@ -4679,7 +4731,7 @@ CRITICAL LANGUAGE, DURATION, OMNI 1.2 FLASH ZERO-PERSON-NAMES & SAFETY LAWS FOR 
 - STRICTLY ZERO PERSON PROPER NAMES, SURNAMES, ALIASES, OR PERSON POSSESSIVES IN BOTH Image N AND Clip N (UNBREAKABLE OMNI 1.2 FLASH RULE): Omni 1.2 Flash strictly blocks any prompt or batch containing real or fictional person names. NEVER write first names, surnames, full names, royal/political/medical titles + names (e.g., forbidden: "Alexander Fleming", "Florey", "Dr. Menocal", "Thomas Edison", "@Alexander_Fleming"), or person possessives (write "the scientist's laboratory" or "the inventor's workbench", NEVER "Fleming's" or "Edison's") anywhere in Image N or Clip N.
 - @REFERENCE HANDLE RULES: In Image N, use @Location_Name tags and ONLY anonymous role @Tags that contain ZERO proper person names (e.g., @Scottish_Bacteriologist_1928, @Young_Clinical_Physician); if a character has no anonymous @Role_Tag, describe them solely by adult age, physical features, historical profession, and period attire without '@'. In Clip N (video prompts), STRICTLY NEVER include ANY @Reference tags (zero @Person and zero @Location tags) — describe people solely by their anonymous role and attire from Image N (e.g., "the 47-year-old silver-haired Scottish bacteriologist in the white lab coat").
 - STRICTLY ZERO SPANISH INSIDE PROMPTS: Never embed, quote, or append the Spanish voiceover sentence or Spanish UI labels inside Image N or Clip N.
-- PRESERVE LITERAL FIRST 6 WORDS OF EVERY CLIP PROMPT: Every video prompt MUST start with "Clip NN (MM:SS - MM:SS): Create a cinematic {D}-second video showing ..." (words 1..6 = Clip NN (MM:SS - MM:SS): Create) and end with "[Duration: {D}s] [Model: Omni 1.2 Flash] fix the name" (when any person/hands/crowd/human role appear) or "[Duration: {D}s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name" (when zero people appear, even if a @Location tag was used in Image NN; explicitly write "with no people present" on empty scenes).${periodicBrollClause}${shotDirectionClause}
+- PRESERVE LITERAL FIRST 6 WORDS OF EVERY CLIP PROMPT: Every video prompt MUST start with "Clip NN (MM:SS - MM:SS): Create a cinematic {D}-second video showing ..." (words 1..6 = Clip NN (MM:SS - MM:SS): Create) and end with "[Duration: {D}s] [Model: Omni 1.2 Flash] fix the name" (when any person/hands/crowd/human role appear) or "[Duration: {D}s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name" (when zero people appear, even if a @Location tag was used in Image NN; explicitly write "with no people present" on empty scenes).${periodicBrollClause}${realArchiveClause}${shotDirectionClause}
 - Apply Anti-"Prominent People" Filter Shield (describe historical characters solely by adult physical traits, role, and period attire as anonymous historical reenactment actors, zero proper names) + Anti-Mutation Physics + UNBREAKABLE NON-DUPLICATION RULE ACROSS CONSECUTIVE CLIPS (never repeat the same room, desk, or camera framing back-to-back; alternate angles, focal lengths, and interior/exterior spaces):
 Image 01: Create an image of [clear ~25-40 word English visual scene matching Clip 01's visual Hook in ${cleanStage8Loc}, ${cleanStage8Time}, invoking matching @Location / anonymous @Role tags with ZERO person proper names], clean uncluttered composition with rigid architectural perspective, stationary period props, clear anatomical separation between subjects, portrayed by anonymous historical reenactment actors in authentic period costume (no real public figures or prominent people), cinematic lighting, historical accuracy, no text.
 

@@ -7113,7 +7113,13 @@ export function autoAssignPeriodicStaticBrollClips(
   clips: DocumentaryClip[],
   intervalMinutes: number = 2,
   standardClipDurationSec: number = 8,
-  references?: ReferenceAsset[]
+  references?: ReferenceAsset[],
+  opts?: {
+    /** Regular B-roll (new documentaries): only the one-per-interval picks stay B-roll; extra plates Gemini wrote become clips. */
+    strict?: boolean;
+    /** Rows that stay B-roll untouched and never take an interval slot (real archive rows, rendered B-roll files). */
+    keepClipNums?: Set<number>;
+  }
 ): DocumentaryClip[] {
   if (!Array.isArray(clips) || clips.length === 0) return clips;
   const parseStartEnd = (rangeStr: string, idx: number): { startSec: number; endSec: number } => {
@@ -7165,12 +7171,19 @@ export function autoAssignPeriodicStaticBrollClips(
     };
   });
 
-  const targets = pickPeriodicStaticBrollTimelineTargets(rows, intervalMinutes);
+  const keep = opts?.keepClipNums || new Set<number>();
+  const strict = Boolean(opts?.strict);
+  const targets = pickPeriodicStaticBrollTimelineTargets(
+    strict ? rows.filter((r) => !keep.has(r.clipNum)) : rows,
+    intervalMinutes
+  );
   return clips.map((c, idx) => {
     const dur = c.clipNumber === 1 ? 6 : standardClipDurationSec;
     const row = rows[idx];
+    if (strict && keep.has(c.clipNumber)) return c;
     // Preserve explicit zero-human B-Roll plates authored by Gemini even if slightly outside the 28s window
-    const assignedMotion = targets.get(c.clipNumber) || row?.authoredBrollMotion;
+    // (regular documentaries: only the interval picks)
+    const assignedMotion = targets.get(c.clipNumber) || (strict ? undefined : row?.authoredBrollMotion);
     if (assignedMotion && row?.isNonHuman !== false) {
       return applyStaticBrollMotionToClip(c, true, assignedMotion, dur);
     }

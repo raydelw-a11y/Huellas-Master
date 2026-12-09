@@ -137,6 +137,7 @@ import {
   withDocGraphicsDesignMeasure,
   type DocGraphicsDesign,
 } from '../utils/docGraphicsDesign';
+import { archiveOnScreenCredit, usedArchiveImages } from '../utils/archiveImages';
 import {
   VOLUME_DB_FLOOR,
   VOLUME_DB_CEIL,
@@ -5548,7 +5549,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     // removed one is marked as deleted on purpose (an older copy of the documentary cannot bring it back)
     const nowMs = Date.now();
     const prevById = new Map(docGraphicsRef.current.map((g) => [g.id, g] as [string, DocGraphic]));
-    const next = nextRaw.map((gRaw) => {
+    // Archive credits are made from the clips on every read (resolvedDocGraphics): never saved in the documentary
+    const next = nextRaw.filter((gRaw) => gRaw && gRaw.kind !== 'source_credit').map((gRaw) => {
       // Places worked out on read (name tag slots, graphics moved apart) are never saved
       const { placed: _placed, slot: _slot, ...plain } = gRaw as any;
       const g = plain as DocGraphic;
@@ -11897,9 +11899,16 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       : clipFaceCounts.files
       ? `${clipFaceCounts.scanned}/${clipFaceCounts.files} clips revisados · ${clipFaceCounts.withFaces} con caras`
       : 'Sin clips todavía';
-  const resolvedDocGraphics: DocGraphic[] = useMemo(
+  // Real archive images in use, as [clipNumber, on-screen credit] (a string, so other clip edits do not redo the graphics)
+  const archiveCreditsSig = useMemo(
     () =>
-      placeOverlappingGraphics(resolveSpokenAnchors(docGraphics, timedCaptionsForGraphics).map((g) => {
+      JSON.stringify(
+        usedArchiveImages(activeDoc?.clips).map((c) => [c.clipNumber, archiveOnScreenCredit(c.archiveImage)])
+      ),
+    [activeDoc?.clips]
+  );
+  const resolvedDocGraphics: DocGraphic[] = useMemo(() => {
+    const placedGraphics = placeOverlappingGraphics(resolveSpokenAnchors(docGraphics.filter((g) => g.kind !== 'source_credit'), timedCaptionsForGraphics).map((g) => {
         if (g.kind !== 'route_map' || !g.anchorClip || !g.clipNumber) return g;
         const clip = clipsWithTimelineBounds.find((c) => c.clipNumber === g.clipNumber);
         if (!clip) return g;
@@ -11908,9 +11917,34 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           startSec: Number((clip.start + 0.3).toFixed(2)),
           durationSec: Number(Math.max(3, clip.end - clip.start - 0.5).toFixed(2)),
         };
-      }), aspectRatio === '9:16' ? '9:16' : '16:9', approxDocGraphicsMeasure(graphicsDesign), clipFaceZones),
-    [docGraphics, clipsWithTimelineBounds, timedCaptionsForGraphics, aspectRatio, clipFaceZones, graphicsDesign]
-  );
+      }), aspectRatio === '9:16' ? '9:16' : '16:9', approxDocGraphicsMeasure(graphicsDesign), clipFaceZones);
+    // Small neutral credit ("Library of Congress · 1931") while each real archive image is on screen. Virtual: made
+    // here on every read, never saved (commitDocGraphics drops them); the export receives them with the rest.
+    const creditByClip = new Map<number, string>(JSON.parse(archiveCreditsSig));
+    if (creditByClip.size === 0) return placedGraphics;
+    // Pieces of one split clip that follow each other share one credit
+    const spans: Array<{ clipNumber: number; start: number; end: number }> = [];
+    for (const c of clipsWithTimelineBounds) {
+      if (!creditByClip.get(c.clipNumber)) continue;
+      const last = spans[spans.length - 1];
+      if (last && last.clipNumber === c.clipNumber && Math.abs(c.start - last.end) < 0.05) last.end = c.end;
+      else spans.push({ clipNumber: c.clipNumber, start: c.start, end: c.end });
+    }
+    const seen = new Map<number, number>();
+    const credits: DocGraphic[] = spans.map((sp) => {
+      const n = (seen.get(sp.clipNumber) || 0) + 1;
+      seen.set(sp.clipNumber, n);
+      return {
+        id: n === 1 ? `source-credit-clip-${sp.clipNumber}` : `source-credit-clip-${sp.clipNumber}-${n}`,
+        kind: 'source_credit',
+        startSec: Number((sp.start + 0.4).toFixed(2)),
+        durationSec: Number(Math.max(2, sp.end - sp.start - 0.8).toFixed(2)),
+        text: creditByClip.get(sp.clipNumber) || '',
+        clipNumber: sp.clipNumber,
+      };
+    });
+    return [...placedGraphics, ...credits];
+  }, [docGraphics, clipsWithTimelineBounds, timedCaptionsForGraphics, aspectRatio, clipFaceZones, graphicsDesign, archiveCreditsSig]);
   // Sound effects of the graphics (typing, thuds, whooshes, pen strokes, stamps): the same synthesized samples
   // the export mixes in (server/docGraphicsAss.ts), played here while the timeline plays.
   const graphicsSfxVolumePct = Number.isFinite(Number(activeDoc?.promptConfig?.GRAPHICS_SFX_VOLUME))
@@ -21091,8 +21125,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   overflow: clipTransformOn ? 'visible' : undefined,
                 }}
               >
-              {/* Documentary graphics (same layout as the export: src/utils/docGraphics.ts) */}
-              {docGraphics.length > 0 && (
+              {/* Documentary graphics (same layout as the export: src/utils/docGraphics.ts); archive credits included */}
+              {resolvedDocGraphics.length > 0 && (
                 <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 25 }}>
                   <DocGraphicsLayer
                     graphics={resolvedDocGraphics}
@@ -25705,7 +25739,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                           ? [g.name, g.role].filter(Boolean).join(' · ')
                           : g.kind === 'thesis_card'
                           ? `${g.oldText} → ${g.newText}`
-                          : g.kind === 'stamp'
+                          : g.kind === 'stamp' || g.kind === 'source_credit'
                           ? g.text
                           : '';
                       const kindLabel = DOC_GRAPHIC_KIND_LABEL[g.kind] || g.kind;

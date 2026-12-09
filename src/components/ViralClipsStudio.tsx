@@ -3357,7 +3357,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       ? [g.name, g.role].filter(Boolean).join(' — ')
       : g.kind === 'thesis_card'
       ? g.newText || g.oldText
-      : g.kind === 'stamp'
+      : g.kind === 'stamp' || g.kind === 'source_credit'
       ? g.text
       : g.kind === 'route_map'
       ? g.label || 'Ruta'

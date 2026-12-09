@@ -238,6 +238,44 @@ export interface DocumentaryClip {
   brollCameraMotion?: BrollCameraMotion;
   previousVideoPrompt?: string;
   durationSeconds?: number;
+  // Imagen REAL de archivo (dominio público / licencia libre) usada como B-Roll en lugar de la imagen de IA.
+  // Se trata igual que un B-Roll de IA (movimiento de cámara, 4K 60fps, 9:16, revisión); solo cambia el origen.
+  brollOrigin?: 'ai' | 'archive';
+  /** Imagen real elegida para este hueco (crédito completo para la Etapa 9 y el crédito corto en pantalla). */
+  archiveImage?: ArchiveImageCredit;
+  /** Otras imágenes reales encontradas para el mismo hueco (para «Cambiar»). */
+  archiveCandidates?: ArchiveImageCredit[];
+  /** Términos de búsqueda propuestos por Gemini (Etapa 8, «[Real Archive Search: ...]»). */
+  archiveSearchTerms?: string[];
+  /** pending = aún sin buscar · found = imagen real puesta (pendiente de revisión) · none = no se encontró nada
+   *  adecuado (queda B-Roll de IA) · rejected = descartada por el usuario (queda B-Roll de IA) · error = falló. */
+  archiveStatus?: 'pending' | 'found' | 'none' | 'rejected' | 'error';
+  /** Última vez (ms) que cambió cualquier campo archive*: entre dos copias del clip gana la más nueva. */
+  archiveUpdatedAt?: number;
+}
+
+/** Datos de una imagen real de archivo y de su licencia (lo que hace falta para el crédito). */
+export interface ArchiveImageCredit {
+  provider: 'wikimedia_commons' | 'library_of_congress';
+  title: string;
+  /** Autor o fotógrafo, si se conoce. */
+  author?: string;
+  /** Institución que conserva el original (p. ej. «Library of Congress», «National Archives»). */
+  institution?: string;
+  /** Año o fecha aproximada del original («1931», «c. 1900»). */
+  year?: string;
+  /** Licencia legible: «Public domain», «CC0», «CC BY 4.0», «CC BY-SA 3.0», «No known restrictions». */
+  license: string;
+  licenseUrl?: string;
+  /** Página de la imagen (para el crédito y para comprobarla). */
+  sourceUrl: string;
+  /** Archivo que se descarga para el B-Roll. */
+  imageUrl: string;
+  thumbUrl?: string;
+  width?: number;
+  height?: number;
+  /** Término de búsqueda con el que apareció. */
+  searchTerm?: string;
 }
 
 export interface SunoTrack {

@@ -215,6 +215,19 @@ import {
   langMontageKey,
 } from './server/langVersions';
 import { compareAudioAtPoints } from './server/audioMatch';
+import {
+  ARCHIVE_REAL_INTERVAL_DEFAULT_MIN,
+  ARCHIVE_REAL_INTERVAL_KEY,
+  BROLL_REGULAR_KEY,
+  acceptableArchiveLicense,
+  archiveOnScreenCredit,
+  archiveYearFromText,
+  extractArchiveSearchTermsByScene,
+  parseArchiveSearchTerms,
+  realArchiveIntervalMin,
+  withNewerArchiveFields,
+} from './src/utils/archiveImages';
+import type { ArchiveImageCredit } from './src/types';
 
 // Ensure sufficient libuv I/O worker threads for local + iCloud operations
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '32';
@@ -1417,10 +1430,41 @@ function protectRecordedVoiceBundle(list: any[]): any[] {
   });
 }
 
+// REAL ARCHIVE IMAGE GUARD (every write path). A copy of a clip from a page that never saw the archive search
+// (no archive* fields, or older ones) must not erase the real image the Mac found, used or discarded: per
+// clipNumber, the archive fields with the newest archiveUpdatedAt win.
+function protectClipArchiveFields(list: any[]): any[] {
+  let diskById: Map<string, any>;
+  try {
+    const raw = fs.existsSync(DOCS_FILE) ? JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) : [];
+    diskById = new Map((Array.isArray(raw) ? raw : []).map((d: any) => [d?.id, d]));
+  } catch {
+    return list;
+  }
+  return list.map((docIn: any) => {
+    const disk = docIn?.id ? diskById.get(docIn.id) : null;
+    if (!disk || !Array.isArray(disk.clips) || !Array.isArray(docIn.clips)) return docIn;
+    const diskByNum = new Map<number, any>();
+    for (const dc of disk.clips) {
+      if (Number(dc?.archiveUpdatedAt || 0) > 0) diskByNum.set(Number(dc.clipNumber), dc);
+    }
+    if (diskByNum.size === 0) return docIn;
+    let changed = false;
+    const clips = docIn.clips.map((c: any) => {
+      const dc = diskByNum.get(Number(c?.clipNumber));
+      if (!dc || !c) return c;
+      const fixed = withNewerArchiveFields(c, dc);
+      if (fixed !== c) changed = true;
+      return fixed;
+    });
+    return changed ? { ...docIn, clips } : docIn;
+  });
+}
+
 function writeDocumentaries(list: any[], skipCloudPush = false) {
   const sanitizedList = Array.isArray(list)
     ? protectLockedDocs(
-        protectClipFrameTransforms(
+        protectClipArchiveFields(protectClipFrameTransforms(
           protectRecordedVoiceBundle(
             protectClearedVoice(
               protectAgainstForeignVoice(
@@ -1428,7 +1472,7 @@ function writeDocumentaries(list: any[], skipCloudPush = false) {
               )
             )
           )
-        )
+        ))
       ).map(
         sanitizeServerDocAudioUrls
       )
@@ -1839,7 +1883,8 @@ function mergeServerClipsPreservingAuthored(
         Number(o.reviewedUpdatedAt || 0),
         effectiveDiscAtForRejection > 1 ? effectiveDiscAtForRejection : 0
       );
-      return {
+      // Real archive image fields: the copy that changed them last wins (they never follow the prompt winner)
+      return withNewerArchiveFields({
         ...c,
         ...promptWinnerMeta,
         reviewedForEditor: false,
@@ -1858,7 +1903,7 @@ function mergeServerClipsPreservingAuthored(
         ...(effDiscardedFile ? { discardedVideoFileName: effDiscardedFile } : {}),
         videoDiscardedAt: effectiveDiscAtForRejection,
         ...(effOverrideAt > 0 ? { videoDiscardOverriddenAt: effOverrideAt } : {}),
-      };
+      }, o);
     }
 
     const isRejectionSuperseded =
@@ -1933,7 +1978,7 @@ function mergeServerClipsPreservingAuthored(
         ? o
         : c;
 
-    return {
+    return withNewerArchiveFields({
       ...c,
       ...promptWinnerMeta,
       ...cleanAuditPatch,
@@ -1988,7 +2033,7 @@ function mergeServerClipsPreservingAuthored(
           : Array.isArray(c.videoFrames) && c.videoFrames.length > 0
           ? c.videoFrames
           : o.videoFrames,
-    };
+    }, o);
   });
   if (!rawClipsLegitimatelyTombstoned && wClips.length > 0) {
     let maxWClipNum = 0;
@@ -3062,6 +3107,9 @@ app.post('/api/documentaries', (req, res) => {
       DURACION_CLIP_1: '6',
       DURACION_CLIPS: '8_SEGUNDOS',
       BROLL_ESTATICO_INTERVALO_MIN: '2',
+      // New documentaries only: AI B-Roll only on its planned rows + a real archive image every ~4 minutes
+      [BROLL_REGULAR_KEY]: '1',
+      [ARCHIVE_REAL_INTERVAL_KEY]: String(ARCHIVE_REAL_INTERVAL_DEFAULT_MIN),
       VOZ_NARRATIVA_EN_CLIPS: 'INCLUIR',
       UBICACION_INTRO_MARCA: 'INTRO_INICIO_00',
     },
@@ -17003,6 +17051,12 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
         Array.isArray(params.clips) && params.clips.length > 0 ? params.clips : hydrated.clips;
       const aspectRatio = String(params.aspectRatio || hydrated.aspectRatio || '16:9');
       const upscaledSyncUpdates: Array<{ clipNumber: number; fileName: string; mtimeMs?: number }> = [];
+      // Rows that use a real archive image (read from disk: a page copy may not carry the archive fields)
+      const archiveActiveClipNums = new Set<number>(
+        (Array.isArray(hydrated.doc?.clips) ? hydrated.doc.clips : [])
+          .filter((c: any) => isServerArchiveBrollActive(c))
+          .map((c: any) => Number(c.clipNumber))
+      );
 
       // Build authoritative map of Static B-Roll scenes (from payload + Prompts_Clips_Flow.txt fallback)
       const brollClipMap = new Map<
@@ -17306,6 +17360,14 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
     for (const [clipNum, staged] of stagedBrollImagesByClip.entries()) {
       const brollSpec = brollClipMap.get(clipNum);
       if (!brollSpec || !fs.existsSync(staged.fullPath) || isClipLifecycleLocked(resolvedRoot, clipNum)) continue;
+      if (archiveActiveClipNums.has(clipNum)) {
+        // The row uses a real archive image: the Flow image (its AI fallback plate) must neither replace the
+        // B-Roll nor the archived source. It is kept aside and comes back if the archive image is discarded.
+        try {
+          stashArchiveAiFallbackImage(clipsDir, clipNum, staged.fullPath);
+        } catch {}
+        continue;
+      }
       const startEpoch = getClipLifecycleEpoch(resolvedRoot, clipNum);
       const paddedNum = String(clipNum).padStart(2, '0');
       const canonicalBase = buildBrollSixWordBaseName(
@@ -19193,6 +19255,24 @@ app.post('/api/flow/load-and-upscale-single-clip', async (req, res) => {
         }
       }
 
+      // A row that uses a real archive image keeps it: a loose Flow image (its AI fallback plate) never replaces
+      // it here; without other candidates the archived real image in _broll_sources is used.
+      if (isSingleStaticBroll && candidates.some((cand) => cand.isImageSource)) {
+        try {
+          const archDocs = readDocumentaries();
+          const archIdx = findMatchingDocForPipeline(archDocs, resolvedRoot, docId, docTitle);
+          const archClip =
+            archIdx >= 0 && Array.isArray(archDocs[archIdx]?.clips)
+              ? archDocs[archIdx].clips.find((dc: any) => Number(dc?.clipNumber) === clipNumber)
+              : null;
+          if (isServerArchiveBrollActive(archClip)) {
+            for (let i = candidates.length - 1; i >= 0; i--) {
+              if (candidates[i].isImageSource) candidates.splice(i, 1);
+            }
+          }
+        } catch {}
+      }
+
       if (candidates.length === 0 && isSingleStaticBroll) {
         const archivedBroll = findArchivedBrollSourceImage(clipsDir, clipNumber);
         if (archivedBroll && fs.existsSync(archivedBroll.imagePath)) {
@@ -20028,8 +20108,11 @@ app.post('/api/flow/rerender-broll-clip', async (req, res) => {
 
 // ============================================================================
 // ACCEPT INITIAL IMAGE AS 4K 60FPS B-ROLL FOR ANY CLIP (P1-P7 CASCADE)
+// Named handler: the real archive images (/api/archive-images/use) call it with
+// `__forcedBrollSourcePath` set on the request object by the server itself (never read from the body),
+// so a real photo becomes exactly the same 4K 60fps B-Roll as an AI image.
 // ============================================================================
-app.post('/api/flow/accept-initial-image-as-broll', async (req, res) => {
+async function handleAcceptInitialImageAsBroll(req: express.Request, res: express.Response): Promise<void> {
   try {
     const {
       docId = '',
@@ -20205,6 +20288,22 @@ app.post('/api/flow/accept-initial-image-as-broll', async (req, res) => {
             baseNameHint?: string;
             deleteAfterConsumePath?: string;
           };
+
+          // P0: image forced by the server itself (prepared real archive image). Wins over every other candidate.
+          let forcedSourceCand: ResolvedImageCandidate | null = null;
+          const forcedSourcePath = String((req as any).__forcedBrollSourcePath || '').trim();
+          if (forcedSourcePath && fs.existsSync(forcedSourcePath)) {
+            try {
+              const st = fs.statSync(forcedSourcePath);
+              if (st.isFile() && st.size > 5000) {
+                forcedSourceCand = {
+                  imagePath: forcedSourcePath,
+                  mtimeMs: st.mtimeMs,
+                  sourceKind: 'archive_image',
+                };
+              }
+            } catch {}
+          }
 
           // Gather P1 candidate (_broll_sources/0*N_Broll_Source.*)
           let brollSourceCand: ResolvedImageCandidate | null = null;
@@ -20493,7 +20592,13 @@ app.post('/api/flow/accept-initial-image-as-broll', async (req, res) => {
           );
 
           let chosenSource: ResolvedImageCandidate | null = null;
-          if (brollSourceCand && brollSourceCand.mtimeMs + 5000 >= maxOtherMtime) {
+          if (forcedSourceCand) {
+            chosenSource = forcedSourceCand;
+          } else if (
+            brollSourceCand &&
+            // A row with a real archive image keeps its archived real photo over any newer loose Flow image
+            (brollSourceCand.mtimeMs + 5000 >= maxOtherMtime || isServerArchiveBrollActive(dbClip))
+          ) {
             chosenSource = brollSourceCand;
           } else if (bestProjectLoose) {
             chosenSource = bestProjectLoose;
@@ -20877,6 +20982,1388 @@ app.post('/api/flow/accept-initial-image-as-broll', async (req, res) => {
       error: err?.message || 'Error al convertir la imagen inicial en clip B-Roll 4K 60fps.',
     });
   }
+}
+app.post('/api/flow/accept-initial-image-as-broll', handleAcceptInitialImageAsBroll);
+
+// ============================================================================
+// REAL ARCHIVE IMAGES AS B-ROLL (public domain / free licences)
+// Searches Wikimedia Commons and the Library of Congress (no API key), keeps only still images whose licence
+// allows reuse (acceptableArchiveLicense) and turns the chosen one into the same 4K 60fps B-Roll as an AI image
+// (handleAcceptInitialImageAsBroll with a forced source). The US National Archives API needs a key, so it is
+// not queried: most of NARA is on Commons.
+// ============================================================================
+const ARCHIVE_HTTP_USER_AGENT = 'HuellasMaster/1.0 (documentary archive image search)';
+const ARCHIVE_SEARCH_TIMEOUT_MS = 12000;
+// The loc.gov JSON search answers in 15-60 s when the query is not cached (measured 12/08/2026)
+const ARCHIVE_LOC_SEARCH_TIMEOUT_MS = 40000;
+const ARCHIVE_DOWNLOAD_TIMEOUT_MS = 45000;
+const ARCHIVE_DOWNLOAD_MAX_BYTES = 60 * 1024 * 1024;
+const ARCHIVE_MIN_SOURCE_WIDTH = 1200;
+// thumb.wikimedia.org: Commons serves its scaled copies (the 3840 px thumburl) from that host.
+const ARCHIVE_IMAGE_ALLOWED_HOSTS = new Set([
+  'upload.wikimedia.org',
+  'thumb.wikimedia.org',
+  'commons.wikimedia.org',
+  'tile.loc.gov',
+  'www.loc.gov',
+  'cdn.loc.gov',
+]);
+// The Flow image of a row that uses a real archive image is kept here (never picked as a B-Roll source)
+const ARCHIVE_AI_FALLBACK_SUFFIX = '_Broll_Source_AI_Fallback';
+
+/** Network failure (timeout, connection, 429/5xx): the search or the download can be tried again later. */
+class ArchiveNetworkError extends Error {}
+
+type ArchiveSearchHit = ArchiveImageCredit & { _rel: number; _iiif?: string[] };
+
+/** True while the row really uses a real archive image (its B-Roll must not be replaced by a Flow image). */
+function isServerArchiveBrollActive(clip: any): boolean {
+  return Boolean(clip && clip.brollOrigin === 'archive' && clip.archiveStatus === 'found');
+}
+
+function archivePlainText(html: any, max = 0): string {
+  let t = String(html ?? '')
+    .replace(/<(div|span)\b[^>]*display:\s*none[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n)))
+    .replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (max > 0 && t.length > max) t = `${t.slice(0, max - 1).trimEnd()}…`;
+  return t;
+}
+
+function archiveYearNumber(v: any): number {
+  const m = String(v ?? '').match(/\b(1\d{3}|20[0-2]\d)\b/);
+  return m ? Number(m[1]) : 0;
+}
+
+// Holder of the original, with a short name ('' = keep the matched text). Acronyms are matched case-sensitively.
+const ARCHIVE_INSTITUTION_PATTERNS: Array<[RegExp, string]> = [
+  [/The National Archives(?: \(UK\)| of the UK|, Kew)|National Archives UK/i, 'The National Archives (UK)'],
+  [/National Archives and Records Administration|U\.\s?S\.\s?National Archives|usnationalarchives/i, 'National Archives (NARA)'],
+  [/\bNARA\b/, 'National Archives (NARA)'],
+  [/Library of Congress|\bloc\.gov\b/i, 'Library of Congress'],
+  [/Bundesarchiv/i, 'Bundesarchiv'],
+  [/Smithsonian/i, 'Smithsonian'],
+  [/New York Public Library|digitalcollections\.nypl|\bNYPL\b/i, 'New York Public Library'],
+  [/Biblioteca Nacional de Espa(?:ñ|n)a|\bbne\.es\b/i, 'Biblioteca Nacional de España'],
+  [/Biblioteca Nacional de M(?:é|e)xico/i, 'Biblioteca Nacional de México'],
+  [/Biblioteca Nacional/i, 'Biblioteca Nacional'],
+  [/Biblioth(?:è|e)que nationale de France|gallica\.bnf/i, 'Bibliothèque nationale de France'],
+  [/\bBnF\b/, 'Bibliothèque nationale de France'],
+  [/Rijksmuseum/i, 'Rijksmuseum'],
+  [/Nationaal Archief/i, 'Nationaal Archief'],
+  [/Imperial War Museum/i, 'Imperial War Museums'],
+  [/\bIWM\b/, 'Imperial War Museums'],
+  [/Archivo General de Indias/i, 'Archivo General de Indias'],
+  [/Archivo Hist(?:ó|o)rico Nacional/i, 'Archivo Histórico Nacional'],
+  [/Archivo General de la Naci(?:ó|o)n/i, 'Archivo General de la Nación'],
+  [/British Library/i, 'British Library'],
+  [/British Museum/i, 'British Museum'],
+  [/Metropolitan Museum of Art|metmuseum\.org/i, 'The Met'],
+  [/Wellcome (?:Collection|Library|Images)/i, 'Wellcome Collection'],
+  [/Naval History and Heritage Command/i, 'Naval History and Heritage Command'],
+  [/Library and Archives Canada/i, 'Library and Archives Canada'],
+  [/Archives nationales/i, 'Archives nationales'],
+  [/Deutsche Fotothek/i, 'Deutsche Fotothek'],
+  [/ETH-Bibliothek/i, 'ETH-Bibliothek'],
+  [/Museum of the City of New York/i, 'Museum of the City of New York'],
+  [/National Library of (?:Australia|Scotland|Wales|Ireland|Norway)/i, ''],
+  [/State Library of (?:New South Wales|Victoria|Queensland|South Australia)/i, ''],
+  [/\bNASA\b/, 'NASA'],
+];
+
+function detectArchiveInstitution(...texts: any[]): string {
+  const all = texts.map((t) => String(t || '')).join(' \n ');
+  for (const [re, name] of ARCHIVE_INSTITUTION_PATTERNS) {
+    const m = all.match(re);
+    if (m) return name || m[0];
+  }
+  return '';
+}
+
+async function fetchArchiveJson(url: string, timeoutMs = ARCHIVE_SEARCH_TIMEOUT_MS): Promise<any> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    let resp: Response;
+    try {
+      resp = await fetch(url, {
+        headers: { 'User-Agent': ARCHIVE_HTTP_USER_AGENT, Accept: 'application/json' },
+        signal: ctrl.signal,
+      });
+    } catch (e: any) {
+      throw new ArchiveNetworkError(e?.name === 'AbortError' ? 'tiempo agotado' : String(e?.message || e));
+    }
+    if (resp.status === 429 || resp.status >= 500) throw new ArchiveNetworkError(`HTTP ${resp.status}`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    try {
+      return await resp.json();
+    } catch (e: any) {
+      if (e?.name === 'AbortError') throw new ArchiveNetworkError('tiempo agotado');
+      throw new Error('respuesta no válida');
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function commonsCleanUrl(u: any): string {
+  return String(u || '')
+    .replace(/\?utm_[^#]*$/i, '')
+    .trim();
+}
+
+/** 960 px preview (a standard Commons thumbnail step) from the 3840 px thumburl or from the original. */
+function commonsPreviewUrl(thumb3840: string, original: string, width: number): string {
+  if (/\/(?:(?:lossy-)?page\d+-)?3840px-/.test(thumb3840)) {
+    return thumb3840.replace(/\/((?:lossy-)?page\d+-)?3840px-/, (_m, p) => `/${p || ''}960px-`);
+  }
+  if (width <= 960) return original;
+  const m = original.match(
+    /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/([0-9a-f])\/([0-9a-f]{2})\/([^/?#]+\.(?:jpe?g|png))$/i
+  );
+  return m ? `https://upload.wikimedia.org/wikipedia/commons/thumb/${m[1]}/${m[2]}/${m[3]}/960px-${m[3]}` : original;
+}
+
+async function searchCommonsArchiveImages(term: string): Promise<ArchiveSearchHit[]> {
+  const params = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    formatversion: '2',
+    generator: 'search',
+    gsrnamespace: '6',
+    gsrsearch: `${term} filetype:bitmap`,
+    gsrlimit: '30',
+    prop: 'imageinfo',
+    iiprop: 'url|size|mime|extmetadata',
+    iiurlwidth: '3840',
+    iiextmetadatafilter:
+      'LicenseShortName|License|UsageTerms|LicenseUrl|Restrictions|Artist|Credit|DateTimeOriginal|ObjectName|NonFree',
+    iiextmetadatalanguage: 'en',
+  });
+  const data = await fetchArchiveJson(`https://commons.wikimedia.org/w/api.php?${params.toString()}`);
+  const rawPages = data?.query?.pages;
+  const pages: any[] = (Array.isArray(rawPages) ? rawPages : Object.values(rawPages || {})).sort(
+    (a: any, b: any) => Number(a?.index || 0) - Number(b?.index || 0)
+  );
+  const out: ArchiveSearchHit[] = [];
+  for (const p of pages) {
+    const ii = Array.isArray(p?.imageinfo) ? p.imageinfo[0] : null;
+    if (!ii) continue;
+    const mime = String(ii.mime || '').toLowerCase();
+    if (!/^image\/(?:jpeg|png|tiff)$/.test(mime)) continue;
+    const width = Number(ii.width) || 0;
+    const height = Number(ii.height) || 0;
+    if (width < ARCHIVE_MIN_SOURCE_WIDTH || height <= 0) continue;
+    const em = ii.extmetadata || {};
+    const meta = (k: string) => String(em?.[k]?.value ?? '');
+    if (/^true$/i.test(archivePlainText(meta('NonFree')))) continue;
+    if (/trademark/i.test(meta('Restrictions'))) continue;
+    const license = acceptableArchiveLicense({
+      shortName: archivePlainText(meta('LicenseShortName')),
+      code: archivePlainText(meta('License')),
+      usageTerms: archivePlainText(meta('UsageTerms')),
+    });
+    if (!license) continue;
+    const original = commonsCleanUrl(ii.url);
+    const thumb3840 = commonsCleanUrl(ii.thumburl);
+    // TIFF or very heavy originals: the 3840 px JPEG copy made by Commons is used instead
+    const useThumb = mime === 'image/tiff' || Number(ii.size || 0) > 25 * 1024 * 1024 || width > 6000;
+    if (useThumb && (!thumb3840 || thumb3840 === original)) continue;
+    const imageUrl = useThumb ? thumb3840 : original;
+    if (!/^https:\/\//i.test(imageUrl)) continue;
+    const fileTitle = String(p.title || '')
+      .replace(/^File:/i, '')
+      .replace(/\.[a-z0-9]{2,5}$/i, '')
+      .replace(/_/g, ' ')
+      .trim();
+    const title = (archivePlainText(meta('ObjectName'), 160) || fileTitle).slice(0, 160) || 'Sin título';
+    const author = archivePersonName(meta('Artist'));
+    const year =
+      archiveYearFromText(archivePlainText(meta('DateTimeOriginal'))) || archiveYearFromText(title);
+    const institution = detectArchiveInstitution(archivePlainText(meta('Credit')), meta('Credit'), author);
+    const licenseUrl = archivePlainText(meta('LicenseUrl'));
+    const sourceUrl =
+      commonsCleanUrl(ii.descriptionurl) ||
+      `https://commons.wikimedia.org/wiki/${encodeURIComponent(String(p.title || '').replace(/ /g, '_'))}`;
+    out.push({
+      provider: 'wikimedia_commons',
+      title,
+      ...(author ? { author } : {}),
+      ...(institution ? { institution } : {}),
+      ...(year ? { year } : {}),
+      license,
+      ...(/^https?:\/\//i.test(licenseUrl) ? { licenseUrl } : {}),
+      sourceUrl,
+      imageUrl,
+      thumbUrl: commonsPreviewUrl(thumb3840, original, width),
+      width,
+      height,
+      searchTerm: term,
+      _rel: out.length,
+    });
+  }
+  return out;
+}
+
+function locHttps(u: any): string {
+  return String(u || '')
+    .trim()
+    .replace(/^\/\//, 'https://')
+    .replace(/^http:\/\//i, 'https://');
+}
+
+/** "Leffler, Warren K., photographer." -> "Warren K. Leffler" (other forms are left as they are). */
+function archivePersonName(raw: any): string {
+  let s = archivePlainText(raw, 140)
+    .replace(
+      /,?\s*(?:photographer|artist|creator|author|engraver|lithographer|publisher|printer|copyright claimant|architect|draftsman|cartographer|illustrator|editor)\.?\s*$/i,
+      ''
+    )
+    .replace(/,\s*(?:\d{4}\??-(?:\d{4}\??)?|b\.\s*\d{4}|d\.\s*\d{4})\.?\s*$/i, '')
+    .replace(/[,;\s]+$/, '')
+    .replace(/(\w{3,})\.$/, '$1')
+    .trim();
+  // Only a one-word surname is turned around ("Hine, Lewis Wickes"), never a phrase with a comma
+  const m = s.match(/^([A-Za-zÀ-ÿ'’-]{2,30}),\s*([A-Za-zÀ-ÿ'’. -]{2,40})$/);
+  if (m) s = `${m[2].trim()} ${m[1].trim()}`;
+  return s.slice(0, 90);
+}
+
+async function searchLocArchiveImages(term: string): Promise<ArchiveSearchHit[]> {
+  const data = await fetchArchiveJson(
+    `https://www.loc.gov/photos/?q=${encodeURIComponent(term)}&fo=json&c=25`,
+    ARCHIVE_LOC_SEARCH_TIMEOUT_MS
+  );
+  const results: any[] = Array.isArray(data?.results) ? data.results : [];
+  const out: ArchiveSearchHit[] = [];
+  for (const r of results) {
+    if (!r || r.access_restricted === true) continue;
+    const online = ([] as any[]).concat(r.online_format || []).join(' ').toLowerCase();
+    const original = ([] as any[]).concat(r.original_format || []).join(' ').toLowerCase();
+    if (!/image/.test(online) || /video|audio|sound recording|motion picture/.test(`${online} ${original}`)) continue;
+    const it = r.item || {};
+    const rightsText = [r.rights_advisory, it.rights_advisory, r.rights, it.rights, it.rights_information]
+      .flat()
+      .filter(Boolean)
+      .map((s: any) => archivePlainText(s))
+      .join(' | ');
+    const license = acceptableArchiveLicense({ rightsAdvisory: rightsText });
+    if (!license) continue;
+    const urls: string[] = ([] as any[]).concat(r.image_url || []).map((u: any) => locHttps(u)).filter(Boolean);
+    if (!urls.length) continue;
+    // Largest listed copy (its size travels in the "#h=..&w=.." fragment)
+    let bestUrl = '';
+    let bestW = 0;
+    let bestH = 0;
+    for (const u of urls) {
+      const w = Number((u.match(/[#&]w=(\d+)/) || [])[1] || 0);
+      const h = Number((u.match(/[#&]h=(\d+)/) || [])[1] || 0);
+      if (w >= bestW) {
+        bestW = w;
+        bestH = h;
+        bestUrl = u.split('#')[0];
+      }
+    }
+    const iiif: string[] = [];
+    for (const u of urls) {
+      const m = u.match(/^(https:\/\/tile\.loc\.gov\/image-services\/iiif\/[^/]+)\/full\//i);
+      if (m && !iiif.includes(m[1])) iiif.push(m[1]);
+    }
+    // Prints & Photographs: the listed copies stop at 1024 px; the master is served through IIIF
+    const pnp = bestUrl.match(
+      /\/storage-services\/service\/pnp\/((?:[^/]+\/)*)([0-9a-z]+?)(?:v|r|t|_150px)\.(?:jpe?g|gif)$/i
+    );
+    if (pnp) {
+      const dirs = pnp[1].split('/').filter(Boolean).join(':');
+      for (const suffix of ['u', 'a']) {
+        iiif.push(`https://tile.loc.gov/image-services/iiif/master:pnp:${dirs}:${pnp[2]}${suffix}`);
+      }
+    }
+    if (!iiif.length && bestW < ARCHIVE_MIN_SOURCE_WIDTH) continue;
+    const sourceUrl = locHttps(r.url || r.id);
+    if (!/^https:\/\/www\.loc\.gov\//i.test(sourceUrl)) continue;
+    const title = archivePlainText(r.title, 160) || 'Sin título';
+    const author = archivePersonName(
+      it.creators?.[0]?.title ||
+        ([] as any[]).concat(it.contributors || [])[0] ||
+        ([] as any[]).concat(r.contributor || [])[0] ||
+        ''
+    );
+    const year =
+      archiveYearFromText(r.date) ||
+      archiveYearFromText(it.sort_date) ||
+      archiveYearFromText(([] as any[]).concat(r.dates || [])[0]);
+    const thumbUrl =
+      locHttps(it.service_medium) || (urls.find((u) => /r\.jpe?g(?:#|$)/i.test(u)) || bestUrl).split('#')[0];
+    out.push({
+      provider: 'library_of_congress',
+      title,
+      ...(author ? { author } : {}),
+      institution: 'Library of Congress',
+      ...(year ? { year } : {}),
+      license,
+      sourceUrl,
+      imageUrl: bestUrl,
+      thumbUrl,
+      ...(bestW > 0 ? { width: bestW } : {}),
+      ...(bestH > 0 ? { height: bestH } : {}),
+      searchTerm: term,
+      _rel: out.length,
+      _iiif: iiif,
+    });
+  }
+  return out;
+}
+
+/** Points a Library of Congress hit to its largest real copy (IIIF, at most 3840 px); false = too small. */
+async function resolveLocArchiveHit(hit: ArchiveSearchHit): Promise<boolean> {
+  for (const base of hit._iiif || []) {
+    try {
+      const info = await fetchArchiveJson(`${base}/info.json`);
+      const w = Number(info?.width) || 0;
+      const h = Number(info?.height) || 0;
+      if (w > 0 && h > 0) {
+        hit.imageUrl =
+          Math.max(w, h) > 3840 ? `${base}/full/!3840,3840/0/default.jpg` : `${base}/full/full/0/default.jpg`;
+        hit.width = w;
+        hit.height = h;
+        return w >= ARCHIVE_MIN_SOURCE_WIDTH;
+      }
+    } catch {}
+  }
+  return Number(hit.width || 0) >= ARCHIVE_MIN_SOURCE_WIDTH;
+}
+
+interface ArchiveSearchOutcome {
+  candidates: ArchiveImageCredit[];
+  providerCalls: number;
+  providerErrors: number;
+  networkErrors: number;
+  warnings: string[];
+}
+
+/**
+ * Searches every term (at most 3) in both archives. Order: search relevance, then resolution, then the year
+ * closest to `yearIn`; the two archives alternate and duplicates (same page, file or title) are removed.
+ */
+async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any): Promise<ArchiveSearchOutcome> {
+  const terms: string[] = [];
+  for (const raw of ([] as any[]).concat(termsIn || [])) {
+    const t = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (t.length >= 2 && !terms.some((x) => x.toLowerCase() === t.toLowerCase())) terms.push(t);
+    if (terms.length >= 3) break;
+  }
+  const limit = Math.max(1, Math.min(20, Math.round(Number(limitIn) || 8)));
+  const targetYear = archiveYearNumber(yearIn);
+  const outcome: ArchiveSearchOutcome = {
+    candidates: [],
+    providerCalls: 0,
+    providerErrors: 0,
+    networkErrors: 0,
+    warnings: [],
+  };
+  const byProvider: Record<ArchiveImageCredit['provider'], ArchiveSearchHit[]> = {
+    wikimedia_commons: [],
+    library_of_congress: [],
+  };
+  // All terms and both archives at once (the slow loc.gov search must not add up term after term)
+  const runs = terms.flatMap((term, ti) => [
+    { label: 'Wikimedia Commons', term, ti, p: searchCommonsArchiveImages(term) },
+    { label: 'Library of Congress', term, ti, p: searchLocArchiveImages(term) },
+  ]);
+  const settled = await Promise.allSettled(runs.map((r) => r.p));
+  settled.forEach((s, i) => {
+    const run = runs[i];
+    outcome.providerCalls++;
+    if (s.status === 'fulfilled') {
+      for (const hit of s.value) {
+        hit._rel += run.ti * 30;
+        byProvider[hit.provider].push(hit);
+      }
+    } else {
+      outcome.providerErrors++;
+      if (s.reason instanceof ArchiveNetworkError) outcome.networkErrors++;
+      outcome.warnings.push(`${run.label} («${run.term}»): ${String(s.reason?.message || s.reason).slice(0, 120)}`);
+    }
+  });
+  const score = (h: ArchiveSearchHit) => {
+    // A Library of Congress hit with a IIIF master is usually far larger than its listed 1024 px copy
+    const px = Math.max(Number(h.width || 0), Number(h.height || 0), h._iiif?.length ? 3000 : 0);
+    const y = archiveYearNumber(h.year);
+    const yearBonus = targetYear && y ? Math.max(0, 8 - Math.abs(y - targetYear) / 4) : 0;
+    return -h._rel + 6 * (Math.min(3840, px) / 3840) + yearBonus;
+  };
+  // Same photo in both archives or cropped copies: "[Title]" / "Title - LCCN123" / "Title (cropped)"
+  const titleKey = (h: ArchiveSearchHit) => {
+    const k = String(h.title || '')
+      .toLowerCase()
+      .replace(/\blccn\s*\d+|\(cropped\)/g, ' ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    return k.length >= 16 ? `t:${k.slice(0, 48)}` : '';
+  };
+  const lists = (['wikimedia_commons', 'library_of_congress'] as const).map((prov) => {
+    const seen = new Map<string, ArchiveSearchHit>();
+    for (const h of byProvider[prov]) {
+      const k = h.sourceUrl.toLowerCase();
+      const prev = seen.get(k);
+      if (!prev || h._rel < prev._rel) seen.set(k, h);
+    }
+    return Array.from(seen.values()).sort((a, b) => score(b) - score(a));
+  });
+  if (lists[1].length && (!lists[0].length || score(lists[1][0]) > score(lists[0][0]))) lists.reverse();
+  const merged: ArchiveSearchHit[] = [];
+  const seenKeys = new Set<string>();
+  const want = limit + 6; // a few spare ones: a Library of Congress hit may turn out too small
+  for (let i = 0; merged.length < want && (i < lists[0].length || i < lists[1].length); i++) {
+    for (const list of lists) {
+      const h = list[i];
+      if (!h || merged.length >= want) continue;
+      const keys = [h.sourceUrl.toLowerCase(), h.imageUrl.toLowerCase(), titleKey(h)].filter(Boolean);
+      if (keys.some((k) => seenKeys.has(k))) continue;
+      keys.forEach((k) => seenKeys.add(k));
+      merged.push(h);
+    }
+  }
+  const locHits = merged.filter((h) => h.provider === 'library_of_congress');
+  const dropped = new Set<ArchiveSearchHit>();
+  for (let i = 0; i < locHits.length; i += 3) {
+    const chunk = locHits.slice(i, i + 3);
+    const oks = await Promise.all(chunk.map((h) => resolveLocArchiveHit(h).catch(() => false)));
+    chunk.forEach((h, j) => {
+      if (!oks[j]) dropped.add(h);
+    });
+  }
+  outcome.candidates = merged
+    .filter((h) => !dropped.has(h))
+    .slice(0, limit)
+    .map(({ _rel, _iiif, ...rest }) => rest as ArchiveImageCredit);
+  return outcome;
+}
+
+app.post('/api/archive-images/search', async (req, res) => {
+  try {
+    const terms = ([] as any[]).concat(req.body?.terms || []);
+    if (!terms.some((t) => String(t ?? '').trim().length >= 2)) {
+      res.status(400).json({ ok: false, candidates: [], error: 'Faltan los términos de búsqueda.' });
+      return;
+    }
+    const result = await searchArchiveImages(terms, req.body?.year, req.body?.limit);
+    if (!result.candidates.length && result.providerCalls > 0 && result.providerErrors === result.providerCalls) {
+      res.status(502).json({
+        ok: false,
+        candidates: [],
+        error:
+          'No se pudo consultar Wikimedia Commons ni la Library of Congress. Revisa la conexión del Mac e inténtalo de nuevo.',
+        warnings: result.warnings,
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      candidates: result.candidates,
+      ...(result.warnings.length ? { warnings: result.warnings } : {}),
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      ok: false,
+      candidates: [],
+      error: err?.message || 'Error buscando imágenes reales de archivo.',
+    });
+  }
+});
+
+/** Re-checks a candidate sent by the page: known archive, https addresses and an accepted licence. */
+function sanitizeArchiveCandidate(raw: any): ArchiveImageCredit | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const provider: ArchiveImageCredit['provider'] | null =
+    raw.provider === 'wikimedia_commons' || raw.provider === 'library_of_congress' ? raw.provider : null;
+  if (!provider) return null;
+  const str = (v: any, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const imageUrl = str(raw.imageUrl, 2000);
+  const sourceUrl = str(raw.sourceUrl, 2000);
+  if (!/^https:\/\//i.test(imageUrl) || !/^https?:\/\//i.test(sourceUrl)) return null;
+  const license = acceptableArchiveLicense({ shortName: str(raw.license, 120) });
+  if (!license) return null;
+  const licenseUrl = str(raw.licenseUrl, 500);
+  const thumbUrl = str(raw.thumbUrl, 2000);
+  const width = Math.round(Number(raw.width) || 0);
+  const height = Math.round(Number(raw.height) || 0);
+  const author = str(raw.author, 120);
+  const institution = str(raw.institution, 120);
+  const year = str(raw.year, 20);
+  const searchTerm = str(raw.searchTerm, 120);
+  return {
+    provider,
+    title: str(raw.title, 200) || 'Sin título',
+    ...(author ? { author } : {}),
+    ...(institution ? { institution } : {}),
+    ...(year ? { year } : {}),
+    license,
+    ...(/^https?:\/\//i.test(licenseUrl) ? { licenseUrl } : {}),
+    sourceUrl,
+    imageUrl,
+    ...(/^https:\/\//i.test(thumbUrl) ? { thumbUrl } : {}),
+    ...(width > 0 ? { width } : {}),
+    ...(height > 0 ? { height } : {}),
+    ...(searchTerm ? { searchTerm } : {}),
+  };
+}
+
+function assertArchiveImageUrlAllowed(raw: string): URL {
+  let u: URL;
+  try {
+    u = new URL(String(raw || ''));
+  } catch {
+    throw new Error('La dirección de la imagen de archivo no es válida.');
+  }
+  if (
+    u.protocol !== 'https:' ||
+    !ARCHIVE_IMAGE_ALLOWED_HOSTS.has(u.hostname.toLowerCase()) ||
+    u.username ||
+    u.password ||
+    (u.port && u.port !== '443')
+  ) {
+    throw new Error('Solo se descargan imágenes de Wikimedia Commons o de la Library of Congress (https).');
+  }
+  return u;
+}
+
+/** JPEG, PNG, TIFF or WebP by their first bytes (never video, audio or HTML). */
+function archiveImageMagicOk(buf: Buffer): boolean {
+  if (!buf || buf.length < 1024) return false;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return true;
+  if (
+    (buf[0] === 0x49 && buf[1] === 0x49 && buf[2] === 0x2a && buf[3] === 0x00) ||
+    (buf[0] === 0x4d && buf[1] === 0x4d && buf[2] === 0x00 && buf[3] === 0x2a)
+  ) {
+    return true;
+  }
+  return buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP';
+}
+
+/** Downloads an allowed archive image (redirects re-checked, at most 60 MB, 45 s) and checks it is an image. */
+async function downloadArchiveImageToFile(rawUrl: string, destPath: string): Promise<number> {
+  let current = assertArchiveImageUrlAllowed(rawUrl).toString();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ARCHIVE_DOWNLOAD_TIMEOUT_MS);
+  try {
+    let resp: Response | null = null;
+    for (let hop = 0; hop < 5; hop++) {
+      try {
+        resp = await fetch(current, {
+          headers: { 'User-Agent': ARCHIVE_HTTP_USER_AGENT, Accept: 'image/*' },
+          redirect: 'manual',
+          signal: ctrl.signal,
+        });
+      } catch (e: any) {
+        throw new ArchiveNetworkError(
+          e?.name === 'AbortError'
+            ? 'Tiempo agotado al descargar la imagen de archivo.'
+            : 'No se pudo conectar para descargar la imagen de archivo.'
+        );
+      }
+      if (resp.status >= 300 && resp.status < 400) {
+        const location = resp.headers.get('location');
+        try {
+          await resp.body?.cancel();
+        } catch {}
+        if (!location) throw new Error('La descarga de la imagen de archivo redirigió sin destino.');
+        current = assertArchiveImageUrlAllowed(new URL(location, current).toString()).toString();
+        resp = null;
+        continue;
+      }
+      break;
+    }
+    if (!resp) throw new Error('Demasiadas redirecciones al descargar la imagen de archivo.');
+    if (resp.status === 429 || resp.status >= 500) {
+      throw new ArchiveNetworkError(`El archivo respondió ${resp.status} al descargar la imagen; inténtalo más tarde.`);
+    }
+    if (!resp.ok) throw new Error(`El archivo respondió ${resp.status} al descargar la imagen.`);
+    const ctype = String(resp.headers.get('content-type') || '').toLowerCase();
+    if (ctype && !/^image\//.test(ctype) && !/octet-stream/.test(ctype)) {
+      throw new Error('La dirección no devolvió una imagen.');
+    }
+    if (Number(resp.headers.get('content-length') || 0) > ARCHIVE_DOWNLOAD_MAX_BYTES) {
+      throw new Error('La imagen de archivo pesa más de 60 MB.');
+    }
+    const reader = resp.body?.getReader();
+    if (!reader) throw new Error('La descarga de la imagen de archivo llegó vacía.');
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let tooBig = false;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > ARCHIVE_DOWNLOAD_MAX_BYTES) {
+          tooBig = true;
+          try {
+            await reader.cancel();
+          } catch {}
+          break;
+        }
+        chunks.push(Buffer.from(value));
+      }
+    } catch (e: any) {
+      throw new ArchiveNetworkError(
+        e?.name === 'AbortError'
+          ? 'Tiempo agotado al descargar la imagen de archivo.'
+          : 'La descarga de la imagen de archivo se cortó.'
+      );
+    }
+    if (tooBig) throw new Error('La imagen de archivo pesa más de 60 MB.');
+    const buf = Buffer.concat(chunks);
+    if (!archiveImageMagicOk(buf)) throw new Error('El archivo descargado no es una imagen válida.');
+    fs.writeFileSync(destPath, buf);
+    return total;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function probeArchiveImageDims(file: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve) => {
+    execFile(
+      resolveFfmpegBin(),
+      ['-hide_banner', '-nostdin', '-i', file],
+      { timeout: 20000, maxBuffer: 2 * 1024 * 1024 },
+      (_err, _out, stderr) => {
+        const m = String(stderr || '').match(/Video:[^\n]*?,\s*(\d{2,6})x(\d{2,6})\b/);
+        resolve(m ? { width: Number(m[1]), height: Number(m[2]) } : { width: 0, height: 0 });
+      }
+    );
+  });
+}
+
+/**
+ * Prepares a real photo at the documentary size (3840x2160 or 2160x3840). Close to the frame proportion
+ * (within ~12%) it simply covers the frame; otherwise the whole photo is centred over a very blurred, darkened
+ * copy of itself, so nothing of the original is cut.
+ */
+async function prepareArchiveImageForFormat(
+  inputPath: string,
+  outputPath: string,
+  aspectRatio: string
+): Promise<{ mode: 'cover' | 'contain'; srcWidth: number; srcHeight: number }> {
+  const vertical = aspectRatio === '9:16';
+  const W = vertical ? 2160 : 3840;
+  const H = vertical ? 3840 : 2160;
+  const dims = await probeArchiveImageDims(inputPath);
+  if (!dims.width || !dims.height) throw new Error('No se pudo leer la imagen de archivo descargada.');
+  const contain = Math.abs(dims.width / dims.height / (W / H) - 1) > 0.12;
+  const bgW = Math.round(W / 8);
+  const bgH = Math.round(H / 8);
+  const filter = contain
+    ? [
+        '[0:v]split=2[srcbg][srcfg]',
+        `[srcbg]scale=${bgW}:${bgH}:force_original_aspect_ratio=increase,crop=${bgW}:${bgH},format=yuv444p,gblur=sigma=7,eq=brightness=-0.3:saturation=0.6,scale=${W}:${H}:flags=bicubic[bg]`,
+        `[srcfg]scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,format=yuv444p[fg]`,
+        '[bg][fg]overlay=x=(main_w-overlay_w)/2:y=(main_h-overlay_h)/2,format=yuvj420p[out]',
+      ].join(';')
+    : `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},format=yuvj420p[out]`;
+  await new Promise<void>((resolve, reject) => {
+    execFile(
+      resolveFfmpegBin(),
+      [
+        '-nostdin',
+        '-y',
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-i',
+        inputPath,
+        '-filter_complex',
+        filter,
+        '-map',
+        '[out]',
+        '-frames:v',
+        '1',
+        '-q:v',
+        '2',
+        outputPath,
+      ],
+      { timeout: 120000, maxBuffer: 4 * 1024 * 1024 },
+      (err, _out, stderr) => {
+        if (err) {
+          reject(
+            new Error(
+              `ffmpeg no pudo preparar la imagen de archivo: ${String(stderr || err.message).trim().slice(0, 200)}`
+            )
+          );
+        } else {
+          resolve();
+        }
+      }
+    );
+  });
+  if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size < 20000) {
+    throw new Error('La imagen de archivo preparada salió vacía.');
+  }
+  return { mode: contain ? 'contain' : 'cover', srcWidth: dims.width, srcHeight: dims.height };
+}
+
+function findArchiveAiFallbackImage(clipsDir: string, clipNumber: number): string {
+  const dir = path.join(clipsDir, '_broll_sources');
+  const re = new RegExp(`^0*${clipNumber}${ARCHIVE_AI_FALLBACK_SUFFIX}\\.(?:png|jpe?g|webp)$`, 'i');
+  try {
+    for (const entry of fs.readdirSync(dir)) {
+      if (re.test(entry)) return path.join(dir, entry);
+    }
+  } catch {}
+  return '';
+}
+
+/** Keeps the AI (Flow) image of a row aside while the row uses a real archive image. */
+function stashArchiveAiFallbackImage(
+  clipsDir: string,
+  clipNumber: number,
+  imagePath: string,
+  keepOriginal = false
+): string {
+  if (!imagePath || !fs.existsSync(imagePath)) return '';
+  const dir = path.join(clipsDir, '_broll_sources');
+  fs.mkdirSync(dir, { recursive: true });
+  const padded = String(clipNumber).padStart(2, '0');
+  const ext = (path.extname(imagePath) || '.png').toLowerCase();
+  const dest = path.join(dir, `${padded}${ARCHIVE_AI_FALLBACK_SUFFIX}${ext}`);
+  const previous = findArchiveAiFallbackImage(clipsDir, clipNumber);
+  if (previous && path.resolve(previous) !== path.resolve(dest)) {
+    try {
+      fs.unlinkSync(previous);
+    } catch {}
+  }
+  if (keepOriginal) fs.copyFileSync(imagePath, dest);
+  else moveFileSafely(imagePath, dest);
+  console.log(`[ArchiveImages] Escena ${padded}: imagen de IA guardada aparte (la escena usa una imagen real de archivo).`);
+  return dest;
+}
+
+/** Puts the kept AI image back as a loose Flow image of the row, newer than `notBeforeMs`. */
+function restoreArchiveAiFallbackImage(clipsDir: string, clipNumber: number, notBeforeMs: number): string {
+  const src = findArchiveAiFallbackImage(clipsDir, clipNumber);
+  if (!src) return '';
+  const padded = String(clipNumber).padStart(2, '0');
+  const dest = path.join(clipsDir, `broll_${padded}_ai_fallback${(path.extname(src) || '.png').toLowerCase()}`);
+  moveFileSafely(src, dest);
+  const t = new Date(Math.max(Date.now(), notBeforeMs + 1000));
+  try {
+    fs.utimesSync(dest, t, t);
+  } catch {}
+  return dest;
+}
+
+/** Read-modify-write of one clip (synchronous, so no other write can slip in between). */
+function patchArchiveClipInDocs(
+  resolvedRoot: string,
+  docId: string,
+  docTitle: string,
+  clipNumber: number,
+  mutate: (clip: any, doc: any) => boolean | void
+): any | null {
+  if (!fs.existsSync(DOCS_FILE)) return null;
+  const docs = readDocumentaries();
+  const idx = findMatchingDocForPipeline(docs, resolvedRoot, docId, docTitle);
+  const doc = idx >= 0 ? docs[idx] : null;
+  const clip =
+    doc && Array.isArray(doc.clips) ? doc.clips.find((c: any) => Number(c?.clipNumber) === clipNumber) : null;
+  if (!clip) return null;
+  if (mutate(clip, doc) === false) return clip;
+  clip.archiveUpdatedAt = Math.max(Date.now(), Number(clip.archiveUpdatedAt || 0) + 1);
+  doc.updatedAt = new Date().toISOString();
+  writeDocumentaries(docs, false);
+  return clip;
+}
+
+function findDiskClipForArchive(resolvedRoot: string, docId: string, docTitle: string, clipNumber: number): any {
+  try {
+    const docs = readDocumentaries();
+    const idx = findMatchingDocForPipeline(docs, resolvedRoot, docId, docTitle);
+    return idx >= 0 && Array.isArray(docs[idx]?.clips)
+      ? docs[idx].clips.find((c: any) => Number(c?.clipNumber) === clipNumber) || null
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+interface ArchiveUseOptions {
+  docId: string;
+  folderPath: string;
+  folderName: string;
+  docTitle: string;
+  aspectRatio: string;
+  clipNumber: number;
+  candidate: any;
+  motion?: string;
+  durationSec?: number;
+}
+
+/**
+ * Downloads a real archive image, prepares it at the documentary size and makes it the B-Roll of the row
+ * through the same accept handler as an AI image (same camera motion, duration, 4K 60fps, review gate).
+ */
+async function useArchiveImageForClip(
+  o: ArchiveUseOptions
+): Promise<{ status: number; body: any; networkError?: boolean }> {
+  const clipNumber = Number(o.clipNumber || 0);
+  if (!clipNumber || clipNumber <= 0) return { status: 400, body: { ok: false, error: 'Número de clip inválido.' } };
+  const candidate = sanitizeArchiveCandidate(o.candidate);
+  if (!candidate) {
+    return {
+      status: 400,
+      body: { ok: false, error: 'La imagen de archivo no es válida o su licencia no permite usarla.' },
+    };
+  }
+  try {
+    assertArchiveImageUrlAllowed(candidate.imageUrl);
+  } catch (e: any) {
+    return { status: 400, body: { ok: false, error: e?.message } };
+  }
+
+  await waitForIcloudDriveReady(1500);
+  let folderPath = String(o.folderPath || '');
+  let folderName = String(o.folderName || '');
+  let docTitle = String(o.docTitle || '');
+  let resolvedRoot = resolveLocalDocumentaryFolder(folderPath, folderName, docTitle);
+  if ((!resolvedRoot || !fs.existsSync(resolvedRoot)) && o.docId) {
+    const d = readDocumentaries().find((x: any) => x && x.id === o.docId);
+    if (d) {
+      folderPath = String(d.downloadFolderPath || '');
+      folderName = String(d.downloadFolderName || '');
+      docTitle = `${d.title || ''} ${d.topic || ''}`.trim();
+      resolvedRoot = resolveLocalDocumentaryFolder(folderPath, folderName, docTitle);
+    }
+  }
+  if (!resolvedRoot || !fs.existsSync(resolvedRoot)) {
+    return {
+      status: 400,
+      body: { ok: false, code: 'FOLDER_NOT_FOUND', error: 'No se encontró la carpeta local del documental en tu Mac.' },
+    };
+  }
+
+  const padded = String(clipNumber).padStart(2, '0');
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `huellas_archive_${padded}_`));
+  try {
+    const rawPath = path.join(workDir, 'archive_source.img');
+    try {
+      await downloadArchiveImageToFile(candidate.imageUrl, rawPath);
+    } catch (e: any) {
+      const net = e instanceof ArchiveNetworkError;
+      return {
+        status: net ? 502 : 422,
+        body: { ok: false, error: e?.message || 'No se pudo descargar la imagen de archivo.' },
+        networkError: net,
+      };
+    }
+    const preparedPath = path.join(workDir, `${padded}_archive_prepared.jpg`);
+    let prepared: { mode: 'cover' | 'contain'; srcWidth: number; srcHeight: number };
+    try {
+      prepared = await prepareArchiveImageForFormat(rawPath, preparedPath, o.aspectRatio || '16:9');
+    } catch (e: any) {
+      return { status: 422, body: { ok: false, error: e?.message || 'No se pudo preparar la imagen de archivo.' } };
+    }
+
+    // The AI image of the row is kept aside (it comes back if the real image is discarded later)
+    const clipsDir = path.join(resolvedRoot, '05_Clips_Video');
+    let stashedLoose: { from: string; to: string } | null = null;
+    try {
+      const diskClip = findDiskClipForArchive(resolvedRoot, o.docId, docTitle, clipNumber);
+      if (!isServerArchiveBrollActive(diskClip)) {
+        const archived = findArchivedBrollSourceImage(clipsDir, clipNumber);
+        if (archived && /_Broll_Source\./i.test(path.basename(archived.imagePath))) {
+          stashArchiveAiFallbackImage(clipsDir, clipNumber, archived.imagePath, true);
+        }
+      }
+      const loose = fs
+        .readdirSync(clipsDir)
+        .filter((entry) => isLooseClipImageEntryForClip(entry, clipNumber))
+        .map((entry) => {
+          const full = path.join(clipsDir, entry);
+          return { full, mtimeMs: fs.statSync(full).mtimeMs };
+        })
+        .sort((a, b) => b.mtimeMs - a.mtimeMs)[0];
+      if (loose) {
+        const to = stashArchiveAiFallbackImage(clipsDir, clipNumber, loose.full);
+        if (to) stashedLoose = { from: loose.full, to };
+      }
+    } catch {}
+
+    const captured: { status: number; body: any } = { status: 200, body: null };
+    const fakeRes: any = {
+      status(code: number) {
+        captured.status = code;
+        return fakeRes;
+      },
+      json(payload: any) {
+        captured.body = payload;
+        return fakeRes;
+      },
+    };
+    const fakeReq: any = {
+      body: {
+        docId: o.docId || '',
+        folderPath,
+        folderName,
+        docTitle,
+        aspectRatio: o.aspectRatio || '16:9',
+        clipNumber,
+        ...(o.motion ? { motion: String(o.motion) } : {}),
+        ...(Number(o.durationSec) > 0 ? { durationSec: Number(o.durationSec) } : {}),
+      },
+      __forcedBrollSourcePath: preparedPath,
+    };
+    await handleAcceptInitialImageAsBroll(fakeReq, fakeRes);
+    if (!captured.body?.ok) {
+      // Nothing changed for the row: its loose Flow image goes back where it was
+      if (stashedLoose && fs.existsSync(stashedLoose.to) && !fs.existsSync(stashedLoose.from)) {
+        try {
+          moveFileSafely(stashedLoose.to, stashedLoose.from);
+        } catch {}
+      }
+      return {
+        status: captured.status >= 400 ? captured.status : 500,
+        body: {
+          // The accept handler answers 400 only when the documentary folder is not on this Mac
+          ...(captured.status === 400 ? { code: 'FOLDER_NOT_FOUND' } : {}),
+          ...(captured.body || {}),
+          ok: false,
+          error: captured.body?.error || 'No se pudo crear el B-Roll con la imagen de archivo.',
+        },
+      };
+    }
+
+    const clip = patchArchiveClipInDocs(resolvedRoot, o.docId, docTitle, clipNumber, (c) => {
+      c.brollOrigin = 'archive';
+      c.archiveImage = candidate;
+      c.archiveStatus = 'found';
+      const list: ArchiveImageCredit[] = Array.isArray(c.archiveCandidates) ? c.archiveCandidates : [];
+      if (!list.some((x) => x && x.imageUrl === candidate.imageUrl)) c.archiveCandidates = [candidate, ...list].slice(0, 8);
+      c.auditReason = `🗂️ Imagen real de archivo lista (pendiente de revisión) — ${archiveOnScreenCredit(candidate)} · ${candidate.license}.`;
+    });
+    console.log(
+      `[ArchiveImages] Escena ${padded}: imagen real (${candidate.provider}, ${candidate.license}, ${prepared.srcWidth}x${prepared.srcHeight}, ${prepared.mode}) -> ${captured.body.fileName}`
+    );
+    return {
+      status: 200,
+      body: { ...captured.body, ok: true, clip, archiveImage: candidate, prepareMode: prepared.mode },
+    };
+  } finally {
+    try {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+app.post('/api/archive-images/use', async (req, res) => {
+  try {
+    const {
+      docId = '',
+      folderPath = '',
+      folderName = '',
+      docTitle = '',
+      aspectRatio = '16:9',
+      clipNumber = 0,
+      candidate = null,
+      motion = '',
+      durationSec = 0,
+    } = req.body || {};
+    const result = await useArchiveImageForClip({
+      docId: String(docId || ''),
+      folderPath: String(folderPath || ''),
+      folderName: String(folderName || ''),
+      docTitle: String(docTitle || ''),
+      aspectRatio: String(aspectRatio || '16:9'),
+      clipNumber: Number(clipNumber || 0),
+      candidate,
+      motion: String(motion || ''),
+      durationSec: Number(durationSec || 0),
+    });
+    res.status(result.status).json(result.body);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'Error al usar la imagen real de archivo.' });
+  }
+});
+
+// Discards the real image of a row: its B-Roll files go away and the row is again an AI B-Roll waiting for its
+// Flow image (the kept AI image, if any, is put back so the clip pipeline renders it). The discarded file name
+// and time are recorded like the other discards, so an older page copy cannot bring the file back.
+app.post('/api/archive-images/discard', async (req, res) => {
+  try {
+    const { docId = '', folderPath = '', folderName = '', docTitle = '', clipNumber: rawClipNum = 0 } =
+      req.body || {};
+    const clipNumber = Number(rawClipNum || 0);
+    if (!clipNumber || clipNumber <= 0) {
+      res.status(400).json({ ok: false, error: 'Número de clip inválido.' });
+      return;
+    }
+    await waitForIcloudDriveReady(1500);
+    const resolvedRoot = resolveLocalDocumentaryFolder(folderPath, folderName, docTitle);
+    const rootOpenable = resolvedRoot ? await ensureDocRootOpenable(resolvedRoot, 1500, 3000) : false;
+    if (!resolvedRoot || !rootOpenable || !fs.existsSync(resolvedRoot)) {
+      res.status(400).json({ ok: false, error: 'No se encontró la carpeta local accesible del documental en tu Mac.' });
+      return;
+    }
+
+    const result = await withClipLifecycleLock(resolvedRoot, clipNumber, async () => {
+      ensureDocumentarySubfolders(resolvedRoot);
+      const clipsDir = path.join(resolvedRoot, '05_Clips_Video');
+      const brollSourcesDir = path.join(clipsDir, '_broll_sources');
+      const padded = String(clipNumber).padStart(2, '0');
+      const docs = readDocumentaries();
+      const docIdx = findMatchingDocForPipeline(docs, resolvedRoot, docId, docTitle);
+      const docClip =
+        docIdx !== -1 && Array.isArray(docs[docIdx]?.clips)
+          ? docs[docIdx].clips.find((c: any) => Number(c?.clipNumber) === clipNumber)
+          : null;
+      if (!docClip) {
+        return { status: 404, body: { ok: false, error: `No se encontró la escena ${padded} en el documental.` } };
+      }
+
+      let removedFiles = 0;
+      const removeEntry = (dir: string, entry: string) => {
+        try {
+          fs.unlinkSync(path.join(dir, entry));
+          removedFiles++;
+        } catch {}
+        try {
+          if (fs.existsSync(path.join(dir, `._${entry}`))) fs.unlinkSync(path.join(dir, `._${entry}`));
+        } catch {}
+      };
+      const initialFrameRe = new RegExp(`^0*${clipNumber}_Imagen_Inicial_.*\\.(?:png|jpe?g|webp)$`, 'i');
+      if (fs.existsSync(clipsDir)) {
+        for (const entry of fs.readdirSync(clipsDir)) {
+          if (isTransientStagingEntry(entry)) continue;
+          if (matchVideoEntryClipNumber(entry) === clipNumber || initialFrameRe.test(entry)) {
+            removeEntry(clipsDir, entry);
+          }
+        }
+      }
+      if (fs.existsSync(brollSourcesDir)) {
+        for (const entry of fs.readdirSync(brollSourcesDir)) {
+          if (matchBrollSourceEntryClipNumber(entry) === clipNumber) removeEntry(brollSourcesDir, entry);
+        }
+      }
+      cleanupClipDerivedCaches(clipsDir, clipNumber);
+
+      const prevFile = String(docClip.videoSavedFileName || '').trim();
+      const discardedAt = Math.max(
+        Date.now(),
+        Number(docClip.videoSavedAt || 0) + 1,
+        Number(docClip.videoDiscardOverriddenAt || 0) + 1,
+        Number(docClip.videoDiscardedAt || 0) + 1,
+        Number(docClip.reviewedUpdatedAt || 0) + 1,
+        Number(docClip.archiveUpdatedAt || 0) + 1
+      );
+      let aiImageRestored = '';
+      try {
+        aiImageRestored = restoreArchiveAiFallbackImage(clipsDir, clipNumber, discardedAt);
+      } catch {}
+
+      docClip.isStaticBroll = true;
+      docClip.brollOrigin = 'ai';
+      docClip.archiveStatus = 'rejected';
+      docClip.archiveUpdatedAt = discardedAt;
+      delete docClip.videoSavedFileName;
+      delete docClip.videoSavedAt;
+      if (prevFile) {
+        docClip.discardedVideoFileName = prevFile;
+        docClip.videoDiscardedAt = discardedAt;
+      }
+      docClip.videoReady = false;
+      docClip.imageReady = false;
+      docClip.reviewedForEditor = false;
+      docClip.reviewedUpdatedAt = discardedAt;
+      if (docClip.imagePreviewUrl) docClip.imagePreviewUrl = '';
+      if (Array.isArray(docClip.videoFrames) && docClip.videoFrames.length) docClip.videoFrames = [];
+      docClip.auditStatus = 'ok';
+      docClip.auditReason = aiImageRestored
+        ? '🗂️ Imagen de archivo descartada — vuelve el B-Roll de IA con su imagen de Flow.'
+        : '🗂️ Imagen de archivo descartada — queda como B-Roll de IA (falta su imagen de Flow).';
+      docClip.videoAuditStatus = 'idle';
+      docClip.videoAuditReason = '';
+      docClip.videoAuditIssues = [];
+      docs[docIdx].updatedAt = new Date().toISOString();
+      writeDocumentaries(docs, false);
+      console.log(
+        `[ArchiveImages] Escena ${padded}: imagen real descartada (${removedFiles} archivos)${aiImageRestored ? ', imagen de IA devuelta' : ''}.`
+      );
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          clip: docClip,
+          discardedAt,
+          removedFiles,
+          aiImageRestored: Boolean(aiImageRestored),
+        },
+      };
+    });
+    res.status(result.status).json(result.body);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'Error al descartar la imagen real de archivo.' });
+  }
+});
+
+interface ArchiveAutoFillJob {
+  running: boolean;
+  queued: boolean;
+  done: number;
+  total: number;
+  current: number;
+  found: number;
+  none: number;
+  failed: number;
+  lastError: string;
+  startedAt: number;
+  finishedAt?: number;
+}
+const archiveAutoFillJobs = new Map<string, ArchiveAutoFillJob>();
+// One documentary at a time (network, ffmpeg and the 4K render are shared); the others wait in line
+let archiveAutoFillQueue: Promise<void> = Promise.resolve();
+
+function isArchiveRowSettled(clip: any): boolean {
+  return (
+    !clip ||
+    Boolean(String(clip.videoSavedFileName || '').trim()) ||
+    clip.archiveStatus === 'found' ||
+    clip.archiveStatus === 'none' ||
+    clip.archiveStatus === 'rejected'
+  );
+}
+
+async function runArchiveAutoFill(docId: string, job: ArchiveAutoFillJob): Promise<void> {
+  job.queued = false;
+  job.startedAt = Date.now();
+  try {
+    const doc = readDocumentaries().find((d: any) => d && d.id === docId);
+    if (!doc) throw new Error('Documental no encontrado.');
+    if (!(realArchiveIntervalMin(doc.promptConfig) > 0)) return;
+    await waitForIcloudDriveReady(1500);
+    const folderPath = String(doc.downloadFolderPath || '');
+    const folderName = String(doc.downloadFolderName || '');
+    const docTitle = `${doc.title || ''} ${doc.topic || ''}`.trim();
+    const resolvedRoot = resolveLocalDocumentaryFolder(folderPath, folderName, docTitle);
+    if (!resolvedRoot || !fs.existsSync(resolvedRoot) || !(await ensureDocRootOpenable(resolvedRoot, 1500, 3000))) {
+      throw new Error('No se encontró la carpeta local del documental en tu Mac.');
+    }
+    const ctx = resolveDocPipelineContext(resolvedRoot, docId, docTitle);
+    const year = String(archiveYearNumber(doc.historicalTime) || '');
+    // The page may rebuild rawClipsText without the search tag: the terms saved in the clip come first
+    const termsByScene = extractArchiveSearchTermsByScene(String(doc.rawClipsText || ''));
+    const todo: Array<{ clipNumber: number; terms: string[] }> = [];
+    for (const c of Array.isArray(doc.clips) ? doc.clips : []) {
+      const n = Number(c?.clipNumber);
+      if (!n || isArchiveRowSettled(c)) continue;
+      const saved = Array.isArray(c.archiveSearchTerms) ? c.archiveSearchTerms.filter(Boolean) : [];
+      const terms = saved.length ? saved : termsByScene.get(n) || [];
+      if (terms.length) todo.push({ clipNumber: n, terms });
+    }
+    job.total = todo.length;
+
+    for (const { clipNumber, terms } of todo) {
+      job.current = clipNumber;
+      const fresh = findDiskClipForArchive(resolvedRoot, docId, docTitle, clipNumber);
+      if (isArchiveRowSettled(fresh)) {
+        job.done++;
+        continue;
+      }
+      patchArchiveClipInDocs(resolvedRoot, docId, docTitle, clipNumber, (c) => {
+        c.archiveSearchTerms = terms;
+        c.archiveStatus = 'pending';
+      });
+      let search: ArchiveSearchOutcome | null = null;
+      try {
+        search = await searchArchiveImages(terms, year, 8);
+      } catch {}
+      if (!search || (search.providerCalls > 0 && search.providerErrors === search.providerCalls)) {
+        patchArchiveClipInDocs(resolvedRoot, docId, docTitle, clipNumber, (c) => {
+          c.archiveStatus = 'error';
+        });
+        job.failed++;
+        job.lastError = `Escena ${clipNumber}: no se pudo consultar Wikimedia Commons ni la Library of Congress.`;
+        job.done++;
+        continue;
+      }
+      const top = search.candidates.slice(0, 6);
+      patchArchiveClipInDocs(resolvedRoot, docId, docTitle, clipNumber, (c) => {
+        c.archiveCandidates = top;
+        if (!top.length) c.archiveStatus = 'none';
+      });
+      if (!top.length) {
+        job.none++;
+        job.done++;
+        continue;
+      }
+      let used = false;
+      let attempts = 0;
+      let retryable = 0;
+      for (const cand of top) {
+        // Stop if the row changed meanwhile (a video arrived, the user chose or discarded an image)
+        if (isArchiveRowSettled(findDiskClipForArchive(resolvedRoot, docId, docTitle, clipNumber))) break;
+        attempts++;
+        const ctxClip = ctx.clips.find((c: any) => Number(c?.clipNumber) === clipNumber);
+        const r = await useArchiveImageForClip({
+          docId,
+          folderPath,
+          folderName,
+          docTitle,
+          aspectRatio: ctx.aspectRatio,
+          clipNumber,
+          candidate: cand,
+          durationSec: Number(ctxClip?.durationSeconds || 0),
+        });
+        if (r.body?.ok) {
+          used = true;
+          break;
+        }
+        job.lastError = `Escena ${clipNumber}: ${String(r.body?.error || 'no se pudo usar la imagen').slice(0, 200)}`;
+        if (r.networkError) retryable++;
+        // Folder not reachable (iCloud still downloading, folder missing): try this row again later
+        if (r.status === 503 || r.body?.code === 'FOLDER_NOT_FOUND') {
+          retryable = attempts;
+          break;
+        }
+      }
+      if (used) {
+        job.found++;
+      } else if (attempts > 0) {
+        const status = retryable === attempts ? 'error' : 'none';
+        patchArchiveClipInDocs(resolvedRoot, docId, docTitle, clipNumber, (c) => {
+          if (isServerArchiveBrollActive(c)) return false;
+          c.archiveStatus = status;
+        });
+        if (status === 'error') job.failed++;
+        else job.none++;
+      }
+      job.done++;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  } catch (e: any) {
+    job.lastError = String(e?.message || e);
+    console.warn('[ArchiveImages] auto-fill:', job.lastError);
+  } finally {
+    job.running = false;
+    job.queued = false;
+    job.current = 0;
+    job.finishedAt = Date.now();
+  }
+}
+
+app.post('/api/archive-images/auto-fill', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    if (!docId) {
+      res.status(400).json({ ok: false, error: 'Falta docId.' });
+      return;
+    }
+    const docs = readDocumentaries();
+    const doc = docs.find((d: any) => d && d.id === docId);
+    if (!doc) {
+      res.status(404).json({ ok: false, error: 'Documental no encontrado.' });
+      return;
+    }
+    if (!(realArchiveIntervalMin(doc.promptConfig) > 0)) {
+      res.json({ ok: true, skipped: true, reason: 'Este documental no usa imágenes reales de archivo.' });
+      return;
+    }
+    // Terms sent by the page (slots of Stage 8) are saved in the clips before searching
+    const slots: any[] = Array.isArray(req.body?.slots) ? req.body.slots : [];
+    if (slots.length && Array.isArray(doc.clips)) {
+      let changed = false;
+      for (const slot of slots) {
+        const n = Number(slot?.clipNumber || 0);
+        const terms = parseArchiveSearchTerms(([] as any[]).concat(slot?.terms || []).map(String).join(' | '));
+        const clip = n > 0 ? doc.clips.find((c: any) => Number(c?.clipNumber) === n) : null;
+        if (!clip || !terms.length) continue;
+        const prev = Array.isArray(clip.archiveSearchTerms) ? clip.archiveSearchTerms : [];
+        const same = prev.length === terms.length && prev.every((t: any, i: number) => String(t) === terms[i]);
+        if (same && clip.archiveStatus) continue;
+        clip.archiveSearchTerms = terms;
+        // New terms deserve a new search unless the row is already settled by a real image or by the user
+        if (!clip.archiveStatus || (!same && (clip.archiveStatus === 'none' || clip.archiveStatus === 'error'))) {
+          clip.archiveStatus = 'pending';
+        }
+        clip.archiveUpdatedAt = Math.max(Date.now(), Number(clip.archiveUpdatedAt || 0) + 1);
+        changed = true;
+      }
+      if (changed) {
+        doc.updatedAt = new Date().toISOString();
+        writeDocumentaries(docs, false);
+      }
+    }
+    const prev = archiveAutoFillJobs.get(docId);
+    if (prev?.running) {
+      res.json({ ok: true, alreadyRunning: true, job: prev });
+      return;
+    }
+    const job: ArchiveAutoFillJob = {
+      running: true,
+      queued: true,
+      done: 0,
+      total: 0,
+      current: 0,
+      found: 0,
+      none: 0,
+      failed: 0,
+      lastError: '',
+      startedAt: Date.now(),
+    };
+    archiveAutoFillJobs.set(docId, job);
+    archiveAutoFillQueue = archiveAutoFillQueue
+      .then(() => runArchiveAutoFill(docId, job))
+      .catch((e) => console.warn('[ArchiveImages] auto-fill queue:', e?.message || e));
+    res.json({ ok: true, job });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'Error al iniciar la búsqueda de imágenes de archivo.' });
+  }
+});
+
+app.get('/api/archive-images/status', (req, res) => {
+  const docId = String(req.query.docId || '');
+  const job = docId ? archiveAutoFillJobs.get(docId) || null : null;
+  // Finished: the archive fields of the clips go back with the answer, so the page can use them right away
+  const archiveClips =
+    job && !job.running
+      ? ((readDocumentaries() || []).find((d: any) => d && d.id === docId)?.clips || [])
+          .filter((c: any) => c && (c.archiveStatus || c.brollOrigin === 'archive'))
+          .map((c: any) => ({
+            clipNumber: c.clipNumber,
+            brollOrigin: c.brollOrigin,
+            archiveImage: c.archiveImage,
+            archiveCandidates: c.archiveCandidates,
+            archiveSearchTerms: c.archiveSearchTerms,
+            archiveStatus: c.archiveStatus,
+            archiveUpdatedAt: c.archiveUpdatedAt,
+            videoSavedFileName: c.videoSavedFileName,
+          }))
+      : null;
+  res.json({
+    ok: true,
+    running: Boolean(job?.running),
+    queued: Boolean(job?.queued),
+    done: job?.done || 0,
+    total: job?.total || 0,
+    current: job?.current || 0,
+    found: job?.found || 0,
+    none: job?.none || 0,
+    failed: job?.failed || 0,
+    lastError: job?.lastError || '',
+    startedAt: job?.startedAt || 0,
+    finishedAt: job?.finishedAt || 0,
+    ...(archiveClips ? { archiveClips } : {}),
+  });
 });
 
 // ============================================================================

@@ -24,6 +24,7 @@ import {
   layoutNameTag,
   layoutThesisCard,
   layoutStamp,
+  layoutSourceCredit,
   stampPose,
   stampPoseTimes,
   routeHeadAt,
@@ -179,7 +180,9 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
     };
 
     /** A text row with its shadow layers; `hiddenFrom` hides the characters from that index on (typewriter). */
-    const textRowEvents = (row: GraphicTextRow, s: number, e: number, lay: number, opts: { hiddenFrom?: number; fadeIn?: number; rot?: { cx: number; cy: number; angle: number }; noShadow?: boolean } = {}) => {
+    const textRowEvents = (row: GraphicTextRow, s: number, e: number, lay: number, opts: { hiddenFrom?: number; fadeIn?: number; rot?: { cx: number; cy: number; angle: number }; noShadow?: boolean; opacity?: number } = {}) => {
+      // Whole-row opacity (text and shadow; 1 = the usual events, written exactly as before)
+      const op = opts.opacity === undefined ? 1 : Math.max(0, Math.min(1, opts.opacity));
       const rf = rowFont(row.font, row.fontPx);
       const font = rf.font;
       const fsAss = Math.max(4, Math.round(rf.px * k * font.heightRatio * 10) / 10);
@@ -199,7 +202,7 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
             s,
             e,
             lay + si,
-            `{${base}\\pos(${(row.x * k).toFixed(1)},${((row.yCenter + sh.dy) * k).toFixed(1)})\\blur${Math.max(0.5, (sh.blur * k) / 2).toFixed(1)}\\1c&H000000&\\1a${assAlpha(sh.alpha)}}${visible}${hidden}`,
+            `{${base}\\pos(${(row.x * k).toFixed(1)},${((row.yCenter + sh.dy) * k).toFixed(1)})\\blur${Math.max(0.5, (sh.blur * k) / 2).toFixed(1)}\\1c&H000000&\\1a${assAlpha(sh.alpha * op)}}${visible}${hidden}`,
             opts.fadeIn
           );
         });
@@ -208,7 +211,7 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         s,
         e,
         lay + 2,
-        `{${base}\\pos(${(row.x * k).toFixed(1)},${(row.yCenter * k).toFixed(1)})\\blur${(0.35 * Math.max(1, k)).toFixed(2)}\\1c${assHex(mapDocGraphicColor(row.color, PAL))}\\1a&H00&}${visible}${hidden}`,
+        `{${base}\\pos(${(row.x * k).toFixed(1)},${(row.yCenter * k).toFixed(1)})\\blur${(0.35 * Math.max(1, k)).toFixed(2)}\\1c${assHex(mapDocGraphicColor(row.color, PAL))}\\1a${assAlpha(op)}}${visible}${hidden}`,
         opts.fadeIn
       );
     };
@@ -411,6 +414,10 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         const fsAss = Math.max(4, Math.round(sf.px * k * font.heightRatio * 10) / 10);
         push(tt, en, layer + 1, `{\\an5\\pos(${(cx * k).toFixed(1)},${(cy * k).toFixed(1)})${rot}\\fn${font.assName}\\fs${fsAss}\\b${sf.bold}\\fsp${(0.06 * sf.px * k).toFixed(2)}\\bord0\\shad0\\blur${(0.6 * k).toFixed(1)}\\1c${assHex(PAL.stampInk)}\\1a${a}}${escapeAssText(S.text)}`);
       });
+    } else if (g.kind === 'source_credit') {
+      // Archive credit: one small line in its corner for the whole graphic, with the common fades
+      const C = layoutSourceCredit(g, stageW, stageH, measure);
+      textRowEvents(C.row, gStart, gEnd, layer, { opacity: C.opacity });
     }
   });
   return events;
