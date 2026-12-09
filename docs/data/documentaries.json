@@ -1,12 +1,12 @@
 [
   {
     "id": "doc-1796782682453-vv0i",
-    "title": "Video 34 Ciudad escondida bajo las Torres Gemelas (fork)",
+    "title": "Video 34 Ciudad escondida bajo las Torres Gemelas",
     "subtitle": "",
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-09T02:21:40.430Z",
+    "updatedAt": "2026-12-09T02:21:55.988Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": false,
     "promptConfig": {
@@ -93,10 +93,10 @@
     "hashtags": "",
     "youtubeTags": "",
     "pinnedComment": "",
-    "downloadFolderName": "Video 34 Ciudad escondida bajo las Torres Gemelas (fork)",
-    "downloadFolderPath": "/Users/raydelsantana/Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Videos/Video 34 Ciudad escondida bajo las Torres Gemelas (fork)",
+    "downloadFolderName": "Video 34 Ciudad escondida bajo las Torres Gemelas",
+    "downloadFolderPath": "/Users/raydelsantana/Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Videos/Video 34 Ciudad escondida bajo las Torres Gemelas",
     "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "geminiChatTitle": "Video 34 Ciudad escondida bajo las Torres Gemelas (fork)"
+    "geminiChatTitle": "Video 34 Ciudad escondida bajo las Torres Gemelas"
   },
   {
     "id": "doc-1793103179924-1ztp",
