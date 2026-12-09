@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-09T02:24:05.112Z",
+    "updatedAt": "2026-12-09T02:25:08.652Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": false,
     "promptConfig": {
@@ -22,11 +22,11 @@
       "ARCHIVO_REAL_INTERVALO_MIN": "4",
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "UBICACION_INTRO_MARCA": "INTRO_INICIO_00",
-      "TIPOLOGIA_VIDEO": "2. Un lugar histórico + 8. Una curiosidad"
+      "TIPOLOGIA_VIDEO": "2. Un lugar histórico + 8. Una curiosidad + 6. Una conciencia o realidad colectiva"
     },
     "compiledMasterPrompt": "",
     "topic": "",
-    "typology": "2. Un lugar histórico + 8. Una curiosidad",
+    "typology": "2. Un lugar histórico + 8. Una curiosidad + 6. Una conciencia o realidad colectiva",
     "historicalTime": "",
     "historicalLocation": "",
     "targetDurationSeconds": 900,
