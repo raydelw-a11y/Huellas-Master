@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796695135390-103f",
-  "savedAt": 1796791348542,
+  "savedAt": 1796842648286,
   "selectedClipId": "vc-1796699977901-0",
   "selectedClipAt": 1796791347712,
   "youtubeUrl": "https://youtu.be/O-ewFhxFahk",
@@ -53,6 +53,22 @@
       "published": true,
       "publishedAt": "2026-12-09T04:38:50.696Z",
       "publishedChangedAt": 1796791130696,
+      "textsByLang": {
+        "es": {
+          "title": "Qué comían cada día las familias de Nazaret en el año 7 a. C.",
+          "hookBannerText": "NAZARET, AÑO 7 A. C.: QUÉ COMÍAN CADA DÍA",
+          "socialCaption": "En las mesas de Nazaret del año 7 a. C., el menú diario giraba en torno al pan de cebada o trigo, lentejas, habas, aceite de oliva y frutas secas como higos y dátiles. La carne de cordero o cabrito se reservaba casi exclusivamente para grandes festividades, mientras el vino local se bebía rebajado con agua en cuencos compartidos. ¿Qué papel cumplía esta comida al caer la tarde en la vida familiar de la aldea?",
+          "hashtags": "#DietaAntigua #ComidaHistorica #GastronomiaAntigua #MesaFamiliar #CulturaAntigua",
+          "pinnedComment": "🍞 Si tuvieras que comer durante una semana solo pan de cebada, legumbres, aceite de oliva e higos secos, ¿crees que te acostumbrarías?"
+        },
+        "en": {
+          "title": "What Nazareth Families Ate Every Day in 7 BC",
+          "hookBannerText": "NAZARETH, 7 BC: WHAT FAMILIES ATE EVERY DAY",
+          "socialCaption": "In Nazareth around 7 BC, daily meals centered on barley or wheat bread, lentils, fava beans, olive oil, and dried figs and dates. Lamb or young goat was saved almost entirely for major festivals, and the local wine was mixed with water and shared from common bowls. What role did the evening meal play in village family life?",
+          "hashtags": "#AncientFood #HistoricalCuisine #FamilyTable #BiblicalTimes #EverydayLife",
+          "pinnedComment": "🍞 Could you eat nothing but barley bread, beans, olive oil, and dried figs for a whole week?"
+        }
+      },
       "downloaded": true
     },
     {
@@ -79,7 +95,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Así eran las casas excavadas en cuevas de Nazaret en el 7 a. C.",
+          "hookBannerText": "NAZARET, AÑO 7 A. C.: CASAS DENTRO DE CUEVAS",
+          "socialCaption": "En la Nazaret del año 7 a. C., las familias no construían sus hogares sobre terreno plano, sino que aprovechaban cuevas y cavidades excavadas en la roca caliza. Sobre esas bases subterráneas levantaban muros de piedra y barro, iluminaban la noche con candiles de aceite de oliva y horneaban pan en patios compartidos. ¿Qué otras soluciones cotidianas permitían a varias generaciones convivir en espacios tan reducidos?",
+          "hashtags": "#ArquitecturaAntigua #CasasCueva #VidaDomestica #HistoriaArqueologica #HornosAntiguos",
+          "pinnedComment": "🏠 ¿Sabías que muchas viviendas de la antigua Nazaret usaban cuevas naturales como almacenes frescos y establos?"
+        },
+        "en": {
+          "title": "Inside the Cave Homes of Nazareth in 7 BC",
+          "hookBannerText": "NAZARETH, 7 BC: HOMES BUILT INTO CAVES",
+          "socialCaption": "In Nazareth around 7 BC, families didn't build on flat ground. They used caves and hollows carved into the limestone, then raised stone and mud walls on top, lit the night with olive oil lamps, and baked bread in shared courtyards. What other everyday tricks let several generations live together in such tight spaces?",
+          "hashtags": "#CaveDwellings #AncientArchitecture #DomesticLife #BiblicalArchaeology #StoneHouses",
+          "pinnedComment": "🏠 Did you know many homes in ancient Nazareth used natural caves as cool storerooms and stables?"
+        }
+      }
     },
     {
       "id": "vc-1796699977903-2",
@@ -105,7 +137,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Nazaret en el año 7 a. C.: cómo empezaba el día en la aldea",
+          "hookBannerText": "NAZARET, AÑO 7 A. C.: ASÍ ERA UN AMANECER REAL",
+          "socialCaption": "En el año 7 antes de Cristo, Nazaret era apenas una pequeña aldea de unas pocas decenas de familias en las colinas de Galilea. Lejos de las calzadas romanas y de Jerusalén, cada jornada comenzaba con muelas de basalto, pastores saliendo al alba y humo elevándose sobre techos de barro. ¿Cómo lograban sobrevivir estas familias en un terreno tan rocoso y alejado de los grandes centros imperiales?",
+          "hashtags": "#NazaretAntiguo #GalileaHistorica #MundoAntiguo #HistoriaReal #AldeasAntiguas",
+          "pinnedComment": "🌅 Si pudieras viajar al Nazaret del año 7 a. C. por un solo día, ¿qué es lo primero que querrías ver con tus propios ojos?"
+        },
+        "en": {
+          "title": "Nazareth in 7 BC: How a Day Began in the Village",
+          "hookBannerText": "NAZARETH, 7 BC: WHAT A REAL SUNRISE LOOKED LIKE",
+          "socialCaption": "In 7 BC, Nazareth was a tiny village of just a few dozen families in the hills of Galilee. Far from the Roman roads and from Jerusalem, every day began with basalt grinding stones, shepherds heading out at dawn, and smoke rising over mud roofs. How did these families make a living on such rocky, remote land?",
+          "hashtags": "#AncientNazareth #GalileeHills #VillageLife #RomanEra #BiblicalHistory",
+          "pinnedComment": "🌅 If you could spend one day in Nazareth in 7 BC, what's the first thing you'd want to see?"
+        }
+      }
     },
     {
       "id": "vc-1796699977904-3",
@@ -131,7 +179,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Cómo conseguían y guardaban agua en Nazaret en el año 7 a. C.",
+          "hookBannerText": "NAZARET, AÑO 7 A. C.: EL SECRETO DEL AGUA",
+          "socialCaption": "Sin manantiales caudalosos a la puerta de sus casas, los habitantes de Nazaret en el año 7 a. C. dependían de una vertiente en la colina y de cisternas en forma de campana cavadas en la roca. Cada techo impermeabilizado con cal hidráulica canalizaba el agua de lluvia hacia esos depósitos para resistir el verano. ¿Cómo se repartía cada gota entre la cocina, el ganado y los lavados rituales diarios?",
+          "hashtags": "#IngenieriaAntigua #AguaLluvia #CisternasAntiguas #SupervivenciaRural #HistoriaCotidiana",
+          "pinnedComment": "💧 ¿Qué te parece más ingenioso de este sistema: los techos impermeabilizados con cal o las cisternas cavadas en forma de campana?"
+        },
+        "en": {
+          "title": "How Nazareth Found and Stored Water in 7 BC",
+          "hookBannerText": "NAZARETH, 7 BC: THE SECRET OF THEIR WATER",
+          "socialCaption": "With no big springs right outside their doors, the people of Nazareth in 7 BC relied on a hillside spring and bell-shaped cisterns cut into the rock. Roofs sealed with hydraulic lime sent rainwater into those tanks so it would last through the summer. How was every drop shared out between cooking, livestock, and daily ritual washing?",
+          "hashtags": "#AncientEngineering #RainwaterHarvesting #RockCisterns #HydraulicLime #RuralLife",
+          "pinnedComment": "💧 Which is more clever: the lime-sealed roofs or the bell-shaped cisterns carved into the rock?"
+        }
+      }
     },
     {
       "id": "vc-1796699977904-4",
@@ -157,7 +221,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Terrazas de piedra y artesanos de Nazaret rumbo a Séforis",
+          "hookBannerText": "GALILEA, AÑO 7 A. C.: EL OFICIO DE LA PIEDRA",
+          "socialCaption": "En las empinadas colinas de Galilea del año 7 a. C., los campesinos levantaban muros de piedra seca para evitar que las lluvias invernales arrasaran sus cultivos de olivos, higueras y viñedos. Al mismo tiempo, los artesanos locales de la piedra y la madera combinaban el trabajo en la aldea con las grandes obras que crecían en la vecina ciudad de Séforis. ¿Cómo convivía esta tradición rural con las nuevas exigencias técnicas de la provincia romana?",
+          "hashtags": "#OficiosAntiguos #AgriculturaTradicional #PiedraSeca #HistoriaGalilea #TrabajoManual",
+          "pinnedComment": "⚒️ ¿Conocías la cercanía de Nazaret con Séforis y el papel de los artesanos de la piedra y la madera en esa región?"
+        },
+        "en": {
+          "title": "Nazareth's Stone Terraces and the Craftsmen Bound for Sepphoris",
+          "hookBannerText": "GALILEE, 7 BC: THE HIDDEN MASTERS OF STONE",
+          "socialCaption": "On the steep hills of Galilee in 7 BC, farmers built dry-stone walls so winter rains wouldn't wash away their olive trees, fig trees, and vineyards. Meanwhile, local stone and wood craftsmen split their time between village work and the big construction projects going up in nearby Sepphoris. How did this rural tradition keep up with the new technical demands of a Roman province?",
+          "hashtags": "#DryStone #AncientCrafts #TerraceFarming #GalileeHistory #RomanProvince",
+          "pinnedComment": "⚒️ Did you know Nazareth was close to the growing city of Sepphoris, where local craftsmen found work?"
+        }
+      }
     },
     {
       "id": "vc-1796699977906-5",
@@ -183,7 +263,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Tributos a Roma y ayuda mutua en la Nazaret del año 7 a. C.",
+          "hookBannerText": "NAZARET BAJO ROMA: ASÍ SOBREVIVÍA LA ALDEA",
+          "socialCaption": "Aunque Judea y Galilea vivían bajo la presión administrativa de Roma y la corte herodiana en el año 7 a. C., Nazaret mantenía su orden interno mediante el consejo de ancianos y los graneros comunitarios. Ante los tributos agrícolas o una enfermedad, los vecinos se unían para levantar casas a las parejas jóvenes y cuidar los cultivos ajenos. ¿Cómo preservaban su identidad y su memoria oral al caer la noche?",
+          "hashtags": "#ImperioRomano #VidaComunitaria #HistoriaSocial #PueblosAntiguos #AyudaMutua",
+          "pinnedComment": "🤝 ¿Crees que hoy en día todavía existe una solidaridad vecinal parecida a la de estas antiguas aldeas o ya se perdió casi por completo?"
+        },
+        "en": {
+          "title": "Roman Taxes and Mutual Aid in Nazareth, 7 BC",
+          "hookBannerText": "NAZARETH UNDER ROME: HOW THE VILLAGE HELD ON",
+          "socialCaption": "In 7 BC, Judea and Galilee lived under pressure from Roman administration and Herod's court, yet Nazareth kept its own order through a council of elders and shared granaries. When crop taxes or illness hit, neighbors came together to build homes for young couples and tend each other's fields. How did they keep their identity and oral memory alive once night fell?",
+          "hashtags": "#RomanEmpire #CommunityLife #MutualAid #SocialHistory #HerodianJudea",
+          "pinnedComment": "🤝 Do you think neighbors today still help each other the way these ancient villagers did?"
+        }
+      }
     }
   ]
 }
