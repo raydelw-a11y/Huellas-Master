@@ -297,7 +297,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:21 PM - 12/08/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:35 PM - 12/08/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -5931,15 +5931,17 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         ? prev.map((d) => (d.id === updated.id ? updated : d))
         : [updated, ...prev];
       computedNextList = nextList;
-      saveLocalCachedDocumentaries(nextList);
+      // GitHub Pages (cloud mode): the upload is scheduled here, with the list itself. React may run this
+      // updater later (when the page has other updates pending), and then computedNextList was still empty
+      // below and the change never went to GitHub (seen 12/08/2026: of "Boston" typed in a field only the "B"
+      // was uploaded, and a click on the language selector not at all). The upload also keeps the local copy.
+      if (isCloudMode) triggerDebouncedCloudPush(nextList);
+      else saveLocalCachedDocumentaries(nextList);
       return nextList;
     });
     setSavingStatus('saving');
 
     if (isCloudMode) {
-      if (computedNextList.length > 0) {
-        triggerDebouncedCloudPush(computedNextList);
-      }
       setSavingStatus('saved');
       return;
     }
