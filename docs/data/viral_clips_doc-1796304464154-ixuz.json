@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1796766871911,
+  "savedAt": 1796842648238,
   "selectedClipId": "vc-1796603235469-0",
   "selectedClipAt": 1796603235832,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
@@ -57,7 +57,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Galeón San José hoy: la batalla legal por 20 mil millones",
+          "hookBannerText": "CARIBE, 2026: CUATRO BANDOS POR 20 MIL MILLONES",
+          "socialCaption": "Localizado por la Armada de Colombia en 2015 a seiscientos metros de profundidad, el galeón San José desata hoy una disputa por un cargamento tasado entre 17 mil y 20 mil millones de dólares. Colombia reclama soberanía, España inmunidad de buque de Estado, una firma estadounidense exige 10 mil millones en La Haya y la nación indígena boliviana Qhara Qhara reivindica sus derechos por la plata de Potosí. ¿Cómo terminó en el fondo del mar esta joya de la Flota de Indias?",
+          "hashtags": "#GaleonSanJose #LitigioHistorico #PatrimonioSumergido #QharaQhara #NoticiasHistoria",
+          "pinnedComment": "⚖️ ¿De quién crees que debería ser el tesoro del galeón San José: de Colombia, de España, del pueblo indígena Qhara Qhara o de la empresa que lo buscó?"
+        },
+        "en": {
+          "title": "San José Galleon Today: The Legal Battle Over $20 Billion",
+          "hookBannerText": "CARIBBEAN, 2026: FOUR SIDES FIGHT FOR $20 BILLION",
+          "socialCaption": "The Colombian Navy found the San José galleon in 2015, nearly 2,000 feet below the surface, and today it's at the center of a fight over cargo valued at $17 to $20 billion. Colombia claims sovereignty, Spain claims immunity as a state vessel, a U.S. firm wants $10 billion at The Hague, and Bolivia's Indigenous Qhara Qhara nation claims rights to the Potosí silver. How did this jewel of the Spanish Treasure Fleet end up on the seabed?",
+          "hashtags": "#SpanishGalleon #LegalBattle #SunkenTreasure #IndigenousRights #HistoryNews",
+          "pinnedComment": "⚖️ Who do you think should own the San José treasure: Colombia, Spain, the Qhara Qhara people, or the company that searched for it?"
+        }
+      }
     },
     {
       "id": "vc-1796603235473-1",
@@ -83,7 +99,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Matanzas 1628: la única flota del tesoro capturada entera",
+          "hookBannerText": "CUBA, 1628: LA ÚNICA FLOTA CAPTURADA INTACTA",
+          "socialCaption": "Al revisar dos siglos de archivos navales se derrumba el mito cinematográfico: las grandes derrotas de la Flota de Indias no fueron obra de piratas solitarios, sino de armadas estatales. En 1628, el almirante neerlandés Piet Hein acorraló en la bahía cubana de Matanzas a la Flota de Nueva España y se llevó un botín intacto de 11,5 millones de florines. ¿Qué ocurrió las otras veces en que potencias rivales atacaron los galeones?",
+          "hashtags": "#BahiaMatanzas #PietHein #HistoriaCuba #MitoPirata #ArmadaNeerlandesa",
+          "pinnedComment": "⚔️ ¿Te imaginabas que en más de 200 años solo UNA vez capturaron intacta una flota del tesoro? ¿Crees que las películas exageraron el poder de los piratas?"
+        },
+        "en": {
+          "title": "Matanzas 1628: The Only Treasure Fleet Ever Captured Whole",
+          "hookBannerText": "CUBA, 1628: THE ONLY TREASURE FLEET TAKEN INTACT",
+          "socialCaption": "Two centuries of naval records break the Hollywood myth: the Spanish Treasure Fleet's worst defeats came from state navies, not lone pirates. In 1628, Dutch admiral Piet Hein trapped the New Spain fleet in Cuba's Matanzas Bay and took its whole cargo, worth 11.5 million guilders. What happened the other times rival powers went after the galleons?",
+          "hashtags": "#MatanzasBay #DutchAdmiral #PirateMyth #NavalWarfare #CubanHistory",
+          "pinnedComment": "⚔️ Did you know that in more than 200 years only ONE treasure fleet was captured intact? Do you think movies exaggerate how powerful pirates were?"
+        }
+      }
     },
     {
       "id": "vc-1796603235473-2",
@@ -119,7 +151,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Huracán de 1622: el Atocha y la campana de buceo española",
+          "hookBannerText": "FLORIDA, 1622: EL ENEMIGO QUE HUNDIÓ AL ATOCHA",
+          "socialCaption": "Los archivos navales revelan que el mayor destructor de flotas enteras no llevaba bandera negra, sino huracanes en los Cayos de Florida. En 1622, un ciclón hundió al Nuestra Señora de Atocha dejando solo cinco sobrevivientes, pero en 1626 rescatistas españoles ya bajaban al fondo con una campana de buceo de bronce. ¿Qué otro desastre aún mayor golpeó la costa de Florida casi un siglo después?",
+          "hashtags": "#GaleonAtocha #CayosFlorida #CampanaBuceo #NaufragiosReales #IngenieriaNaval",
+          "pinnedComment": "🌊 ¿Sabías que en 1626 ya existían campanas de buceo de bronce para rescatar tesoros hundidos? ¿Te sorprende más el huracán o el rescate de 400 millones?"
+        },
+        "en": {
+          "title": "1622 Hurricane: The Atocha and Spain's Bronze Diving Bell",
+          "hookBannerText": "FLORIDA, 1622: THE ENEMY THAT SANK THE ATOCHA",
+          "socialCaption": "Naval records show that the biggest destroyer of whole fleets didn't fly a black flag. It was the hurricanes of the Florida Keys. In 1622, a storm sank the Nuestra Señora de Atocha and left only five survivors, yet by 1626 Spanish salvagers were already going down in a bronze diving bell. What even bigger disaster hit the Florida coast almost a century later?",
+          "hashtags": "#AtochaGalleon #FloridaKeys #DivingBell #RealShipwrecks #NavalEngineering",
+          "pinnedComment": "🌊 Did you know people were already using bronze diving bells in 1626 to recover sunken treasure? What surprises you more, the hurricane or the salvage?"
+        }
+      }
     },
     {
       "id": "vc-1796603235473-3",
@@ -145,7 +193,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "El hundimiento del galeón San José frente a Cartagena en 1708",
+          "hookBannerText": "CARTAGENA, 1708: EL FINAL DEL GALEÓN SAN JOSÉ",
+          "socialCaption": "El 8 de junio de 1708, el galeón de 64 cañones San José navegaba hacia Cartagena de Indias cuando fue interceptado cerca de Barú por la escuadra inglesa de Charles Wager. Tras hora y media de combate, una explosión en la santabárbara lo hundió a seiscientos metros con un tesoro cifrado en once millones de pesos que los ingleses jamás tocaron. Si casi todos los barcos lograban llegar a España, ¿por qué se arruinó la Corona?",
+          "hashtags": "#GaleonSanJose #BatallaBaru #CartagenaIndias #TesoroSumergido #HistoriaColombia",
+          "pinnedComment": "💥 ¿Crees que la explosión del galeón San José fue un disparo inglés o un accidente en su propia pólvora? Déjanos tu teoría abajo."
+        },
+        "en": {
+          "title": "The Sinking of the San José Galleon off Cartagena in 1708",
+          "hookBannerText": "CARTAGENA, 1708: THE FINAL HOURS OF THE SAN JOSÉ",
+          "socialCaption": "On June 8, 1708, the 64-gun galleon San José was sailing toward Cartagena de Indias when Charles Wager's English squadron intercepted it near Barú. After an hour and a half of fighting, an explosion in its powder magazine sent it 2,000 feet down with treasure valued at 11 million pesos, and the English never got any of it. If almost every ship made it to Spain, why did the Crown go broke?",
+          "hashtags": "#SpanishGalleon #NavalBattle #SunkenTreasure #ColombianHistory #PowderMagazine",
+          "pinnedComment": "💥 Do you think the San José blew up from an English shot or from an accident with its own gunpowder? Share your theory below."
+        }
+      }
     },
     {
       "id": "vc-1796603235473-4",
@@ -171,7 +235,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Cómo la plata hispanoamericana acabó en China y inspiró al dólar",
+          "hookBannerText": "1556 A 1857: DE POTOSÍ A CHINA Y AL DÓLAR",
+          "socialCaption": "En 1556, Martín de Azpilcueta ya advertía en Salamanca que la abundancia de plata americana disparaba los precios en España. Mientras tanto, cerca de un tercio de todo ese metal terminó en China por sedas y porcelanas, y el real de a ocho se convirtió en la primera divisa global, sirviendo de referencia al dólar estadounidense hasta 1857. ¿Qué tesoro de aquella época acaba de reaparecer hoy en el fondo del Caribe?",
+          "hashtags": "#RealOcho #GaleonManila #OrigenDolar #PlataChina #HistoriaMoneda",
+          "pinnedComment": "💵 ¿Sabías que la moneda española de plata tuvo curso legal en Estados Unidos hasta 1857? ¿Qué te parece más increíble: su viaje a China o su vínculo con el dólar?"
+        },
+        "en": {
+          "title": "How Spanish American Silver Reached China and Inspired the Dollar",
+          "hookBannerText": "1556 TO 1857: FROM POTOSÍ TO CHINA AND THE DOLLAR",
+          "socialCaption": "In 1556, Martín de Azpilcueta was already warning in Salamanca that the flood of American silver was pushing up prices in Spain. Meanwhile, about a third of all that silver went to China in exchange for silk and porcelain, and the Spanish 'piece of eight' became the first global currency, serving as a benchmark for the U.S. dollar until 1857. What treasure from that era has just resurfaced on the Caribbean seabed?",
+          "hashtags": "#SilverCoin #ManilaGalleon #DollarOrigins #ChinaTrade #MonetaryHistory",
+          "pinnedComment": "💵 Did you know Spanish silver coins were legal tender in the United States until 1857? What amazes you more: their trip to China or their link to the dollar?"
+        }
+      }
     },
     {
       "id": "vc-1796603235474-5",
@@ -197,7 +277,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "El infierno de Panamá y la feria de plata de Portobelo",
+          "hookBannerText": "PORTOBELO, 1637: PLATA APILADA EN PLENA CALLE",
+          "socialCaption": "En el istmo de Panamá de los siglos XVI y XVII, la plata sudamericana cruzaba la selva en recuas de mil doscientas mulas guiadas en gran parte por trabajadores de origen africano. En 1637, el viajero inglés Thomas Gage vio cómo Portobelo multiplicaba por ocho el precio de la comida mientras los lingotes se apilaban en la calle. ¿Qué protegía a ese tesoro cuando por fin zarpaba hacia Europa?",
+          "hashtags": "#CaminoReal #FeriaPortobelo #HistoriaPanama #RecuasMulas #PlataColonial",
+          "pinnedComment": "🐎 ¿Te imaginas caminar por una calle llena de lingotes de plata apilados como piedras? ¿Cuál parte de la ruta por Panamá te parece más dura?"
+        },
+        "en": {
+          "title": "Panama's Brutal Crossing and the Silver Fair of Portobelo",
+          "hookBannerText": "PORTOBELO, 1637: SILVER PILED UP IN THE STREET",
+          "socialCaption": "On the Isthmus of Panama in the 1500s and 1600s, South American silver crossed the jungle in mule trains of up to 1,200 animals, many of them driven by workers of African descent. In 1637, English traveler Thomas Gage watched food prices in Portobelo jump eightfold while silver bars sat stacked in the street. What protected that treasure once it finally set sail for Europe?",
+          "hashtags": "#RoyalRoad #PortobeloFair #PanamaHistory #MuleTrains #ColonialSilver",
+          "pinnedComment": "🐎 Can you imagine walking down a street piled with silver bars like stones? Which part of the Panama route sounds toughest to you?"
+        }
+      }
     },
     {
       "id": "vc-1796603235474-6",
@@ -233,7 +329,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Por qué la plata americana no evitó las bancarrotas de Felipe II",
+          "hookBannerText": "SEVILLA, SIGLO XVII: EL FRAUDE QUE VACIÓ AL IMPERIO",
+          "socialCaption": "Aunque la caja fuerte flotante llegaba llena a Europa, los registros de Sevilla muestran que apenas el 26 por ciento oficial pertenecía a la Corona. Al cruzarlos con informes holandeses, los historiadores descubrieron que en la segunda mitad del siglo XVII el contrabando superó en más del triple al metal declarado, empujando a Felipe II a múltiples bancarrotas. ¿Hacia qué rincón del planeta terminó escapando toda esa plata?",
+          "hashtags": "#ContrabandoColonial #BancarrotasImperio #FelipeSegundo #EconomiaHistorica #HistoriaEspana",
+          "pinnedComment": "💰 ¿Te sorprende que el contrabando dentro de los propios barcos superara tres veces a la plata oficial? ¿Por qué crees que era tan difícil frenarlo?"
+        },
+        "en": {
+          "title": "Why American Silver Didn't Stop Philip II's Bankruptcies",
+          "hookBannerText": "SEVILLE, 1600S: THE FRAUD THAT DRAINED AN EMPIRE",
+          "socialCaption": "The floating strongbox reached Europe full, yet Seville's records show that only 26 percent of the official cargo belonged to the Crown. When historians compared those records with Dutch reports, they found that in the second half of the 1600s smuggled silver outweighed declared silver more than three to one, pushing Philip II into repeated bankruptcies. Where in the world did all that silver end up?",
+          "hashtags": "#ColonialSmuggling #ImperialBankruptcy #KingPhilip #EconomicHistory #SpanishCrown",
+          "pinnedComment": "💰 Are you surprised that smuggling on the ships themselves was three times the official silver? Why do you think it was so hard to stop?"
+        }
+      }
     },
     {
       "id": "vc-1796603235474-7",
@@ -269,7 +381,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Potosí 1545: el pastor que halló la montaña de plata",
+          "hookBannerText": "POTOSÍ, 1545: TROPEZÓ Y HALLÓ LA MONTAÑA DE PLATA",
+          "socialCaption": "En abril de 1545, a cuatro mil metros de altura en el Alto Perú, un pastor andino buscaba una llama extraviada cuando arrancó un arbusto. Debajo apareció una veta de plata de cien metros que detonó la mayor fiebre minera del siglo XVI y generó el 80 por ciento de la plata mundial. ¿Cómo logró España cruzar el Atlántico con semejante fortuna sin que se la arrebataran los piratas?",
+          "hashtags": "#CerroRico #PlataAndina #HistoriaBolivia #MineriaColonial #SigloDieciseis",
+          "pinnedComment": "⛰️ ¿Sabías que la mayor mina de plata de la historia se descubrió al tropezar con un arbusto? ¿Qué lugar de los Andes te gustaría conocer?"
+        },
+        "en": {
+          "title": "Potosí 1545: The Shepherd Who Found a Mountain of Silver",
+          "hookBannerText": "POTOSÍ, 1545: HE TRIPPED ON A MOUNTAIN OF SILVER",
+          "socialCaption": "In April 1545, 13,000 feet up in Upper Peru, an Andean herder looking for a lost llama pulled up a shrub. Under it was a 330-foot vein of silver that set off the biggest mining rush of the 16th century and produced 80 percent of the world's silver. How did Spain get such a fortune across the Atlantic without pirates taking it?",
+          "hashtags": "#RichMountain #AndeanSilver #BolivianHistory #ColonialMining #SixteenthCentury",
+          "pinnedComment": "⛰️ Did you know the biggest silver mine in history was found when someone pulled up a shrub? Which place in the Andes would you love to visit?"
+        }
+      }
     },
     {
       "id": "vc-1796603235476-8",
@@ -295,7 +423,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Vigo 1702: la victoria inglesa sin plata que pesó Isaac Newton",
+          "hookBannerText": "VIGO, 1702: GANARON LA BATALLA PERO SIN LA PLATA",
+          "socialCaption": "El 23 de octubre de 1702, la armada anglo-neerlandesa arrasó la flota franco-española refugiada en la ría de Vigo durante la Guerra de Sucesión. Sin embargo, la plata real ya había sido descargada semanas antes en carros de bueyes, y en Londres Isaac Newton solo pudo contabilizar una fracción mínima para acuñar monedas. ¿Cómo terminó el último gran golpe militar contra un galeón en el Caribe?",
+          "hashtags": "#BatallaRande #RiaVigo #IsaacNewton #HistoriaGalicia #GuerraSucesion",
+          "pinnedComment": "🪙 ¿Sabías que Isaac Newton dirigió la Casa de la Moneda de Londres y pesó la plata de la batalla de Vigo? ¿Qué dato histórico te ha sorprendido más hoy?"
+        },
+        "en": {
+          "title": "Vigo 1702: A Victory Without Silver, Weighed by Isaac Newton",
+          "hookBannerText": "VIGO, 1702: THEY WON THE BATTLE BUT NOT THE SILVER",
+          "socialCaption": "On October 23, 1702, during the War of the Spanish Succession, an Anglo-Dutch fleet crushed the Franco-Spanish fleet sheltering in Vigo Bay. But the royal silver had already been unloaded onto oxcarts weeks earlier, and in London Isaac Newton could count only a tiny fraction of it for minting coins. How did the last great military strike against a galleon in the Caribbean end?",
+          "hashtags": "#VigoBay #IsaacNewton #GalicianHistory #SuccessionWar #RoyalMint",
+          "pinnedComment": "🪙 Did you know Isaac Newton ran the Royal Mint in London and weighed the silver from the Battle of Vigo? What history fact surprised you most today?"
+        }
+      }
     },
     {
       "id": "vc-1796603235476-9",
@@ -321,7 +465,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Sevilla: por qué el tesoro español se guardaba a 80 km del mar",
+          "hookBannerText": "SEVILLA, 1503: EL PUERTO OCULTO A 80 KM DEL MAR",
+          "socialCaption": "En 1503, España no instaló el centro del comercio americano en la costa abierta, sino tierra adentro en el Real Alcázar de Sevilla. Remontar ochenta kilómetros por el Guadalquivir protegía la plata de ataques navales, mientras la Casa de la Contratación cobraba la avería para financiar escoltas. ¿Cómo lograba esta institución controlar dos flotas anuales a través de un océano entero?",
+          "hashtags": "#CasaContratacion #SevillaHistorica #RioGuadalquivir #HistoriaEspana #ComercioIndiano",
+          "pinnedComment": "🏛️ ¿Sabías que los galeones de América tenían que subir 80 kilómetros río arriba para llegar a Sevilla? ¿Habrías elegido Sevilla o Cádiz como sede?"
+        },
+        "en": {
+          "title": "Seville: Why Spain Kept Its Treasure 50 Miles From the Sea",
+          "hookBannerText": "SEVILLE, 1503: THE HIDDEN PORT 50 MILES FROM THE SEA",
+          "socialCaption": "In 1503, Spain didn't put the center of its American trade on the open coast. It put it inland, inside Seville's Royal Alcázar. The 50-mile trip up the Guadalquivir River kept the silver safe from naval attacks, while the House of Trade collected the 'avería' tax to pay for armed escorts. How did this one institution manage two fleets a year across an entire ocean?",
+          "hashtags": "#TradeHouse #HistoricSeville #GuadalquivirRiver #SpanishHistory #AtlanticCommerce",
+          "pinnedComment": "🏛️ Did you know galleons from the Americas had to sail 50 miles upriver to reach Seville? Would you have picked Seville or Cádiz as the headquarters?"
+        }
+      }
     },
     {
       "id": "vc-1796603235476-10",
@@ -347,7 +507,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "La tragedia de la Flota de 1715 en las costas de Florida",
+          "hookBannerText": "FLORIDA, 1715: ONCE GALEONES DESTROZADOS EN UNA NOCHE",
+          "socialCaption": "El 24 de julio de 1715 zarpó de La Habana una flota combinada de once navíos españoles rumbo a Europa. Seis noches después, al sur de Cabo Cañaveral, un huracán arrancó todos los mástiles, estrelló los once barcos contra el litoral y dejó a más de mil personas sin vida. ¿Qué pasó con los millones de pesos que los sobrevivientes lograron rescatar en la playa?",
+          "hashtags": "#Flota1715 #HuracanFlorida #CaboCanaveral #NaufragioHistorico #TesorosHundidos",
+          "pinnedComment": "🌪️ ¿Habías escuchado la historia de los once barcos españoles que naufragaron juntos en Florida en 1715? ¿Crees que todavía quedan tesoros bajo esa arena?"
+        },
+        "en": {
+          "title": "The 1715 Fleet Disaster on the Coast of Florida",
+          "hookBannerText": "FLORIDA, 1715: ELEVEN GALLEONS WRECKED IN ONE NIGHT",
+          "socialCaption": "On July 24, 1715, a combined fleet of eleven Spanish ships left Havana for Europe. Six nights later, south of Cape Canaveral, a hurricane tore off every mast and smashed all eleven ships against the shore, and more than a thousand people lost their lives. What happened to the millions of pesos the survivors managed to recover on the beach?",
+          "hashtags": "#TreasureFleet #FloridaHurricane #CapeCanaveral #HistoricShipwreck #SunkenRiches",
+          "pinnedComment": "🌪️ Had you heard about the eleven Spanish ships that wrecked together off Florida in 1715? Do you think there's still treasure under that sand?"
+        }
+      }
     },
     {
       "id": "vc-1796603235476-11",
@@ -373,7 +549,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Cómo era vivir dentro de un galeón español del siglo XVI",
+          "hookBannerText": "ATLÁNTICO, 1573: EL INFIERNO DENTRO DE UN GALEÓN",
+          "socialCaption": "Aunque galeones como el Nuestra Señora de Atocha y el San José eran fortalezas flotantes de hasta mil toneladas, viajar en ellos distaba mucho del glamour del cine. En 1573, el oidor madrileño Eugenio de Salazar escribió una célebre carta describiendo camarotes cerrados y un ambiente hediondo como el diablo. Si los piratas apenas podían atacar estas naves, ¿cuál era su verdadero terror en alta mar?",
+          "hashtags": "#GaleonEspanol #VidaMaritima #HistoriaNaval #ViajesAtlanticos #SigloDieciseis",
+          "pinnedComment": "⛵ ¿Te habrías atrevido a cruzar el Atlántico en un galeón del siglo XVI durante semanas? ¿Qué sería lo más difícil de soportar a bordo?"
+        },
+        "en": {
+          "title": "What Life Was Really Like Aboard a 16th-Century Spanish Galleon",
+          "hookBannerText": "ATLANTIC, 1573: THE HELL INSIDE A SPANISH GALLEON",
+          "socialCaption": "Galleons like the Nuestra Señora de Atocha and the San José were floating fortresses of up to a thousand tons, but life on board was nothing like the Hollywood version. In 1573, Madrid judge Eugenio de Salazar wrote a famous letter about cramped, stuffy cabins and a stench 'like the devil.' If pirates could barely attack these ships, what did sailors really fear on the high seas?",
+          "hashtags": "#SpanishGalleon #SeaLife #NavalHistory #AtlanticVoyages #SixteenthCentury",
+          "pinnedComment": "⛵ Would you have dared to spend weeks crossing the Atlantic on a 16th-century galleon? What would be hardest to put up with on board?"
+        }
+      }
     },
     {
       "id": "vc-1796603235476-12",
@@ -399,7 +591,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Jean Fleury y los corsarios franceses que crearon los convoyes",
+          "hookBannerText": "ATLÁNTICO, 1522: EL ASALTO QUE CAMBIÓ EL OCÉANO",
+          "socialCaption": "Entre 1522 y 1523, el corsario francés Jean Fleury interceptó dos de las tres carabelas que Hernán Cortés enviaba con parte del tesoro de Moctezuma. Décadas después, ataques franceses incendiaron Santa Marta y ocuparon La Habana con cuatrocientos arcabuceros. ¿Qué sistema inventó la Corona española para blindar sus rutas ante estos golpes?",
+          "hashtags": "#CorsariosFranceses #TesoroMexica #HistoriaCaribe #RutasAtlanticas #SigloDieciseis",
+          "pinnedComment": "🏴‍☠️ ¿Conocías el asalto de Jean Fleury a las carabelas de Hernán Cortés? ¿Crees que navegar en solitario era un error inevitable al principio?"
+        },
+        "en": {
+          "title": "Jean Fleury and the French Privateers Who Forced the Convoys",
+          "hookBannerText": "ATLANTIC, 1522: THE RAID THAT CHANGED THE OCEAN",
+          "socialCaption": "Between 1522 and 1523, French privateer Jean Fleury captured two of the three caravels Hernán Cortés was sending to Spain with part of Moctezuma's treasure. Decades later, French raiders burned Santa Marta and occupied Havana with 400 harquebusiers. What system did the Spanish Crown come up with to protect its sea routes from these attacks?",
+          "hashtags": "#FrenchPrivateers #AztecTreasure #CaribbeanHistory #AtlanticRoutes #SixteenthCentury",
+          "pinnedComment": "🏴‍☠️ Had you heard of Jean Fleury's raid on Hernán Cortés's caravels? Do you think sailing alone was a mistake they couldn't avoid at first?"
+        }
+      }
     },
     {
       "id": "vc-1796603235477-13",
@@ -435,7 +643,23 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "textsByLang": {
+        "es": {
+          "title": "Pedro Menéndez de Avilés y la ley que blindó el Atlántico",
+          "hookBannerText": "ESPAÑA, 1561: EL MARINO QUE PROHIBIÓ NAVEGAR SOLO",
+          "socialCaption": "En 1556, el marino asturiano Pedro Menéndez de Avilés redactó un informe que diagnosticó el fallo mortal de la navegación dispersa hacia América. Siguiendo su plan, Felipe II prohibió en 1561 cruzar el océano fuera de flota y en 1565 fundó San Agustín en Florida para expulsar a los franceses. ¿Cómo funcionaba por dentro esa maquinaria burocrática y naval?",
+          "hashtags": "#ConvoyImperial #HistoriaFlorida #MarinoAsturiano #FlotaIndias #EstrategiaNaval",
+          "pinnedComment": "⚓ ¿Habías oído hablar de Pedro Menéndez de Avilés antes de este clip? ¿Te parece una jugada brillante prohibir por ley navegar fuera de flota?"
+        },
+        "en": {
+          "title": "Pedro Menéndez de Avilés and the Law That Armored the Atlantic",
+          "hookBannerText": "SPAIN, 1561: THE SAILOR WHO BANNED SAILING ALONE",
+          "socialCaption": "In 1556, Asturian seaman Pedro Menéndez de Avilés wrote a report pointing out the fatal flaw of ships crossing to the Americas on their own. Following his plan, Philip II banned crossing the ocean outside a fleet in 1561, and in 1565 St. Augustine was founded in Florida to drive out the French. How did this bureaucratic and naval machine work from the inside?",
+          "hashtags": "#ImperialConvoy #FloridaHistory #AsturianSailor #TreasureFleet #NavalStrategy",
+          "pinnedComment": "⚓ Had you heard of Pedro Menéndez de Avilés before this clip? Do you think making solo sailing illegal was a brilliant move?"
+        }
+      }
     }
   ]
 }
