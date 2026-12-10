@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-10T03:50:32.710Z",
+    "updatedAt": "2026-12-10T03:50:43.637Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Tomas de apoyo: se pidieron 5 y llegaron 4 (clips 6, 36, 67, 94).",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":94,\"places\":[\"Newark\",\"Jersey City\",\"Hoboken\",\"Lower Manhattan\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[]",
-      "PROMPTS_RESTORED_AT": "1796874632710"
+      "PROMPTS_RESTORED_AT": "1796874643637"
     },
     "compiledMasterPrompt": "",
     "topic": "The hidden city beneath the Twin Towers in 1999: the underground world below the World Trade Center (the concourse shopping mall, the PATH station, the subway, \"the bathtub\", the gold vault and the overnight maintenance crews), told as one full day, from before dawn to late at night. Central paradox: everyone remembers the two towers, but almost nobody knows that beneath them lived an entire second city, busier than many real cities, which most of the people crossing it every day never really saw.\n\nTITLE: \"Inside the Hidden City Beneath the Twin Towers | New York, 1999\". Alternative: \"What Was Really Under the World Trade Center (1999)\".\n\nTHUMBNAIL: cutaway cross-section illustration, NO TEXT: the two towers above, cropped by the top edge; below, lit in warm tones, a multi-level underground city with shops, platforms, PATH trains, the bathtub wall holding back the Hudson River and, at the back, a vault stacked with gold bars.\n\nHOOK (Option C, a fast ~1 min tour through the documentary, curiosity and wonder, no hits or booms, fade to black before the Intro): 7:58 a.m., rush hour. Thousands of people pour out of the PATH trains, ride the escalators and cross the concourse without ever looking up. Opening line: \"Every morning, tens of thousands of people walked through a city most of them never noticed. It had its own trains, its own streets, its own shops... and a vault full of gold. It was right under the Twin Towers.\"\n\nCENTRAL METAPHOR (repeat throughout the video): \"The city beneath the city.\"\n\nSTRUCTURE (follows the place hour by hour; a turn every 30-45 s, no filler; ~22 min):\n1) 7:58 a.m. — Hook: rush hour in the concourse (Option C), then the Intro.\n2) 4:00 a.m. — The sleeping city: security guards, cleaners and the first PATH train; introduce the composite characters (a cleaner, a maintenance technician, a concourse shopkeeper).\n3) How it was built: \"the bathtub\", the slurry wall that held back the Hudson River; the excavated earth that became Battery Park City.\n4) 6:00 a.m. — The tunnels: the PATH station to New Jersey, successor of the old Hudson Terminal, and the subway lines that arrived underneath.\n5) 7:58 a.m. — Rush hour seen from inside: passenger numbers, the rhythm of the concourse and the escalators.\n6) 10:00 a.m. — The Mall at the World Trade Center: the shops, the discount Broadway ticket booth, and why it sold more per square foot than almost any mall in the country.\n7) TWIST: the gold vault beneath the complex: who owned it, how much it held and how it was guarded.\n8) 6:00 p.m. — The evening exodus and the concourse emptying out; the lives of the shopkeepers and workers.\n9) Midnight — Overnight maintenance: the bathtub's water pumps, the cooling systems, the elevators and the crews who kept the city alive while nobody was watching.\n10) Closing in 1999, at night: the last train, the concourse lights, and the idea that all of this ran quietly, every single day.\n11) FINAL QUESTION for the comments: \"Would you rather work in the towers above, or in the hidden city below?\"\n\nDOCUMENTARY RULES: fictional, composite characters only, never real people or victims. The attack is never shown or described. Real archive images must predate 2001 and exclude 9/11, Ground Zero and debris.\n\nTONE: immersive and warm, \"a day in the life\", with surprising facts and wonder; no melodrama, no morbidity. AUDIENCE: English-speaking (United States and United Kingdom), with YouTube auto-dubbing for everyone else. TARGET LENGTH: ~22 minutes.\n\nVERIFY in the research (all facts and dates are from memory): depth, dates and construction method of the bathtub; volume of earth sent to Battery Park City; daily PATH and subway ridership in 1999; subway lines and station names beneath the complex; floor area, number of shops and sales of the concourse mall; the mall's opening year; owner, location and amount of gold in the vault; number of daily workers and visitors at the complex; overnight maintenance facts (pumps, cooling, elevators); that every archive image predates 2001.",
@@ -1773,7 +1773,7 @@
         "timeRange": "01:20 - 01:28",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 11: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing Image 11, Create an image in 16-9 horizontal aspect ratio the adult historical figure in authentic period attire at 4, 00 a.m. in 1999, long empty underground shopping corridor with lowered metal security grilles over storefronts and glossy terrazzo flooring under steady rows of overhead lights, wide-angle lens, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_11_create_an_image_in_16_9",
+        "imagePrompt": "Image 11: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing the adult historical figure in authentic period attire at 4, 00 a.m. in 1999, long empty underground shopping corridor with lowered metal security grilles over storefronts and glossy terrazzo flooring under steady rows of overhead lights, wide-angle lens, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_11_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "[pausa: 2s] It is 4:00 a.m. on a weekday in 1999. Inside the broad underground Concourse beneath the plaza, the metal",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
@@ -1878,12 +1878,14 @@
             "searchTerm": "World Trade Center mall interior"
           }
         ],
-        "videoSavedFileName": "11_Create_an_image_in_16_Broll_4K.mp4",
-        "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1796874599447,
-        "videoSavedAt": 1796874599447,
         "promptUpdatedAt": 1796874599447,
         "reviewedUpdatedAt": 1796874599447,
+        "videoSavedFileName": "11_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796874599447,
+        "videoDiscardOverriddenAt": 1796874599447,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
         "brollOrigin": "archive",
         "archiveImage": {
           "provider": "wikimedia_commons",
@@ -2403,8 +2405,9 @@
           "Radio Row Manhattan 1965",
           "Hudson River piers Lower Manhattan 1965"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1796874602478
+        "archiveStatus": "none",
+        "archiveUpdatedAt": 1796874643637,
+        "archiveCandidates": []
       },
       {
         "id": "clip-41-1796794678953-41",
@@ -2961,7 +2964,7 @@
           "Lower Manhattan foundation excavation 1967"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1796874631212
+        "archiveUpdatedAt": 1796874631532
       },
       {
         "id": "clip-73-1796794678955-73",
