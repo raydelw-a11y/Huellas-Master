@@ -1902,7 +1902,9 @@
           "Lower Manhattan underground concourse"
         ],
         "archiveStatus": "found",
-        "archiveUpdatedAt": 1796874600709
+        "archiveUpdatedAt": 1796874600709,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-12-1796794678951-12",
@@ -3036,7 +3038,9 @@
           "Lower Manhattan foundation excavation 1967"
         ],
         "archiveStatus": "found",
-        "archiveUpdatedAt": 1796874889583
+        "archiveUpdatedAt": 1796874889583,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-73-1796794678955-73",
@@ -4419,7 +4423,9 @@
           "World Trade Center 4 building 1999"
         ],
         "archiveStatus": "found",
-        "archiveUpdatedAt": 1796875048762
+        "archiveUpdatedAt": 1796875048762,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-146-1796794752800-146",
