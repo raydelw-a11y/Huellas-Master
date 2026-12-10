@@ -870,6 +870,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     skipRanges916: Array<{ start: number; end: number }>;
     /** Timeline ranges the file holds, laid end to end */
     ranges?: Array<{ start: number; end: number }>;
+    /** The iPhone's preview: only the clip's pieces, one right after the other (no jumps while it plays) */
+    joined?: boolean;
     builtAt: number;
     /** The clip pieces this answer was asked for */
     forKey?: string;
@@ -2718,6 +2720,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             ask: askedStretchKeysRef.current.has(clipPartsKey),
             // The voice of the clip's language (the documentary's other language: Etapa 11's track)
             lang: clipPartsKey.endsWith('|en') ? 'en' : 'es',
+            // An iPhone gets the clip's pieces joined in one file: every jump over a pause made its video reload
+            // through the tunnel and freeze for a moment (Reel 72, 12/09/2026)
+            tight: audioLeadDevice,
           }),
         });
         const data = r.ok ? await r.json() : null;
@@ -3126,6 +3131,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       const next = playCuts.parts[idx + 1];
       if (next) {
         partRef.current = idx + 1;
+        // The next piece comes right after this one in the file (the iPhone's joined preview): it plays on,
+        // without a jump
+        if (Math.abs(next.srcStart - part.srcEnd) < 0.12) {
+          wantedSourceRef.current = next.srcStart;
+          return false;
+        }
         requestVideoSeek(vid, next.srcStart);
       } else {
         vid.pause();

@@ -30356,8 +30356,8 @@ function loadViralTramos() {
     if (!fs.existsSync(VIRAL_TRAMOS_DIR)) return;
     for (const name of fs.readdirSync(VIRAL_TRAMOS_DIR)) {
       const full = path.join(VIRAL_TRAMOS_DIR, name);
-      // A render the last run of the server left half done
-      if (/\.next\.mp4$/i.test(name)) {
+      // A render the last run of the server left half done, and the iPhone's joined previews (remade on demand)
+      if (/\.next\.mp4$/i.test(name) || /__cut_[0-9a-f]+\.mp4$/i.test(name)) {
         try {
           fs.unlinkSync(full);
         } catch {}
@@ -31405,6 +31405,14 @@ function pruneViralTramos() {
   }
   const drop = (t: ViralTramoMeta) => {
     viralTramos.delete(t.id);
+    try {
+      for (const name of fs.readdirSync(VIRAL_TRAMOS_DIR)) {
+        if (name.startsWith(`${t.id}__cut_`)) {
+          viralPreviewCuts.delete(name.replace(/\.mp4$/, ''));
+          fs.unlinkSync(path.join(VIRAL_TRAMOS_DIR, name));
+        }
+      }
+    } catch {}
     for (const f of [viralTramoVideoFile(t.id), viralTramoMetaFile(t.id)]) {
       try {
         if (fs.existsSync(f)) fs.unlinkSync(f);
@@ -31633,14 +31641,114 @@ function viralTramoWaitingFor(docId: string, parts: RenderTimeRange[], lang: Vir
   }
 }
 
+/**
+ * The iPhone's preview of a clip (12/09/2026): its pieces cut out of the 9:16 stretch and joined one after the
+ * other, so the player goes from one piece to the next without a jump. A stretch holds whole scenes, pauses
+ * included, and on an iPhone every jump over a pause made the video reload through the tunnel and freeze for a
+ * moment (Reel 72, clip 1: 8 jumps, a freeze every few seconds). Made from the stretch in a few seconds, only
+ * for the player (exports never read it); until it is ready the stretch itself plays, with its jumps.
+ */
+type ViralPreviewCut = { file: string; ranges: RenderTimeRange[]; builtAt: number };
+const viralPreviewCuts = new Map<string, ViralPreviewCut>();
+let viralPreviewCutBuilding = '';
+const viralPreviewCutFailed = new Map<string, number>();
+const VIRAL_PREVIEW_CUT_FPS = 30;
+function viralPreviewCutPlan(t: ViralTramoMeta, parts: RenderTimeRange[]) {
+  const skip = viralTramoSkipRanges(t.ranges);
+  const fps = VIRAL_PREVIEW_CUT_FPS;
+  return [...parts]
+    .sort((a, b) => a.start - b.start)
+    .map((p) => {
+      // Cut on whole frames: the picture and the sound of each piece last exactly the same
+      const m0 = timelineToMasterTime(p.start, skip);
+      const f0 = Math.round(m0 * fps);
+      const f1 = Math.max(f0 + 1, Math.round((m0 + (p.end - p.start)) * fps));
+      const mStart = f0 / fps;
+      const dur = (f1 - f0) / fps;
+      const tStart = p.start + (mStart - m0);
+      return { mStart, dur, range: { start: Number(tStart.toFixed(4)), end: Number((tStart + dur).toFixed(4)) } };
+    });
+}
+function viralPreviewCutFor(t: ViralTramoMeta, parts: RenderTimeRange[]): ViralPreviewCut | null {
+  if (parts.length < 2) return null;
+  const hash = crypto
+    .createHash('sha1')
+    .update(parts.map((p) => `${p.start.toFixed(3)}-${p.end.toFixed(3)}`).join(','))
+    .digest('hex')
+    .slice(0, 12);
+  const key = `${t.id}__cut_${hash}`;
+  const done = viralPreviewCuts.get(key);
+  if (done && fs.existsSync(done.file)) return done;
+  if (viralPreviewCutBuilding || Date.now() - (viralPreviewCutFailed.get(key) || 0) < 10 * 60 * 1000) return null;
+  const tramoFile = viralTramoVideoFile(t.id);
+  if (!fs.existsSync(tramoFile)) return null;
+  const plan = viralPreviewCutPlan(t, parts);
+  const file = path.join(VIRAL_TRAMOS_DIR, `${key}.mp4`);
+  const next = path.join(VIRAL_TRAMOS_DIR, `${key}.next.mp4`);
+  const filters: string[] = [];
+  plan.forEach((s, i) => {
+    const a = s.mStart.toFixed(4);
+    const b = (s.mStart + s.dur).toFixed(4);
+    const fadeOut = Math.max(0, s.dur - 0.012).toFixed(4);
+    filters.push(`[0:v]trim=start=${a}:end=${b},setpts=PTS-STARTPTS[v${i}]`);
+    // (a hundredth of a second of fade at each join: no click where the pause was taken out)
+    filters.push(`[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS,afade=t=in:d=0.012,afade=t=out:st=${fadeOut}:d=0.012[a${i}]`);
+  });
+  filters.push(`${plan.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${plan.length}:v=1:a=1[v][a]`);
+  const args = [
+    '-hide_banner', '-v', 'error', '-y', '-i', tramoFile,
+    '-filter_complex', filters.join(';'),
+    '-map', '[v]', '-map', '[a]',
+    '-r', String(VIRAL_PREVIEW_CUT_FPS),
+    '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', '5M', '-maxrate', '6M', '-bufsize', '10M',
+    // (a keyframe every 0.4 s, like the stretch: a jump the user makes lands at once)
+    '-g', '12', '-keyint_min', '12', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2',
+    '-movflags', '+faststart', next,
+  ];
+  viralPreviewCutBuilding = key;
+  const startedAt = Date.now();
+  const proc = execFile(resolveFfmpegBin(), args, { timeout: 10 * 60 * 1000 }, (err) => {
+    viralPreviewCutBuilding = '';
+    if (err || !fs.existsSync(next)) {
+      viralPreviewCutFailed.set(key, Date.now());
+      try {
+        fs.unlinkSync(next);
+      } catch {}
+      console.warn(`[ViralTramo] No se pudo preparar la vista del iPhone (${key}):`, String((err as any)?.message || err).slice(0, 300));
+      return;
+    }
+    try {
+      fs.renameSync(next, file);
+      // Older cuts of this stretch (the clip's times were nudged) go
+      for (const name of fs.readdirSync(VIRAL_TRAMOS_DIR)) {
+        if (name.startsWith(`${t.id}__cut_`) && name !== `${key}.mp4`) {
+          viralPreviewCuts.delete(name.replace(/\.mp4$/, ''));
+          try {
+            fs.unlinkSync(path.join(VIRAL_TRAMOS_DIR, name));
+          } catch {}
+        }
+      }
+      viralPreviewCuts.set(key, { file, ranges: plan.map((s) => s.range), builtAt: Date.now() });
+      console.log(`[ViralTramo] Vista del iPhone lista (${key}): ${plan.length} trozos seguidos, en ${Math.round((Date.now() - startedAt) / 1000)} s.`);
+    } catch (e) {
+      viralPreviewCutFailed.set(key, Date.now());
+    }
+  });
+  lowerProcPriority(proc);
+  return null;
+}
+
 /** What the page needs to know about the 9:16 source of the clip it is showing. */
-function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], ask = true, lang: ViralLang = 'es') {
+function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], ask = true, lang: ViralLang = 'es', tight = false) {
   // `ask` false (12/09/2026, the user's rule): the page only looks; the stretch is made when the user presses
   // «Crear vista previa 9:16» (or one asked for earlier is still on its way)
   const key = viralTramoRequestKey(docId, 'preview', normalizeViralParts(parts), lang);
   const requested = viralTramoRequests.has(key) || viralTramoBuilding?.key === key;
   const st = viralTramoStatus(docId, 'preview', parts, ask || requested, lang);
   const t = st.tramo;
+  // On an iPhone, the clip's pieces joined (made from the stretch once it is ready; the stretch plays meanwhile)
+  const cut = tight && t ? viralPreviewCutFor(t, normalizeViralParts(parts)) : null;
   const idle = !ask && !requested && !t && st.state !== 'no_recipe' && st.state !== 'error';
   return {
     state: idle
@@ -31666,12 +31774,18 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], as
     exists: !!t,
     fresh: !!t,
     lastError: st.error,
-    path: t ? viralTramoVideoFile(t.id) : '',
-    url: t ? `/viral-clips-media/masters/tramos/${encodeURIComponent(`${t.id}.mp4`)}?v=${t.builtAt}` : '',
+    path: cut ? cut.file : t ? viralTramoVideoFile(t.id) : '',
+    url: cut
+      ? `/viral-clips-media/masters/tramos/${encodeURIComponent(path.basename(cut.file))}?v=${cut.builtAt}`
+      : t
+        ? `/viral-clips-media/masters/tramos/${encodeURIComponent(`${t.id}.mp4`)}?v=${t.builtAt}`
+        : '',
     // The file holds only `ranges` of the timeline; a timeline second moves back by everything missing before it
-    skipRanges916: t ? viralTramoSkipRanges(t.ranges) : [],
-    ranges: t ? t.ranges : [],
-    builtAt: t ? t.builtAt : 0,
+    skipRanges916: cut ? viralTramoSkipRanges(cut.ranges) : t ? viralTramoSkipRanges(t.ranges) : [],
+    ranges: cut ? cut.ranges : t ? t.ranges : [],
+    builtAt: cut ? cut.builtAt : t ? t.builtAt : 0,
+    // The pieces follow each other in the file: the player goes on without jumping
+    joined: !!cut,
   };
 }
 /** Pages loaded before the whole-documentary master was retired still ask for it: there is none. */
@@ -31801,7 +31915,14 @@ app.post('/api/viral-clips/clip-source', (req, res) => {
     // Older pages send no `ask`: they keep asking for it as before
     res.json({
       ok: true,
-      source: viralClipSourcePublicStatus(docId, normalizeViralParts(req.body?.parts), req.body?.ask !== false, viralLangOf(req.body?.lang)),
+      // `tight`: an iPhone, which plays only a preview without the pauses between the pieces
+      source: viralClipSourcePublicStatus(
+        docId,
+        normalizeViralParts(req.body?.parts),
+        req.body?.ask !== false,
+        viralLangOf(req.body?.lang),
+        req.body?.tight === true
+      ),
     });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: e?.message || 'No se pudo consultar el tramo 9:16 del clip.' });
