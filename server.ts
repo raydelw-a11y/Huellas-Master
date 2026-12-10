@@ -59,6 +59,7 @@ import {
   stage1Paso3AnswerPatch,
   stage1Paso4AnswerPatch,
 } from './src/utils/stage1Proposals';
+import { properNamesRule } from './src/utils/translationRules';
 import {
   computeViralClipCuts,
   computeViralPieceHolds,
@@ -33073,7 +33074,7 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
   const englishVersion = (withCards: boolean) =>
     `ENGLISH VERSION: this trailer is also published in English. Add "en" with the SAME lines in the SAME order (exactly one English line for each Spanish line, same meaning and same scenes), written natively in American English to be spoken by a narrator (not a word-for-word translation; each about as long as the Spanish one; numbers in words in "text" as they are spoken, digits in "display" when the line has numbers). The last English line is exactly: "The full documentary, now on YouTube." The English "title" in capitals, at most 36 characters, as NAME: PROMISE.${
       withCards ? ' "cards" has the same 3 cards in English, in capitals, at most 18 characters each.' : ''
-    } Its "socialCaption", "hashtags" (EXACTLY 5, each of EXACTLY TWO English words in CamelCase, no word repeated) and "pinnedComment" (starting with one emoji, a concrete question) follow the same rules as the Spanish ones, written for an English-speaking audience.`;
+    } Its "socialCaption", "hashtags" (EXACTLY 5, each of EXACTLY TWO English words in CamelCase, no word repeated) and "pinnedComment" (starting with one emoji, a concrete question) follow the same rules as the Spanish ones, written for an English-speaking audience. ${properNamesRule('English')}`;
   // The documentary's other trailer, when it has one: this one must not repeat it
   const otherRule = viralTrailerOtherRule(tid, template);
   if (template === 'timeline') {

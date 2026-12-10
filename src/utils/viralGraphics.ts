@@ -10,6 +10,7 @@
  * Everything is expressed on the 9:16 canonical stage of the graphics (520 px high) and in fractions of the
  * frame height.
  */
+import { properNamesRule } from './translationRules';
 import {
   DOC_GRAPHICS_STAGE_HEIGHT,
   graphicShowsInAspect,
@@ -477,7 +478,7 @@ export function buildViralGraphicsTranslationRequest(
   });
   return ` ON-SCREEN GRAPHICS OF THE DOCUMENTARY: the clips are also published in ${langName}, and these graphics appear inside them, so ALSO add at the top level of the same JSON object the key "graphicsText": { "<id>": { the same fields written in ${langName} } } with one entry for EVERY graphic listed below. Keep the meaning, the length and the tone; keep ALL CAPS where the original is in caps. date_card: "line1" in that language's date style (${
     lang === 'en' ? '"Año 1637" -> "Year 1637", "16 de julio de 1561" -> "July 16, 1561"' : '"Year 1637" -> "Año 1637", "July 16, 1561" -> "16 de julio de 1561"'
-  }) and "line2" if present (place names in their usual form in that language). stamp: "text" (short). thesis_card: "oldText" and "newText". quote_card: "quote" (faithful translation of the historical quote), "highlight" only if present (an exact piece of your translated quote) and "source" (author, translated title of the work, year). name_tag: "role" only, index-card style "Role, Place" with no articles (the name is never translated). route_map: "label". When an item has "narrationInTarget", also give "anchorSpoken": 2 to 7 consecutive words copied EXACTLY from it that say what "spokenOn" says (omit it when there are none). GRAPHICS: ${JSON.stringify(items)}`;
+  }) and "line2" if present (place names in their usual form in that language). stamp: "text" (short). thesis_card: "oldText" and "newText". quote_card: "quote" (faithful translation of the historical quote), "highlight" only if present (an exact piece of your translated quote) and "source" (author, translated title of the work, year). name_tag: "role" only, index-card style "Role, Place" with no articles (the name is never translated). route_map: "label". When an item has "narrationInTarget", also give "anchorSpoken": 2 to 7 consecutive words copied EXACTLY from it that say what "spokenOn" says (omit it when there are none). ${properNamesRule(langName)} GRAPHICS: ${JSON.stringify(items)}`;
 }
 
 /** The graphics' texts in Gemini's answer, kept only for known graphics and their own fields. */
