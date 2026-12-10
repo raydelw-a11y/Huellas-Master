@@ -82,7 +82,6 @@ import {
   VIRAL_CAPTION_FONTS,
   VIRAL_CAPTION_REF_CAP_EM,
   VIRAL_CAPTION_SIZES,
-  VIRAL_CLASSIC_STYLE,
   VIRAL_PLAIN_STYLE,
   VIRAL_OUTLINES,
   VIRAL_PALETTES,
@@ -5857,44 +5856,20 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                           </select>
                         </label>
                       );
-                      // The colours of the first design (Video 30), offered by their own names
-                      const colourNames = {
-                        titleColor: 'Blanco hueso',
-                        titleAccentColor: 'Dorado',
-                        captionColor: 'Amarillo',
-                        captionActiveColor: 'Blanco',
-                      } as const;
+                      // One square per colour (12/10/2026: the classic-colour buttons beside them read as four more colours;
+                      // the classic colours are still one choice away in «Paleta de colores»)
                       const colour = (label: string, key: 'titleColor' | 'titleAccentColor' | 'captionColor' | 'captionActiveColor') => (
-                        <div className="flex items-center gap-2 min-w-0">
-                          <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
-                            <input
-                              type="color"
-                              value={String(st[key]).toLowerCase()}
-                              disabled={sharedKeys.includes(key)}
-                              title={sharedKeys.includes(key) ? sharedTip : undefined}
-                              onChange={(e) => changeDocStyle({ [key]: e.target.value })}
-                              className="w-8 h-7 shrink-0 bg-transparent border border-slate-700 rounded cursor-pointer disabled:opacity-50"
-                            />
-                            <span className="text-[10px] text-slate-300 leading-tight">{label}</span>
-                          </label>
-                          <button
-                            type="button"
+                        <label className="flex items-center gap-2 min-w-0 cursor-pointer">
+                          <input
+                            type="color"
+                            value={String(st[key]).toLowerCase()}
                             disabled={sharedKeys.includes(key)}
-                            onClick={() => changeDocStyle({ [key]: VIRAL_CLASSIC_STYLE[key] })}
-                            title={`Volver al color clásico: ${colourNames[key].toLowerCase()} (${VIRAL_CLASSIC_STYLE[key]})`}
-                            className={`shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] cursor-pointer ${
-                              String(st[key]).toUpperCase() === VIRAL_CLASSIC_STYLE[key]
-                                ? 'border-amber-400 text-amber-200'
-                                : 'border-slate-700 text-slate-400 hover:border-slate-500'
-                            }`}
-                          >
-                            <span
-                              className="inline-block w-3 h-3 rounded-sm border border-black/40"
-                              style={{ background: VIRAL_CLASSIC_STYLE[key] }}
-                            />
-                            ↺ {colourNames[key]}
-                          </button>
-                        </div>
+                            title={sharedKeys.includes(key) ? sharedTip : undefined}
+                            onChange={(e) => changeDocStyle({ [key]: e.target.value })}
+                            className="w-8 h-7 shrink-0 bg-transparent border border-slate-700 rounded cursor-pointer disabled:opacity-50"
+                          />
+                          <span className="text-[10px] text-slate-300 leading-tight">{label}</span>
+                        </label>
                       );
                       return (
                         <div className="space-y-2 pt-2 border-t border-slate-800">
@@ -5946,7 +5921,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                           {/* The four colours in two groups, with a sample of where each one goes */}
                           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2 space-y-2">
                             <p className="text-[10px] text-slate-400 leading-snug">
-                              Toca el cuadro de color para elegir otro. El botón de al lado vuelve al color clásico.
+                              Toca un cuadro de color para cambiarlo.
                             </p>
                             <div>
                               <span className="block text-[10px] font-bold text-amber-200 mb-1">Colores del título</span>
