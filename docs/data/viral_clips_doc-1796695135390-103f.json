@@ -16,7 +16,7 @@
     "outline": "thin",
     "shadow": "wide",
     "titleAnimation": "words",
-    "captionAnimation": "fill",
+    "captionAnimation": "highlight",
     "titleShrink": "slow",
     "captionEdge": "tinted",
     "source": "gemini",
