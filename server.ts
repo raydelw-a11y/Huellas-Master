@@ -21322,7 +21322,8 @@ app.post('/api/flow/accept-initial-image-as-broll', handleAcceptInitialImageAsBr
 const ARCHIVE_HTTP_USER_AGENT = 'HuellasMaster/1.0 (documentary archive image search)';
 const ARCHIVE_SEARCH_TIMEOUT_MS = 12000;
 // The loc.gov JSON search answers in 15-60 s when the query is not cached (measured 12/08/2026)
-const ARCHIVE_LOC_SEARCH_TIMEOUT_MS = 40000;
+// loc.gov often takes ~30 s per search (12/09/2026): give it time and ask it one search at a time
+const ARCHIVE_LOC_SEARCH_TIMEOUT_MS = 90000;
 const ARCHIVE_DOWNLOAD_TIMEOUT_MS = 45000;
 const ARCHIVE_DOWNLOAD_MAX_BYTES = 60 * 1024 * 1024;
 const ARCHIVE_MIN_SOURCE_WIDTH = 1200;
@@ -21702,13 +21703,28 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any): P
     wikimedia_commons: [],
     library_of_congress: [],
   };
-  // All terms and both archives at once (the slow loc.gov search must not add up term after term)
-  const runs = terms.flatMap((term, ti) => [
-    { label: 'Wikimedia Commons', term, ti, p: searchCommonsArchiveImages(term) },
-    { label: 'Library of Congress', term, ti, p: searchLocArchiveImages(term) },
-  ]);
-  const settled = await Promise.allSettled(runs.map((r) => r.p));
-  settled.forEach((s, i) => {
+  // Commons answers fast and takes every term at once; loc.gov is slow and times out when it gets several searches
+  // together, so its searches go one after another (12/09/2026)
+  const runPass = async (passTerms: string[], tiBase: number) => {
+    const runs = passTerms.map((term, i) => ({ label: 'Wikimedia Commons', term, ti: tiBase + i, p: searchCommonsArchiveImages(term) }));
+    const locRuns = passTerms.map((term, i) => ({ label: 'Library of Congress', term, ti: tiBase + i, p: null as any }));
+    const locChain = (async () => {
+      const out: PromiseSettledResult<ArchiveSearchHit[]>[] = [];
+      for (const r of locRuns) {
+        try {
+          out.push({ status: 'fulfilled', value: await searchLocArchiveImages(r.term) });
+        } catch (reason) {
+          out.push({ status: 'rejected', reason });
+        }
+      }
+      return out;
+    })();
+    const settledCommons = await Promise.allSettled(runs.map((r) => r.p));
+    const settledLoc = await locChain;
+    return { runs: [...runs, ...locRuns], settled: [...settledCommons, ...settledLoc] };
+  };
+  let kept = 0;
+  const takePass = ({ runs, settled }: Awaited<ReturnType<typeof runPass>>) => settled.forEach((s, i) => {
     const run = runs[i];
     outcome.providerCalls++;
     if (s.status === 'fulfilled') {
@@ -21722,6 +21738,7 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any): P
         }
         hit._rel += run.ti * 30;
         byProvider[hit.provider].push(hit);
+        kept++;
       }
     } else {
       outcome.providerErrors++;
@@ -21729,6 +21746,20 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any): P
       outcome.warnings.push(`${run.label} («${run.term}»): ${String(s.reason?.message || s.reason).slice(0, 120)}`);
     }
   });
+  takePass(await runPass(terms, 0));
+  // Nothing usable: the same ideas shorter and without years ("World Trade Center concourse 1999" finds nothing
+  // at loc.gov, "World Trade Center concourse" does), ranked after the original terms
+  if (kept < 3) {
+    const shorter: string[] = [];
+    for (const t of terms) {
+      const noYear = t.replace(/\b(1\d{3}|20\d\d)s?\b/g, ' ').replace(/\s+/g, ' ').trim();
+      const firstWords = noYear.split(' ').slice(0, 3).join(' ');
+      for (const c of [noYear, firstWords]) {
+        if (c.length >= 4 && c.split(' ').length >= 2 && ![...terms, ...shorter].some((x) => x.toLowerCase() === c.toLowerCase())) shorter.push(c);
+      }
+    }
+    if (shorter.length) takePass(await runPass(shorter.slice(0, 4), terms.length + 1));
+  }
   const score = (h: ArchiveSearchHit) => {
     // A Library of Congress hit with a IIIF master is usually far larger than its listed 1024 px copy
     const px = Math.max(Number(h.width || 0), Number(h.height || 0), h._iiif?.length ? 3000 : 0);
