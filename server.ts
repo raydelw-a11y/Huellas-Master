@@ -32810,6 +32810,10 @@ async function saveViralTrailerToFolder(tid: string): Promise<{ savedInDocFolder
       });
     } catch {}
   }
+  // The copy must be whole before it counts as saved
+  const copied = fs.existsSync(saved) ? fs.statSync(saved).size : -1;
+  if (copied !== fs.statSync(src).size) throw new Error('La copia en 07_Viral_Clips quedó incompleta: vuelve a pulsar «Guardar el tráiler».');
+  console.log(`[Tráiler] ${tid} guardado en 07_Viral_Clips: ${path.basename(saved)} (${(copied / 1e6).toFixed(1)} MB)`);
   const change = { savedInDocFolder: saved, saved: true, savedAt: Date.now() };
   writeFileAtomicUtf8(stateFile, JSON.stringify({ ...readJsonSafe(stateFile), ...change }));
   scheduleViralTrailerPublicCopy(tid);
@@ -34307,7 +34311,14 @@ app.get('/api/viral-clips/trailer', (req, res) => {
   res.json({
     ok: true,
     slot,
-    trailer: file && fs.existsSync(file) ? state : null,
+    // Marked saved but its copy is no longer in 07_Viral_Clips (12/10/2026: one vanished minutes after being saved):
+    // the page shows it as not saved, so «Guardar» puts it there again
+    trailer:
+      file && fs.existsSync(file)
+        ? state.saved === true && state.savedInDocFolder && !fs.existsSync(String(state.savedInDocFolder))
+          ? { ...state, saved: false, savedCopyMissing: true }
+          : state
+        : null,
     job: viralTrailerJobs.get(tid) || null,
     // The script being reviewed (Gemini's or the edited one); the finished trailer keeps the one it was built from
     draft: readJsonSafe(viralTrailerDraftFile(tid)) || null,
