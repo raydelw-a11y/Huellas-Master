@@ -54,7 +54,9 @@ import { viralStyleWithDocDesign, viralTitleFollowsDocDesign } from '../utils/sh
 import { DOC_GRAPHIC_KIND_LABEL, resolveSpokenAnchors, sanitizeDocGraphics, type DocGraphic } from '../utils/docGraphics';
 import {
   VIRAL_GRAPHIC_SKIP_LABEL,
+  buildViralGraphicsTranslationRequest,
   graphicTouchesClip,
+  readViralGraphicsTranslation,
   localizeViralGraphics,
   planViralClipGraphics,
   type ViralGraphicTextsById,
@@ -2179,12 +2181,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     if (sourceMode === 'doc' && selectedDocId) viralClipsDocIdRef.current = selectedDocId;
     let parsedList: any[] = [];
     let parsedStyle: ViralDocStyle | null = null;
+    let parsedGraphicsText: any = null;
     try {
       const raw = String(text || '');
       const startIdx = raw.indexOf('{');
       const endIdx = raw.lastIndexOf('}');
       const parsed = startIdx >= 0 && endIdx > startIdx ? JSON.parse(raw.slice(startIdx, endIdx + 1)) : null;
       parsedList = Array.isArray(parsed?.clips) ? parsed.clips : [];
+      parsedGraphicsText = parsed?.graphicsText && typeof parsed.graphicsText === 'object' ? parsed.graphicsText : null;
       // The word being spoken takes the colour of the title's last line (the user's rule, 12/07/2026); it stays
       // changeable by hand afterwards
       parsedStyle =
@@ -2200,16 +2204,36 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     } catch {
       parsedList = [];
     }
+    // The graphics' texts in the other language came with the clips (12/09/2026): kept for the clips in it
+    let styleNote = '';
+    if (parsedGraphicsText && sourceMode === 'doc' && selectedDocId && viralGraphicsCfg.docId === selectedDocId) {
+      const gLang: ViralLang = docLanguage === 'en' ? 'es' : 'en';
+      const got = readViralGraphicsTranslation(parsedGraphicsText, viralGraphicsCfg.list);
+      const n = Object.keys(got).length;
+      if (n > 0) {
+        const docId = selectedDocId;
+        setViralGraphicsCfg((prev) =>
+          prev.docId === docId
+            ? { ...prev, textsByLang: { ...(prev.textsByLang || {}), [gLang]: { ...(prev.textsByLang?.[gLang] || {}), ...got } } }
+            : prev
+        );
+        fetch(viralApi('/api/viral-clips/graphics'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ docId, textsByLang: { [gLang]: got } }),
+        }).catch(() => {});
+        styleNote += ` ${n} gráfico${n === 1 ? '' : 's'} del documental ya ${n === 1 ? 'tiene' : 'tienen'} su texto en ${gLang === 'en' ? 'inglés' : 'español'}.`;
+      }
+    }
     // The documentary's design, when Gemini sends one and it is not fixed: never the whole combination of
     // another documentary (its animations change if it comes out identical)
-    let styleNote = '';
     if (parsedStyle && sourceMode === 'doc' && !docStyleLockedRef.current) {
       const unique = makeViralStyleUnique(
         parsedStyle,
         otherDocStylesRef.current.map((o) => viralStyleSignature(o.style))
       );
       setDocStyle(unique.style);
-      styleNote = ` Diseño propio: ${viralFontById(unique.style.titleFont).label}.`;
+      styleNote += ` Diseño propio: ${viralFontById(unique.style.titleFont).label}.`;
     }
     const styleOnlyOrder = Boolean(geminiViralOrderRef.current?.styleOnly);
     if (styleOnlyOrder || (parsedStyle && parsedList.length === 0)) {
@@ -4401,6 +4425,39 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   const styleRequest = wantsStyle
                     ? buildViralStyleRequest((await fetchOtherDocStyles()).map((o) => ({ title: o.title, style: o.style })))
                     : '';
+                  // The documentary's graphics without their text in the other language come back with it, for
+                  // the clips published in that language (12/09/2026)
+                  const graphicsLang: ViralLang = docLanguage === 'en' ? 'es' : 'en';
+                  const graphicsToTranslate =
+                    sourceMode === 'doc' && viralGraphicsCfg.docId === selectedDocId && !viralGraphicsCfg.off
+                      ? localizeViralGraphics(viralGraphicsCfg.list, viralGraphicsCfg.textsByLang?.[graphicsLang], graphicsLang).missing
+                      : [];
+                  let otherTrack: TranscriptSegmentItem[] | null =
+                    langTranscript && langTranscript.docId === selectedDocId && langTranscript.lang === graphicsLang && langTranscript.aligned
+                      ? langTranscript.segments
+                      : null;
+                  if (!otherTrack && graphicsToTranslate.length > 0) {
+                    try {
+                      const r = await fetch(
+                        viralApi(`/api/viral-clips/lang-transcript?docId=${encodeURIComponent(selectedDocId)}&lang=${graphicsLang}`),
+                        { cache: 'no-store' }
+                      );
+                      const data = r.ok ? await r.json() : null;
+                      if (data?.aligned && Array.isArray(data.segments) && data.segments.length) otherTrack = data.segments;
+                    } catch {}
+                  }
+                  const graphicsRequest = buildViralGraphicsTranslationRequest(
+                    graphicsToTranslate,
+                    graphicsLang,
+                    otherTrack
+                      ? (g) =>
+                          (otherTrack || [])
+                            .filter((sg) => sg.end >= g.startSec - 10 && sg.start <= g.startSec + 8)
+                            .slice(0, 5)
+                            .map((sg) => sg.text)
+                            .join(' ')
+                      : undefined
+                  );
                   const minDur =
                     targetDurationRange === '15_30' ? 18 : targetDurationRange === '60_90' ? 62 : 30;
                   const maxDur =
@@ -4442,7 +4499,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     targetDurationRange === '60_90'
                       ? ' (HARD MINIMUM: never a clip under 62 seconds, because TikTok only pays for videos longer than one minute; reach the length with more real content of the same story, joining pieces if needed, never with filler)'
                       : ''
-                  }.${publishedBlock} CLIP STRUCTURE: a clip is built from 1 to 4 pieces ("segments") of the transcript, ALWAYS in chronological order (never a flash-forward, hook teaser or any later moment placed before an earlier one). Use several pieces only when cutting out filler, a tangent or a slow passage makes the clip stronger: skip what is in between and keep the best lines. Every piece starts at the beginning of a phrase and ends at the end of a phrase (never in the middle of a sentence), is at least 4 seconds long, and the pieces together must read as one clear, self-contained story. FORBIDDEN LINES (never inside any piece, not even partly): the documentary's YouTube hook that promises what the video will show ("En los próximos minutos descubrirás…" and whatever that sentence goes on to say), the full channel call ("Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete…"), the short slogan ("Cada historia deja una huella. Aquí seguimos sus rastros."), and the closing invitation ("Déjanos saber en los comentarios…"), and their English versions in an English transcript. End the piece before such a line or start it after; a clip must never open, close or pass through one of them. The first piece opens with the strongest possible line, because the first 3 seconds decide whether people keep watching. If the moment already works as one continuous stretch, use a single piece. The clip length is the SUM of its pieces. CRITICAL OUTPUT LANGUAGE REQUIREMENT: Return ONLY a valid JSON object (no markdown commentary) where all audience-facing text fields ("title", "viralityReason", "hookBannerText", "socialCaption", "hashtags", "pinnedComment") are written in Neutral Spanish, and every clip ALSO carries "en", the same five publication texts written natively in American English for an English-speaking audience (each clip is published in Spanish or in English; not a word-for-word translation, same rules as below: "hookBannerText" UPPERCASE max 55 characters, exactly 5 hashtags of EXACTLY TWO English words in CamelCase, "pinnedComment" starting with one emoji): {"clips":[{"title":"...","viralityScore":96,"viralityReason":"...","segments":[{"startSec":120.5,"endSec":138.2},{"startSec":146.0,"endSec":171.4}],"hookBannerText":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"...","en":{"title":"...","hookBannerText":"...","socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree #WordFour #WordFive","pinnedComment":"..."}}]}. EVERY clip has its OWN publication text, written for that clip only, for a COLD VIEWER who has never seen the channel or the documentary and scrolls past in 2 seconds: every text must say WHERE and WHEN (or WHO) it happens and why it matters, never vague abstractions like "El lujo mortal" or "La gran paradoja", never pronouns or references that only make sense inside the documentary ("él", "esto", "la fortaleza" without naming it). "hookBannerText" is the on-screen title shown during the first 8 seconds (UPPERCASE, max 55 characters): it names the concrete place/era or protagonist AND the intrigue, e.g. "PARÍS, AÑO 1200: EL LUJO QUE ENVENENABA A LOS REYES". "title" is a clear headline for that clip (max 70 characters), also with place/era or protagonist, used only as the clip name and NEVER repeated inside the description. "socialCaption" is 2 or 3 short sentences in this order: (1) the context in one line (where, when, who, e.g. "En el París del año 1200, dentro de la fortaleza del Louvre…"), (2) the specific fact or revelation this clip shows, (3) an open question or curiosity gap about what the full documentary explains, so the viewer wants to watch it; it must not start with or contain the title, and it must NOT include links or invitations like "mira el video completo" or "enlace en la bio" (a fixed closing paragraph with that invitation is added automatically). "hashtags" holds EXACTLY 5 hashtags specific to that clip (no generic repeats across all clips, never more than 5, never fewer), and EVERY hashtag is made of EXACTLY TWO Spanish words joined in CamelCase with no spaces or accents (e.g. #HistoriaMedieval #EdadMedia #DatosCuriosos), never a single-word hashtag like #Historia or #Reels. "pinnedComment" is the comment the channel pins under that clip: 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the clip's topic that makes people want to answer (an opinion, a choice, or "¿sabías que…?"), and nothing else: it must NOT mention YouTube, the channel, the full documentary or any link (the page adds that where it belongs); no hashtags, different for every clip.${styleRequest} TIMESTAMPED TRANSCRIPT: ${formattedTranscript}`;
+                  }.${publishedBlock} CLIP STRUCTURE: a clip is built from 1 to 4 pieces ("segments") of the transcript, ALWAYS in chronological order (never a flash-forward, hook teaser or any later moment placed before an earlier one). Use several pieces only when cutting out filler, a tangent or a slow passage makes the clip stronger: skip what is in between and keep the best lines. Every piece starts at the beginning of a phrase and ends at the end of a phrase (never in the middle of a sentence), is at least 4 seconds long, and the pieces together must read as one clear, self-contained story. FORBIDDEN LINES (never inside any piece, not even partly): the documentary's YouTube hook that promises what the video will show ("En los próximos minutos descubrirás…" and whatever that sentence goes on to say), the full channel call ("Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete…"), the short slogan ("Cada historia deja una huella. Aquí seguimos sus rastros."), and the closing invitation ("Déjanos saber en los comentarios…"), and their English versions in an English transcript. End the piece before such a line or start it after; a clip must never open, close or pass through one of them. The first piece opens with the strongest possible line, because the first 3 seconds decide whether people keep watching. If the moment already works as one continuous stretch, use a single piece. The clip length is the SUM of its pieces. CRITICAL OUTPUT LANGUAGE REQUIREMENT: Return ONLY a valid JSON object (no markdown commentary) where all audience-facing text fields ("title", "viralityReason", "hookBannerText", "socialCaption", "hashtags", "pinnedComment") are written in Neutral Spanish, and every clip ALSO carries "en", the same five publication texts written natively in American English for an English-speaking audience (each clip is published in Spanish or in English; not a word-for-word translation, same rules as below: "hookBannerText" UPPERCASE max 55 characters, exactly 5 hashtags of EXACTLY TWO English words in CamelCase, "pinnedComment" starting with one emoji): {"clips":[{"title":"...","viralityScore":96,"viralityReason":"...","segments":[{"startSec":120.5,"endSec":138.2},{"startSec":146.0,"endSec":171.4}],"hookBannerText":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"...","en":{"title":"...","hookBannerText":"...","socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree #WordFour #WordFive","pinnedComment":"..."}}]}. EVERY clip has its OWN publication text, written for that clip only, for a COLD VIEWER who has never seen the channel or the documentary and scrolls past in 2 seconds: every text must say WHERE and WHEN (or WHO) it happens and why it matters, never vague abstractions like "El lujo mortal" or "La gran paradoja", never pronouns or references that only make sense inside the documentary ("él", "esto", "la fortaleza" without naming it). "hookBannerText" is the on-screen title shown during the first 8 seconds (UPPERCASE, max 55 characters): it names the concrete place/era or protagonist AND the intrigue, e.g. "PARÍS, AÑO 1200: EL LUJO QUE ENVENENABA A LOS REYES". "title" is a clear headline for that clip (max 70 characters), also with place/era or protagonist, used only as the clip name and NEVER repeated inside the description. "socialCaption" is 2 or 3 short sentences in this order: (1) the context in one line (where, when, who, e.g. "En el París del año 1200, dentro de la fortaleza del Louvre…"), (2) the specific fact or revelation this clip shows, (3) an open question or curiosity gap about what the full documentary explains, so the viewer wants to watch it; it must not start with or contain the title, and it must NOT include links or invitations like "mira el video completo" or "enlace en la bio" (a fixed closing paragraph with that invitation is added automatically). "hashtags" holds EXACTLY 5 hashtags specific to that clip (no generic repeats across all clips, never more than 5, never fewer), and EVERY hashtag is made of EXACTLY TWO Spanish words joined in CamelCase with no spaces or accents (e.g. #HistoriaMedieval #EdadMedia #DatosCuriosos), never a single-word hashtag like #Historia or #Reels. "pinnedComment" is the comment the channel pins under that clip: 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the clip's topic that makes people want to answer (an opinion, a choice, or "¿sabías que…?"), and nothing else: it must NOT mention YouTube, the channel, the full documentary or any link (the page adds that where it belongs); no hashtags, different for every clip.${styleRequest}${graphicsRequest} TIMESTAMPED TRANSCRIPT: ${formattedTranscript}`;
                   // A documentary's order goes to ITS Gemini chat (same conversation as its stages, so Gemini
                   // knows the documentary); other sources (MP4, YouTube link) use a new chat. The answer comes back
                   // to this screen (VIRAL_CLIPS_GEMINI_STAGE), never into a stage.
@@ -6010,7 +6067,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         <p className="text-[11px] text-amber-200 bg-amber-950/40 border border-amber-700/50 rounded-lg px-2 py-1">
                           ⚠️ {here.length === 1 ? 'Un gráfico de este trozo no tiene' : `${here.length} gráficos de este trozo no tienen`} su texto en{' '}
                           {selectedClipLang === 'en' ? 'inglés' : 'español'} y no {here.length === 1 ? 'sale' : 'salen'} en el clip:{' '}
-                          {here.map((g) => `«${graphicText(g).slice(0, 40)}»`).join(', ')}
+                          {here.map((g) => `«${graphicText(g).slice(0, 40)}»`).join(', ')}. Gemini los trae en el próximo pedido de clips.
                         </p>
                       ) : null;
                     })()}

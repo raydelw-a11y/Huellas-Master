@@ -441,6 +441,63 @@ export function localizeViralGraphics(
   return { graphics: out, missing };
 }
 
+/** The fields of a graphic that hold words of one language (the ones a translation gives). */
+const LANG_FIELDS: Partial<Record<DocGraphic['kind'], string[]>> = {
+  date_card: ['line1', 'line2'],
+  quote_card: ['quote', 'highlight', 'source'],
+  thesis_card: ['oldText', 'newText'],
+  stamp: ['text'],
+  name_tag: ['role'],
+  route_map: ['label'],
+};
+
+/**
+ * The part of the Viral Clips order to Gemini that asks for the graphics' texts in the other language
+ * (12/09/2026: the graphics come with their version for the clips, no button). Empty when none is missing.
+ * `narrationNear` gives, when the other language's track is at hand, its sentences around each graphic, so
+ * Gemini can copy the words the graphic enters on.
+ */
+export function buildViralGraphicsTranslationRequest(
+  missing: DocGraphic[],
+  lang: 'es' | 'en',
+  narrationNear?: (g: DocGraphic) => string
+): string {
+  if (!missing.length) return '';
+  const langName = lang === 'en' ? 'American English' : 'Neutral Spanish';
+  const items = missing.slice(0, 150).map((g) => {
+    const item: Record<string, string> = { id: g.id, kind: g.kind };
+    for (const k of LANG_FIELDS[g.kind] || []) {
+      const v = String((g as any)[k] || '').trim();
+      if (v) item[k] = v;
+    }
+    if ((g as any).anchorSpoken) item.spokenOn = String((g as any).anchorSpoken);
+    const near = narrationNear ? narrationNear(g).trim() : '';
+    if (near) item.narrationInTarget = near;
+    return item;
+  });
+  return ` ON-SCREEN GRAPHICS OF THE DOCUMENTARY: the clips are also published in ${langName}, and these graphics appear inside them, so ALSO add at the top level of the same JSON object the key "graphicsText": { "<id>": { the same fields written in ${langName} } } with one entry for EVERY graphic listed below. Keep the meaning, the length and the tone; keep ALL CAPS where the original is in caps. date_card: "line1" in that language's date style (${
+    lang === 'en' ? '"Año 1637" -> "Year 1637", "16 de julio de 1561" -> "July 16, 1561"' : '"Year 1637" -> "Año 1637", "July 16, 1561" -> "16 de julio de 1561"'
+  }) and "line2" if present (place names in their usual form in that language). stamp: "text" (short). thesis_card: "oldText" and "newText". quote_card: "quote" (faithful translation of the historical quote), "highlight" only if present (an exact piece of your translated quote) and "source" (author, translated title of the work, year). name_tag: "role" only, index-card style "Role, Place" with no articles (the name is never translated). route_map: "label". When an item has "narrationInTarget", also give "anchorSpoken": 2 to 7 consecutive words copied EXACTLY from it that say what "spokenOn" says (omit it when there are none). GRAPHICS: ${JSON.stringify(items)}`;
+}
+
+/** The graphics' texts in Gemini's answer, kept only for known graphics and their own fields. */
+export function readViralGraphicsTranslation(raw: any, graphics: DocGraphic[]): ViralGraphicTextsById {
+  const out: ViralGraphicTextsById = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const g of graphics) {
+    const t = raw[g.id];
+    if (!t || typeof t !== 'object') continue;
+    const f: Record<string, string> = {};
+    for (const k of [...(LANG_FIELDS[g.kind] || []), 'anchorSpoken']) {
+      const v = typeof t[k] === 'string' ? t[k].trim() : '';
+      if (v) f[k] = v.slice(0, 400);
+    }
+    if (g.kind === 'quote_card' && f.highlight && f.quote && !f.quote.includes(f.highlight)) delete f.highlight;
+    if (Object.keys(f).some((k) => k !== 'anchorSpoken')) out[g.id] = f;
+  }
+  return out;
+}
+
 export const VIRAL_GRAPHIC_SKIP_LABEL: Record<ViralGraphicSkipReason, string> = {
   hidden: 'apagado',
   outside: 'cae en un trozo que el clip salta',
