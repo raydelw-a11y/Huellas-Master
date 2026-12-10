@@ -1790,7 +1790,6 @@
         "videoAuditStatus": "idle",
         "discardedVideoFileName": "11_Create_an_image_in_16_Broll_4K.mp4",
         "videoDiscardedAt": 1796875530676,
-        "videoFrames": [],
         "brollOrigin": "ai",
         "archiveImage": {
           "provider": "wikimedia_commons",
@@ -2968,7 +2967,6 @@
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "promptUpdatedAt": 1796875586470,
         "videoAuditStatus": "approved",
-        "videoFrames": [],
         "brollOrigin": "archive",
         "archiveImage": {
           "provider": "wikimedia_commons",
@@ -4304,7 +4302,6 @@
         "videoAuditStatus": "approved",
         "discardedVideoFileName": "145_Create_an_image_in_16_Broll_4K.mp4",
         "videoDiscardedAt": 1796875600828,
-        "videoFrames": [],
         "brollOrigin": "ai",
         "archiveImage": {
           "provider": "wikimedia_commons",
