@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-10T13:01:41.211Z",
+    "updatedAt": "2026-12-10T13:10:33.336Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796907701211",
+      "PROMPTS_RESTORED_AT": "1796908233336",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]"
     },
@@ -1621,9 +1621,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-2-1796794678950-2",
@@ -1651,9 +1649,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-3-1796794678951-3",
@@ -1682,9 +1678,7 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1796879713110,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "promptUpdatedAt": 1796879713110
       },
       {
         "id": "clip-4-1796794678951-4",
@@ -1712,9 +1706,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-5-1796794678951-5",
@@ -1742,9 +1734,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-6-1796794678951-6",
@@ -1772,9 +1762,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-7-1796794678951-7",
@@ -1802,9 +1790,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-8-1796794678951-8",
@@ -1832,9 +1818,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-9-1796794678951-9",
@@ -1862,9 +1846,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-10-1796794678951-10",
@@ -1892,9 +1874,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-11-1796794678951-11",
@@ -1924,6 +1904,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
+        "videoFrames": [],
         "videoAuditStatus": "approved",
         "promptUpdatedAt": 1796877630981,
         "brollOrigin": "archive",
@@ -2047,9 +2028,7 @@
           "Lower Manhattan underground concourse"
         ],
         "archiveStatus": "found",
-        "archiveUpdatedAt": 1796877631654,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "archiveUpdatedAt": 1796877631654
       },
       {
         "id": "clip-12-1796794678951-12",
@@ -2077,9 +2056,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-13-1796794678951-13",
@@ -2107,9 +2084,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-14-1796794678951-14",
@@ -2137,9 +2112,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-15-1796794678951-15",
@@ -2167,9 +2140,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-16-1796794678951-16",
@@ -2199,9 +2170,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-17-1796794678951-17",
@@ -2229,9 +2198,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.82,
         "reframeReason": "Paneo dinámico IA (82% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-18-1796794678952-18",
@@ -2259,9 +2226,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.57,
         "reframeReason": "Enfoque inteligente IA en tercio derecho (83%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-19-1796794678952-19",
@@ -2289,9 +2254,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.78,
         "reframeReason": "Paneo dinámico IA (22% → 73%) entre dos sujetos (Izq → Der)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-20-1796794678952-20",
@@ -2319,9 +2282,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Enfoque inteligente IA en tercio derecho (71%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-21-1796794678952-21",
@@ -2349,9 +2310,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditStatus": "approved"
       },
       {
         "id": "clip-22-1796794678952-22",
@@ -2728,9 +2687,7 @@
           "Hudson River piers Lower Manhattan 1965"
         ],
         "archiveStatus": "found",
-        "archiveUpdatedAt": 1796877689649,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "archiveUpdatedAt": 1796877689649
       },
       {
         "id": "clip-41-1796794678953-41",
@@ -3291,6 +3248,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "videoFrames": [],
         "videoAuditStatus": "approved",
         "promptUpdatedAt": 1796875586470,
         "brollOrigin": "archive",
@@ -3357,9 +3315,7 @@
           "Lower Manhattan foundation excavation 1967"
         ],
         "archiveStatus": "found",
-        "archiveUpdatedAt": 1796875587420,
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "archiveUpdatedAt": 1796875587420
       },
       {
         "id": "clip-73-1796794678955-73",
@@ -4626,6 +4582,7 @@
         "brollCameraMotion": "zoom_out",
         "videoDiscardOverriddenAt": 1796875047766,
         "videoSavedAt": 1796875047766,
+        "videoFrames": [],
         "videoAuditStatus": "approved",
         "discardedVideoFileName": "145_Create_an_image_in_16_Broll_4K.mp4",
         "videoDiscardedAt": 1796875600828,
@@ -4827,7 +4784,7 @@
         "brollCameraMotion": "zoom_in"
       },
       {
-        "id": "clip-151-1796876938837-c22j",
+        "id": "clip-151-1796908232959-bnh1",
         "clipNumber": 151,
         "timeRange": "20:00 - 20:08",
         "cameraSelection": "",
@@ -4844,7 +4801,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-152-1796876938840-mhx2",
+        "id": "clip-152-1796908232962-rla3",
         "clipNumber": 152,
         "timeRange": "20:08 - 20:16",
         "cameraSelection": "",
@@ -4861,7 +4818,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-153-1796876938842-lzy4",
+        "id": "clip-153-1796908232965-vd8s",
         "clipNumber": 153,
         "timeRange": "20:16 - 20:24",
         "cameraSelection": "",
@@ -4878,7 +4835,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-154-1796876938845-kfvm",
+        "id": "clip-154-1796908232967-8pfg",
         "clipNumber": 154,
         "timeRange": "20:24 - 20:32",
         "cameraSelection": "",
@@ -4895,7 +4852,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-155-1796876938847-okvl",
+        "id": "clip-155-1796908232969-1h0o",
         "clipNumber": 155,
         "timeRange": "20:32 - 20:40",
         "cameraSelection": "",
@@ -4912,7 +4869,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-156-1796876938849-oc4s",
+        "id": "clip-156-1796908232972-upgr",
         "clipNumber": 156,
         "timeRange": "20:40 - 20:48",
         "cameraSelection": "",
@@ -4929,7 +4886,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-157-1796876938851-1zsx",
+        "id": "clip-157-1796908232974-rugz",
         "clipNumber": 157,
         "timeRange": "20:48 - 20:56",
         "cameraSelection": "",
@@ -4946,7 +4903,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-158-1796876938854-hr5s",
+        "id": "clip-158-1796908232977-0gvd",
         "clipNumber": 158,
         "timeRange": "20:56 - 21:04",
         "cameraSelection": "",
@@ -4963,7 +4920,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-159-1796876938856-q00b",
+        "id": "clip-159-1796908232980-la9h",
         "clipNumber": 159,
         "timeRange": "21:04 - 21:12",
         "cameraSelection": "",
@@ -4980,7 +4937,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-160-1796876938858-gtrx",
+        "id": "clip-160-1796908232982-6chn",
         "clipNumber": 160,
         "timeRange": "21:12 - 21:20",
         "cameraSelection": "",
@@ -4997,7 +4954,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-161-1796876938860-ap4h",
+        "id": "clip-161-1796908232984-00jc",
         "clipNumber": 161,
         "timeRange": "21:20 - 21:28",
         "cameraSelection": "",
@@ -5014,7 +4971,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-162-1796876938862-zzxu",
+        "id": "clip-162-1796908232986-5x7y",
         "clipNumber": 162,
         "timeRange": "21:28 - 21:36",
         "cameraSelection": "",
@@ -5031,7 +4988,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-163-1796876938864-yc8v",
+        "id": "clip-163-1796908232988-0hyg",
         "clipNumber": 163,
         "timeRange": "21:36 - 21:44",
         "cameraSelection": "",
@@ -5048,7 +5005,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-164-1796876938866-jija",
+        "id": "clip-164-1796908232990-k0gk",
         "clipNumber": 164,
         "timeRange": "21:44 - 21:52",
         "cameraSelection": "",
@@ -5065,7 +5022,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-165-1796876938868-imcg",
+        "id": "clip-165-1796908232993-b3g4",
         "clipNumber": 165,
         "timeRange": "21:52 - 22:00",
         "cameraSelection": "",
@@ -5082,7 +5039,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-166-1796876938871-xl0j",
+        "id": "clip-166-1796908232995-12pp",
         "clipNumber": 166,
         "timeRange": "22:00 - 22:08",
         "cameraSelection": "",
@@ -5099,7 +5056,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-167-1796876938874-1ljh",
+        "id": "clip-167-1796908232997-x4o4",
         "clipNumber": 167,
         "timeRange": "22:08 - 22:16",
         "cameraSelection": "",
@@ -5118,7 +5075,7 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor."
       },
       {
-        "id": "clip-168-1796876938874-g7tk",
+        "id": "clip-168-1796908232998-akk0",
         "clipNumber": 168,
         "timeRange": "22:16 - 22:24",
         "cameraSelection": "",
@@ -5135,7 +5092,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-169-1796876938877-yyxi",
+        "id": "clip-169-1796908233001-afik",
         "clipNumber": 169,
         "timeRange": "22:24 - 22:32",
         "cameraSelection": "",
@@ -5152,7 +5109,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-170-1796876938879-q6o1",
+        "id": "clip-170-1796908233003-6l0q",
         "clipNumber": 170,
         "timeRange": "22:32 - 22:40",
         "cameraSelection": "",
@@ -5169,7 +5126,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-171-1796876938882-d44z",
+        "id": "clip-171-1796908233006-30tu",
         "clipNumber": 171,
         "timeRange": "22:40 - 22:48",
         "cameraSelection": "",
@@ -5186,7 +5143,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-172-1796876938884-793j",
+        "id": "clip-172-1796908233008-z61t",
         "clipNumber": 172,
         "timeRange": "22:48 - 22:56",
         "cameraSelection": "",
@@ -5203,7 +5160,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-173-1796876938886-mzjj",
+        "id": "clip-173-1796908233011-2xf0",
         "clipNumber": 173,
         "timeRange": "22:56 - 23:04",
         "cameraSelection": "",
@@ -5220,7 +5177,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-174-1796876938889-08jh",
+        "id": "clip-174-1796908233013-w89y",
         "clipNumber": 174,
         "timeRange": "23:04 - 23:12",
         "cameraSelection": "",
@@ -5237,7 +5194,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-175-1796876938891-9vl5",
+        "id": "clip-175-1796908233015-s4yx",
         "clipNumber": 175,
         "timeRange": "23:12 - 23:20",
         "cameraSelection": "",
@@ -5254,7 +5211,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-176-1796876938894-1uf8",
+        "id": "clip-176-1796908233018-aurc",
         "clipNumber": 176,
         "timeRange": "23:20 - 23:28",
         "cameraSelection": "",
@@ -5271,7 +5228,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-177-1796876938896-h60r",
+        "id": "clip-177-1796908233021-f5pi",
         "clipNumber": 177,
         "timeRange": "23:28 - 23:36",
         "cameraSelection": "",
@@ -5293,7 +5250,7 @@
         "reviewedUpdatedAt": 1796875601579
       },
       {
-        "id": "clip-178-1796876938897-143q",
+        "id": "clip-178-1796908233021-zxms",
         "clipNumber": 178,
         "timeRange": "23:36 - 23:44",
         "cameraSelection": "",
@@ -5310,7 +5267,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-179-1796876938899-i53q",
+        "id": "clip-179-1796908233023-luls",
         "clipNumber": 179,
         "timeRange": "23:44 - 23:52",
         "cameraSelection": "",
@@ -5327,7 +5284,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-180-1796876938901-bwjd",
+        "id": "clip-180-1796908233026-0uny",
         "clipNumber": 180,
         "timeRange": "23:52 - 24:00",
         "cameraSelection": "",
@@ -5344,7 +5301,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-181-1796876938904-fl0x",
+        "id": "clip-181-1796908233028-sjrb",
         "clipNumber": 181,
         "timeRange": "24:00 - 24:08",
         "cameraSelection": "",
@@ -5361,7 +5318,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
-        "id": "clip-182-1796876938906-2bqk",
+        "id": "clip-182-1796908233030-9ha0",
         "clipNumber": 182,
         "timeRange": "24:08 - 24:17",
         "cameraSelection": "",
