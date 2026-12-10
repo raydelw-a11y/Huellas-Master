@@ -3624,6 +3624,33 @@ export function pickVideoAnalysisSections(
   return out.join('\n\n').slice(0, maxTotal);
 }
 
+/**
+ * Target duration that matches a recorded narration (12/09/2026): the voice plus the silent opening before it and
+ * the Intro/Outro that are on air, counted as the Stage 4 order counts them (the Option C trailer is not part of it).
+ * Returns null when the current target already matches within 15 s.
+ */
+export function targetDurationForRecordedVoice(
+  doc: DocumentaryProject,
+  voiceSec: number
+): { promptConfig: Record<string, string>; targetDurationSeconds: number } | null {
+  const voice = Number(voiceSec) || 0;
+  if (voice < 30) return null;
+  const { clip1Sec } = getStage1ClipDurations(doc);
+  const clip1TimelineSec = doc.clip1SyncMode === 'RALENTIZAR_CAPCUT' ? clip1Sec + 2 : Math.max(8, clip1Sec);
+  const entrySec = (isHookIntroPlacement(doc) ? 0 : clip1TimelineSec) + (isOfficialIntroShown(doc) ? 8 : 0);
+  const outroSec = isOfficialOutroShown(doc) ? 8 : 0;
+  const next = Math.round(voice + entrySec + outroSec);
+  if (Math.abs(next - (Number(doc.targetDurationSeconds) || 0)) <= 15) return null;
+  return {
+    targetDurationSeconds: next,
+    promptConfig: {
+      ...(doc.promptConfig || {}),
+      DURACION_TOTAL_SEGUNDOS: String(next),
+      DURACION_AJUSTADA_A_VOZ: 'SI',
+    },
+  };
+}
+
 export function buildStagePromptText(
   stageNumber: number,
   doc: DocumentaryProject,

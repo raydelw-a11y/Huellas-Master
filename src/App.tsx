@@ -279,6 +279,7 @@ import {
   PUBLIC_GITHUB_PAGES_URL,
   REMOTE_MAC_RELAY_URL,
   REMOTE_MAC_ACK_URL,
+  targetDurationForRecordedVoice,
 } from './utils/cloudSync';
 import {
   ConnectedAiTab,
@@ -312,7 +313,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:32 PM - 12/09/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:36 PM - 12/09/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -18444,8 +18445,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         cleanTrack.segmentTimings
       );
 
+      // The documentary's total duration follows the recorded narration (12/09/2026)
+      const durationFit = isFullDocScript ? targetDurationForRecordedVoice(latestDoc, measuredDur) : null;
       updateActiveDoc({
         ...(isFullDocScript ? { voiceoverScript: sanitizedScript } : {}),
+        ...(durationFit || {}),
         audioTracks: updatedTracks,
         masterAudioUrl: finalAudioUrl,
         ...(autoTl.sentences.length > 0
@@ -18535,7 +18539,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           )
         : { sentences: [], formatted: '', srt: '' };
 
+      const durationFit = scriptSource ? targetDurationForRecordedVoice(latestDoc, realDur) : null;
       updateActiveDoc({
+        ...(durationFit || {}),
         audioTracks: [newTrack, ...filteredPrev],
         masterAudioUrl: finalUrl,
         ...(autoTl.sentences.length > 0
