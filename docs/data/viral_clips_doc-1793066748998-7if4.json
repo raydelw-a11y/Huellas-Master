@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793066748998-7if4",
-  "savedAt": 1796842648155,
+  "savedAt": 1796927925610,
   "selectedClipId": "vc-1795362366209-0",
   "selectedClipAt": 1796453574044,
   "youtubeUrl": "https://youtu.be/ZJVaGxrCmlU",
@@ -26,7 +26,7 @@
     {
       "id": "vc-1795362366209-0",
       "rank": 1,
-      "title": "La dieta de lujo que enfermaba a los reyes del Louvre en el año 1200",
+      "title": "The Luxury Menu That Made the Kings of the Louvre Sick in 1200",
       "viralityScore": 98,
       "scoreBreakdown": {
         "hook": 95,
@@ -41,15 +41,15 @@
       "durationSec": 48,
       "hookTeaserStartSec": 541.4,
       "hookTeaserEndSec": 547.5,
-      "hookBannerText": "PARÍS, AÑO 1200: EL LUJO QUE ENFERMABA A LOS REYES",
+      "hookBannerText": "PARIS, 1200: THE LUXURY THAT MADE KINGS SICK",
       "storyTeaserDurationSec": 20,
-      "socialCaption": "En el París del año 1200, la nobleza del castillo del Louvre comía casi solo carne de caza y vino dulce, y despreciaba las verduras por ser comida de siervos. Esa dieta les provocaba gota y cálculos renales, mientras las damas se envenenaban poco a poco con el maquillaje de plomo. ¿Qué otros secretos del lujo de la corte terminaban pasándoles factura?",
-      "hashtags": "#LujoMedieval #EdadMedia #CuriosidadesHistoricas #CastilloLouvre #NoblezaFrancesa",
+      "socialCaption": "In Paris around 1200, the nobles of the Louvre castle ate almost nothing but game meat and sweet wine, and they scorned vegetables as peasant food. That menu brought on gout and kidney stones, while noblewomen slowly poisoned themselves with lead makeup. What other courtly luxuries came at a hidden price?",
+      "hashtags": "#MedievalLuxury #MiddleAges #HistoryFacts #LouvreCastle #FrenchNobility",
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
       "origin": "gemini",
-      "pinnedComment": "🍷 ¿Cambiarías una dieta de reyes por unos años más de vida?",
+      "pinnedComment": "🍷 Would you trade a royal feast every day for a few extra years of life?",
       "published": true,
       "publishedAt": "2026-11-22T17:00:00.000Z",
       "publishedChangedAt": 1795568087554,
@@ -69,7 +69,8 @@
           "hashtags": "#MedievalLuxury #MiddleAges #HistoryFacts #LouvreCastle #FrenchNobility",
           "pinnedComment": "🍷 Would you trade a royal feast every day for a few extra years of life?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1795362366209-1",
