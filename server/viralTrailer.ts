@@ -264,9 +264,10 @@ function planEpicTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extra
   // The question, over slow shots and an almost bare score
   {
     const blockStart = t;
-    // The picture comes back from the silence with a light boom
-    sfx.push({ kind: 'boom', t: blockStart, gain: 0.45 });
     const lead = 0.3;
+    // The picture comes back from the silence; the light boom lands on the question's first word (12/10/2026: it
+    // sounded before the voice and read as early)
+    sfx.push({ kind: 'boom', t: blockStart + lead, gain: 0.45 });
     const beats = Math.max(6, Math.ceil((lead + voice[question].durSec + 0.5) / beat - 1e-6));
     const clips = uniqueClips(lines[question].clips, used);
     if (clips.length === 0) throw new Error('La pregunta del tráiler no tiene escenas disponibles.');
@@ -610,8 +611,10 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     // 6. The counter jumps to «HOY» (or the epilogue's year): the music drops, a shot of what remains and the question
     {
       const blockStart = t;
-      sfx.push({ kind: 'boom', t: blockStart, gain: 1 }, { kind: 'toll', t: blockStart, gain: 0.9 });
       const lead = 1.0;
+      // The bell rings with the jump to «HOY»; the boom lands on the question's first word (12/10/2026: a second
+      // before the voice it read as early)
+      sfx.push({ kind: 'toll', t: blockStart, gain: 0.9 }, { kind: 'boom', t: blockStart + lead, gain: 1 });
       const beats = Math.max(8, Math.ceil((lead + voice[question].durSec + 0.7) / beat - 1e-6)) + hoyExtra;
       const clips = uniqueClips(lines[question].clips, used);
       if (clips.length === 0) throw new Error('La pregunta del tráiler no tiene escenas disponibles.');
