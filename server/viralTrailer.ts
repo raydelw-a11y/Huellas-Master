@@ -270,7 +270,8 @@ function planEpicTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extra
     // strong as the slam to black: at 0.45 it was barely heard
     // A boom is mostly sub, which a phone speaker barely plays and the voice covers: a drum hit (its skin and
     // click are in the mids) makes it heard there too
-    sfx.push({ kind: 'boom', t: blockStart + lead, gain: 1.12 }, { kind: 'hit', t: blockStart + lead, gain: 1 });
+    // `accent`: kept whole under the voice (the effects give way to it, and this one landed on a word unheard)
+    sfx.push({ kind: 'boom', t: blockStart + lead, gain: 1.12, accent: true }, { kind: 'hit', t: blockStart + lead, gain: 0.7, accent: true });
     const beats = Math.max(6, Math.ceil((lead + voice[question].durSec + 0.5) / beat - 1e-6));
     const clips = uniqueClips(lines[question].clips, used);
     if (clips.length === 0) throw new Error('La pregunta del tráiler no tiene escenas disponibles.');
@@ -619,7 +620,11 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
       // before the voice it read as early)
       // (stronger than the others: under the voice the effects give way)
       // (with a drum hit: the boom alone is sub, which a phone barely plays)
-      sfx.push({ kind: 'toll', t: blockStart, gain: 0.9 }, { kind: 'boom', t: blockStart + lead, gain: 1.25 }, { kind: 'hit', t: blockStart + lead, gain: 1 });
+      sfx.push(
+        { kind: 'toll', t: blockStart, gain: 0.9 },
+        { kind: 'boom', t: blockStart + lead, gain: 1.12, accent: true },
+        { kind: 'hit', t: blockStart + lead, gain: 0.7, accent: true }
+      );
       const beats = Math.max(8, Math.ceil((lead + voice[question].durSec + 0.7) / beat - 1e-6)) + hoyExtra;
       const clips = uniqueClips(lines[question].clips, used);
       if (clips.length === 0) throw new Error('La pregunta del tráiler no tiene escenas disponibles.');
@@ -1011,6 +1016,8 @@ export interface TrailerGraphInput {
   cover?: { badgeFile: string; x: number; y: number; w: number } | null;
   voiceFile: string;
   sfxFile: string;
+  /** Effects kept whole under the voice (they do not give way to it); absent when there are none */
+  accentFile?: string;
   /** The score stem, or the trailer's own music track */
   scoreFile: string;
   scoreGain: number;
@@ -1131,6 +1138,11 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
   const scoreIdx = idx++;
   const sfxIdx = idx++;
   args.push('-i', input.voiceFile, '-i', input.scoreFile, '-i', input.sfxFile);
+  const accIdx = input.accentFile ? idx++ : -1;
+  if (input.accentFile) {
+    args.push('-i', input.accentFile);
+    parts.push(`[${accIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.sfxGain.toFixed(3)}[fxacc]`);
+  }
   parts.push(
     // The voice: a little weight and presence, held level, and a short dark room behind it
     `[${voiceIdx}:a]aresample=48000,highpass=f=75,equalizer=f=125:t=q:w=0.9:g=2.5,equalizer=f=3100:t=q:w=1.2:g=1.5,` +
@@ -1146,9 +1158,10 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
     `[${sfxIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.sfxGain.toFixed(3)}[fx0]`,
     `[fx0][vkey2]sidechaincompress=threshold=0.03:ratio=3:attack=10:release=250[fx]`
   );
-  const mixIn = natLabel ? `[voc][scd][fx]${natLabel}` : `[voc][scd][fx]`;
+  const accLabel = input.accentFile ? '[fxacc]' : '';
+  const mixIn = `[voc][scd][fx]${natLabel}${accLabel}`;
   parts.push(
-    `${mixIn}amix=inputs=${natLabel ? 4 : 3}:normalize=0:duration=longest,volume=${input.mixGainDb.toFixed(2)}dB,` +
+    `${mixIn}amix=inputs=${3 + (natLabel ? 1 : 0) + (accLabel ? 1 : 0)}:normalize=0:duration=longest,volume=${input.mixGainDb.toFixed(2)}dB,` +
       `alimiter=limit=0.794:attack=3:release=120:level=disabled,atrim=0:${total.toFixed(4)},` +
       `afade=t=out:st=${Math.max(0, total - 0.45).toFixed(3)}:d=0.45[aout]`
   );

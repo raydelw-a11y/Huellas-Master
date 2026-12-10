@@ -21,6 +21,11 @@ export interface TrailerSfxEvent {
   metal?: boolean;
   /** Clock ticks only: the "tock", a little lower and softer than the tick */
   tock?: boolean;
+  /**
+   * Kept whole under the voice (12/10/2026): written to the accents stem, which does not give way when the voice
+   * speaks. For a hit meant to land ON a word (the boom on the question's first word after the climax).
+   */
+  accent?: boolean;
 }
 
 /**
@@ -596,6 +601,8 @@ export function writeStereoWav(file: string, buf: Stereo) {
 export interface TrailerSoundResult {
   sfxPeak: number;
   scorePeak: number;
+  /** The accents stem was written (some event had `accent` and `accentFile` was given) */
+  accentWritten?: boolean;
 }
 
 /** How loud the score plays at each level, so the music grows towards the burst instead of starting full */
@@ -657,12 +664,20 @@ export function renderTrailerSound(opts: {
   seed?: number;
   /** Stretches of total silence: not even the room's tail of what came before rings there */
   silences?: Array<{ startSec: number; endSec: number }>;
+  /** Where the accents (events with `accent`) go; left out, they go with the other effects */
+  accentFile?: string;
 }): TrailerSoundResult {
   const total = Math.ceil(opts.durationSec * TRAILER_SR);
   const rnd = mulberry32(opts.seed ?? 31);
-  const sfx: Stereo = [new Float32Array(total), new Float32Array(total)];
+  const sfxMain: Stereo = [new Float32Array(total), new Float32Array(total)];
+  const sfx = sfxMain;
+  const acc: Stereo = [new Float32Array(total), new Float32Array(total)];
+  let hasAccent = false;
   for (const e of [...opts.events].sort((a, b) => a.t - b.t)) {
     const g = e.gain ?? 1;
+    const toAccents = Boolean(e.accent && opts.accentFile);
+    if (toAccents) hasAccent = true;
+    const sfx = toAccents ? acc : sfxMain;
     // Nothing strikes on the file's very first samples: the AAC encoder overshoots there (measured
     // +3.4 dB over the limiter's ceiling); 50 ms of air in front is enough and cannot be seen
     const t = Math.max(0.05, e.t);
@@ -677,6 +692,20 @@ export function renderTrailerSound(opts: {
   }
   addReverb(sfx, 0.5);
   applySilences(sfx, opts.silences);
+  let accentWritten = false;
+  if (hasAccent && opts.accentFile) {
+    addReverb(acc, 0.5);
+    applySilences(acc, opts.silences);
+    // Never louder than the effects stem's ceiling, and the same short fade at the end
+    const peak = peakOf(acc);
+    const k = peak > 0.92 ? 0.92 / peak : 1;
+    const fade = Math.round(0.06 * TRAILER_SR);
+    for (const ch of acc) {
+      for (let i = 0; i < ch.length; i++) ch[i] *= k * (i > ch.length - fade ? (ch.length - i) / fade : 1);
+    }
+    writeStereoWav(opts.accentFile, acc);
+    accentWritten = true;
+  }
   const finish = (buf: Stereo, ceiling: number) => {
     const peak = peakOf(buf);
     const k = peak > ceiling ? ceiling / peak : 1;
@@ -698,7 +727,7 @@ export function renderTrailerSound(opts: {
     scorePeak = finish(score, 0.85);
     writeStereoWav(opts.scoreFile, score);
   }
-  return { sfxPeak, scorePeak };
+  return { sfxPeak, scorePeak, accentWritten };
 }
 
 // ---------------------------------------------------------------------------------------------------

@@ -33811,6 +33811,11 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   // 4. Sound: effects, score (or the trailer's own music track when it has one) and the voice on its timeline
   setStep('Sonido del tráiler', 38);
   const sfxFile = path.join(workDir, 'efectos.wav');
+  // Effects kept whole under the voice (12/10/2026)
+  const accentFile = path.join(workDir, 'acentos.wav');
+  try {
+    fs.unlinkSync(accentFile);
+  } catch {}
   const scoreFile = path.join(workDir, 'base.wav');
   if (musicFile) {
     // Where the song starts was decided with the plan (above)
@@ -33865,6 +33870,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     scoreFile: musicFile ? undefined : scoreFile,
     seed: 31,
     silences: timeline.silences,
+    accentFile,
   });
   const voiceTrack = Buffer.alloc(Math.ceil(timeline.totalSec * 24000) * 2);
   for (const v of timeline.voice) {
@@ -34046,6 +34052,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     endArt,
     voiceFile,
     sfxFile,
+    ...(fs.existsSync(accentFile) ? { accentFile } : {}),
     scoreFile,
     scoreGain: 0.62,
     sfxGain: 0.9,
