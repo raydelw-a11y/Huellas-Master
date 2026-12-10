@@ -6,7 +6,9 @@
 // ============================================================================
 
 (function () {
-  if (window.__HUELLAS_SUNO_CONTENT_LOADED__) return;
+  // A newer copy replaces the one already running in an open tab (raise it with every change, as with Gemini's)
+  if (window.__HUELLAS_SUNO_SCRIPT_VERSION__ === 2) return;
+  window.__HUELLAS_SUNO_SCRIPT_VERSION__ = 2;
   window.__HUELLAS_SUNO_CONTENT_LOADED__ = true;
 
   const isFlowMusicSite = () => {
@@ -1254,6 +1256,32 @@
     );
   }
 
+  // Suno's Duration since 12/10/2026: a «Custom / Auto» choice of radio buttons in a fieldset named Duration;
+  // Custom shows a range and a text box, BOTH named "Duration" (before: a «Custom» button and one text box, and
+  // a role="slider"). The text box is the one written to; the range tells the seconds Suno took.
+  function sunoDurationTextInput() {
+    return (
+      document.querySelector('input[type="text"][aria-label="Duration"]') ||
+      document.querySelector('input[aria-label="Duration"]:not([type="range"]):not([type="radio"])')
+    );
+  }
+  function sunoDurationSlider() {
+    return (
+      document.querySelector('[role="slider"][aria-label="Duration"]') ||
+      document.querySelector('input[type="range"][aria-label="Duration"]')
+    );
+  }
+  function sunoDurationCustomChoice() {
+    const fs = Array.from(document.querySelectorAll('fieldset')).find((f) => {
+      const id = f.getAttribute('aria-labelledby');
+      const l = id ? document.getElementById(id) : null;
+      return Boolean(l && (l.textContent || '').trim() === 'Duration');
+    });
+    const radio = fs ? fs.querySelector('input[type="radio"][value="custom"]') : null;
+    if (radio) return radio.closest('label') || radio;
+    return sunoDurationRowButton('Custom');
+  }
+
   async function runSunoJob(msg, jobSeq) {
     const trackNum = Number(msg.trackNumber) || 1;
     const alive = () => jobSeq === activeSunoJobSeq;
@@ -1439,35 +1467,37 @@
 
     // 5. More Options → Duration Custom (M:SS)
     if (durationLabel) {
-      if (!document.querySelector('input[aria-label="Duration"]') && !sunoDurationRowButton('Custom')) {
-        const more = Array.from(document.querySelectorAll('[role="button"]')).find(
-          (e) => (e.innerText || '').trim() === 'More Options'
+      if (!sunoDurationTextInput() && !sunoDurationCustomChoice()) {
+        // Its header may read "More Options" and, under it, the options set ("Duration")
+        const more = Array.from(document.querySelectorAll('[role="button"]')).find((e) =>
+          /^More Options/.test((e.innerText || e.textContent || '').trim())
         );
-        if (more) {
+        // Only when it is closed: a click on an open one closes it
+        if (more && more.getAttribute('aria-expanded') !== 'true') {
           more.click();
           await musicSleep(800);
         }
       }
-      if (!document.querySelector('input[aria-label="Duration"]')) {
-        const customBtn = sunoDurationRowButton('Custom');
-        if (customBtn) {
-          customBtn.click();
+      if (!sunoDurationTextInput()) {
+        const custom = await musicWaitFor(() => sunoDurationCustomChoice(), 3000, 250, alive);
+        if (custom) {
+          custom.click();
           await musicSleep(800);
         }
       }
-      const durInput = await musicWaitFor(() => document.querySelector('input[aria-label="Duration"]'), 6000, 300, alive);
+      const durInput = await musicWaitFor(() => sunoDurationTextInput(), 6000, 300, alive);
       if (!durInput) return musicFail(trackNum, `⚠️ ${label}: no encontré el campo Duration (More Options → Custom).`);
       const [mm, ss] = durationLabel.split(':').map((x) => Number(x) || 0);
       const wantSec = mm * 60 + ss;
       const readSliderSec = () => {
-        const sl = document.querySelector('[role="slider"][aria-label="Duration"]');
-        return sl ? Number(sl.getAttribute('aria-valuenow')) : NaN;
+        const sl = sunoDurationSlider();
+        return sl ? Number(sl.getAttribute('aria-valuenow') || sl.value) : NaN;
       };
       // Si la casilla ya muestra el mismo texto (de un intento anterior) pero el deslizador volvió a "auto",
       // React no ve cambio y Suno ignora la duración: se vacía primero y se reintenta hasta que el deslizador coincida.
       let gotSec = NaN;
       for (let attempt = 0; attempt < 4 && alive(); attempt++) {
-        const inp = document.querySelector('input[aria-label="Duration"]') || durInput;
+        const inp = sunoDurationTextInput() || durInput;
         musicSetReactValue(inp, '');
         await musicSleep(250);
         musicSetReactValue(inp, durationLabel);
@@ -1479,7 +1509,7 @@
         if (!Number.isFinite(gotSec) || Math.abs(gotSec - wantSec) <= 2) break;
       }
       if (!alive()) return;
-      const slider = document.querySelector('[role="slider"][aria-label="Duration"]');
+      const slider = sunoDurationSlider();
       if (slider && Number.isFinite(gotSec) && gotSec > 0 && Math.abs(gotSec - wantSec) > 2) {
         return musicFail(trackNum, `⚠️ ${label}: Suno no aceptó la duración ${durationLabel} (quedó en ${gotSec}s).`);
       }
