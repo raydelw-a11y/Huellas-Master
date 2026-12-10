@@ -21717,7 +21717,7 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any): P
         const hitYear = archiveYearNumber(hit.year);
         // (Commons may give the upload date: a title that dates the photo itself to the story's time still counts)
         if (targetYear && hitYear && hitYear > targetYear + 1) {
-          const titleYears = (String(hit.title || '').match(/\b(1\d{3}|20[0-2]\d)\b/g) || []).map(Number);
+          const titleYears = (String(hit.title || '').match(/\b(18[3-9]\d|19\d\d|20[0-2]\d)\b/g) || []).map(Number);
           if (!titleYears.length || Math.max(...titleYears) > targetYear + 1) continue;
         }
         hit._rel += run.ti * 30;
