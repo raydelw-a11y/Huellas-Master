@@ -272,7 +272,8 @@ export const VIRAL_CAPTION_ANIMS: Array<{ id: ViralCaptionAnim; label: string; m
   { id: 'box', label: 'Caja de color', mood: 'the spoken word sits on a colour block' },
   { id: 'single', label: 'Una palabra cada vez', mood: 'only the spoken word on screen, large' },
   { id: 'underline', label: 'Subrayado que avanza', mood: 'an underline follows the spoken word' },
-  { id: 'fill', label: 'Se va pintando (karaoke)', mood: 'the words already said stay in the active colour' },
+  // ('fill', «Se va pintando (karaoke)», retired 12/10/2026: the user wants a word said to go back to its colour;
+  // a design that had it now shows 'highlight', see normalizeViralStyle)
   { id: 'reveal', label: 'Aparecen al decirse', mood: 'each word appears when it is spoken' },
   { id: 'dim', label: 'Las demás se apagan', mood: 'the spoken word is bright, the others are dimmed' },
   { id: 'outline', label: 'Borde de color', mood: 'the spoken word gets a thick edge in the active colour' },
@@ -488,7 +489,7 @@ export function normalizeViralStyle(raw: any): ViralDocStyle | null {
     outline: pick(raw.outline, VIRAL_OUTLINES.map((o) => o.id), C.outline),
     shadow: pick(raw.shadow, VIRAL_SHADOWS.map((s) => s.id), C.shadow),
     titleAnimation: pick(raw.titleAnimation, VIRAL_TITLE_ANIMS.map((a) => a.id), C.titleAnimation),
-    captionAnimation: pick(raw.captionAnimation, VIRAL_CAPTION_ANIMS.map((a) => a.id), C.captionAnimation),
+    captionAnimation: pick(raw.captionAnimation === 'fill' ? 'highlight' : raw.captionAnimation, VIRAL_CAPTION_ANIMS.map((a) => a.id), C.captionAnimation),
     titleShrink: pick(raw.titleShrink, VIRAL_TITLE_SHRINKS.map((a) => a.id), C.titleShrink),
     captionEdge: pick(raw.captionEdge, VIRAL_CAPTION_EDGES.map((a) => a.id), C.captionEdge),
     source: raw.source === 'gemini' ? 'gemini' : 'manual',

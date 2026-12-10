@@ -5881,7 +5881,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             type="button"
                             disabled={sharedKeys.includes(key)}
                             onClick={() => changeDocStyle({ [key]: VIRAL_CLASSIC_STYLE[key] })}
-                            title={`Usar ${colourNames[key].toLowerCase()} (${VIRAL_CLASSIC_STYLE[key]})`}
+                            title={`Volver al color clásico: ${colourNames[key].toLowerCase()} (${VIRAL_CLASSIC_STYLE[key]})`}
                             className={`shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] cursor-pointer ${
                               String(st[key]).toUpperCase() === VIRAL_CLASSIC_STYLE[key]
                                 ? 'border-amber-400 text-amber-200'
@@ -5892,7 +5892,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                               className="inline-block w-3 h-3 rounded-sm border border-black/40"
                               style={{ background: VIRAL_CLASSIC_STYLE[key] }}
                             />
-                            {colourNames[key]}
+                            ↺ {colourNames[key]}
                           </button>
                         </div>
                       );
@@ -5943,11 +5943,39 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                               ))}
                             </select>
                           </label>
-                          <div className="grid grid-cols-2 gap-2">
-                            {colour('Título', 'titleColor')}
-                            {colour('Última línea del título', 'titleAccentColor')}
-                            {colour('Captions', 'captionColor')}
-                            {colour('Palabra que se dice', 'captionActiveColor')}
+                          {/* The four colours in two groups, with a sample of where each one goes */}
+                          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2 space-y-2">
+                            <p className="text-[10px] text-slate-400 leading-snug">
+                              Toca el cuadro de color para elegir otro. El botón de al lado vuelve al color clásico.
+                            </p>
+                            <div>
+                              <span className="block text-[10px] font-bold text-amber-200 mb-1">Colores del título</span>
+                              <div className="grid grid-cols-2 gap-2">
+                                {colour('Título (todas las líneas menos la última)', 'titleColor')}
+                                {colour('Última línea del título', 'titleAccentColor')}
+                              </div>
+                            </div>
+                            <div>
+                              <span className="block text-[10px] font-bold text-amber-200 mb-1">Colores de los subtítulos</span>
+                              <div className="grid grid-cols-2 gap-2">
+                                {colour('Palabras del subtítulo', 'captionColor')}
+                                {colour('Palabra que se está diciendo', 'captionActiveColor')}
+                              </div>
+                            </div>
+                            <div className="rounded-md bg-black/80 px-2 py-1.5 text-center leading-tight">
+                              <span className="block text-[9px] text-slate-500 mb-0.5">Así se ven:</span>
+                              <span className="block font-black text-[12px]" style={{ color: st.titleColor }}>
+                                LA HABANA, 1900:
+                              </span>
+                              <span className="block font-black text-[12px]" style={{ color: st.titleAccentColor }}>
+                                ÚLTIMA LÍNEA DEL TÍTULO
+                              </span>
+                              <span className="block font-bold text-[12px] mt-1">
+                                <span style={{ color: st.captionColor }}>los médicos </span>
+                                <span style={{ color: st.captionActiveColor }}>revisaban</span>
+                                <span style={{ color: st.captionColor }}> sus ojos</span>
+                              </span>
+                            </div>
                           </div>
                           <div className="grid grid-cols-2 gap-2">
                             {pick('Textura del título', 'texture', VIRAL_TEXTURES)}
