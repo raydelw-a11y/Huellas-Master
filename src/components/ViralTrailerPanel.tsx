@@ -36,8 +36,10 @@ const TEMPLATE_NAME: Record<TrailerTemplate, string> = { epic: 'Épico', timelin
 interface TrailerRecipe {
   template?: TrailerTemplate;
   title: string;
+  /** The end card's title in English */
+  titleEn?: string;
   lines: TrailerLine[];
-  cards: Array<{ afterLine: number; text: string }>;
+  cards: Array<{ afterLine: number; text: string; textEn?: string }>;
   burst: number[];
   /** «Línea del tiempo»: scenes of the run of years before the climax */
   rush?: number[];
@@ -1131,6 +1133,14 @@ export function ViralTrailerPanel(props: {
           <label className="block space-y-1">
             <span className="text-[11px] text-slate-400">Título de la pantalla final</span>
             <input className={`${field} font-bold text-amber-200`} value={recipe.title} onChange={(e) => edit((r) => void (r.title = e.target.value))} />
+            {(recipe.titleEn || trailerLang === 'en') && (
+              <input
+                className={`${field} font-bold text-sky-200 border-sky-800/70`}
+                value={recipe.titleEn || ''}
+                onChange={(e) => edit((r) => void (r.titleEn = e.target.value || undefined))}
+                placeholder="🇺🇸 El título en inglés (el del tráiler en inglés)"
+              />
+            )}
           </label>
           {recipe.lines.map((line, i) => {
             const timeline = templateOf(recipe) === 'timeline';
@@ -1222,6 +1232,21 @@ export function ViralTrailerPanel(props: {
                       onChange={(e) => edit((r) => void (r.lines[i].display = e.target.value || undefined))}
                       placeholder="En pantalla, con cifras (solo si la frase tiene números)"
                     />
+                    {trailerLang === 'en' && (
+                      <input
+                        className={`${field} border-sky-800/70 sm:col-span-2`}
+                        value={line.en?.display || ''}
+                        onChange={(e) =>
+                          edit((r) => {
+                            const cur = r.lines[i].en;
+                            if (!cur) return;
+                            r.lines[i].en = { text: cur.text, ...(e.target.value ? { display: e.target.value } : {}) };
+                          })
+                        }
+                        disabled={!line.en?.text}
+                        placeholder="🇺🇸 En pantalla en inglés, con cifras (solo si la frase tiene números)"
+                      />
+                    )}
                     <input
                       className={`${field} font-mono`}
                       value={line.clips.join(', ')}
@@ -1249,6 +1274,20 @@ export function ViralTrailerPanel(props: {
                       }
                       placeholder="(ninguna)"
                     />
+                    {trailerLang === 'en' && cardIdx >= 0 && (
+                      <input
+                        className={`${field} uppercase border-sky-800/70`}
+                        maxLength={28}
+                        value={recipe.cards[cardIdx].textEn || ''}
+                        onChange={(e) =>
+                          edit((r) => {
+                            const k = r.cards.findIndex((c) => Number(c.afterLine) === i + 1);
+                            if (k >= 0) r.cards[k].textEn = e.target.value.toUpperCase() || undefined;
+                          })
+                        }
+                        placeholder="🇺🇸 En inglés"
+                      />
+                    )}
                   </div>
                 )}
               </div>
@@ -1382,6 +1421,17 @@ export function ViralTrailerPanel(props: {
                 ⚠️ Este guion no trae la versión en inglés: pídelo de nuevo a Gemini (ahora lo devuelve en los dos idiomas).
               </span>
             )}
+            {settings &&
+              !offline &&
+              trailerLang === 'en' &&
+              recipe &&
+              !recipe.lines.some((l: any) => !l?.en?.text) &&
+              (!String(recipe.titleEn || '').trim() ||
+                (templateOf(recipe) !== 'timeline' && recipe.cards.some((c) => String(c.text || '').trim() && !String(c.textEn || '').trim()))) && (
+                <span className="text-[11px] text-amber-300">
+                  ⚠️ Falta en inglés {!String(recipe.titleEn || '').trim() ? 'el título' : 'alguna pantalla negra'}: escríbelo en el guion (abajo, en azul) antes de montarlo.
+                </span>
+              )}
             {settings && !offline && (
               <label
                 className="flex items-center gap-1.5 text-[11px] font-bold text-amber-200 cursor-pointer"
@@ -1468,7 +1518,7 @@ export function ViralTrailerPanel(props: {
             style={{ aspectRatio: '9 / 16' }}
           />
           <div className="space-y-1.5 min-w-[180px] max-w-sm">
-            <p className="font-bold text-amber-200">{String(trailer.recipe?.title || '')}</p>
+            <p className="font-bold text-amber-200">{String(trailer.mountedTitle || trailer.recipe?.title || '')}</p>
             <p className="text-[11px] text-slate-400">
               {TEMPLATE_NAME[templateOf(trailer.recipe)]} · {Math.round(Number(trailer.durationSec) || 0)} s ·{' '}
               {trailer.music === 'provisional' ? 'música provisional (sin canción)' : 'con canción de Suno'}

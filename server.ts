@@ -32970,6 +32970,11 @@ function localizeViralTrailerRecipe(recipe: TrailerRecipe, lang: ViralLang): Tra
   if (!recipe.lines.length || recipe.lines.some((l) => !l.en?.text)) {
     throw new Error('Este guion no trae la versión en inglés: pídelo de nuevo a Gemini (ahora lo devuelve en los dos idiomas).');
   }
+  // Nothing in Spanish in an English trailer (12/09/2026): its title and black cards too
+  if (!String(recipe.titleEn || '').trim()) throw new Error('Falta el título en inglés del tráiler: escríbelo en el guion antes de montarlo.');
+  if (recipe.cards.some((c) => String(c.text || '').trim() && !String(c.textEn || '').trim())) {
+    throw new Error('Falta en inglés alguna pantalla negra del tráiler: escríbela en el guion antes de montarlo.');
+  }
   return {
     ...recipe,
     title: recipe.titleEn || recipe.title,
