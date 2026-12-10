@@ -1786,7 +1786,6 @@
         "brollCameraMotion": "zoom_out",
         "videoDiscardOverriddenAt": 1796874599447,
         "videoSavedAt": 1796874599447,
-        "videoFrames": [],
         "videoAuditStatus": "idle",
         "discardedVideoFileName": "11_Create_an_image_in_16_Broll_4K.mp4",
         "videoDiscardedAt": 1796875530676,
@@ -2966,7 +2965,6 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoFrames": [],
         "videoAuditStatus": "approved",
         "promptUpdatedAt": 1796875586470,
         "brollOrigin": "archive",
@@ -3033,7 +3031,9 @@
           "Lower Manhattan foundation excavation 1967"
         ],
         "archiveStatus": "found",
-        "archiveUpdatedAt": 1796875587420
+        "archiveUpdatedAt": 1796875587420,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-73-1796794678955-73",
@@ -4300,7 +4300,6 @@
         "brollCameraMotion": "zoom_out",
         "videoDiscardOverriddenAt": 1796875047766,
         "videoSavedAt": 1796875047766,
-        "videoFrames": [],
         "videoAuditStatus": "approved",
         "discardedVideoFileName": "145_Create_an_image_in_16_Broll_4K.mp4",
         "videoDiscardedAt": 1796875600828,
