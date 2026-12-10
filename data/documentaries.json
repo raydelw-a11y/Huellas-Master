@@ -1615,7 +1615,9 @@
         "videoSavedFileName": "01_generate_a_video_in_16_9_b8b22551_4K.mp4",
         "videoDiscardOverriddenAt": 1796878881506,
         "videoSavedAt": 1796878881506,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-2-1796794678950-2",
@@ -1637,7 +1639,9 @@
         "videoSavedFileName": "02_generate_a_video_in_16_9_f2f53766_4K.mp4",
         "videoDiscardOverriddenAt": 1796878488927,
         "videoSavedAt": 1796878488927,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-3-1796794678951-3",
@@ -1660,7 +1664,9 @@
         "videoDiscardOverriddenAt": 1796879328249,
         "videoSavedAt": 1796879328249,
         "videoAuditStatus": "approved",
-        "promptUpdatedAt": 1796879713110
+        "promptUpdatedAt": 1796879713110,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-4-1796794678951-4",
@@ -1682,7 +1688,9 @@
         "videoSavedFileName": "04_generate_a_video_in_16_9_bcbf3c17_4K.mp4",
         "videoDiscardOverriddenAt": 1796878627892,
         "videoSavedAt": 1796878627892,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-5-1796794678951-5",
@@ -1704,7 +1712,9 @@
         "videoSavedFileName": "05_generate_a_video_in_16_9_d2dbcd78_4K.mp4",
         "videoDiscardOverriddenAt": 1796878885538,
         "videoSavedAt": 1796878885538,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-6-1796794678951-6",
@@ -1726,7 +1736,9 @@
         "videoSavedFileName": "06_generate_a_video_in_16_9_21ef1cfb_4K.mp4",
         "videoDiscardOverriddenAt": 1796878962528,
         "videoSavedAt": 1796878962528,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-7-1796794678951-7",
@@ -1748,7 +1760,9 @@
         "videoSavedFileName": "07_generate_a_video_in_16_9_b3f03074_4K.mp4",
         "videoDiscardOverriddenAt": 1796878987638,
         "videoSavedAt": 1796878987638,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-8-1796794678951-8",
@@ -1770,7 +1784,9 @@
         "videoSavedFileName": "08_generate_a_video_in_16_9_8326d487_4K.mp4",
         "videoDiscardOverriddenAt": 1796878995343,
         "videoSavedAt": 1796878995343,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-9-1796794678951-9",
@@ -1792,7 +1808,9 @@
         "videoSavedFileName": "09_generate_a_video_in_16_9_3b0ef5e4_4K.mp4",
         "videoDiscardOverriddenAt": 1796879112331,
         "videoSavedAt": 1796879112331,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-10-1796794678951-10",
@@ -1814,7 +1832,9 @@
         "videoSavedFileName": "10_generate_a_video_in_16_9_ef4f4a61_4K.mp4",
         "videoDiscardOverriddenAt": 1796879222835,
         "videoSavedAt": 1796879222835,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-11-1796794678951-11",
@@ -1962,7 +1982,9 @@
           "Lower Manhattan underground concourse"
         ],
         "archiveStatus": "found",
-        "archiveUpdatedAt": 1796877631654
+        "archiveUpdatedAt": 1796877631654,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-12-1796794678951-12",
@@ -1984,7 +2006,9 @@
         "videoSavedFileName": "12_generate_a_video_in_16_9_7aa53f6d_4K.mp4",
         "videoDiscardOverriddenAt": 1796879180001,
         "videoSavedAt": 1796879180001,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-13-1796794678951-13",
@@ -2006,7 +2030,9 @@
         "videoSavedFileName": "13_generate_a_video_in_16_9_66ae2050_4K.mp4",
         "videoDiscardOverriddenAt": 1796879193570,
         "videoSavedAt": 1796879193570,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-14-1796794678951-14",
@@ -2028,7 +2054,9 @@
         "videoSavedFileName": "14_generate_a_video_in_16_9_78c1c4b7_4K.mp4",
         "videoDiscardOverriddenAt": 1796879218220,
         "videoSavedAt": 1796879218220,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-15-1796794678951-15",
@@ -2050,7 +2078,9 @@
         "videoSavedFileName": "15_generate_a_video_in_16_9_b5b35db0_4K.mp4",
         "videoDiscardOverriddenAt": 1796879328249,
         "videoSavedAt": 1796879328249,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-16-1796794678951-16",
@@ -2074,7 +2104,9 @@
         "brollCameraMotion": "zoom_in",
         "videoDiscardOverriddenAt": 1796879330346,
         "videoSavedAt": 1796879330346,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-17-1796794678951-17",
@@ -2096,7 +2128,9 @@
         "videoSavedFileName": "17_generate_a_video_in_16_9_2aed2992_4K.mp4",
         "videoDiscardOverriddenAt": 1796879928061,
         "videoSavedAt": 1796879939370,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-18-1796794678952-18",
@@ -2118,7 +2152,9 @@
         "videoSavedFileName": "18_generate_a_video_in_16_9_237e41e7_4K.mp4",
         "videoDiscardOverriddenAt": 1796879513498,
         "videoSavedAt": 1796879513498,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-19-1796794678952-19",
@@ -2140,7 +2176,9 @@
         "videoSavedFileName": "19_generate_a_video_in_16_9_7ad04576_4K.mp4",
         "videoDiscardOverriddenAt": 1796879456043,
         "videoSavedAt": 1796879456043,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-20-1796794678952-20",
@@ -2162,7 +2200,9 @@
         "videoSavedFileName": "20_generate_a_video_in_16_9_05a9f704_4K.mp4",
         "videoDiscardOverriddenAt": 1796879393473,
         "videoSavedAt": 1796879393473,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-21-1796794678952-21",
@@ -2184,7 +2224,9 @@
         "videoSavedFileName": "21_generate_a_video_in_16_9_f41523dc_4K.mp4",
         "videoDiscardOverriddenAt": 1796879704815,
         "videoSavedAt": 1796879704815,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-22-1796794678952-22",
@@ -2555,7 +2597,9 @@
           "Hudson River piers Lower Manhattan 1965"
         ],
         "archiveStatus": "found",
-        "archiveUpdatedAt": 1796877689649
+        "archiveUpdatedAt": 1796877689649,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-41-1796794678953-41",
@@ -3177,7 +3221,9 @@
           "Lower Manhattan foundation excavation 1967"
         ],
         "archiveStatus": "found",
-        "archiveUpdatedAt": 1796875587420
+        "archiveUpdatedAt": 1796875587420,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-73-1796794678955-73",
