@@ -2,7 +2,8 @@ import { VIRAL_LANG_FLAG, VIRAL_LANG_LABEL, VIRAL_LANGS, VIRAL_TAP_HERE_TEXTS_EN
 import React, { useEffect, useRef, useState } from 'react';
 import { ViralCoverPicker } from './ViralCoverPicker';
 import type { ViralDocStyle } from '../utils/viralStyle';
-import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
+import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
+import { sendTrailerSongOrder, TRAILER_SONG_TRACK, trailerSongStyles, trailerSongTitle } from '../utils/trailerSong';
 
 /**
  * The documentary's trailer, inside Viral Clips (section «Tráileres»). Nothing is spent before the script is read:
@@ -105,8 +106,6 @@ const textsOf = (raw: any): TrailerTexts => ({
   pinnedComment: String(raw?.pinnedComment || ''),
 });
 
-/** The track number that marks a Suno order as the trailer's song (no documentary has that many songs). */
-const TRAILER_SONG_TRACK = 971;
 /** Gemini orders from Viral Clips travel under this stage number (never a real stage) */
 const TRAILER_GEMINI_STAGE = 970;
 const SCRIPT_WAIT_MS = 12 * 60 * 1000;
@@ -583,8 +582,10 @@ export function ViralTrailerPanel(props: {
 
   /** Asks Suno for the song and hands it to the Mac. Resolves when the song is saved. */
   const makeSong = async (): Promise<boolean> => {
-    if (!isHuellasExtensionDetected()) {
-      notify('⚠️ La canción la crea Suno desde Chrome de la Mac, con la extensión de Huellas. Abre esta página allí y pulsa «Vista previa».');
+    if (!isHuellasExtensionDetected()) return false;
+    // A trailer song asked from another device is being made by this page for it (TrailerSongRelay)
+    if ((window as any).__HUELLAS_TRAILER_SONG_RELAY__ || (window as any).__HUELLAS_HOOK_SONG_BUSY__) {
+      notify('⚠️ Suno está creando ahora otra canción (un tráiler pedido desde otro dispositivo, o el gancho). Cuando termine, vuelve a pulsar «Vista previa».');
       return false;
     }
     // Suno makes one song at a time: a documentary song under way would be cut short by this one
@@ -599,24 +600,9 @@ export function ViralTrailerPanel(props: {
       return false;
     }
     (window as any).__HUELLAS_TRAILER_SONG_SLOT__ = slot;
-    // The song carries no hits of its own: its booms landed off the cuts (Suno keeps no strict beat), so the
-    // trailer's own effects are the only hits. Older scripts asked for war drums: the request says no to them
-    const NO_HITS = 'no drums, no percussion, no booms, no hits';
-    const asked =
-      String(recipe?.musicPrompt || '').trim() ||
-      (templateOf(recipe) === 'timeline'
-        ? 'Cinematic documentary trailer score, instrumental, no vocals, 100 BPM, soft sparse opening over a ticking clock pulse, steady build, long riser from 0:38, one huge orchestral swell of strings, brass and choir peaking at 0:50, calm melancholic ending'
-        : 'Epic cinematic trailer score, instrumental, no vocals, 100 BPM, tense sparse intro, strings, brass and choir rising to a huge climax, ending on a long sustained chord');
-    const styles = /no drums/i.test(asked)
-      ? asked
-      : `${asked.replace(/[.\s]+$/, '').replace(/,?\s*(and\s+)?(war\s+)?drums?\b/gi, '').replace(/\b(massive|huge|one)?\s*(brass and )?(percussion|drum)\s+hits?\b/gi, 'sustained chord')}. ${NO_HITS}`;
+    // (the same order the Mac's relay sends for a device without the extension: src/utils/trailerSong.ts)
+    const styles = trailerSongStyles(recipe ? { ...recipe, template: templateOf(recipe) } : null);
     setSongNote('Pidiendo la canción a Suno…');
-    const safeName = String(props.docTitle || 'Documental')
-      .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
-      .replace(/[^a-zA-Z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 40);
     const wait = new Promise<string>((resolve, reject) => {
       const timer = window.setTimeout(() => reject('Suno no entregó la canción en 10 minutos.'), SONG_WAIT_MS);
       songWaitRef.current = {
@@ -630,21 +616,7 @@ export function ViralTrailerPanel(props: {
         },
       };
     });
-    sendCommandToWebBridge('SUNO', {
-      action: 'SEND_PROMPT',
-      engine: 'SUNO',
-      prompt: styles,
-      stylePrompt: /no vocals/i.test(styles) ? styles : `${styles}, 100% instrumental, no vocals`,
-      lyricsPrompt: '',
-      durationLabel: '1:30',
-      // A name of its own each time: the extension picks the two new versions by it
-      songTitle: `Trailer${slot === 2 ? '2' : ''}_${safeName}_${String(Date.now()).slice(-6)}`,
-      reuseExistingTitleMatch: false,
-      trackNumber: TRAILER_SONG_TRACK,
-      trackTitle: 'Tráiler',
-      autoSubmit: true,
-      focusTab: true,
-    } as any);
+    sendTrailerSongOrder(styles, trailerSongTitle(props.docTitle, slot));
     try {
       const dataUrl = await wait;
       setSongNote('Canción recibida; guardándola en la Mac…');
@@ -679,12 +651,22 @@ export function ViralTrailerPanel(props: {
         setPhase('render');
         return;
       }
+      // Without the extension on this device (the iPhone) the song is asked through the Mac: its Huellas page in
+      // Chrome takes the order, Suno makes it, and the montage starts by itself when it arrives (12/10/2026)
+      let songOrder: { styles: string; songTitle: string } | null = null;
       if (newSong || !fresh?.song) {
-        setPhase('song');
-        const ok = await makeSong();
-        if (!ok) {
-          setPhase('');
-          return;
+        if (isHuellasExtensionDetected()) {
+          setPhase('song');
+          const ok = await makeSong();
+          if (!ok) {
+            setPhase('');
+            return;
+          }
+        } else {
+          songOrder = {
+            styles: trailerSongStyles(recipe ? { ...recipe, template: templateOf(recipe) } : null),
+            songTitle: trailerSongTitle(props.docTitle, slot),
+          };
         }
       }
       setPhase('render');
@@ -697,6 +679,7 @@ export function ViralTrailerPanel(props: {
           docId,
           slot,
           save,
+          ...(songOrder ? { songOrder } : {}),
           ...(picked ? { cover: { clip: picked.clip, sec: picked.sec } } : {}),
           ...(captionsPick !== null ? { captionsOff: !captionsPick } : {}),
         }),
@@ -710,6 +693,11 @@ export function ViralTrailerPanel(props: {
         return;
       }
       lastJobStatusRef.current = 'running';
+      if (data.waitingSong) {
+        notify(
+          '🎵 Canción pedida a la Mac: Huellas Master, abierto en Chrome de la Mac, se la pide a Suno y después el tráiler se monta solo (unos minutos).'
+        );
+      }
       void load();
     } catch {
       setPhase('');
@@ -839,9 +827,11 @@ export function ViralTrailerPanel(props: {
   const stepLabel = phase === 'song' ? songNote || 'Canción en Suno…' : job?.status === 'running' ? `${job.step} · ${job.pct}%` : '';
   const steps: Array<{ key: string; label: string; state: 'done' | 'now' | 'todo' }> = (() => {
     const voice = /voz/i.test(job?.step || '');
-    const inRender = phase === 'render' || jobRunning;
+    // The song asked through the Mac (a device without the extension): the montage waits for it
+    const songOnMac = jobRunning && /canci[oó]n/i.test(job?.step || '');
+    const inRender = (phase === 'render' || jobRunning) && !songOnMac;
     return [
-      { key: 'song', label: 'Canción (Suno)', state: phase === 'song' ? 'now' : info?.song ? 'done' : 'todo' },
+      { key: 'song', label: 'Canción (Suno)', state: phase === 'song' || songOnMac ? 'now' : info?.song ? 'done' : 'todo' },
       { key: 'voice', label: 'Voz', state: inRender ? (voice ? 'now' : 'done') : 'todo' },
       { key: 'cut', label: 'Montaje', state: inRender && !voice ? 'now' : 'todo' },
     ];
@@ -1451,7 +1441,9 @@ export function ViralTrailerPanel(props: {
             {info?.song ? (
               <span className="text-[11px] text-slate-400">Canción: {info.song}</span>
             ) : (
-              <span className="text-[11px] text-slate-400">La canción se pide a Suno en la primera vista previa (en Chrome de la Mac).</span>
+              <span className="text-[11px] text-slate-400">
+                La canción se pide a Suno en la primera vista previa (desde el iPhone, la pide Huellas Master abierto en Chrome de la Mac).
+              </span>
             )}
             {settings && !offline && (
               <span className="flex items-center gap-1 text-[11px]">

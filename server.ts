@@ -34468,8 +34468,20 @@ app.post('/api/viral-clips/trailer/music', (req, res) => {
     const data = Buffer.from(m[2], 'base64');
     if (!ext || data.length < 50000) return res.status(400).json({ ok: false, error: 'La canción llegó vacía o en un formato que no se puede usar.' });
     const slot = viralTrailerSlotParam(req.body?.slot);
-    const file = storeViralTrailerSong(doc, viralTrailerDirFor(viralTrailerId(docId, slot)), data, ext, slot);
-    res.json({ ok: true, song: path.basename(file) });
+    const tid = viralTrailerId(docId, slot);
+    const file = storeViralTrailerSong(doc, viralTrailerDirFor(tid), data, ext, slot);
+    // A montage asked from a device without the extension was waiting for this song: it starts now
+    const waiting = viralTrailerSongOrders.get(tid);
+    if (waiting) {
+      viralTrailerSongOrders.delete(tid);
+      const job = viralTrailerJobs.get(tid);
+      if (job && job.status === 'running') {
+        job.step = 'En cola';
+        job.pct = 5;
+        startViralTrailerRender(tid, waiting.recipe, job, waiting.save);
+      }
+    }
+    res.json({ ok: true, song: path.basename(file), mounting: Boolean(waiting) });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar la canción.') });
   }
@@ -34860,10 +34872,44 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
       writeFileAtomicUtf8(stateFile, JSON.stringify(saved));
     }
   }
+  const save = req.body?.save !== false;
+  // A page without the Chrome extension (the iPhone) cannot ask Suno for the song: the order waits here for the
+  // Huellas page open in the Mac's Chrome (TrailerSongRelay), and the montage starts by itself when the song arrives
+  const songOrder = req.body?.songOrder;
+  if (songOrder && typeof songOrder.styles === 'string' && songOrder.styles.trim()) {
+    const waitJob: ViralTrailerJob = {
+      docId,
+      status: 'running',
+      step: 'Esperando que la Mac pida la canción a Suno',
+      pct: 1,
+      startedAt: Date.now(),
+    };
+    viralTrailerJobs.set(tid, waitJob);
+    viralTrailerSongOrders.set(tid, {
+      tid,
+      docId,
+      slot: viralTrailerSlotParam(req.body?.slot),
+      styles: String(songOrder.styles).slice(0, 1500),
+      songTitle: String(songOrder.songTitle || '').slice(0, 120) || `Trailer_${Date.now()}`,
+      createdAt: Date.now(),
+      claimedAt: 0,
+      recipe,
+      save,
+    });
+    console.log(`[Tráiler] Canción pedida desde otro dispositivo para ${tid}: espera a la página de Huellas en Chrome de la Mac.`);
+    return res.json({ ok: true, started: true, waitingSong: true, job: waitJob });
+  }
   const job: ViralTrailerJob = { docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
   viralTrailerJobs.set(tid, job);
-  // «Vista previa» sends save: false (the trailer is only seen here); «Guardar» and older pages save it
-  renderViralTrailer(tid, recipe, job, { save: req.body?.save !== false })
+  startViralTrailerRender(tid, recipe, job, save);
+  res.json({ ok: true, started: true, job });
+});
+
+/** Starts a trailer's montage in the background («Vista previa»: save false; «Guardar»: true). */
+function startViralTrailerRender(tid: string, recipe: any, job: ViralTrailerJob, save: boolean) {
+  const docId = viralTrailerDocIdOf(tid);
+  const slot = viralTrailerSlotOf(tid);
+  renderViralTrailer(tid, recipe, job, { save })
     .then(() => {
       job.status = 'done';
       job.step = 'Listo';
@@ -34871,9 +34917,7 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
       job.finishedAt = Date.now();
       // The cover picker's frames are cut now, while the clips are still downloaded: the first time they were
       // asked for took ~40 s from the 4K clips, and through the iPhone's tunnel the picker stayed empty (12/08/2026)
-      fetch(
-        `http://127.0.0.1:${PORT}/api/viral-clips/trailer/cover-candidates?docId=${encodeURIComponent(docId)}&slot=${viralTrailerSlotParam(req.body?.slot)}`
-      ).catch(() => {});
+      fetch(`http://127.0.0.1:${PORT}/api/viral-clips/trailer/cover-candidates?docId=${encodeURIComponent(docId)}&slot=${slot}`).catch(() => {});
     })
     .catch((err: any) => {
       job.status = 'error';
@@ -34881,7 +34925,77 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
       job.finishedAt = Date.now();
       console.error('[Tráiler] Falló:', job.error);
     });
-  res.json({ ok: true, started: true, job });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Trailer songs asked from a device without the Chrome extension (12/10/2026). Only the extension reaches Suno, in
+// the Mac's Chrome: the order waits here; the Huellas page open there (TrailerSongRelay) takes it, asks Suno, and
+// sends the song to /api/viral-clips/trailer/music, which starts the montage that was waiting for it.
+// ---------------------------------------------------------------------------------------------------------------
+type ViralTrailerSongOrder = {
+  tid: string;
+  docId: string;
+  slot: ViralTrailerSlot;
+  styles: string;
+  songTitle: string;
+  createdAt: number;
+  claimedAt: number;
+  recipe: any;
+  save: boolean;
+};
+const viralTrailerSongOrders = new Map<string, ViralTrailerSongOrder>();
+/** No page of the Mac took the order in this time: Huellas is not open in its Chrome (or the extension is off) */
+const VIRAL_TRAILER_SONG_CLAIM_MS = 2 * 60 * 1000;
+/** Taken, and Suno never delivered (the page waits 10 minutes, then says so itself) */
+const VIRAL_TRAILER_SONG_DELIVER_MS = 13 * 60 * 1000;
+function failViralTrailerSongOrder(tid: string, why: string) {
+  viralTrailerSongOrders.delete(tid);
+  const job = viralTrailerJobs.get(tid);
+  if (job && job.status === 'running') {
+    job.status = 'error';
+    job.error = why.slice(0, 600);
+    job.finishedAt = Date.now();
+  }
+  console.warn(`[Tráiler] Canción de ${tid}: ${why}`);
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const o of viralTrailerSongOrders.values()) {
+    if (!o.claimedAt && now - o.createdAt > VIRAL_TRAILER_SONG_CLAIM_MS) {
+      failViralTrailerSongOrder(
+        o.tid,
+        'Ninguna Mac tomó el pedido de la canción: abre Huellas Master en Chrome de la Mac (con la extensión de Huellas) y vuelve a pulsar «Vista previa».'
+      );
+    } else if (o.claimedAt && now - o.claimedAt > VIRAL_TRAILER_SONG_DELIVER_MS) {
+      failViralTrailerSongOrder(o.tid, 'Suno no entregó la canción a tiempo. Vuelve a pulsar «Vista previa».');
+    }
+  }
+}, 15000);
+app.get('/api/viral-clips/trailer/song-orders', (_req, res) => {
+  res.json({
+    ok: true,
+    orders: [...viralTrailerSongOrders.values()]
+      .filter((o) => !o.claimedAt)
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map((o) => ({ tid: o.tid, docId: o.docId, slot: o.slot, styles: o.styles, songTitle: o.songTitle })),
+  });
+});
+app.post('/api/viral-clips/trailer/song-orders/claim', (req, res) => {
+  const o = viralTrailerSongOrders.get(String(req.body?.tid || ''));
+  if (!o || o.claimedAt) return res.status(409).json({ ok: false, error: 'Ese pedido ya no está o lo tomó otra página.' });
+  o.claimedAt = Date.now();
+  const job = viralTrailerJobs.get(o.tid);
+  if (job && job.status === 'running') {
+    job.step = 'Suno está creando la canción (Chrome de la Mac)';
+    job.pct = 3;
+  }
+  console.log(`[Tráiler] La página de la Mac tomó el pedido de la canción de ${o.tid}.`);
+  res.json({ ok: true });
+});
+app.post('/api/viral-clips/trailer/song-orders/fail', (req, res) => {
+  const tid = String(req.body?.tid || '');
+  if (viralTrailerSongOrders.has(tid)) failViralTrailerSongOrder(tid, String(req.body?.error || 'Suno no pudo crear la canción.'));
+  res.json({ ok: true });
 });
 
 // ============================================================================

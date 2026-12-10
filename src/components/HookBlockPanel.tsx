@@ -934,11 +934,17 @@ export function HookBlockPanel(props: {
       notify('⚠️ Suno está creando ahora una canción del documental (Etapa 8). Cuando termine, vuelve a pedir la del gancho.');
       return;
     }
+    // A trailer's song comes back under the same track number: one at a time
+    if (Number((window as any).__HUELLAS_TRAILER_SONG_SLOT__) || (window as any).__HUELLAS_TRAILER_SONG_RELAY__) {
+      notify('⚠️ Suno está creando ahora la canción de un tráiler. Cuando termine, vuelve a pedir la del gancho.');
+      return;
+    }
     if (!window.confirm('Se pedirá a Suno una canción para este gancho (gasta créditos de tu plan de Suno).\n\n¿Continuar?')) return;
     const styles =
       String(recipe?.musicPrompt || hook?.recipe?.musicPrompt || '').trim() ||
       'Cinematic teaser score, instrumental, no vocals: starts almost silent on a low drone, adds a slow pulse, rises without rest and ends on one massive final hit';
     setBusy('song');
+    (window as any).__HUELLAS_HOOK_SONG_BUSY__ = true;
     setSongNote('Pidiendo la canción a Suno…');
     const safeName = String(doc?.title || 'Documental')
       .normalize('NFD')
@@ -992,6 +998,7 @@ export function HookBlockPanel(props: {
       notify(`⚠️ ${String(why)}`);
     } finally {
       songWaitRef.current = null;
+      (window as any).__HUELLAS_HOOK_SONG_BUSY__ = false;
       setSongNote('');
       setBusy('');
     }
