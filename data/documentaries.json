@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-10T05:18:04.663Z",
+    "updatedAt": "2026-12-10T05:18:09.081Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796879884663",
+      "PROMPTS_RESTORED_AT": "1796879889081",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]"
     },
@@ -1824,7 +1824,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -1833,7 +1833,8 @@
         "videoDiscardOverriddenAt": 1796879222835,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796879902550
       },
       {
         "id": "clip-11-1796794678951-11",
@@ -1997,7 +1998,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -2006,7 +2007,8 @@
         "videoDiscardOverriddenAt": 1796879180001,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796879905339
       },
       {
         "id": "clip-13-1796794678951-13",
@@ -2020,7 +2022,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -2029,7 +2031,8 @@
         "videoDiscardOverriddenAt": 1796879193570,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796879906225
       },
       {
         "id": "clip-14-1796794678951-14",
@@ -2043,7 +2046,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -2052,7 +2055,8 @@
         "videoDiscardOverriddenAt": 1796879218220,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796879906966
       },
       {
         "id": "clip-15-1796794678951-15",
@@ -2066,7 +2070,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -2075,7 +2079,8 @@
         "videoDiscardOverriddenAt": 1796879328249,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1796879907892
       },
       {
         "id": "clip-16-1796794678951-16",
