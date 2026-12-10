@@ -872,6 +872,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     ranges?: Array<{ start: number; end: number }>;
     /** The iPhone's preview: only the clip's pieces, one right after the other (no jumps while it plays) */
     joined?: boolean;
+    /** That joined file is made as the saved clip (one cut per scene, the music on): nothing is held on top */
+    pictureRuns?: boolean;
+    /** The joined file is being made; the stretch plays meanwhile */
+    cutPending?: boolean;
     builtAt: number;
     /** The clip pieces this answer was asked for */
     forKey?: string;
@@ -2738,11 +2742,22 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             prev.waitingFor === next.waitingFor &&
             prev.downloading === next.downloading &&
             prev.besideExport === next.besideExport &&
-            prev.lastError === next.lastError
+            prev.lastError === next.lastError &&
+            prev.joined === next.joined &&
+            prev.cutPending === next.cutPending
               ? prev
               : next
           );
-          nextMs = next.state === 'ready' ? 30000 : next.state === 'building' ? 4000 : next.state === 'idle' ? 20000 : 15000;
+          nextMs =
+            next.state === 'ready'
+              ? next.cutPending
+                ? 5000
+                : 30000
+              : next.state === 'building'
+              ? 4000
+              : next.state === 'idle'
+              ? 20000
+              : 15000;
         } else if (!cancelled && !data) {
           // The Mac did not answer (it slept and woke up under a new address while this page was open)
           void viralLookForMac();
@@ -3042,9 +3057,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // A scene that would flash by for under a second at the end of a piece (see computeViralPieceHolds): the
   // export holds the previous picture over it, and so does this player — the last frame before that moment is
   // copied onto a canvas laid over the video, shown until the player is on the next piece.
+  // (a joined preview made as the saved clip already cuts the picture once per scene: nothing to hold)
   const pieceHolds = useMemo(
-    () => (clipCuts && useMasterSource ? computeViralPieceHolds(clipCuts.parts, sceneCuts) : []),
-    [clipCuts, useMasterSource, sceneCuts]
+    () =>
+      clipCuts && useMasterSource && !activeStretch?.pictureRuns ? computeViralPieceHolds(clipCuts.parts, sceneCuts) : [],
+    [clipCuts, useMasterSource, sceneCuts, activeStretch?.pictureRuns]
   );
   const pieceHoldsRef = useRef(pieceHolds);
   pieceHoldsRef.current = pieceHolds;
@@ -4280,7 +4297,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   }`}
                 >
                   {state === 'ready' ? (
-                    <>🎞 Vista previa 9:16 de este clip lista: sale directo del editor, con su encuadre escena por escena.</>
+                    <>
+                      🎞 Vista previa 9:16 de este clip lista: sale directo del editor, con su encuadre escena por escena.
+                      {mine?.cutPending
+                        ? ' ⏳ Uniendo sus trozos como quedará el clip (un corte por escena, música seguida): unos segundos; cambia sola cuando pares el clip.'
+                        : ''}
+                    </>
                   ) : state === 'idle' ? (
                     <span className="flex flex-wrap items-center justify-between gap-2">
                       <span>

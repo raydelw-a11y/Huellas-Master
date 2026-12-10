@@ -197,6 +197,92 @@ export function computeViralPieceHolds(
 }
 
 /**
+ * The clip's picture (12/09/2026, the user's rule): ONE cut per change of scene. Inside a scene the picture plays
+ * on without a jump, even where the voice's pause was taken out (it then runs a little behind the voice, still in
+ * the same scene); when the voice moves on to another scene the picture cuts once, to where the voice is. A scene
+ * that would be seen for under a second is not cut to: the neighbouring scene covers that moment instead (going on,
+ * or starting a little earlier), and only when neither has picture left is the last frame held.
+ * `parts` are the clip's pieces (documentary timeline + their place on the clip); `sceneCuts` where the picture
+ * changes scene on the same timeline. The runs cover the whole clip, in order.
+ */
+export interface ViralPictureRun {
+  /** Where the run starts on the clip's own timeline */
+  clipStart: number;
+  dur: number;
+  /** Where its picture starts on the documentary's timeline; it plays on from there */
+  srcStart: number;
+  /** Seconds at its end where the picture stays on its last frame (its scene ran out first; 0 = none) */
+  hold: number;
+}
+export const VIRAL_MIN_SHOT_SEC = 1.05;
+export function computeViralPictureRuns(
+  parts: Array<{ srcStart: number; dur: number; clipStart: number }>,
+  sceneCuts: number[]
+): ViralPictureRun[] {
+  if (parts.length === 0) return [];
+  const cuts = sceneCuts.filter((c) => Number.isFinite(c)).sort((a, b) => a - b);
+  const sceneOf = (t: number) => {
+    let n = 0;
+    for (const c of cuts) if (c <= t + 1e-4) n++;
+    return n;
+  };
+  const sceneStart = (k: number) => (k <= 0 ? 0 : cuts[k - 1]);
+  const sceneEnd = (k: number) => (k >= cuts.length ? Infinity : cuts[k]);
+  const total = parts[parts.length - 1].clipStart + parts[parts.length - 1].dur;
+  // Moments the voice enters another scene: at the start of a piece that lands in a new scene, or inside a piece
+  // where the documentary itself changes scene
+  type Run = { a: number; b: number; anchorT: number; anchorSrc: number; scene: number };
+  const runs: Run[] = [];
+  const enter = (t: number, src: number) => {
+    const scene = sceneOf(src);
+    const last = runs[runs.length - 1];
+    if (last && last.scene === scene) return;
+    if (last) last.b = t;
+    runs.push({ a: t, b: total, anchorT: t, anchorSrc: src, scene });
+  };
+  for (const p of parts) {
+    enter(p.clipStart, p.srcStart);
+    for (const c of cuts) {
+      if (c > p.srcStart + 0.001 && c < p.srcStart + p.dur - 0.001) enter(p.clipStart + (c - p.srcStart), c);
+    }
+  }
+  runs[0].a = 0;
+  const srcStartOf = (r: Run) => Math.max(0, sceneStart(r.scene), r.anchorSrc - (r.anchorT - r.a));
+  // A scene on screen for under a second is not cut to: a neighbour takes its moment
+  while (runs.length > 1) {
+    let idx = -1;
+    let shortest = Infinity;
+    runs.forEach((r, i) => {
+      const d = r.b - r.a;
+      if (d < VIRAL_MIN_SHOT_SEC && d < shortest) {
+        shortest = d;
+        idx = i;
+      }
+    });
+    if (idx < 0) break;
+    const r = runs[idx];
+    const prev = runs[idx - 1];
+    const next = runs[idx + 1];
+    const prevFits = !!prev && srcStartOf(prev) + (r.b - prev.a) <= sceneEnd(prev.scene) + 0.001;
+    const nextFits = !!next && next.anchorSrc - (next.anchorT - r.a) >= sceneStart(next.scene) - 0.001;
+    if (prev && (prevFits || !nextFits || !next)) prev.b = r.b;
+    else if (next) next.a = r.a;
+    runs.splice(idx, 1);
+  }
+  return runs.map((r) => {
+    const srcStart = srcStartOf(r);
+    const dur = r.b - r.a;
+    const playable = Math.max(0, Math.min(dur, sceneEnd(r.scene) - srcStart));
+    return {
+      clipStart: Number(r.a.toFixed(4)),
+      dur: Number(dur.toFixed(4)),
+      srcStart: Number(srcStart.toFixed(4)),
+      hold: Number(Math.max(0, dur - playable).toFixed(4)),
+    };
+  });
+}
+
+/**
  * Speed of a documentary's viral clips, picture and voice together (the voice keeps its pitch). A narrator
  * that speaks slowly (the CapCut voices of Reels 70 and 71: ~120 words a minute, against 160–200 in the other
  * documentaries) makes a one-minute reel drag. The clip is put together on its own timeline as always and the

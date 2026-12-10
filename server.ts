@@ -62,6 +62,7 @@ import {
 import {
   computeViralClipCuts,
   computeViralPieceHolds,
+  computeViralPictureRuns,
   buildViralLocalWords,
   buildViralCaptionChunks,
   viralCaptionMaxChars,
@@ -10633,6 +10634,17 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     let langStemHookTmpPath = '';
     let langStemVoiceGain = 1;
     let exportLoudnessGainDb = 0;
+    // Viral Clips (12/09/2026): a stretch also leaves its sound in three parts beside the video, so a clip can cut
+    // the voice at its pieces while the music plays on without a jump and each scene's own sound follows its
+    // picture. One file, three tracks: 0 = voice (with the documentary graphics' sounds), 1 = music, both on the
+    // documentary's clock from the stretch's first second to its last; 2 = the scenes' own sound, on the
+    // stretch's clock (laid end to end like its picture). Only with a voice file (without one the voice may be in
+    // the scenes' sound, which must then follow the pieces as before).
+    const viralStemsPath =
+      renderWindowMode && isBackgroundMaster && typeof req.body?.viralMasterStemsPath === 'string'
+        ? String(req.body.viralMasterStemsPath)
+        : '';
+    let viralStemsSpan: { startSec: number; endSec: number } | null = null;
     if (hasVo || resolvedMusicInputs.length > 0) {
       muxerArgs = ['-y', '-f', 'concat', '-safe', '0', '-i', concatListPath];
       // The muxed video lasts the SUM of its segments; if clips overlap on the timeline that sum is longer than the
@@ -10847,6 +10859,18 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           stemLabels.push(`[${name}_st]`);
         });
       }
+      // (see viralStemsPath) every part of the mix feeds it too, before being summed
+      const viralStemParts = { voice: [] as string[], music: [] as string[], scene: '' };
+      if (viralStemsPath && hasVo && renderedRanges.length > 0) {
+        mixLabels.forEach((lbl, li) => {
+          const name = lbl.slice(1, -1);
+          filterParts.push(`${lbl}asplit=2[${name}_mx][${name}_vs]`);
+          mixLabels[li] = `[${name}_mx]`;
+          if (lbl === '[clip_a]') viralStemParts.scene = `[${name}_vs]`;
+          else if (/^\[mus\d+\]$/.test(lbl)) viralStemParts.music.push(`[${name}_vs]`);
+          else viralStemParts.voice.push(`[${name}_vs]`);
+        });
+      }
       const emitFinalMix = (labelsIn: string[], outLabel: string, tag: string) => {
         const labels = labelsIn.slice();
         if (cutMixToRenderedRanges && labels.length > 1 && renderedRanges.length > 0) {
@@ -10885,6 +10909,27 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         );
       };
       emitFinalMix(mixLabels, 'aout', '');
+      if (viralStemParts.scene) {
+        const spanStart = renderedRanges[0].start;
+        const spanEnd = renderedRanges[renderedRanges.length - 1].end;
+        const fullDurStr = Math.max(1, runningTimelineSec, spanEnd).toFixed(3);
+        const fmt = 'aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo';
+        const onDocClock = (labels: string[], out: string) => {
+          const summed =
+            labels.length === 0
+              ? `anullsrc=r=44100:cl=stereo,`
+              : labels.length === 1
+              ? labels[0]
+              : `${labels.join('')}amix=inputs=${labels.length}:duration=longest:dropout_transition=2:normalize=0,`;
+          filterParts.push(
+            `${summed}${fmt},apad=whole_dur=${fullDurStr},atrim=start=${spanStart.toFixed(4)}:end=${spanEnd.toFixed(4)},asetpts=N/SR/TB[${out}]`
+          );
+        };
+        onDocClock(viralStemParts.voice, 'vstem_voice');
+        onDocClock(viralStemParts.music, 'vstem_music');
+        filterParts.push(`${viralStemParts.scene}${fmt},asetpts=N/SR/TB[vstem_scene]`);
+        viralStemsSpan = { startSec: spanStart, endSec: spanEnd };
+      }
       if (wantLangStem && stemLabels.length > 0) {
         emitFinalMix(stemLabels, 'aout_st', '_st');
         langStemTmpPath = path.join(workDir, 'lang_stem_sin_voz.m4a');
@@ -10912,6 +10957,12 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       );
       // (second output of the same run: sound only)
       if (langStemTmpPath) muxerArgs.push('-map', '[aout_st]', '-vn', '-c:a', 'aac', '-b:a', '256k', langStemTmpPath);
+      if (viralStemsSpan) {
+        muxerArgs.push(
+          '-map', '[vstem_voice]', '-map', '[vstem_music]', '-map', '[vstem_scene]',
+          '-vn', '-c:a', 'aac', '-b:a', '192k', '-f', 'mp4', viralStemsPath
+        );
+      }
     } else {
       muxerArgs = [
         '-y',
@@ -11421,6 +11472,10 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       elapsedSec: elapsedTotalSec,
       ...(hookBlockInfo ? { hookBlock: hookBlockInfo } : {}),
       ...(renderWindowMode ? { renderedRanges, renderedSources } : {}),
+      // (the loudness step changed only the video's own sound: a clip mixed from these parts gets the same gain)
+      ...(viralStemsSpan && fs.existsSync(viralStemsPath) && fs.statSync(viralStemsPath).size > 1000
+        ? { viralStems: { ...viralStemsSpan, gainDb: exportLoudnessGainDb } }
+        : {}),
     });
   } catch (err: any) {
     try {
@@ -29235,6 +29290,87 @@ async function listViralCoverCandidates(
 // 5. Render Viral Clip to 9:16 MP4 (/api/viral-clips/render)
 const VIRAL_RENDER_CANCELLED_MESSAGE = 'Exportación del clip cancelada.';
 type ViralRenderCancel = { cancelled: boolean; kill: (() => void) | null };
+/** A stretch's sound in parts as the queue hands it to a clip render (only a file of the stretches' folder). */
+function viralStemsForRender(raw: unknown): { file: string; startSec: number; gainDb: number } | null {
+  const r = raw as any;
+  const file = path.resolve(String(r?.file || ''));
+  if (!r || !file.startsWith(path.resolve(VIRAL_TRAMOS_DIR) + path.sep) || !fs.existsSync(file)) return null;
+  const startSec = Number(r.startSec);
+  if (!Number.isFinite(startSec) || startSec < 0) return null;
+  return { file, startSec, gainDb: Number.isFinite(Number(r.gainDb)) ? Number(r.gainDb) : 0 };
+}
+
+/**
+ * A viral clip's sound from its stretch's three tracks (12/09/2026; see the exporter's viralStemsPath), the same
+ * for the saved clip and the page's preview: the voice cut at the clip's pieces (a very short fade at each join, as
+ * before), the music on without a jump from the clip's first second to its last, and each picture run's own scene
+ * sound. Summed and limited as the exporter sums the stretch's own sound, with the same loudness gain it got.
+ * `parts` are on the documentary's timeline, in the clip's order; `runs` on the stretch's clock. Ends in
+ * [outLabel], as long as the clip.
+ */
+function viralStemsSoundFilters(o: {
+  input: number;
+  parts: Array<{ srcStart: number; dur: number }>;
+  runs: Array<{ dur: number; masterStart: number; playable: number }>;
+  stemsStartSec: number;
+  gainDb: number;
+  outLabel: string;
+}): string[] {
+  const f: string[] = [];
+  const S = o.stemsStartSec;
+  const total = o.parts.reduce((acc, p) => acc + p.dur, 0);
+  const split = (stream: number, prefix: string, count: number) =>
+    f.push(
+      count === 1
+        ? `[${o.input}:a:${stream}]anull[${prefix}0]`
+        : `[${o.input}:a:${stream}]asplit=${count}${Array.from({ length: count }, (_, i) => `[${prefix}${i}]`).join('')}`
+    );
+  // Voice: the clip's pieces, one after the other
+  split(0, 'vsv', o.parts.length);
+  o.parts.forEach((p, i) => {
+    const a = Math.max(0, p.srcStart - S);
+    const fades: string[] = [];
+    if (i > 0) fades.push('afade=t=in:st=0:d=0.06');
+    if (i < o.parts.length - 1) fades.push(`afade=t=out:st=${Math.max(0, p.dur - 0.1).toFixed(4)}:d=0.1`);
+    f.push(
+      `[vsv${i}]atrim=start=${a.toFixed(4)}:end=${(a + p.dur).toFixed(4)},asetpts=PTS-STARTPTS,apad=whole_dur=${p.dur.toFixed(
+        4
+      )},atrim=0:${p.dur.toFixed(4)}${fades.length ? `,${fades.join(',')}` : ''}[vsp${i}]`
+    );
+  });
+  f.push(`${o.parts.map((_, i) => `[vsp${i}]`).join('')}concat=n=${o.parts.length}:v=0:a=1[vsvoice]`);
+  // Music: on from where the clip starts, without a jump
+  const m0 = Math.max(0, (o.parts[0]?.srcStart || 0) - S);
+  f.push(
+    `[${o.input}:a:1]atrim=start=${m0.toFixed(4)}:duration=${total.toFixed(4)},asetpts=PTS-STARTPTS,apad=whole_dur=${total.toFixed(
+      4
+    )},atrim=0:${total.toFixed(4)},afade=t=in:st=0:d=0.02,afade=t=out:st=${Math.max(0, total - 0.03).toFixed(4)}:d=0.03[vsmusic]`
+  );
+  // The scenes' own sound: with each run of the picture (a short fade where the picture cuts)
+  split(2, 'vss', o.runs.length);
+  o.runs.forEach((r, i) => {
+    const fades: string[] = [];
+    if (i > 0) fades.push('afade=t=in:st=0:d=0.04');
+    if (i < o.runs.length - 1 || r.playable < r.dur - 0.001) {
+      fades.push(`afade=t=out:st=${Math.max(0, r.playable - 0.06).toFixed(4)}:d=0.06`);
+    }
+    f.push(
+      `[vss${i}]atrim=start=${r.masterStart.toFixed(4)}:end=${(r.masterStart + r.playable).toFixed(
+        4
+      )},asetpts=PTS-STARTPTS${fades.length ? `,${fades.join(',')}` : ''},apad=whole_dur=${r.dur.toFixed(4)},atrim=0:${r.dur.toFixed(
+        4
+      )}[vsr${i}]`
+    );
+  });
+  f.push(`${o.runs.map((_, i) => `[vsr${i}]`).join('')}concat=n=${o.runs.length}:v=0:a=1[vsscene]`);
+  const limit = (l: number) => `alimiter=limit=${l}:attack=3:release=100:level=disabled:latency=1`;
+  const gain = Math.abs(o.gainDb) >= 0.3 ? `,volume=${o.gainDb.toFixed(2)}dB,${limit(0.841)}` : '';
+  f.push(
+    `[vsvoice][vsmusic][vsscene]amix=inputs=3:duration=first:dropout_transition=2:normalize=0,${limit(0.891)}${gain},asetpts=N/SR/TB[${o.outLabel}]`
+  );
+  return f;
+}
+
 async function renderViralClipMp4Internal(params: {
   sourceVideoPath: string;
   docRootFolder?: string;
@@ -29294,6 +29430,8 @@ async function renderViralClipMp4Internal(params: {
   captionsOff?: boolean;
   /** The clip's language ('es' | 'en'; absent: Spanish): its notice is written in it */
   lang?: string;
+  /** The stretch's sound in parts (set by the queue from the stretch; see viralStemsForRender) */
+  viralStems?: unknown;
 }): Promise<{
   outputFilePath: string;
   savedInDocFolderPath?: string;
@@ -29828,7 +29966,6 @@ async function renderViralClipMp4Internal(params: {
         return true;
       }
     })();
-    const n = cuts.parts.length;
     const inputArgs: string[] = [];
     const chains: string[] = [];
     let concatIn = '';
@@ -29842,8 +29979,45 @@ async function renderViralClipMp4Internal(params: {
         ? (viralRecipeInfoFor(docId)?.slots || []).filter((sl) => sl.dur > 0).map((sl) => Number(sl.start))
         : [];
     } catch {}
-    const pieceHolds = computeViralPieceHolds(cuts.parts, pieceSceneCuts);
-    cuts.parts.forEach((part, i) => {
+    // Since 12/09/2026, a stretch with its sound in parts (see the exporter's viralStemsPath): the picture cuts
+    // once per change of scene and never inside one (computeViralPictureRuns), the voice is cut at the pieces,
+    // the music plays on without a jump and each scene's own sound goes with its picture (viralStemsSoundFilters)
+    const stems = sourceIsViralMaster && sourceHasAudio ? viralStemsForRender(params.viralStems) : null;
+    const pictureRuns = stems ? computeViralPictureRuns(cuts.parts, pieceSceneCuts) : [];
+    const n = stems ? pictureRuns.length : cuts.parts.length;
+    if (stems) {
+      const runMaster = pictureRuns.map((r) => ({
+        ...r,
+        masterStart: timelineToMasterTime(r.srcStart, viralMasterSkipRanges),
+        playable: Math.max(0.04, r.dur - r.hold),
+      }));
+      runMaster.forEach((r, i) => {
+        inputArgs.push('-ss', r.masterStart.toFixed(3), '-t', r.playable.toFixed(3), '-i', sourceVideoPath);
+        const hold = r.dur - r.playable;
+        chains.push(
+          `[${i}:v]setpts=PTS-STARTPTS${
+            hold > 0.001 ? `,tpad=stop_mode=clone:stop_duration=${hold.toFixed(3)}` : ''
+          },trim=duration=${r.dur.toFixed(3)},setpts=PTS-STARTPTS[v${i}]`
+        );
+        concatIn += `[v${i}]`;
+      });
+      inputArgs.push('-i', stems.file);
+      chains.push(
+        ...viralStemsSoundFilters({
+          input: n,
+          parts: cuts.parts,
+          runs: runMaster,
+          stemsStartSec: stems.startSec,
+          gainDb: stems.gainDb,
+          outLabel: 'astems',
+        })
+      );
+      console.log(
+        `[ViralClips] Imagen: ${n} plano(s) para ${cuts.parts.length} trozo(s) de voz (un corte por escena); música seguida.`
+      );
+    }
+    const pieceHolds = stems ? [] : computeViralPieceHolds(cuts.parts, pieceSceneCuts);
+    if (!stems) cuts.parts.forEach((part, i) => {
       // Times are on the documentary's timeline; the 9:16 master leaves the intro/outro out
       const inputStart = sourceIsViralMaster ? timelineToMasterTime(part.srcStart, viralMasterSkipRanges) : part.srcStart;
       inputArgs.push('-ss', inputStart.toFixed(3), '-t', part.dur.toFixed(3), '-i', sourceVideoPath);
@@ -29881,7 +30055,8 @@ async function renderViralClipMp4Internal(params: {
     // Title images: one looped still per overlay, faded in (and out), delayed to its moment and laid on top
     let titleChain = '';
     let lastVideoLabel = 'vbase';
-    let nextTitleInputIdx = n;
+    // (with the sound in parts, its file is the input right after the picture's)
+    let nextTitleInputIdx = n + (stems ? 1 : 0);
     if (titleWordsArt) {
       const wordFilters = buildViralTitleWordFilters({
         art: titleWordsArt,
@@ -30017,9 +30192,12 @@ async function renderViralClipMp4Internal(params: {
         `;[acat][gsfx]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.891:attack=3:release=100:level=disabled:latency=1[${soundLabel}]`;
     }
     const speedSoundChain = sourceHasAudio && clipSpeed !== 1 ? `;[aspd]atempo=${clipSpeed.toFixed(4)}[aout]` : '';
-    const complexFilter = `${chains.join(';')};${concatIn}concat=n=${n}:v=1:a=${sourceHasAudio ? 1 : 0}[vc]${
-      sourceHasAudio ? (withGraphicsSfx ? '[acat]' : `[${soundLabel}]`) : ''
-    }${sfxChain}${speedSoundChain};[vc]${reframeVf}[vbase]${titleChain}${closingChain}`;
+    const mixedSoundLabel = withGraphicsSfx ? '[acat]' : `[${soundLabel}]`;
+    const complexFilter = stems
+      ? `${chains.join(';')};${concatIn}concat=n=${n}:v=1:a=0[vc];[astems]anull${mixedSoundLabel}${sfxChain}${speedSoundChain};[vc]${reframeVf}[vbase]${titleChain}${closingChain}`
+      : `${chains.join(';')};${concatIn}concat=n=${n}:v=1:a=${sourceHasAudio ? 1 : 0}[vc]${
+          sourceHasAudio ? mixedSoundLabel : ''
+        }${sfxChain}${speedSoundChain};[vc]${reframeVf}[vbase]${titleChain}${closingChain}`;
 
     await new Promise<void>((resolve, reject) => {
       const args = [
@@ -30300,6 +30478,13 @@ type ViralTramoMeta = {
   usedAt: number;
   sizeBytes: number;
   elapsedSec: number;
+  /**
+   * Its sound in three parts (since 12/09/2026, see the exporter's viralStemsPath): 'stems' = the file
+   * viralTramoStemsFile(id) is there (voice and music from `stems.startSec` of the documentary's clock); 'mix' =
+   * the documentary has no voice file, so only the mixed sound exists. Absent: made before, not used any more.
+   */
+  sound?: 'stems' | 'mix';
+  stems?: { startSec: number; endSec: number; gainDb: number };
 };
 type ViralTramoRequest = {
   key: string;
@@ -30346,6 +30531,10 @@ const viralAudioStampCache = new Map<string, { at: number; stamp: string }>();
 
 const viralTramoVideoFile = (id: string) => path.join(VIRAL_TRAMOS_DIR, `${id}.mp4`);
 const viralTramoMetaFile = (id: string) => path.join(VIRAL_TRAMOS_DIR, `${id}.json`);
+const viralTramoStemsFile = (id: string) => path.join(VIRAL_TRAMOS_DIR, `${id}.sonido.m4a`);
+/** A stretch made with its sound in parts (or one that can have none): older ones are made again when asked for */
+const viralTramoSoundOk = (t: ViralTramoMeta) =>
+  t.sound === 'mix' || (t.sound === 'stems' && !!t.stems && fs.existsSync(viralTramoStemsFile(t.id)));
 const sha1Of = (text: string) => crypto.createHash('sha1').update(text).digest('hex');
 const viralRecipeKey = (info: ViralRecipeInfo) => String(info.recipe?.fingerprint || info.mtimeMs);
 
@@ -30357,7 +30546,7 @@ function loadViralTramos() {
     for (const name of fs.readdirSync(VIRAL_TRAMOS_DIR)) {
       const full = path.join(VIRAL_TRAMOS_DIR, name);
       // A render the last run of the server left half done, and the iPhone's joined previews (remade on demand)
-      if (/\.next\.mp4$/i.test(name) || /__cut_[0-9a-f]+\.mp4$/i.test(name)) {
+      if (/\.next\.(mp4|m4a)$/i.test(name) || /__cut_[0-9a-f]+\.mp4$/i.test(name)) {
         try {
           fs.unlinkSync(full);
         } catch {}
@@ -31242,6 +31431,8 @@ function findViralTramo(
         }
       });
     if (!filesSame || !fs.existsSync(viralTramoVideoFile(t.id))) continue;
+    // (made before its sound was kept in parts: the clip's music would still jump at every piece)
+    if (!viralTramoSoundOk(t)) continue;
     if (!best || t.builtAt > best.builtAt) best = t;
   }
   return best;
@@ -31413,7 +31604,7 @@ function pruneViralTramos() {
         }
       }
     } catch {}
-    for (const f of [viralTramoVideoFile(t.id), viralTramoMetaFile(t.id)]) {
+    for (const f of [viralTramoVideoFile(t.id), viralTramoMetaFile(t.id), viralTramoStemsFile(t.id)]) {
       try {
         if (fs.existsSync(f)) fs.unlinkSync(f);
       } catch {}
@@ -31432,6 +31623,8 @@ function pruneViralTramos() {
     }
     // Out of date with the editor: its scenes, voice or music are no longer what it shows
     const info = viralRecipeInfoFor(t.docId);
+    // (one made before the sound was kept in parts stays until it ages out: it tells which clips the user had asked
+    // a preview for, see viralOldPreviewHeldClip)
     const stale =
       !!info &&
       ((t.baseKey !== info.baseKeysByLang.es[t.quality] && t.baseKey !== info.baseKeysByLang.en[t.quality]) ||
@@ -31454,6 +31647,7 @@ async function buildViralTramo(req: ViralTramoRequest) {
     .toString(36)
     .slice(2, 6)}`;
   const nextFile = path.join(VIRAL_TRAMOS_DIR, `${id}.next.mp4`);
+  const nextStems = path.join(VIRAL_TRAMOS_DIR, `${id}.sonido.next.m4a`);
   fs.mkdirSync(VIRAL_TRAMOS_DIR, { recursive: true });
   const startedAt = Date.now();
   const audioStamp = viralDocAudioStamp(info);
@@ -31486,11 +31680,19 @@ async function buildViralTramo(req: ViralTramoRequest) {
       docId: req.docId,
       viralMasterExport: true,
       viralMasterOutputPath: nextFile,
+      viralMasterStemsPath: nextStems,
       renderWindows: windows,
     });
     const ranges = normalizeRenderWindows(result.json?.renderedRanges);
     if (result.status === 200 && result.json?.ok && ranges.length > 0 && fs.existsSync(nextFile)) {
       fs.renameSync(nextFile, viralTramoVideoFile(id));
+      // Its sound in parts (none when the documentary has no voice file: then only the mixed sound exists)
+      const vs = result.json?.viralStems;
+      const stems =
+        vs && Number.isFinite(Number(vs.startSec)) && Number(vs.endSec) > Number(vs.startSec) && fs.existsSync(nextStems)
+          ? { startSec: Number(vs.startSec), endSec: Number(vs.endSec), gainDb: Number(vs.gainDb) || 0 }
+          : null;
+      if (stems) fs.renameSync(nextStems, viralTramoStemsFile(id));
       const sources: ViralTramoMeta['sources'] = (Array.isArray(result.json.renderedSources) ? result.json.renderedSources : []).map(
         (src: any) => {
           // A scene read from a file that only lived during the render is not checked for changes later
@@ -31518,6 +31720,7 @@ async function buildViralTramo(req: ViralTramoRequest) {
         usedAt: Date.now(),
         sizeBytes: fs.statSync(viralTramoVideoFile(id)).size,
         elapsedSec: Math.round((Date.now() - startedAt) / 1000),
+        ...(stems ? { sound: 'stems' as const, stems } : { sound: 'mix' as const }),
       };
       writeJsonAtomicSafe(viralTramoMetaFile(id), meta);
       viralTramos.set(id, meta);
@@ -31545,9 +31748,11 @@ async function buildViralTramo(req: ViralTramoRequest) {
   } catch (e: any) {
     fail(String(e?.message || e));
   } finally {
-    try {
-      if (fs.existsSync(nextFile)) fs.unlinkSync(nextFile);
-    } catch {}
+    for (const f of [nextFile, nextStems]) {
+      try {
+        if (fs.existsSync(f)) fs.unlinkSync(f);
+      } catch {}
+    }
     viralTramoBuilding = null;
     pumpViralRenderQueue();
   }
@@ -31647,6 +31852,8 @@ function viralTramoWaitingFor(docId: string, parts: RenderTimeRange[], lang: Vir
  * included, and on an iPhone every jump over a pause made the video reload through the tunnel and freeze for a
  * moment (Reel 72, clip 1: 8 jumps, a freeze every few seconds). Made from the stretch in a few seconds, only
  * for the player (exports never read it); until it is ready the stretch itself plays, with its jumps.
+ * Since 12/09/2026 (a stretch with its sound in parts) every device gets it, made as the saved clip is: one cut of
+ * the picture per change of scene and the music on without a jump.
  */
 type ViralPreviewCut = { file: string; ranges: RenderTimeRange[]; builtAt: number };
 const viralPreviewCuts = new Map<string, ViralPreviewCut>();
@@ -31686,17 +31893,66 @@ function viralPreviewCutFor(t: ViralTramoMeta, parts: RenderTimeRange[]): ViralP
   const file = path.join(VIRAL_TRAMOS_DIR, `${key}.mp4`);
   const next = path.join(VIRAL_TRAMOS_DIR, `${key}.next.mp4`);
   const filters: string[] = [];
-  plan.forEach((s, i) => {
-    const a = s.mStart.toFixed(4);
-    const b = (s.mStart + s.dur).toFixed(4);
-    const fadeOut = Math.max(0, s.dur - 0.012).toFixed(4);
-    filters.push(`[0:v]trim=start=${a}:end=${b},setpts=PTS-STARTPTS[v${i}]`);
-    // (a hundredth of a second of fade at each join: no click where the pause was taken out)
-    filters.push(`[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS,afade=t=in:d=0.012,afade=t=out:st=${fadeOut}:d=0.012[a${i}]`);
-  });
-  filters.push(`${plan.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${plan.length}:v=1:a=1[v][a]`);
+  const stemsFile = t.sound === 'stems' && t.stems ? viralTramoStemsFile(t.id) : '';
+  if (stemsFile && fs.existsSync(stemsFile) && t.stems) {
+    // As the saved clip is made (renderViralClipMp4Internal): one cut of the picture per change of scene, the voice
+    // cut at the pieces, the music on without a jump, each scene's sound with its picture
+    const fps = VIRAL_PREVIEW_CUT_FPS;
+    const skip = viralTramoSkipRanges(t.ranges);
+    let cursor = 0;
+    const clipParts = plan.map((s) => {
+      const p = { srcStart: s.range.start, dur: s.dur, clipStart: cursor };
+      cursor += s.dur;
+      return p;
+    });
+    const total = cursor;
+    let sceneCuts: number[] = [];
+    try {
+      sceneCuts = (viralRecipeInfoFor(t.docId)?.slots || []).filter((sl) => sl.dur > 0).map((sl) => Number(sl.start));
+    } catch {}
+    const runs = computeViralPictureRuns(clipParts, sceneCuts);
+    // (on whole frames, so the picture lasts exactly what the sound does)
+    const runsOnFrames = runs.map((r, i) => {
+      const a = Math.round(r.clipStart * fps) / fps;
+      const b = i < runs.length - 1 ? Math.round(runs[i + 1].clipStart * fps) / fps : total;
+      const dur = Math.max(1 / fps, b - a);
+      const srcStart = Math.max(0, r.srcStart + (a - r.clipStart));
+      const playable = Math.max(1 / fps, Math.min(dur, r.dur - r.hold + (r.clipStart - a)));
+      return { dur, playable, masterStart: timelineToMasterTime(srcStart, skip) };
+    });
+    runsOnFrames.forEach((r, i) => {
+      const hold = r.dur - r.playable;
+      filters.push(
+        `[0:v]trim=start=${r.masterStart.toFixed(4)}:end=${(r.masterStart + r.playable).toFixed(4)},setpts=PTS-STARTPTS${
+          hold > 0.001 ? `,tpad=stop_mode=clone:stop_duration=${hold.toFixed(4)}` : ''
+        },trim=duration=${r.dur.toFixed(4)},setpts=PTS-STARTPTS[v${i}]`
+      );
+    });
+    filters.push(`${runsOnFrames.map((_, i) => `[v${i}]`).join('')}concat=n=${runsOnFrames.length}:v=1:a=0[v]`);
+    filters.push(
+      ...viralStemsSoundFilters({
+        input: 1,
+        parts: clipParts,
+        runs: runsOnFrames,
+        stemsStartSec: t.stems.startSec,
+        gainDb: t.stems.gainDb,
+        outLabel: 'a',
+      })
+    );
+  } else {
+    plan.forEach((s, i) => {
+      const a = s.mStart.toFixed(4);
+      const b = (s.mStart + s.dur).toFixed(4);
+      const fadeOut = Math.max(0, s.dur - 0.012).toFixed(4);
+      filters.push(`[0:v]trim=start=${a}:end=${b},setpts=PTS-STARTPTS[v${i}]`);
+      // (a hundredth of a second of fade at each join: no click where the pause was taken out)
+      filters.push(`[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS,afade=t=in:d=0.012,afade=t=out:st=${fadeOut}:d=0.012[a${i}]`);
+    });
+    filters.push(`${plan.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${plan.length}:v=1:a=1[v][a]`);
+  }
   const args = [
     '-hide_banner', '-v', 'error', '-y', '-i', tramoFile,
+    ...(stemsFile && fs.existsSync(stemsFile) ? ['-i', stemsFile] : []),
     '-filter_complex', filters.join(';'),
     '-map', '[v]', '-map', '[a]',
     '-r', String(VIRAL_PREVIEW_CUT_FPS),
@@ -31730,7 +31986,7 @@ function viralPreviewCutFor(t: ViralTramoMeta, parts: RenderTimeRange[]): ViralP
         }
       }
       viralPreviewCuts.set(key, { file, ranges: plan.map((s) => s.range), builtAt: Date.now() });
-      console.log(`[ViralTramo] Vista del iPhone lista (${key}): ${plan.length} trozos seguidos, en ${Math.round((Date.now() - startedAt) / 1000)} s.`);
+      console.log(`[ViralTramo] Vista previa unida lista (${key}): ${plan.length} trozos seguidos, en ${Math.round((Date.now() - startedAt) / 1000)} s.`);
     } catch (e) {
       viralPreviewCutFailed.set(key, Date.now());
     }
@@ -31744,11 +32000,18 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], as
   // `ask` false (12/09/2026, the user's rule): the page only looks; the stretch is made when the user presses
   // «Crear vista previa 9:16» (or one asked for earlier is still on its way)
   const key = viralTramoRequestKey(docId, 'preview', normalizeViralParts(parts), lang);
-  const requested = viralTramoRequests.has(key) || viralTramoBuilding?.key === key;
+  // A preview made before the stretches kept their sound in parts (12/09/2026) is made again by itself: the user
+  // already asked for it once
+  const requested =
+    viralTramoRequests.has(key) || viralTramoBuilding?.key === key || viralOldPreviewHeldClip(docId, normalizeViralParts(parts), lang);
   const st = viralTramoStatus(docId, 'preview', parts, ask || requested, lang);
   const t = st.tramo;
-  // On an iPhone, the clip's pieces joined (made from the stretch once it is ready; the stretch plays meanwhile)
-  const cut = tight && t ? viralPreviewCutFor(t, normalizeViralParts(parts)) : null;
+  // The clip's pieces joined (made from the stretch once it is ready; the stretch plays meanwhile): on every
+  // device when the stretch has its sound in parts (the music then plays on and the picture cuts once per
+  // scene), and on an iPhone in any case (its jumps froze the video)
+  const wantCut = !!t && (t.sound === 'stems' || tight);
+  const cut = wantCut && t ? viralPreviewCutFor(t, normalizeViralParts(parts)) : null;
+  const cutPending = wantCut && !cut && normalizeViralParts(parts).length >= 2;
   const idle = !ask && !requested && !t && st.state !== 'no_recipe' && st.state !== 'error';
   return {
     state: idle
@@ -31786,7 +32049,22 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], as
     builtAt: cut ? cut.builtAt : t ? t.builtAt : 0,
     // The pieces follow each other in the file: the player goes on without jumping
     joined: !!cut,
+    // ...and its picture already cuts once per scene: the page must not hold any frame of its own
+    pictureRuns: !!cut && t?.sound === 'stems',
+    // That file is being made (the page asks again sooner, and says so)
+    cutPending,
   };
+}
+/** A stretch of these pieces made before the sound was kept in parts (it no longer serves; see viralTramoSoundOk). */
+function viralOldPreviewHeldClip(docId: string, parts: RenderTimeRange[], lang: ViralLang): boolean {
+  loadViralTramos();
+  if (parts.length === 0) return false;
+  for (const t of viralTramos.values()) {
+    if (t.docId !== docId || t.quality !== 'preview' || (t.lang || 'es') !== lang || viralTramoSoundOk(t)) continue;
+    if (Date.now() - t.usedAt > 7 * 24 * 3600 * 1000) continue;
+    if (parts.every((p) => t.ranges.some((r) => r.start <= p.start + 0.05 && r.end >= p.end - 0.05))) return true;
+  }
+  return false;
 }
 /** Pages loaded before the whole-documentary master was retired still ask for it: there is none. */
 function viralMasterRetiredStatus() {
@@ -31974,6 +32252,11 @@ function pumpViralRenderQueue() {
     job.body.sourceVideoPath = viralTramoVideoFile(st.tramo.id);
     job.body.sourceIsViralMaster = true;
     job.body.viralMasterSkipRanges = viralTramoSkipRanges(st.tramo.ranges);
+    // Its sound in parts (never what the page sent)
+    job.body.viralStems =
+      st.tramo.sound === 'stems' && st.tramo.stems
+        ? { file: viralTramoStemsFile(st.tramo.id), startSec: st.tramo.stems.startSec, gainDb: st.tramo.stems.gainDb }
+        : undefined;
     // A page that could not reach the Mac when it loaded (iPhone, GitHub Pages) sends no folder: the clip is
     // still copied to the documentary's own 07_Viral_Clips
     if (!job.body.docRootFolder) {
@@ -32062,6 +32345,7 @@ app.post('/api/viral-clips/render', async (req, res) => {
     }
     const body = { ...(req.body || {}) };
     delete body.async;
+    delete body.viralStems;
     const docId = String(body.docId || '');
     const clipId = String(body.clipId || '');
     const clipNumber = Math.max(0, Math.round(Number(body.clipNumber) || 0));
@@ -32098,7 +32382,7 @@ app.post('/api/viral-clips/render', async (req, res) => {
     return res.json({ ok: true, jobId });
   }
   try {
-    const result = await renderViralClipMp4Internal(req.body || {});
+    const result = await renderViralClipMp4Internal({ ...(req.body || {}), viralStems: undefined });
     res.json({
       ok: true,
       ...result,
