@@ -1,5 +1,6 @@
 import { VIRAL_LANG_FLAG, VIRAL_LANG_LABEL, VIRAL_LANGS, VIRAL_TAP_HERE_TEXTS_EN, VIRAL_WEBSITE_COMMENT_BY_LANG, viralLangOf, type ViralLang } from '../utils/viralLang';
 import React, { useEffect, useRef, useState } from 'react';
+import type { ViralFaceBox } from '../utils/viralTitle';
 import { ViralCoverPicker } from './ViralCoverPicker';
 import type { ViralDocStyle } from '../utils/viralStyle';
 import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
@@ -218,7 +219,7 @@ export function ViralTrailerPanel(props: {
   // The cover picker is always open under a finished trailer, as in Viral Clips (12/08/2026)
   const coverOpen = true;
   const [coverCands, setCoverCands] = useState<{
-    candidates: Array<{ clip: number; sec: number; role: string; url: string; trailerSec: number }>;
+    candidates: Array<{ clip: number; sec: number; role: string; url: string; trailerSec: number; faces?: ViralFaceBox[] }>;
     chosen: { clip: number; sec: number } | null;
     needsMontage?: boolean;
     titleLines: string[];
@@ -1612,7 +1613,13 @@ export function ViralTrailerPanel(props: {
                           {/* As wide as in Viral Clips: in this wide panel the frames would come out huge */}
                           <div className="max-w-2xl">
                           <ViralCoverPicker
-                            candidates={coverCands.candidates.map((c) => ({ clipSec: c.trailerSec, score: 0, faces: [], thumb: media(c.url) }))}
+                            candidates={coverCands.candidates.map((c) => ({
+                              clipSec: c.trailerSec,
+                              score: 0,
+                              faces: Array.isArray(c.faces) ? c.faces : [],
+                              thumb: media(c.url),
+                            }))}
+                            middleWhenFaceAbove
                             bestClipSec={best}
                             chosenClipSec={pickSec}
                             onChoose={(sec) => setCoverPick({ sec })}

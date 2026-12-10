@@ -35,7 +35,9 @@ export const ViralCoverPicker: React.FC<{
   logoYPct?: number;
   /** The official logo, when the frames do not carry it already (the export adds it) */
   logo?: { url: string; wPct: number; opacity: number } | null;
-}> = ({ candidates, bestClipSec, chosenClipSec, onChoose, titleLines, titleTopPct, loading, docStyle, logoXPct, logoYPct, logo }) => {
+  /** Trailers: a face in the upper half sends the title to the middle (as their exported cover does) */
+  middleWhenFaceAbove?: boolean;
+}> = ({ candidates, bestClipSec, chosenClipSec, onChoose, titleLines, titleTopPct, loading, docStyle, logoXPct, logoYPct, logo, middleWhenFaceAbove }) => {
   const activeSec =
     typeof chosenClipSec === 'number' && candidates.some((c) => c.clipSec === chosenClipSec)
       ? chosenClipSec
@@ -53,6 +55,7 @@ export const ViralCoverPicker: React.FC<{
     defaultTopFrac: titleTopPct / 100,
     textHeightFrac: viralPosterTextHeightPx(titleLines.length, fontPx, docStyle) / COVER_H,
     faces: active ? active.faces : [],
+    middleWhenFaceAbove,
   });
   const topPx = COVER_H * place.topFrac;
   const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;

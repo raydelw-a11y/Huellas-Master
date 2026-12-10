@@ -253,6 +253,15 @@ export function estimateViralBigTitleHeightFrac(
   return ((lines.length - 1) * lineStep + 0.62) * capRatio * fontFrac;
 }
 
+/** A face (big enough to count) whose centre is in the upper half of the frame. */
+export function viralFaceInUpperHalf(faces: ViralFaceBox[]): boolean {
+  return (faces || []).some((f) => f && f.h >= 0.05 && f.y + f.h / 2 < 0.5);
+}
+/** The top of a title of this height (fraction of the frame) centred in the frame. */
+export function viralTitleMiddleTopFrac(textHeightFrac: number): number {
+  return Math.max(0, (1 - Math.max(0, textHeightFrac)) / 2);
+}
+
 /**
  * Where the title goes on the cover: always its usual place under the logo, at full size, even when a face
  * is there (the user's choice: a big title in a fixed place matters more than a clear face).
@@ -262,9 +271,14 @@ export function computeViralCoverTitlePlacement(opts: {
   defaultTopFrac: number;
   textHeightFrac: number;
   faces: ViralFaceBox[];
+  /** Trailers' covers (12/10/2026): a face in the upper half sends the title to the middle of the frame */
+  middleWhenFaceAbove?: boolean;
 }): { topFrac: number; scale: number; covered: boolean } {
   const faces = (opts.faces || []).filter((f) => f && f.h >= 0.05);
-  const topFrac = opts.defaultTopFrac;
+  const topFrac =
+    opts.middleWhenFaceAbove && viralFaceInUpperHalf(faces)
+      ? viralTitleMiddleTopFrac(opts.textHeightFrac)
+      : opts.defaultTopFrac;
   const covered = faces.some((f) => f.y < topFrac + opts.textHeightFrac && f.y + f.h > topFrac);
   return { topFrac, scale: 1, covered };
 }

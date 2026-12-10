@@ -188,6 +188,8 @@ import {
   viralCoverCandidateTimes,
   estimateViralBigTitleHeightFrac,
   computeViralCoverTitlePlacement,
+  viralFaceInUpperHalf,
+  viralTitleMiddleTopFrac,
   scoreViralCoverFrame,
   type ViralFaceBox,
 } from './src/utils/viralTitle';
@@ -34662,7 +34664,21 @@ async function applyViralTrailerCover(
       i++;
     };
     if (art.logo) lay(art.logo.file, art.logo.x, art.logo.y, `scale=${art.logo.w}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${Number(art.logo.opacity).toFixed(2)},`);
-    if (art.title) lay(art.title.file, art.title.x, art.title.y, '');
+    // A face in the upper half of the chosen frame sends the title to the middle (12/10/2026; the picker shows it so)
+    let titleY = art.title ? Number(art.title.y) : 0;
+    if (art.title) {
+      try {
+        const thumbs = path.join(coverDir, 'miniaturas');
+        const thumbName = `${Number(choice.clip)}_${Math.round(Number(choice.sec) * 100)}.jpg`;
+        const faces = (await viralTrailerThumbFaces(thumbs, [thumbName]))[thumbName] || [];
+        if (viralFaceInUpperHalf(faces)) {
+          const png = fs.readFileSync(path.join(coverDir, String(art.title.file)));
+          const titleH = png.readUInt32BE(20);
+          if (titleH > 0) titleY = Math.round(viralTitleMiddleTopFrac(titleH / H) * H);
+        }
+      } catch {}
+      lay(art.title.file, art.title.x, titleY, '');
+    }
     if (art.badge) lay(art.badge.file, art.badge.x, art.badge.y, `scale=${Math.max(24, art.badge.w)}:-1:flags=lanczos,`);
     coverName = `elegida_${Date.now()}.png`;
     coverPng = path.join(coverDir, coverName);
@@ -34740,6 +34756,37 @@ async function applyViralTrailerCover(
   return next;
 }
 
+/**
+ * Faces in the cover picker's frames (small 270×480 JPEGs of `thumbsDir`), read once with the Viral Clips face
+ * detector and kept in caras.json next to them. Frames it cannot read count as having no face.
+ */
+async function viralTrailerThumbFaces(thumbsDir: string, names: string[]): Promise<Record<string, ViralFaceBox[]>> {
+  const cacheFile = path.join(thumbsDir, 'caras.json');
+  const cache: Record<string, ViralFaceBox[]> = readJsonSafe(cacheFile) || {};
+  const missing = names.filter((n) => !Array.isArray(cache[n]) && fs.existsSync(path.join(thumbsDir, n)));
+  if (missing.length > 0) {
+    const detector = await ensureViralFaceDetector(VIRAL_FACE_BIN_DIR).catch(() => null);
+    if (detector) {
+      const stdout = await new Promise<string>((resolve) =>
+        execFile(detector, missing.map((n) => path.join(thumbsDir, n)), { timeout: 90000, maxBuffer: 8 * 1024 * 1024 }, (err, out) =>
+          resolve(err ? '' : String(out || ''))
+        )
+      );
+      try {
+        for (const item of JSON.parse(stdout.trim() || '[]')) {
+          const n = path.basename(String(item?.path || ''));
+          if (!missing.includes(n)) continue;
+          cache[n] = (Array.isArray(item.faces) ? item.faces : [])
+            .filter((f: any) => Number(f.c) >= 0.5 && Number(f.w) > 0 && Number(f.h) > 0)
+            .map((f: any) => ({ x: Number(Number(f.x).toFixed(4)), y: Number(Number(f.y).toFixed(4)), w: Number(Number(f.w).toFixed(4)), h: Number(Number(f.h).toFixed(4)) }));
+        }
+        writeFileAtomicUtf8(cacheFile, JSON.stringify(cache));
+      } catch {}
+    }
+  }
+  return cache;
+}
+
 // Frames the trailer's cover can be taken from: one per shot, from its scene at the middle of the stretch the
 // trailer shows, framed as in the trailer (small pictures, kept next to the cover's files)
 app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
@@ -34787,6 +34834,8 @@ app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
+    // The faces of each frame: a face in the upper half sends the cover's title to the middle (12/10/2026)
+    const faces = await viralTrailerThumbFaces(thumbs, out.map((c) => path.basename(c.url)));
     const order = new Map(shots.map((c: any, i: number) => [c.clip, i]));
     out.sort((a, b) => (order.get(a.clip) ?? 0) - (order.get(b.clip) ?? 0));
     // What the Viral Clips cover picker draws over the frames, as the cover has it: the title in the cover's
@@ -34801,7 +34850,7 @@ app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
       candidates: out.map((c) => {
         const shot = shots.find((x: any) => x.clip === c.clip);
         // The picker keys its frames by second: the second of the trailer where the shot is
-        return { ...c, trailerSec: Number(Number(shot?.startSec || 0).toFixed(2)) };
+        return { ...c, trailerSec: Number(Number(shot?.startSec || 0).toFixed(2)), faces: faces[path.basename(c.url)] || [] };
       }),
       chosen: state.cover || null,
       coverUrl: state.coverUrl || '',
