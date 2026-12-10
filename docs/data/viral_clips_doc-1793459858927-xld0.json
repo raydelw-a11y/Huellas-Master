@@ -1,7 +1,7 @@
 {
   "docId": "doc-1793459858927-xld0",
-  "savedAt": 1796842648183,
-  "selectedClipId": "vc-1796095910677-1",
+  "savedAt": 1796905399445,
+  "selectedClipId": "vc-1796095910677-2",
   "selectedClipAt": 1796307768332,
   "youtubeUrl": "https://youtu.be/Iswv7f6AoCU",
   "docStyle": {
@@ -120,7 +120,7 @@
     {
       "id": "vc-1796095910677-2",
       "rank": 3,
-      "title": "La Habana, 1900: el temido Campamento de Triscornia",
+      "title": "Havana, 1900: The Dreaded Triscornia Camp",
       "viralityScore": 96,
       "scoreBreakdown": {
         "hook": 95,
@@ -131,12 +131,12 @@
       "viralityReason": "Presenta una paradoja visual fascinante entre alambre de púas y 35 mil rosales, culminando con el impactante examen ocular que decidía la deportación inmediata.",
       "structureMode": "continuous",
       "startSec": 430.41,
-      "endSec": 498.17,
-      "durationSec": 67.8,
-      "hookBannerText": "LA HABANA, 1900: LA CÁRCEL DE ROSALES PARA INMIGRANTES",
-      "socialCaption": "Al llegar a la bahía de La Habana a inicios del siglo XX, los inmigrantes españoles sin padrinos eran llevados al Campamento de Triscornia. Entre 35 mil rosales y alambre de púas, los médicos revisaban sus párpados con una varilla de vidrio buscando una infección que significaba la deportación inmediata. ¿Qué ocurría con los miles de viajeros que quedaban atrapados dentro de ese recinto?",
-      "hashtags": "#HabanaAntigua #CampamentoTriscornia #CuarentenaMedica #HistoriaCubana #MigracionHistorica",
-      "pinnedComment": "🌹 ¿Habías escuchado alguna vez sobre el Campamento de Triscornia en Cuba y sus estrictas inspecciones médicas?",
+      "endSec": 516.58,
+      "durationSec": 86.2,
+      "hookBannerText": "HAVANA, 1900: THE ROSE-GARDEN PRISON FOR IMMIGRANTS",
+      "socialCaption": "When they arrived in Havana Bay in the early 1900s, Spanish immigrants with no sponsors were taken to the Triscornia Camp. Surrounded by 35,000 rose bushes and barbed wire, doctors checked their eyelids with a glass rod, looking for an infection that meant immediate deportation. What happened to the thousands of travelers trapped inside?",
+      "hashtags": "#OldHavana #TriscorniaCamp #MedicalQuarantine #CubanHistory #ImmigrationStories",
+      "pinnedComment": "🌹 Had you ever heard of Cuba's Triscornia Camp and its strict medical inspections?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -157,7 +157,8 @@
           "hashtags": "#OldHavana #TriscorniaCamp #MedicalQuarantine #CubanHistory #ImmigrationStories",
           "pinnedComment": "🌹 Had you ever heard of Cuba's Triscornia Camp and its strict medical inspections?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796095910677-3",
