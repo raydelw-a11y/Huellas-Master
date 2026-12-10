@@ -27233,6 +27233,12 @@ app.post('/api/viral-clips/saved', (req, res) => {
           else delete c.publishedAt;
           c.publishedChangedAt = Number(old.publishedChangedAt);
         }
+        // The "saved" mark the Mac wrote when the clip's export finished (markViralClipSaved) survives a page that
+        // never saw that export end (it was closed, or the server restarted before it looked)
+        if (old?.renderedReelUrl && c && typeof c === 'object' && !c.renderedReelUrl) {
+          c.renderedReelUrl = old.renderedReelUrl;
+          if (old.savedDocFolderPath && !c.savedDocFolderPath) c.savedDocFolderPath = old.savedDocFolderPath;
+        }
         // A language's texts the page does not bring (a page opened before they were added, 12/09/2026) are kept
         const oldTexts = old?.textsByLang && typeof old.textsByLang === 'object' ? old.textsByLang : null;
         if (oldTexts && c && typeof c === 'object') {
@@ -32298,7 +32304,8 @@ function pumpViralRenderQueue() {
         : undefined;
     // A page that could not reach the Mac when it loaded (iPhone, GitHub Pages) sends no folder: the clip is
     // still copied to the documentary's own 07_Viral_Clips
-    if (!job.body.docRootFolder) {
+    // (also when the folder it sent is not on this Mac: the clip was then only downloaded, Video 76 clip 3, 12/10/2026)
+    if (!job.body.docRootFolder || !fs.existsSync(String(job.body.docRootFolder))) {
       const root = viralRecipeInfoFor(job.docId)?.rootFolder;
       if (root) job.body.docRootFolder = root;
     }
@@ -32326,6 +32333,7 @@ function pumpViralRenderQueue() {
         job.status = 'done';
         job.progressPct = 100;
         job.result = result;
+        markViralClipSaved(job.docId, job.clipId, result);
       })
       .catch((err: any) => {
         if (job.cancel.cancelled) {
@@ -32341,6 +32349,26 @@ function pumpViralRenderQueue() {
         job.body = undefined;
         pumpViralRenderQueue();
       });
+  }
+}
+/**
+ * Writes the "saved" mark of a clip whose export finished straight into the documentary's saved list (12/10/2026):
+ * until then only an open page wrote it, and a page that did not see the export end (closed, or the server restarted
+ * before it looked) left the clip unmarked though its file was made.
+ */
+function markViralClipSaved(docId: string, clipId: string, result: any) {
+  try {
+    if (!docId || !clipId || !result?.publicServeUrl) return;
+    const f = viralSavedFileFor(docId);
+    if (!fs.existsSync(f)) return;
+    const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const clip = (Array.isArray(data?.clips) ? data.clips : []).find((c: any) => String(c?.id || '') === clipId);
+    if (!clip) return;
+    clip.renderedReelUrl = String(result.publicServeUrl);
+    if (result.savedInDocFolderPath) clip.savedDocFolderPath = String(result.savedInDocFolderPath);
+    writeFileAtomicUtf8(f, JSON.stringify(data));
+  } catch (e) {
+    console.warn('[ViralClips] No se pudo marcar el clip como guardado:', e);
   }
 }
 function publicViralRenderJob(j: ViralRenderJob) {
