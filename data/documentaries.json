@@ -4299,14 +4299,13 @@
         "videoPrompt": "",
         "narrationSegment": "investors and corporate clients holding physical metals as investments and exchange-certified delivery stock. Because",
         "pauseNotes": "",
-        "imageReady": true,
-        "videoReady": true,
+        "imageReady": false,
+        "videoReady": false,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🗂️ Imagen real de archivo lista (pendiente de revisión) — Ken Lund from Reno, Nevada, USA · CC BY-SA 2.0.",
-        "reviewedUpdatedAt": 1796875047766,
-        "videoSavedFileName": "145_Create_an_image_in_16_Broll_4K.mp4",
+        "reviewedUpdatedAt": 1796875600828,
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
         "videoDiscardOverriddenAt": 1796875047766,
@@ -4319,7 +4318,7 @@
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "promptUpdatedAt": 1796875047766,
         "videoAuditStatus": "approved",
-        "brollOrigin": "archive",
+        "brollOrigin": "ai",
         "archiveImage": {
           "provider": "wikimedia_commons",
           "title": "Federal Reserve Bank of New York, Manhattan, New York (7237026020)",
@@ -4425,10 +4424,13 @@
           "silver bars bank vault",
           "World Trade Center 4 building 1999"
         ],
-        "archiveStatus": "found",
-        "archiveUpdatedAt": 1796875048762,
+        "archiveStatus": "rejected",
+        "archiveUpdatedAt": 1796875600828,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "discardedVideoFileName": "145_Create_an_image_in_16_Broll_4K.mp4",
+        "videoDiscardedAt": 1796875600828,
+        "videoFrames": []
       },
       {
         "id": "clip-146-1796794752800-146",
@@ -4971,8 +4973,8 @@
         "videoPrompt": "",
         "narrationSegment": "deep platform, the final late-night PATH train glides smoothly out of the station toward New Jersey, its red taillights",
         "pauseNotes": "",
-        "imageReady": true,
-        "videoReady": true,
+        "imageReady": false,
+        "videoReady": false,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
@@ -4984,8 +4986,8 @@
           "PATH commuter train tunnel New York 1990s",
           "World Trade Center underground platform"
         ],
-        "archiveStatus": "found",
-        "archiveUpdatedAt": 1796875261549,
+        "archiveStatus": "rejected",
+        "archiveUpdatedAt": 1796875601579,
         "archiveCandidates": [
           {
             "provider": "wikimedia_commons",
@@ -5071,14 +5073,13 @@
           }
         ],
         "promptUpdatedAt": 1796875260888,
-        "reviewedUpdatedAt": 1796875260888,
-        "videoSavedFileName": "177_Create_an_image_in_16_Broll_4K.mp4",
+        "reviewedUpdatedAt": 1796875601579,
         "videoSavedAt": 1796875260888,
         "videoDiscardOverriddenAt": 1796875260888,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "brollOrigin": "archive",
+        "brollOrigin": "ai",
         "archiveImage": {
           "provider": "wikimedia_commons",
           "title": "World-trade-center-station",
@@ -5091,7 +5092,10 @@
           "width": 2560,
           "height": 1920,
           "searchTerm": "World Trade Center PATH station train"
-        }
+        },
+        "discardedVideoFileName": "177_Create_an_image_in_16_Broll_4K.mp4",
+        "videoDiscardedAt": 1796875601579,
+        "videoFrames": []
       },
       {
         "id": "clip-178-1796843401428-178",
