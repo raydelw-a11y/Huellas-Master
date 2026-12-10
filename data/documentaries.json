@@ -3359,7 +3359,9 @@
           "Lower Manhattan foundation excavation 1967"
         ],
         "archiveStatus": "found",
-        "archiveUpdatedAt": 1796875587420
+        "archiveUpdatedAt": 1796875587420,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-73-1796794678955-73",
