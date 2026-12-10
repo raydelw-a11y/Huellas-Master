@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 37) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 37;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 38) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 38;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -2394,6 +2394,10 @@
                     ? `\n\nTHIS IS THE LAST PART: right after Clip ${expectedClips}, write the on-screen graphics block ONCE for the WHOLE documentary (all ${expectedClips} scenes, taking the narration excerpts word for word from the ${isEnglishDocStage8 ? 'English' : 'Spanish'} narration table of the first message):\n${masterStage8Prompt.slice(graphicsAt).trim()}`
                     : '';
                 const contPrompt = `Continue Stage 8 in 100% PURE ENGLISH starting EXACTLY at Image ${nextStartClip < 10 ? '0' + nextStartClip : nextStartClip} and Clip ${nextStartClip < 10 ? '0' + nextStartClip : nextStartClip} through Image ${batchEndClip} and Clip ${batchEndClip} (out of ${expectedClips} total clips). Do NOT repeat the 9-line operational header or clips 1..${maxGenClipNum}. ${refsLineMatch ? refsLineMatch[0] : ''} ${durLineMatch ? durLineMatch[0] : ''}${sliceBlock}\nKeep the exact single-line format for every Image N (ending in "no text.") and every Clip N ("Clip NN (MM:SS - MM:SS): Create a cinematic {D}-second video showing ... [Duration: {D}s] [Model: Omni 1.2 Flash or Veo 3.1 - Lite [Lower Priority]] fix the name"), honoring every ★ [MANDATORY STATIC B-ROLL CAMERA CLIP] row with its "[B-Roll: STATIC_...] [Duration: {D}s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name" tag and 100% frozen still plate, zero Spanish words inside prompts, and zero duplicate consecutive settings.${stage8GraphicsTail}`;
+                // Gemini stays in front for every batch (a hidden tab can stop drawing the answer)
+                try {
+                  chrome.runtime.sendMessage({ type: 'GEMINI_ORDER_TAB_FRONT', stage: 8 }).catch(() => {});
+                } catch {}
                 reportStatus(
                   'GENERATING',
                   `🔄 Gemini completó hasta el Clip ${maxGenClipNum}/${expectedClips}. Continuando automáticamente desde el Clip ${nextStartClip} al ${batchEndClip}...`,

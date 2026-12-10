@@ -2998,6 +2998,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender?.tab?.id) {
     const orderEnded =
       (message.type === 'GEMINI_RESPONSE_READY' &&
+        // A batch of a long Etapa 6 (50 clips each) is not the end of the order: going back after batch 1 left
+        // Gemini hidden for the rest (Video 34, 182 clips, 12/10/2026). Only the last batch ends it.
+        !message.isPartialContinuation &&
         !/THUMBNAIL|IMAGE/i.test(String(message.taskType || ''))) ||
       message.type === 'GEMINI_THUMBNAIL_CAPTURED' ||
       (message.type === 'SUNO_AUDIO_CAPTURED' && !message.fromPassiveScan) ||
@@ -7405,6 +7408,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // The Gemini content script asks for its (hidden) tab to be drawn before it reads the model picker and
   // sends the order, and ends the hold once Gemini shows the order as sent.
+  // Each batch of a long Etapa 6 brings its Gemini tab to the front if the user moved away (2.9.62); the tab the
+  // user was on comes back when the last batch ends
+  if (message.type === 'GEMINI_ORDER_TAB_FRONT' && sender?.tab?.id) {
+    huellasShowGeminiOrderTab(sender.tab.id, message.stage)
+      .then((shown) => sendResponse({ ok: true, shown }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   if (message.type === 'GEMINI_ENSURE_AWAKE' && sender?.tab?.id) {
     // A page that was just reloaded lost its timer ticks (the reload drops the tab from the tick list)
     if (message.keepTicks) huellasStartGeminiTicks(sender.tab.id);
