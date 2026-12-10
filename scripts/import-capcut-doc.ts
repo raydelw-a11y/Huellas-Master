@@ -93,8 +93,9 @@ const clipNumberOf = (f: string): number => {
 const clipFiles = fs
   .readdirSync(clipsDir)
   .filter((f) => /\.(mp4|mov)$/i.test(f) && Number.isFinite(clipNumberOf(f)) && !f.startsWith('.'))
-  // --ignore "text": a file whose name has it is left out (Reel 70 keeps a second, vertical "Clip_01")
-  .filter((f) => !arg('ignore') || !f.includes(arg('ignore')))
+  // --ignore "text": a file whose name has it is left out (Reel 70 keeps a second, vertical "Clip_01");
+  // several texts go separated by "|" (Reel 68 keeps four "Clip_1" files)
+  .filter((f) => !arg('ignore').split('|').some((t) => t && f.includes(t)))
   .sort((a, b) => clipNumberOf(a) - clipNumberOf(b));
 const clipInfo = new Map<number, { file: string; dur: number }>();
 for (const f of clipFiles) {
