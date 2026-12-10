@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793459858927-xld0",
-  "savedAt": 1796906068933,
+  "savedAt": 1796906631759,
   "selectedClipId": "vc-1796095910677-2",
   "selectedClipAt": 1796307768332,
   "youtubeUrl": "https://youtu.be/Iswv7f6AoCU",
@@ -16,7 +16,7 @@
     "outline": "thin",
     "shadow": "wide",
     "titleAnimation": "slide",
-    "captionAnimation": "fill",
+    "captionAnimation": "highlight",
     "titleShrink": "slow",
     "captionEdge": "soft",
     "source": "gemini",
