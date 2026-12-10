@@ -34282,7 +34282,11 @@ type ViralTrailerSettings = { captionsOff: boolean; lang: ViralLang };
 const viralTrailerSettingsFile = (tid: string) => path.join(viralTrailerDirFor(tid), 'ajustes.json');
 function readViralTrailerSettings(tid: string): ViralTrailerSettings {
   const raw = readJsonSafe(viralTrailerSettingsFile(tid)) || {};
-  return { captionsOff: raw.captionsOff === true, lang: viralLangOf(raw.lang) };
+  // A trailer whose language was never chosen: the one it was mounted in, and English for a new one (12/10/2026,
+  // the user's choice)
+  if (raw.lang === 'es' || raw.lang === 'en') return { captionsOff: raw.captionsOff === true, lang: raw.lang };
+  const mounted = readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'));
+  return { captionsOff: raw.captionsOff === true, lang: mounted ? viralLangOf(mounted.lang) : 'en' };
 }
 app.post('/api/viral-clips/trailer/settings', (req, res) => {
   try {

@@ -1906,7 +1906,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   };
 
   const buildViralClipsFromList = (list: any[], origin: 'gemini' | 'local'): ViralClipSuggestion[] =>
-    list.map((c: any, idx: number) => {
+    list.map((c: any, idx: number): ViralClipSuggestion => {
       // Gemini may give the clip as several pieces in order (cuts allowed): the clip spans from the first to the last
       const givenPieces: Array<{ startSec: number; endSec: number }> = (Array.isArray(c.segments) ? c.segments : [])
         .map((r: any) =>
@@ -1975,7 +1975,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         socialCaption: c.socialCaption || '',
         hashtags: limitToFiveHashtags(c.hashtags || '#HistoriaMedieval #DatosCuriosos #CulturaGeneral #EdadMedia #HistoriaUniversal'),
         pinnedComment: String(c.pinnedComment || '').trim(),
-        // Both languages' texts (12/09/2026): the clip starts in Spanish and the selector swaps them
+        // Both languages' texts (12/09/2026): the selector swaps them (English first since 12/10/2026, see below)
         lang: 'es' as ViralLang,
         textsByLang: (() => {
           const es = cleanViralClipLangTexts({
@@ -2003,6 +2003,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         captionStyle: 'yellow_white',
         origin,
       };
+    }).map((clip) => {
+      // English by default (12/10/2026, the user's choice): a new clip starts with its English texts when Gemini
+      // gave them (its fields always hold the language it is in); without them it stays in Spanish
+      const en = clip.textsByLang?.en;
+      return en && (en.title || en.hookBannerText) ? { ...clip, ...en, lang: 'en' as ViralLang } : clip;
     });
 
   // Order for Gemini Web: a documentary's goes to ITS Gemini chat (same conversation as its stages, so

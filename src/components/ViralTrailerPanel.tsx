@@ -241,11 +241,12 @@ export function ViralTrailerPanel(props: {
   // The trailer's own switches, kept on the Mac (captions on or off); they count from the next montage
   const [settings, setSettings] = useState<{ captionsOff: boolean; lang: ViralLang } | null>(null);
   // The language of the next montage (12/09/2026): its voice, captions, cards, title and publication texts
-  const trailerLang: ViralLang = settings?.lang || 'es';
+  // (English by default since 12/10/2026)
+  const trailerLang: ViralLang = settings?.lang || 'en';
   const tapHereShown = trailerLang === 'en' ? VIRAL_TAP_HERE_TEXTS_EN[0] : props.tapHereText;
   const websiteCommentShown = trailerLang === 'en' ? VIRAL_WEBSITE_COMMENT_BY_LANG.en : props.websiteComment;
   const saveSettings = async (patch: { captionsOff?: boolean; lang?: ViralLang }) => {
-    setSettings((prev) => ({ captionsOff: false, lang: 'es' as ViralLang, ...(prev || {}), ...patch }));
+    setSettings((prev) => ({ captionsOff: false, lang: 'en' as ViralLang, ...(prev || {}), ...patch }));
     try {
       const r = await fetch(api('/api/viral-clips/trailer/settings'), {
         method: 'POST',
