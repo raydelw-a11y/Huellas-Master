@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-10T03:55:53.848Z",
+    "updatedAt": "2026-12-10T03:56:14.262Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":94,\"places\":[\"Newark\",\"Jersey City\",\"Hoboken\",\"Lower Manhattan\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
-      "PROMPTS_RESTORED_AT": "1796874953848"
+      "PROMPTS_RESTORED_AT": "1796874974262"
     },
     "compiledMasterPrompt": "",
     "topic": "The hidden city beneath the Twin Towers in 1999: the underground world below the World Trade Center (the concourse shopping mall, the PATH station, the subway, \"the bathtub\", the gold vault and the overnight maintenance crews), told as one full day, from before dawn to late at night. Central paradox: everyone remembers the two towers, but almost nobody knows that beneath them lived an entire second city, busier than many real cities, which most of the people crossing it every day never really saw.\n\nTITLE: \"Inside the Hidden City Beneath the Twin Towers | New York, 1999\". Alternative: \"What Was Really Under the World Trade Center (1999)\".\n\nTHUMBNAIL: cutaway cross-section illustration, NO TEXT: the two towers above, cropped by the top edge; below, lit in warm tones, a multi-level underground city with shops, platforms, PATH trains, the bathtub wall holding back the Hudson River and, at the back, a vault stacked with gold bars.\n\nHOOK (Option C, a fast ~1 min tour through the documentary, curiosity and wonder, no hits or booms, fade to black before the Intro): 7:58 a.m., rush hour. Thousands of people pour out of the PATH trains, ride the escalators and cross the concourse without ever looking up. Opening line: \"Every morning, tens of thousands of people walked through a city most of them never noticed. It had its own trains, its own streets, its own shops... and a vault full of gold. It was right under the Twin Towers.\"\n\nCENTRAL METAPHOR (repeat throughout the video): \"The city beneath the city.\"\n\nSTRUCTURE (follows the place hour by hour; a turn every 30-45 s, no filler; ~22 min):\n1) 7:58 a.m. — Hook: rush hour in the concourse (Option C), then the Intro.\n2) 4:00 a.m. — The sleeping city: security guards, cleaners and the first PATH train; introduce the composite characters (a cleaner, a maintenance technician, a concourse shopkeeper).\n3) How it was built: \"the bathtub\", the slurry wall that held back the Hudson River; the excavated earth that became Battery Park City.\n4) 6:00 a.m. — The tunnels: the PATH station to New Jersey, successor of the old Hudson Terminal, and the subway lines that arrived underneath.\n5) 7:58 a.m. — Rush hour seen from inside: passenger numbers, the rhythm of the concourse and the escalators.\n6) 10:00 a.m. — The Mall at the World Trade Center: the shops, the discount Broadway ticket booth, and why it sold more per square foot than almost any mall in the country.\n7) TWIST: the gold vault beneath the complex: who owned it, how much it held and how it was guarded.\n8) 6:00 p.m. — The evening exodus and the concourse emptying out; the lives of the shopkeepers and workers.\n9) Midnight — Overnight maintenance: the bathtub's water pumps, the cooling systems, the elevators and the crews who kept the city alive while nobody was watching.\n10) Closing in 1999, at night: the last train, the concourse lights, and the idea that all of this ran quietly, every single day.\n11) FINAL QUESTION for the comments: \"Would you rather work in the towers above, or in the hidden city below?\"\n\nDOCUMENTARY RULES: fictional, composite characters only, never real people or victims. The attack is never shown or described. Real archive images must predate 2001 and exclude 9/11, Ground Zero and debris.\n\nTONE: immersive and warm, \"a day in the life\", with surprising facts and wonder; no melodrama, no morbidity. AUDIENCE: English-speaking (United States and United Kingdom), with YouTube auto-dubbing for everyone else. TARGET LENGTH: ~22 minutes.\n\nVERIFY in the research (all facts and dates are from memory): depth, dates and construction method of the bathtub; volume of earth sent to Battery Park City; daily PATH and subway ridership in 1999; subway lines and station names beneath the complex; floor area, number of shops and sales of the concourse mall; the mall's opening year; owner, location and amount of gold in the vault; number of daily workers and visitors at the complex; overnight maintenance facts (pumps, cooling, elevators); that every archive image predates 2001.",
@@ -4300,7 +4300,93 @@
           "World Trade Center 4 building 1999"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1796874932774
+        "archiveUpdatedAt": 1796874974262,
+        "archiveCandidates": [
+          {
+            "provider": "wikimedia_commons",
+            "title": "Federal Reserve Bank of New York, Manhattan, New York (7237026020)",
+            "author": "Ken Lund from Reno, Nevada, USA",
+            "year": "2012",
+            "license": "CC BY-SA 2.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+            "sourceUrl": "https://commons.wikimedia.org/wiki/File:Federal_Reserve_Bank_of_New_York,_Manhattan,_New_York_(7237026020).jpg",
+            "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/3/3a/Federal_Reserve_Bank_of_New_York%2C_Manhattan%2C_New_York_%287237026020%29.jpg",
+            "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/Federal_Reserve_Bank_of_New_York%2C_Manhattan%2C_New_York_%287237026020%29.jpg/960px-Federal_Reserve_Bank_of_New_York%2C_Manhattan%2C_New_York_%287237026020%29.jpg",
+            "width": 4000,
+            "height": 3000,
+            "searchTerm": "gold bullion vault New York"
+          },
+          {
+            "provider": "library_of_congress",
+            "title": "Photographs of buildings in Los Angeles, California and the surrounding area",
+            "author": "Carol M. Highsmith",
+            "institution": "Library of Congress",
+            "year": "2005",
+            "license": "No known restrictions",
+            "sourceUrl": "https://www.loc.gov/item/2006675247/",
+            "imageUrl": "https://tile.loc.gov/image-services/iiif/master:pnp:pplot:13700:13725:01297u/full/!3840,3840/0/default.jpg",
+            "thumbUrl": "https://memory.loc.gov/pp/notdig.gif",
+            "width": 3512,
+            "height": 4336,
+            "searchTerm": "silver bars bank vault"
+          },
+          {
+            "provider": "library_of_congress",
+            "title": "This is certainly a bank vault, in the historic Metals Bank, whose clientele included the city's famous \"copper kings\" and other mining moguls in Butte, Montan…",
+            "author": "Carol M. Highsmith",
+            "institution": "Library of Congress",
+            "year": "2022",
+            "license": "No known restrictions",
+            "sourceUrl": "https://www.loc.gov/item/2023698404/",
+            "imageUrl": "https://tile.loc.gov/image-services/iiif/master:pnp:highsm:71700:71770u/full/!3840,3840/0/default.jpg",
+            "thumbUrl": "https://tile.loc.gov/storage-services/service/pnp/highsm/71700/71770r.jpg",
+            "width": 8688,
+            "height": 5792,
+            "searchTerm": "silver bars bank vault"
+          },
+          {
+            "provider": "wikimedia_commons",
+            "title": "32229-Dresden-1999-World Trade Center-Brück & Sohn Kunstverlag",
+            "author": "Brück & Sohn",
+            "year": "1999",
+            "license": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+            "sourceUrl": "https://commons.wikimedia.org/wiki/File:32229-Dresden-1999-World_Trade_Center-Br%C3%BCck_%26_Sohn_Kunstverlag.jpg",
+            "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/8/84/32229-Dresden-1999-World_Trade_Center-Br%C3%BCck_%26_Sohn_Kunstverlag.jpg",
+            "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/84/32229-Dresden-1999-World_Trade_Center-Br%C3%BCck_%26_Sohn_Kunstverlag.jpg/960px-32229-Dresden-1999-World_Trade_Center-Br%C3%BCck_%26_Sohn_Kunstverlag.jpg",
+            "width": 3840,
+            "height": 2732,
+            "searchTerm": "World Trade Center 4 building 1999"
+          },
+          {
+            "provider": "wikimedia_commons",
+            "title": "View of the Lower Manhattan skyline including the World Trade Center twin towers 08",
+            "author": "小林 良規",
+            "year": "2000",
+            "license": "CC BY-SA 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+            "sourceUrl": "https://commons.wikimedia.org/wiki/File:View_of_the_Lower_Manhattan_skyline_including_the_World_Trade_Center_twin_towers_08.jpg",
+            "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/9/99/View_of_the_Lower_Manhattan_skyline_including_the_World_Trade_Center_twin_towers_08.jpg",
+            "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/99/View_of_the_Lower_Manhattan_skyline_including_the_World_Trade_Center_twin_towers_08.jpg/960px-View_of_the_Lower_Manhattan_skyline_including_the_World_Trade_Center_twin_towers_08.jpg",
+            "width": 1768,
+            "height": 1168,
+            "searchTerm": "World Trade Center 4 building 1999"
+          },
+          {
+            "provider": "wikimedia_commons",
+            "title": "At WTC Ruins 3.agr",
+            "author": "ArnoldReinhold",
+            "year": "2001",
+            "license": "CC BY 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+            "sourceUrl": "https://commons.wikimedia.org/wiki/File:At_WTC_Ruins_3.agr.jpg",
+            "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/4/43/At_WTC_Ruins_3.agr.jpg",
+            "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/43/At_WTC_Ruins_3.agr.jpg/960px-At_WTC_Ruins_3.agr.jpg",
+            "width": 1280,
+            "height": 960,
+            "searchTerm": "World Trade Center 4 building 1999"
+          }
+        ]
       },
       {
         "id": "clip-146-1796794752800-146",
