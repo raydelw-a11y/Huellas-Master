@@ -48,7 +48,7 @@
     "_v10_9x16_captionBottom20": true,
     "_v11_profile_ratio_repair": true
   },
-  "updatedAt": "2026-12-10T12:29:36.049Z",
+  "updatedAt": "2026-12-10T12:45:05.043Z",
   "overlayStyles": {
     "logoScalePct": 5,
     "logoOpacity": 95,
@@ -61,8 +61,8 @@
     "logoAnimOut": "fade",
     "logoAnimOutDur": 2.5,
     "hookFontFamily": "'Cinzel', Georgia, 'Times New Roman', serif",
-    "hookLine1FontSize": 19,
-    "hookLine2FontSize": 26,
+    "hookLine1FontSize": 13,
+    "hookLine2FontSize": 20,
     "hookLine1Color": "#fcd34d",
     "hookLine2Color": "#ffffff",
     "hookShadowStyle": "cinema",
@@ -71,7 +71,7 @@
     "hookBgOpacity": 55,
     "hookLeftPct": 50,
     "hookTopPct": 48,
-    "hookBoxWidthPct": 96,
+    "hookBoxWidthPct": 88,
     "hookLine1StartSec": 8,
     "hookLine1AnimIn": "fade",
     "hookLine1AnimInDur": 1,
@@ -87,8 +87,8 @@
     "captionFontSize": 25,
     "captionFontSize16x9": 25,
     "captionFontSize9x16": 21,
-    "captionWordsPerLine16x9": 0,
-    "captionWordsPerLine9x16": 0,
+    "captionWordsPerLine16x9": 4,
+    "captionWordsPerLine9x16": 3,
     "captionMaxChars": 32,
     "captionLineMode": "original",
     "captionOriginal16x9V1": true,
@@ -268,7 +268,7 @@
     {
       "id": "clip-10-1793475893351-10",
       "clipNumber": 10,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -364,7 +364,7 @@
     {
       "id": "clip-16-1793475893351-16",
       "clipNumber": 16,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -444,7 +444,7 @@
     {
       "id": "clip-21-1793475893352-21",
       "clipNumber": 21,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -524,7 +524,7 @@
     {
       "id": "clip-26-1793475893352-26",
       "clipNumber": 26,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -620,7 +620,7 @@
     {
       "id": "clip-32-1793475893353-32",
       "clipNumber": 32,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -700,7 +700,7 @@
     {
       "id": "clip-37-1793475893353-37",
       "clipNumber": 37,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -780,7 +780,7 @@
     {
       "id": "clip-42-1793475893354-42",
       "clipNumber": 42,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -876,7 +876,7 @@
     {
       "id": "clip-48-1793475893354-48",
       "clipNumber": 48,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -956,7 +956,7 @@
     {
       "id": "clip-53-1793475893355-53",
       "clipNumber": 53,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -1036,7 +1036,7 @@
     {
       "id": "clip-58-1793475893355-58",
       "clipNumber": 58,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -1132,7 +1132,7 @@
     {
       "id": "clip-64-1793475893356-64",
       "clipNumber": 64,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -1212,7 +1212,7 @@
     {
       "id": "clip-69-1793475893356-69",
       "clipNumber": 69,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -1292,7 +1292,7 @@
     {
       "id": "clip-74-1793475893357-74",
       "clipNumber": 74,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -1388,7 +1388,7 @@
     {
       "id": "clip-80-1793475893357-80",
       "clipNumber": 80,
-      "duration": 10.85,
+      "duration": 10.86,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
