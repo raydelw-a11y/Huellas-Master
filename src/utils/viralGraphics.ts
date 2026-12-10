@@ -381,6 +381,66 @@ export function planViralClipGraphics(input: {
   return plan;
 }
 
+/** Texts of a graphic in another language (only the fields that change), by graphic id. */
+export type ViralGraphicTextsById = Record<string, Partial<Record<string, string>>>;
+
+/** Whether a graphic shows words that belong to one language (a credit or a circle shows none). */
+export function graphicHasLanguageText(g: DocGraphic): boolean {
+  if (g.kind === 'date_card' || g.kind === 'quote_card' || g.kind === 'thesis_card' || g.kind === 'stamp') return true;
+  if (g.kind === 'name_tag') return Boolean(String(g.role || '').trim());
+  if (g.kind === 'route_map') return Boolean(String(g.label || '').trim());
+  return false;
+}
+
+/**
+ * The graphics of a clip in the documentary's other language (12/09/2026): each one with words takes that
+ * language's texts; one with no texts in that language yet is left out (never Spanish words in an English
+ * clip) and listed in `missing`. The quote's source goes without the Spanish «Fuente:» label.
+ */
+export function localizeViralGraphics(
+  graphics: DocGraphic[],
+  texts: ViralGraphicTextsById | null | undefined,
+  lang: 'es' | 'en'
+): { graphics: DocGraphic[]; missing: DocGraphic[] } {
+  const out: DocGraphic[] = [];
+  const missing: DocGraphic[] = [];
+  for (const g of graphics) {
+    if (!graphicHasLanguageText(g)) {
+      out.push(g);
+      continue;
+    }
+    const t = texts?.[g.id];
+    const has = (k: string) => typeof t?.[k] === 'string' && String(t[k]).trim() !== '';
+    const ok =
+      !!t &&
+      (g.kind === 'date_card'
+        ? has('line1')
+        : g.kind === 'quote_card'
+          ? has('quote')
+          : g.kind === 'thesis_card'
+            ? has('oldText') && has('newText')
+            : g.kind === 'stamp'
+              ? has('text')
+              : g.kind === 'name_tag'
+                ? has('role')
+                : has('label'));
+    if (!ok) {
+      missing.push(g);
+      continue;
+    }
+    const next: any = { ...g };
+    for (const [k, v] of Object.entries(t || {})) if (typeof v === 'string' && v.trim()) next[k] = v.trim();
+    if (g.kind === 'date_card' && !has('line2')) delete next.line2;
+    if (g.kind === 'quote_card') {
+      if (!has('highlight')) delete next.highlight;
+      if (!g.plainSource && next.source) next.source = lang === 'en' ? `Source: ${next.source}` : `Fuente: ${next.source}`;
+      next.plainSource = true;
+    }
+    out.push(next as DocGraphic);
+  }
+  return { graphics: out, missing };
+}
+
 export const VIRAL_GRAPHIC_SKIP_LABEL: Record<ViralGraphicSkipReason, string> = {
   hidden: 'apagado',
   outside: 'cae en un trozo que el clip salta',

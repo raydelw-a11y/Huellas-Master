@@ -54,7 +54,10 @@ import { viralStyleWithDocDesign, viralTitleFollowsDocDesign } from '../utils/sh
 import { DOC_GRAPHIC_KIND_LABEL, resolveSpokenAnchors, sanitizeDocGraphics, type DocGraphic } from '../utils/docGraphics';
 import {
   VIRAL_GRAPHIC_SKIP_LABEL,
+  graphicTouchesClip,
+  localizeViralGraphics,
   planViralClipGraphics,
+  type ViralGraphicTextsById,
   viralCaptionHeightFrac,
   viralTranscriptAsCaptions,
   type ViralGraphicsPlan,
@@ -3522,7 +3525,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // sent the same ones). With the Mac off, the documentary's own graphics still come with the documentary.
   // `credits`: the small credits of the real archive images, made by the Mac from the montage's times (always
   // shown, even with the graphics off; never saved)
-  const [viralGraphicsCfg, setViralGraphicsCfg] = useState<{ docId: string; off: boolean; list: DocGraphic[]; credits: DocGraphic[] }>({
+  const [viralGraphicsCfg, setViralGraphicsCfg] = useState<{
+    docId: string;
+    off: boolean;
+    list: DocGraphic[];
+    credits: DocGraphic[];
+    /** The graphics' texts in the other language (language → graphic id → fields) */
+    textsByLang?: Partial<Record<ViralLang, ViralGraphicTextsById>>;
+  }>({
     docId: '',
     off: false,
     list: [],
@@ -3563,6 +3573,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             ...(Array.isArray(data.extra) ? data.extra : []),
           ]).filter((g) => g.kind !== 'source_credit'),
           credits: sanitizeDocGraphics(data.archiveCredits).filter((g) => g.kind === 'source_credit'),
+          textsByLang: data.textsByLang && typeof data.textsByLang === 'object' ? data.textsByLang : {},
         });
       } catch {}
     })();
@@ -3584,16 +3595,40 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const graphicFontsReady = useDocGraphicFontsReady();
   // Each graphic's time follows the words it was made from, read from the final video's real subtitles (the
   // times saved with the documentary are used while only estimated subtitles are at hand)
-  const timelineGraphics = useMemo(() => {
-    if (sourceMode !== 'doc' || viralGraphicsCfg.docId !== selectedDocId) return [] as DocGraphic[];
+  const graphicsLocalized = useMemo(() => {
+    const none = { list: [] as DocGraphic[], missing: [] as DocGraphic[] };
+    if (sourceMode !== 'doc' || viralGraphicsCfg.docId !== selectedDocId) return none;
     // With the documentary's graphics off only the archive credits are left
     const own = viralGraphicsCfg.off ? [] : viralGraphicsCfg.list;
     const anchored =
       own.length === 0 || transcriptEstimated || transcriptSegments.length === 0
         ? own
         : resolveSpokenAnchors(own, viralTranscriptAsCaptions(transcriptSegments));
-    return [...anchored, ...viralGraphicsCfg.credits];
-  }, [sourceMode, viralGraphicsCfg, selectedDocId, transcriptSegments, transcriptEstimated]);
+    if (!selectedClipOtherLang || anchored.length === 0) return { list: anchored, missing: [] as DocGraphic[] };
+    // A clip in the documentary's other language shows its graphics in that language (12/09/2026); the ones
+    // without texts in it yet are left out. Each one then follows its words in that language's track
+    const loc = localizeViralGraphics(anchored, viralGraphicsCfg.textsByLang?.[selectedClipLang], selectedClipLang);
+    const track = langTranscriptReady && langTranscript?.aligned ? langTranscript.segments : null;
+    const list = track && loc.graphics.length ? resolveSpokenAnchors(loc.graphics, viralTranscriptAsCaptions(track)) : loc.graphics;
+    return { list, missing: loc.missing };
+  }, [
+    sourceMode,
+    viralGraphicsCfg,
+    selectedDocId,
+    transcriptSegments,
+    transcriptEstimated,
+    selectedClipOtherLang,
+    selectedClipLang,
+    langTranscriptReady,
+    langTranscript,
+  ]);
+  const timelineGraphics = useMemo(
+    () =>
+      sourceMode !== 'doc' || viralGraphicsCfg.docId !== selectedDocId
+        ? ([] as DocGraphic[])
+        : [...graphicsLocalized.list, ...viralGraphicsCfg.credits],
+    [sourceMode, selectedDocId, graphicsLocalized, viralGraphicsCfg.docId, viralGraphicsCfg.credits]
+  );
   // Which of them this clip shows, at which second of the clip and how far each is moved so that it sits
   // between the title and the captions (src/utils/viralGraphics.ts: the exporter places them the same way)
   // The documentary's own graphics design (colours + fonts; the editor's Gráficos tab changes it)
@@ -5969,6 +6004,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         Sin gráficos en todo el documental
                       </label>
                     </div>
+                    {!viralGraphicsCfg.off && !selectedClip.graphicsOff && graphicsLocalized.missing.length > 0 && clipCuts && (() => {
+                      const here = graphicsLocalized.missing.filter((g) => graphicTouchesClip(g, clipCuts.parts));
+                      return here.length > 0 ? (
+                        <p className="text-[11px] text-amber-200 bg-amber-950/40 border border-amber-700/50 rounded-lg px-2 py-1">
+                          ⚠️ {here.length === 1 ? 'Un gráfico de este trozo no tiene' : `${here.length} gráficos de este trozo no tienen`} su texto en{' '}
+                          {selectedClipLang === 'en' ? 'inglés' : 'español'} y no {here.length === 1 ? 'sale' : 'salen'} en el clip:{' '}
+                          {here.map((g) => `«${graphicText(g).slice(0, 40)}»`).join(', ')}
+                        </p>
+                      ) : null;
+                    })()}
                     {!viralGraphicsCfg.off &&
                       !selectedClip.graphicsOff &&
                       (clipGraphicsPlan.placed.length + clipGraphicsPlan.skipped.length === 0 ? (

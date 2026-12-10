@@ -26997,15 +26997,49 @@ app.get('/api/viral-clips/published-summary', (_req, res) => {
 const VIRAL_GRAPHICS_DIR = path.join(VIRAL_CLIPS_DIR, 'graphics');
 const viralGraphicsFileFor = (docId: string) =>
   path.join(VIRAL_GRAPHICS_DIR, `${String(docId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80)}.json`);
-function readViralGraphicsConfig(docId: string): { off: boolean; extra: ReturnType<typeof sanitizeDocGraphics>; updatedAt: number } {
+// The graphics' texts in the documentary's other language (12/09/2026: a clip in English shows its date cards,
+// stamps, theses, quotes and name tags in English): language → graphic id → the fields that change
+const VIRAL_GRAPHIC_TEXT_FIELDS = ['line1', 'line2', 'quote', 'highlight', 'source', 'label', 'name', 'role', 'oldText', 'newText', 'text', 'anchorSpoken'];
+type ViralGraphicTexts = Record<string, Record<string, Record<string, string>>>;
+function sanitizeViralGraphicTexts(raw: any): ViralGraphicTexts {
+  const out: ViralGraphicTexts = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const lang of ['en', 'es']) {
+    const byId = raw[lang];
+    if (!byId || typeof byId !== 'object') continue;
+    const m: Record<string, Record<string, string>> = {};
+    for (const [id, fields] of Object.entries(byId).slice(0, 400)) {
+      if (!fields || typeof fields !== 'object') continue;
+      const f: Record<string, string> = {};
+      for (const k of VIRAL_GRAPHIC_TEXT_FIELDS) {
+        const v = (fields as any)[k];
+        if (typeof v === 'string' && v.trim()) f[k] = v.trim().slice(0, 400);
+      }
+      if (Object.keys(f).length) m[String(id).slice(0, 120)] = f;
+    }
+    if (Object.keys(m).length) out[lang] = m;
+  }
+  return out;
+}
+function readViralGraphicsConfig(docId: string): {
+  off: boolean;
+  extra: ReturnType<typeof sanitizeDocGraphics>;
+  textsByLang: ViralGraphicTexts;
+  updatedAt: number;
+} {
   try {
     const f = viralGraphicsFileFor(docId);
     if (docId && fs.existsSync(f)) {
       const data = JSON.parse(fs.readFileSync(f, 'utf8'));
-      return { off: Boolean(data?.off), extra: sanitizeDocGraphics(data?.extra), updatedAt: Number(data?.updatedAt) || 0 };
+      return {
+        off: Boolean(data?.off),
+        extra: sanitizeDocGraphics(data?.extra),
+        textsByLang: sanitizeViralGraphicTexts(data?.textsByLang),
+        updatedAt: Number(data?.updatedAt) || 0,
+      };
     }
   } catch {}
-  return { off: false, extra: [], updatedAt: 0 };
+  return { off: false, extra: [], textsByLang: {}, updatedAt: 0 };
 }
 app.get('/api/viral-clips/graphics', (req, res) => {
   try {
@@ -27017,7 +27051,15 @@ app.get('/api/viral-clips/graphics', (req, res) => {
       docGraphics = sanitizeDocGraphics((readDocumentaries() || []).find((d: any) => d && d.id === docId)?.docGraphics);
     } catch {}
     // The credits of the real archive images: always on, made from the montage's times (never saved)
-    res.json({ ok: true, off: cfg.off, extra: cfg.extra, docGraphics, archiveCredits: viralArchiveCreditsFor(docId), updatedAt: cfg.updatedAt });
+    res.json({
+      ok: true,
+      off: cfg.off,
+      extra: cfg.extra,
+      docGraphics,
+      archiveCredits: viralArchiveCreditsFor(docId),
+      textsByLang: cfg.textsByLang,
+      updatedAt: cfg.updatedAt,
+    });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudieron leer los gráficos.' });
   }
@@ -27030,9 +27072,13 @@ app.post('/api/viral-clips/graphics', (req, res) => {
     // Only what is sent changes: the switch, the list, or both
     const off = typeof req.body?.off === 'boolean' ? req.body.off : prev.off;
     const extra = Array.isArray(req.body?.extra) ? sanitizeDocGraphics(req.body.extra).slice(0, 200) : prev.extra;
+    // Texts in another language: the graphics sent replace theirs, the rest are kept
+    const textsByLang: ViralGraphicTexts = { ...prev.textsByLang };
+    const sentTexts = sanitizeViralGraphicTexts(req.body?.textsByLang);
+    for (const [lang, byId] of Object.entries(sentTexts)) textsByLang[lang] = { ...(textsByLang[lang] || {}), ...byId };
     fs.mkdirSync(VIRAL_GRAPHICS_DIR, { recursive: true });
-    writeFileAtomicUtf8(viralGraphicsFileFor(docId), JSON.stringify({ docId, off, extra, updatedAt: Date.now() }));
-    res.json({ ok: true, off, extra: extra.length });
+    writeFileAtomicUtf8(viralGraphicsFileFor(docId), JSON.stringify({ docId, off, extra, textsByLang, updatedAt: Date.now() }));
+    res.json({ ok: true, off, extra: extra.length, textsByLang: Object.fromEntries(Object.entries(textsByLang).map(([l, m]) => [l, Object.keys(m).length])) });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudieron guardar los gráficos.' });
   }
