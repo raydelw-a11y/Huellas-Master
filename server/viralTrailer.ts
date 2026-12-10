@@ -268,7 +268,9 @@ function planEpicTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extra
     // The picture comes back from the silence; the boom lands on the question's first word (12/10/2026: it
     // sounded before the voice and read as early). Under the voice the effects give way (sidechain), so it is as
     // strong as the slam to black: at 0.45 it was barely heard
-    sfx.push({ kind: 'boom', t: blockStart + lead, gain: 1.12 });
+    // A boom is mostly sub, which a phone speaker barely plays and the voice covers: a drum hit (its skin and
+    // click are in the mids) makes it heard there too
+    sfx.push({ kind: 'boom', t: blockStart + lead, gain: 1.12 }, { kind: 'hit', t: blockStart + lead, gain: 1 });
     const beats = Math.max(6, Math.ceil((lead + voice[question].durSec + 0.5) / beat - 1e-6));
     const clips = uniqueClips(lines[question].clips, used);
     if (clips.length === 0) throw new Error('La pregunta del tráiler no tiene escenas disponibles.');
@@ -616,7 +618,8 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
       // The bell rings with the jump to «HOY»; the boom lands on the question's first word (12/10/2026: a second
       // before the voice it read as early)
       // (stronger than the others: under the voice the effects give way)
-      sfx.push({ kind: 'toll', t: blockStart, gain: 0.9 }, { kind: 'boom', t: blockStart + lead, gain: 1.25 });
+      // (with a drum hit: the boom alone is sub, which a phone barely plays)
+      sfx.push({ kind: 'toll', t: blockStart, gain: 0.9 }, { kind: 'boom', t: blockStart + lead, gain: 1.25 }, { kind: 'hit', t: blockStart + lead, gain: 1 });
       const beats = Math.max(8, Math.ceil((lead + voice[question].durSec + 0.7) / beat - 1e-6)) + hoyExtra;
       const clips = uniqueClips(lines[question].clips, used);
       if (clips.length === 0) throw new Error('La pregunta del tráiler no tiene escenas disponibles.');
