@@ -320,6 +320,28 @@ function writeViralLastClip(docId: string, id: string, at: number) {
     localStorage.setItem(VIRAL_LAST_CLIP_KEY, JSON.stringify(map));
   } catch {}
 }
+// Where Viral Clips was left in each documentary (12/10/2026): its clips or one of its two trailers. Kept on this
+// device (for when the Mac is off) and on the Mac (/api/viral-clips/last-view, for the other devices); the newest wins.
+type ViralView = 'clips' | 'trailer-1' | 'trailer-2';
+const VIRAL_LAST_VIEW_KEY = 'huellas_viral_last_view_v1';
+const isViralView = (v: unknown): v is ViralView => v === 'clips' || v === 'trailer-1' || v === 'trailer-2';
+function readViralLastView(docId: string): { view: ViralView; at: number } | null {
+  try {
+    const entry = JSON.parse(localStorage.getItem(VIRAL_LAST_VIEW_KEY) || '{}')?.[docId];
+    return entry && isViralView(entry.view) ? { view: entry.view, at: Number(entry.at) || 0 } : null;
+  } catch {
+    return null;
+  }
+}
+function writeViralLastView(docId: string, view: ViralView, at: number) {
+  if (!docId) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(VIRAL_LAST_VIEW_KEY) || '{}');
+    const map = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+    map[docId] = { view, at };
+    localStorage.setItem(VIRAL_LAST_VIEW_KEY, JSON.stringify(map));
+  } catch {}
+}
 // Every time a documentary's clips are opened, the clip after the one marked as published last is selected (the
 // user's order, 12/07/2026): the next one to publish. Past the end of the list, the first one still unpublished.
 // '' when none is published yet, or all are: then the clip chosen last is kept.
@@ -1491,10 +1513,60 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const [trailerRemoteMarks, setTrailerRemoteMarks] = useState<{ docId: string; marks: Partial<Record<TrailerSlot, TrailerPublishedMark>> } | null>(null);
   // The documentary's two trailers: the one shown in the panel, and each finished one (its own row in the clip list)
   const [trailerSlot, setTrailerSlot] = useState<TrailerSlot>(1);
+  // Viral Clips or Tráileres: each shows only its own options (12/10/2026)
+  const [viralSection, setViralSection] = useState<'clips' | 'trailers'>('clips');
+  const trailersView = sourceMode === 'doc' && viralSection === 'trailers';
+  const applyViralView = (view: ViralView) => {
+    setViralSection(view === 'clips' ? 'clips' : 'trailers');
+    if (view !== 'clips') setTrailerSlot(view === 'trailer-2' ? 2 : 1);
+  };
+  /** The user moves to a section (or to one of the trailers): remembered here and on the Mac for this documentary */
+  const chooseViralView = (view: ViralView) => {
+    applyViralView(view);
+    const docId = selectedDocId;
+    if (!docId) return;
+    const at = Date.now();
+    writeViralLastView(docId, view, at);
+    fetch(viralApi('/api/viral-clips/last-view'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ docId, view, at }),
+    }).catch(() => {});
+  };
   const [trailerSummaries, setTrailerSummaries] = useState<Partial<Record<TrailerSlot, TrailerSummary | null>>>({});
   const trailerSummaryRows = TRAILER_SLOTS.map((slot) => trailerSummaries[slot]).filter(
     (t): t is TrailerSummary => Boolean(t && t.docId === selectedDocId)
   );
+  // The section chosen last on any device (the Mac keeps it); this device's own choice wins when it is newer, and is
+  // then taken to the Mac
+  useEffect(() => {
+    if (sourceMode !== 'doc' || !selectedDocId) return;
+    const docId = selectedDocId;
+    let cancelled = false;
+    fetch(viralApi(`/api/viral-clips/last-view?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !d?.ok) return;
+        const local = readViralLastView(docId);
+        const macAt = Number(d.at) || 0;
+        if (local && local.at > macAt) {
+          fetch(viralApi('/api/viral-clips/last-view'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ docId, view: local.view, at: local.at }),
+          }).catch(() => {});
+          return;
+        }
+        if (!isViralView(d.view) || (local && local.at === macAt)) return;
+        writeViralLastView(docId, d.view, macAt);
+        applyViralView(d.view);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceMode, selectedDocId, macBackTick]);
   // Their "published" marks count for the order of the documentary list, as a clip's does
   useEffect(() => {
     for (const t of TRAILER_SLOTS.map((slot) => trailerSummaries[slot])) {
@@ -1502,7 +1574,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     }
   }, [trailerSummaries]);
   useEffect(() => {
-    setTrailerSlot(1);
+    // The section left last in this documentary: this device's at once, then the Mac's if it is newer (below)
+    applyViralView(readViralLastView(selectedDocId)?.view || 'clips');
     if (!selectedDocId) return;
     let cancelled = false;
     const docId = selectedDocId;
@@ -4054,15 +4127,45 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
 
       {/* MAIN CONTENT AREA */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 max-w-[1600px] w-full mx-auto">
+        {/* Viral Clips or Tráileres (12/10/2026): each shows only its own options; the page opens each documentary in
+            the one used last there */}
+        {sourceMode === 'doc' && (
+          <div className="grid grid-cols-2 gap-2 bg-[#14110d] border border-amber-500/25 rounded-2xl p-2" role="tablist">
+            {(
+              [
+                ['clips', '⚡ Viral Clips', 'Los clips del documental: elegirlos, ajustarlos y guardarlos'],
+                ['trailers', '🎬 Tráileres', 'Los dos tráileres del documental: guion, vista previa y guardar'],
+              ] as const
+            ).map(([section, label, tip]) => (
+              <button
+                key={section}
+                type="button"
+                role="tab"
+                aria-selected={viralSection === section}
+                title={tip}
+                onClick={() => chooseViralView(section === 'clips' ? 'clips' : trailerSlot === 2 ? 'trailer-2' : 'trailer-1')}
+                className={`py-2.5 rounded-xl text-sm font-black cursor-pointer transition ${
+                  viralSection === section
+                    ? 'bg-amber-500 text-slate-950 shadow'
+                    : 'bg-slate-950 border border-slate-800 text-slate-300 hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {/* STEP 1 & 2: VIDEO SOURCE + OPUSCLIP AI SETTINGS */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Left 7 cols: Source Selector */}
-          <div className="lg:col-span-7 bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-3.5 shadow-xl">
+          {/* Left 7 cols: Source Selector (the whole width in Tráileres, which only needs the documentary) */}
+          <div
+            className={`${trailersView ? 'lg:col-span-12' : 'lg:col-span-7'} bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-3.5 shadow-xl`}
+          >
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                <Film className="w-4 h-4" /> 1. Origen del Video a Clipear
+                <Film className="w-4 h-4" /> {trailersView ? 'Documental' : '1. Origen del Video a Clipear'}
               </span>
-              <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+              <div className={`flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 ${trailersView ? 'hidden' : ''}`}>
                 <button
                   type="button"
                   onClick={() => setSourceMode('doc')}
@@ -4215,7 +4318,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             )}
 
             {/* The clip's language (12/09/2026): its texts, voice and captions; beside «Crear vista previa 9:16», which is made in that language */}
-            {sourceMode === 'doc' && selectedClip && (
+            {sourceMode === 'doc' && selectedClip && !trailersView && (
               <div className="mt-2 rounded-xl border border-slate-700/70 bg-slate-950/50 px-2.5 py-2 space-y-1.5 text-xs">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="font-bold text-amber-300">🌐 Idioma del clip:</span>
@@ -4286,7 +4389,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 )}
               </div>
             )}
-            {sourceMode === 'doc' && selectedClip && clipPartsKey && (() => {
+            {sourceMode === 'doc' && selectedClip && clipPartsKey && !trailersView && (() => {
               // What the Mac says about the 9:16 picture of the clip on screen (an answer for other times is old)
               const mine = viralMaster && viralMaster.forKey === clipPartsKey ? viralMaster : null;
               const state = useMasterSource && (!mine || mine.state === 'ready') ? 'ready' : mine ? mine.state : 'asking';
@@ -4354,7 +4457,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 (each one gets its own 9:16 stretch), so those gigabytes are never needed */}
 
             {/* Scenes in step with the voice: for this documentary's viral clips only (the editor is not touched) */}
-            {sourceMode === 'doc' && sceneSync && sceneSync.docId === selectedDocId && sceneSync.hasTimeline && (
+            {sourceMode === 'doc' && !trailersView && sceneSync && sceneSync.docId === selectedDocId && sceneSync.hasTimeline && (
               <label
                 className="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 flex items-start gap-2 text-xs cursor-pointer"
                 title="Cada escena empieza cuando empieza su narración. Solo cambia los Viral Clips de este documental; el editor y el documental quedan igual."
@@ -4381,7 +4484,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             )}
 
             {/* Source Status Banner */}
-            <div className="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+            <div
+              className={`bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs ${
+                trailersView ? 'hidden' : ''
+              }`}
+            >
               <span className="text-slate-300 truncate">
                 {isLoadingSource ? '⏳ ' : ''}
                 {sourceStatusMsg || 'Selecciona una fuente de video para comenzar.'}
@@ -4394,8 +4501,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             </div>
           </div>
 
-          {/* Right 5 cols: OpusClip Curation Settings + Analyze Button */}
-          <div className="lg:col-span-5 bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-3 shadow-xl flex flex-col justify-between">
+          {/* Right 5 cols: OpusClip Curation Settings + Analyze Button (Viral Clips only) */}
+          <div
+            className={`lg:col-span-5 bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-3 shadow-xl flex flex-col justify-between ${
+              trailersView ? 'hidden' : ''
+            }`}
+          >
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
@@ -4576,7 +4687,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       type="button"
                       role="tab"
                       aria-selected={trailerSlot === s}
-                      onClick={() => setTrailerSlot(s)}
+                      onClick={() => chooseViralView(s === 2 ? 'trailer-2' : 'trailer-1')}
                       className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                         trailerSlot === s ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
                       }`}
@@ -4591,7 +4702,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
               </div>
             );
             return (
-              <div key={slot} className={trailerSlot === slot ? '' : 'hidden'}>
+              <div key={slot} className={trailersView && trailerSlot === slot ? '' : 'hidden'}>
                 <ViralTrailerPanel
                   docId={selectedDocId}
                   slot={slot}
@@ -4642,8 +4753,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             );
           })}
 
-        {/* STEP 3: WORKSPACE — VIRAL CLIPS LIST + 9:16 INTERACTIVE PLAYER + INSTAGRAM PUBLISHER */}
-        {viralClips.length > 0 && selectedClip ? (
+        {/* STEP 3: WORKSPACE — VIRAL CLIPS LIST + 9:16 INTERACTIVE PLAYER + INSTAGRAM PUBLISHER (Viral Clips only) */}
+        {trailersView ? null : viralClips.length > 0 && selectedClip ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             {/* LEFT 3 COLS: Ranked Viral Clips List */}
             {/* On a phone the list shows about three clips and scrolls for the rest */}
@@ -4663,42 +4774,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 <span className="text-[10px] text-slate-400">Score Viral</span>
               </div>
 
-              {/* The trailers are made in their own panel (above): each finished one has a row that takes there */}
-              {sourceMode === 'doc' &&
-                trailerSummaryRows.map((trailerSummary) => (
-                  <div
-                    key={`trailer-${trailerSummary.slot}`}
-                    onClick={() => {
-                      setTrailerSlot(trailerSummary.slot);
-                      document
-                        .querySelector(`[data-viral-trailer-panel="${trailerSummary.slot}"]`)
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}
-                    className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/5 hover:border-amber-400 transition cursor-pointer space-y-1.5"
-                    title="Ir al panel del tráiler"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs font-black text-slate-100 leading-snug">
-                        🎬 Tráiler {trailerSummary.slot}
-                        {trailerSummary.template === 'timeline' ? ' · Línea del tiempo' : ' · Épico'}
-                        {trailerSummary.title ? ` • ${trailerSummary.title}` : ''}
-                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/50 text-[10px] font-bold text-sky-300 whitespace-nowrap">
-                          ⬇ Descargado
-                        </span>
-                        {trailerSummary.published && (
-                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/50 text-[10px] font-bold text-emerald-300 whitespace-nowrap">
-                            ✓ Publicado
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-                      <span>⏱ {trailerSummary.durationSec}s</span>
-                      <span className="px-1.5 py-0.2 rounded font-sans font-bold bg-slate-800 text-slate-300">Ver arriba ↑</span>
-                    </div>
-                  </div>
-                ))}
-
+              {/* The trailers have their own section (Tráileres) since 12/10/2026: no rows for them in this list */}
               {viralClips.map((clip, clipListIdx) => {
                 const isSel = clip.id === selectedClip.id;
                 return (

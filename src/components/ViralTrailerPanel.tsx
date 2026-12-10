@@ -5,11 +5,13 @@ import type { ViralDocStyle } from '../utils/viralStyle';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 
 /**
- * The documentary's trailer, inside Viral Clips. Two steps, so nothing is spent before the script is read:
+ * The documentary's trailer, inside Viral Clips (section «Tráileres»). Nothing is spent before the script is read:
  *   1. Gemini writes the script (hook, lines with their scenes, black cards, burst, title, song order) and it
  *      is shown here to review and edit.
- *   2. "Crear el tráiler" runs the rest in order: the song (Suno, through the extension), the voice and the
- *      montage. The finished trailer plays here and is saved with the documentary's other viral clips.
+ *   2. «Vista previa» runs the rest in order (the song from Suno through the extension, the voice and the montage)
+ *      and the trailer plays here, NOT saved yet; language, captions and cover are chosen around it.
+ *   3. «Guardar el tráiler», as «Guardar Clip» in Viral Clips: renders whatever changed since the preview (nothing,
+ *      when it is up to date) and puts it in the documentary's 07_Viral_Clips (its voice in 02_Audio). (12/10/2026)
  * Everything lives on the Mac: this panel only reads and asks, so it shows the same on the iPhone.
  */
 
@@ -205,7 +207,7 @@ export function ViralTrailerPanel(props: {
         notify(`⚠️ ${data.error || 'No se pudo guardar el tráiler en la carpeta.'}`);
         return;
       }
-      notify(`✅ Tráiler guardado en 07_Viral_Clips: ${String(data.savedInDocFolder || '').split('/').pop()}`);
+      notify(`✅ Tráiler ${slot} guardado en 07_Viral_Clips: ${String(data.savedInDocFolder || '').split('/').pop()}`);
       void load();
     } catch {
       notify('⚠️ No se pudo conectar con la Mac para guardar el tráiler.');
@@ -283,6 +285,8 @@ export function ViralTrailerPanel(props: {
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
   const songWaitRef = useRef<{ resolve: (dataUrl: string) => void; reject: (why: string) => void } | null>(null);
+  // What the montage or the cover change under way was asked for: only to be seen here, or to be saved
+  const lastActionRef = useRef<'preview' | 'save'>('preview');
 
   const load = async (): Promise<TrailerInfo | null> => {
     try {
@@ -435,7 +439,7 @@ export function ViralTrailerPanel(props: {
     if (d?.recipe && Number(d.at) > waitingScriptSince) {
       setWaitingScriptSince(0);
       setOpen(true);
-      notify(`🎬 Gemini escribió el guion del Tráiler ${slot}. Revísalo y, cuando esté a tu gusto, pulsa «Crear el tráiler».`);
+      notify(`🎬 Gemini escribió el guion del Tráiler ${slot}. Revísalo y pulsa «Vista previa» para verlo montado.`);
     } else if (Number(d?.errorAt) > waitingScriptSince) {
       setWaitingScriptSince(0);
       notify(`⚠️ El guion del tráiler llegó incompleto (${d?.error || 'no se pudo leer'}). Vuelve a pedirlo.`);
@@ -450,17 +454,26 @@ export function ViralTrailerPanel(props: {
   const lastJobStatusRef = useRef('');
   useEffect(() => {
     const st = info?.job?.status || '';
+    const saving = lastActionRef.current === 'save';
     if (phase === 'cover' && st === 'done') {
       setPhase('');
       setCoverCands(null);
-      notify(`✅ Portada cambiada: ya es el último fotograma del Tráiler ${slot} (también en 07_Viral_Clips).`);
+      notify(
+        saving
+          ? `✅ Tráiler ${slot} guardado en 07_Viral_Clips, con la portada elegida.`
+          : `🖼️ Portada puesta en la vista previa del Tráiler ${slot}. Pulsa «Guardar el tráiler» para guardarlo.`
+      );
     } else if (phase === 'cover' && st === 'error') {
       setPhase('');
       notify(`⚠️ No se pudo cambiar la portada: ${String(info?.job?.error || '').slice(0, 220)}`);
     }
     if (phase === 'render' && lastJobStatusRef.current === 'running' && st === 'done') {
       setPhase('');
-      notify(`✅ Tráiler ${slot} listo. Ya está en la carpeta de Viral Clips del documental.`);
+      notify(
+        saving
+          ? `✅ Tráiler ${slot} guardado en 07_Viral_Clips.`
+          : `👁 Vista previa del Tráiler ${slot} lista: revísala abajo y, cuando te guste, pulsa «Guardar el tráiler».`
+      );
     } else if (phase === 'render' && st === 'error') {
       setPhase('');
       notify(`⚠️ El tráiler no se pudo montar: ${String(info?.job?.error || '').slice(0, 220)}`);
@@ -571,18 +584,18 @@ export function ViralTrailerPanel(props: {
   /** Asks Suno for the song and hands it to the Mac. Resolves when the song is saved. */
   const makeSong = async (): Promise<boolean> => {
     if (!isHuellasExtensionDetected()) {
-      notify('⚠️ La canción la crea Suno desde Chrome de la Mac, con la extensión de Huellas. Abre esta página allí y pulsa «Crear el tráiler».');
+      notify('⚠️ La canción la crea Suno desde Chrome de la Mac, con la extensión de Huellas. Abre esta página allí y pulsa «Vista previa».');
       return false;
     }
     // Suno makes one song at a time: a documentary song under way would be cut short by this one
     if ((window as any).__HUELLAS_SUNO_TRACK_BUSY__) {
-      notify('⚠️ Suno está creando ahora una canción del documental (Etapa 8). Cuando termine, vuelve a pulsar «Crear el tráiler».');
+      notify('⚠️ Suno está creando ahora una canción del documental (Etapa 8). Cuando termine, vuelve a pulsar «Vista previa».');
       return false;
     }
     // Both trailers' songs come back under the same track number: one at a time
     const busyWith = Number((window as any).__HUELLAS_TRAILER_SONG_SLOT__) || 0;
     if (busyWith && busyWith !== slot) {
-      notify(`⚠️ Suno está creando ahora la canción del Tráiler ${busyWith}. Cuando termine, vuelve a pulsar «Crear el tráiler».`);
+      notify(`⚠️ Suno está creando ahora la canción del Tráiler ${busyWith}. Cuando termine, vuelve a pulsar «Vista previa».`);
       return false;
     }
     (window as any).__HUELLAS_TRAILER_SONG_SLOT__ = slot;
@@ -654,9 +667,11 @@ export function ViralTrailerPanel(props: {
     }
   };
 
-  const createTrailer = async (newSong: boolean) => {
+  /** Mounts the trailer: `save` false only to be seen here («Vista previa»), true also into 07_Viral_Clips («Guardar»). */
+  const createTrailer = async (newSong: boolean, save = false) => {
     if (phase || busy || !recipe) return;
     setBusy(true);
+    lastActionRef.current = save ? 'save' : 'preview';
     try {
       if (dirty && !(await saveScript())) return;
       const fresh = (await load()) || info;
@@ -681,6 +696,7 @@ export function ViralTrailerPanel(props: {
         body: JSON.stringify({
           docId,
           slot,
+          save,
           ...(picked ? { cover: { clip: picked.clip, sec: picked.sec } } : {}),
           ...(captionsPick !== null ? { captionsOff: !captionsPick } : {}),
         }),
@@ -765,14 +781,15 @@ export function ViralTrailerPanel(props: {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coverOpen, coverCands, trailerFile, docId, offline]);
-  const chooseCover = async (clip: number, sec: number) => {
+  const chooseCover = async (clip: number, sec: number, save: boolean) => {
     if (phase || jobRunning) return;
     setPhase('cover');
+    lastActionRef.current = save ? 'save' : 'preview';
     try {
       const resp = await fetch(api('/api/viral-clips/trailer/cover'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, slot, clip, sec }),
+        body: JSON.stringify({ docId, slot, clip, sec, save }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) {
@@ -780,7 +797,7 @@ export function ViralTrailerPanel(props: {
         notify(`⚠️ ${data.error || 'No se pudo cambiar la portada.'}`);
         return;
       }
-      notify('🖼️ Cambiando la portada del tráiler (menos de un minuto)…');
+      notify(save ? '💾 Poniendo la portada y guardando el tráiler (menos de un minuto)…' : '🖼️ Poniendo la portada en la vista previa (menos de un minuto)…');
       void load();
     } catch {
       setPhase('');
@@ -797,6 +814,28 @@ export function ViralTrailerPanel(props: {
   const coverJob = phase === 'cover' || /portada/i.test(job?.step || '');
   const working = Boolean(phase) || jobRunning;
   const scriptNewerThanTrailer = Boolean(trailer && info?.draft?.recipe && Number(info.draft.at) > Number(trailer.builtAt));
+  // What «Vista previa» and «Guardar» have to do (12/10/2026): a new montage when the script, the language or the
+  // captions changed since the one shown; only the last frame when just the cover did; nothing else otherwise
+  const langDiffers = Boolean(trailer && viralLangOf(trailer.lang) !== trailerLang);
+  const needsMount = !trailer || dirty || scriptNewerThanTrailer || langDiffers || captionsDirty;
+  const coverSavedSec = coverCands?.chosen ? coverCands.candidates.find((c) => c.clip === coverCands.chosen!.clip)?.trailerSec : undefined;
+  const coverPickSec = coverPick ? coverPick.sec : coverSavedSec;
+  const coverDirty = Boolean(coverCands) && coverPick !== null && coverPickSec !== coverSavedSec;
+  const pickedCover = coverDirty && coverPickSec !== undefined ? coverCands?.candidates.find((c) => c.trailerSec === coverPickSec) || null : null;
+  // The copy in 07_Viral_Clips is this very trailer (older trailers carry no mark: they were saved when mounted)
+  const trailerSaved = Boolean(trailer && (trailer.saved === true || (trailer.saved === undefined && trailer.savedInDocFolder)));
+  const previewTrailer = () => {
+    if (needsMount) return void createTrailer(false, false);
+    if (coverDirty) return void chooseCover(pickedCover ? pickedCover.clip : 0, pickedCover ? pickedCover.sec : 0, false);
+    notify('👁 La vista previa ya está al día: reprodúcela abajo.');
+    document.querySelector(`[data-trailer-video="${slot}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  const saveTrailer = () => {
+    if (needsMount) return void createTrailer(false, true);
+    if (coverDirty) return void chooseCover(pickedCover ? pickedCover.clip : 0, pickedCover ? pickedCover.sec : 0, true);
+    if (!trailerSaved) return void saveToFolder();
+    notify(`✅ El Tráiler ${slot} ya está guardado en 07_Viral_Clips tal como se ve.`);
+  };
   const stepLabel = phase === 'song' ? songNote || 'Canción en Suno…' : job?.status === 'running' ? `${job.step} · ${job.pct}%` : '';
   const steps: Array<{ key: string; label: string; state: 'done' | 'now' | 'todo' }> = (() => {
     const voice = /voz/i.test(job?.step || '');
@@ -817,7 +856,15 @@ export function ViralTrailerPanel(props: {
           {props.slotTabs}
         </div>
         <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 shrink-0">
-          {offline ? 'Copia guardada · Mac apagada' : working ? 'Creándose…' : trailer ? `Listo · ${Math.round(Number(trailer.durationSec) || 0)} s` : recipe ? 'Guion por revisar' : 'Sin guion'}
+          {offline
+            ? 'Copia guardada · Mac apagada'
+            : working
+              ? 'Creándose…'
+              : trailer
+                ? `${trailerSaved && !needsMount && !coverDirty ? 'Guardado' : 'Vista previa sin guardar'} · ${Math.round(Number(trailer.durationSec) || 0)} s`
+                : recipe
+                  ? 'Guion por revisar'
+                  : 'Sin guion'}
         </span>
       </div>
       <p className="text-[11px] text-slate-400">
@@ -826,8 +873,9 @@ export function ViralTrailerPanel(props: {
         <b className="text-slate-300">Épico</b> (pantallas negras, ráfaga y pregunta) y el <b className="text-slate-300">Tráiler 2</b>,{' '}
         <b className="text-slate-300">Línea del tiempo</b> (la historia por sus fechas, un contador que corre hasta el año clave, el
         clímax y «HOY», o el epílogo con su año) si la narración tiene fechas suficientes; si no, un segundo Épico con otro título,
-        otro gancho, otras escenas y otra canción. Cada uno va en dos pasos: primero el guion, para que lo revises; después se crea
-        todo lo demás.
+        otro gancho, otras escenas y otra canción. Primero el guion, para que lo revises; después <b className="text-slate-300">Vista
+        previa</b> para verlo montado y elegir idioma, subtítulos y portada; y <b className="text-slate-300">Guardar el tráiler</b>,
+        que lo deja en 07_Viral_Clips.
       </p>
 
       {/* Description and comment: what gets copied when posting (also with the Mac off, from the copy on GitHub) */}
@@ -1372,17 +1420,27 @@ export function ViralTrailerPanel(props: {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={() => void createTrailer(false)}
-              disabled={working || busy || Boolean(waitingScriptSince)}
-              className="px-3 py-1.5 rounded-lg bg-amber-500 text-black font-black disabled:opacity-50"
+              onClick={previewTrailer}
+              disabled={working || busy || savingToFolder || Boolean(waitingScriptSince)}
+              className="px-3 py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/60 text-sky-100 font-black disabled:opacity-50"
+              title="Monta el tráiler para verlo aquí, sin guardarlo todavía"
             >
-              {working ? '⏳ Creando el tráiler…' : trailer ? '🎬 2 · Montar de nuevo' : '🎬 2 · Crear el tráiler'}
+              {working && lastActionRef.current === 'preview' ? '⏳ Preparando la vista previa…' : '👁 2 · Vista previa'}
+            </button>
+            <button
+              type="button"
+              onClick={saveTrailer}
+              disabled={working || busy || savingToFolder || Boolean(waitingScriptSince)}
+              className="px-3 py-1.5 rounded-lg bg-amber-500 text-black font-black disabled:opacity-50"
+              title="Renderiza lo que haya cambiado y guarda el tráiler en 07_Viral_Clips (como «Guardar Clip»)"
+            >
+              {(working && lastActionRef.current === 'save') || savingToFolder ? '⏳ Guardando el tráiler…' : '💾 3 · Guardar el tráiler'}
             </button>
             {info?.song && !working && (
               <button
                 type="button"
                 onClick={() => {
-                  if (window.confirm('Se pedirá a Suno una canción nueva para este tráiler (gasta créditos y una descarga). ¿Seguir?')) void createTrailer(true);
+                  if (window.confirm('Se pedirá a Suno una canción nueva para este tráiler (gasta créditos y una descarga). ¿Seguir?')) void createTrailer(true, false);
                 }}
                 disabled={busy || Boolean(waitingScriptSince)}
                 className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 disabled:opacity-50"
@@ -1393,7 +1451,7 @@ export function ViralTrailerPanel(props: {
             {info?.song ? (
               <span className="text-[11px] text-slate-400">Canción: {info.song}</span>
             ) : (
-              <span className="text-[11px] text-slate-400">La canción se pide a Suno al crear (en Chrome de la Mac).</span>
+              <span className="text-[11px] text-slate-400">La canción se pide a Suno en la primera vista previa (en Chrome de la Mac).</span>
             )}
             {settings && !offline && (
               <span className="flex items-center gap-1 text-[11px]">
@@ -1407,13 +1465,13 @@ export function ViralTrailerPanel(props: {
                     className={`px-2 py-0.5 rounded font-bold disabled:opacity-50 ${
                       trailerLang === l ? 'bg-amber-400 text-black' : 'bg-slate-900 border border-slate-700 text-slate-300'
                     }`}
-                    title="Idioma del próximo montaje: voz, subtítulos, carteles, título y textos de publicación"
+                    title="Idioma del tráiler: voz, subtítulos, carteles, título y textos de publicación (se ve en la próxima vista previa)"
                   >
                     {VIRAL_LANG_FLAG[l]} {VIRAL_LANG_LABEL[l]}
                   </button>
                 ))}
                 {trailer && viralLangOf(trailer.lang) !== trailerLang && (
-                  <span className="text-amber-300">(el montado está en {viralLangOf(trailer.lang) === 'en' ? 'inglés' : 'español'}: pulsa «Montar de nuevo»)</span>
+                  <span className="text-amber-300">(la vista previa está en {viralLangOf(trailer.lang) === 'en' ? 'inglés' : 'español'}: pulsa «Vista previa» para verlo así)</span>
                 )}
               </span>
             )}
@@ -1430,13 +1488,13 @@ export function ViralTrailerPanel(props: {
               (!String(recipe.titleEn || '').trim() ||
                 (templateOf(recipe) !== 'timeline' && recipe.cards.some((c) => String(c.text || '').trim() && !String(c.textEn || '').trim()))) && (
                 <span className="text-[11px] text-amber-300">
-                  ⚠️ Falta en inglés {!String(recipe.titleEn || '').trim() ? 'el título' : 'alguna pantalla negra'}: escríbelo en el guion (abajo, en azul) antes de montarlo.
+                  ⚠️ Falta en inglés {!String(recipe.titleEn || '').trim() ? 'el título' : 'alguna pantalla negra'}: escríbelo en el guion (abajo, en azul) antes de la vista previa.
                 </span>
               )}
             {settings && !offline && (
               <label
                 className="flex items-center gap-1.5 text-[11px] font-bold text-amber-200 cursor-pointer"
-                title="Se aplica al montar el tráiler (o al montarlo de nuevo)"
+                title="Se aplica en la próxima vista previa o al guardar"
               >
                 <input
                   type="checkbox"
@@ -1448,18 +1506,7 @@ export function ViralTrailerPanel(props: {
                 💬 Subtítulos
                 {captionsDirty && trailer && (
                   <>
-                    <span className="font-normal text-amber-300">(se aplica al pulsar «Guardar el tráiler»)</span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        void createTrailer(false);
-                      }}
-                      disabled={working || busy}
-                      className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-black disabled:opacity-40"
-                    >
-                      💾 Guardar el tráiler
-                    </button>
+                    <span className="font-normal text-amber-300">(se aplica en la próxima vista previa o al guardar)</span>
                     <button
                       type="button"
                       onClick={(e) => {
@@ -1511,6 +1558,7 @@ export function ViralTrailerPanel(props: {
         <div className="flex gap-3 flex-wrap items-start">
           <video
             key={String(trailer.fileName)}
+            data-trailer-video={slot}
             controls
             playsInline
             preload="metadata"
@@ -1532,23 +1580,20 @@ export function ViralTrailerPanel(props: {
             )}
             {Number(trailer.durationSec) > 0 && Number(trailer.durationSec) < 60 && (
               <p className="text-[11px] text-amber-300">
-                ⚠️ Dura menos de 1 minuto: TikTok no lo paga. Pulsa «Montar de nuevo» y la Mac lo alargará hasta {TIKTOK_MIN_SEC} s.
+                ⚠️ Dura menos de 1 minuto: TikTok no lo paga. Pulsa «Vista previa» y la Mac lo alargará hasta {TIKTOK_MIN_SEC} s.
               </p>
             )}
-            {trailer.savedInDocFolder && <p className="text-[11px] text-slate-400">Guardado en 07_Viral_Clips: {String(trailer.savedInDocFolder).split('/').pop()}</p>}
-            {scriptNewerThanTrailer && <p className="text-[11px] text-amber-300">El guion cambió después de este montaje: pulsa «Montar de nuevo» para aplicarlo.</p>}
-            {/* As «Guardar Clip» in Viral Clips: the Mac puts it in the documentary's 07_Viral_Clips, never the
-                browser's downloads (which asked where to save it; 12/08/2026) */}
-            {!offline && (
-              <button
-                type="button"
-                disabled={savingToFolder}
-                onClick={() => void saveToFolder()}
-                className="inline-block px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 disabled:opacity-50"
-              >
-                {savingToFolder ? '⏳ Guardando…' : '💾 Guardar en 07_Viral_Clips'}
-              </button>
+            {trailerSaved && !needsMount && !coverDirty ? (
+              <p className="text-[11px] text-emerald-300">
+                ✅ Guardado en 07_Viral_Clips{trailer.savedInDocFolder ? `: ${String(trailer.savedInDocFolder).split('/').pop()}` : ''}
+              </p>
+            ) : (
+              <p className="text-[11px] text-sky-200">
+                👁 Esta es la vista previa: todavía no está guardada. Pulsa «Guardar el tráiler» para dejarlo en 07_Viral_Clips
+                {needsMount || coverDirty ? ' (se renderiza con los cambios de abajo o de arriba)' : ''}.
+              </p>
             )}
+            {scriptNewerThanTrailer && <p className="text-[11px] text-amber-300">El guion cambió después de esta vista previa: pulsa «Vista previa» para verlo.</p>}
           </div>
           {!offline && (
             <div className="flex-1 min-w-[320px] space-y-2">
@@ -1556,21 +1601,20 @@ export function ViralTrailerPanel(props: {
               {coverOpen && (
                 <div className="space-y-2">
                   <p className="text-[11px] text-slate-400">
-                    Elige el fotograma de la portada, como en los Viral Clips: se aplica al pulsar «Guardar el tráiler» (o al montarlo de
-                    nuevo), y se mantiene en los montajes siguientes.
+                    Elige el fotograma de la portada, como en los Viral Clips: se aplica en la próxima «Vista previa» o al pulsar «Guardar
+                    el tráiler», y se mantiene en los montajes siguientes.
                   </p>
                   {coverLoading && <p className="text-[11px] text-amber-200">Preparando los fotogramas…</p>}
                   {coverCands?.needsMontage && (
-                    <p className="text-[11px] text-amber-300">Este tráiler se montó antes de poder elegir portada: pulsa «Montar de nuevo» una vez.</p>
+                    <p className="text-[11px] text-amber-300">Este tráiler se montó antes de poder elegir portada: pulsa «Vista previa» una vez.</p>
                   )}
                   {coverCands &&
                     coverCands.candidates.length > 0 &&
                     (() => {
                       // The Viral Clips picker, keyed by the second of the trailer where each shot is; ★ = the automatic one
                       const best = coverCands.candidates.find((c) => c.role === 'end')?.trailerSec ?? null;
-                      const savedSec = coverCands.chosen ? coverCands.candidates.find((c) => c.clip === coverCands.chosen!.clip)?.trailerSec : undefined;
-                      const pickSec = coverPick ? coverPick.sec : savedSec;
-                      const dirty = coverPick !== null && pickSec !== savedSec;
+                      const pickSec = coverPickSec;
+                      const dirty = coverDirty;
                       return (
                         <>
                           {/* As wide as in Viral Clips: in this wide panel the frames would come out huge */}
@@ -1590,32 +1634,17 @@ export function ViralTrailerPanel(props: {
                           />
                           </div>
                           <div className="flex items-center gap-2 flex-wrap">
-                            <button
-                              type="button"
-                              disabled={!(dirty || captionsDirty) || working}
-                              onClick={() => {
-                                // A captions change is burned into the picture: the trailer is mounted again (with the
-                                // picked cover); a new cover alone only swaps the last frame
-                                if (captionsDirty) {
-                                  void createTrailer(false);
-                                  return;
-                                }
-                                const c = pickSec === undefined ? null : coverCands.candidates.find((x) => x.trailerSec === pickSec);
-                                void chooseCover(c ? c.clip : 0, c ? c.sec : 0);
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-black disabled:opacity-40"
-                            >
-                              {phase === 'cover' ? '⏳ Guardando el tráiler…' : '💾 Guardar el tráiler'}
-                            </button>
                             {dirty && !working && (
                               <button type="button" onClick={() => setCoverPick(null)} className="text-[11px] text-slate-400 hover:text-slate-200">
                                 Descartar
                               </button>
                             )}
                             <span className="text-[11px] text-slate-400">
-                              {dirty
-                                ? 'Portada nueva elegida: pulsa «Guardar el tráiler» para aplicarla.'
-                                : `Guardada: ${coverCands.chosen ? `escena ${coverCands.chosen.clip}` : 'la automática (la última escena, oscurecida)'}.`}
+                              {phase === 'cover'
+                                ? '⏳ Poniendo la portada…'
+                                : dirty
+                                  ? 'Portada nueva elegida: se pone con «Vista previa» o al pulsar «Guardar el tráiler» (arriba).'
+                                  : `Portada actual: ${coverCands.chosen ? `escena ${coverCands.chosen.clip}` : 'la automática (la última escena, oscurecida)'}.`}
                             </span>
                           </div>
                           {trailer.coverUrl && (
@@ -1626,7 +1655,7 @@ export function ViralTrailerPanel(props: {
                                 className="w-16 rounded border border-slate-700 bg-black"
                                 style={{ aspectRatio: '9 / 16' }}
                               />
-                              <p className="text-[10px] text-slate-500">Así quedó el último fotograma del tráiler guardado.</p>
+                              <p className="text-[10px] text-slate-500">Así quedó el último fotograma de la vista previa.</p>
                             </div>
                           )}
                         </>

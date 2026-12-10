@@ -27202,6 +27202,33 @@ app.get('/api/viral-clips/styles', (req, res) => {
   }
 });
 
+// Where Viral Clips was left in each documentary (12/10/2026): its clips, or one of its two trailers. The page
+// opens there again, on any device; the newest choice wins, whichever device made it.
+const VIRAL_LAST_VIEW_FILE = path.join(VIRAL_CLIPS_DIR, 'ultima-vista.json');
+const VIRAL_VIEWS = ['clips', 'trailer-1', 'trailer-2'] as const;
+app.get('/api/viral-clips/last-view', (req, res) => {
+  const docId = String(req.query.docId || '').trim();
+  if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+  const v = (readJsonSafe(VIRAL_LAST_VIEW_FILE) || {})[docId];
+  res.json({ ok: true, view: v && VIRAL_VIEWS.includes(v.view) ? v.view : '', at: Number(v?.at) || 0 });
+});
+app.post('/api/viral-clips/last-view', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    const view = String(req.body?.view || '');
+    const at = Number(req.body?.at) || Date.now();
+    if (!docId || !(VIRAL_VIEWS as readonly string[]).includes(view)) return res.status(400).json({ ok: false, error: 'Datos incompletos.' });
+    const all = readJsonSafe(VIRAL_LAST_VIEW_FILE) || {};
+    if (!(Number(all[docId]?.at) > at)) {
+      all[docId] = { view, at };
+      fs.mkdirSync(VIRAL_CLIPS_DIR, { recursive: true });
+      writeFileAtomicUtf8(VIRAL_LAST_VIEW_FILE, JSON.stringify(all));
+    }
+    res.json({ ok: true, view: all[docId].view, at: Number(all[docId].at) || 0 });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || 'No se pudo guardar la vista.' });
+  }
+});
 app.post('/api/viral-clips/saved', (req, res) => {
   try {
     const docId = String(req.body?.docId || '').trim();
@@ -32755,6 +32782,39 @@ function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: st
   return docCopy;
 }
 // Trailer 1's song is "Canción_Tráiler_Video_31.mp3", trailer 2's "Canción_Tráiler_2_Video_31.mp3"
+/**
+ * «Guardar» of a trailer already mounted (12/10/2026): the trailer into the documentary's 07_Viral_Clips and its voice
+ * into 02_Audio, as the montage used to do at its end. Returns what changed in its trailer.json.
+ */
+async function saveViralTrailerToFolder(tid: string): Promise<{ savedInDocFolder: string; saved: boolean; savedAt: number }> {
+  const dir = viralTrailerDirFor(tid);
+  const stateFile = path.join(dir, 'trailer.json');
+  const state = readJsonSafe(stateFile);
+  const src = state?.fileName ? path.join(dir, String(state.fileName)) : '';
+  if (!src || !fs.existsSync(src)) throw new Error('Este tráiler todavía no está montado: pulsa «Vista previa» o «Guardar».');
+  const docId = viralTrailerDocIdOf(tid);
+  const slot = viralTrailerSlotOf(tid);
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const lang = viralLangOf(state.lang);
+  const saved = copyViralTrailerToDocFolder(doc, slot, String(state.mountedTitle || state.recipe?.title || ''), src, lang);
+  if (!saved) throw new Error('No se encontró la carpeta del documental.');
+  // Its voice, beside the documentary's audio (the montage's own, still in its work folder)
+  const places = viralTrailerPlaces(doc);
+  const voiceFile = path.join(dir, 'trabajo', 'voz.wav');
+  if (places.audioDir && fs.existsSync(voiceFile)) {
+    try {
+      fs.mkdirSync(places.audioDir, { recursive: true });
+      const voiceCopy = path.join(places.audioDir, `Voz_Tráiler_${viralTrailerFileMark(slot)}${lang === 'en' ? 'EN_' : ''}${places.tag}.mp3`);
+      await new Promise<void>((resolve) => {
+        execFile(getFfmpegPath(), ['-hide_banner', '-v', 'error', '-y', '-i', voiceFile, '-codec:a', 'libmp3lame', '-b:a', '192k', voiceCopy], { timeout: 120000 }, () => resolve());
+      });
+    } catch {}
+  }
+  const change = { savedInDocFolder: saved, saved: true, savedAt: Date.now() };
+  writeFileAtomicUtf8(stateFile, JSON.stringify({ ...readJsonSafe(stateFile), ...change }));
+  scheduleViralTrailerPublicCopy(tid);
+  return change;
+}
 const viralTrailerSongRe = (slot: ViralTrailerSlot): RegExp =>
   slot === 2 ? /^Canci[oó]n_Tr[aá]iler_2_.*\.(mp3|m4a|wav)$/i : /^Canci[oó]n_Tr[aá]iler_(?!2_).*\.(mp3|m4a|wav)$/i;
 const VIRAL_TRAILER_OLD_SONGS = ['musica.mp3', 'musica.wav', 'musica.m4a'];
@@ -33456,7 +33516,12 @@ function localizeViralTrailerRecipe(recipe: TrailerRecipe, lang: ViralLang): Tra
   };
 }
 
-async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailerJob) {
+/**
+ * `save` (12/10/2026): the page's «Guardar» renders the trailer and puts it in the documentary's 07_Viral_Clips (and
+ * its voice in 02_Audio); «Vista previa» renders it only to be seen here (saveViralTrailerToFolder does the rest
+ * later, without a new montage, when nothing changed). Older pages send nothing: they save, as before.
+ */
+async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailerJob, opts: { save?: boolean } = {}) {
   const setStep = (step: string, pct: number) => {
     job.step = step;
     job.pct = pct;
@@ -34101,32 +34166,16 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     }
   }
   fs.renameSync(tmpOut, path.join(dir, fileName));
-  // The finished trailer goes with the documentary's other viral clips, and its voice with the documentary's
-  // audio (the copy here is the one the page plays, as with every viral clip)
-  const places = viralTrailerPlaces(doc);
-  let savedInDocFolder = '';
-  try {
-    savedInDocFolder = copyViralTrailerToDocFolder(doc, slot, recipe.title, path.join(dir, fileName), trailerLang);
-  } catch (e) {
-    console.warn('[Tráiler] No se pudo copiar a 07_Viral_Clips:', e);
-  }
-  if (places.audioDir) {
-    try {
-      fs.mkdirSync(places.audioDir, { recursive: true });
-      const voiceCopy = path.join(
-        places.audioDir,
-        `Voz_Tráiler_${viralTrailerFileMark(slot)}${trailerLang === 'en' ? 'EN_' : ''}${places.tag}.mp3`
-      );
-      await new Promise<void>((resolve) => {
-        execFile(ffmpegBin, ['-hide_banner', '-v', 'error', '-y', '-i', voiceFile, '-codec:a', 'libmp3lame', '-b:a', '192k', voiceCopy], { timeout: 120000 }, () => resolve());
-      });
-    } catch {}
-  }
+  // The copy in the documentary's 07_Viral_Clips (and the voice in its 02_Audio) is made only when it is saved
+  // (saveViralTrailerToFolder, at the end); until then the one there, if any, is the last trailer saved
+  const savedInDocFolder = String(readJsonSafe(path.join(dir, 'trailer.json'))?.savedInDocFolder || '');
   const state = {
     docId,
     slot,
     fileName,
     savedInDocFolder,
+    // The copy in 07_Viral_Clips is this very montage (false: only a preview, not saved yet)
+    saved: false,
     url: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/${fileName}`,
     durationSec: Number(timeline.totalSec.toFixed(3)),
     builtAt: stamp,
@@ -34226,10 +34275,14 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   if (previousCover && coverShots.some((c: any) => c.clip === Number(previousCover.clip))) {
     try {
       setStep('Portada elegida', 98);
-      Object.assign(state, await applyViralTrailerCover(tid, previousCover));
+      Object.assign(state, await applyViralTrailerCover(tid, previousCover, undefined, { save: false }));
     } catch (e) {
       console.warn('[Tráiler] No se pudo poner la portada elegida:', e);
     }
+  }
+  if (opts.save !== false) {
+    setStep('Guardando en 07_Viral_Clips', 99);
+    Object.assign(state, await saveViralTrailerToFolder(tid));
   }
   scheduleViralTrailerPublicCopy(tid);
   console.log(
@@ -34343,22 +34396,17 @@ app.post('/api/viral-clips/trailer/texts', (req, res) => {
 
 // «Guardar en 07_Viral_Clips»: the finished trailer copied again into the documentary's folder, as Viral Clips
 // saves a clip (the page used to download it through the browser, which asked where; 12/08/2026)
-app.post('/api/viral-clips/trailer/save-to-folder', (req, res) => {
+app.post('/api/viral-clips/trailer/save-to-folder', async (req, res) => {
   try {
     const docId = String(req.body?.docId || '');
-    const slot = viralTrailerSlotParam(req.body?.slot);
-    const tid = viralTrailerId(docId, slot);
-    const stateFile = path.join(viralTrailerDirFor(tid), 'trailer.json');
-    const state = readJsonSafe(stateFile);
-    const src = state?.fileName ? path.join(viralTrailerDirFor(tid), String(state.fileName)) : '';
-    if (!src || !fs.existsSync(src)) return res.status(400).json({ ok: false, error: 'Este tráiler todavía no está montado.' });
-    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
-    const saved = copyViralTrailerToDocFolder(doc, slot, String(state.mountedTitle || state.recipe?.title || ''), src, viralLangOf(state.lang));
-    if (!saved) return res.status(400).json({ ok: false, error: 'No se encontró la carpeta del documental.' });
-    if (state.savedInDocFolder !== saved) writeFileAtomicUtf8(stateFile, JSON.stringify({ ...state, savedInDocFolder: saved }));
-    res.json({ ok: true, savedInDocFolder: saved });
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    const tid = viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
+    const running = viralTrailerJobs.get(tid);
+    if (running && running.status === 'running') return res.status(409).json({ ok: false, error: 'El tráiler se está montando: espera a que termine.' });
+    const change = await saveViralTrailerToFolder(tid);
+    res.json({ ok: true, savedInDocFolder: change.savedInDocFolder });
   } catch (err: any) {
-    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar el tráiler en la carpeta.') });
+    res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo guardar el tráiler en la carpeta.') });
   }
 });
 
@@ -34536,14 +34584,24 @@ async function backfillViralTrailerCoverData(tid: string): Promise<any | null> {
  * in the trailer, with the logo, the title and the HD badge (or, with no choice, the cover the montage made).
  * Only the picture is encoded again; the sound is copied. Returns the trailer's new state.
  */
-async function applyViralTrailerCover(tid: string, choice: { clip: number; sec: number } | null, job?: ViralTrailerJob): Promise<any> {
+/**
+ * `opts.save` (12/10/2026): true = the trailer is then saved to 07_Viral_Clips (the caller does it), false = only the
+ * preview changes (the copy there stays the last one saved). Absent (an older page): the copy there is replaced
+ * when it is this montage's, as before.
+ */
+async function applyViralTrailerCover(
+  tid: string,
+  choice: { clip: number; sec: number } | null,
+  job?: ViralTrailerJob,
+  opts: { save?: boolean } = {}
+): Promise<any> {
   const dir = viralTrailerDirFor(tid);
   const state = (await backfillViralTrailerCoverData(tid).catch(() => null)) || readJsonSafe(path.join(dir, 'trailer.json'));
   const src = state?.fileName ? path.join(dir, String(state.fileName)) : '';
   if (!src || !fs.existsSync(src)) throw new Error('Este documental todavía no tiene tráiler.');
   const art = state.coverArt;
   const coverDir = path.join(dir, 'portada');
-  if (!art || !Array.isArray(state.coverShots)) throw new Error('Este tráiler se montó antes de poder elegir portada: pulsa «Montar de nuevo» una vez.');
+  if (!art || !Array.isArray(state.coverShots)) throw new Error('Este tráiler se montó antes de poder elegir portada: pulsa «Vista previa» una vez.');
   const ffmpegBin = getFfmpegPath();
   const W = Number(art.outW) || 1440;
   const H = Number(art.outH) || 2560;
@@ -34638,7 +34696,8 @@ async function applyViralTrailerCover(tid: string, choice: { clip: number; sec: 
   try {
     fs.unlinkSync(src);
   } catch {}
-  if (state.savedInDocFolder) {
+  const savedCopyIsThis = state.savedInDocFolder && state.saved !== false;
+  if (opts.save === undefined && savedCopyIsThis) {
     try {
       fs.copyFileSync(path.join(dir, fileName), String(state.savedInDocFolder));
     } catch (e) {
@@ -34648,6 +34707,8 @@ async function applyViralTrailerCover(tid: string, choice: { clip: number; sec: 
   const next = {
     ...state,
     fileName,
+    // A new cover not saved yet: the copy in 07_Viral_Clips no longer matches
+    ...(opts.save === undefined ? {} : { saved: false }),
     url: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/${fileName}`,
     cover: choice ? { clip: Number(choice.clip), sec: Number(choice.sec) } : null,
     coverUrl: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/portada/${coverName}?v=${stamp}`,
@@ -34742,10 +34803,18 @@ app.post('/api/viral-clips/trailer/cover', (req, res) => {
   if (running && running.status === 'running') return res.status(409).json({ ok: false, error: 'El tráiler se está montando: espera a que termine.' });
   const clip = Number(req.body?.clip) || 0;
   const choice = clip > 0 ? { clip, sec: Number(req.body?.sec) || 0 } : null;
+  // «Vista previa» (save false) only changes the trailer seen here; «Guardar» (save true) then puts it in
+  // 07_Viral_Clips; an older page sends nothing (as before)
+  const save: boolean | undefined = typeof req.body?.save === 'boolean' ? req.body.save : undefined;
   const job: ViralTrailerJob = { docId, status: 'running', step: 'Cambiando la portada', pct: 5, startedAt: Date.now() };
   viralTrailerJobs.set(tid, job);
-  applyViralTrailerCover(tid, choice, job)
-    .then(() => {
+  applyViralTrailerCover(tid, choice, job, { save })
+    .then(async () => {
+      if (save === true) {
+        job.step = 'Guardando en 07_Viral_Clips';
+        job.pct = 95;
+        await saveViralTrailerToFolder(tid);
+      }
       job.status = 'done';
       job.step = 'Listo';
       job.pct = 100;
@@ -34793,7 +34862,8 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
   }
   const job: ViralTrailerJob = { docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
   viralTrailerJobs.set(tid, job);
-  renderViralTrailer(tid, recipe, job)
+  // «Vista previa» sends save: false (the trailer is only seen here); «Guardar» and older pages save it
+  renderViralTrailer(tid, recipe, job, { save: req.body?.save !== false })
     .then(() => {
       job.status = 'done';
       job.step = 'Listo';
