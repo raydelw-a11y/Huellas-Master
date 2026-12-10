@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793459858927-xld0",
-  "savedAt": 1796906631759,
+  "savedAt": 1796907338999,
   "selectedClipId": "vc-1796095910677-2",
   "selectedClipAt": 1796307768332,
   "youtubeUrl": "https://youtu.be/Iswv7f6AoCU",
@@ -158,7 +158,8 @@
           "pinnedComment": "🌹 Had you ever heard of Cuba's Triscornia Camp and its strict medical inspections?"
         }
       },
-      "lang": "en"
+      "lang": "en",
+      "downloaded": true
     },
     {
       "id": "vc-1796095910677-3",
