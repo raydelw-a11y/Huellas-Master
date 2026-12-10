@@ -2695,7 +2695,7 @@ function huellasStartAwakeHoldWatchdog() {
 }
 
 // The service worker starts with no holds in memory: a debugger session of this extension still attached
-// to a Gemini tab is a leftover (the worker was stopped mid-order) and would keep that page "visible" and
+// to a Gemini or Suno tab is a leftover (the worker was stopped mid-order) and would keep that page "visible" and
 // Chrome's "is debugging this browser" bar up for good. Sessions of other debuggers cannot be detached from
 // here, so they are left alone.
 (async () => {
@@ -2703,7 +2703,7 @@ function huellasStartAwakeHoldWatchdog() {
     const targets = await chrome.debugger.getTargets();
     for (const t of targets || []) {
       if (!t || !t.attached || typeof t.tabId !== 'number') continue;
-      if (!/^https:\/\/gemini\.google\.com\//i.test(String(t.url || ''))) continue;
+      if (!/^https:\/\/(gemini\.google\.com|(www\.)?suno\.com)\//i.test(String(t.url || ''))) continue;
       if (huellasAwakeHolds.has(t.tabId)) continue;
       const target = { tabId: t.tabId };
       const ours = await cdpSendWithTimeout(target, 'Emulation.setFocusEmulationEnabled', { enabled: false }, 900);
@@ -2746,6 +2746,56 @@ async function huellasReleaseAwakeHold(tabId, why) {
     restoredTab,
   });
   return true;
+}
+
+// Suno while it makes a song (12/10/2026). With the Mac's screen locked (the user asks from the iPhone) Chrome
+// marks every tab hidden, even the one in front: the Suno page was never drawn, so its form stayed empty for the
+// 10 minutes the order waited (trailer 2 of Video 30). The same debugger hold as Gemini's keeps it drawn (measured
+// with the screen locked: hidden → visible, 0 → 48 frames per second, its song list loaded). It is only taken
+// while the tab is hidden (no debugging bar while the user sees Suno), and given back when the song or an
+// error arrives, or after HUELLAS_SUNO_DRAW_MAX_MS.
+const HUELLAS_SUNO_DRAW_MAX_MS = 12 * 60 * 1000;
+const huellasSunoDrawOrders = new Map(); // Suno tabId -> { until, timer }
+async function huellasTabIsHidden(tabId) {
+  try {
+    const r = await chrome.scripting.executeScript({ target: { tabId }, func: () => document.hidden });
+    return Boolean(r && r[0] && r[0].result);
+  } catch {
+    return null;
+  }
+}
+async function huellasSunoDrawCheck(tabId) {
+  const order = huellasSunoDrawOrders.get(tabId);
+  if (!order) return;
+  if (Date.now() > order.until) return void huellasEndSunoTabDrawn(tabId, 'time-limit');
+  const hold = huellasAwakeHolds.get(tabId);
+  if (hold) {
+    hold.deadline = order.until;
+    return;
+  }
+  // Hidden now (screen locked, or another tab in view): keep it drawn from here on
+  if ((await huellasTabIsHidden(tabId)) === true && huellasSunoDrawOrders.has(tabId)) {
+    const h = await huellasAcquireAwakeHold(tabId, 'suno-song');
+    h.deadline = order.until;
+    huellasDebugLog('bg:hidden-tab-hold', { tabId, reason: 'suno-song', attached: h.attached, attachMs: h.attachMs, attachError: h.attachError });
+  }
+}
+async function huellasKeepSunoTabDrawn(tabId) {
+  const old = huellasSunoDrawOrders.get(tabId);
+  if (old && old.timer) clearInterval(old.timer);
+  const order = { until: Date.now() + HUELLAS_SUNO_DRAW_MAX_MS, timer: null };
+  huellasSunoDrawOrders.set(tabId, order);
+  // Checked every few seconds: the screen may lock while the song is being made (the chrome.* calls also keep
+  // the service worker awake, as the hold's own watchdog does)
+  order.timer = setInterval(() => void huellasSunoDrawCheck(tabId).catch(() => {}), 4000);
+  await huellasSunoDrawCheck(tabId).catch(() => {});
+}
+async function huellasEndSunoTabDrawn(tabId, why) {
+  const order = huellasSunoDrawOrders.get(tabId);
+  if (!order) return;
+  huellasSunoDrawOrders.delete(tabId);
+  if (order.timer) clearInterval(order.timer);
+  await huellasReleaseAwakeHold(tabId, `suno:${why}`).catch(() => {});
 }
 
 // A Gemini/Suno tab brought to the front for an order remembers the tab that was in view, and that tab is
@@ -3006,6 +3056,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       (message.type === 'SUNO_AUDIO_CAPTURED' && !message.fromPassiveScan) ||
       (message.type === 'BRIDGE_STATUS' && message.status === 'ERROR');
     if (orderEnded) huellasReturnToPreviousTab(sender.tab.id, message.type);
+    // A Suno song ended (its audio, or an error): its tab is no longer kept drawn
+    if (orderEnded && (message.type === 'SUNO_AUDIO_CAPTURED' || message.type === 'BRIDGE_STATUS') && huellasSunoDrawOrders.has(sender.tab.id)) {
+      void huellasEndSunoTabDrawn(sender.tab.id, message.type);
+    }
   }
   if (message.type === 'HUELLAS_DEBUG_LOG') {
     huellasDebugLog(message.event, { ...(message.data || {}), tabUrl: sender?.tab?.url || '' });
@@ -3818,6 +3872,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         if (targetService === 'SUNO' && musicEngine === 'SUNO') {
           await ensureSunoDownloadInterceptorInMainWorld(targetTab.id);
+          // Drawn while it makes the song, also with the Mac's screen locked
+          if (action === 'SEND_PROMPT') await huellasKeepSunoTabDrawn(targetTab.id);
         }
 
         let deliveredToTab = false;
