@@ -21713,6 +21713,13 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any): P
     outcome.providerCalls++;
     if (s.status === 'fulfilled') {
       for (const hit of s.value) {
+        // Never a photo taken after the story's time (12/09/2026): a 2017 mall is not the 1999 concourse
+        const hitYear = archiveYearNumber(hit.year);
+        // (Commons may give the upload date: a title that dates the photo itself to the story's time still counts)
+        if (targetYear && hitYear && hitYear > targetYear + 1) {
+          const titleYears = (String(hit.title || '').match(/\b(1\d{3}|20[0-2]\d)\b/g) || []).map(Number);
+          if (!titleYears.length || Math.max(...titleYears) > targetYear + 1) continue;
+        }
         hit._rel += run.ti * 30;
         byProvider[hit.provider].push(hit);
       }
