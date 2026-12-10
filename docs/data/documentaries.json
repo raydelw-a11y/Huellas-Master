@@ -1857,7 +1857,6 @@
         "brollCameraMotion": "zoom_out",
         "videoDiscardOverriddenAt": 1796877630981,
         "videoSavedAt": 1796877630981,
-        "videoFrames": [],
         "videoAuditStatus": "approved",
         "promptUpdatedAt": 1796877630981,
         "brollOrigin": "archive",
@@ -2126,7 +2125,11 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "17_generate_a_video_in_16_9_2aed2992_4K.mp4",
         "videoSavedAt": 1796879939370,
-        "reviewedUpdatedAt": 1796879943859
+        "reviewedUpdatedAt": 1796879943859,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796879928061
       },
       {
         "id": "clip-18-1796794678952-18",
@@ -3156,7 +3159,6 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoFrames": [],
         "videoAuditStatus": "approved",
         "promptUpdatedAt": 1796875586470,
         "brollOrigin": "archive",
@@ -4492,7 +4494,6 @@
         "brollCameraMotion": "zoom_out",
         "videoDiscardOverriddenAt": 1796875047766,
         "videoSavedAt": 1796875047766,
-        "videoFrames": [],
         "videoAuditStatus": "approved",
         "discardedVideoFileName": "145_Create_an_image_in_16_Broll_4K.mp4",
         "videoDiscardedAt": 1796875600828,
