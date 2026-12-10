@@ -3690,8 +3690,9 @@
           "World Trade Center underground shopping corridor",
           "World Trade Center PATH mezzanine 1990s"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1796874891116
+        "archiveStatus": "none",
+        "archiveUpdatedAt": 1796874932065,
+        "archiveCandidates": []
       },
       {
         "id": "clip-111-1796794678957-111",
@@ -4299,7 +4300,7 @@
           "World Trade Center 4 building 1999"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1796874769456
+        "archiveUpdatedAt": 1796874932774
       },
       {
         "id": "clip-146-1796794752800-146",
