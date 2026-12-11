@@ -60,6 +60,7 @@ import {
   stage1Paso4AnswerPatch,
 } from './src/utils/stage1Proposals';
 import { properNamesRule } from './src/utils/translationRules';
+import { songFilesFirst, songNumberOfFile } from './src/utils/songFiles';
 import {
   computeViralClipCuts,
   viralSourceSecToClipSec,
@@ -10488,10 +10489,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
         let foundTrackPath = '';
         for (const ad of audioDirs) {
           if (!fs.existsSync(ad) || !fs.statSync(ad).isDirectory()) continue;
-          const matchFile = fs.readdirSync(ad).find((f) => {
-            const m = f.normalize('NFC').match(/(?:canci[oó_]n|song|suno|flowmusic|flow_music|musica|pista|track)[_\-\s]*0*(\d+)/i);
-            return m && parseInt(m[1], 10) === tNum && /\.(mp3|m4a|wav)$/i.test(f);
-          });
+          const matchFile = songFilesFirst(fs.readdirSync(ad)).find((f) => songNumberOfFile(f) === tNum);
           if (matchFile) {
             foundTrackPath = path.join(ad, matchFile);
             break;
@@ -31386,15 +31384,13 @@ function viralSongDurations(rootFolder: string): Map<number, number> {
     let names: string[] = [];
     try {
       if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) continue;
-      names = fs.readdirSync(dir);
+      names = songFilesFirst(fs.readdirSync(dir));
     } catch {
       continue;
     }
     for (const f of names) {
-      if (!/\.(mp3|m4a|wav)$/i.test(f)) continue;
-      const m = f.normalize('NFC').match(/(?:canci[oó_]n|song|suno|flowmusic|flow_music|musica|pista|track)[_\-\s]*0*(\d+)/i);
-      if (!m) continue;
-      const n = parseInt(m[1], 10);
+      const n = songNumberOfFile(f);
+      if (!Number.isFinite(n)) continue;
       if (out.has(n) || !(n > 0)) continue;
       const file = path.join(dir, f);
       try {

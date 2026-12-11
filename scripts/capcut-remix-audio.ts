@@ -28,6 +28,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { planMusicGapFills } from '../server/musicGapFill';
+import { songFilesFirst, songNumberOfFile } from '../src/utils/songFiles';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FF = path.join(APP, 'node_modules', 'ffmpeg-static', 'ffmpeg');
@@ -188,11 +189,9 @@ function findSongs(root: string): Map<number, string> {
   const songs = new Map<number, string>();
   for (const dir of audioDirsOf(root)) {
     if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) continue;
-    for (const f of fs.readdirSync(dir)) {
-      if (!/\.(mp3|m4a|wav)$/i.test(f)) continue;
-      const m = f.normalize('NFC').match(SONG_RE);
-      if (!m) continue;
-      const n = parseInt(m[1], 10);
+    for (const f of songFilesFirst(fs.readdirSync(dir))) {
+      const n = songNumberOfFile(f);
+      if (!Number.isFinite(n)) continue;
       if (!songs.has(n)) songs.set(n, path.join(dir, f));
     }
   }
