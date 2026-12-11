@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796945292538-6544",
-  "savedAt": 1796947420589,
+  "savedAt": 1796948630511,
   "selectedClipId": "vc-1796947418582-0",
   "selectedClipAt": 1796947418787,
   "youtubeUrl": "https://youtu.be/T8BdFd4Zm7Q",
@@ -38,8 +38,8 @@
       "viralityReason": "Une dos curiosidades sensoriales extraordinarias: la prohibición total del gas en la cocina y las ondas en el café cuando el edificio oscilaba con el viento.",
       "structureMode": "continuous",
       "startSec": 297.31,
-      "endSec": 393.43,
-      "durationSec": 89.6,
+      "endSec": 426.32,
+      "durationSec": 122.4,
       "segments": [
         {
           "startSec": 297.31,
@@ -47,7 +47,7 @@
         },
         {
           "startSec": 354,
-          "endSec": 393.43
+          "endSec": 426.32
         }
       ],
       "hookBannerText": "FLOOR 107, 1976: NO FIRE AND SWAYING COFFEE CUPS",
@@ -75,7 +75,8 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "coverSec": 94.8
     },
     {
       "id": "vc-1796947418587-1",
