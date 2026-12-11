@@ -21,6 +21,7 @@
  *     --final "06_Video_Final/<16:9 final on the subtitles' clock>.mp4" \
  *     --srt "01_Guion_y_SEO/<corrected subtitles>.srt" --youtube "https://youtu.be/…" \
  *     [--location "Ciudad, País"] [--era "Año …"] [--topic "…"] [--match-cache file.jsonl] [--dry-run]
+ *     [--alias "<text in a file name>=<clip number>|…"]   (a second take of a clip used in another place)
  *     [--clips-dir "."]   (where the clips are, inside the folder: 05_Clips_Video by default; Reel 72 keeps them
  *                          loose in the folder itself, named "Clip_01_(00_00_-_00_06)…")
  */
@@ -85,8 +86,17 @@ const W = vertical ? 18 : CW; // a 9:16 final shows a full-height crop of the 16
 const OFFS = CW - W + 1;
 
 const clipsDir = path.join(ROOT, arg('clips-dir', '05_Clips_Video'));
+// --alias "text=number": a file whose name has that text is taken as that clip number (Reel 66 uses both files
+// of its clip 132, two takes of one scene, in different places: one of them goes in as a number of its own)
+const aliases = arg('alias')
+  .split('|')
+  .map((a) => a.split('='))
+  .filter((a) => a.length === 2 && a[0] && Number.isFinite(Number(a[1])))
+  .map(([text, num]) => ({ text, num: Number(num) }));
 // "01_…", "78._…" or "Clip_01_…"
 const clipNumberOf = (f: string): number => {
+  const alias = aliases.find((a) => f.includes(a.text));
+  if (alias) return alias.num;
   const m = f.match(/^(?:clip[_\-\s]*)?(\d+)/i);
   return m ? Number(m[1]) : NaN;
 };
