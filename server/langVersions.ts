@@ -1547,7 +1547,10 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       `(2) One translation per marker with the full meaning of that line only: never merge, split, drop or reorder lines.`,
       `(3) It is read aloud by a narrator over the same video, so each translation must take about the same time to say as the ${sourceName} line: natural, fluent and concise, never longer than the original.`,
       `(4) ${properNamesRule(lang.english)} The channel name "Huellas de la Humanidad" stays in Spanish.`,
-      `(5) Years, dates and figures in digits${lang.rtl ? ' (Western digits 0-9)' : ''}. Sentence case with the normal punctuation of ${lang.english}.`,
+      lang.code === 'en'
+        ? // English (12/11/2026, the user's choice): a number reads better in words on the subtitles; years and dates stay in digits
+          `(5) Years and dates in digits ("1976", "September 11, 2001"); every other number written out in words ("five hundred thousand", "thirteen hundred feet", "sixty miles per hour", "ten twenty-eight in the morning"). Sentence case with the normal punctuation of English.`
+        : `(5) Years, dates and figures in digits${lang.rtl ? ' (Western digits 0-9)' : ''}. Sentence case with the normal punctuation of ${lang.english}.`,
       `LINES:`,
       ...lines.map((t, i) => `[[${i + 1}]] ${t}`),
     ]);
