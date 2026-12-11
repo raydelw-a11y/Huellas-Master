@@ -48,7 +48,7 @@
     "_v10_9x16_captionBottom20": true,
     "_v11_profile_ratio_repair": true
   },
-  "updatedAt": "2026-12-11T00:56:31.712Z",
+  "updatedAt": "2026-12-11T01:20:24.003Z",
   "overlayStyles": {
     "logoScalePct": 5,
     "logoOpacity": 95,
@@ -107,7 +107,23 @@
     "captionAnimOut": "fade",
     "captionAnimDur": 0.25
   },
-  "clipAudioEdits": {},
+  "clipAudioEdits": {
+    "clip-36-1796794678953-36": {
+      "foleyVolume": 20,
+      "audioMuted": true,
+      "customVolumeSet": true
+    },
+    "num_36_full": {
+      "foleyVolume": 20,
+      "audioMuted": true,
+      "customVolumeSet": true
+    },
+    "num_36": {
+      "foleyVolume": 20,
+      "audioMuted": true,
+      "customVolumeSet": true
+    }
+  },
   "timelineClips": [
     {
       "id": "fixed-doc-intro",
@@ -136,7 +152,7 @@
     {
       "id": "doc-1796945292538-6544-clip-02",
       "clipNumber": 2,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -148,7 +164,7 @@
     {
       "id": "doc-1796945292538-6544-clip-03",
       "clipNumber": 3,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -160,7 +176,7 @@
     {
       "id": "doc-1796945292538-6544-clip-04",
       "clipNumber": 4,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -172,7 +188,7 @@
     {
       "id": "doc-1796945292538-6544-clip-05",
       "clipNumber": 5,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -184,7 +200,7 @@
     {
       "id": "doc-1796945292538-6544-clip-06",
       "clipNumber": 6,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -196,7 +212,7 @@
     {
       "id": "doc-1796945292538-6544-clip-07",
       "clipNumber": 7,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -208,7 +224,7 @@
     {
       "id": "doc-1796945292538-6544-clip-08",
       "clipNumber": 8,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -220,7 +236,7 @@
     {
       "id": "doc-1796945292538-6544-clip-09",
       "clipNumber": 9,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -232,7 +248,7 @@
     {
       "id": "doc-1796945292538-6544-clip-10",
       "clipNumber": 10,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -244,19 +260,19 @@
     {
       "id": "doc-1796945292538-6544-clip-11",
       "clipNumber": 11,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
       "smoothSlowMo": false,
-      "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
+      "foleyVolume": 0,
+      "customVolumeSet": true,
+      "audioMuted": true
     },
     {
       "id": "doc-1796945292538-6544-clip-12",
       "clipNumber": 12,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -268,7 +284,7 @@
     {
       "id": "doc-1796945292538-6544-clip-13",
       "clipNumber": 13,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -280,7 +296,7 @@
     {
       "id": "doc-1796945292538-6544-clip-14",
       "clipNumber": 14,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -292,7 +308,7 @@
     {
       "id": "doc-1796945292538-6544-clip-15",
       "clipNumber": 15,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -304,19 +320,19 @@
     {
       "id": "doc-1796945292538-6544-clip-16",
       "clipNumber": 16,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
       "smoothSlowMo": false,
-      "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
+      "foleyVolume": 0,
+      "customVolumeSet": true,
+      "audioMuted": true
     },
     {
       "id": "doc-1796945292538-6544-clip-17",
       "clipNumber": 17,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -328,7 +344,7 @@
     {
       "id": "doc-1796945292538-6544-clip-18",
       "clipNumber": 18,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -340,7 +356,7 @@
     {
       "id": "doc-1796945292538-6544-clip-19",
       "clipNumber": 19,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -352,7 +368,7 @@
     {
       "id": "doc-1796945292538-6544-clip-20",
       "clipNumber": 20,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -364,7 +380,7 @@
     {
       "id": "doc-1796945292538-6544-clip-21",
       "clipNumber": 21,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -376,7 +392,7 @@
     {
       "id": "doc-1796945292538-6544-clip-22",
       "clipNumber": 22,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -388,7 +404,7 @@
     {
       "id": "doc-1796945292538-6544-clip-23",
       "clipNumber": 23,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -400,7 +416,7 @@
     {
       "id": "doc-1796945292538-6544-clip-24",
       "clipNumber": 24,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -412,7 +428,7 @@
     {
       "id": "doc-1796945292538-6544-clip-25",
       "clipNumber": 25,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -424,7 +440,7 @@
     {
       "id": "doc-1796945292538-6544-clip-26",
       "clipNumber": 26,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -436,7 +452,7 @@
     {
       "id": "doc-1796945292538-6544-clip-27",
       "clipNumber": 27,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -448,7 +464,7 @@
     {
       "id": "doc-1796945292538-6544-clip-28",
       "clipNumber": 28,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -460,7 +476,7 @@
     {
       "id": "doc-1796945292538-6544-clip-29",
       "clipNumber": 29,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -472,7 +488,7 @@
     {
       "id": "doc-1796945292538-6544-clip-30",
       "clipNumber": 30,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -484,7 +500,7 @@
     {
       "id": "doc-1796945292538-6544-clip-31",
       "clipNumber": 31,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -496,19 +512,19 @@
     {
       "id": "doc-1796945292538-6544-clip-32",
       "clipNumber": 32,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
       "smoothSlowMo": false,
-      "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
+      "foleyVolume": 0,
+      "customVolumeSet": true,
+      "audioMuted": true
     },
     {
       "id": "doc-1796945292538-6544-clip-33",
       "clipNumber": 33,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -520,7 +536,7 @@
     {
       "id": "doc-1796945292538-6544-clip-34",
       "clipNumber": 34,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -532,7 +548,7 @@
     {
       "id": "doc-1796945292538-6544-clip-35",
       "clipNumber": 35,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -544,19 +560,19 @@
     {
       "id": "doc-1796945292538-6544-clip-36",
       "clipNumber": 36,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
       "smoothSlowMo": false,
       "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
+      "customVolumeSet": true,
+      "audioMuted": true
     },
     {
       "id": "doc-1796945292538-6544-clip-37",
       "clipNumber": 37,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -568,7 +584,7 @@
     {
       "id": "doc-1796945292538-6544-clip-38",
       "clipNumber": 38,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -580,7 +596,7 @@
     {
       "id": "doc-1796945292538-6544-clip-39",
       "clipNumber": 39,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -592,19 +608,19 @@
     {
       "id": "doc-1796945292538-6544-clip-40",
       "clipNumber": 40,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
       "smoothSlowMo": false,
-      "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
+      "foleyVolume": 0,
+      "customVolumeSet": true,
+      "audioMuted": true
     },
     {
       "id": "doc-1796945292538-6544-clip-41",
       "clipNumber": 41,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -616,7 +632,7 @@
     {
       "id": "doc-1796945292538-6544-clip-42",
       "clipNumber": 42,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -628,7 +644,7 @@
     {
       "id": "doc-1796945292538-6544-clip-43",
       "clipNumber": 43,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -640,7 +656,7 @@
     {
       "id": "doc-1796945292538-6544-clip-44",
       "clipNumber": 44,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -652,7 +668,7 @@
     {
       "id": "doc-1796945292538-6544-clip-45",
       "clipNumber": 45,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -664,7 +680,7 @@
     {
       "id": "doc-1796945292538-6544-clip-46",
       "clipNumber": 46,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -676,7 +692,7 @@
     {
       "id": "doc-1796945292538-6544-clip-47",
       "clipNumber": 47,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -688,7 +704,7 @@
     {
       "id": "doc-1796945292538-6544-clip-48",
       "clipNumber": 48,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -700,7 +716,7 @@
     {
       "id": "doc-1796945292538-6544-clip-49",
       "clipNumber": 49,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -712,7 +728,7 @@
     {
       "id": "doc-1796945292538-6544-clip-50",
       "clipNumber": 50,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -724,7 +740,7 @@
     {
       "id": "doc-1796945292538-6544-clip-51",
       "clipNumber": 51,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -736,7 +752,7 @@
     {
       "id": "doc-1796945292538-6544-clip-52",
       "clipNumber": 52,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -748,7 +764,7 @@
     {
       "id": "doc-1796945292538-6544-clip-53",
       "clipNumber": 53,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -760,7 +776,7 @@
     {
       "id": "doc-1796945292538-6544-clip-54",
       "clipNumber": 54,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -772,7 +788,7 @@
     {
       "id": "doc-1796945292538-6544-clip-55",
       "clipNumber": 55,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -784,7 +800,7 @@
     {
       "id": "doc-1796945292538-6544-clip-56",
       "clipNumber": 56,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -796,7 +812,7 @@
     {
       "id": "doc-1796945292538-6544-clip-57",
       "clipNumber": 57,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -808,7 +824,7 @@
     {
       "id": "doc-1796945292538-6544-clip-58",
       "clipNumber": 58,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -820,7 +836,7 @@
     {
       "id": "doc-1796945292538-6544-clip-59",
       "clipNumber": 59,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -832,7 +848,7 @@
     {
       "id": "doc-1796945292538-6544-clip-60",
       "clipNumber": 60,
-      "duration": 9.91,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10.05,
       "speed": 1,
@@ -844,7 +860,7 @@
     {
       "id": "doc-1796945292538-6544-clip-61",
       "clipNumber": 61,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
@@ -856,7 +872,7 @@
     {
       "id": "doc-1796945292538-6544-clip-62",
       "clipNumber": 62,
-      "duration": 9.92,
+      "duration": 10,
       "trimStart": 0,
       "trimEnd": 10,
       "speed": 1,
