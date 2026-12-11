@@ -1,0 +1,465 @@
+{
+  "docId": "doc-1797000399496-5479",
+  "savedAt": 1797001345584,
+  "selectedClipId": "vc-1797001213062-0",
+  "selectedClipAt": 1797001214040,
+  "youtubeUrl": "https://youtu.be/OT_2LgSxUtY",
+  "docStyle": {
+    "titleFont": "anton",
+    "captionFont": "barlow_condensed",
+    "titleColor": "#F1F5F9",
+    "titleAccentColor": "#F97316",
+    "captionColor": "#F1F5F9",
+    "captionActiveColor": "#F97316",
+    "texture": "dust",
+    "textureAmount": 22,
+    "outline": "medium",
+    "shadow": "halo",
+    "titleAnimation": "zoom",
+    "captionAnimation": "highlight",
+    "titleShrink": "snap",
+    "captionEdge": "thick",
+    "source": "gemini",
+    "reason": "La tipografía pesada de impacto, el blanco ceniza con acento naranja de emergencia y la sutil textura de polvo evocan la urgencia, la nube de escombros y el pulso documental de Nueva York el 11 de septiembre de 2001."
+  },
+  "clipSpeed": 1.15,
+  "clips": [
+    {
+      "id": "vc-1797001213062-0",
+      "rank": 1,
+      "title": "New York, 2001: The Boatlift That Saved 500,000 People",
+      "viralityScore": 98,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Revela un dato histórico masivo y poco conocido: la evacuación civil por agua en Manhattan superó en escala a las mayores operaciones navales del siglo XX.",
+      "structureMode": "continuous",
+      "startSec": 307.71,
+      "endSec": 385.76,
+      "durationSec": 78.1,
+      "hookBannerText": "MANHATTAN, 2001: THE BOATLIFT BIGGER THAN DUNKIRK",
+      "socialCaption": "On September 11, 2001, with subways and tunnels shut down in Lower Manhattan, hundreds of thousands of people were trapped at the water's edge. For nine straight hours, civilian ferries, tugboats, and tour vessels evacuated nearly 500,000 people without ramps or prior protocols. How did captains pull off this massive rescue against strong harbor currents?",
+      "hashtags": "#MaritimeRescue #CivilianBoatlift #HudsonRiver #ContemporaryHistory #HarborHeroes",
+      "pinnedComment": "⛴️ Did you know this spontaneous New York boatlift rescued more people than the evacuation of Dunkirk?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Nueva York, 2001: El rescate marítimo de 500.000 personas",
+          "hookBannerText": "MANHATTAN, 2001: EL RESCATE QUE SUPERÓ A DUNKERQUE",
+          "socialCaption": "El 11 de septiembre de 2001, con los túneles y el metro cerrados en el Bajo Manhattan, cientos de miles de personas quedaron acorraladas frente al agua. Durante nueve horas continuas, ferris, remolcadores y barcos turísticos evacuaron a cerca de 500.000 civiles sin rampas ni protocolos previos. ¿Qué maniobras extremas tuvieron que improvisar los capitanes para no hundir las embarcaciones?",
+          "hashtags": "#EvacuacionMaritima #RescateCivil #RioHudson #HistoriaContemporanea #BarcosCiviles",
+          "pinnedComment": "⛴️ ¿Sabías que esta evacuación civil en Nueva York rescató a más personas que la famosa operación de Dunkerque?"
+        },
+        "en": {
+          "title": "New York, 2001: The Boatlift That Saved 500,000 People",
+          "hookBannerText": "MANHATTAN, 2001: THE BOATLIFT BIGGER THAN DUNKIRK",
+          "socialCaption": "On September 11, 2001, with subways and tunnels shut down in Lower Manhattan, hundreds of thousands of people were trapped at the water's edge. For nine straight hours, civilian ferries, tugboats, and tour vessels evacuated nearly 500,000 people without ramps or prior protocols. How did captains pull off this massive rescue against strong harbor currents?",
+          "hashtags": "#MaritimeRescue #CivilianBoatlift #HudsonRiver #ContemporaryHistory #HarborHeroes",
+          "pinnedComment": "⛴️ Did you know this spontaneous New York boatlift rescued more people than the evacuation of Dunkirk?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797001213063-1",
+      "rank": 2,
+      "title": "New York, 2001: The Eerie Silence of Empty Hospitals",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Un giro emocional devastador: cientos de camillas y médicos listos en la Séptima Avenida esperando heridos que nunca llegaron.",
+      "structureMode": "continuous",
+      "startSec": 698.22,
+      "endSec": 783.38,
+      "durationSec": 85.2,
+      "hookBannerText": "NYC HOSPITALS, 2001: THE STRETCHERS THAT STAYED EMPTY",
+      "socialCaption": "On the afternoon of September 11, 2001, doctors at Saint Vincent and Bellevue hospitals lined up rows of stretchers along Seventh Avenue in New York. Yet the expected wave of critically injured patients never arrived, delivering the cruelest realization of the day. Who did those waiting medical teams end up treating under the streetlights that night?",
+      "hashtags": "#EmptyHospitals #SeventhAvenue #EmergencyDoctors #UrbanTragedy #TrueHistory",
+      "pinnedComment": "🏥 Did you know about the heartbreaking silence of New York's emergency rooms that night?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Nueva York, 2001: El aterrador silencio en los hospitales",
+          "hookBannerText": "HOSPITALES EN 2001: LAS CAMILLAS QUE QUEDARON VACÍAS",
+          "socialCaption": "La tarde del 11 de septiembre de 2001, los hospitales Saint Vincent y Bellevue alinearon cientos de camillas plegables sobre las aceras de la Séptima Avenida en Nueva York. Sin embargo, las ambulancias llegaban a cuentagotas y la avalancha de heridos graves jamás ocurrió, revelando la realidad más cruel del colapso. ¿A quiénes terminaron atendiendo esos médicos bajo el alumbrado público esa noche?",
+          "hashtags": "#HospitalesVacios #SeptimaAvenida #MedicosEmergencia #TragediaUrbana #HistoriaReal",
+          "pinnedComment": "🏥 ¿Conocías este dato desgarrador sobre las salas de urgencias vacías aquella noche en Nueva York?"
+        },
+        "en": {
+          "title": "New York, 2001: The Eerie Silence of Empty Hospitals",
+          "hookBannerText": "NYC HOSPITALS, 2001: THE STRETCHERS THAT STAYED EMPTY",
+          "socialCaption": "On the afternoon of September 11, 2001, doctors at Saint Vincent and Bellevue hospitals lined up rows of stretchers along Seventh Avenue in New York. Yet the expected wave of critically injured patients never arrived, delivering the cruelest realization of the day. Who did those waiting medical teams end up treating under the streetlights that night?",
+          "hashtags": "#EmptyHospitals #SeventhAvenue #EmergencyDoctors #UrbanTragedy #TrueHistory",
+          "pinnedComment": "🏥 Did you know about the heartbreaking silence of New York's emergency rooms that night?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797001213065-2",
+      "rank": 3,
+      "title": "New York, 2001: The Ash Cloud That Blotted Out the Sun",
+      "viralityScore": 96,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Abre con la hora exacta del colapso de la Torre Norte y describe de forma sensorial cómo Manhattan quedó sumido en un eclipse de polvo en segundos.",
+      "structureMode": "continuous",
+      "startSec": 35.27,
+      "endSec": 152.03,
+      "durationSec": 83.7,
+      "segments": [
+        {
+          "startSec": 35.27,
+          "endSec": 54.86
+        },
+        {
+          "startSec": 87.96,
+          "endSec": 152.03
+        }
+      ],
+      "hookBannerText": "NEW YORK, 2001: THE 60 MPH ASH CLOUD ECLIPSE",
+      "socialCaption": "At 10:28 a.m. on September 11, 2001, the collapse of the North Tower unleashed a wall of pulverized concrete across Lower Manhattan. Within seconds, visibility dropped to mere inches as an ochre haze blotted out the morning sun. How did thousands of people escape an island when they could barely see or breathe?",
+      "hashtags": "#LowerManhattan #AshCloud #ModernHistory #NewYork #SeptemberEleventh",
+      "pinnedComment": "🌫️ Can you imagine trying to find your way out of downtown streets with zero visibility?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Nueva York, 2001: La nube de ceniza que borró el sol",
+          "hookBannerText": "NUEVA YORK, 2001: EL ECLIPSE DE CENIZA A 100 KM/H",
+          "socialCaption": "A las 10:28 de la mañana del 11 de septiembre de 2001, el colapso de la Torre Norte desató una tormenta de hormigón pulverizado sobre el Bajo Manhattan. En cuestión de segundos, la visibilidad cayó a escasos centímetros y un velo ocre bloqueó por completo la luz del sol. ¿Cómo logró escapar una multitud atrapada sin poder ver ni respirar?",
+          "hashtags": "#BajoManhattan #NubeCeniza #HistoriaModerna #NuevaYork #SeptiembreOnce",
+          "pinnedComment": "🌫️ ¿Alguna vez te habías imaginado lo que se sentía caminar a ciegas en medio de esa nube de polvo?"
+        },
+        "en": {
+          "title": "New York, 2001: The Ash Cloud That Blotted Out the Sun",
+          "hookBannerText": "NEW YORK, 2001: THE 60 MPH ASH CLOUD ECLIPSE",
+          "socialCaption": "At 10:28 a.m. on September 11, 2001, the collapse of the North Tower unleashed a wall of pulverized concrete across Lower Manhattan. Within seconds, visibility dropped to mere inches as an ochre haze blotted out the morning sun. How did thousands of people escape an island when they could barely see or breathe?",
+          "hashtags": "#LowerManhattan #AshCloud #ModernHistory #NewYork #SeptemberEleventh",
+          "pinnedComment": "🌫️ Can you imagine trying to find your way out of downtown streets with zero visibility?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797001213066-3",
+      "rank": 4,
+      "title": "Ground Zero, 2001: The Silence Protocol That Froze Everyone",
+      "viralityScore": 96,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Alto suspenso narrativo: un silbato apaga motores y grúas para escuchar el más mínimo golpe de un sobreviviente bajo los escombros.",
+      "structureMode": "continuous",
+      "startSec": 1332.02,
+      "endSec": 1435.84,
+      "durationSec": 80.6,
+      "segments": [
+        {
+          "startSec": 1332.02,
+          "endSec": 1384.63
+        },
+        {
+          "startSec": 1407.86,
+          "endSec": 1435.84
+        }
+      ],
+      "hookBannerText": "GROUND ZERO, 2001: THE WHISTLE THAT FROZE THE PILE",
+      "socialCaption": "At the ruins in Lower Manhattan in September 2001, the sharp blast of an air horn periodically froze all rescue work on The Pile. Diesel engines and cranes shut down instantly so hypersensitive microphones and kneeling firefighters could listen for a faint tap or breath deep underground. How long did these exhausted crews keep working without leaving their posts?",
+      "hashtags": "#SilenceProtocol #UndergroundRescue #GroundZero #HeroicFirefighters #NewYork",
+      "pinnedComment": "🤫 Can you imagine the tension of those silent minutes, hoping to hear a single tap beneath the steel?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Zona Cero, 2001: El protocolo de silencio que congelaba todo",
+          "hookBannerText": "ZONA CERO, 2001: EL SILBATO QUE PARALIZABA TODO",
+          "socialCaption": "En las ruinas del Bajo Manhattan en septiembre de 2001, cada cierto tiempo una bocina de aire congelaba por completo las labores de rescate. Motores diésel y grúas se apagaban al instante para que micrófonos ultrasensibles y bomberos arrodillados sobre el metal caliente intentaran escuchar un golpe o una respiración bajo tierra. ¿Cuánto tiempo lograban resistir estas cuadrillas sin abandonar su puesto?",
+          "hashtags": "#ProtocoloSilencio #RescateSubterraneo #ZonaCero #BomberosHeroicos #NuevaYork",
+          "pinnedComment": "🤫 ¿Puedes imaginar la tensión de esos minutos de silencio absoluto esperando escuchar un solo golpe bajo el acero?"
+        },
+        "en": {
+          "title": "Ground Zero, 2001: The Silence Protocol That Froze Everyone",
+          "hookBannerText": "GROUND ZERO, 2001: THE WHISTLE THAT FROZE THE PILE",
+          "socialCaption": "At the ruins in Lower Manhattan in September 2001, the sharp blast of an air horn periodically froze all rescue work on The Pile. Diesel engines and cranes shut down instantly so hypersensitive microphones and kneeling firefighters could listen for a faint tap or breath deep underground. How long did these exhausted crews keep working without leaving their posts?",
+          "hashtags": "#SilenceProtocol #UndergroundRescue #GroundZero #HeroicFirefighters #NewYork",
+          "pinnedComment": "🤫 Can you imagine the tension of those silent minutes, hoping to hear a single tap beneath the steel?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797001213068-4",
+      "rank": 5,
+      "title": "Manhattan, 2001: The Walls Covered in Thousands of Faces",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Conecta profundamente a nivel emocional al detallar los datos íntimos que las familias escribían en los carteles de búsqueda pegados en la capilla de San Pablo.",
+      "structureMode": "continuous",
+      "startSec": 914.32,
+      "endSec": 1020.8,
+      "durationSec": 87.3,
+      "segments": [
+        {
+          "startSec": 914.32,
+          "endSec": 973.18
+        },
+        {
+          "startSec": 992.36,
+          "endSec": 1020.8
+        }
+      ],
+      "hookBannerText": "MANHATTAN, 2001: WALLS PAPERED WITH MISSING FACES",
+      "socialCaption": "After phone lines failed in New York in September 2001, the iron fences of St. Paul's Chapel and local firehouse walls disappeared beneath thousands of missing-person flyers. Each sheet listed intimate details like a shirt color, a scar, or an engraved ring, placing firefighters side by side with office workers. What happened along these sidewalks once night fell?",
+      "hashtags": "#StPaulsChapel #MemoryWalls #MissingFlyers #FirehouseShrines #NewYork",
+      "pinnedComment": "🕯️ Do you remember seeing footage of these walls covered in handwritten flyers across New York?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Manhattan, 2001: Los muros tapizados con miles de rostros",
+          "hookBannerText": "MANHATTAN, 2001: MUROS TAPIZADOS DE ROSTROS Y ESPERANZA",
+          "socialCaption": "Tras el colapso de las comunicaciones en Nueva York en septiembre de 2001, las verjas de la capilla de San Pablo y las estaciones de bomberos quedaron cubiertas por miles de carteles de búsqueda. Cada hoja describía el color de una camisa, una cicatriz o un anillo grabado, mezclando fotos de bomberos con retratos de oficinistas. ¿En qué se convirtieron estas aceras cuando cayó la noche?",
+          "hashtags": "#CapillaSanPablo #MurosMemoria #BusquedaHumana #EstacionesBomberos #NuevaYork",
+          "pinnedComment": "🕯️ ¿Recuerdas haber visto imágenes de estos muros llenos de fotografías en las calles de Nueva York?"
+        },
+        "en": {
+          "title": "Manhattan, 2001: The Walls Covered in Thousands of Faces",
+          "hookBannerText": "MANHATTAN, 2001: WALLS PAPERED WITH MISSING FACES",
+          "socialCaption": "After phone lines failed in New York in September 2001, the iron fences of St. Paul's Chapel and local firehouse walls disappeared beneath thousands of missing-person flyers. Each sheet listed intimate details like a shirt color, a scar, or an engraved ring, placing firefighters side by side with office workers. What happened along these sidewalks once night fell?",
+          "hashtags": "#StPaulsChapel #MemoryWalls #MissingFlyers #FirehouseShrines #NewYork",
+          "pinnedComment": "🕯️ Do you remember seeing footage of these walls covered in handwritten flyers across New York?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797001213068-5",
+      "rank": 6,
+      "title": "Brooklyn Bridge, 2001: The Silent March Out of Manhattan",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Imágenes mentales muy potentes: zapatos de tacón y maletines abandonados sobre la madera del puente mientras la estructura oscila bajo miles de pasos.",
+      "structureMode": "continuous",
+      "startSec": 447.5,
+      "endSec": 535.77,
+      "durationSec": 88.3,
+      "hookBannerText": "BROOKLYN BRIDGE, 2001: THOUSANDS WALKING IN SILENCE",
+      "socialCaption": "On September 11, 2001, the elevated walkway of the Brooklyn Bridge turned into an endless river of office workers coated in gray dust. There was no shouting—only the rhythmic sound of thousands of footsteps and dress shoes left behind on the wooden planks. What awaited these exhausted walkers when they finally reached the streets of Brooklyn?",
+      "hashtags": "#BrooklynBridge #SilentMarch #UrbanExodus #HistoricalMemory #NewYork",
+      "pinnedComment": "🌉 Which detail of this walk across the Brooklyn Bridge hits you harder: the total silence or the abandoned dress shoes?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Puente de Brooklyn, 2001: La marcha en silencio absoluto",
+          "hookBannerText": "PUENTE DE BROOKLYN, 2001: MILES DE PASOS EN SILENCIO",
+          "socialCaption": "El 11 de septiembre de 2001, la pasarela del puente de Brooklyn se convirtió en un río humano de oficinistas cubiertos de polvo gris. No había gritos ni discusiones, solo el golpeteo rítmico de miles de pies y zapatos de vestir abandonados sobre la madera para poder avanzar más rápido. ¿Qué encontraron estos caminantes al pisar finalmente las aceras de Brooklyn?",
+          "hashtags": "#PuenteBrooklyn #MarchaSilenciosa #ExodoUrbano #MemoriaHistorica #NuevaYork",
+          "pinnedComment": "🌉 ¿Qué detalle de esta caminata sobre el puente de Brooklyn te impactó más: el silencio absoluto o los zapatos abandonados?"
+        },
+        "en": {
+          "title": "Brooklyn Bridge, 2001: The Silent March Out of Manhattan",
+          "hookBannerText": "BROOKLYN BRIDGE, 2001: THOUSANDS WALKING IN SILENCE",
+          "socialCaption": "On September 11, 2001, the elevated walkway of the Brooklyn Bridge turned into an endless river of office workers coated in gray dust. There was no shouting—only the rhythmic sound of thousands of footsteps and dress shoes left behind on the wooden planks. What awaited these exhausted walkers when they finally reached the streets of Brooklyn?",
+          "hashtags": "#BrooklynBridge #SilentMarch #UrbanExodus #HistoricalMemory #NewYork",
+          "pinnedComment": "🌉 Which detail of this walk across the Brooklyn Bridge hits you harder: the total silence or the abandoned dress shoes?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797001213069-6",
+      "rank": 7,
+      "title": "Ground Zero, 2001: Rescuers Working Over 1,400-Degree Heat",
+      "viralityScore": 93,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Datos físicos extremos que retienen la atención al instante: el subsuelo ardiendo a 800 grados derritiendo las botas de los bomberos.",
+      "structureMode": "continuous",
+      "startSec": 1127.65,
+      "endSec": 1232.11,
+      "durationSec": 75.5,
+      "segments": [
+        {
+          "startSec": 1127.65,
+          "endSec": 1174.61
+        },
+        {
+          "startSec": 1203.54,
+          "endSec": 1232.11
+        }
+      ],
+      "hookBannerText": "GROUND ZERO, 2001: BOOTS MELTING OVER 1,400°F HEAT",
+      "socialCaption": "On the first night at New York's Ground Zero—immediately dubbed The Pile by rescue crews—work never stopped under blinding halogen lights. Underground fires burned past 800 degrees Celsius, melting the rubber soles off firefighters' boots as teams crawled through cracked gas lines. How did they clear tons of steel without risking a secondary collapse?",
+      "hashtags": "#GroundZero #RescueCrews #ExtremeHeat #NightShift #RecentHistory",
+      "pinnedComment": "🔥 Did you know the underground fires at Ground Zero were hot enough to melt firefighters' rubber boot soles?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Zona Cero, 2001: Rescatistas bajo un infierno de 800 grados",
+          "hookBannerText": "ZONA CERO, 2001: BOTAS DERRITIÉNDOSE A 800 GRADOS",
+          "socialCaption": "La primera noche en la zona cero de Nueva York, conocida por los rescatistas como la Pila, el trabajo jamás se detuvo bajo focos halógenos. El fuego subterráneo superaba los 800 grados, derritiendo las suelas de goma de las botas mientras los equipos se arrastraban a gatas entre líneas de gas agrietadas. ¿Cómo lograron retirar los escombros sin usar maquinaria pesada?",
+          "hashtags": "#ZonaCero #BomberosRescate #CalorExtremo #TrabajoNocturno #HistoriaReciente",
+          "pinnedComment": "🔥 ¿Sabías que el calor bajo los escombros de la zona cero era tan extremo que derretía las botas de los bomberos?"
+        },
+        "en": {
+          "title": "Ground Zero, 2001: Rescuers Working Over 1,400-Degree Heat",
+          "hookBannerText": "GROUND ZERO, 2001: BOOTS MELTING OVER 1,400°F HEAT",
+          "socialCaption": "On the first night at New York's Ground Zero—immediately dubbed The Pile by rescue crews—work never stopped under blinding halogen lights. Underground fires burned past 800 degrees Celsius, melting the rubber soles off firefighters' boots as teams crawled through cracked gas lines. How did they clear tons of steel without risking a secondary collapse?",
+          "hashtags": "#GroundZero #RescueCrews #ExtremeHeat #NightShift #RecentHistory",
+          "pinnedComment": "🔥 Did you know the underground fires at Ground Zero were hot enough to melt firefighters' rubber boot soles?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797001213072-7",
+      "rank": 8,
+      "title": "Brooklyn, 2001: Neighbors Opening Their Doors in a Blackout",
+      "viralityScore": 91,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Muestra la cara más solidaria de la tragedia con detalles concretos y humanos: mangueras de jardín, teléfonos fijos prestados y comida gratis.",
+      "structureMode": "continuous",
+      "startSec": 571.88,
+      "endSec": 659.85,
+      "durationSec": 88,
+      "hookBannerText": "BROOKLYN, 2001: SIDEWALK RELIEF DURING THE BLACKOUT",
+      "socialCaption": "After crossing the East River on September 11, 2001, Manhattan evacuees were met by an improvised relief camp along the sidewalks of Brooklyn. Families brought out garden hoses to wash ash off strangers' faces, offered their landline phones, and local cafes handed out free food. How did people piece together the news when cell networks completely collapsed?",
+      "hashtags": "#CivicSolidarity #EastRiver #BrooklynNeighbors #CellBlackout #HumanHistory",
+      "pinnedComment": "🤝 Which of these spontaneous acts by Brooklyn residents stands out to you the most?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Brooklyn, 2001: Vecinos abriendo sus casas tras el apagón",
+          "hookBannerText": "BROOKLYN, 2001: EL AUXILIO EN LAS ACERAS SIN SEÑAL",
+          "socialCaption": "Al cruzar el East River el 11 de septiembre de 2001, los evacuados de Manhattan se encontraron con una red de ayuda nacida espontáneamente en las aceras de Brooklyn. Vecinos sacaron mangueras de jardín para lavar rostros cubiertos de ceniza, prestaron sus teléfonos fijos y los cafés repartieron comida sin cobrar. ¿Cómo se enteraban de lo que ocurría en medio del apagón total de telecomunicaciones?",
+          "hashtags": "#SolidaridadCivil #EastRiver #VecinosBrooklyn #ApagonCelular #HistoriaHumana",
+          "pinnedComment": "🤝 ¿Cuál de estos gestos espontáneos de los vecinos de Brooklyn te parece el más conmovedor?"
+        },
+        "en": {
+          "title": "Brooklyn, 2001: Neighbors Opening Their Doors in a Blackout",
+          "hookBannerText": "BROOKLYN, 2001: SIDEWALK RELIEF DURING THE BLACKOUT",
+          "socialCaption": "After crossing the East River on September 11, 2001, Manhattan evacuees were met by an improvised relief camp along the sidewalks of Brooklyn. Families brought out garden hoses to wash ash off strangers' faces, offered their landline phones, and local cafes handed out free food. How did people piece together the news when cell networks completely collapsed?",
+          "hashtags": "#CivicSolidarity #EastRiver #BrooklynNeighbors #CellBlackout #HumanHistory",
+          "pinnedComment": "🤝 Which of these spontaneous acts by Brooklyn residents stands out to you the most?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797001213073-8",
+      "rank": 9,
+      "title": "Chelsea Piers, 2001: The Parallel City Built by Volunteers",
+      "viralityScore": 90,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Cierra el arco con una revelación logística fascinante: cocineros, podólogos y voluntarios civiles sosteniendo la operación sin burocracia.",
+      "structureMode": "continuous",
+      "startSec": 1467.27,
+      "endSec": 1558.88,
+      "durationSec": 80.5,
+      "segments": [
+        {
+          "startSec": 1467.27,
+          "endSec": 1504.57
+        },
+        {
+          "startSec": 1515.65,
+          "endSec": 1558.88
+        }
+      ],
+      "hookBannerText": "CHELSEA PIERS, 2001: THE CITY BUILT WITHOUT RED TAPE",
+      "socialCaption": "Within 24 hours of September 11, 2001, civilian volunteers turned warehouses at New York's Chelsea Piers into a massive supply hub with zero contracts or bureaucracy. Professional chefs served giant cauldrons of hot food while volunteer podiatrists bandaged rescuers' blistered feet on packing crates. What lasting marks did that single morning leave on the city for months afterward?",
+      "hashtags": "#ChelseaPiers #CivilianVolunteers #HumanLogistics #UrbanResilience #NewYork",
+      "pinnedComment": "🍲 Did you know chefs, podiatrists, and everyday citizens built a full support city along the river in under 24 hours?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Muelle de Chelsea, 2001: La ciudad paralela de voluntarios",
+          "hookBannerText": "MUELLE DE CHELSEA, 2001: LA CIUDAD SIN BUROCRACIA",
+          "socialCaption": "Durante las primeras 24 horas tras el 11 de septiembre de 2001, voluntarios civiles transformaron los almacenes del muelle de Chelsea en Nueva York en un centro de acopio sin contratos ni burocracia. Cocineros preparaban calderos gigantescos de comida caliente mientras podólogos y fisioterapeutas vendaban los pies llagados de los rescatistas sobre cajas de embalaje. ¿Qué huellas invisibles dejó aquel día en la ciudad durante los meses siguientes?",
+          "hashtags": "#MuelleChelsea #VoluntariosCiviles #LogisticaHumana #ResistenciaUrbana #NuevaYork",
+          "pinnedComment": "🍲 ¿Sabías que chefs, podólogos y ciudadanos comunes levantaron su propia ciudad de apoyo junto al río en menos de 24 horas?"
+        },
+        "en": {
+          "title": "Chelsea Piers, 2001: The Parallel City Built by Volunteers",
+          "hookBannerText": "CHELSEA PIERS, 2001: THE CITY BUILT WITHOUT RED TAPE",
+          "socialCaption": "Within 24 hours of September 11, 2001, civilian volunteers turned warehouses at New York's Chelsea Piers into a massive supply hub with zero contracts or bureaucracy. Professional chefs served giant cauldrons of hot food while volunteer podiatrists bandaged rescuers' blistered feet on packing crates. What lasting marks did that single morning leave on the city for months afterward?",
+          "hashtags": "#ChelseaPiers #CivilianVolunteers #HumanLogistics #UrbanResilience #NewYork",
+          "pinnedComment": "🍲 Did you know chefs, podiatrists, and everyday citizens built a full support city along the river in under 24 hours?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
