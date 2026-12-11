@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-11T18:37:55.797Z",
-    "updatedAt": "2026-12-11T19:45:00.571Z",
+    "updatedAt": "2026-12-11T19:45:42.651Z",
     "topic": "Construcción del Titanic",
     "typology": "",
     "historicalTime": "1909-1912",
@@ -1530,7 +1530,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Deep Resonant Double Bass and Sparse Somber Felt Piano Chords] [00:15 Warm Documentary Underscore Below Voice] [Mournful Solo Cello Elegy Over Sustained Low Chamber Strings] [00:50 Subtle Emotional Swell] [Noble, Timeless Legato Strings Reflecting the Quiet Atlantic and Historical Memory] [01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, 1912 British-Irish neoclassical documentary elegy, expressive solo cello, warm felt piano, deep sustained contrabass, muted low chamber strings, faint distant Irish low whistle tone in the closing cadence, 60 BPM, solemn, poignant, reflective historical finale.",
         "explanation": "Ingresa puntualmente en 07:25 tras una pausa sin música de 44 segundos (06:41 - 07:25) dedicada a los mensajes frívolos y a la advertencia vital del Californian. Esta pista final obligatoria de 1:30 sostiene el momento en que se silencia la última esperanza de rescate, la quietud actual del Atlántico, el lema final de Huellas de la Humanidad y el cierre visual hasta el segundo 08:55.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_04_Silence_Beneath_the_Ice_(1912_Legacy).mp3",
+        "musicEngine": "SUNO"
       }
     ],
     "references": [],
