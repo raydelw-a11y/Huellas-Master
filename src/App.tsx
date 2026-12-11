@@ -183,6 +183,7 @@ import {
   cleanAndNormalizeStage5ThumbnailPrompt,
   extractOverlayFromStage5PromptText,
 } from './utils/smartParsers';
+import { nextClipNumber, newClipId } from './sync/core/clipNumbers';
 import {
   STAGE1_PASO2_SOURCE_KEY,
   STAGE1_PASO3_RESULT_KEY,
@@ -25141,7 +25142,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                       <button
                         onClick={() => {
-                          const nextNum = (activeDoc.clips?.length || 0) + 1;
+                          const nextNum = nextClipNumber(activeDoc.clips);
                           const { clip1Sec, standardClipSec } = getStage1ClipDurations(activeDoc);
                           const startSec =
                             nextNum === 1 ? 0 : clip1Sec + (nextNum - 2) * standardClipSec;
@@ -25153,7 +25154,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             ).padStart(2, '0')}`;
                           const rangeStr = `${fmt(startSec)} - ${fmt(endSec)}`;
                           const newClip: DocumentaryClip = {
-                            id: `clip-${nextNum}-${Date.now()}`,
+                            id: newClipId(nextNum),
                             clipNumber: nextNum,
                             timeRange: rangeStr,
                             cameraSelection: '',

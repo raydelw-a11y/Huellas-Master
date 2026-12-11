@@ -250,6 +250,16 @@ import {
   withNewerArchiveFields,
 } from './src/utils/archiveImages';
 import type { ArchiveImageCredit } from './src/types';
+import {
+  DocsFileGuard,
+  appendNotSaved,
+  getHuellasStoreRoot,
+  replyWithClientLocalAudio,
+  writeAtomicDurable,
+} from './server/docsFile';
+import { DocBackups } from './server/docBackups';
+import { PersistedIdSet } from './server/persistedIdSet';
+import { newClipId } from './src/sync/core/clipNumbers';
 
 // Ensure sufficient libuv I/O worker threads for local + iCloud operations
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '32';
@@ -397,6 +407,41 @@ const CHUNK_DIR = path.join(os.tmpdir(), 'huellas-master-chunks');
 const DOCS_FILE = path.join(DATA_DIR, 'documentaries.json');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 const CUSTOM_VOICES_FILE = path.join(DATA_DIR, 'custom_voices.json');
+// Safe reads and backups of DOCS_FILE (server/docsFile.ts, server/docBackups.ts). A server started from a
+// worktree keeps its backups apart, so the real server never falls back to another checkout's copy.
+const IS_MAIN_CHECKOUT = (() => {
+  try {
+    return fs.statSync(path.join(process.cwd(), '.git')).isDirectory();
+  } catch {
+    return false;
+  }
+})();
+const HUELLAS_STORE_ROOT = IS_MAIN_CHECKOUT
+  ? getHuellasStoreRoot()
+  : path.join(getHuellasStoreRoot(), 'worktrees', path.basename(process.cwd()));
+const docBackups = new DocBackups(HUELLAS_STORE_ROOT);
+const docsFileGuard = new DocsFileGuard(DOCS_FILE, {
+  loadNewestBackupText: () => docBackups.newestText(),
+  hasAnyBackup: () => docBackups.hasAny(),
+  // Conflict markers heal at once, other parse errors after 30 s; the bad bytes are kept in foreign/.
+  healAfterMs: 30 * 1000,
+  foreignDir: path.join(HUELLAS_STORE_ROOT, 'foreign'),
+  onAlert: ({ error, healed }) => notifyOwnerOnMac(
+    healed
+      ? 'El archivo de documentales estuvo ilegible; se repuso la última copia buena.'
+      : `El archivo de documentales no se puede leer (${error}). Los guardados están en pausa.`
+  ),
+});
+
+// One macOS notification for problems the owner must know about (only the real server, never a worktree's).
+function notifyOwnerOnMac(text: string) {
+  if (!IS_MAIN_CHECKOUT) return;
+  const safe = String(text).replace(/["\\\n\r]/g, ' ').slice(0, 220);
+  try {
+    execFile('osascript', ['-e', `display notification "${safe}" with title "Huellas Master — Datos" sound name "Basso"`], () => {});
+  } catch {}
+  console.error(`[OwnerAlert] ${safe}`);
+}
 
 for (const dir of [DATA_DIR, TTS_DIR, ASSETS_DIR, CHUNK_DIR]) {
   if (!fs.existsSync(dir)) {
@@ -617,6 +662,14 @@ app.get('/api/status', (req, res) => {
     hasGoogleTts: true,
     ttsKeyCount: getGeminiTtsKeys().length,
     ffmpegAvailable,
+    docsFile: {
+      health: docsFileGuard.health,
+      heals: docsFileGuard.heals,
+      githubPullFailures: gitHubDocsPullFailures,
+      ...(docsFileGuard.health === 'ok'
+        ? {}
+        : { degradedSince: docsFileGuard.degradedSince, error: docsFileGuard.lastError }),
+    },
   });
 });
 
@@ -820,42 +873,33 @@ function ensureOperationalHeaderText(
   return sanitizeOperationalHeaderServer(trimmed, engine);
 }
 
+// Reads never write (the header clean-up below only changes the copy in memory; the next real write keeps it),
+// and a file that cannot be read gives the last good copy instead of an empty list (server/docsFile.ts).
 function readDocumentaries(): any[] {
+  const { list: data } = docsFileGuard.read();
   try {
-    if (fs.existsSync(DOCS_FILE)) {
-      const data = JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8'));
-      if (Array.isArray(data)) {
-        let modified = false;
-        for (const doc of data) {
-          if (doc) {
-            const eng =
-              doc.flowVideoEngine === 'OMNI_1_1_FLASH' || doc.flowVideoEngine === 'VEO_3_1_LITE_LOWER_PRIORITY'
-                ? doc.flowVideoEngine
-                : 'HYBRID_PEOPLE_OMNI_REST_LOWER';
-            const cleanHeader = sanitizeOperationalHeaderServer(doc.operationalHeader, eng);
-            if (doc.operationalHeader && cleanHeader !== doc.operationalHeader) {
-              doc.operationalHeader = cleanHeader;
-              modified = true;
-            }
-            if (typeof doc.rawClipsText === 'string' && doc.rawClipsText.trim()) {
-              const fixed = ensureOperationalHeaderText(doc.rawClipsText, cleanHeader, eng);
-              if (fixed !== doc.rawClipsText) {
-                doc.rawClipsText = fixed;
-                modified = true;
-              }
-            }
+    for (const doc of data) {
+      if (doc) {
+        const eng =
+          doc.flowVideoEngine === 'OMNI_1_1_FLASH' || doc.flowVideoEngine === 'VEO_3_1_LITE_LOWER_PRIORITY'
+            ? doc.flowVideoEngine
+            : 'HYBRID_PEOPLE_OMNI_REST_LOWER';
+        const cleanHeader = sanitizeOperationalHeaderServer(doc.operationalHeader, eng);
+        if (doc.operationalHeader && cleanHeader !== doc.operationalHeader) {
+          doc.operationalHeader = cleanHeader;
+        }
+        if (typeof doc.rawClipsText === 'string' && doc.rawClipsText.trim()) {
+          const fixed = ensureOperationalHeaderText(doc.rawClipsText, cleanHeader, eng);
+          if (fixed !== doc.rawClipsText) {
+            doc.rawClipsText = fixed;
           }
         }
-        if (modified) {
-          writeFileAtomicUtf8(DOCS_FILE, JSON.stringify(data, null, 2));
-        }
-        return data;
       }
     }
   } catch (e) {
-    console.error('Error reading documentaries.json:', e);
+    console.error('Error normalizing documentaries.json headers:', e);
   }
-  return [];
+  return data;
 }
 
 const GITHUB_OWNER = 'raydelw-a11y';
@@ -1063,7 +1107,14 @@ function sanitizeServerDocAudioUrls(docIn: any): any {
 
 let atomicWriteSeq = 0;
 
+// Files under data/ (the documentaries and the other app data) get temp file + fsync + rename + directory
+// fsync (server/docsFile.ts), so a crash never leaves half a file. Files elsewhere (iCloud folders, written on
+// many saves) keep the plain temp file + rename: an fsync there can stall on the iCloud file provider.
 function writeFileAtomicUtf8(targetPath: string, content: string) {
+  if (path.resolve(targetPath).startsWith(DATA_DIR + path.sep)) {
+    writeAtomicDurable(targetPath, content);
+    return;
+  }
   const dir = path.dirname(targetPath);
   fs.mkdirSync(dir, { recursive: true });
   const tmpPath = path.join(
@@ -1483,14 +1534,26 @@ function protectClipArchiveFields(list: any[]): any[] {
   });
 }
 
-function writeDocumentaries(list: any[], skipCloudPush = false) {
-  const sanitizedList = Array.isArray(list)
+// Returns the list as stored (after the guards), or null when nothing was written because the file on disk
+// cannot be read right now (server/docsFile.ts): then the docs that would have changed go to the not-saved log.
+function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
+  if (!docsFileGuard.canWrite()) {
+    docsFileGuard.read();
+  }
+  if (!docsFileGuard.canWrite()) {
+    logRefusedDocumentariesWrite(list, 'writeDocumentaries');
+    return null;
+  }
+  // Top-level keys starting with "_" are request or reply markers (_patchKeys, _notSaved, later rev stamps),
+  // never data: no writer stores them.
+  const cleanList = Array.isArray(list) ? list.map(stripTransientDocKeys) : list;
+  const sanitizedList = Array.isArray(cleanList)
     ? protectLockedDocs(
         protectClipArchiveFields(protectClipFrameTransforms(
           protectRecordedVoiceBundle(
             protectClearedVoice(
               protectAgainstForeignVoice(
-                protectAgainstForeignClips(protectRecordedNarrationScripts(protectPublishMetadata(list)))
+                protectAgainstForeignClips(protectRecordedNarrationScripts(protectPublishMetadata(cleanList)))
               )
             )
           )
@@ -1503,11 +1566,13 @@ function writeDocumentaries(list: any[], skipCloudPush = false) {
   try {
     const currentDisk = fs.existsSync(DOCS_FILE) ? fs.readFileSync(DOCS_FILE, 'utf8') : '';
     if (currentDisk !== jsonStr) {
+      docBackups.beforeWrite(currentDisk);
       writeFileAtomicUtf8(DOCS_FILE, jsonStr);
     }
   } catch {
     writeFileAtomicUtf8(DOCS_FILE, jsonStr);
   }
+  docsFileGuard.noteWritten(jsonStr);
   try {
     if (fs.existsSync(DOCS_FILE)) {
       lastServerWriteDocsMtimeMs = Math.floor(fs.statSync(DOCS_FILE).mtimeMs);
@@ -1527,6 +1592,42 @@ function writeDocumentaries(list: any[], skipCloudPush = false) {
   if (!skipCloudPush) {
     scheduleGitHubPush();
   }
+  return Array.isArray(sanitizedList) ? sanitizedList : null;
+}
+
+function stripTransientDocKeys(doc: any): any {
+  if (!doc || typeof doc !== 'object') return doc;
+  let out = doc;
+  for (const key of Object.keys(doc)) {
+    if (!key.startsWith('_')) continue;
+    if (out === doc) out = { ...doc };
+    delete out[key];
+  }
+  return out;
+}
+
+// A write refused while DOCS_FILE is unreadable keeps the docs it would have changed in the not-saved log.
+function logRefusedDocumentariesWrite(list: any[], route: string) {
+  try {
+    const before = new Map<string, string>();
+    for (const d of readDocumentaries()) {
+      if (d?.id) before.set(d.id, JSON.stringify(d));
+    }
+    const changedDocs = (Array.isArray(list) ? list : []).filter(
+      (d: any) => d?.id && before.get(d.id) !== JSON.stringify(d)
+    );
+    appendNotSaved(
+      {
+        reason: `documentaries.json unreadable (${docsFileGuard.lastError || 'unknown'})`,
+        route,
+        body: { changedDocs, totalDocs: Array.isArray(list) ? list.length : 0 },
+      },
+      HUELLAS_STORE_ROOT
+    );
+    console.error(
+      `[DocsFile] Write refused (${route}): documentaries.json cannot be read. ${changedDocs.length} doc(s) kept in not-saved/.`
+    );
+  } catch {}
 }
 
 let githubPushTimer: NodeJS.Timeout | null = null;
@@ -1535,14 +1636,39 @@ let githubPushTimer: NodeJS.Timeout | null = null;
 // The first change after a quiet minute still goes up 2.5 s later; changes made right after it go together.
 const GITHUB_AUTO_PUSH_MIN_GAP_MS = 60000;
 let githubLastAutoPushAt = 0;
+// «Push pending» marker: a push scheduled before a restart is not lost. The marker is written when a push is
+// scheduled and removed when it succeeds; at boot, an existing marker schedules one push after the first pull.
+const GITHUB_PUSH_PENDING_FILE = path.join(HUELLAS_STORE_ROOT, 'doc-store', 'github-push-pending.json');
+let githubPushPendingAtBoot = (() => {
+  try {
+    return fs.existsSync(GITHUB_PUSH_PENDING_FILE);
+  } catch {
+    return false;
+  }
+})();
+function markGitHubPushPending() {
+  try {
+    if (!fs.existsSync(GITHUB_PUSH_PENDING_FILE)) {
+      writeAtomicDurable(GITHUB_PUSH_PENDING_FILE, JSON.stringify({ since: new Date().toISOString() }));
+    }
+  } catch {}
+}
+function clearGitHubPushPending() {
+  try {
+    fs.unlinkSync(GITHUB_PUSH_PENDING_FILE);
+  } catch {}
+}
 function scheduleGitHubPush() {
   if (githubPushTimer) clearTimeout(githubPushTimer);
+  markGitHubPushPending();
   const waitMs = Math.max(2500, githubLastAutoPushAt + GITHUB_AUTO_PUSH_MIN_GAP_MS - Date.now());
   githubPushTimer = setTimeout(() => {
     githubLastAutoPushAt = Date.now();
-    syncDocumentariesWithGitHubServer(false).catch((e) =>
-      console.warn('[CloudSync] Auto push warning:', e?.message || e)
-    );
+    syncDocumentariesWithGitHubServer(false)
+      .then((r) => {
+        if (r?.synced) clearGitHubPushPending();
+      })
+      .catch((e) => console.warn('[CloudSync] Auto push warning:', e?.message || e));
   }, waitMs);
 }
 
@@ -2638,6 +2764,8 @@ async function fetchRemoteDocsBlobFromTree(
   remoteRawText: string | null;
   /** Files GitHub already has under docs/tts-files/ (null when the listing came back incomplete). */
   remoteTtsFiles: Set<string> | null;
+  /** The data blob on GitHub is broken: it was kept in foreign/ and must be replaced by a push. */
+  remoteUnreadable?: boolean;
 }> {
   const refRes = await fetch(
     `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/ref/heads/${GITHUB_BRANCH}?t=${Date.now()}`,
@@ -2704,12 +2832,31 @@ async function fetchRemoteDocsBlobFromTree(
     throw new Error(`Git blob fetch failed (${blobRes.status})`);
   }
   const remoteRawText = await blobRes.text();
-  const parsed = JSON.parse(remoteRawText);
-  if (!Array.isArray(parsed)) {
-    throw new Error('Remote documentaries blob is not an array');
+  let parsed: any = null;
+  let parseError = '';
+  try {
+    parsed = JSON.parse(remoteRawText);
+    if (!Array.isArray(parsed)) parseError = 'not an array';
+  } catch (e: any) {
+    parseError = String(e?.message || e);
+  }
+  if (parseError) {
+    // The same blob failing twice is really broken (not a cut download): its bytes are kept in foreign/ and the
+    // caller treats GitHub as empty, so the next push replaces it with this Mac's list instead of failing forever.
+    const failures = (unparseableRemoteBlobs.get(entry.sha) || 0) + 1;
+    unparseableRemoteBlobs.set(entry.sha, failures);
+    if (failures < 2) throw new Error(`Remote documentaries blob unreadable (${parseError})`);
+    try {
+      const keptPath = path.join(HUELLAS_STORE_ROOT, 'foreign', `github-documentaries-${entry.sha}.json`);
+      if (!fs.existsSync(keptPath)) writeAtomicDurable(keptPath, remoteRawText);
+    } catch {}
+    console.error(`[CloudSync] GitHub data blob ${entry.sha} is unreadable (${parseError}); kept in foreign/, it will be replaced.`);
+    return { latestCommitSha, baseTreeSha, remoteList: null, remoteRawText: null, remoteTtsFiles, remoteUnreadable: true };
   }
   return { latestCommitSha, baseTreeSha, remoteList: parsed, remoteRawText, remoteTtsFiles };
 }
+/** Blob shas of data/documentaries.json on GitHub that did not parse, with the number of failed reads. */
+const unparseableRemoteBlobs = new Map<string, number>();
 
 // ---------------------------------------------------------------------------------------------------------------
 // Voice audio travels with the documentaries. The page on GitHub Pages (and the iPhone) loads a documentary's
@@ -2797,6 +2944,10 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
     if (!token) {
       return { synced: false, total: initialLocalList.length, error: 'No GitHub token found' };
     }
+    // While documentaries.json cannot be read, GitHub is neither merged in nor sent the last good copy.
+    if (!docsFileGuard.canWrite()) {
+      return { synced: false, total: initialLocalList.length, error: 'documentaries.json unreadable' };
+    }
 
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
@@ -2808,12 +2959,18 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
     if (pullFirst) {
       let mergedList = initialLocalList;
       try {
-        const { remoteList } = await fetchRemoteDocsBlobFromTree(token, headers);
+        const { remoteList, remoteUnreadable } = await fetchRemoteDocsBlobFromTree(token, headers);
+        if (remoteUnreadable) {
+          // A broken data file on GitHub is replaced by this Mac's list (its bytes are in foreign/).
+          scheduleGitHubPush();
+        }
         if (Array.isArray(remoteList) && remoteList.length > 0) {
           const latestLocalList = readDocumentaries();
           mergedList = mergeServerDocumentariesLists(latestLocalList, remoteList);
           if (JSON.stringify(mergedList) !== JSON.stringify(latestLocalList)) {
-            writeDocumentaries(mergedList, true);
+            if (!writeDocumentaries(mergedList, true)) {
+              return { synced: false, total: latestLocalList.length, error: 'documentaries.json unreadable' };
+            }
           }
           // Auto-heal GitHub if remote lost authored prompts that local disk still preserves
           const remoteById = new Map<string, any>();
@@ -2832,6 +2989,8 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         }
       } catch (e: any) {
         console.warn('[CloudSync] Pull warning:', e?.message || e);
+        // Reported as not synced, so the watcher tries this GitHub version again instead of skipping it.
+        return { synced: false, total: mergedList.length, error: String(e?.message || e) };
       }
       return { synced: true, total: mergedList.length };
     }
@@ -2842,13 +3001,18 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         const { latestCommitSha, baseTreeSha, remoteList, remoteRawText, remoteTtsFiles } =
           await fetchRemoteDocsBlobFromTree(token, headers);
         const latestLocalList = readDocumentaries();
-        const mergedList =
+        let mergedList =
           Array.isArray(remoteList) && remoteList.length > 0
             ? mergeServerDocumentariesLists(latestLocalList, remoteList)
             : latestLocalList;
 
         if (JSON.stringify(mergedList) !== JSON.stringify(latestLocalList)) {
-          writeDocumentaries(mergedList, true);
+          // GitHub gets the list as stored (after the guards), never values the guards refused.
+          const storedMerged = writeDocumentaries(mergedList, true);
+          if (!storedMerged) {
+            return { synced: false, total: latestLocalList.length, error: 'documentaries.json unreadable' };
+          }
+          mergedList = storedMerged;
         }
 
         let jsonStr = JSON.stringify(stripHeavyMediaForGitHubServer(mergedList, false), null, 2);
@@ -3013,12 +3177,35 @@ app.get('/api/cloud/setup-link', (req, res) => {
   });
 });
 
-app.post('/api/cloud/sync', async (req, res) => {
-  const result = await syncDocumentariesWithGitHubServer(true);
+// Tabs poll this every few seconds. It no longer makes the server pull GitHub (4 API calls per tab per poll):
+// the 4.5 s watcher pulls when GitHub changes, and every tab gets the list as stored on this Mac.
+app.post('/api/cloud/sync', (_req, res) => {
+  const documentaries = readDocumentaries();
   res.json({
-    ...result,
-    documentaries: readDocumentaries(),
+    synced: docsFileGuard.canWrite(),
+    total: documentaries.length,
+    ...(docsFileGuard.canWrite() ? {} : { error: 'documentaries.json unreadable' }),
+    documentaries,
   });
+});
+
+// Named backup of the documentaries (npm run docs:backup -- <label>), taken before risky steps. Mac only.
+app.post('/api/docs/backup', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    res.status(403).json({ ok: false, error: 'Solo desde la Mac.' });
+    return;
+  }
+  try {
+    const list = readDocumentaries();
+    const text =
+      docsFileGuard.canWrite() && fs.existsSync(DOCS_FILE)
+        ? fs.readFileSync(DOCS_FILE, 'utf8')
+        : JSON.stringify(list, null, 2);
+    const file = docBackups.create(String(req.body?.label || 'manual'), text);
+    res.json({ ok: true, file, docs: list.length, health: docsFileGuard.health });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
 });
 
 let lastServerWriteDocsMtimeMs = 0;
@@ -3264,6 +3451,26 @@ app.put('/api/documentaries/:id', (req, res) => {
   delete incomingBody._clientDocsVersion;
   delete incomingBody._clientCodeVersion;
   delete incomingBody._isBackgroundCacheSync;
+  // Markers of an earlier "not saved" reply that a tab adopted into its copy are never stored.
+  delete incomingBody._notSaved;
+  delete incomingBody._reason;
+
+  // DOCS FILE UNREADABLE (git half-way through, conflict markers): nothing is written, the body is kept in
+  // not-saved/, and the tab gets a 200 echo of its own copy, so it never falls back to pushing the whole
+  // list to GitHub (A:6060-6070).
+  if (!docsFileGuard.canWrite()) {
+    appendNotSaved(
+      {
+        reason: `documentaries.json unreadable (${docsFileGuard.lastError || 'unknown'})`,
+        route: 'PUT /api/documentaries/:id',
+        docId: req.params.id,
+        body: { ...incomingBody, _patchKeys: patchKeys },
+      },
+      HUELLAS_STORE_ROOT
+    );
+    res.json({ ...incomingBody, id: req.params.id, _notSaved: true, _reason: 'docs-file-unreadable' });
+    return;
+  }
 
   if (idx === -1) {
     // Upsert documentary if it existed in browser cache or another device but wasn't in local data/documentaries.json yet
@@ -3275,11 +3482,16 @@ app.put('/api/documentaries/:id', (req, res) => {
       updatedAt: now,
     };
     list.unshift(upserted);
-    writeDocumentaries(list);
+    const storedList = writeDocumentaries(list);
+    const storedUpsert = storedList?.find((d: any) => d?.id === upserted.id);
     const vAfter = getServerVersionInfo();
     res.setHeader('X-Server-Code-Version', String(vAfter.codeMtimeMs));
     res.setHeader('X-Server-Docs-Version', String(vAfter.docsRevision));
-    res.json(upserted);
+    res.json(
+      storedUpsert
+        ? replyWithClientLocalAudio(upserted, storedUpsert, sanitizeServerDocAudioUrls)
+        : { ...upserted, _notSaved: true, _reason: 'docs-file-unreadable' }
+    );
     return;
   }
 
@@ -3533,21 +3745,40 @@ app.put('/api/documentaries/:id', (req, res) => {
     }
   }
   list[idx] = updated;
-  writeDocumentaries(list);
-  if (updated?.rawClipsText && getServerRawClipsQualityTier(updated.rawClipsText) === 2) {
+  const storedList = writeDocumentaries(list);
+  // The reply is the doc as stored (after the guards), so the tab catches up with what was really saved;
+  // tab-local audio that only the portability sanitizer removed is echoed back (server/docsFile.ts).
+  const storedDoc = storedList?.find((d: any) => d?.id === updated?.id);
+  if (!storedList) {
+    appendNotSaved(
+      {
+        reason: `documentaries.json unreadable (${docsFileGuard.lastError || 'unknown'})`,
+        route: 'PUT /api/documentaries/:id',
+        docId: req.params.id,
+        body: { ...incomingBody, _patchKeys: patchKeys },
+      },
+      HUELLAS_STORE_ROOT
+    );
+  }
+  // Prompts_Clips_Flow.txt mirrors the stored text (a guard may have kept the disk's), never the unsaved one.
+  if (storedDoc?.rawClipsText && getServerRawClipsQualityTier(storedDoc.rawClipsText) === 2) {
     const rootFolder = resolveLocalDocumentaryFolder(
-      updated.downloadFolderPath || '',
-      updated.downloadFolderName || '',
-      updated.title || ''
+      storedDoc.downloadFolderPath || '',
+      storedDoc.downloadFolderName || '',
+      storedDoc.title || ''
     );
     if (rootFolder) {
-      syncFullPromptsClipsFlowTxt(rootFolder, updated.rawClipsText);
+      syncFullPromptsClipsFlowTxt(rootFolder, storedDoc.rawClipsText);
     }
   }
   const vAfter = getServerVersionInfo();
   res.setHeader('X-Server-Code-Version', String(vAfter.codeMtimeMs));
   res.setHeader('X-Server-Docs-Version', String(vAfter.docsRevision));
-  res.json(updated);
+  res.json(
+    storedDoc
+      ? replyWithClientLocalAudio(updated, storedDoc, sanitizeServerDocAudioUrls)
+      : { ...updated, _notSaved: true, _reason: 'docs-file-unreadable' }
+  );
 });
 
 app.delete('/api/documentaries/:id', (req, res) => {
@@ -7264,7 +7495,8 @@ app.post('/api/project/export-organized-package', async (req, res) => {
 
     if (rawClipsText) {
       const clipsTxtPath = path.join(seoDir, 'Prompts_Clips_Flow.txt');
-      fs.writeFileSync(clipsTxtPath, String(rawClipsText), 'utf8');
+      // Atomic: server jobs read this file to decide B-roll clips and must never see half of it.
+      writeFileAtomicUtf8(clipsTxtPath, String(rawClipsText));
       savedFiles.push('01_Guion_y_SEO/Prompts_Clips_Flow.txt');
     }
 
@@ -14223,7 +14455,30 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
 
     const list = readDocumentaries();
     const idx = docId ? list.findIndex((d) => d && d.id === docId) : -1;
-    const doc = idx >= 0 ? list[idx] : list[0];
+    // A thumbnail whose documentary is unknown is refused: it used to land on the first documentary of the list.
+    if (idx < 0) {
+      // Nothing is lost: the image is kept as a file under not-saved/, with the fields it came with.
+      let keptFile = '';
+      try {
+        const dir = path.join(HUELLAS_STORE_ROOT, 'not-saved');
+        fs.mkdirSync(dir, { recursive: true });
+        const ext = /^data:image\/(png|jpe?g|webp)/i.exec(imageDataUrl)?.[1]?.toLowerCase().replace('jpeg', 'jpg') || 'png';
+        keptFile = path.join(dir, `thumbnail-${Date.now()}-${opt}.${ext}`);
+        fs.writeFileSync(keptFile, Buffer.from(imageDataUrl.replace(/^data:[^;]+;base64,/, ''), 'base64'));
+      } catch {}
+      appendNotSaved(
+        {
+          reason: 'thumbnail for an unknown documentary',
+          route: 'POST /api/gemini-web/save-captured-thumbnail',
+          docId,
+          body: { option: opt, orientation: req.body?.orientation || '', keptFile },
+        },
+        HUELLAS_STORE_ROOT
+      );
+      res.status(404).json({ ok: false, error: 'Documental no encontrado para esta miniatura.' });
+      return;
+    }
+    const doc = list[idx];
     const docTitleHint = `${doc?.title || ''} ${doc?.topic || ''}`.trim();
     const resolvedRoot = resolveLocalDocumentaryFolder(
       doc?.downloadFolderPath || '',
@@ -14459,7 +14714,12 @@ app.post('/api/gemini-web/fail-captured-thumbnail', async (req, res) => {
     }
     const docId = String(req.body?.docId || '').trim();
     const remoteCommandId = String(req.body?.remoteCommandId || '').trim();
-    const errorText = String(req.body?.error || 'Gemini Web no devolvió imagen para la miniatura.').trim().slice(0, 320);
+    // The extension sends errorText; older callers sent error.
+    const errorText = String(
+      req.body?.errorText || req.body?.error || 'Gemini Web no devolvió imagen para la miniatura.'
+    )
+      .trim()
+      .slice(0, 320);
 
     for (const [k, v] of pendingGeminiCommands.entries()) {
       if (
@@ -18911,14 +19171,24 @@ app.post('/api/flow/override-discarded-clip', async (req, res) => {
       cleanupClipDerivedCaches(clipsDir, clipNumber);
 
       const finalStat = fs.statSync(finalVideoFull);
+      // The list read above is minutes old after an upscale: re-read it now (no await from here to the
+      // write), so changes made meanwhile to this or any other documentary are kept.
+      const freshDocs = readDocumentaries();
+      const freshDocIdx = findMatchingDocForPipeline(freshDocs, resolvedRoot, docId, docTitle);
+      const freshDocClip =
+        freshDocIdx !== -1 && Array.isArray(freshDocs[freshDocIdx]?.clips)
+          ? freshDocs[freshDocIdx].clips.find((c: any) => Number(c?.clipNumber) === clipNumber)
+          : null;
       const overriddenAt = Math.max(
         Date.now(),
-        Number(docClip?.videoDiscardedAt || 0) + 1,
-        Number(docClip?.videoDiscardOverriddenAt || 0) + 1,
+        Number(freshDocClip?.videoDiscardedAt || docClip?.videoDiscardedAt || 0) + 1,
+        Number(freshDocClip?.videoDiscardOverriddenAt || docClip?.videoDiscardOverriddenAt || 0) + 1,
         Number(clip?.videoDiscardedAt || 0) + 1
       );
 
-      if (docIdx !== -1 && Array.isArray(docs[docIdx]?.clips)) {
+      if (freshDocIdx !== -1 && Array.isArray(freshDocs[freshDocIdx]?.clips)) {
+        const docs = freshDocs;
+        const docIdx = freshDocIdx;
         let updatedDoc = false;
         docs[docIdx].clips = docs[docIdx].clips.map((c: any) => {
           if (Number(c?.clipNumber) !== clipNumber) return c;
@@ -18988,8 +19258,9 @@ app.post('/api/flow/quarantine-rejected-clip', async (req, res) => {
       folderName = '',
       docTitle = '',
       clipNumber: rawClipNum = 0,
-      fileName = '',
-      reason = '',
+      // The page sends rejectedFileName / auditReason; older callers sent fileName / reason.
+      fileName = String(req.body?.rejectedFileName || ''),
+      reason = String(req.body?.auditReason || ''),
       issues = [],
       auditStatus = 'mismatch',
       videoAuditStatus = 'rejected',
@@ -19252,7 +19523,8 @@ app.post('/api/flow/purge-discarded-clip', async (req, res) => {
       folderName = '',
       docTitle = '',
       clipNumber: rawClipNum = 0,
-      fileName = '',
+      // The page sends acceptedFileName; older callers sent fileName.
+      fileName = String(req.body?.acceptedFileName || ''),
       savedAt: reqSavedAt = 0,
     } = req.body || {};
 
@@ -20382,11 +20654,14 @@ app.post('/api/flow/rerender-broll-clip', async (req, res) => {
                       syncedImgPromptLine
                     );
                   }
-                  targetDoc.updatedAt = Math.max(
-                    Date.now(),
-                    Number(targetDoc.updatedAt || 0) + 1,
-                    acceptedAt
-                  );
+                  // updatedAt is an ISO date: Number() of it was NaN, so the doc was stored with updatedAt null.
+                  targetDoc.updatedAt = new Date(
+                    Math.max(
+                      Date.now(),
+                      (Date.parse(String(targetDoc.updatedAt || '')) || 0) + 1,
+                      Number(acceptedAt) || 0
+                    )
+                  ).toISOString();
                   writeDocumentaries(allDocs, false);
                 }
               }
@@ -21151,13 +21426,29 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
                   docTitle
                 );
                 const targetDoc = targetDocIdx >= 0 ? allDocs[targetDocIdx] : null;
+                let clipDeletedDuringRender = false;
                 if (targetDoc) {
                   if (!Array.isArray(targetDoc.clips)) targetDoc.clips = [];
                   let clipEntry = targetDoc.clips.find(
                     (c: any) => Number(c?.clipNumber) === clipNumber
                   );
-                  if (!clipEntry) {
+                  if (!clipEntry && dbClip) {
+                    // The clip existed when this render started and is gone now: it was deleted meanwhile.
+                    // It is not re-created; what this render would have written is kept in not-saved/.
+                    clipDeletedDuringRender = true;
+                    appendNotSaved(
+                      {
+                        reason: 'B-roll accepted for a clip deleted during the render',
+                        route: 'POST /api/flow/accept-initial-image-as-broll',
+                        docId: targetDoc.id,
+                        body: { clipNumber, motion, imagePrompt: effImagePrompt, fileName: finalBrollName },
+                      },
+                      HUELLAS_STORE_ROOT
+                    );
+                  } else if (!clipEntry) {
+                    // A sparse slot (the doc has no clip with this number yet): created, with an id.
                     clipEntry = {
+                      id: newClipId(clipNumber),
                       clipNumber,
                       timeRange: '',
                       duration: durationSec,
@@ -21167,6 +21458,9 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
                     };
                     targetDoc.clips.push(clipEntry);
                   }
+                  if (clipDeletedDuringRender || !clipEntry) {
+                    // nothing to write
+                  } else {
                   acceptedAt = Math.max(
                     Date.now(),
                     Number(clipEntry.videoSavedAt || 0) + 1,
@@ -21191,8 +21485,17 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
                   if (prevNonBroll) {
                     clipEntry.previousVideoPrompt = prevNonBroll;
                   }
+                  // A camera motion changed on disk since this render started (the user picked another one)
+                  // is kept; otherwise the motion this render used.
+                  const motionChangedMeanwhile =
+                    Boolean(dbClip) &&
+                    Boolean(clipEntry.brollCameraMotion) &&
+                    clipEntry.brollCameraMotion !== dbClip?.brollCameraMotion;
+                  const effMotion: ServerBrollCameraMotion = motionChangedMeanwhile
+                    ? normalizeServerBrollMotion(clipEntry.brollCameraMotion)
+                    : motion;
                   clipEntry.isStaticBroll = true;
-                  clipEntry.brollCameraMotion = motion;
+                  clipEntry.brollCameraMotion = effMotion;
                   clipEntry.videoPrompt = '';
                   clipEntry.promptUpdatedAt = acceptedAt;
                   clipEntry.imageReady = true;
@@ -21220,7 +21523,7 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
                     clipNumber,
                     clipEntry.timeRange || '',
                     Number(clipEntry.duration) || durationSec,
-                    motion
+                    effMotion
                   );
 
                   if (typeof targetDoc.rawClipsText === 'string' && clipEntry.imagePrompt) {
@@ -21244,12 +21547,16 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
                       clipEntry.imagePrompt
                     );
                   }
-                  targetDoc.updatedAt = Math.max(
-                    Date.now(),
-                    Number(targetDoc.updatedAt || 0) + 1,
-                    acceptedAt
-                  );
+                  // updatedAt is an ISO date: Number() of it was NaN, so the doc was stored with updatedAt null.
+                  targetDoc.updatedAt = new Date(
+                    Math.max(
+                      Date.now(),
+                      (Date.parse(String(targetDoc.updatedAt || '')) || 0) + 1,
+                      Number(acceptedAt) || 0
+                    )
+                  ).toISOString();
                   writeDocumentaries(allDocs, false);
+                  }
                 }
               }
             } catch {}
@@ -22539,7 +22846,19 @@ async function runArchiveAutoFill(docId: string, job: ArchiveAutoFillJob): Promi
         job.done++;
         continue;
       }
+      // The terms come from the copy read when the job started. If the scene's terms changed since (the user
+      // or another run), this run neither searches with the old ones nor writes them back.
+      const termsKey = JSON.stringify(terms);
+      const termsStillCurrent = (c: any) => {
+        const cur = Array.isArray(c?.archiveSearchTerms) ? c.archiveSearchTerms.filter(Boolean) : [];
+        return cur.length === 0 || JSON.stringify(cur) === termsKey;
+      };
+      if (!termsStillCurrent(fresh)) {
+        job.done++;
+        continue;
+      }
       patchArchiveClipInDocs(resolvedRoot, docId, docTitle, clipNumber, (c) => {
+        if (!termsStillCurrent(c)) return false;
         c.archiveSearchTerms = terms;
         c.archiveStatus = 'pending';
       });
@@ -22549,6 +22868,7 @@ async function runArchiveAutoFill(docId: string, job: ArchiveAutoFillJob): Promi
       } catch {}
       if (!search || (search.providerCalls > 0 && search.providerErrors === search.providerCalls)) {
         patchArchiveClipInDocs(resolvedRoot, docId, docTitle, clipNumber, (c) => {
+          if (!termsStillCurrent(c)) return false;
           c.archiveStatus = 'error';
         });
         job.failed++;
@@ -22557,7 +22877,13 @@ async function runArchiveAutoFill(docId: string, job: ArchiveAutoFillJob): Promi
         continue;
       }
       const top = search.candidates.slice(0, 6);
+      if (!termsStillCurrent(findDiskClipForArchive(resolvedRoot, docId, docTitle, clipNumber))) {
+        // The terms changed during the search: these candidates belong to the old ones.
+        job.done++;
+        continue;
+      }
       patchArchiveClipInDocs(resolvedRoot, docId, docTitle, clipNumber, (c) => {
+        if (!termsStillCurrent(c)) return false;
         c.archiveCandidates = top;
         if (!top.length) c.archiveStatus = 'none';
       });
@@ -36844,7 +37170,10 @@ interface PendingGeminiCommandItem {
 }
 
 const pendingGeminiCommands = new Map<string, PendingGeminiCommandItem>();
-const processedRemoteCommandIds = new Set<string>();
+// Remembered across restarts (server/persistedIdSet.ts): a command already run never runs again after a restart.
+const processedRemoteCommandIds = new PersistedIdSet(
+  path.join(HUELLAS_STORE_ROOT, 'doc-store', 'processed-commands.json')
+);
 
 function publishRemoteMacAck(payload: Record<string, any>) {
   fetch(REMOTE_MAC_ACK_URL, {
@@ -38077,6 +38406,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
   const text = String(req.body?.text || '');
   const trimmed = text.trim();
   if (remoteCommandId) pendingGeminiCommands.delete(remoteCommandId);
+  let stageResultNotSaved = false;
   const isError =
     trimmed.length < 400 &&
     /encountering an error|something went wrong|algo sali[oó] mal|se produjo un error|try something else/i.test(trimmed);
@@ -38526,12 +38856,20 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
         },
         updatedAt: new Date().toISOString(),
       };
-      writeDocumentaries(list);
-      console.log(`[RemoteGeminiStage] Resultado etapa ${stageNumber} (${fieldKey}, ${text.length} chars, partial=${isPartialContinuation}) guardado en ${docId}`);
-      await syncDocumentariesWithGitHubServer(false).catch(() => null);
+      if (writeDocumentaries(list)) {
+        console.log(`[RemoteGeminiStage] Resultado etapa ${stageNumber} (${fieldKey}, ${text.length} chars, partial=${isPartialContinuation}) guardado en ${docId}`);
+        await syncDocumentariesWithGitHubServer(false).catch(() => null);
+      } else {
+        stageResultNotSaved = true;
+      }
     }
   } catch (e) {
     console.warn('[RemoteGeminiStage] Error guardando resultado:', e);
+  }
+  if (stageResultNotSaved) {
+    // The data file could not be written (its full text is in not-saved/): the iPhone is not told it finished.
+    res.json({ ok: false, notSaved: true, error: 'documentaries.json unreadable; the answer is kept in not-saved/' });
+    return;
   }
   publishRemoteMacAck({
     commandId: remoteCommandId,
@@ -38757,6 +39095,8 @@ async function startRemoteMacRelayStream() {
 startRemoteMacRelayStream();
 
 let lastCheckedGitHubDocsSha = '';
+let gitHubDocsPullRetryAfterMs = 0;
+let gitHubDocsPullFailures = 0;
 let isCheckingGitHubDocsSha = false;
 async function checkGitHubRemoteRenameCommands() {
   if (isCheckingGitHubDocsSha) return;
@@ -38766,9 +39106,31 @@ async function checkGitHubRemoteRenameCommands() {
     const token = getLocalGitHubToken();
     if (!token) return;
     const sha = await getServerGitHubFileSha('data/documentaries.json', token);
-    if (sha && sha !== lastCheckedGitHubDocsSha) {
-      lastCheckedGitHubDocsSha = sha;
-      await syncDocumentariesWithGitHubServer(true);
+    // The GitHub version counts as seen only after a pull that worked; a failed one is retried (at most
+    // every 30 s), so a change from the iPhone or Pages is never skipped.
+    if (sha && sha !== lastCheckedGitHubDocsSha && Date.now() >= gitHubDocsPullRetryAfterMs) {
+      const pulled = await syncDocumentariesWithGitHubServer(true);
+      if (pulled?.synced) {
+        lastCheckedGitHubDocsSha = sha;
+        gitHubDocsPullRetryAfterMs = 0;
+        gitHubDocsPullFailures = 0;
+        if (githubPushPendingAtBoot) {
+          // A push was still pending when the server stopped: send it now that GitHub is merged in.
+          githubPushPendingAtBoot = false;
+          scheduleGitHubPush();
+        }
+      } else {
+        // Backoff 30 s, 60 s, 2 min … up to 15 min, so one bad blob never becomes a download loop.
+        gitHubDocsPullFailures++;
+        const waitMs = Math.min(15 * 60 * 1000, 30000 * 2 ** Math.min(gitHubDocsPullFailures - 1, 5));
+        gitHubDocsPullRetryAfterMs = Date.now() + waitMs;
+        console.warn(
+          `[CloudSync] GitHub pull failed (${gitHubDocsPullFailures} in a row: ${pulled?.error || 'unknown'}); next try in ${Math.round(waitMs / 1000)} s.`
+        );
+        if (gitHubDocsPullFailures === 5) {
+          notifyOwnerOnMac('No se pueden traer los cambios de GitHub (5 intentos fallidos). Los del iPhone pueden tardar.');
+        }
+      }
     }
     const docs = readDocumentaries();
     for (const d of docs) {
