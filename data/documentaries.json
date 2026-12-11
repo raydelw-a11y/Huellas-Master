@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-11T18:37:55.797Z",
-    "updatedAt": "2026-12-11T19:38:26.044Z",
+    "updatedAt": "2026-12-11T19:42:21.660Z",
     "topic": "Construcción del Titanic",
     "typology": "",
     "historicalTime": "1909-1912",
@@ -26,7 +26,8 @@
       "MOSTRAR_INTRO": false,
       "MOSTRAR_OUTRO": false,
       "PRODUCTION_LOCKED": "YES",
-      "PRODUCTION_LOCK_AT": "1797014275797"
+      "PRODUCTION_LOCK_AT": "1797014275797",
+      "GEMINI_CHAT_URL": "https://gemini.google.com/app/b75af51215637b7c"
     },
     "clips": [
       {
@@ -1487,7 +1488,13 @@
       "scenes": 65
     },
     "thumbnailPrompt": "",
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
+    "clip1Line1LocationTime": "",
+    "clip1Line2Hook": "",
+    "clip1OptionsRaw": "",
+    "geminiChatUrl": "https://gemini.google.com/app/b75af51215637b7c",
+    "geminiChatTitle": "Video 16 Construcción del Titanic",
+    "rawSunoText": "Track 1\nTrack Title: Iron Mist Over Belfast (1909)\nDuration: 2:03\nVideo Time Range: 00:00 - 02:03 (Clip 1 to Clip 15)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Low Bowed Cello Drone and Muted Irish Uilleann Pipe Bass] [00:12 Warm Documentary Underscore Below Voice] [Measured Double Bass Pulse and Subtle Hammered Dulcimer Texture] [01:05 Subtle Emotional Swell] [Deep Edwardian Chamber Strings Evoking Monumental Steel and Industrial Labor] [02:00 Gentle 3s Fade-Out Outro] [End - 2:03]\nStyle Prompt: 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, early twentieth-century Belfast industrial atmosphere (1909-1912), warm solo cello, deep contrabass, muted Edwardian chamber strings, subtle low Irish bodhran heartbeat, distant soft wooden flute harmonic, 72 BPM, solemn, monumental, gritty historical realism.\nScene Explanation: Abre directamente sobre el gancho inicial y acompaña la presentación del astillero brumoso de Belfast, los quince mil trabajadores entre hierro y humo de calderas, el riesgo en las alturas sin arneses y la promesa de desmontar los mitos románticos. Se retira en 02:03 para dejar una pausa sin música de 33 segundos (02:03 - 02:36) sobre el llamado del canal y la transición al estruendo del remachado.\nTrack 2\nTrack Title: Rivets of Glass and Mahogany\nDuration: 1:39\nVideo Time Range: 02:36 - 04:15 (Clip 20 to Clip 31)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Dry Plucked Double Bass and Muted Low Viola Ostinato] [00:10 Warm Documentary Underscore Below Voice] [Mechanical Bowed Cello Rhythm Under Shipyard and Corporate Tension] [00:55 Subtle Emotional Swell] [Refined Edwardian Salon Piano and Warm Low Strings Contrasting Luxury With Fragility] [01:36 Gentle 3s Fade-Out Outro] [End - 1:39]\nStyle Prompt: 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, 1911 Belfast and Edwardian British chamber score, warm felt upright piano, low-register string quartet, deep pizzicato contrabass, subtle muted bassoon, 78 BPM, investigative, tense, ironic contrast between industrial compromise and gilded opulence.\nScene Explanation: Entra en 02:36 tras un silencio musical de 33 segundos (02:03 - 02:36) para subrayar el lenguaje de señas de los remachadores, las decisiones corporativas sobre los materiales, la fragilidad del acero ante el agua gélida y el contraste con las cúpulas de cristal y maderas talladas. Se desvanece en 04:15 para abrir una brecha sin música de 49 segundos sobre la exigencia de seguridad de Alexander Carlisle.\nTrack 3\nTrack Title: Moonlit Wake of the North Atlantic\nDuration: 1:37\nVideo Time Range: 05:04 - 06:41 (Clip 38 to Clip 49)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Sustained Low Strings and Soft Concert Harp Arpeggios] [00:15 Warm Documentary Underscore Below Voice] [Flowing Edwardian Cello Melody Evoking the Southampton Departure and Calm Sea] [01:02 Darkening Tension Shift] [Deep Sub-Bass Drone and Restrained Low Tremolo Violas for the Night of April 14] [01:34 Gentle 3s Fade-Out Outro] [End - 1:37]\nStyle Prompt: 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, 1912 Edwardian maritime chamber ensemble, warm solo cello, gentle low concert harp, lush low-register strings, deep contrabass drone, subtle muted French horn, 68 BPM, hypnotic, bittersweet elegance shifting into cold nocturnal suspense.\nScene Explanation: Precedido por un silencio de 49 segundos sin música (04:15 - 05:04) que deja al desnudo el choque entre Carlisle y la White Star Line, este tema acompaña la renuncia del arquitecto, la partida desde Southampton el 10 de abril de 1912, la estela hipnótica bajo la luna y el quiebre de la ilusión en la sala de telégrafos la noche del 14 de abril. Cierra en 06:41 para dejar 44 segundos de Foley puro de estática y viento nocturno.\nTrack 4\nTrack Title: Silence Beneath the Ice (1912 Legacy)\nDuration: 1:30\nVideo Time Range: 07:25 - 08:55 (Clip 56 to Clip 65)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Deep Resonant Double Bass and Sparse Somber Felt Piano Chords] [00:15 Warm Documentary Underscore Below Voice] [Mournful Solo Cello Elegy Over Sustained Low Chamber Strings] [00:50 Subtle Emotional Swell] [Noble, Timeless Legato Strings Reflecting the Quiet Atlantic and Historical Memory] [01:27 Gentle 3s Fade-Out Outro] [End - 1:30]\nStyle Prompt: 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, 1912 British-Irish neoclassical documentary elegy, expressive solo cello, warm felt piano, deep sustained contrabass, muted low chamber strings, faint distant Irish low whistle tone in the closing cadence, 60 BPM, solemn, poignant, reflective historical finale.\nScene Explanation: Ingresa puntualmente en 07:25 tras una pausa sin música de 44 segundos (06:41 - 07:25) dedicada a los mensajes frívolos y a la advertencia vital del Californian. Esta pista final obligatoria de 1:30 sostiene el momento en que se silencia la última esperanza de rescate, la quietud actual del Atlántico, el lema final de Huellas de la Humanidad y el cierre visual hasta el segundo 08:55."
   },
   {
     "id": "doc-1796782682453-vv0i",
@@ -11267,8 +11274,11 @@
       "mixAudio": "/Users/raydelsantana/antigravity/Huellas Master/data/viral-clips/masters/doc-1797016208134-26af_mezcla_original.m4a",
       "scenes": 71
     },
-    "thumbnailPrompt": "",
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
+    "clip1Line1LocationTime": "",
+    "clip1Line2Hook": "",
+    "clip1OptionsRaw": "",
+    "thumbnailPrompt": ""
   },
   {
     "id": "doc-1797000399496-5479",
