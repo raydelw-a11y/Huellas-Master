@@ -1,5 +1,5 @@
 import { PRIMARY_LANGUAGE_PROMPT_NAME, docPrimaryLanguage, usesNeutralGraphics } from '../src/utils/docLanguage';
-import { properNamesRule } from '../src/utils/translationRules';
+import { properNamesRule, spellOutEnglishNumbers } from '../src/utils/translationRules';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -467,6 +467,11 @@ function splitByWeights(text: string, weights: number[], cjk: boolean): string[]
 }
 
 /** The .srt of another language: the same cues and times as the Spanish one, each sentence translated. */
+/** The subtitles as they are shown: in English, numbers in words (the voice already says them so; its text is not changed) */
+export function shownCues(lang: { code: string }, cues: Cue[]): Cue[] {
+  return lang.code === 'en' ? cues.map((c) => ({ ...c, text: spellOutEnglishNumbers(c.text) })) : cues;
+}
+
 export function buildTranslatedCues(sentences: Sentence[], translations: Record<string, string>, cjk: boolean): Cue[] {
   const out: Cue[] = [];
   for (const s of sentences) {
@@ -1668,7 +1673,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     );
     if (timedToVoice && timed) cues = timed.cues;
     const root = docRoot(doc);
-    writeFileWhole(outFile(root, lang, 'srt'), serializeSrtCues(cues));
+    writeFileWhole(outFile(root, lang, 'srt'), serializeSrtCues(shownCues(lang, cues)));
     patchCache(doc.id, lang.code, (c) => {
       c.srt = { cues: cues.length, baseFile: base.fileName, baseMtimeMs: base.mtimeMs, at: Date.now(), timedToVoice };
     });
@@ -2348,7 +2353,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       };
     });
     // The .srt on this voice's clock: each caption shows while the narrator says it
-    writeFileWhole(outFile(root, lang, 'srt'), serializeSrtCues(voiceCues));
+    writeFileWhole(outFile(root, lang, 'srt'), serializeSrtCues(shownCues(lang, voiceCues)));
     patchCache(doc.id, lang.code, (c) => {
       c.voiceCues = { at: Date.now(), baseMtimeMs: base.mtimeMs, cues: voiceCues };
       c.srt = { cues: voiceCues.length, baseFile: base.fileName, baseMtimeMs: base.mtimeMs, at: Date.now(), timedToVoice: true };

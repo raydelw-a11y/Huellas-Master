@@ -31949,6 +31949,10 @@ type ViralPreviewCut = { file: string; ranges: RenderTimeRange[]; builtAt: numbe
 const viralPreviewCuts = new Map<string, ViralPreviewCut>();
 let viralPreviewCutBuilding = '';
 const viralPreviewCutFailed = new Map<string, number>();
+// When each joined preview was last asked for: another device (the iPhone and the Mac's Chrome on the same clip
+// with its times a little apart) keeps its own while it uses it, instead of the two deleting each other's
+const viralPreviewCutUsedAt = new Map<string, number>();
+const VIRAL_PREVIEW_CUT_KEEP_MS = 30 * 60 * 1000;
 const VIRAL_PREVIEW_CUT_FPS = 30;
 function viralPreviewCutPlan(t: ViralTramoMeta, parts: RenderTimeRange[]) {
   const skip = viralTramoSkipRanges(t.ranges);
@@ -31975,7 +31979,10 @@ function viralPreviewCutFor(t: ViralTramoMeta, parts: RenderTimeRange[]): ViralP
     .slice(0, 12);
   const key = `${t.id}__cut_${hash}`;
   const done = viralPreviewCuts.get(key);
-  if (done && fs.existsSync(done.file)) return done;
+  if (done && fs.existsSync(done.file)) {
+    viralPreviewCutUsedAt.set(key, Date.now());
+    return done;
+  }
   if (viralPreviewCutBuilding || Date.now() - (viralPreviewCutFailed.get(key) || 0) < 10 * 60 * 1000) return null;
   const tramoFile = viralTramoVideoFile(t.id);
   if (!fs.existsSync(tramoFile)) return null;
@@ -32066,9 +32073,16 @@ function viralPreviewCutFor(t: ViralTramoMeta, parts: RenderTimeRange[]): ViralP
     }
     try {
       fs.renameSync(next, file);
-      // Older cuts of this stretch (the clip's times were nudged) go
+      viralPreviewCutUsedAt.set(key, Date.now());
+      // Older cuts of this stretch (the clip's times were nudged) go, unless one was made or asked for in the last
+      // half hour (another device may be playing it)
       for (const name of fs.readdirSync(VIRAL_TRAMOS_DIR)) {
         if (name.startsWith(`${t.id}__cut_`) && name !== `${key}.mp4`) {
+          const otherKey = name.replace(/\.next\.mp4$|\.mp4$/, '');
+          const lastUse = Math.max(viralPreviewCutUsedAt.get(otherKey) || 0, viralPreviewCuts.get(otherKey)?.builtAt || 0);
+          if (!name.endsWith('.next.mp4') && Date.now() - lastUse < VIRAL_PREVIEW_CUT_KEEP_MS) continue;
+          if (name.endsWith('.next.mp4') && viralPreviewCutBuilding) continue;
+          viralPreviewCutUsedAt.delete(otherKey);
           viralPreviewCuts.delete(name.replace(/\.mp4$/, ''));
           try {
             fs.unlinkSync(path.join(VIRAL_TRAMOS_DIR, name));
