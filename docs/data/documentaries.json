@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T01:47:31.385Z",
+    "updatedAt": "2026-12-11T01:48:01.397Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796953651385",
+      "PROMPTS_RESTORED_AT": "1796953681397",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -2383,7 +2383,7 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1796950890816,
+        "videoDiscardOverriddenAt": 1796953594225,
         "reviewedUpdatedAt": 1796953640107
       },
       {
@@ -2413,7 +2413,7 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1796950799540,
+        "videoDiscardOverriddenAt": 1796952753296,
         "reviewedUpdatedAt": 1796952803527
       },
       {
@@ -2743,7 +2743,11 @@
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoSavedFileName": "34_generate_a_video_in_16_9_b5d43b45_4K.mp4",
         "videoSavedAt": 1796952415702,
-        "reviewedUpdatedAt": 1796952774808
+        "reviewedUpdatedAt": 1796952774808,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796952346707
       },
       {
         "id": "clip-35-1796794678953-35",
@@ -2764,7 +2768,11 @@
         "promptUpdatedAt": 1796952266551,
         "videoSavedFileName": "35_generate_a_video_in_16_9_21da8616_4K.mp4",
         "videoSavedAt": 1796952527031,
-        "reviewedUpdatedAt": 1796952776044
+        "reviewedUpdatedAt": 1796952776044,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796952511703
       },
       {
         "id": "clip-36-1796794678953-36",
@@ -2815,7 +2823,11 @@
         "promptUpdatedAt": 1796952131118,
         "videoSavedFileName": "37_generate_a_video_in_16_9_4a1f8bd3_4K.mp4",
         "videoSavedAt": 1796952552312,
-        "reviewedUpdatedAt": 1796952790888
+        "reviewedUpdatedAt": 1796952790888,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796952537511
       },
       {
         "id": "clip-38-1796794678953-38",
@@ -5811,6 +5823,49 @@
         "h": 720,
         "boxes": [],
         "at": 1796951910402
+      },
+      "20_generate_a_video_in_16_9_05a9f704_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796953653907
+      },
+      "21_generate_a_video_in_16_9_f41523dc_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796953658905
+      },
+      "22_generate_a_video_in_16_9_dd72515e_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            28.7,
+            0,
+            54.8,
+            44
+          ]
+        ],
+        "at": 1796953663629
+      },
+      "23_generate_a_video_in_16_9_a1d1809f_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796953668699
+      },
+      "24_generate_a_video_in_16_9_229fb1cd_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796953673793
+      },
+      "25_generate_a_video_in_16_9_1dcd9c01_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796953681306
       }
     },
     "docGraphics": [
@@ -7419,11 +7474,8 @@
       "mixAudio": "/Users/raydelsantana/antigravity/Huellas Master/data/viral-clips/masters/doc-1796945292538-6544_mezcla_original.m4a",
       "scenes": 62
     },
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "clip1Line1LocationTime": "",
-    "clip1Line2Hook": "",
-    "clip1OptionsRaw": "",
-    "thumbnailPrompt": ""
+    "thumbnailPrompt": "",
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
   },
   {
     "id": "doc-1793066748998-7if4",
