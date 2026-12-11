@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T00:01:35.953Z",
+    "updatedAt": "2026-12-11T00:02:50.141Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796947295953",
+      "PROMPTS_RESTORED_AT": "1796947370141",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -5302,7 +5302,23 @@
           "World Trade Center underground platform"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1796947295953
+        "archiveUpdatedAt": 1796947370141,
+        "archiveCandidates": [
+          {
+            "provider": "wikimedia_commons",
+            "title": "Pioneer RQ-2A UAV - DPLA - 39ae1debb9104de2cf6865743a07d180 (page 5)",
+            "author": "Pioneer UAV, Inc",
+            "year": "1985",
+            "license": "CC0",
+            "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+            "sourceUrl": "https://commons.wikimedia.org/wiki/File:Pioneer_RQ-2A_UAV_-_DPLA_-_39ae1debb9104de2cf6865743a07d180_(page_5).jpg",
+            "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/a/a0/Pioneer_RQ-2A_UAV_-_DPLA_-_39ae1debb9104de2cf6865743a07d180_%28page_5%29.jpg",
+            "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/Pioneer_RQ-2A_UAV_-_DPLA_-_39ae1debb9104de2cf6865743a07d180_%28page_5%29.jpg/960px-Pioneer_RQ-2A_UAV_-_DPLA_-_39ae1debb9104de2cf6865743a07d180_%28page_5%29.jpg",
+            "width": 2000,
+            "height": 1333,
+            "searchTerm": "World Trade Center PATH station train"
+          }
+        ]
       },
       {
         "id": "clip-178-1796936864891-rmxc",
