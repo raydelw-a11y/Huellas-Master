@@ -6950,7 +6950,9 @@
         "videoSavedFileName": "180_generate_a_video_in_16_9_2dd45124_4K.mp4",
         "videoSavedAt": 1797028358634,
         "videoAuditStatus": "approved",
-        "videoDiscardOverriddenAt": 1797028346336
+        "videoDiscardOverriddenAt": 1797028346336,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-181-1796936864898-ktnv",
