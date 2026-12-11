@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T18:19:02.620Z",
+    "updatedAt": "2026-12-11T18:20:15.763Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797013142620",
+      "PROMPTS_RESTORED_AT": "1797013215763",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -7241,6 +7241,67 @@
         "h": 720,
         "boxes": [],
         "at": 1797013142541
+      },
+      "91_generate_a_video_in_16_9_fa768a9e_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797013161310
+      },
+      "92_generate_a_video_in_16_9_d1c43859_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797013176948
+      },
+      "93_generate_a_video_in_16_9_5cd5c1c0_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797013186111
+      },
+      "94_generate_a_video_in_16_9_45242c8c_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797013192764
+      },
+      "95_generate_a_video_in_16_9_05e75733_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            30.6,
+            22.7,
+            37.8,
+            37.8
+          ],
+          [
+            17.9,
+            20.1,
+            25.2,
+            35.3
+          ],
+          [
+            1.4,
+            19.2,
+            8.3,
+            33.6
+          ]
+        ],
+        "at": 1797013201605
+      },
+      "96_generate_a_video_in_16_9_159d46a8_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797013208047
+      },
+      "97_generate_a_video_in_16_9_18e3dab6_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797013215661
       }
     },
     "docGraphics": [
