@@ -1,0 +1,263 @@
+{
+  "docId": "doc-1796945292538-6544",
+  "savedAt": 1796947420589,
+  "selectedClipId": "vc-1796947418582-0",
+  "selectedClipAt": 1796947418787,
+  "youtubeUrl": "https://youtu.be/T8BdFd4Zm7Q",
+  "docStyle": {
+    "titleFont": "bebas_neue",
+    "captionFont": "barlow_condensed",
+    "titleColor": "#F5EFE6",
+    "titleAccentColor": "#E5A93C",
+    "captionColor": "#F5EFE6",
+    "captionActiveColor": "#E5A93C",
+    "texture": "grain",
+    "textureAmount": 20,
+    "outline": "thin",
+    "shadow": "wide",
+    "titleAnimation": "rise",
+    "captionAnimation": "highlight",
+    "titleShrink": "slow",
+    "captionEdge": "soft",
+    "source": "gemini",
+    "reason": "La tipografía condensada y vertical evoca la altura de la Torre Norte en 1976, mientras que los tonos mármol travertino y bronce cálido con grano fílmico reflejan el lujo setentero de Windows on the World."
+  },
+  "clipSpeed": 1.2,
+  "clips": [
+    {
+      "id": "vc-1796947418582-0",
+      "rank": 1,
+      "title": "Cooking Without Fire at 1,300 Feet as the Tower Swayed",
+      "viralityScore": 98,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Une dos curiosidades sensoriales extraordinarias: la prohibición total del gas en la cocina y las ondas en el café cuando el edificio oscilaba con el viento.",
+      "structureMode": "continuous",
+      "startSec": 297.31,
+      "endSec": 393.43,
+      "durationSec": 89.6,
+      "segments": [
+        {
+          "startSec": 297.31,
+          "endSec": 347.43
+        },
+        {
+          "startSec": 354,
+          "endSec": 393.43
+        }
+      ],
+      "hookBannerText": "FLOOR 107, 1976: NO FIRE AND SWAYING COFFEE CUPS",
+      "socialCaption": "Atop New York's North Tower, 60 chefs at Windows on the World cooked soufflés and aged steaks without a single open flame due to strict safety laws. On stormy days, the skyscraper's dampers let the building sway gently, sending ripples across coffee cups and making hanging glasses chime. How did the staff maintain white-glove service inside a moving dining room?",
+      "hashtags": "#ExtremeEngineering #CommercialKitchen #IconicSkyscrapers #NorthTower #KitchenSecrets",
+      "pinnedComment": "☕ How would you react if you saw ripples moving across your coffee cup while dining 1,300 feet in the air?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Cocinar sin fuego a 400 metros mientras la torre se balanceaba",
+          "hookBannerText": "PISO 107, 1976: COCINA SIN FUEGO Y CAFÉ EN MOVIMIENTO",
+          "socialCaption": "En el piso 107 de la Torre Norte de Nueva York, 60 cocineros preparaban suflés y carnes maduradas sin una sola llama de gas por estrictas normas de seguridad. Además, en los días de tormenta atlántica, la torre oscilaba con el viento haciendo vibrar las copas y creando ondas en el café. ¿Cómo mantenían la etiqueta impecable en un comedor que se movía con el cielo?",
+          "hashtags": "#IngenieriaExtrema #CocinaIndustrial #RascacielosHistoricos #TorreNorte #SecretosDeCocina",
+          "pinnedComment": "☕ ¿Cómo reaccionarías si vieras ondas moviéndose en tu taza de café mientras cenas a 400 metros de altura?"
+        },
+        "en": {
+          "title": "Cooking Without Fire at 1,300 Feet as the Tower Swayed",
+          "hookBannerText": "FLOOR 107, 1976: NO FIRE AND SWAYING COFFEE CUPS",
+          "socialCaption": "Atop New York's North Tower, 60 chefs at Windows on the World cooked soufflés and aged steaks without a single open flame due to strict safety laws. On stormy days, the skyscraper's dampers let the building sway gently, sending ripples across coffee cups and making hanging glasses chime. How did the staff maintain white-glove service inside a moving dining room?",
+          "hashtags": "#ExtremeEngineering #CommercialKitchen #IconicSkyscrapers #NorthTower #KitchenSecrets",
+          "pinnedComment": "☕ How would you react if you saw ripples moving across your coffee cup while dining 1,300 feet in the air?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796947418587-1",
+      "rank": 2,
+      "title": "Priceless Menus and Pocketless Vests at Windows on the World",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Cada detalle de etiqueta —chaquetas prestadas, chalecos sin bolsillos, menús sin cifras y auriculares contra críticos— genera asombro inmediato y debate en comentarios.",
+      "structureMode": "continuous",
+      "startSec": 401.7,
+      "endSec": 493.19,
+      "durationSec": 79.9,
+      "segments": [
+        {
+          "startSec": 401.7,
+          "endSec": 443.84
+        },
+        {
+          "startSec": 455.47,
+          "endSec": 493.19
+        }
+      ],
+      "hookBannerText": "NEW YORK, 1976: PRICELESS MENUS AND SECRET EARPIECES",
+      "socialCaption": "Etiquette at New York's Windows on the World reached theatrical heights in the 1970s. Waiters wore vests with no outer pockets, only the host received a menu with prices, and maîtres d' used discreet earpieces to spot undercover food critics. What was life actually like behind the swinging doors guests never got to see?",
+      "hashtags": "#ExtremeEtiquette #SeventiesLuxury #LegendaryRestaurants #TableProtocol #WorldCuriosities",
+      "pinnedComment": "🍽️ Would you enjoy being handed a menu with no prices as a guest, or would you rather know what everything costs?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Menús sin precios y chalecos sin bolsillos en Windows on the World",
+          "hookBannerText": "NUEVA YORK, 1976: MENÚS SIN PRECIOS Y ESPÍAS EN SALA",
+          "socialCaption": "El protocolo de Windows on the World en la Torre Norte de Nueva York llegaba a extremos casi teatrales en los años setenta. Los camareros usaban chalecos sin bolsillos exteriores, solo el anfitrión veía los precios en la carta y los maîtres usaban auriculares para detectar críticos gastronómicos encubiertos. ¿Qué ocurría realmente detrás de las puertas que los clientes nunca veían?",
+          "hashtags": "#EtiquetaExtrema #LujoSetentero #RestaurantesMiticos #ProtocoloDeMesa #CuriosidadesDelMundo",
+          "pinnedComment": "🍽️ ¿Te gustaría que te dieran un menú sin precios cuando te invitan a cenar, o preferirías saber cuánto cuesta cada plato?"
+        },
+        "en": {
+          "title": "Priceless Menus and Pocketless Vests at Windows on the World",
+          "hookBannerText": "NEW YORK, 1976: PRICELESS MENUS AND SECRET EARPIECES",
+          "socialCaption": "Etiquette at New York's Windows on the World reached theatrical heights in the 1970s. Waiters wore vests with no outer pockets, only the host received a menu with prices, and maîtres d' used discreet earpieces to spot undercover food critics. What was life actually like behind the swinging doors guests never got to see?",
+          "hashtags": "#ExtremeEtiquette #SeventiesLuxury #LegendaryRestaurants #TableProtocol #WorldCuriosities",
+          "pinnedComment": "🍽️ Would you enjoy being handed a menu with no prices as a guest, or would you rather know what everything costs?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796947418590-2",
+      "rank": 3,
+      "title": "New York 1976: Riding 107 Floors in 58 Seconds to Dinner",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Combina un dato físico impactante sobre la presión en los oídos con un detalle arquitectónico ingenioso que atrapa desde los primeros segundos.",
+      "structureMode": "continuous",
+      "startSec": 98.06,
+      "endSec": 185.82,
+      "durationSec": 87.8,
+      "hookBannerText": "NORTH TOWER, 1976: 107 FLOORS IN JUST 58 SECONDS",
+      "socialCaption": "In 1976, reaching Windows on the World atop New York's North Tower meant boarding pressurized Otis express elevators racing at 25 miles per hour. The sudden drop in air pressure popped guests' ears right before revealing Warren Platner's terraced dining room where every table had a clear Hudson River view. How did they even operate a full restaurant kitchen that high in the sky?",
+      "hashtags": "#TwinTowers #NewYork #ClassicArchitecture #ExpressElevators #UrbanHistory",
+      "pinnedComment": "🛗 Would you have braved a 58-second elevator ride up 107 floors with your ears popping the whole way?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Nueva York 1976: Subir 107 pisos en 58 segundos al restaurante",
+          "hookBannerText": "TORRE NORTE, 1976: 107 PISOS EN SOLO 58 SEGUNDOS",
+          "socialCaption": "En 1976, llegar al restaurante Windows on the World en la Torre Norte de Nueva York exigía tomar ascensores expresos a 40 kilómetros por hora. El cambio de presión hacía chasquear los oídos antes de revelar un salón escalonado diseñado por Warren Platner para que ninguna mesa perdiera la vista al río Hudson. ¿Cómo lograron que funcionara una cocina industrial completa a semejante altura?",
+          "hashtags": "#TorresGemelas #NuevaYork #ArquitecturaIconica #AscensoresExpresos #HistoriaUrbana",
+          "pinnedComment": "🛗 ¿Te habrías atrevido a subir 107 pisos en menos de un minuto sintiendo el cambio de presión en los oídos?"
+        },
+        "en": {
+          "title": "New York 1976: Riding 107 Floors in 58 Seconds to Dinner",
+          "hookBannerText": "NORTH TOWER, 1976: 107 FLOORS IN JUST 58 SECONDS",
+          "socialCaption": "In 1976, reaching Windows on the World atop New York's North Tower meant boarding pressurized Otis express elevators racing at 25 miles per hour. The sudden drop in air pressure popped guests' ears right before revealing Warren Platner's terraced dining room where every table had a clear Hudson River view. How did they even operate a full restaurant kitchen that high in the sky?",
+          "hashtags": "#TwinTowers #NewYork #ClassicArchitecture #ExpressElevators #UrbanHistory",
+          "pinnedComment": "🛗 Would you have braved a 58-second elevator ride up 107 floors with your ears popping the whole way?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796947418592-3",
+      "rank": 4,
+      "title": "The Secret 106th Floor and Its 50,000-Bottle Sky Cellar",
+      "viralityScore": 93,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Revela un nivel poco conocido del World Trade Center con una cifra asombrosa de botellas suspendidas a 400 metros de altura.",
+      "structureMode": "continuous",
+      "startSec": 209.55,
+      "endSec": 297.19,
+      "durationSec": 87.6,
+      "hookBannerText": "WORLD TRADE CENTER, 1976: 50,000 WINES IN THE SKY",
+      "socialCaption": "Just beneath the bustling 107th-floor dining room of New York's North Tower, Windows on the World hid a discreet world on floor 106. It housed a climate-controlled sky cellar with over 50,000 bottles from France, Italy, and California alongside Kevin Zraly's famous wine school. What other hidden rules kept this luxury outpost running every single day?",
+      "hashtags": "#WineCellar #SkylineDining #SeventiesManhattan #FineDining #HiddenHistory",
+      "pinnedComment": "🍷 Did you know the 106th floor of the Twin Towers held a climate-controlled cellar with over 50,000 bottles of wine?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "El piso 106 secreto y la cava de 50,000 vinos en el cielo",
+          "hookBannerText": "WORLD TRADE CENTER, 1976: 50,000 VINOS EN EL CIELO",
+          "socialCaption": "Debajo del famoso comedor del piso 107 de la Torre Norte en Nueva York, el piso 106 de Windows on the World guardaba un espacio mucho más reservado. Allí funcionaba una cava climatizada con más de 50,000 botellas de Francia, Italia y California junto a la escuela de vinos de Kevin Zraly. ¿Qué otras reglas invisibles regían el servicio diario en esta ciudadela aérea?",
+          "hashtags": "#MundoDelVino #BodegaAerea #ManhattanSetentas #AltaGastronomia #DatosInsolitos",
+          "pinnedComment": "🍷 ¿Sabías que en el piso 106 de las Torres Gemelas existía una bodega climatizada con más de 50,000 botellas?"
+        },
+        "en": {
+          "title": "The Secret 106th Floor and Its 50,000-Bottle Sky Cellar",
+          "hookBannerText": "WORLD TRADE CENTER, 1976: 50,000 WINES IN THE SKY",
+          "socialCaption": "Just beneath the bustling 107th-floor dining room of New York's North Tower, Windows on the World hid a discreet world on floor 106. It housed a climate-controlled sky cellar with over 50,000 bottles from France, Italy, and California alongside Kevin Zraly's famous wine school. What other hidden rules kept this luxury outpost running every single day?",
+          "hashtags": "#WineCellar #SkylineDining #SeventiesManhattan #FineDining #HiddenHistory",
+          "pinnedComment": "🍷 Did you know the 106th floor of the Twin Towers held a climate-controlled cellar with over 50,000 bottles of wine?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1796947418593-4",
+      "rank": 5,
+      "title": "Planes Outside the Window and Backstage Life in the North Tower",
+      "viralityScore": 92,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Ofrece un contraste visual y humano muy emotivo entre los diplomáticos cenando a la altura de los aviones y los trabajadores que sostenían el lugar hasta el amanecer.",
+      "structureMode": "continuous",
+      "startSec": 501.93,
+      "endSec": 586.79,
+      "durationSec": 84.9,
+      "hookBannerText": "NORTH TOWER, 1976-2001: TWO WORLDS 1,300 FEET UP",
+      "socialCaption": "For 25 years atop Manhattan, Windows on the World was a place of striking daily contrasts. While diplomats dined by candlelight watching commercial planes glide past at window level, crews behind the drywall hauled tons of supplies and cleaned through the night until sunrise. What turned this sky-high restaurant into an unforgettable symbol of the 20th century?",
+      "hashtags": "#DailyLife #HistoricalMemory #TwentiethCentury #AmericanHistory #ManhattanSkyline",
+      "pinnedComment": "✈️ What strikes you more: dining while watching planes pass at window level, or the invisible overnight crew that kept it all running?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Aviones en la ventana y la vida oculta tras Windows on the World",
+          "hookBannerText": "TORRE NORTE, 1976-2001: DOS MUNDOS A 400 METROS",
+          "socialCaption": "Durante 25 años en la cima de Manhattan, Windows on the World mostró contrastes difíciles de imaginar hoy. Mientras diplomáticos cenaban a la luz de las velas viendo pasar aviones a la altura de las ventanas, detrás de las paredes de yeso decenas de trabajadores movían toneladas de suministros hasta el amanecer. ¿Qué hizo que este restaurante se convirtiera en un símbolo irrepetible del siglo XX?",
+          "hashtags": "#VidaCotidiana #MemoriaHistorica #SigloVeinte #HistoriaAmericana #CimaDeManhattan",
+          "pinnedComment": "✈️ ¿Qué te impresiona más: cenar viendo aviones a la altura de tu ventana o el trabajo nocturno invisible que lo hacía posible?"
+        },
+        "en": {
+          "title": "Planes Outside the Window and Backstage Life in the North Tower",
+          "hookBannerText": "NORTH TOWER, 1976-2001: TWO WORLDS 1,300 FEET UP",
+          "socialCaption": "For 25 years atop Manhattan, Windows on the World was a place of striking daily contrasts. While diplomats dined by candlelight watching commercial planes glide past at window level, crews behind the drywall hauled tons of supplies and cleaned through the night until sunrise. What turned this sky-high restaurant into an unforgettable symbol of the 20th century?",
+          "hashtags": "#DailyLife #HistoricalMemory #TwentiethCentury #AmericanHistory #ManhattanSkyline",
+          "pinnedComment": "✈️ What strikes you more: dining while watching planes pass at window level, or the invisible overnight crew that kept it all running?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
