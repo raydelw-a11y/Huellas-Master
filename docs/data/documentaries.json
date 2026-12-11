@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T19:30:24.331Z",
+    "updatedAt": "2026-12-11T19:30:37.639Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797017424331",
+      "PROMPTS_RESTORED_AT": "1797017299925",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -4941,7 +4941,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "103_generate_a_video_in_16_9_135e2d93_4K.mp4",
-        "videoSavedAt": 1797017424329
+        "videoSavedAt": 1797017409103,
+        "videoDiscardOverriddenAt": 1797017409103
       },
       {
         "id": "clip-104-1796794678957-104",
@@ -5051,13 +5052,16 @@
         "videoPrompt": "Clip 108: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at ground-level with a lateral tracking shot gliding low beside the polished leather shoes and swinging briefcases of a representative group of 6 anonymous 1999 commuters striding briskly across the gleaming terrazzo concourse floor. Solid, non-deforming terrazzo floor tiles and base trim with rigid 3D architectural geometry, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp synchronous tapping of leather heels and soles against stone floor, swish of wool coat hems. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_108_generate_a_video_in_16_9",
         "narrationSegment": "unison across the terrazzo floor, briefcases swing past wool coats, and scarcely anyone pauses to think about the six stacked",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "promptUpdatedAt": 1797010105767
+        "promptUpdatedAt": 1797010105767,
+        "videoSavedFileName": "108_generate_a_video_in_16_9_e00a8c9f_4K.mp4",
+        "videoSavedAt": 1797017437638,
+        "videoDiscardOverriddenAt": 1797017437638
       },
       {
         "id": "clip-109-1796794678957-109",
@@ -6559,7 +6563,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "174_generate_a_video_in_16_9_003f7eef_4K.mp4",
-        "videoSavedAt": 1797017287811
+        "videoSavedAt": 1797017287811,
+        "videoDiscardOverriddenAt": 1797017128746,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-175-1796936864885-vftn",
@@ -6685,7 +6693,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "178_generate_a_video_in_16_9_29d950ab_4K.mp4",
-        "videoSavedAt": 1797017287811
+        "videoSavedAt": 1797017287811,
+        "videoDiscardOverriddenAt": 1797017216616,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-179-1796936864893-oazp",
@@ -6738,7 +6750,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "181_generate_a_video_in_16_9_77a9c73d_4K.mp4",
-        "videoSavedAt": 1797017424329
+        "videoSavedAt": 1797017299924,
+        "videoDiscardOverriddenAt": 1797017299924,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-182-1796936864900-n6fs",
@@ -6757,7 +6773,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "182_generate_a_video_in_16_9_de015796_4K.mp4",
-        "videoSavedAt": 1797017424329
+        "videoSavedAt": 1797017325537,
+        "videoDiscardOverriddenAt": 1797017325537
       }
     ],
     "capcutRawSrt": "",
@@ -9586,11 +9603,8 @@
       "mixAudio": "/Users/raydelsantana/antigravity/Huellas Master/data/viral-clips/masters/doc-1797016208134-26af_mezcla_original.m4a",
       "scenes": 71
     },
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "clip1Line1LocationTime": "",
-    "clip1Line2Hook": "",
-    "clip1OptionsRaw": "",
-    "thumbnailPrompt": ""
+    "thumbnailPrompt": "",
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
   },
   {
     "id": "doc-1797014275797-0d88",
