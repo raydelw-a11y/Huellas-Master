@@ -154,3 +154,98 @@ test('a delete made on GitHub Pages goes into doc-tombstones.json in the same pu
   assert.deepEqual(JSON.parse(store.get('huellas_master_pending_tombstones_v1') || '[]'), []);
   assert.ok(sync.getLocalDeletedDocIds().includes('doc-old'));
 });
+
+test('a tombstone superseded by a newer undelete in the same file does not count', () => {
+  store.clear();
+  sync.applyServerTombstones({ tombstones: [], undeleted: [] });
+  sync.applyServerTombstones({
+    tombstones: [{ id: 'doc-u', deletedAt: '2026-12-11T10:00:00.000Z' }],
+    undeleted: [{ id: 'doc-u', undeletedAt: '2026-12-11T11:00:00.000Z' }],
+  });
+  assert.deepEqual(sync.getLocalDeletedDocIds(), []);
+});
+
+async function pushWithFakeGitHub(remoteTombsBody: string | null, tombsStatus = 200) {
+  const blobs: string[] = [];
+  let treeBody: any = null;
+  const realFetch = globalThis.fetch;
+  (globalThis as any).fetch = async (url: string, init?: any) => {
+    const u = String(url);
+    const json = (body: unknown, status = 200) =>
+      new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+    if (u.includes('/git/ref/heads/')) return json({ object: { sha: 'c0' } });
+    if (u.includes('/git/commits/c0')) return json({ tree: { sha: 't0' } });
+    if (u.includes('/git/trees/t0')) {
+      return json({
+        tree: [
+          { path: 'data/documentaries.json', sha: 'docs-sha' },
+          ...(remoteTombsBody !== null ? [{ path: 'data/doc-tombstones.json', sha: 'tombs-sha' }] : []),
+        ],
+      });
+    }
+    if (u.includes('/git/blobs/docs-sha')) return json(JSON.stringify([{ id: 'doc-keep', title: 'Keep' }]));
+    if (u.includes('/git/blobs/tombs-sha')) return json(remoteTombsBody ?? '', tombsStatus);
+    if (u.endsWith('/git/blobs') && init?.method === 'POST') {
+      blobs.push(JSON.parse(init.body).content);
+      return json({ sha: `new-blob-${blobs.length}` });
+    }
+    if (u.endsWith('/git/trees') && init?.method === 'POST') {
+      treeBody = JSON.parse(init.body);
+      return json({ sha: 't1' });
+    }
+    if (u.endsWith('/git/commits') && init?.method === 'POST') return json({ sha: 'c1' });
+    if (u.includes('/git/refs/heads/') && init?.method === 'PATCH') return json({ ok: true });
+    return json({}, 404);
+  };
+  try {
+    const result = await sync.pushDocumentariesToGitHub([
+      { id: 'doc-keep', title: 'Keep', updatedAt: '2026-12-12T00:00:00Z' } as any,
+    ]);
+    return { result, blobs, treeBody };
+  } finally {
+    (globalThis as any).fetch = realFetch;
+  }
+}
+
+test('GitHub Pages never rewrites a tombstones file it could not read; the delete stays pending', async () => {
+  store.clear();
+  sync.applyServerTombstones({ tombstones: [], undeleted: [] });
+  store.set('huellas_master_gh_token', 'test-token');
+  sync.queueRemoteTombstone('doc-z', 'Z');
+  const { result, treeBody } = await pushWithFakeGitHub('server error', 500);
+  assert.deepEqual(result, { synced: true });
+  const paths = (treeBody?.tree || []).map((e: any) => e.path);
+  assert.ok(!paths.includes('data/doc-tombstones.json'));
+  assert.deepEqual(
+    JSON.parse(store.get('huellas_master_pending_tombstones_v1') || '[]').map((t: any) => t.id),
+    ['doc-z']
+  );
+});
+
+test('a pending delete older than an undelete on the Mac is dropped; a newer re-delete is added', async () => {
+  store.clear();
+  sync.applyServerTombstones({ tombstones: [], undeleted: [] });
+  store.set('huellas_master_gh_token', 'test-token');
+  sync.queueRemoteTombstone('doc-r', 'R');
+  const pendingAt = JSON.parse(store.get('huellas_master_pending_tombstones_v1')!)[0].deletedAt;
+  const later = new Date(Date.parse(pendingAt) + 60000).toISOString();
+  const earlier = new Date(Date.parse(pendingAt) - 60000).toISOString();
+  // Undeleted on the Mac after this device's delete: dropped, nothing pushed for it.
+  let run = await pushWithFakeGitHub(
+    JSON.stringify({ tombstones: [{ id: 'doc-r', deletedAt: earlier }], undeleted: [{ id: 'doc-r', undeletedAt: later }] })
+  );
+  assert.ok(!(run.treeBody?.tree || []).some((e: any) => e.path === 'data/doc-tombstones.json'));
+  assert.deepEqual(JSON.parse(store.get('huellas_master_pending_tombstones_v1') || '[]'), []);
+  // Deleted again on this device after an older undelete: the new delete is written.
+  sync.queueRemoteTombstone('doc-r', 'R');
+  const twoMinAgo = new Date(Date.now() - 120000).toISOString();
+  const oneMinAgo = new Date(Date.now() - 60000).toISOString();
+  run = await pushWithFakeGitHub(
+    JSON.stringify({ tombstones: [{ id: 'doc-r', deletedAt: twoMinAgo }], undeleted: [{ id: 'doc-r', undeletedAt: oneMinAgo }] })
+  );
+  const tombsBlob = run.blobs.find((b) => b.includes('"tombstones"'));
+  assert.ok(tombsBlob);
+  const file = JSON.parse(tombsBlob!);
+  assert.equal(file.tombstones.filter((t: any) => t.id === 'doc-r').length, 1);
+  assert.ok(Date.parse(file.tombstones.find((t: any) => t.id === 'doc-r').deletedAt) > Date.parse(oneMinAgo));
+});

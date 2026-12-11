@@ -1948,7 +1948,20 @@ function idsFromTombstoneList(list: unknown): string[] {
  */
 export function applyServerTombstones(answer: any, opts?: { addOnly?: boolean }): string[] {
   if (!answer || typeof answer !== 'object' || !Array.isArray(answer.tombstones)) return [];
-  const next = new Set(idsFromTombstoneList(answer.tombstones));
+  // A tombstone that a newer undelete in the same answer supersedes does not count (a GitHub file can carry
+  // both after a GitHub Pages device pushed an older pending delete).
+  const undeletedAt = new Map<string, number>();
+  for (const u of Array.isArray(answer.undeleted) ? answer.undeleted : []) {
+    if (u && typeof u === 'object' && typeof u.id === 'string') {
+      undeletedAt.set(u.id, Math.max(undeletedAt.get(u.id) || 0, Date.parse(String(u.undeletedAt || '')) || 0));
+    }
+  }
+  const live = (answer.tombstones as any[]).filter((t) => {
+    if (!t || typeof t !== 'object') return true;
+    const u = undeletedAt.get(t.id);
+    return !u || (Date.parse(String(t.deletedAt || '')) || 0) > u;
+  });
+  const next = new Set(idsFromTombstoneList(live));
   // A possibly stale copy (raw.githubusercontent.com, the Pages static file) only adds tombstones.
   if (opts?.addOnly) for (const id of serverTombstoneIds) next.add(id);
   const undeleted = opts?.addOnly ? [] : idsFromTombstoneList(answer.undeleted);
@@ -2021,15 +2034,23 @@ function withPendingRemoteTombstones(remoteFile: any): { file: any; added: strin
     remoteFile && typeof remoteFile === 'object' && !Array.isArray(remoteFile)
       ? remoteFile
       : { tombstones: Array.isArray(remoteFile) ? remoteFile : [] };
-  const tombstones: any[] = Array.isArray(base.tombstones) ? [...base.tombstones] : [];
-  const known = new Set(idsFromTombstoneList(tombstones));
+  let tombstones: any[] = Array.isArray(base.tombstones) ? [...base.tombstones] : [];
+  const undeleted: any[] = Array.isArray(base.undeleted) ? base.undeleted : [];
+  const at = (v: unknown) => Date.parse(String(v || '')) || 0;
   const added: string[] = [];
   for (const t of pending) {
-    if (known.has(t.id)) continue;
+    const pendingAt = at(t.deletedAt);
+    const remoteDeletedAt = Math.max(0, ...tombstones.filter((x) => x?.id === t.id).map((x) => at(x?.deletedAt)));
+    const remoteUndeletedAt = Math.max(0, ...undeleted.filter((x) => x?.id === t.id).map((x) => at(x?.undeletedAt)));
+    // Undeleted on the Mac after this device deleted it: the owner's undelete wins, the pending delete is dropped.
+    if (remoteUndeletedAt >= pendingAt) continue;
+    // Already deleted there (and not undeleted since): nothing to add.
+    if (remoteDeletedAt > remoteUndeletedAt) continue;
+    tombstones = tombstones.filter((x) => x?.id !== t.id);
     tombstones.push({ id: t.id, deletedAt: t.deletedAt, ...(t.title ? { title: t.title } : {}), by: 'github-pages' });
     added.push(t.id);
   }
-  return { file: { tombstones, undeleted: Array.isArray(base.undeleted) ? base.undeleted : [] }, added };
+  return { file: { tombstones, undeleted }, added };
 }
 
 function mergeTwoDocumentaryObjects(
@@ -3342,7 +3363,10 @@ export async function fetchRemoteDocumentariesFromGitHub(opts?: {
         `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/data/doc-tombstones.json?t=${Date.now()}`,
         { cache: 'no-store' }
       );
-      if (tRes.ok) applyServerTombstones(await tRes.json(), { addOnly: true });
+      // A possibly stale copy: if it added anything, GitHub's own file is read again on the next poll.
+      if (tRes.ok && applyServerTombstones(await tRes.json(), { addOnly: true }).length > 0) {
+        lastAppliedRemoteTombstonesSha = null;
+      }
     } catch {}
     const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/data/documentaries.json?t=${Date.now()}`;
     const res = await fetch(rawUrl, { cache: 'no-store' });
@@ -3358,8 +3382,12 @@ export async function fetchRemoteDocumentariesFromGitHub(opts?: {
   try {
     try {
       const tRes = await fetch(`data/doc-tombstones.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (tRes.ok && (tRes.headers.get('content-type') || '').includes('json')) {
-        applyServerTombstones(await tRes.json(), { addOnly: true });
+      if (
+        tRes.ok &&
+        (tRes.headers.get('content-type') || '').includes('json') &&
+        applyServerTombstones(await tRes.json(), { addOnly: true }).length > 0
+      ) {
+        lastAppliedRemoteTombstonesSha = null;
       }
     } catch {}
     const relRes = await fetch(`data/documentaries.json?t=${Date.now()}`, { cache: 'no-store' });
@@ -3384,6 +3412,7 @@ async function fetchRemoteDocsBlobForBrowserPush(
   remoteRawText: string | null;
   /** data/doc-tombstones.json on GitHub (null when absent or unreadable). */
   remoteTombstones?: any;
+  remoteTombstonesUnreadable?: boolean;
 }> {
   const refRes = await fetch(
     `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/ref/heads/${GITHUB_BRANCH}?t=${Date.now()}`,
@@ -3430,6 +3459,8 @@ async function fetchRemoteDocsBlobForBrowserPush(
     ? treeData.tree.find((t: any) => t?.path === 'data/doc-tombstones.json' && t?.sha)
     : null;
   let remoteTombstones: any = null;
+  // The file exists but could not be read: this push must not rewrite it (it would drop every other delete).
+  let remoteTombstonesUnreadable = false;
   if (tombsEntry) {
     try {
       const tRes = await fetch(
@@ -3439,14 +3470,22 @@ async function fetchRemoteDocsBlobForBrowserPush(
           cache: 'no-store',
         }
       );
-      if (tRes.ok) {
-        remoteTombstones = JSON.parse(await tRes.text());
-        applyServerTombstones(remoteTombstones);
-      }
-    } catch {}
+      if (!tRes.ok) throw new Error(`HTTP ${tRes.status}`);
+      remoteTombstones = JSON.parse(await tRes.text());
+      applyServerTombstones(remoteTombstones);
+    } catch {
+      remoteTombstonesUnreadable = true;
+    }
   }
   if (!entry) {
-    return { latestCommitSha, baseTreeSha, remoteDocs: [], remoteRawText: null, remoteTombstones };
+    return {
+      latestCommitSha,
+      baseTreeSha,
+      remoteDocs: [],
+      remoteRawText: null,
+      remoteTombstones,
+      remoteTombstonesUnreadable,
+    };
   }
 
   const blobRes = await fetch(
@@ -3467,7 +3506,7 @@ async function fetchRemoteDocsBlobForBrowserPush(
   if (!Array.isArray(parsed)) {
     throw new Error('Remote documentaries blob is not an array');
   }
-  return { latestCommitSha, baseTreeSha, remoteDocs: parsed, remoteRawText, remoteTombstones };
+  return { latestCommitSha, baseTreeSha, remoteDocs: parsed, remoteRawText, remoteTombstones, remoteTombstonesUnreadable };
 }
 
 export async function pushDocumentariesToGitHub(
@@ -3487,11 +3526,12 @@ export async function pushDocumentariesToGitHub(
 
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const { latestCommitSha, baseTreeSha, remoteDocs, remoteRawText, remoteTombstones } =
+        const { latestCommitSha, baseTreeSha, remoteDocs, remoteRawText, remoteTombstones, remoteTombstonesUnreadable } =
           await fetchRemoteDocsBlobForBrowserPush(ghToken, headers);
-        // This device's deletes made on GitHub Pages go into the tombstones file in the same commit.
-        const pendingTombs = withPendingRemoteTombstones(remoteTombstones);
-        const pendingIds = readPendingRemoteTombstones().map((t) => t.id);
+        // This device's deletes made on GitHub Pages go into the tombstones file in the same commit (never when
+        // GitHub's file could not be read: they stay pending for the next push).
+        const pendingTombs = remoteTombstonesUnreadable ? null : withPendingRemoteTombstones(remoteTombstones);
+        const pendingIds = remoteTombstonesUnreadable ? [] : readPendingRemoteTombstones().map((t) => t.id);
 
         const mergedList =
           remoteDocs.length > 0

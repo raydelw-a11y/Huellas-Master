@@ -33,7 +33,8 @@ export interface TombstonesFileShape {
   undeleted: DocUndelete[];
 }
 
-const UNDELETED_IN_ANSWERS_MS = 30 * 24 * 3600 * 1000;
+// Undeletes stay listed for a year, so a device that was away for weeks still shows the doc again.
+const UNDELETED_IN_ANSWERS_MS = 365 * 24 * 3600 * 1000;
 
 function ms(iso: unknown): number {
   const n = Date.parse(String(iso || ''));
@@ -145,7 +146,7 @@ export class DocTombstones {
     };
   }
 
-  /** The file published on GitHub (both data paths): live tombstones plus the undeletes of the last 30 days. */
+  /** The file published on GitHub (both data paths): live tombstones plus the undeletes of the last year. */
   toPublicJson(): string {
     const cutoff = this.now() - UNDELETED_IN_ANSWERS_MS;
     const shape: TombstonesFileShape = {

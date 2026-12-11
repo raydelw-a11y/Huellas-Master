@@ -85,7 +85,7 @@ test('the public file lists live tombstones and recent undeletes, and parses bac
   const shape = parseTombstonesFile(JSON.parse(t.toPublicJson()));
   assert.deepEqual(shape.tombstones.map((x) => [x.id, x.title]), [['doc-1', 'Uno']]);
   assert.deepEqual(shape.undeleted.map((x) => x.id), ['doc-2']);
-  now += 31 * 24 * 3600 * 1000;
+  now += 366 * 24 * 3600 * 1000;
   assert.deepEqual(parseTombstonesFile(JSON.parse(t.toPublicJson())).undeleted, []);
 });
 

@@ -426,6 +426,8 @@ const docTombstones = new DocTombstones(
   path.join(HUELLAS_STORE_ROOT, 'doc-store', 'tombstones.json'),
   path.join(HUELLAS_STORE_ROOT, 'deleted')
 );
+/** The local docs/data copy last written by writeDocumentaries (skips re-reading the 9 MB file when unchanged). */
+let lastWrittenPublicDocsJson = '';
 const docsFileGuard = new DocsFileGuard(DOCS_FILE, {
   loadNewestBackupText: () => docBackups.newestText(),
   hasAnyBackup: () => docBackups.hasAny(),
@@ -1607,10 +1609,14 @@ function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
     const docsDataDir = path.join(process.cwd(), 'docs', 'data');
     if (fs.existsSync(docsDataDir) && Array.isArray(sanitizedList)) {
       const docsTarget = path.join(docsDataDir, 'documentaries.json');
-      const publicJson = buildPublicDocsJson(sanitizedList);
-      const currentDocsDisk = fs.existsSync(docsTarget) ? fs.readFileSync(docsTarget, 'utf8') : '';
-      if (currentDocsDisk !== publicJson) {
-        writeFileAtomicUtf8(docsTarget, publicJson);
+      // One pass (the list is already sanitized), with the strip mode taken from the full JSON's size.
+      const publicJson = buildPublicDocsJson(sanitizedList, { alreadySanitized: true, fullLength: jsonStr.length });
+      if (publicJson !== lastWrittenPublicDocsJson || !fs.existsSync(docsTarget)) {
+        const currentDocsDisk = fs.existsSync(docsTarget) ? fs.readFileSync(docsTarget, 'utf8') : '';
+        if (currentDocsDisk !== publicJson) {
+          writeFileAtomicUtf8(docsTarget, publicJson);
+        }
+        lastWrittenPublicDocsJson = publicJson;
       }
     }
   } catch {}
@@ -1645,16 +1651,23 @@ function stripPublicHeavyImages(doc: any): any {
   return { ...doc, ...(refs !== undefined ? { references: refs } : {}), ...(clips !== undefined ? { clips } : {}) };
 }
 
-/** The bytes GitHub gets at data/ and docs/data/documentaries.json, also written to the local docs/data copy. */
-function buildPublicDocsJson(list: any[]): string {
+/**
+ * The bytes GitHub gets at data/ and docs/data/documentaries.json, also written to the local docs/data copy.
+ * With `fullLength` (the size of the unstripped JSON) the strip mode is chosen up front: one pass, not two.
+ */
+function buildPublicDocsJson(
+  list: any[],
+  opts: { alreadySanitized?: boolean; fullLength?: number } = {}
+): string {
   const build = (stripReferenceImages: boolean) =>
     JSON.stringify(
-      stripHeavyMediaForGitHubServer(list, stripReferenceImages)
+      stripHeavyMediaForGitHubServer(list, stripReferenceImages, Boolean(opts.alreadySanitized))
         .map(stripPublicHeavyImages)
         .map(normalizeServerNanoBananaCasing),
       null,
       2
     );
+  if (typeof opts.fullLength === 'number') return build(opts.fullLength > 3500000);
   const full = build(false);
   return full.length > 3500000 ? build(true) : full;
 }
@@ -2713,8 +2726,12 @@ function mergeServerDocObjects(winner: any, other: any) {
   return { ...baseWinner, clips: mergedClips };
 }
 
-function stripHeavyMediaForGitHubServer(list: any[], stripReferenceImages = false): any[] {
-  return (list || []).map(sanitizeServerDocAudioUrls).map((doc: any) => ({
+function stripHeavyMediaForGitHubServer(
+  list: any[],
+  stripReferenceImages = false,
+  alreadySanitized = false
+): any[] {
+  return (alreadySanitized ? list || [] : (list || []).map(sanitizeServerDocAudioUrls)).map((doc: any) => ({
     ...doc,
     ...(stripReferenceImages &&
     typeof doc.thumbnailImageUrl === 'string' &&
@@ -2942,6 +2959,12 @@ function gitBlobSha(content: string): string {
   return crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
 }
 
+/**
+ * GitHub's tombstones file when it changed since the last ingest (null when absent or already ingested). A file
+ * that exists but cannot be fetched makes the whole pull/push fail (retried later): pushing without it would
+ * overwrite a delete made on GitHub Pages and bring that doc back. Only a file that fails to parse twice is treated
+ * as broken: its bytes go to foreign/ and this Mac's copy replaces it.
+ */
 async function fetchRemoteTombstonesFromTree(treeData: any, token: string): Promise<unknown | null> {
   const shas: Record<string, string> = {};
   for (const t of Array.isArray(treeData?.tree) ? treeData.tree : []) {
@@ -2950,19 +2973,29 @@ async function fetchRemoteTombstonesFromTree(treeData: any, token: string): Prom
   remoteTombstonesShas = shas;
   const sha = shas['data/doc-tombstones.json'];
   if (!sha || sha === lastIngestedRemoteTombstonesSha) return null;
+  const res = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${sha}`, {
+    headers: {
+      Accept: 'application/vnd.github.raw+json',
+      Authorization: `token ${token}`,
+      'User-Agent': 'HuellasMaster-Studio',
+    },
+  });
+  if (!res.ok) throw new Error(`Tombstones blob fetch failed (${res.status})`);
+  const text = await res.text();
   try {
-    const res = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${sha}`, {
-      headers: {
-        Accept: 'application/vnd.github.raw+json',
-        Authorization: `token ${token}`,
-        'User-Agent': 'HuellasMaster-Studio',
-      },
-    });
-    if (!res.ok) return null;
-    const parsed = JSON.parse(await res.text());
+    const parsed = JSON.parse(text);
     lastIngestedRemoteTombstonesSha = sha;
     return parsed;
-  } catch {
+  } catch (e: any) {
+    const failures = (unparseableRemoteBlobs.get(`tombs:${sha}`) || 0) + 1;
+    unparseableRemoteBlobs.set(`tombs:${sha}`, failures);
+    if (failures < 2) throw new Error(`Tombstones blob unreadable (${e?.message || e})`);
+    try {
+      const keptPath = path.join(HUELLAS_STORE_ROOT, 'foreign', `github-doc-tombstones-${sha}.json`);
+      if (!fs.existsSync(keptPath)) writeAtomicDurable(keptPath, text);
+    } catch {}
+    console.error(`[DocTombstones] GitHub tombstones file ${sha} is unreadable; kept in foreign/, it will be replaced.`);
+    lastIngestedRemoteTombstonesSha = sha;
     return null;
   }
 }
@@ -2992,15 +3025,21 @@ async function buildTombstonesTreeEntries(
   const hasLocal = docTombstones.ids().length > 0 || docTombstones.forAnswers().undeleted.length > 0;
   if (!hasRemote && !hasLocal) return [];
   if (TOMBSTONES_PATHS.every((p) => remoteTombstonesShas[p] === sha)) return [];
-  const blobRes = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ content: json, encoding: 'utf-8' }),
-  });
-  if (!blobRes.ok) throw new Error(`Tombstones blob create failed (${blobRes.status})`);
-  const blobSha = String((await blobRes.json())?.sha || '');
-  if (!blobSha) throw new Error('Tombstones blob create missing SHA');
-  return TOMBSTONES_PATHS.map((p) => ({ path: p, mode: '100644', type: 'blob', sha: blobSha }));
+  // A failed upload never holds back the documentaries: the file differs, so the next push tries it again.
+  try {
+    const blobRes = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ content: json, encoding: 'utf-8' }),
+    });
+    if (!blobRes.ok) throw new Error(`HTTP ${blobRes.status}`);
+    const blobSha = String((await blobRes.json())?.sha || '');
+    if (!blobSha) throw new Error('missing SHA');
+    return TOMBSTONES_PATHS.map((p) => ({ path: p, mode: '100644', type: 'blob', sha: blobSha }));
+  } catch (e: any) {
+    console.warn('[DocTombstones] Tombstones upload to GitHub failed:', e?.message || e);
+    return [];
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -3112,6 +3151,10 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           scheduleGitHubPush();
         }
         if (Array.isArray(remoteList) && remoteList.length > 0) {
+          if (remoteList.some((d: any) => docTombstones.has(d?.id))) {
+            // GitHub still lists a deleted documentary (an old page pushed it): a push replaces that list.
+            scheduleGitHubPush();
+          }
           const latestLocalList = readDocumentaries();
           mergedList = mergeServerDocumentariesLists(latestLocalList, remoteList);
           if (JSON.stringify(mergedList) !== JSON.stringify(latestLocalList)) {

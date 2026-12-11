@@ -318,7 +318,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '04:58 PM - 12/11/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:51 PM - 12/11/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -2044,6 +2044,9 @@ export default function App() {
   const [activeDocId, setActiveDocId] = useState<string | null>(() => {
     return localStorage.getItem('huellas_master_active_doc') || null;
   });
+  // This tab's open documentary, for listeners registered once (the localStorage copy is shared by all tabs).
+  const activeDocIdRef = useRef<string | null>(activeDocId);
+  activeDocIdRef.current = activeDocId;
   // «Este documental se borró en otro dispositivo» (shown when the open documentary was deleted elsewhere)
   const [deletedElsewhereNotice, setDeletedElsewhereNotice] = useState<string>('');
   const [activeStage, setActiveStage] = useState<number>(() => {
@@ -4876,12 +4879,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   };
 
   // A documentary deleted on another device (server tombstones): it leaves this page's list and caches at once.
-  // If it was the open one, the page leaves it (no stand-in documentary is mounted) and says why.
+  // If it was the one open in THIS tab (not the shared localStorage choice, which is the last tab's), the tab goes
+  // back to the documentaries list, so the editor never keeps working on a stand-in, and says why.
   useEffect(
     () =>
       onServerTombstonesAdded((ids) => {
         const gone = new Set(ids);
-        const openId = localStorage.getItem('huellas_master_active_doc');
+        const openId = activeDocIdRef.current;
         if (openId && gone.has(openId)) {
           setActiveDocId(null);
           setMainView('dashboard');
