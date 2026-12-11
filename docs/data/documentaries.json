@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T22:06:29.752Z",
+    "updatedAt": "2026-12-11T22:06:46.318Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797026789752",
+      "PROMPTS_RESTORED_AT": "1797026806318",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -5966,13 +5966,15 @@
         "videoPrompt": "Clip 143: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot from an over-the-shoulder angle with a slow dolly-in as the 45-year-old vault custodian in a dark grey suit checks a metal security seal on a bullion crate resting on a floor scale while the 38-year-old armored-car supervisor looks on calmly inside the subterranean Level B-4 transfer vestibule in 1999. Solid, non-deforming steel cages, floor scale, and concrete walls with rigid 3D architectural geometry, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet metallic click of seal inspection, soft pen check on clipboard, hushed fluorescent vault vestibule tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_143_generate_a_video_in_16_9",
         "narrationSegment": "through the subterranean service docks to deliver and transfer physical metal backing futures contracts traded on the New York",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "promptUpdatedAt": 1797010105767
+        "promptUpdatedAt": 1797010105767,
+        "videoSavedFileName": "143_generate_a_video_in_16_9_a2d2c5b4_4K.mp4",
+        "videoSavedAt": 1797026806317
       },
       {
         "id": "clip-144-1796794752800-144",
@@ -5984,12 +5986,14 @@
         "videoPrompt": "Clip 144: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot from a high angle with a slow tilt downward revealing neat rows of locked steel-mesh vault cages packed with gleaming silver and gold bullion pallets deep beneath 4 World Trade Center in 1999. Solid, non-deforming steel cages, concrete floors, and bullion bars with rigid 3D architectural geometry. Steady continuous cool vault lighting with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed cavernous silence and faint climate-controlled air hum inside the subterranean depository. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_144_generate_a_video_in_16_9",
         "narrationSegment": "Mercantile Exchange. [pausa: 1.5s] The bullion stored down here does not belong solely to the bank; it is owned by individual",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "144_generate_a_video_in_16_9_4c67fcd3_4K.mp4",
+        "videoSavedAt": 1797026806317
       },
       {
         "id": "clip-145-1796794752800-145",
