@@ -6,7 +6,7 @@ const ROOT = process.cwd();
 const DATA_DOCS_PATH = path.join(ROOT, 'data', 'documentaries.json');
 const PUBLIC_DOCS_PATH = path.join(ROOT, 'docs', 'data', 'documentaries.json');
 
-let atomicCounter = 0;
+let atomicCounter = 0; // used by the tts sidecar copies below
 function writeFileAtomicUtf8(targetPath, content) {
   const dir = path.dirname(targetPath);
   fs.mkdirSync(dir, { recursive: true });
@@ -110,23 +110,53 @@ if (!Array.isArray(docs) || docs.length === 0) {
   process.exit(1);
 }
 
-const cleanedDataDocs = docs.map((d) => sanitizeDoc(d, { stripHeavyMedia: false }));
-const cleanedDataJson = JSON.stringify(cleanedDataDocs, null, 2);
-if (rawDataText.trim() !== cleanedDataJson.trim()) {
-  writeFileAtomicUtf8(DATA_DOCS_PATH, cleanedDataJson + '\n');
-  console.log(`[sync-public-docs] Normalized URLs/productionType/casing in data/documentaries.json`);
+// Since the sync plan's phase P0.3 this script never writes data/documentaries.json or
+// docs/data/documentaries.json: the Mac's server owns both (it writes the public copy with the same bytes it
+// pushes to GitHub). Rewriting them here made every build re-pull the whole list and let worktree builds commit
+// stale copies. It only reports what the old normalization would have changed (a drift report).
+const drift = [];
+for (const d of docs) {
+  const clean = sanitizeDoc(d, { stripHeavyMedia: false });
+  if (JSON.stringify(clean) !== JSON.stringify(d)) drift.push(`data/: ${d?.id} (${d?.title || ''})`);
 }
-
-const publicDocs = cleanedDataDocs.map((d) => sanitizeDoc(d, { stripHeavyMedia: true }));
-const publicJson = JSON.stringify(publicDocs, null, 2) + '\n';
-const existingPublic = fs.existsSync(PUBLIC_DOCS_PATH) ? fs.readFileSync(PUBLIC_DOCS_PATH, 'utf8') : '';
-if (existingPublic !== publicJson) {
-  writeFileAtomicUtf8(PUBLIC_DOCS_PATH, publicJson);
+if (fs.existsSync(PUBLIC_DOCS_PATH)) {
+  try {
+    const publicDocs = JSON.parse(fs.readFileSync(PUBLIC_DOCS_PATH, 'utf8'));
+    if (!Array.isArray(publicDocs)) {
+      drift.push('docs/data/documentaries.json is not a list');
+    } else {
+      const ids = (list) => list.map((d) => d?.id).join(',');
+      if (ids(publicDocs) !== ids(docs)) drift.push('docs/data/documentaries.json has other documentaries than data/');
+      // An empty videoFrames list is harmless (Gate 5 J4 only refuses non-empty ones): not reported.
+      const withoutEmptyFrames = (doc) => ({
+        ...doc,
+        clips: Array.isArray(doc?.clips)
+          ? doc.clips.map((c) => {
+              if (!c || !Array.isArray(c.videoFrames) || c.videoFrames.length > 0) return c;
+              const { videoFrames: _empty, ...rest } = c;
+              return rest;
+            })
+          : doc?.clips,
+      });
+      for (const d of publicDocs) {
+        const clean = sanitizeDoc(d, { stripHeavyMedia: true });
+        if (JSON.stringify(clean) !== JSON.stringify(withoutEmptyFrames(d))) {
+          drift.push(`docs/data/: ${d?.id} (${d?.title || ''})`);
+        }
+      }
+    }
+  } catch (err) {
+    drift.push(`docs/data/documentaries.json unreadable: ${err.message}`);
+  }
+}
+if (drift.length > 0) {
   console.log(
-    `[sync-public-docs] Updated docs/data/documentaries.json (${publicDocs.length} projects, stripped heavy media).`
+    `[sync-public-docs] Not rewritten (the server owns these files). Differences with the old normalization:\n  ${drift
+      .slice(0, 20)
+      .join('\n  ')}`
   );
 } else {
-  console.log(`[sync-public-docs] docs/data/documentaries.json already in sync (${publicDocs.length} projects).`);
+  console.log(`[sync-public-docs] data/ and docs/data/ documentaries.json look normalized (${docs.length} projects).`);
 }
 
 const DATA_TTS_DIR = path.join(ROOT, 'data', 'tts-files');

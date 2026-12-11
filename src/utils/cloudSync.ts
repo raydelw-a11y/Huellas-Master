@@ -1887,7 +1887,17 @@ export function saveLocalCachedDocumentaries(list: DocumentaryProject[]) {
   }
 }
 
-export function getLocalDeletedDocIds(): string[] {
+// ---------------------------------------------------------------------------------------------------------------
+// Deleted documentaries (sync plan §2.9). Two sources, unioned only when merging:
+// - this device's own deletes, persisted in localStorage (LOCAL_DELETED_IDS_KEY);
+// - the server's tombstones (answers of /api/version, /api/status, /api/cloud/sync, or data/doc-tombstones.json
+//   on GitHub), kept in memory only and replaced by each answer, so an undelete on the Mac shows the doc again.
+// ---------------------------------------------------------------------------------------------------------------
+const PENDING_REMOTE_TOMBSTONES_KEY = 'huellas_master_pending_tombstones_v1';
+let serverTombstoneIds = new Set<string>();
+const serverTombstoneListeners = new Set<(addedIds: string[]) => void>();
+
+function readPersistedDeletedDocIds(): string[] {
   try {
     const raw = localStorage.getItem(LOCAL_DELETED_IDS_KEY);
     if (!raw) return [];
@@ -1898,12 +1908,128 @@ export function getLocalDeletedDocIds(): string[] {
   }
 }
 
+/** Every id a merge must leave out: this device's deletes plus the server's tombstones. */
+export function getLocalDeletedDocIds(): string[] {
+  const persisted = readPersistedDeletedDocIds();
+  if (serverTombstoneIds.size === 0) return persisted;
+  return Array.from(new Set([...persisted, ...serverTombstoneIds]));
+}
+
 export function markLocalDeletedDocId(id: string) {
   try {
-    const existing = new Set(getLocalDeletedDocIds());
+    const existing = new Set(readPersistedDeletedDocIds());
     existing.add(id);
     localStorage.setItem(LOCAL_DELETED_IDS_KEY, JSON.stringify(Array.from(existing)));
   } catch {}
+}
+
+function unmarkLocalDeletedDocIds(ids: string[]) {
+  if (ids.length === 0) return;
+  try {
+    const drop = new Set(ids);
+    const persisted = readPersistedDeletedDocIds();
+    const kept = persisted.filter((id) => !drop.has(id));
+    if (kept.length !== persisted.length) localStorage.setItem(LOCAL_DELETED_IDS_KEY, JSON.stringify(kept));
+  } catch {}
+}
+
+function idsFromTombstoneList(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((t: any) => (typeof t === 'string' ? t : t?.id))
+    .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0);
+}
+
+/**
+ * Takes the server's tombstones from an answer ({tombstones, undeleted}) or from the GitHub file (same shape).
+ * An answer without a `tombstones` list (an older server) changes nothing. Ids the server undeleted (or no longer
+ * lists) also leave this device's persisted list, so the doc shows again here too. Listeners hear the newly
+ * deleted ids. Returns them.
+ */
+export function applyServerTombstones(answer: any, opts?: { addOnly?: boolean }): string[] {
+  if (!answer || typeof answer !== 'object' || !Array.isArray(answer.tombstones)) return [];
+  const next = new Set(idsFromTombstoneList(answer.tombstones));
+  // A possibly stale copy (raw.githubusercontent.com, the Pages static file) only adds tombstones.
+  if (opts?.addOnly) for (const id of serverTombstoneIds) next.add(id);
+  const undeleted = opts?.addOnly ? [] : idsFromTombstoneList(answer.undeleted);
+  // Only an explicit undelete takes an id off this device's own list (a copy that merely lacks it may be stale).
+  unmarkLocalDeletedDocIds(undeleted.filter((id) => !next.has(id)));
+  const added = Array.from(next).filter((id) => !serverTombstoneIds.has(id));
+  serverTombstoneIds = next;
+  if (added.length > 0) {
+    for (const listener of serverTombstoneListeners) {
+      try {
+        listener(added);
+      } catch {}
+    }
+  }
+  return added;
+}
+
+/** Called with the ids the server deleted since the last answer. Returns the unsubscribe function. */
+export function onServerTombstonesAdded(listener: (addedIds: string[]) => void): () => void {
+  serverTombstoneListeners.add(listener);
+  return () => {
+    serverTombstoneListeners.delete(listener);
+  };
+}
+
+interface PendingRemoteTombstone {
+  id: string;
+  deletedAt: string;
+  title?: string;
+}
+
+function readPendingRemoteTombstones(): PendingRemoteTombstone[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PENDING_REMOTE_TOMBSTONES_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((t: any) => t && typeof t.id === 'string' && t.id) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A delete made on GitHub Pages (cloud mode): it goes into data/doc-tombstones.json with this device's next push,
+ * so the Mac and every other tab delete it too (otherwise the Mac's union merge brings it back).
+ */
+export function queueRemoteTombstone(id: string, title?: string) {
+  if (!id) return;
+  try {
+    const pending = readPendingRemoteTombstones().filter((t) => t.id !== id);
+    pending.push({ id, deletedAt: new Date().toISOString(), ...(title ? { title: String(title).slice(0, 300) } : {}) });
+    localStorage.setItem(PENDING_REMOTE_TOMBSTONES_KEY, JSON.stringify(pending));
+  } catch {}
+}
+
+function clearPendingRemoteTombstones(ids: string[]) {
+  if (ids.length === 0) return;
+  try {
+    const drop = new Set(ids);
+    localStorage.setItem(
+      PENDING_REMOTE_TOMBSTONES_KEY,
+      JSON.stringify(readPendingRemoteTombstones().filter((t) => !drop.has(t.id)))
+    );
+  } catch {}
+}
+
+/** The GitHub tombstones file plus this device's pending deletes, or null when nothing needs adding. */
+function withPendingRemoteTombstones(remoteFile: any): { file: any; added: string[] } | null {
+  const pending = readPendingRemoteTombstones();
+  if (pending.length === 0) return null;
+  const base =
+    remoteFile && typeof remoteFile === 'object' && !Array.isArray(remoteFile)
+      ? remoteFile
+      : { tombstones: Array.isArray(remoteFile) ? remoteFile : [] };
+  const tombstones: any[] = Array.isArray(base.tombstones) ? [...base.tombstones] : [];
+  const known = new Set(idsFromTombstoneList(tombstones));
+  const added: string[] = [];
+  for (const t of pending) {
+    if (known.has(t.id)) continue;
+    tombstones.push({ id: t.id, deletedAt: t.deletedAt, ...(t.title ? { title: t.title } : {}), by: 'github-pages' });
+    added.push(t.id);
+  }
+  return { file: { tombstones, undeleted: Array.isArray(base.undeleted) ? base.undeleted : [] }, added };
 }
 
 function mergeTwoDocumentaryObjects(
@@ -3131,22 +3257,47 @@ export function mergeDocumentariesLists(
   return applyStoredClipReviewStateToDocs(sorted);
 }
 
-async function getGitHubFileSha(filePath: string, token: string): Promise<string | null> {
+/** name → blob sha of the files in a GitHub folder (null when the listing failed). */
+async function getGitHubDirShas(dirPath: string, token: string): Promise<Record<string, string> | null> {
   try {
-    const dirPath = filePath.includes('/') ? filePath.split('/').slice(0, -1).join('/') : '';
-    const fileName = filePath.split('/').pop() || filePath;
     const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${dirPath}?ref=${GITHUB_BRANCH}&t=${Date.now()}`;
     const headers: Record<string, string> = { Accept: 'application/vnd.github+json' };
     if (token) headers['Authorization'] = `token ${token}`;
     const res = await fetch(url, { headers, cache: 'no-store' });
     if (!res.ok) return null;
     const items = await res.json();
-    if (Array.isArray(items)) {
-      const found = items.find((it: any) => it && it.name === fileName);
-      return found?.sha || null;
+    if (!Array.isArray(items)) return null;
+    const out: Record<string, string> = {};
+    for (const it of items) {
+      if (it && typeof it.name === 'string' && typeof it.sha === 'string') out[it.name] = it.sha;
     }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+let lastAppliedRemoteTombstonesSha: string | null = null;
+
+/** Reads data/doc-tombstones.json from GitHub when its sha changed ('' = the file does not exist). */
+async function applyRemoteTombstonesFromSha(sha: string, token: string): Promise<void> {
+  if (sha === lastAppliedRemoteTombstonesSha) return;
+  if (!sha) {
+    lastAppliedRemoteTombstonesSha = '';
+    applyServerTombstones({ tombstones: [], undeleted: [] });
+    return;
+  }
+  try {
+    const headers: Record<string, string> = { Accept: 'application/vnd.github.raw+json' };
+    if (token) headers['Authorization'] = `token ${token}`;
+    const res = await fetch(
+      `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${sha}?t=${Date.now()}`,
+      { headers, cache: 'no-store' }
+    );
+    if (!res.ok) return;
+    applyServerTombstones(JSON.parse(await res.text()));
+    lastAppliedRemoteTombstonesSha = sha;
   } catch {}
-  return null;
 }
 
 export async function fetchRemoteDocumentariesFromGitHub(opts?: {
@@ -3160,7 +3311,10 @@ export async function fetchRemoteDocumentariesFromGitHub(opts?: {
 
   // 1. Try GitHub Blob API (0-second cache delay, supports up to 100 MB)
   try {
-    const sha = await getGitHubFileSha('data/documentaries.json', ghToken);
+    // One listing of data/ gives the list's sha and the deleted documentaries file's sha (no extra request).
+    const shas = await getGitHubDirShas('data', ghToken);
+    if (shas) await applyRemoteTombstonesFromSha(shas['doc-tombstones.json'] || '', ghToken);
+    const sha = shas?.['documentaries.json'] || null;
     if (sha) {
       if (opts?.skipIfSha && sha === opts.skipIfSha) return null;
       const blobUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${sha}?t=${Date.now()}`;
@@ -3183,6 +3337,13 @@ export async function fetchRemoteDocumentariesFromGitHub(opts?: {
 
   // 2. Try raw.githubusercontent.com
   try {
+    try {
+      const tRes = await fetch(
+        `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/data/doc-tombstones.json?t=${Date.now()}`,
+        { cache: 'no-store' }
+      );
+      if (tRes.ok) applyServerTombstones(await tRes.json(), { addOnly: true });
+    } catch {}
     const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/data/documentaries.json?t=${Date.now()}`;
     const res = await fetch(rawUrl, { cache: 'no-store' });
     if (res.ok) {
@@ -3193,8 +3354,14 @@ export async function fetchRemoteDocumentariesFromGitHub(opts?: {
     console.warn('GitHub Raw fallback:', e);
   }
 
-  // 3. Try relative static file on GitHub Pages (docs/data/documentaries.json)
+  // 3. Try relative static file on GitHub Pages (docs/data/documentaries.json, docs/data/doc-tombstones.json)
   try {
+    try {
+      const tRes = await fetch(`data/doc-tombstones.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (tRes.ok && (tRes.headers.get('content-type') || '').includes('json')) {
+        applyServerTombstones(await tRes.json(), { addOnly: true });
+      }
+    } catch {}
     const relRes = await fetch(`data/documentaries.json?t=${Date.now()}`, { cache: 'no-store' });
     if (relRes.ok) {
       const parsed = await relRes.json();
@@ -3215,13 +3382,15 @@ async function fetchRemoteDocsBlobForBrowserPush(
   baseTreeSha: string | null;
   remoteDocs: DocumentaryProject[];
   remoteRawText: string | null;
+  /** data/doc-tombstones.json on GitHub (null when absent or unreadable). */
+  remoteTombstones?: any;
 }> {
   const refRes = await fetch(
     `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/ref/heads/${GITHUB_BRANCH}?t=${Date.now()}`,
     { headers, cache: 'no-store' }
   );
   if (refRes.status === 404) {
-    return { latestCommitSha: null, baseTreeSha: null, remoteDocs: [], remoteRawText: null };
+    return { latestCommitSha: null, baseTreeSha: null, remoteDocs: [], remoteRawText: null, remoteTombstones: null };
   }
   if (!refRes.ok) {
     throw new Error(`GitHub ref HTTP ${refRes.status}`);
@@ -3256,8 +3425,28 @@ async function fetchRemoteDocsBlobForBrowserPush(
   const entry = Array.isArray(treeData?.tree)
     ? treeData.tree.find((t: any) => t?.path === 'data/documentaries.json' && t?.sha)
     : null;
+  // Deleted documentaries on GitHub: applied before merging, and the base for this device's pending deletes.
+  const tombsEntry = Array.isArray(treeData?.tree)
+    ? treeData.tree.find((t: any) => t?.path === 'data/doc-tombstones.json' && t?.sha)
+    : null;
+  let remoteTombstones: any = null;
+  if (tombsEntry) {
+    try {
+      const tRes = await fetch(
+        `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${tombsEntry.sha}`,
+        {
+          headers: { Accept: 'application/vnd.github.raw+json', Authorization: `token ${ghToken}` },
+          cache: 'no-store',
+        }
+      );
+      if (tRes.ok) {
+        remoteTombstones = JSON.parse(await tRes.text());
+        applyServerTombstones(remoteTombstones);
+      }
+    } catch {}
+  }
   if (!entry) {
-    return { latestCommitSha, baseTreeSha, remoteDocs: [], remoteRawText: null };
+    return { latestCommitSha, baseTreeSha, remoteDocs: [], remoteRawText: null, remoteTombstones };
   }
 
   const blobRes = await fetch(
@@ -3278,7 +3467,7 @@ async function fetchRemoteDocsBlobForBrowserPush(
   if (!Array.isArray(parsed)) {
     throw new Error('Remote documentaries blob is not an array');
   }
-  return { latestCommitSha, baseTreeSha, remoteDocs: parsed, remoteRawText };
+  return { latestCommitSha, baseTreeSha, remoteDocs: parsed, remoteRawText, remoteTombstones };
 }
 
 export async function pushDocumentariesToGitHub(
@@ -3298,8 +3487,11 @@ export async function pushDocumentariesToGitHub(
 
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const { latestCommitSha, baseTreeSha, remoteDocs, remoteRawText } =
+        const { latestCommitSha, baseTreeSha, remoteDocs, remoteRawText, remoteTombstones } =
           await fetchRemoteDocsBlobForBrowserPush(ghToken, headers);
+        // This device's deletes made on GitHub Pages go into the tombstones file in the same commit.
+        const pendingTombs = withPendingRemoteTombstones(remoteTombstones);
+        const pendingIds = readPendingRemoteTombstones().map((t) => t.id);
 
         const mergedList =
           remoteDocs.length > 0
@@ -3315,7 +3507,13 @@ export async function pushDocumentariesToGitHub(
           jsonStr = JSON.stringify(stripHeavyMediaForStorage(mergedList, true), null, 2);
         }
 
-        if (remoteRawText && remoteRawText.trim() === jsonStr.trim()) {
+        const docsUnchanged = Boolean(remoteRawText && remoteRawText.trim() === jsonStr.trim());
+        if (pendingIds.length > 0 && (!pendingTombs || pendingTombs.added.length === 0)) {
+          // Every pending delete is already on GitHub.
+          clearPendingRemoteTombstones(pendingIds);
+        }
+        const tombsToPush = pendingTombs && pendingTombs.added.length > 0 ? pendingTombs : null;
+        if (docsUnchanged && !tombsToPush) {
           return { synced: true };
         }
 
@@ -3323,21 +3521,40 @@ export async function pushDocumentariesToGitHub(
           return { synced: false, error: 'Sin commit base remoto para sincronizar.' };
         }
 
-        const blobRes = await fetch(
-          `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs`,
-          {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ content: jsonStr, encoding: 'utf-8' }),
+        const createBlob = async (content: string): Promise<string | null> => {
+          const blobRes = await fetch(
+            `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs`,
+            {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ content, encoding: 'utf-8' }),
+            }
+          );
+          if (!blobRes.ok) throw new Error(`GitHub blob HTTP ${blobRes.status}`);
+          const blobData = await blobRes.json();
+          return blobData?.sha || null;
+        };
+
+        const treeEntries: Array<{ path: string; mode: string; type: string; sha: string }> = [];
+        if (!docsUnchanged) {
+          const newBlobSha = await createBlob(jsonStr);
+          if (!newBlobSha) {
+            return { synced: false, error: 'GitHub blob sin SHA' };
           }
-        );
-        if (!blobRes.ok) {
-          return { synced: false, error: `GitHub blob HTTP ${blobRes.status}` };
+          treeEntries.push(
+            { path: 'data/documentaries.json', mode: '100644', type: 'blob', sha: newBlobSha },
+            { path: 'docs/data/documentaries.json', mode: '100644', type: 'blob', sha: newBlobSha }
+          );
         }
-        const blobData = await blobRes.json();
-        const newBlobSha = blobData?.sha;
-        if (!newBlobSha) {
-          return { synced: false, error: 'GitHub blob sin SHA' };
+        if (tombsToPush) {
+          const tombsSha = await createBlob(JSON.stringify(tombsToPush.file, null, 2) + '\n');
+          if (!tombsSha) {
+            return { synced: false, error: 'GitHub blob sin SHA' };
+          }
+          treeEntries.push(
+            { path: 'data/doc-tombstones.json', mode: '100644', type: 'blob', sha: tombsSha },
+            { path: 'docs/data/doc-tombstones.json', mode: '100644', type: 'blob', sha: tombsSha }
+          );
         }
 
         const treeRes = await fetch(
@@ -3347,20 +3564,7 @@ export async function pushDocumentariesToGitHub(
             headers,
             body: JSON.stringify({
               base_tree: baseTreeSha,
-              tree: [
-                {
-                  path: 'data/documentaries.json',
-                  mode: '100644',
-                  type: 'blob',
-                  sha: newBlobSha,
-                },
-                {
-                  path: 'docs/data/documentaries.json',
-                  mode: '100644',
-                  type: 'blob',
-                  sha: newBlobSha,
-                },
-              ],
+              tree: treeEntries,
             }),
           }
         );
@@ -3379,7 +3583,9 @@ export async function pushDocumentariesToGitHub(
             method: 'POST',
             headers,
             body: JSON.stringify({
-              message: `Sync documentaries.json (${mergedList.length} documentales)`,
+              message: tombsToPush
+                ? `Sync documentaries.json (${mergedList.length} documentales) — borrado en GitHub Pages (${tombsToPush.added.length})`
+                : `Sync documentaries.json (${mergedList.length} documentales)`,
               tree: newTreeSha,
               parents: [latestCommitSha],
             }),
@@ -3402,6 +3608,10 @@ export async function pushDocumentariesToGitHub(
           }
         );
         if (updateRefRes.ok) {
+          if (tombsToPush) {
+            clearPendingRemoteTombstones(pendingIds);
+            applyServerTombstones(tombsToPush.file);
+          }
           return { synced: true };
         }
         if ((updateRefRes.status === 422 || updateRefRes.status === 409) && attempt < 3) {

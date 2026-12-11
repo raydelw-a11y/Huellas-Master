@@ -260,6 +260,7 @@ import {
 import { DocBackups, namedBackupLabel } from './server/docBackups';
 import { PersistedIdSet } from './server/persistedIdSet';
 import { newClipId } from './src/sync/core/clipNumbers';
+import { DocTombstones } from './server/docTombstones';
 
 // Ensure sufficient libuv I/O worker threads for local + iCloud operations
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '32';
@@ -420,6 +421,11 @@ const HUELLAS_STORE_ROOT = IS_MAIN_CHECKOUT
   ? getHuellasStoreRoot()
   : path.join(getHuellasStoreRoot(), 'worktrees', path.basename(process.cwd()));
 const docBackups = new DocBackups(HUELLAS_STORE_ROOT);
+// Deleted documentaries (server/docTombstones.ts): refused by every read, merge and PUT; undeletable on the Mac.
+const docTombstones = new DocTombstones(
+  path.join(HUELLAS_STORE_ROOT, 'doc-store', 'tombstones.json'),
+  path.join(HUELLAS_STORE_ROOT, 'deleted')
+);
 const docsFileGuard = new DocsFileGuard(DOCS_FILE, {
   loadNewestBackupText: () => docBackups.newestText(),
   hasAnyBackup: () => docBackups.hasAny(),
@@ -681,6 +687,8 @@ app.get('/api/status', (req, res) => {
         ? {}
         : { degradedSince: docsFileGuard.degradedSince, error: docsFileGuard.lastError }),
     },
+    // Deleted documentaries (§2.9): the page drops them from its list and caches.
+    ...docTombstones.forAnswers(),
   });
 });
 
@@ -910,7 +918,8 @@ function readDocumentaries(): any[] {
   } catch (e) {
     console.error('Error normalizing documentaries.json headers:', e);
   }
-  return data;
+  // A deleted documentary is never handed to anyone (routes, merges, jobs), so no writer can bring it back.
+  return data.filter((d: any) => !docTombstones.has(d?.id));
 }
 
 const GITHUB_OWNER = 'raydelw-a11y';
@@ -1556,8 +1565,10 @@ function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
     return null;
   }
   // Top-level keys starting with "_" are request or reply markers (_patchKeys, _notSaved, later rev stamps),
-  // never data: no writer stores them.
-  const cleanList = Array.isArray(list) ? list.map(stripTransientDocKeys) : list;
+  // never data: no writer stores them. A deleted documentary is never written back (its content is in deleted/).
+  const cleanList = Array.isArray(list)
+    ? list.filter((d: any) => !docTombstones.has(d?.id)).map(stripTransientDocKeys)
+    : list;
   const sanitizedList = Array.isArray(cleanList)
     ? protectLockedDocs(
         protectClipArchiveFields(protectClipFrameTransforms(
@@ -1569,9 +1580,9 @@ function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
             )
           )
         ))
-      ).map(
-        sanitizeServerDocAudioUrls
       )
+        .map(sanitizeServerDocAudioUrls)
+        .map(normalizeServerNanoBananaCasing)
     : list;
   const jsonStr = JSON.stringify(sanitizedList, null, 2);
   try {
@@ -1591,12 +1602,15 @@ function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
     }
   } catch {}
   try {
+    // The GitHub Pages copy is the same bytes GitHub gets (no heavy media, portable URLs): the build no longer
+    // rewrites it (scripts/sync-public-docs-json.mjs), so this keeps Gate 5 J4/J5 holding.
     const docsDataDir = path.join(process.cwd(), 'docs', 'data');
-    if (fs.existsSync(docsDataDir)) {
+    if (fs.existsSync(docsDataDir) && Array.isArray(sanitizedList)) {
       const docsTarget = path.join(docsDataDir, 'documentaries.json');
+      const publicJson = buildPublicDocsJson(sanitizedList);
       const currentDocsDisk = fs.existsSync(docsTarget) ? fs.readFileSync(docsTarget, 'utf8') : '';
-      if (currentDocsDisk !== jsonStr) {
-        writeFileAtomicUtf8(docsTarget, jsonStr);
+      if (currentDocsDisk !== publicJson) {
+        writeFileAtomicUtf8(docsTarget, publicJson);
       }
     }
   } catch {}
@@ -1604,6 +1618,45 @@ function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
     scheduleGitHubPush();
   }
   return Array.isArray(sanitizedList) ? sanitizedList : null;
+}
+
+// «use nano banana 3» → «use Nano Banana 3» in the header and the clip prompts (the rule the build script applied).
+function normalizeNanoBananaCasingText(text: unknown): unknown {
+  return typeof text === 'string' ? text.replace(/\buse nano banana (?:2\.1|3)\b/g, 'use Nano Banana 3') : text;
+}
+function normalizeServerNanoBananaCasing(doc: any): any {
+  if (!doc || typeof doc !== 'object') return doc;
+  const header = normalizeNanoBananaCasingText(doc.operationalHeader);
+  const raw = normalizeNanoBananaCasingText(doc.rawClipsText);
+  if (header === doc.operationalHeader && raw === doc.rawClipsText) return doc;
+  return { ...doc, operationalHeader: header, rawClipsText: raw };
+}
+
+// Big data: images (over 60 KB) never go to the public copy (Gate 5 J4), as the build script did.
+function stripPublicHeavyImages(doc: any): any {
+  if (!doc || typeof doc !== 'object') return doc;
+  const isHeavy = (u: unknown) => typeof u === 'string' && u.startsWith('data:') && u.length > 60000;
+  const refs = Array.isArray(doc.references)
+    ? doc.references.map((r: any) => (r && isHeavy(r.imageUrl) ? { ...r, imageUrl: '' } : r))
+    : doc.references;
+  const clips = Array.isArray(doc.clips)
+    ? doc.clips.map((c: any) => (c && isHeavy(c.imagePreviewUrl) ? { ...c, imagePreviewUrl: '' } : c))
+    : doc.clips;
+  return { ...doc, ...(refs !== undefined ? { references: refs } : {}), ...(clips !== undefined ? { clips } : {}) };
+}
+
+/** The bytes GitHub gets at data/ and docs/data/documentaries.json, also written to the local docs/data copy. */
+function buildPublicDocsJson(list: any[]): string {
+  const build = (stripReferenceImages: boolean) =>
+    JSON.stringify(
+      stripHeavyMediaForGitHubServer(list, stripReferenceImages)
+        .map(stripPublicHeavyImages)
+        .map(normalizeServerNanoBananaCasing),
+      null,
+      2
+    );
+  const full = build(false);
+  return full.length > 3500000 ? build(true) : full;
 }
 
 function stripTransientDocKeys(doc: any): any {
@@ -2742,11 +2795,12 @@ function withNewestClipArchiveFields(doc: any, sources: any[]): any {
 
 function mergeServerDocumentariesLists(localList: any[], remoteList: any[]): any[] {
   const byId = new Map<string, any>();
+  // Deleted documentaries are dropped from both sides: a stale copy never brings one back.
   for (const r of remoteList || []) {
-    if (r && r.id) byId.set(r.id, r);
+    if (r && r.id && !docTombstones.has(r.id)) byId.set(r.id, r);
   }
   for (const l of localList || []) {
-    if (!l || !l.id) continue;
+    if (!l || !l.id || docTombstones.has(l.id)) continue;
     const existing = byId.get(l.id);
     if (!existing) {
       byId.set(l.id, l);
@@ -2816,6 +2870,9 @@ async function fetchRemoteDocsBlobFromTree(
   const entry = Array.isArray(treeData?.tree)
     ? treeData.tree.find((t: any) => t?.path === 'data/documentaries.json' && t?.sha)
     : null;
+  // Deleted documentaries published on GitHub (a delete made on GitHub Pages adds itself there): ingested here, so
+  // every pull and push sees them before merging.
+  ingestRemoteTombstones(await fetchRemoteTombstonesFromTree(treeData, token));
   let remoteTtsFiles: Set<string> | null = null;
   if (Array.isArray(treeData?.tree) && !treeData?.truncated) {
     remoteTtsFiles = new Set<string>();
@@ -2871,6 +2928,80 @@ async function fetchRemoteDocsBlobFromTree(
 }
 /** Blob shas of data/documentaries.json on GitHub that did not parse, with the number of failed reads. */
 const unparseableRemoteBlobs = new Map<string, number>();
+
+// ---------------------------------------------------------------------------------------------------------------
+// Deleted documentaries on GitHub: data/doc-tombstones.json and docs/data/doc-tombstones.json (the static copy that
+// GitHub Pages reads). The Mac publishes its tombstones there; a GitHub Pages tab adds a delete made there.
+// ---------------------------------------------------------------------------------------------------------------
+const TOMBSTONES_PATHS = ['data/doc-tombstones.json', 'docs/data/doc-tombstones.json'] as const;
+let remoteTombstonesShas: Record<string, string> = {};
+let lastIngestedRemoteTombstonesSha = '';
+
+function gitBlobSha(content: string): string {
+  const buf = Buffer.from(content, 'utf8');
+  return crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
+}
+
+async function fetchRemoteTombstonesFromTree(treeData: any, token: string): Promise<unknown | null> {
+  const shas: Record<string, string> = {};
+  for (const t of Array.isArray(treeData?.tree) ? treeData.tree : []) {
+    if ((TOMBSTONES_PATHS as readonly string[]).includes(t?.path) && t?.sha) shas[t.path] = String(t.sha);
+  }
+  remoteTombstonesShas = shas;
+  const sha = shas['data/doc-tombstones.json'];
+  if (!sha || sha === lastIngestedRemoteTombstonesSha) return null;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${sha}`, {
+      headers: {
+        Accept: 'application/vnd.github.raw+json',
+        Authorization: `token ${token}`,
+        'User-Agent': 'HuellasMaster-Studio',
+      },
+    });
+    if (!res.ok) return null;
+    const parsed = JSON.parse(await res.text());
+    lastIngestedRemoteTombstonesSha = sha;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function ingestRemoteTombstones(remote: unknown | null) {
+  if (!remote) return;
+  // The doc's content is read from the file directly (readDocumentaries already hides deleted ids).
+  let current: any[] = [];
+  try {
+    current = docsFileGuard.read().list;
+  } catch {}
+  const added = docTombstones.ingestRemote(remote, (id) => current.find((d: any) => d?.id === id));
+  if (added.length > 0 && docsFileGuard.canWrite()) {
+    // Drops them from documentaries.json now (readDocumentaries leaves them out); pushed with the next push.
+    writeDocumentaries(readDocumentaries(), true);
+    scheduleGitHubPush();
+  }
+}
+
+/** Tree entries for the tombstones file when GitHub's copy (at either path) differs from this Mac's. */
+async function buildTombstonesTreeEntries(
+  headers: Record<string, string>
+): Promise<Array<{ path: string; mode: string; type: string; sha: string }>> {
+  const json = docTombstones.toPublicJson();
+  const sha = gitBlobSha(json);
+  const hasRemote = TOMBSTONES_PATHS.some((p) => remoteTombstonesShas[p]);
+  const hasLocal = docTombstones.ids().length > 0 || docTombstones.forAnswers().undeleted.length > 0;
+  if (!hasRemote && !hasLocal) return [];
+  if (TOMBSTONES_PATHS.every((p) => remoteTombstonesShas[p] === sha)) return [];
+  const blobRes = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ content: json, encoding: 'utf-8' }),
+  });
+  if (!blobRes.ok) throw new Error(`Tombstones blob create failed (${blobRes.status})`);
+  const blobSha = String((await blobRes.json())?.sha || '');
+  if (!blobSha) throw new Error('Tombstones blob create missing SHA');
+  return TOMBSTONES_PATHS.map((p) => ({ path: p, mode: '100644', type: 'blob', sha: blobSha }));
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Voice audio travels with the documentaries. The page on GitHub Pages (and the iPhone) loads a documentary's
@@ -3035,10 +3166,8 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           mergedList = storedMerged;
         }
 
-        let jsonStr = JSON.stringify(stripHeavyMediaForGitHubServer(mergedList, false), null, 2);
-        if (jsonStr.length > 3500000) {
-          jsonStr = JSON.stringify(stripHeavyMediaForGitHubServer(mergedList, true), null, 2);
-        }
+        const jsonStr = buildPublicDocsJson(mergedList);
+        const tombstoneTreeEntries = await buildTombstonesTreeEntries(headers);
 
         // Voice files the documentaries point to that GitHub does not have yet (see above). A failed audio
         // upload never holds back the documentaries: it is tried again on the next push.
@@ -3057,7 +3186,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         const docsJsonUnchanged =
           Boolean(remoteRawText && remoteRawText.trim() === jsonStr.trim()) ||
           (jsonStr === lastPushedGitHubJson && attempt === 1 && !remoteList?.length && !remoteUnreadable);
-        if (docsJsonUnchanged && voiceTreeEntries.length === 0) {
+        if (docsJsonUnchanged && voiceTreeEntries.length === 0 && tombstoneTreeEntries.length === 0) {
           lastPushedGitHubJson = jsonStr;
           return { synced: true, total: mergedList.length };
         }
@@ -3066,7 +3195,10 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           return { synced: false, total: mergedList.length, error: 'Missing base commit on remote branch' };
         }
 
-        const treeEntries: Array<{ path: string; mode: string; type: string; sha: string }> = [...voiceTreeEntries];
+        const treeEntries: Array<{ path: string; mode: string; type: string; sha: string }> = [
+          ...voiceTreeEntries,
+          ...tombstoneTreeEntries,
+        ];
         if (!docsJsonUnchanged) {
           const blobRes = await fetch(
             `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs`,
@@ -3116,7 +3248,9 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
             headers,
             body: JSON.stringify({
               message: docsJsonUnchanged
-                ? `Sync audio de voz (${voiceTreeEntries.length} archivo(s))`
+                ? voiceTreeEntries.length > 0
+                  ? `Sync audio de voz (${voiceTreeEntries.length} archivo(s))`
+                  : `Sync documentales borrados (${docTombstones.ids().length})`
                 : `Sync documentaries.json (${mergedList.length} documentales)${
                     voiceTreeEntries.length > 0 ? ` + audio de voz (${voiceTreeEntries.length})` : ''
                   }`,
@@ -3143,6 +3277,8 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         );
         if (patchRes.ok) {
           lastPushedGitHubJson = jsonStr;
+          for (const e of tombstoneTreeEntries) remoteTombstonesShas[e.path] = e.sha;
+          if (tombstoneTreeEntries.length > 0) lastIngestedRemoteTombstonesSha = tombstoneTreeEntries[0].sha;
           if (voiceTreeEntries.length > 0) {
             console.log(
               `[CloudSync] Audio de voz subido a GitHub: ${voiceTreeEntries.map((e) => path.basename(e.path)).join(', ')}`
@@ -3208,6 +3344,8 @@ app.post('/api/cloud/sync', (_req, res) => {
     synced: docsFileGuard.canWrite(),
     total: documentaries.length,
     ...(docsFileGuard.canWrite() ? {} : { error: 'documentaries.json unreadable' }),
+    // Deleted documentaries (§2.9); before `documentaries`, which the page expects last in this answer.
+    ...docTombstones.forAnswers(),
     documentaries,
   });
 });
@@ -3276,7 +3414,8 @@ function getServerVersionInfo(): {
 }
 
 app.get('/api/version', (_req, res) => {
-  res.json(getServerVersionInfo());
+  // Polled every 4.5 s by every open tab: deleted documentaries reach them here (§2.9).
+  res.json({ ...getServerVersionInfo(), ...docTombstones.forAnswers() });
 });
 
 app.get('/api/documentaries', (req, res) => {
@@ -3346,7 +3485,7 @@ app.post('/api/documentaries', (req, res) => {
   const now = new Date().toISOString();
   const body = req.body || {};
   const newDoc = {
-    id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: newDocumentaryId(),
     title: body.title || 'Nuevo Documental — Huellas de la Humanidad',
     subtitle: body.subtitle || '',
     productionType: body.productionType || 'DOCUMENTAL_16X9',
@@ -3477,6 +3616,32 @@ app.put('/api/documentaries/:id', (req, res) => {
   // Markers of an earlier "not saved" reply that a tab adopted into its copy are never stored.
   delete incomingBody._notSaved;
   delete incomingBody._reason;
+
+  // DELETED DOCUMENTARY (a tab that still shows it, or a stale copy): never brought back. The edit is kept in
+  // not-saved/; the answer has no id, so an old tab adopts nothing and does not fall back to a GitHub push.
+  if (docTombstones.has(req.params.id)) {
+    // An old tab re-sends its whole cached copy on every load: the same body is logged once a day.
+    const bodyHash = crypto
+      .createHash('sha1')
+      .update(JSON.stringify({ ...incomingBody, updatedAt: undefined }))
+      .digest('hex');
+    const seenKey = `${req.params.id}:${bodyHash}`;
+    const seenAt = notSavedDeletedSeen.get(seenKey) || 0;
+    if (Date.now() - seenAt > 24 * 3600 * 1000) {
+      notSavedDeletedSeen.set(seenKey, Date.now());
+      appendNotSaved(
+        {
+          reason: 'the documentary was deleted',
+          route: 'PUT /api/documentaries/:id',
+          docId: req.params.id,
+          body: { ...incomingBody, _patchKeys: patchKeys },
+        },
+        HUELLAS_STORE_ROOT
+      );
+    }
+    res.json({ deleted: true, _notSaved: true });
+    return;
+  }
 
   // DOCS FILE UNREADABLE (git half-way through, conflict markers): nothing is written, the body is kept in
   // not-saved/, and the tab gets a 200 echo of its own copy, so it never falls back to pushing the whole
@@ -3827,12 +3992,67 @@ app.put('/api/documentaries/:id', (req, res) => {
   );
 });
 
+// A delete is a tombstone (server/docTombstones.ts): the doc's last content is kept in deleted/, and no tab, copy
+// or GitHub merge can bring it back. Undo it on the Mac with POST /api/documentaries/:id/undelete.
 app.delete('/api/documentaries/:id', (req, res) => {
-  let list = readDocumentaries();
-  list = list.filter((d) => d.id !== req.params.id);
-  writeDocumentaries(list);
-  res.json({ success: true });
+  const id = String(req.params.id || '');
+  const list = readDocumentaries();
+  const doc = list.find((d) => d?.id === id);
+  if (!docTombstones.has(id)) {
+    const by = isDirectLocalRequest(req) ? 'mac' : 'tunnel';
+    if (!docTombstones.add({ id, title: doc?.title || '', by }, doc ?? docsFileGuard.read().list.find((d: any) => d?.id === id))) {
+      res.status(400).json({ error: 'Id de documental inválido.' });
+      return;
+    }
+    console.log(`[DocTombstones] ${id} («${doc?.title || ''}») deleted (${by}); its content is kept in deleted/.`);
+  }
+  // readDocumentaries() leaves the doc out now, so this write removes it from the file.
+  writeDocumentaries(readDocumentaries());
+  res.json({ success: true, ...docTombstones.forAnswers() });
 });
+
+// Undelete (owner only, on the Mac): the doc comes back with its last content, newer than any stale copy.
+app.post('/api/documentaries/:id/undelete', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    res.status(403).json({ ok: false, error: 'Solo desde la Mac.' });
+    return;
+  }
+  const id = String(req.params.id || '');
+  if (!docsFileGuard.canWrite()) {
+    res.status(503).json({ ok: false, error: 'documentaries.json no se puede leer ahora; inténtalo en un momento.' });
+    return;
+  }
+  const result = docTombstones.undelete(id);
+  if (!result) {
+    res.status(404).json({ ok: false, error: 'Ese documental no está borrado.' });
+    return;
+  }
+  const list = readDocumentaries();
+  let restored: any = list.find((d) => d?.id === id) || null;
+  if (!restored && result.content && typeof result.content === 'object') {
+    restored = { ...result.content, id, updatedAt: new Date().toISOString() };
+    list.unshift(restored);
+  }
+  if (!writeDocumentaries(list)) {
+    // Not saved: the doc stays deleted (its content is still in deleted/), so the undelete can be retried.
+    docTombstones.add({ id, title: restored?.title || '', by: 'undelete-failed' });
+    res.status(503).json({ ok: false, error: 'No se pudo guardar; el documental sigue borrado y puede recuperarse otra vez.' });
+    return;
+  }
+  console.log(`[DocTombstones] ${id} («${restored?.title || ''}») undeleted.`);
+  res.json({ ok: true, restored: Boolean(restored), title: restored?.title || '', ...docTombstones.forAnswers() });
+});
+
+/** PUT bodies to deleted documentaries already kept in not-saved/ (id:hash → when). */
+const notSavedDeletedSeen = new Map<string, number>();
+
+/** A new documentary id, never one that was deleted. */
+function newDocumentaryId(): string {
+  for (;;) {
+    const id = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (!docTombstones.has(id)) return id;
+  }
+}
 
 app.post('/api/documentaries/:id/duplicate', (req, res) => {
   const list = readDocumentaries();
@@ -3844,7 +4064,7 @@ app.post('/api/documentaries/:id/duplicate', (req, res) => {
   const now = new Date().toISOString();
   const copy = {
     ...JSON.parse(JSON.stringify(orig)),
-    id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: newDocumentaryId(),
     title: `${orig.title} (Copia)`,
     createdAt: now,
     updatedAt: now,

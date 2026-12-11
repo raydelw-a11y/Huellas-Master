@@ -257,6 +257,9 @@ import {
   applyStoredClipReviewStateToDocs,
   getLocalDeletedDocIds,
   markLocalDeletedDocId,
+  applyServerTombstones,
+  onServerTombstonesAdded,
+  queueRemoteTombstone,
   mergeDocumentariesLists,
   fetchRemoteDocumentariesFromGitHub,
   pushDocumentariesToGitHub,
@@ -2041,6 +2044,8 @@ export default function App() {
   const [activeDocId, setActiveDocId] = useState<string | null>(() => {
     return localStorage.getItem('huellas_master_active_doc') || null;
   });
+  // «Este documental se borró en otro dispositivo» (shown when the open documentary was deleted elsewhere)
+  const [deletedElsewhereNotice, setDeletedElsewhereNotice] = useState<string>('');
   const [activeStage, setActiveStage] = useState<number>(() => {
     const saved = parseInt(localStorage.getItem('huellas_master_active_stage') || '1', 10);
     if (saved === 2 || saved === 3) return 1;
@@ -4590,6 +4595,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         const vRes = await fetch('/api/version', { cache: 'no-store' }).catch(() => null);
         if (vRes && vRes.ok && (vRes.headers.get('content-type') || '').includes('application/json')) {
           const vData = await vRes.json();
+          // Deleted documentaries (every poll): dropped from this page before any merge below.
+          applyServerTombstones(vData);
           const nextCodeVer = Number(vData?.codeMtimeMs || 0);
           const nextDocsVer = Number(vData?.docsRevision || 0);
 
@@ -4679,6 +4686,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             return;
           }
           const data = JSON.parse(syncText);
+          applyServerTombstones(data);
           if (Array.isArray(data.documentaries) && data.documentaries.length > 0) {
             if (Date.now() - lastLocalEditAtRef.current >= 3000) {
               const normalizedFromDisk = data.documentaries.map((d: DocumentaryProject) =>
@@ -4761,6 +4769,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         if (hdrCodeVer > 0) serverCodeVersionRef.current = hdrCodeVer;
         if (hdrDocsVer > 0) serverDocsVersionRef.current = hdrDocsVer;
 
+        // The status answer carries the deleted documentaries: applied before merging the cache, so a doc
+        // deleted elsewhere is neither shown nor uploaded again from this device's cache.
+        const st = await statusRes.json();
+        applyServerTombstones(st);
+
         const list: DocumentaryProject[] = await docsRes.json();
         const normalizedList = list.map((d) => {
           const withAudio = normalizeDocumentaryVoiceoverAudio(d);
@@ -4807,13 +4820,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           )
         );
 
-        const st = await statusRes.json();
         setServerStatus(st);
 
         // Background pull/merge with GitHub so changes made on phone appear on laptop
         fetch('/api/cloud/sync', { method: 'POST' })
           .then((r) => (r.ok ? r.json() : null))
           .then((syncData) => {
+            applyServerTombstones(syncData);
             if (
               syncData &&
               Array.isArray(syncData.documentaries) &&
@@ -4861,6 +4874,28 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       saveLocalCachedDocumentaries(merged);
     }
   };
+
+  // A documentary deleted on another device (server tombstones): it leaves this page's list and caches at once.
+  // If it was the open one, the page leaves it (no stand-in documentary is mounted) and says why.
+  useEffect(
+    () =>
+      onServerTombstonesAdded((ids) => {
+        const gone = new Set(ids);
+        const openId = localStorage.getItem('huellas_master_active_doc');
+        if (openId && gone.has(openId)) {
+          setActiveDocId(null);
+          setMainView('dashboard');
+          setDeletedElsewhereNotice('Este documental se borró en otro dispositivo.');
+        }
+        setDocumentaries((prev) => {
+          if (!prev.some((d) => gone.has(d.id))) return prev;
+          const next = prev.filter((d) => !gone.has(d.id));
+          saveLocalCachedDocumentaries(next);
+          return next;
+        });
+      }),
+    []
+  );
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -6345,6 +6380,26 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         return;
       } catch {}
     }
+    // GitHub Pages / iPhone: the delete goes into GitHub's deleted-documentaries file with the next push (so the Mac
+    // and every other tab delete it too), and the Mac is told directly when it answers.
+    const deletedTitle = documentaries.find((d) => d.id === id)?.title || '';
+    queueRemoteTombstone(id, deletedTitle);
+    saveLocalCachedDocumentaries(next);
+    void (async () => {
+      for (const base of getOrderedMediaBridgeBases()) {
+        if (!base) continue;
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 5000);
+          const r = await fetch(`${base}/api/documentaries/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            signal: ctrl.signal,
+          });
+          clearTimeout(timer);
+          if (r.ok) break;
+        } catch {}
+      }
+    })();
     triggerDebouncedCloudPush(next);
   };
 
@@ -19832,6 +19887,21 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       {/* Editor view: iCloud-only files it needs (bottom-left) and the production lock (bottom-right) */}
       {mainView === 'capcut_editor' && renderCloudFilesNotice(CLOUD_CATEGORIES_EDITOR, 'floating')}
       {mainView === 'capcut_editor' && renderProductionLockNotice('floating')}
+
+      {/* The open documentary was deleted on another device */}
+      {deletedElsewhereNotice && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[270] max-w-[min(28rem,calc(100vw-1.5rem))] rounded-xl border border-amber-500/50 bg-amber-950/95 text-amber-100 shadow-2xl backdrop-blur px-3 py-2 text-xs flex items-center gap-2">
+          <span className="flex-1 font-bold">🗑️ {deletedElsewhereNotice}</span>
+          <button
+            type="button"
+            onClick={() => setDeletedElsewhereNotice('')}
+            title="Cerrar aviso"
+            className="shrink-0 w-5 h-5 rounded-md bg-black/30 hover:bg-black/50 cursor-pointer font-bold"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Background export indicator (outside the editor view; inside it the Export button shows progress) */}
       {bgExport.state !== 'idle' && mainView !== 'capcut_editor' && (
