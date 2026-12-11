@@ -10455,14 +10455,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     if (!fs.existsSync(voPath)) {
       for (const ad of audioDirs) {
         if (!fs.existsSync(ad) || !fs.statSync(ad).isDirectory()) continue;
-        const voMatch = fs
-          .readdirSync(ad)
-          .find(
-            (f) =>
-              /\.(mp3|m4a|wav)$/i.test(f) &&
-              /(?:voz[_\-\s]*narrativa|voz[_\-\s]*en[_\-\s]*off|narracion|voiceover|voz_master)/i.test(f) &&
-              !/(?:canci[oó_]n|song|suno|flowmusic|flow_music|musica|pista|track)/i.test(f.normalize('NFC'))
-          );
+        const voMatch = pickDocVoiceFileIn(ad);
         if (voMatch) {
           voPath = path.join(ad, voMatch);
           break;
@@ -27977,6 +27970,35 @@ async function ensureViralSpanishVoice(info: ViralRecipeInfo): Promise<{ file: s
   return ensureViralLangVoice(info, 'es');
 }
 /** The same for any language of Etapa 11 (12/09/2026): the English voice of a Spanish documentary, too. */
+/**
+ * The documentary's narration file in one folder ("Voz_Narrativa…", "… Voz en off.wav", an ElevenLabs export
+ * "ElevenLabs_Untitled_project.mp3"): the biggest one when there are several (Video 16 also keeps a 39-second
+ * "… copy.mp3"); songs never count. Returns the file name, or ''.
+ */
+function pickDocVoiceFileIn(dir: string): string {
+  try {
+    const sizeOf = (f: string) => {
+      try {
+        return fs.statSync(path.join(dir, f)).size;
+      } catch {
+        return 0;
+      }
+    };
+    const found = fs
+      .readdirSync(dir)
+      .filter(
+        (f) =>
+          /\.(mp3|m4a|wav)$/i.test(f) &&
+          !f.startsWith('.') &&
+          /(?:voz[_\-\s]*narrativa|voz[_\-\s]*en[_\-\s]*off|narracion|voiceover|voz_master|elevenlabs)/i.test(f.normalize('NFC')) &&
+          !/(?:canci[oó_]n|song|suno|flowmusic|flow_music|musica|pista|track)/i.test(f.normalize('NFC'))
+      )
+      .sort((a, b) => sizeOf(b) - sizeOf(a));
+    return found[0] || '';
+  } catch {
+    return '';
+  }
+}
 async function ensureViralLangVoice(info: ViralRecipeInfo, lang: ViralLang): Promise<{ file: string } | { problem: string }> {
   const track = readLangTrack(DATA_DIR, info.docId, info.rootFolder, lang);
   if ('problem' in track) return { problem: track.problem };
@@ -27990,14 +28012,7 @@ async function ensureViralLangVoice(info: ViralRecipeInfo, lang: ViralLang): Pro
       for (const ad of audioDirs) {
         try {
           if (!fs.existsSync(ad) || !fs.statSync(ad).isDirectory()) continue;
-          const m = fs
-            .readdirSync(ad)
-            .find(
-              (f) =>
-                /\.(mp3|m4a|wav)$/i.test(f) &&
-                /(?:voz[_\-\s]*narrativa|voz[_\-\s]*en[_\-\s]*off|narracion|voiceover|voz_master)/i.test(f) &&
-                !/(?:canci[oó_]n|song|suno|flowmusic|flow_music|musica|pista|track)/i.test(f.normalize('NFC'))
-            );
+          const m = pickDocVoiceFileIn(ad);
           if (m) return path.join(ad, m);
         } catch {}
       }

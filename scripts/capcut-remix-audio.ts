@@ -178,7 +178,7 @@ const levelDb = (x: Float32Array, a = 0, b = x.length) => {
 // The documentary's files
 // ---------------------------------------------------------------------------------------------------------
 const SONG_RE = /(?:canci[oó_]n|song|suno|flowmusic|flow_music|musica|pista|track)[_\-\s]*0*(\d+)/i;
-const VOICE_RE = /(?:voz[_\-\s]*narrativa|voz[_\-\s]*en[_\-\s]*off|tts[-_]merged|narraci[oó]n|voiceover|voz_master)/i;
+const VOICE_RE = /(?:voz[_\-\s]*narrativa|voz[_\-\s]*en[_\-\s]*off|tts[-_]merged|narraci[oó]n|voiceover|voz_master|elevenlabs)/i;
 
 /** The folders the exporter takes the songs from, in its order (server.ts: audioDirs) */
 const audioDirsOf = (root: string) => [path.join(root, '02_Audio'), path.join(root, 'Audio'), root];
