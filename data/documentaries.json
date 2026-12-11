@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T14:50:06.876Z",
+    "updatedAt": "2026-12-11T14:57:59.483Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797000606876",
+      "PROMPTS_RESTORED_AT": "1797001079483",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -3189,12 +3189,12 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoSavedFileName": "47_generate_a_video_in_16_9_1c950ecf_4K.mp4",
-        "videoSavedAt": 1797000241257,
-        "videoDiscardOverriddenAt": 1797000241257,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoSavedFileName": "47_generate_a_video_in_16_9_1c950ecf_4K.mp4",
+        "videoSavedAt": 1797000241257,
+        "videoDiscardOverriddenAt": 1797000241257
       },
       {
         "id": "clip-48-1796794678954-48",
@@ -3218,12 +3218,12 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoSavedFileName": "48_generate_a_video_in_16_9_c10438ee_4K.mp4",
-        "videoSavedAt": 1796999924046,
-        "videoDiscardOverriddenAt": 1796999924046,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoSavedFileName": "48_generate_a_video_in_16_9_c10438ee_4K.mp4",
+        "videoSavedAt": 1796999924046,
+        "videoDiscardOverriddenAt": 1796999924046
       },
       {
         "id": "clip-49-1796794678954-49",
@@ -3247,12 +3247,12 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoSavedFileName": "49_generate_a_video_in_16_9_86d453f3_4K.mp4",
-        "videoSavedAt": 1796999924046,
-        "videoDiscardOverriddenAt": 1796999924046,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoSavedFileName": "49_generate_a_video_in_16_9_86d453f3_4K.mp4",
+        "videoSavedAt": 1796999924046,
+        "videoDiscardOverriddenAt": 1796999924046
       },
       {
         "id": "clip-50-1796794678954-50",
@@ -3334,12 +3334,12 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
         "reframeReason": "Enfoque inteligente IA en tercio derecho (74%)",
-        "videoSavedFileName": "52_generate_a_video_in_16_9_84dda1dc_4K.mp4",
-        "videoSavedAt": 1796999924046,
-        "videoDiscardOverriddenAt": 1796999924046,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoSavedFileName": "52_generate_a_video_in_16_9_84dda1dc_4K.mp4",
+        "videoSavedAt": 1796999924046,
+        "videoDiscardOverriddenAt": 1796999924046
       },
       {
         "id": "clip-53-1796794678954-53",
@@ -3452,12 +3452,12 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "promptUpdatedAt": 1796954941211,
-        "videoSavedFileName": "56_generate_a_video_in_16_9_1aa3df75_4K.mp4",
-        "videoSavedAt": 1797000432118,
-        "videoDiscardOverriddenAt": 1797000432118,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoSavedFileName": "56_generate_a_video_in_16_9_1aa3df75_4K.mp4",
+        "videoSavedAt": 1797000432118,
+        "videoDiscardOverriddenAt": 1797000432118
       },
       {
         "id": "clip-57-1796794678954-57",
@@ -3482,11 +3482,11 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "promptUpdatedAt": 1797000277101,
-        "videoSavedFileName": "57_generate_a_video_in_16_9_f6220e37_4K.mp4",
-        "videoSavedAt": 1797000606875,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
+        "videoSavedFileName": "57_generate_a_video_in_16_9_f6220e37_4K.mp4",
+        "videoSavedAt": 1797000606875,
         "videoDiscardOverriddenAt": 1797000587102
       },
       {
@@ -3511,12 +3511,12 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoSavedFileName": "58_generate_a_video_in_16_9_01f2ae43_4K.mp4",
-        "videoSavedAt": 1796999924046,
-        "videoDiscardOverriddenAt": 1796999924046,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoSavedFileName": "58_generate_a_video_in_16_9_01f2ae43_4K.mp4",
+        "videoSavedAt": 1796999924046,
+        "videoDiscardOverriddenAt": 1796999924046
       },
       {
         "id": "clip-59-1796794678954-59",
@@ -3543,11 +3543,11 @@
         "reframeConfidence": 0.56,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (18%)",
         "promptUpdatedAt": 1796954941211,
-        "videoSavedFileName": "59_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1797000606875,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoSavedFileName": "59_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1797000606875
       },
       {
         "id": "clip-60-1796794678954-60",
@@ -3571,12 +3571,12 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "videoSavedFileName": "60_generate_a_video_in_16_9_210f1b9b_4K.mp4",
-        "videoSavedAt": 1796999924046,
-        "videoDiscardOverriddenAt": 1796999924046,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoSavedFileName": "60_generate_a_video_in_16_9_210f1b9b_4K.mp4",
+        "videoSavedAt": 1796999924046,
+        "videoDiscardOverriddenAt": 1796999924046
       },
       {
         "id": "clip-61-1796794678954-61",
