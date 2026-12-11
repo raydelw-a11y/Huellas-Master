@@ -326,6 +326,20 @@ export function viralSourceToClipTime(cuts: ViralClipCuts, sourceSec: number, pa
   return part.clipStart + Math.max(0, Math.min(part.dur, sourceSec - part.srcStart));
 }
 
+/**
+ * Clip second where a second of the documentary is seen, or null when no piece of the clip holds it (a cover
+ * chosen as a frame of the documentary, found again on the clip's current pieces).
+ */
+export function viralSourceSecToClipSec(cuts: ViralClipCuts, sourceSec: number): number | null {
+  if (!Number.isFinite(sourceSec)) return null;
+  for (const p of cuts.parts) {
+    if (sourceSec >= p.srcStart - 0.05 && sourceSec <= p.srcStart + p.dur + 0.05) {
+      return Number((p.clipStart + Math.max(0, Math.min(p.dur, sourceSec - p.srcStart))).toFixed(3));
+    }
+  }
+  return null;
+}
+
 /** Source-video time (and its piece) for a point of the exported clip. */
 export function viralClipTimeToSource(
   cuts: ViralClipCuts,

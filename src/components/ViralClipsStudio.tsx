@@ -5,6 +5,7 @@ import {
   buildViralLocalWords,
   viralSourceToClipTime,
   viralClipTimeToSource,
+  viralSourceSecToClipSec,
   viralCutTimes,
   normalizeViralSegments,
   viralSegmentsDurationSec,
@@ -200,6 +201,12 @@ export interface ViralClipSuggestion {
   publishedChangedAt?: number;
   /** Clip second of the cover frame chosen by hand (absent = the one the page proposes) */
   coverSec?: number;
+  /**
+   * The same chosen frame as a second of the documentary (12/10/2026): the clip's pieces can change after the
+   * choice (lengthened to one minute, moved to the other language's sentences), and a clip second then points at
+   * another frame; the export looks for this one on its own pieces
+   */
+  coverDocSec?: number;
   /** The documentary's graphics (dates, names, stamps...) are left out of this clip */
   graphicsOff?: boolean;
   /** Captions switched off for this clip (preview and saved MP4) */
@@ -3446,14 +3453,18 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     [clipCuts, posterTitleLines.length, showYoutubeNotice, lookStyle.titleShrink, clipSpeed]
   );
   const noticeSpansKey = noticeSpansForFaces.map((n) => `${n.startSec.toFixed(1)}-${n.endSec.toFixed(1)}`).join(',');
+  // The clip's pieces as the viewer and the export play them: a clip in the documentary's other language follows
+  // that track's sentences (selectedClipTimes), and the Mac's frames have to be read on those same pieces
+  const frameClipTimes = selectedClipTimes || (selectedClip ? { startSec: selectedClip.startSec, endSec: selectedClip.endSec, segments: selectedClip.segments } : null);
   const titleFacesKey = selectedClip
     ? [
         selectedDocId,
         sourceLocalPath,
         selectedClip.id,
-        selectedClip.startSec,
-        selectedClip.endSec,
-        JSON.stringify(selectedClip.segments || []),
+        frameClipTimes?.startSec,
+        frameClipTimes?.endSec,
+        JSON.stringify(frameClipTimes?.segments || []),
+        selectedClipLang,
         selectedClip.reframeMode,
         selectedClip.focusX,
       ].join('|')
@@ -3472,9 +3483,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         body: JSON.stringify({
           docId: sourceMode === 'doc' ? selectedDocId : '',
           sourceVideoPath: sourceLocalPath,
-          startSec: selectedClip.startSec,
-          endSec: selectedClip.endSec,
-          segments: selectedClip.segments,
+          startSec: frameClipTimes?.startSec ?? selectedClip.startSec,
+          endSec: frameClipTimes?.endSec ?? selectedClip.endSec,
+          segments: frameClipTimes?.segments ?? selectedClip.segments,
+          lang: selectedClipLang,
           words: selectedClip.words,
           tightenPauses: selectedClip.wordsSource === 'real',
           reframeMode: selectedClip.reframeMode,
@@ -3507,6 +3519,19 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   );
   // Frames offered as the clip's cover, with the one the page proposes
   const coverWanted = Boolean(selectedClip) && showCover && titleStyle === 'poster_gold' && showHookBanner;
+  // The cover chosen by hand on the clip's current pieces: found again by its second of the documentary when the
+  // pieces changed after the choice (shown on the nearest frame offered; gone from the clip = the page's own)
+  const chosenCoverClipSec = useMemo((): number | undefined => {
+    if (!selectedClip) return undefined;
+    if (typeof selectedClip.coverDocSec !== 'number' || !clipCuts || clipCuts.parts.length === 0) return selectedClip.coverSec;
+    const sec = viralSourceSecToClipSec(clipCuts, selectedClip.coverDocSec);
+    if (sec === null) return undefined;
+    const list = coverCandidates.candidates;
+    if (list.length === 0) return sec;
+    const nearest = list.reduce((b, c) => (Math.abs(c.clipSec - sec) < Math.abs(b.clipSec - sec) ? c : b), list[0]);
+    const step = list.length > 1 ? Math.abs(list[1].clipSec - list[0].clipSec) : Infinity;
+    return Math.abs(nearest.clipSec - sec) <= step / 2 + 0.01 ? nearest.clipSec : sec;
+  }, [selectedClip?.coverSec, selectedClip?.coverDocSec, clipCuts, coverCandidates]);
   const coverTitleKey = posterTitleLines.join('|');
   useEffect(() => {
     setCoverCandidates({ candidates: [], bestClipSec: null });
@@ -3531,9 +3556,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         body: JSON.stringify({
           docId: sourceMode === 'doc' ? selectedDocId : '',
           sourceVideoPath: sourceLocalPath,
-          startSec: selectedClip.startSec,
-          endSec: selectedClip.endSec,
-          segments: selectedClip.segments,
+          startSec: frameClipTimes?.startSec ?? selectedClip.startSec,
+          endSec: frameClipTimes?.endSec ?? selectedClip.endSec,
+          segments: frameClipTimes?.segments ?? selectedClip.segments,
+          lang: selectedClipLang,
           words: selectedClip.words,
           tightenPauses: selectedClip.wordsSource === 'real',
           reframeMode: selectedClip.reframeMode,
@@ -4017,6 +4043,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           // The documentary's design (absent: the classic look)
           docStyle: lookStyle,
           coverClipSec: typeof clip.coverSec === 'number' ? clip.coverSec : undefined,
+          coverDocSec: typeof clip.coverDocSec === 'number' ? clip.coverDocSec : undefined,
           // The documentary's clip speed (picture and voice), as the player plays it
           speed: clipSpeed,
           // Captions switched off for this clip
@@ -6120,8 +6147,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <ViralCoverPicker
                     candidates={coverCandidates.candidates}
                     bestClipSec={coverCandidates.bestClipSec}
-                    chosenClipSec={selectedClip.coverSec}
-                    onChoose={(sec) => updateSelectedClip({ coverSec: sec })}
+                    chosenClipSec={chosenCoverClipSec}
+                    onChoose={(sec) =>
+                      updateSelectedClip({
+                        coverSec: sec,
+                        coverDocSec:
+                          typeof sec === 'number' && clipCuts && clipCuts.parts.length > 0
+                            ? Number(viralClipTimeToSource(clipCuts, sec).sourceSec.toFixed(3))
+                            : undefined,
+                      })
+                    }
                     titleLines={posterTitle.lines}
                     titleTopPct={look916?.hookBannerTopPct ?? 13.5}
                     loading={coverLoading}

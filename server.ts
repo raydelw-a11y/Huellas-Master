@@ -62,6 +62,7 @@ import {
 import { properNamesRule } from './src/utils/translationRules';
 import {
   computeViralClipCuts,
+  viralSourceSecToClipSec,
   computeViralPieceHolds,
   computeViralPictureRuns,
   buildViralLocalWords,
@@ -29475,6 +29476,8 @@ async function renderViralClipMp4Internal(params: {
   showCover?: boolean;
   /** Clip second used for the cover; when absent the best-scoring frame is used */
   coverClipSec?: number;
+  /** The chosen cover as a second of the documentary (found on this clip's own pieces; wins over coverClipSec) */
+  coverDocSec?: number;
   docId?: string;
   /** Position of the clip in the documentary's list (1-based): used in the file name */
   clipNumber?: number;
@@ -30181,6 +30184,17 @@ async function renderViralClipMp4Internal(params: {
         };
         const askedSec = Number(params.coverClipSec);
         let coverSec = Number.isFinite(askedSec) && params.coverClipSec !== undefined && askedSec >= 0 ? askedSec : -1;
+        // A cover chosen as a frame of the documentary is looked for on the pieces this export really plays (they
+        // can differ from the ones it was chosen on: a clip lengthened to one minute, moved to the other language's
+        // sentences); a frame no longer in the clip leaves the choice to the page's own proposal
+        const askedDocSec = Number(params.coverDocSec);
+        if (params.coverDocSec !== undefined && params.coverDocSec !== null && Number.isFinite(askedDocSec)) {
+          const onClip = viralSourceSecToClipSec(cuts, askedDocSec);
+          coverSec = onClip === null ? -1 : onClip;
+          console.log(
+            `[ViralClips] Portada elegida: segundo ${askedDocSec.toFixed(2)} del documental → ${onClip === null ? 'ya no está en el clip (la propone la página)' : `segundo ${onClip.toFixed(2)} del clip`}.`
+          );
+        }
         let coverFaces: ViralFaceBox[] = [];
         if (coverSec < 0) {
           const picked = await listViralCoverCandidates(
