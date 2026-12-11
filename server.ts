@@ -31241,6 +31241,8 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   const spanishStampOf = (root: string) => langStampOf(root, 'es');
   if (
     hit &&
+    // one read before iCloud was ready has no folder: it is read again, never kept
+    hit.rootFolder &&
     hit.mtimeMs === mtimeMs &&
     hit.flashRev === viralFlashScanRev &&
     hit.sceneSyncStamp === sceneSyncStamp &&
