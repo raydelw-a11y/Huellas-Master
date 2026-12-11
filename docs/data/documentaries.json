@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T02:00:10.188Z",
+    "updatedAt": "2026-12-11T02:08:35.710Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796954410188",
+      "PROMPTS_RESTORED_AT": "1796954915710",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -1730,11 +1730,11 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "reviewedUpdatedAt": 1796954279483,
+        "reviewedUpdatedAt": 1796954915709,
         "videoSavedFileName": "05_generate_a_video_in_16_9_1756e3b1_4K.mp4",
         "videoDiscardOverriddenAt": 1796953873393,
         "videoSavedAt": 1796954279483,
@@ -7810,8 +7810,11 @@
       "mixAudio": "/Users/raydelsantana/antigravity/Huellas Master/data/viral-clips/masters/doc-1796945292538-6544_mezcla_original.m4a",
       "scenes": 62
     },
-    "thumbnailPrompt": "",
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
+    "clip1Line1LocationTime": "",
+    "clip1Line2Hook": "",
+    "clip1OptionsRaw": "",
+    "thumbnailPrompt": ""
   },
   {
     "id": "doc-1793066748998-7if4",
