@@ -5139,7 +5139,10 @@
         "archiveUpdatedAt": 1796874932065,
         "promptUpdatedAt": 1797010105767,
         "videoSavedFileName": "110_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1797019250682
+        "videoSavedAt": 1797019250682,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-111-1796794678957-111",
@@ -5234,7 +5237,10 @@
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "videoSavedFileName": "114_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1797019250682
+        "videoSavedAt": 1797019250682,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-115-1796794752798-115",
