@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T01:28:47.032Z",
+    "updatedAt": "2026-12-11T01:29:12.313Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796952527032",
+      "PROMPTS_RESTORED_AT": "1796952552313",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -2791,13 +2791,15 @@
         "videoPrompt": "Clip 37: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a low-angle shot from the empty plaza with a slow tilt up from the tall slender pointed Gothic-style steel arches at the tower's base along the narrow vertical silver steel columns of the original 1973 World Trade Center tower rising into a pale morning sky, warm low sunlight gliding along the columns. The tower, its arches and columns stay exactly as in the initial image. Solid, non-deforming facade and rigid 3D architectural geometry, all structures remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft morning wind across an empty stone plaza and distant 1970s city hum. Absolutely no One World Trade Center, no tapered glass skyscraper, no spire, no smoke, no damage, no aircraft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_37_generate_a_video_in_16_9",
         "narrationSegment": "boxes. Looking back on his architectural philosophy in 1973, Minoru Yamasaki wrote, \"I must ask myself if we",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "promptUpdatedAt": 1796952131118
+        "promptUpdatedAt": 1796952131118,
+        "videoSavedFileName": "37_generate_a_video_in_16_9_4a1f8bd3_4K.mp4",
+        "videoSavedAt": 1796952552312
       },
       {
         "id": "clip-38-1796794678953-38",
