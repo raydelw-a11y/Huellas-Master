@@ -35,7 +35,7 @@ export const ViralCoverPicker: React.FC<{
   logoYPct?: number;
   /** The official logo, when the frames do not carry it already (the export adds it) */
   logo?: { url: string; wPct: number; opacity: number } | null;
-  /** Trailers: a face in the upper half sends the title to the middle (as their exported cover does) */
+  /** A face in the upper half sends the title to the middle, as the exported cover does (default: yes) */
   middleWhenFaceAbove?: boolean;
 }> = ({ candidates, bestClipSec, chosenClipSec, onChoose, titleLines, titleTopPct, loading, docStyle, logoXPct, logoYPct, logo, middleWhenFaceAbove }) => {
   const activeSec =

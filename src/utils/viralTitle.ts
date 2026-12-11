@@ -263,20 +263,21 @@ export function viralTitleMiddleTopFrac(textHeightFrac: number): number {
 }
 
 /**
- * Where the title goes on the cover: always its usual place under the logo, at full size, even when a face
- * is there (the user's choice: a big title in a fixed place matters more than a clear face).
- * `covered` tells whether it lands on a face, so the page can prefer frames where it does not.
+ * Where the title goes on the cover: its usual place under the logo, at full size; a face in the upper half
+ * of the frame sends it to the middle, so the face stays clear (trailers first, Viral Clips too since
+ * 12/10/2026, the user's choice). `covered` tells whether it still lands on a face, so the page can prefer
+ * frames where it does not.
  */
 export function computeViralCoverTitlePlacement(opts: {
   defaultTopFrac: number;
   textHeightFrac: number;
   faces: ViralFaceBox[];
-  /** Trailers' covers (12/10/2026): a face in the upper half sends the title to the middle of the frame */
+  /** A face in the upper half sends the title to the middle of the frame (default: yes; false keeps it at the top) */
   middleWhenFaceAbove?: boolean;
 }): { topFrac: number; scale: number; covered: boolean } {
   const faces = (opts.faces || []).filter((f) => f && f.h >= 0.05);
   const topFrac =
-    opts.middleWhenFaceAbove && viralFaceInUpperHalf(faces)
+    opts.middleWhenFaceAbove !== false && viralFaceInUpperHalf(faces)
       ? viralTitleMiddleTopFrac(opts.textHeightFrac)
       : opts.defaultTopFrac;
   const covered = faces.some((f) => f.y < topFrac + opts.textHeightFrac && f.y + f.h > topFrac);
