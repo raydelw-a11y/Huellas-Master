@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T01:47:20.109Z",
+    "updatedAt": "2026-12-11T01:47:31.385Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796953640109",
+      "PROMPTS_RESTORED_AT": "1796953651385",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -5812,6 +5812,190 @@
         "boxes": [],
         "at": 1796951910402
       }
+    },
+    "docGraphics": [
+      {
+        "id": "date_card_mxibt2va_gv1fd",
+        "startSec": 7.93,
+        "durationSec": 6,
+        "editedAt": 1796953651034,
+        "kind": "date_card",
+        "line1": "1999",
+        "line2": "New York City, United States",
+        "position": "lower_left",
+        "anchorSpoken": "1999, New York City, United States."
+      },
+      {
+        "id": "date_card_mxibt2v9_dvjef",
+        "startSec": 264.72,
+        "durationSec": 6,
+        "editedAt": 1796953651034,
+        "kind": "date_card",
+        "line1": "1962",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "In 1962"
+      },
+      {
+        "id": "name_tag_mxibt2xh_ekwoz",
+        "startSec": 268.39,
+        "durationSec": 7,
+        "editedAt": 1796953651034,
+        "kind": "name_tag",
+        "name": "Minoru Yamasaki",
+        "role": "",
+        "icon": "artist",
+        "target": null,
+        "anchorSpoken": "hired architect Minoru Yamasaki to design an"
+      },
+      {
+        "id": "quote_card_mxibt2vy_mc690",
+        "startSec": 294.19,
+        "durationSec": 12.7,
+        "editedAt": 1796953651034,
+        "kind": "quote_card",
+        "quote": "I must ask myself if we want to design buildings for people to fit some preconceived idea of a glass world. Is this really the future of cities?",
+        "highlight": "",
+        "source": "Minoru Yamasaki, 1973 [74] |",
+        "plainSource": true,
+        "side": "right",
+        "anchorSpoken": "I must ask myself if we want to design buildings for people to fit some preconceived idea of a glass world. Is this really the future of cities?"
+      },
+      {
+        "id": "date_card_mxibt2v9_tznua",
+        "startSec": 314.22,
+        "durationSec": 6,
+        "editedAt": 1796953651034,
+        "kind": "date_card",
+        "line1": "1965",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "In 1965"
+      },
+      {
+        "id": "name_tag_mxibt2xt_yb3nw",
+        "startSec": 316.18,
+        "durationSec": 7,
+        "editedAt": 1796953651034,
+        "kind": "name_tag",
+        "name": "John M. Kyle Jr.",
+        "role": "",
+        "icon": "engineer",
+        "target": null,
+        "anchorSpoken": "Chief Engineer John M. Kyle Jr."
+      },
+      {
+        "id": "name_tag_mxibt2y5_2kyb4",
+        "startSec": 319.03,
+        "durationSec": 7,
+        "editedAt": 1796953651034,
+        "kind": "name_tag",
+        "name": "George J. Tamaro",
+        "role": "",
+        "icon": "engineer",
+        "target": null,
+        "anchorSpoken": "geotechnical engineer George J. Tamaro"
+      },
+      {
+        "id": "date_card_mxibt2v9_n8g1o",
+        "startSec": 426.82,
+        "durationSec": 6,
+        "editedAt": 1796953651034,
+        "kind": "date_card",
+        "line1": "1966",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "August 5, 1966"
+      },
+      {
+        "id": "name_tag_mxibt2yh_i31k0",
+        "startSec": 437.83,
+        "durationSec": 7,
+        "editedAt": 1796953651034,
+        "kind": "name_tag",
+        "name": "Arturo Ressi",
+        "role": "",
+        "icon": "engineer",
+        "target": null,
+        "anchorSpoken": "Italian geotechnical engineer Arturo Ressi"
+      },
+      {
+        "id": "thesis_card_mxibt2yt_5wvdj",
+        "startSec": 471.37,
+        "durationSec": 8,
+        "editedAt": 1796953651034,
+        "kind": "thesis_card",
+        "oldText": "1",
+        "newText": "70%",
+        "anchorSpoken": "assumed that this subterranean wall only wrapped around"
+      },
+      {
+        "id": "stamp_mxibt2z3_m1han",
+        "startSec": 681.15,
+        "durationSec": 4.5,
+        "editedAt": 1796953651034,
+        "kind": "stamp",
+        "text": "✗",
+        "anchorSpoken": "Shutting down that interstate rail link was out"
+      },
+      {
+        "id": "date_card_mxibt2v9_9nfhz",
+        "startSec": 728.67,
+        "durationSec": 6,
+        "editedAt": 1796953651034,
+        "kind": "date_card",
+        "line1": "JUL 1971",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "July 6, 1971"
+      },
+      {
+        "id": "date_card_mxibt2v9_l5p7r",
+        "startSec": 805.32,
+        "durationSec": 6,
+        "editedAt": 1796953651034,
+        "kind": "date_card",
+        "line1": "JUL 1918",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "July 1, 1918"
+      },
+      {
+        "id": "date_card_mxibt2v9_ypxc1",
+        "startSec": 913.13,
+        "durationSec": 6,
+        "editedAt": 1796953651034,
+        "kind": "date_card",
+        "line1": "1993",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "Since 1993"
+      },
+      {
+        "id": "stamp_mxibt2ze_mcisw",
+        "startSec": 1369.43,
+        "durationSec": 4.5,
+        "editedAt": 1796953651034,
+        "kind": "stamp",
+        "text": "✗",
+        "anchorSpoken": "yet no doors were ever installed, because deploying"
+      }
+    ],
+    "docGraphicsAuto": {
+      "quoteKeys": [
+        "i must ask myself if we want to design buildings for people to fit some preconce"
+      ],
+      "screenKeys": [
+        "name|hired architect minoru yamasaki to design an",
+        "name|chief engineer john m kyle jr",
+        "name|geotechnical engineer george j tamaro",
+        "name|italian geotechnical engineer arturo ressi",
+        "thesis|assumed that this subterranean wall only wrapped around",
+        "stamp|shutting down that interstate rail link was out",
+        "stamp|yet no doors were ever installed because deploying"
+      ],
+      "datesSig": "v3|21629:1vrwgb2",
+      "openingDateCard": true
     }
   },
   {
