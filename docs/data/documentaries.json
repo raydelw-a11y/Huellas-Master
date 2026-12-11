@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-11T18:37:55.797Z",
-    "updatedAt": "2026-12-11T19:44:11.326Z",
+    "updatedAt": "2026-12-11T19:45:00.571Z",
     "topic": "Construcción del Titanic",
     "typology": "",
     "historicalTime": "1909-1912",
@@ -1515,7 +1515,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Warm Sustained Low Strings and Soft Concert Harp Arpeggios] [00:15 Warm Documentary Underscore Below Voice] [Flowing Edwardian Cello Melody Evoking the Southampton Departure and Calm Sea] [01:02 Darkening Tension Shift] [Deep Sub-Bass Drone and Restrained Low Tremolo Violas for the Night of April 14] [01:34 Gentle 3s Fade-Out Outro]\n[End - 1:37]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, 1912 Edwardian maritime chamber ensemble, warm solo cello, gentle low concert harp, lush low-register strings, deep contrabass drone, subtle muted French horn, 68 BPM, hypnotic, bittersweet elegance shifting into cold nocturnal suspense.",
         "explanation": "Precedido por un silencio de 49 segundos sin música (04:15 - 05:04) que deja al desnudo el choque entre Carlisle y la White Star Line, este tema acompaña la renuncia del arquitecto, la partida desde Southampton el 10 de abril de 1912, la estela hipnótica bajo la luna y el quiebre de la ilusión en la sala de telégrafos la noche del 14 de abril. Cierra en 06:41 para dejar 44 segundos de Foley puro de estática y viento nocturno.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_03_Moonlit_Wake_of_the_North_Atlantic.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797018141862-4",
