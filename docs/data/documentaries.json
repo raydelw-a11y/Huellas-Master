@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T01:24:26.917Z",
+    "updatedAt": "2026-12-11T01:25:41.771Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796952266917",
+      "PROMPTS_RESTORED_AT": "1796952341771",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -2730,8 +2730,8 @@
         "timeRange": "04:32 - 04:40",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 35: Create an image in 16-9 horizontal aspect ratio, a straight-down bird's-eye aerial view high above Lower Manhattan on a clear morning in 1962, a dense grid of about a dozen small city blocks of low old brick and stone commercial buildings with flat tar rooftops, water tanks and narrow streets, bounded by a wide riverside avenue on the west with long finger piers reaching into the Hudson River, deep focus, cinematic lighting, historical accuracy, with zero people visible. Absolutely no skyscrapers on these blocks, no Twin Towers, no One World Trade Center, no glass towers, no construction, no modern objects. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no CGI look, no text, no letters, no numbers, no map labels, no spoken voice, no human speech, no music. fix the name to Inicial_35_create_an_image_in_16_9",
-        "videoPrompt": "Clip 35: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a straight-down bird's-eye aerial shot high above Lower Manhattan in 1962 with a very slow steady drift across the dense grid of small old brick blocks with flat tar rooftops and water tanks, moving toward the wide riverside avenue and the long finger piers on the Hudson River, clear steady morning light. The blocks, rooftops and streets stay exactly as in the initial image with no buildings appearing, growing or changing. All buildings, rooftops, piers and parked vehicles remain 100% gravity-locked and stationary, with zero people visible and zero human figures, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, steady continuous lighting with zero sudden flashes, with subtle ambient foley of high soft wind and faint distant 1960s city traffic and harbor horns far below. Absolutely no skyscrapers on these blocks, no Twin Towers, no One World Trade Center, no glass towers, no construction. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no letters, no numbers, no map labels, no spoken voice, no human speech, no music. fix the name to Clip_35_generate_a_video_in_16_9",
+        "imagePrompt": "Image 35: Create an image in 16-9 horizontal aspect ratio, a straight-down bird's-eye aerial view high above Lower Manhattan on a clear morning in 1962, a dense grid of about a dozen small city blocks of low old brick and stone commercial buildings with flat tar rooftops, water tanks and narrow streets, bounded by a wide riverside avenue on the west with long finger piers reaching into the Hudson River, deep focus, cinematic lighting, historical accuracy visible. Absolutely no skyscrapers on these blocks, no Twin Towers, no One World Trade Center, no glass towers, no construction, no modern objects. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no CGI look, no letters, no numbers, no map labels, no spoken voice, no human speech, no music, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_35_create_an_image_in_16_9",
+        "videoPrompt": "Clip 35: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a straight-down bird's-eye aerial shot high above Lower Manhattan in 1962 with a very slow steady drift across the dense grid of small old brick blocks with flat tar rooftops and water tanks, moving toward the wide riverside avenue and the long finger piers on the Hudson River, clear steady morning light. The blocks, rooftops and streets stay exactly as in the initial image with no buildings appearing, growing or changing. All buildings, rooftops, piers and parked vehicles remain 100% gravity-locked and stationary visible, fixed subject count from 0s to 8s, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of high soft wind and faint distant 1960s city traffic and harbor horns far below. Absolutely no skyscrapers on these blocks, no Twin Towers, no One World Trade Center, no glass towers, no construction., no letters, no numbers, no map labels. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_35_generate_a_video_in_16_9",
         "narrationSegment": "trade center across a 16-acre superblock bounded by West, Church, Liberty, and Vesey Streets. Yamasaki thought",
         "pauseNotes": "",
         "imageReady": false,
@@ -7205,8 +7205,11 @@
       "mixAudio": "/Users/raydelsantana/antigravity/Huellas Master/data/viral-clips/masters/doc-1796945292538-6544_mezcla_original.m4a",
       "scenes": 62
     },
-    "thumbnailPrompt": "",
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
+    "clip1Line1LocationTime": "",
+    "clip1Line2Hook": "",
+    "clip1OptionsRaw": "",
+    "thumbnailPrompt": ""
   },
   {
     "id": "doc-1793066748998-7if4",
