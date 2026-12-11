@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T02:18:49.534Z",
+    "updatedAt": "2026-12-11T02:19:24.844Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796955529534",
+      "PROMPTS_RESTORED_AT": "1796955564844",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -3093,8 +3093,8 @@
         "videoPrompt": "Clip 42: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot from a high angle with a slow dolly-in looking down historic Greenwich Street in Lower Manhattan in 1965, lined with weathered brick merchant buildings marking the ancient shoreline. Solid, non-deforming brick facades and rigid 3D architectural geometry. All parked 1960s vehicles and streetlamps remain 100% gravity-locked and stationary. Steady continuous overcast daylight with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet 1960s Lower Manhattan street wind and distant muffled traffic hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_42_generate_a_video_in_16_9",
         "narrationSegment": "natural eastern shoreline of the Hudson River had run along Greenwich Street. Everything west of Greenwich Street toward modern West",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
@@ -3104,7 +3104,9 @@
         "reframeFocusXEnd": 20,
         "reframeFocusY": 50,
         "reframeConfidence": 0.66,
-        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (20%)"
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (20%)",
+        "videoSavedFileName": "42_generate_a_video_in_16_9_51ae7bf9_4K.mp4",
+        "videoSavedAt": 1796955564842
       },
       {
         "id": "clip-43-1796794678953-43",
