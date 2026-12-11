@@ -10460,8 +10460,8 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
           .find(
             (f) =>
               /\.(mp3|m4a|wav)$/i.test(f) &&
-              /(?:voz[_\-\s]*narrativa|narracion|voiceover|voz_master)/i.test(f) &&
-              !/(?:canci[oó_]n|suno|flowmusic|flow_music|musica|pista|track)/i.test(f.normalize('NFC'))
+              /(?:voz[_\-\s]*narrativa|voz[_\-\s]*en[_\-\s]*off|narracion|voiceover|voz_master)/i.test(f) &&
+              !/(?:canci[oó_]n|song|suno|flowmusic|flow_music|musica|pista|track)/i.test(f.normalize('NFC'))
           );
         if (voMatch) {
           voPath = path.join(ad, voMatch);
@@ -27995,8 +27995,8 @@ async function ensureViralLangVoice(info: ViralRecipeInfo, lang: ViralLang): Pro
             .find(
               (f) =>
                 /\.(mp3|m4a|wav)$/i.test(f) &&
-                /(?:voz[_\-\s]*narrativa|narracion|voiceover|voz_master)/i.test(f) &&
-                !/(?:canci[oó_]n|suno|flowmusic|flow_music|musica|pista|track)/i.test(f.normalize('NFC'))
+                /(?:voz[_\-\s]*narrativa|voz[_\-\s]*en[_\-\s]*off|narracion|voiceover|voz_master)/i.test(f) &&
+                !/(?:canci[oó_]n|song|suno|flowmusic|flow_music|musica|pista|track)/i.test(f.normalize('NFC'))
             );
           if (m) return path.join(ad, m);
         } catch {}
