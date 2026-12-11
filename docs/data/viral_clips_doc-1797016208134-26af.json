@@ -1,0 +1,268 @@
+{
+  "docId": "doc-1797016208134-26af",
+  "savedAt": 1797018034641,
+  "selectedClipId": "vc-1797017941268-0",
+  "selectedClipAt": 1797017941401,
+  "youtubeUrl": "https://youtu.be/8I2sy6C4l10",
+  "clipSpeed": 1.15,
+  "clips": [
+    {
+      "id": "vc-1797017941268-0",
+      "rank": 1,
+      "title": "Why the Twin Towers Swayed Like Ships in the Wind",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Dato de física aplicada y sensación cotidiana altamente viral: edificios de 400 metros que oscilaban como barcos, haciendo tintinear persianas y ondular el agua.",
+      "structureMode": "continuous",
+      "startSec": 260.31,
+      "endSec": 358.64,
+      "durationSec": 98.3,
+      "hookBannerText": "WTC, 1973-2001: WHY THE TOWERS SWAYED IN WIND",
+      "socialCaption": "From 1973 to 2001, New York's World Trade Center broke skyscraper conventions by relying on a perimeter steel tube instead of an internal grid of columns. On windy Atlantic mornings, the towers swayed several inches like ships at sea, rattling metal blinds and rippling sink water. How did workers adapt to spending their days higher than the birds outside their windows?",
+      "hashtags": "#ExtremeArchitecture #AppliedPhysics #IconicSkyscrapers #FunFacts #AtlanticWind",
+      "pinnedComment": "🌊 Could you stay focused at your desk while feeling the entire building sway several inches in the wind?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Por qué las Torres Gemelas se balanceaban con el viento",
+          "hookBannerText": "WTC, 1973-2001: POR QUÉ LAS TORRES SE BALANCEABAN",
+          "socialCaption": "Entre 1973 y 2001, el World Trade Center de Nueva York rompió las reglas de la arquitectura al sostenerse sobre un tubo perimetral de acero en lugar de columnas internas. En mañanas de viento atlántico, los rascacielos oscilaban varios centímetros como barcos en alta mar, haciendo tintinear las persianas y ondular el agua de los lavabos. ¿Cómo se adaptaba el cuerpo humano a trabajar cada día por encima de los pájaros?",
+          "hashtags": "#ArquitecturaExtrema #FisicaAplicada #RascacielosMiticos #DatosCuriosos #VientoAtlantico",
+          "pinnedComment": "🌊 ¿Podrías concentrarte en tu escritorio sintiendo que el edificio se balancea varios centímetros con el viento?"
+        },
+        "en": {
+          "title": "Why the Twin Towers Swayed Like Ships in the Wind",
+          "hookBannerText": "WTC, 1973-2001: WHY THE TOWERS SWAYED IN WIND",
+          "socialCaption": "From 1973 to 2001, New York's World Trade Center broke skyscraper conventions by relying on a perimeter steel tube instead of an internal grid of columns. On windy Atlantic mornings, the towers swayed several inches like ships at sea, rattling metal blinds and rippling sink water. How did workers adapt to spending their days higher than the birds outside their windows?",
+          "hashtags": "#ExtremeArchitecture #AppliedPhysics #IconicSkyscrapers #FunFacts #AtlanticWind",
+          "pinnedComment": "🌊 Could you stay focused at your desk while feeling the entire building sway several inches in the wind?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797017941269-1",
+      "rank": 2,
+      "title": "The Underground Engine and 99 Elevators of the WTC",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Revela la maquinaria subterránea invisible y la ingeniería extrema de los 99 ascensores a más de 40 km/h que sostenían a 50.000 personas cada mañana.",
+      "structureMode": "continuous",
+      "startSec": 38.23,
+      "endSec": 118.62,
+      "durationSec": 80.4,
+      "hookBannerText": "NEW YORK, 2001: THE HIDDEN MACHINE UNDER THE WTC",
+      "socialCaption": "Before dawn in 2001 Manhattan, dozens of meters beneath the World Trade Center, technicians fired up colossal turbines carved into solid bedrock. Each tower relied on 99 electromagnetic elevators capable of launching crowds upward at over 25 miles per hour with zero margin for error. How did this vertical city coordinate fifty thousand daily commuters without grinding to a halt?",
+      "hashtags": "#TwinTowers #ModernEngineering #UrbanHistory #NewYork #FastElevators",
+      "pinnedComment": "⚙️ Did you know each tower ran 99 elevators at the same time? Would riding one at over 25 mph have made you nervous?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "El subsuelo y los 99 ascensores del World Trade Center",
+          "hookBannerText": "NUEVA YORK, 2001: LA MÁQUINA OCULTA BAJO EL WTC",
+          "socialCaption": "Antes del amanecer en el Manhattan de 2001, a decenas de metros bajo el World Trade Center, técnicos y fogoneros encendían turbinas colosales excavadas en la roca madre. Cada torre dependía de 99 ascensores electromagnéticos capaces de catapultar multitudes a más de 40 kilómetros por hora sin margen para el error. ¿Cómo lograba esta ciudad vertical coordinar la llegada simultánea de cincuenta mil trabajadores sin colapsar?",
+          "hashtags": "#TorresGemelas #IngenieriaModerna #HistoriaUrbana #NuevaYork #AscensoresRapidos",
+          "pinnedComment": "⚙️ ¿Sabías que cada torre tenía 99 ascensores funcionando al mismo tiempo? ¿Te habría dado vértigo subir a más de 40 km/h?"
+        },
+        "en": {
+          "title": "The Underground Engine and 99 Elevators of the WTC",
+          "hookBannerText": "NEW YORK, 2001: THE HIDDEN MACHINE UNDER THE WTC",
+          "socialCaption": "Before dawn in 2001 Manhattan, dozens of meters beneath the World Trade Center, technicians fired up colossal turbines carved into solid bedrock. Each tower relied on 99 electromagnetic elevators capable of launching crowds upward at over 25 miles per hour with zero margin for error. How did this vertical city coordinate fifty thousand daily commuters without grinding to a halt?",
+          "hashtags": "#TwinTowers #ModernEngineering #UrbanHistory #NewYork #FastElevators",
+          "pinnedComment": "⚙️ Did you know each tower ran 99 elevators at the same time? Would riding one at over 25 mph have made you nervous?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797017941270-2",
+      "rank": 3,
+      "title": "8:30 AM at the WTC: The Routine That Hid Its Fragility",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Construye una tensión dramática poderosa al mostrar la vida normal a las 8:30 AM y la confianza ciega en los cálculos de ingeniería justo antes de la historia conocida.",
+      "structureMode": "continuous",
+      "startSec": 467.43,
+      "endSec": 552.73,
+      "durationSec": 85.3,
+      "hookBannerText": "8:30 AM AT THE WTC: THE IMPREGNABLE FORTRESS",
+      "socialCaption": "By 8:30 in the morning at the 2001 World Trade Center, florists, cobblers, and newsstands were in full swing inside a self-contained city. Engineered to withstand massive storms, the towers inspired a blind confidence that dulled any thought of their steel's thermodynamic limits. What invisible mailrooms and security networks kept humming right up until the final minute?",
+      "hashtags": "#DailyRoutine #ModernHistory #TemperedSteel #VerticalCity #HistoricalMemory",
+      "pinnedComment": "🕰️ Do you think everyday routine makes us forget how fragile even the mightiest human structures really are?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "8:30 AM en el WTC: la rutina que ocultaba su fragilidad",
+          "hookBannerText": "8:30 AM EN EL WTC: LA FORTALEZA INEXPUGNABLE",
+          "socialCaption": "Hacia las ocho y media de la mañana en el World Trade Center de 2001, floristas, zapateros y quioscos operaban a pleno ritmo dentro de una ciudad autosuficiente. Diseñado para resistir tormentas descomunales, el complejo generaba una confianza ciega que anestesiaba cualquier sospecha sobre el límite termodinámico de su acero. ¿Cómo era el engranaje de seguridad y correo que funcionaba en silencio hasta el último minuto?",
+          "hashtags": "#RutinaDiaria #HistoriaContemporanea #AceroTemplado #CiudadVertical #MemoriaHistorica",
+          "pinnedComment": "🕰️ ¿Crees que la rutina diaria nos hace olvidar lo vulnerables que pueden ser incluso las construcciones más gigantescas?"
+        },
+        "en": {
+          "title": "8:30 AM at the WTC: The Routine That Hid Its Fragility",
+          "hookBannerText": "8:30 AM AT THE WTC: THE IMPREGNABLE FORTRESS",
+          "socialCaption": "By 8:30 in the morning at the 2001 World Trade Center, florists, cobblers, and newsstands were in full swing inside a self-contained city. Engineered to withstand massive storms, the towers inspired a blind confidence that dulled any thought of their steel's thermodynamic limits. What invisible mailrooms and security networks kept humming right up until the final minute?",
+          "hashtags": "#DailyRoutine #ModernHistory #TemperedSteel #VerticalCity #HistoricalMemory",
+          "pinnedComment": "🕰️ Do you think everyday routine makes us forget how fragile even the mightiest human structures really are?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797017941271-3",
+      "rank": 4,
+      "title": "That Crystal-Blue Tuesday Morning at the WTC",
+      "viralityScore": 93,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Cierre profundamente humano y emotivo que rescata la dignidad cotidiana de miles de personas comunes en aquel martes cristalino antes de la tragedia.",
+      "structureMode": "continuous",
+      "startSec": 626.03,
+      "endSec": 699.72,
+      "durationSec": 73.7,
+      "hookBannerText": "SEPTEMBER 2001: THE LAST CRYSTAL-BLUE TUESDAY",
+      "socialCaption": "On that late-summer Tuesday in 2001 New York, workers at the World Trade Center looked out at the Statue of Liberty beneath a crystal-clear blue sky. Executives straightened their silk ties, janitors mopped marble lobbies, and guards greeted visitors with routine courtesy. How do we remember this vibrant everyday community beyond the tragedy that reshaped the world?",
+      "hashtags": "#SeptemberTuesday #LivingCommunity #LibertyStatue #HumanHistory #LastingMemory",
+      "pinnedComment": "🗽 What is your first memory of that Tuesday in September 2001, or how did you first learn about it?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "El martes de cielo azul en el World Trade Center",
+          "hookBannerText": "SEPTIEMBRE 2001: EL ÚLTIMO MARTES DE CIELO AZUL",
+          "socialCaption": "Aquel martes de finales de verano de 2001 en Nueva York, los trabajadores del World Trade Center observaban la Estatua de la Libertad bajo un cielo de azul cristalino. Ejecutivos ajustaban sus corbatas, conserjes limpiaban el mármol del vestíbulo y guardias sonreían a los visitantes en una mañana de prosperidad serena. ¿Cómo recordar esta comunidad viva más allá de la tragedia que reescribió la historia?",
+          "hashtags": "#MartesSeptiembre #ComunidadViva #EstatuaLibertad #HistoriaHumana #RecuerdoEterno",
+          "pinnedComment": "🗽 ¿Cuál es tu primer recuerdo de aquel martes de septiembre de 2001 o cómo lo aprendiste a través de la historia?"
+        },
+        "en": {
+          "title": "That Crystal-Blue Tuesday Morning at the WTC",
+          "hookBannerText": "SEPTEMBER 2001: THE LAST CRYSTAL-BLUE TUESDAY",
+          "socialCaption": "On that late-summer Tuesday in 2001 New York, workers at the World Trade Center looked out at the Statue of Liberty beneath a crystal-clear blue sky. Executives straightened their silk ties, janitors mopped marble lobbies, and guards greeted visitors with routine courtesy. How do we remember this vibrant everyday community beyond the tragedy that reshaped the world?",
+          "hashtags": "#SeptemberTuesday #LivingCommunity #LibertyStatue #HumanHistory #LastingMemory",
+          "pinnedComment": "🗽 What is your first memory of that Tuesday in September 2001, or how did you first learn about it?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797017941272-4",
+      "rank": 5,
+      "title": "Dawn on Floor 107 and the Trading Floors of 2001",
+      "viralityScore": 91,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Contrasta dos mundos fascinantes dentro del mismo edificio: la disciplina militar de la cocina más alta del planeta y la tensión financiera con monitores verdes y humo de cigarrillo.",
+      "structureMode": "continuous",
+      "startSec": 178.67,
+      "endSec": 260.36,
+      "durationSec": 81.7,
+      "hookBannerText": "NORTH TOWER, FLOOR 107: HOW THE WTC WOKE UP",
+      "socialCaption": "In September 2001, as sunrise gilded the Atlantic, an army of chefs was already working with military discipline on floor 107 of the World Trade Center's North Tower. Floors below, stockbrokers stared at glowing green CRT monitors trading fortunes with Tokyo and London through drifting cigarette smoke. What other hidden jobs kept this city in the clouds running every morning?",
+      "hashtags": "#NorthTower #OfficeLife #GlobalFinance #RecentHistory #SkylineKitchen",
+      "pinnedComment": "🍳 If you had worked at the World Trade Center in 2001, would you pick the 107th-floor kitchen or the trading desk?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Amanecer en el piso 107 y las oficinas de Wall Street en 2001",
+          "hookBannerText": "TORRE NORTE, PISO 107: ASÍ DESPERTABA EL WTC",
+          "socialCaption": "En septiembre de 2001, mientras el sol teñía el Atlántico, un ejército de cocineros ya trabajaba con precisión militar en el piso 107 de la Torre Norte del World Trade Center. Pisos más abajo, corredores de bolsa escrutaban pantallas verdes de tubo catódico negociando fortunas con Tokio y Londres entre humo de cigarrillo. ¿Qué otros oficios invisibles mantenían viva a esta metrópolis suspendida en las nubes?",
+          "hashtags": "#TorreNorte #VidaOficina #FinanzasGlobales #HistoriaReciente #CocinaAltura",
+          "pinnedComment": "🍳 Si hubieras trabajado en el World Trade Center en 2001, ¿habrías preferido las cocinas del piso 107 o las mesas de finanzas?"
+        },
+        "en": {
+          "title": "Dawn on Floor 107 and the Trading Floors of 2001",
+          "hookBannerText": "NORTH TOWER, FLOOR 107: HOW THE WTC WOKE UP",
+          "socialCaption": "In September 2001, as sunrise gilded the Atlantic, an army of chefs was already working with military discipline on floor 107 of the World Trade Center's North Tower. Floors below, stockbrokers stared at glowing green CRT monitors trading fortunes with Tokyo and London through drifting cigarette smoke. What other hidden jobs kept this city in the clouds running every morning?",
+          "hashtags": "#NorthTower #OfficeLife #GlobalFinance #RecentHistory #SkylineKitchen",
+          "pinnedComment": "🍳 If you had worked at the World Trade Center in 2001, would you pick the 107th-floor kitchen or the trading desk?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797017941274-5",
+      "rank": 6,
+      "title": "The Lonely Rooftop Antennas and 1,000-Step Stairs",
+      "viralityScore": 90,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Explora dos espacios desconocidos y escalofriantes del complejo: la azotea de telecomunicaciones sobre el ruido urbano y las estrechas escaleras de más de mil peldaños.",
+      "structureMode": "continuous",
+      "startSec": 390.84,
+      "endSec": 467.48,
+      "durationSec": 76.6,
+      "hookBannerText": "WTC ROOFTOPS: THE LONELY WORLD 1,300 FEET UP",
+      "socialCaption": "Far above the noise of 2001 Manhattan, a handful of engineers worked in near-total solitude monitoring radio and television transmitters atop the World Trade Center. Beneath them, narrow, dimly lit emergency stairwells plunged more than a thousand steps from the sky down to bedrock. What other restricted spaces operated behind closed doors inside this man-made mountain?",
+      "hashtags": "#ManhattanSkyline #EndlessStairs #BroadcastHistory #HiddenSpaces #NewYork2001",
+      "pinnedComment": "🗼 Would you have the nerve to walk down more than a thousand dim, enclosed steps from the top of a skyscraper?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "La soledad de las antenas y los 1.000 escalones del WTC",
+          "hookBannerText": "AZOTEAS DEL WTC: EL MUNDO SOLITARIO A 400 METROS",
+          "socialCaption": "Muy por encima del bullicio de Manhattan en 2001, un puñado de ingenieros vigilaba en soledad absoluta los transmisores de radio y televisión en la cima del World Trade Center. Bajo sus pies, escaleras de emergencia angostas y penumbrosas descendían más de mil peldaños conectando el cielo con la roca madre. ¿Qué secretos técnicos escondían las plantas cerradas al público en esta montaña artificial?",
+          "hashtags": "#CimaManhattan #EscalerasInfinitas #TelecomunicacionesAntiguas #HistoriaOculta #NuevaYork2001",
+          "pinnedComment": "🗼 ¿Te atreverías a bajar más de mil escalones cerrados desde la cima de un rascacielos en penumbra?"
+        },
+        "en": {
+          "title": "The Lonely Rooftop Antennas and 1,000-Step Stairs",
+          "hookBannerText": "WTC ROOFTOPS: THE LONELY WORLD 1,300 FEET UP",
+          "socialCaption": "Far above the noise of 2001 Manhattan, a handful of engineers worked in near-total solitude monitoring radio and television transmitters atop the World Trade Center. Beneath them, narrow, dimly lit emergency stairwells plunged more than a thousand steps from the sky down to bedrock. What other restricted spaces operated behind closed doors inside this man-made mountain?",
+          "hashtags": "#ManhattanSkyline #EndlessStairs #BroadcastHistory #HiddenSpaces #NewYork2001",
+          "pinnedComment": "🗼 Would you have the nerve to walk down more than a thousand dim, enclosed steps from the top of a skyscraper?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
