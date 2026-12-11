@@ -192,6 +192,64 @@ test('git conflict markers heal at once', () => {
   assert.equal(fs.readdirSync(foreignDir).length, 1);
 });
 
+test('no heal while git is merging or rebasing; it heals once git is done', () => {
+  const dir = tmpDir();
+  const file = path.join(dir, 'documentaries.json');
+  const text = JSON.stringify(GOOD);
+  fs.writeFileSync(file, text);
+  let gitBusy = true;
+  let now = 5_000_000;
+  const guard = new DocsFileGuard(file, {
+    retryDelayMs: 1,
+    bootRetryMs: 0,
+    log: () => {},
+    now: () => now,
+    healAfterMs: 30000,
+    foreignDir: path.join(dir, 'foreign'),
+    isGitOperationInProgress: () => gitBusy,
+  });
+  guard.read();
+  fs.writeFileSync(file, '[\n<<<<<<< HEAD\n{"id":"a"}\n=======\n{"id":"b"}\n>>>>>>> theirs\n]\n');
+  assert.equal(guard.read().health, 'degraded');
+  assert.match(fs.readFileSync(file, 'utf8'), /<<<<<<< HEAD/);
+  gitBusy = false;
+  now += 1000;
+  assert.equal(guard.read().health, 'ok');
+  assert.equal(fs.readFileSync(file, 'utf8'), text);
+});
+
+test('a failing write-back is tried at most once a minute and the bad bytes are kept once', () => {
+  const dir = tmpDir();
+  const file = path.join(dir, 'documentaries.json');
+  const foreignDir = path.join(tmpDir('huellas-store-'), 'foreign');
+  fs.writeFileSync(file, JSON.stringify(GOOD));
+  let now = 9_000_000;
+  const guard = new DocsFileGuard(file, {
+    retryDelayMs: 1,
+    bootRetryMs: 0,
+    log: () => {},
+    now: () => now,
+    healAfterMs: 0,
+    foreignDir,
+  });
+  guard.read();
+  fs.writeFileSync(file, '[{');
+  fs.chmodSync(dir, 0o555); // the folder cannot be written: the write-back fails
+  try {
+    guard.read();
+    now += 5000;
+    guard.read();
+    guard.read();
+    assert.equal(fs.readdirSync(foreignDir).length, 1);
+    assert.equal(guard.health, 'degraded');
+  } finally {
+    fs.chmodSync(dir, 0o755);
+  }
+  now += 61000;
+  assert.equal(guard.read().health, 'ok');
+  assert.equal(fs.readdirSync(foreignDir).length, 1);
+});
+
 test('an unchanged unreadable file is not read again', () => {
   const file = path.join(tmpDir(), 'documentaries.json');
   fs.writeFileSync(file, JSON.stringify(GOOD));

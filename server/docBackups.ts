@@ -36,6 +36,12 @@ export function sanitizeBackupLabel(raw: unknown): string {
   return cleaned || 'manual';
 }
 
+/** A label given by hand never collides with the automatic ones (which are pruned). */
+export function namedBackupLabel(raw: unknown): string {
+  const safe = sanitizeBackupLabel(raw);
+  return AUTO_LABELS.has(safe) ? `named-${safe}` : safe;
+}
+
 function stamp(ms: number) {
   const d = new Date(ms);
   const pad = (n: number, w = 2) => String(n).padStart(w, '0');
@@ -142,8 +148,9 @@ export class DocBackups {
         this.bootBackupDone = true;
         this.lastDailyDay = this.lastDailyDay || day;
       } else if (day !== this.lastDailyDay && !this.hasDailyFor(day)) {
-        this.create('daily', currentDiskText);
+        // Marked before trying, so a failing daily backup is not retried on every write of the day.
         this.lastDailyDay = day;
+        this.create('daily', currentDiskText);
       } else if (nowMs - this.lastBackupAt >= 30 * 60 * 1000) {
         this.create('auto', currentDiskText);
       }

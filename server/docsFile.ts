@@ -106,6 +106,8 @@ export interface DocsFileGuardOptions {
   /** Called once per episode when the file stays unreadable for `alertAfterMs` (default 10 s). */
   onAlert?: (info: { error: string; sinceMs: number; healed: boolean }) => void;
   alertAfterMs?: number;
+  /** True while git is merging, rebasing or cherry-picking in the checkout that holds the file: no heal then. */
+  isGitOperationInProgress?: () => boolean;
 }
 
 /**
@@ -121,6 +123,9 @@ export class DocsFileGuard {
   private lastLoggedAtMs = 0;
   private alertedThisEpisode = false;
   private healsCount = 0;
+  private lastHealAttemptMs = 0;
+  private lastKeptFingerprint = '';
+  private lastSourceState: DocsReadSource = 'disk';
   /** The newest backup, read once (undefined = not read yet). */
   private backupTextCache: string | null | undefined = undefined;
 
@@ -157,7 +162,18 @@ export class DocsFileGuard {
     this.markOk();
   }
 
+  /** Where the last read came from ('backup' = an old backup served read-only at boot). */
+  get lastSource(): DocsReadSource {
+    return this.lastSourceState;
+  }
+
   read(): DocsReadResult {
+    const r = this.readInner();
+    this.lastSourceState = r.source;
+    return r;
+  }
+
+  private readInner(): DocsReadResult {
     // A file that already failed is not read or parsed again until its size or mtime changes.
     if (this.healthState === 'degraded' && this.lastFailedFingerprint) {
       const fp = this.fingerprintNow();
@@ -242,9 +258,14 @@ export class DocsFileGuard {
 
     if (this.lastGoodText !== null) {
       const healAfter = this.opts.healAfterMs;
-      if (healAfter !== undefined) {
+      // Never while git is half-way through a merge, rebase or cherry-pick (the file is git's work then), and at
+      // most one attempt a minute (a failing write-back must not copy 9 MB on every read).
+      const gitBusy = this.opts.isGitOperationInProgress ? this.opts.isGitOperationInProgress() : false;
+      const mayTry = nowMs - this.lastHealAttemptMs >= 60000 || this.lastHealAttemptMs === 0;
+      if (healAfter !== undefined && !gitBusy && mayTry) {
         const markers = error === 'git conflict markers';
         if (markers || nowMs - this.degradedSinceMs >= healAfter) {
+          this.lastHealAttemptMs = nowMs;
           const since = this.degradedSinceMs;
           if (this.heal(error)) {
             if (!markers && nowMs - since >= (this.opts.alertAfterMs ?? 10000)) {
@@ -286,7 +307,8 @@ export class DocsFileGuard {
   private heal(error: string): boolean {
     if (this.lastGoodText === null) return false;
     try {
-      if (fs.existsSync(this.filePath)) {
+      const fp = this.fingerprintNow();
+      if (fs.existsSync(this.filePath) && fp !== this.lastKeptFingerprint) {
         const dir = this.opts.foreignDir || path.dirname(this.filePath);
         fs.mkdirSync(dir, { recursive: true });
         const kept = path.join(
@@ -294,6 +316,7 @@ export class DocsFileGuard {
           `${path.basename(this.filePath)}.unreadable-${new Date(this.now()).toISOString().replace(/[:.]/g, '-')}`
         );
         fs.copyFileSync(this.filePath, kept);
+        this.lastKeptFingerprint = fp;
         this.log(`[DocsFile] Unreadable file kept as ${kept} (${error}).`);
       }
       writeAtomicDurable(this.filePath, this.lastGoodText);
@@ -354,11 +377,17 @@ export function appendNotSaved(
     const dir = path.join(root, 'not-saved');
     fs.mkdirSync(dir, { recursive: true });
     const day = new Date().toISOString().slice(0, 10);
-    fs.appendFileSync(
-      path.join(dir, `${day}.jsonl`),
-      JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n',
-      'utf8'
-    );
+    const file = path.join(dir, `${day}.jsonl`);
+    // Bounded: past 200 MB a day only the reason and route are kept (a stuck server must not fill the disk).
+    let size = 0;
+    try {
+      size = fs.statSync(file).size;
+    } catch {}
+    const line =
+      size > 200 * 1024 * 1024
+        ? JSON.stringify({ at: new Date().toISOString(), reason: entry.reason, route: entry.route, docId: entry.docId, bodyOmitted: true })
+        : JSON.stringify({ at: new Date().toISOString(), ...entry });
+    fs.appendFileSync(file, line + '\n', 'utf8');
   } catch (err: any) {
     console.error('[DocsFile] could not write the not-saved log:', err?.message || err);
   }

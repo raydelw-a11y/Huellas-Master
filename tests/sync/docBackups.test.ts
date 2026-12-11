@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DocBackups, sanitizeBackupLabel } from '../../server/docBackups';
+import { DocBackups, namedBackupLabel, sanitizeBackupLabel } from '../../server/docBackups';
+
+test('a hand-made backup never takes an automatic label', () => {
+  assert.equal(namedBackupLabel('auto'), 'named-auto');
+  assert.equal(namedBackupLabel('boot'), 'named-boot');
+  assert.equal(namedBackupLabel('antes P0'), 'antes-P0');
+});
 
 function tmpRoot() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'huellas-backups-'));

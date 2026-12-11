@@ -257,7 +257,7 @@ import {
   replyWithClientLocalAudio,
   writeAtomicDurable,
 } from './server/docsFile';
-import { DocBackups } from './server/docBackups';
+import { DocBackups, namedBackupLabel } from './server/docBackups';
 import { PersistedIdSet } from './server/persistedIdSet';
 import { newClipId } from './src/sync/core/clipNumbers';
 
@@ -426,6 +426,17 @@ const docsFileGuard = new DocsFileGuard(DOCS_FILE, {
   // Conflict markers heal at once, other parse errors after 30 s; the bad bytes are kept in foreign/.
   healAfterMs: 30 * 1000,
   foreignDir: path.join(HUELLAS_STORE_ROOT, 'foreign'),
+  isGitOperationInProgress: () => {
+    const gitDir = path.join(process.cwd(), '.git');
+    try {
+      if (!fs.statSync(gitDir).isDirectory()) return false;
+    } catch {
+      return false;
+    }
+    return ['MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD'].some((n) =>
+      fs.existsSync(path.join(gitDir, n))
+    );
+  },
   onAlert: ({ error, healed }) => notifyOwnerOnMac(
     healed
       ? 'El archivo de documentales estuvo ilegible; se repuso la última copia buena.'
@@ -2836,9 +2847,12 @@ async function fetchRemoteDocsBlobFromTree(
   let parseError = '';
   try {
     parsed = JSON.parse(remoteRawText);
-    if (!Array.isArray(parsed)) parseError = 'not an array';
   } catch (e: any) {
     parseError = String(e?.message || e);
+  }
+  if (!parseError && !Array.isArray(parsed)) {
+    // Valid JSON in another shape (a later format?): never replaced automatically.
+    throw new Error('Remote documentaries blob is not an array');
   }
   if (parseError) {
     // The same blob failing twice is really broken (not a cut download): its bytes are kept in foreign/ and the
@@ -2961,7 +2975,9 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
       try {
         const { remoteList, remoteUnreadable } = await fetchRemoteDocsBlobFromTree(token, headers);
         if (remoteUnreadable) {
-          // A broken data file on GitHub is replaced by this Mac's list (its bytes are in foreign/).
+          // A broken data file on GitHub is replaced by this Mac's list (its bytes are in foreign/), even when
+          // this Mac's list did not change since its last push.
+          lastPushedGitHubJson = '';
           scheduleGitHubPush();
         }
         if (Array.isArray(remoteList) && remoteList.length > 0) {
@@ -2998,9 +3014,13 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
     // PULL-MERGE-PUSH CAS LOOP (max 3 attempts; fail-closed if remote cannot be read)
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const { latestCommitSha, baseTreeSha, remoteList, remoteRawText, remoteTtsFiles } =
+        const { latestCommitSha, baseTreeSha, remoteList, remoteRawText, remoteTtsFiles, remoteUnreadable } =
           await fetchRemoteDocsBlobFromTree(token, headers);
         const latestLocalList = readDocumentaries();
+        if (remoteUnreadable && latestLocalList.length === 0) {
+          // Never replace a broken GitHub file with an empty list.
+          return { synced: false, total: 0, error: 'GitHub data unreadable and the local list is empty' };
+        }
         let mergedList =
           Array.isArray(remoteList) && remoteList.length > 0
             ? mergeServerDocumentariesLists(latestLocalList, remoteList)
@@ -3036,7 +3056,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
 
         const docsJsonUnchanged =
           Boolean(remoteRawText && remoteRawText.trim() === jsonStr.trim()) ||
-          (jsonStr === lastPushedGitHubJson && attempt === 1 && !remoteList?.length);
+          (jsonStr === lastPushedGitHubJson && attempt === 1 && !remoteList?.length && !remoteUnreadable);
         if (docsJsonUnchanged && voiceTreeEntries.length === 0) {
           lastPushedGitHubJson = jsonStr;
           return { synced: true, total: mergedList.length };
@@ -3180,7 +3200,10 @@ app.get('/api/cloud/setup-link', (req, res) => {
 // Tabs poll this every few seconds. It no longer makes the server pull GitHub (4 API calls per tab per poll):
 // the 4.5 s watcher pulls when GitHub changes, and every tab gets the list as stored on this Mac.
 app.post('/api/cloud/sync', (_req, res) => {
-  const documentaries = readDocumentaries();
+  const read = readDocumentaries();
+  // An old backup served at boot (the file unreadable and nothing better in memory) is never handed to tabs
+  // to merge: they keep their own copies until the real file is back.
+  const documentaries = docsFileGuard.lastSource === 'backup' ? [] : read;
   res.json({
     synced: docsFileGuard.canWrite(),
     total: documentaries.length,
@@ -3201,7 +3224,7 @@ app.post('/api/docs/backup', (req, res) => {
       docsFileGuard.canWrite() && fs.existsSync(DOCS_FILE)
         ? fs.readFileSync(DOCS_FILE, 'utf8')
         : JSON.stringify(list, null, 2);
-    const file = docBackups.create(String(req.body?.label || 'manual'), text);
+    const file = docBackups.create(namedBackupLabel(req.body?.label || 'manual'), text);
     res.json({ ok: true, file, docs: list.length, health: docsFileGuard.health });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -3749,16 +3772,39 @@ app.put('/api/documentaries/:id', (req, res) => {
   // The reply is the doc as stored (after the guards), so the tab catches up with what was really saved;
   // tab-local audio that only the portability sanitizer removed is echoed back (server/docsFile.ts).
   const storedDoc = storedList?.find((d: any) => d?.id === updated?.id);
-  if (!storedList) {
-    appendNotSaved(
-      {
-        reason: `documentaries.json unreadable (${docsFileGuard.lastError || 'unknown'})`,
-        route: 'PUT /api/documentaries/:id',
-        docId: req.params.id,
-        body: { ...incomingBody, _patchKeys: patchKeys },
-      },
-      HUELLAS_STORE_ROOT
-    );
+  // (A refused write is already in not-saved/, logged by writeDocumentaries.)
+  if (storedDoc && Array.isArray(patchKeys)) {
+    // A guard kept the disk's value for a field this tab changed: the tab now adopts the stored doc, so the
+    // tab's value is kept in not-saved/ instead of vanishing everywhere.
+    const notCompared = new Set([
+      'id',
+      'createdAt',
+      'updatedAt',
+      'promptConfig',
+      'clips',
+      'timelineSettings',
+      'masterAudioUrl',
+      'audioTracks',
+      'sunoTracks',
+    ]);
+    const keptByGuards: Record<string, any> = {};
+    for (const key of patchKeys) {
+      if (notCompared.has(key) || !(key in incomingBody)) continue;
+      if (JSON.stringify(incomingBody[key] ?? null) !== JSON.stringify(storedDoc[key] ?? null)) {
+        keptByGuards[key] = incomingBody[key];
+      }
+    }
+    if (Object.keys(keptByGuards).length > 0) {
+      appendNotSaved(
+        {
+          reason: 'a guard kept the stored value',
+          route: 'PUT /api/documentaries/:id',
+          docId: req.params.id,
+          body: keptByGuards,
+        },
+        HUELLAS_STORE_ROOT
+      );
+    }
   }
   // Prompts_Clips_Flow.txt mirrors the stored text (a guard may have kept the disk's), never the unsaved one.
   if (storedDoc?.rawClipsText && getServerRawClipsQualityTier(storedDoc.rawClipsText) === 2) {
@@ -39097,6 +39143,7 @@ startRemoteMacRelayStream();
 let lastCheckedGitHubDocsSha = '';
 let gitHubDocsPullRetryAfterMs = 0;
 let gitHubDocsPullFailures = 0;
+let gitHubDocsPullFailedSha = '';
 let isCheckingGitHubDocsSha = false;
 async function checkGitHubRemoteRenameCommands() {
   if (isCheckingGitHubDocsSha) return;
@@ -39108,12 +39155,18 @@ async function checkGitHubRemoteRenameCommands() {
     const sha = await getServerGitHubFileSha('data/documentaries.json', token);
     // The GitHub version counts as seen only after a pull that worked; a failed one is retried (at most
     // every 30 s), so a change from the iPhone or Pages is never skipped.
-    if (sha && sha !== lastCheckedGitHubDocsSha && Date.now() >= gitHubDocsPullRetryAfterMs) {
+    // A new GitHub version is tried at once; only the version that failed waits for its backoff.
+    if (
+      sha &&
+      sha !== lastCheckedGitHubDocsSha &&
+      (sha !== gitHubDocsPullFailedSha || Date.now() >= gitHubDocsPullRetryAfterMs)
+    ) {
       const pulled = await syncDocumentariesWithGitHubServer(true);
       if (pulled?.synced) {
         lastCheckedGitHubDocsSha = sha;
         gitHubDocsPullRetryAfterMs = 0;
         gitHubDocsPullFailures = 0;
+        gitHubDocsPullFailedSha = '';
         if (githubPushPendingAtBoot) {
           // A push was still pending when the server stopped: send it now that GitHub is merged in.
           githubPushPendingAtBoot = false;
@@ -39121,6 +39174,7 @@ async function checkGitHubRemoteRenameCommands() {
         }
       } else {
         // Backoff 30 s, 60 s, 2 min … up to 15 min, so one bad blob never becomes a download loop.
+        gitHubDocsPullFailedSha = sha;
         gitHubDocsPullFailures++;
         const waitMs = Math.min(15 * 60 * 1000, 30000 * 2 ** Math.min(gitHubDocsPullFailures - 1, 5));
         gitHubDocsPullRetryAfterMs = Date.now() + waitMs;

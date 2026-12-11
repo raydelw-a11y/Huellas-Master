@@ -44,12 +44,14 @@ function directCopy() {
   const root =
     String(process.env.HUELLAS_STORE_DIR || '').trim() ||
     path.join(os.homedir(), 'Library', 'Application Support', 'HuellasMaster');
-  const safe =
+  const cleaned =
     label
       .normalize('NFKD')
       .replace(/[^\w.-]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 60) || 'manual';
+  // Automatic labels are pruned; a hand-made backup never uses them.
+  const safe = ['boot', 'auto', 'daily'].includes(cleaned) ? `named-${cleaned}` : cleaned;
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('.', '');
   const dir = path.join(root, 'doc-backups');
   fs.mkdirSync(dir, { recursive: true });
