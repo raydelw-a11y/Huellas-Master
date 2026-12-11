@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-11T18:37:55.797Z",
-    "updatedAt": "2026-12-11T19:43:20.493Z",
+    "updatedAt": "2026-12-11T19:44:11.326Z",
     "topic": "Construcción del Titanic",
     "typology": "",
     "historicalTime": "1909-1912",
@@ -1500,7 +1500,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Dry Plucked Double Bass and Muted Low Viola Ostinato] [00:10 Warm Documentary Underscore Below Voice] [Mechanical Bowed Cello Rhythm Under Shipyard and Corporate Tension] [00:55 Subtle Emotional Swell] [Refined Edwardian Salon Piano and Warm Low Strings Contrasting Luxury With Fragility] [01:36 Gentle 3s Fade-Out Outro]\n[End - 1:39]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, 1911 Belfast and Edwardian British chamber score, warm felt upright piano, low-register string quartet, deep pizzicato contrabass, subtle muted bassoon, 78 BPM, investigative, tense, ironic contrast between industrial compromise and gilded opulence.",
         "explanation": "Entra en 02:36 tras un silencio musical de 33 segundos (02:03 - 02:36) para subrayar el lenguaje de señas de los remachadores, las decisiones corporativas sobre los materiales, la fragilidad del acero ante el agua gélida y el contraste con las cúpulas de cristal y maderas talladas. Se desvanece en 04:15 para abrir una brecha sin música de 49 segundos sobre la exigencia de seguridad de Alexander Carlisle.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_02_Rivets_of_Glass_and_Mahogany.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797018141862-3",
