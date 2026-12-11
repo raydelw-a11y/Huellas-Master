@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T18:40:49.001Z",
+    "updatedAt": "2026-12-11T18:42:05.412Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797014449001",
+      "PROMPTS_RESTORED_AT": "1797014525412",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -5300,6 +5300,9 @@
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "promptUpdatedAt": 1797010105767,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
         "videoSavedFileName": "120_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797014449000
       },
@@ -5376,12 +5379,18 @@
         "videoPrompt": "Clip 124: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot from a high angle with a slow pan tracing the seamless indoor junction where transit escalators, subway passageways, and tower elevator lobbies meet inside the underground concourse in 1999. Solid, non-deforming escalators, marble walls, and terrazzo tiles with rigid 3D architectural geometry. Steady continuous indoor lighting with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle rhythmic hum of escalators blending with quiet distant subterranean air draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_124_generate_a_video_in_16_9",
         "narrationSegment": "escalators, subway entrances, and tower elevator lobbies into one seamless indoor street. [pausa: 1.5s] Warm",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "124_generate_a_video_in_16_9_c5689c43_4K.mp4",
+        "videoSavedAt": 1797014515112,
+        "videoDiscardOverriddenAt": 1797014515112,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-125-1796794752799-125",
@@ -5393,12 +5402,18 @@
         "videoPrompt": "Clip 125: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at eye-level with a slow dolly-in gliding past warm recessed light reflections shimmering across polished glass retail display windows along the underground concourse in 1999. Solid, non-deforming glass panels, brass trim, and neatly arranged display goods with rigid 3D architectural geometry. Steady continuous warm boutique lighting with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft indoor retail ambience and gentle recessed lighting ballast tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_125_generate_a_video_in_16_9",
         "narrationSegment": "recessed lighting reflects off glass display windows lining roughly 80 shops alongside eateries and commuter kiosks.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "125_generate_a_video_in_16_9_c0219155_4K.mp4",
+        "videoSavedAt": 1797014515112,
+        "videoDiscardOverriddenAt": 1797014515112,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-126-1796794752799-126",
@@ -9050,7 +9065,7 @@
     "timelineSentences": [],
     "timelineFormattedText": "",
     "rawClipsText": "",
-    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 3), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 3 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nWork in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 3 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 3 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Run every batch back-to-back in ONE continuous run: right after the pre-generation report and right after each batch, start the next step immediately. NEVER pause, stop, ask \"shall I continue?\" or wait for my confirmation, approval, \"go\" or any other reply at any point until every image and clip of the list is done: you already have my approval for the whole list.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
+    "operationalHeader": "",
     "masterAudioUrl": "",
     "audioTracks": [],
     "sunoTracks": [],
@@ -9069,11 +9084,8 @@
       "mixAudio": "/Users/raydelsantana/antigravity/Huellas Master/data/viral-clips/masters/doc-1797014275797-0d88_mezcla_original.m4a",
       "scenes": 65
     },
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "clip1Line1LocationTime": "",
-    "clip1Line2Hook": "",
-    "clip1OptionsRaw": "",
-    "thumbnailPrompt": ""
+    "thumbnailPrompt": "",
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
   },
   {
     "id": "doc-1797000399496-5479",
