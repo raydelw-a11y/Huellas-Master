@@ -5299,12 +5299,7 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "promptUpdatedAt": 1797010105767,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": [],
-        "videoSavedFileName": "120_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1797014449000
+        "promptUpdatedAt": 1797010105767
       },
       {
         "id": "clip-121-1796794752799-121",
