@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T18:59:30.464Z",
+    "updatedAt": "2026-12-11T19:00:36.234Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797015570464",
+      "PROMPTS_RESTORED_AT": "1797015636234",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -7521,6 +7521,117 @@
           ]
         ],
         "at": 1797015570369
+      },
+      "116_generate_a_video_in_16_9_c71d7b81_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            32.7,
+            31.4,
+            39.4,
+            45.3
+          ],
+          [
+            48.2,
+            27.6,
+            55.5,
+            42.8
+          ]
+        ],
+        "at": 1797015577784
+      },
+      "119_generate_a_video_in_16_9_64fb5fd4_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797015584114
+      },
+      "121_generate_a_video_in_16_9_ae8dfae8_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797015590085
+      },
+      "122_generate_a_video_in_16_9_92bce42d_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797015595973
+      },
+      "123_generate_a_video_in_16_9_db6c9a7e_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797015602251
+      },
+      "124_generate_a_video_in_16_9_c5689c43_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797015610823
+      },
+      "125_generate_a_video_in_16_9_c0219155_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797015618053
+      },
+      "128_generate_a_video_in_16_9_d1f95141_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            39.2,
+            28.3,
+            46.1,
+            42.7
+          ],
+          [
+            79.8,
+            33.4,
+            86.7,
+            47.9
+          ],
+          [
+            89.4,
+            27.5,
+            100,
+            48.4
+          ],
+          [
+            23.9,
+            21.9,
+            32.9,
+            40.6
+          ],
+          [
+            0,
+            12.6,
+            14.6,
+            46.9
+          ]
+        ],
+        "at": 1797015624389
+      },
+      "131_generate_a_video_in_16_9_745ebc9c_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1797015630494
+      },
+      "133_generate_a_video_in_16_9_8e041bc0_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            63.3,
+            10.8,
+            81.4,
+            44.5
+          ]
+        ],
+        "at": 1797015636154
       }
     },
     "docGraphics": [
