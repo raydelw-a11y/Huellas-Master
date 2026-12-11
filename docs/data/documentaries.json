@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T01:26:55.704Z",
+    "updatedAt": "2026-12-11T01:28:47.032Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796952415704",
+      "PROMPTS_RESTORED_AT": "1796952527032",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -2742,13 +2742,15 @@
         "videoPrompt": "Clip 35: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a straight-down bird's-eye aerial shot high above Lower Manhattan in 1962 with a very slow steady drift across the dense grid of small old brick blocks with flat tar rooftops and water tanks, moving toward the wide riverside avenue and the long finger piers on the Hudson River, clear steady morning light. The blocks, rooftops and streets stay exactly as in the initial image with no buildings appearing, growing or changing. All buildings, rooftops, piers and parked vehicles remain 100% gravity-locked and stationary visible, fixed subject count from 0s to 8s, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of high soft wind and faint distant 1960s city traffic and harbor horns far below. Absolutely no skyscrapers on these blocks, no Twin Towers, no One World Trade Center, no glass towers, no construction., no letters, no numbers, no map labels. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_35_generate_a_video_in_16_9",
         "narrationSegment": "trade center across a 16-acre superblock bounded by West, Church, Liberty, and Vesey Streets. Yamasaki thought",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "promptUpdatedAt": 1796952266551
+        "promptUpdatedAt": 1796952266551,
+        "videoSavedFileName": "35_generate_a_video_in_16_9_21da8616_4K.mp4",
+        "videoSavedAt": 1796952527031
       },
       {
         "id": "clip-36-1796794678953-36",
