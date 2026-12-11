@@ -48,7 +48,7 @@
     "_v10_9x16_captionBottom20": true,
     "_v11_profile_ratio_repair": true
   },
-  "updatedAt": "2026-12-11T17:00:49.052Z",
+  "updatedAt": "2026-12-11T17:18:35.998Z",
   "overlayStyles": {
     "logoScalePct": 5,
     "logoOpacity": 95,
@@ -61,8 +61,8 @@
     "logoAnimOut": "fade",
     "logoAnimOutDur": 2.5,
     "hookFontFamily": "'Cinzel', Georgia, 'Times New Roman', serif",
-    "hookLine1FontSize": 19,
-    "hookLine2FontSize": 26,
+    "hookLine1FontSize": 13,
+    "hookLine2FontSize": 20,
     "hookLine1Color": "#fcd34d",
     "hookLine2Color": "#ffffff",
     "hookShadowStyle": "cinema",
@@ -71,8 +71,8 @@
     "hookBgOpacity": 55,
     "hookLeftPct": 50,
     "hookTopPct": 48,
-    "hookBoxWidthPct": 96,
-    "hookLine1StartSec": 9,
+    "hookBoxWidthPct": 88,
+    "hookLine1StartSec": 8,
     "hookLine1AnimIn": "fade",
     "hookLine1AnimInDur": 1,
     "hookLine1AnimOut": "fade",
@@ -193,9 +193,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 18,
+      "reframeFocusXEnd": 18,
       "reframeFocusY": 50
     },
     {
@@ -209,9 +209,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 24,
+      "reframeFocusXEnd": 76,
       "reframeFocusY": 50
     },
     {
@@ -225,9 +225,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 18,
+      "reframeFocusXEnd": 76,
       "reframeFocusY": 50
     },
     {
@@ -241,9 +241,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 48,
+      "reframeFocusXEnd": 77,
       "reframeFocusY": 50
     },
     {
@@ -289,9 +289,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 44,
+      "reframeFocusXEnd": 19,
       "reframeFocusY": 50
     },
     {
@@ -305,9 +305,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 82,
+      "reframeFocusXEnd": 24,
       "reframeFocusY": 50
     },
     {
@@ -321,9 +321,9 @@
       "foleyVolume": 20,
       "customVolumeSet": true,
       "audioMuted": true,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 22,
+      "reframeFocusXEnd": 78,
       "reframeFocusY": 50
     },
     {
@@ -369,9 +369,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 49,
+      "reframeFocusXEnd": 35,
       "reframeFocusY": 50
     },
     {
@@ -401,9 +401,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 22,
+      "reframeFocusXEnd": 78,
       "reframeFocusY": 50
     },
     {
@@ -417,9 +417,9 @@
       "foleyVolume": 0,
       "customVolumeSet": true,
       "audioMuted": true,
-      "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 84,
-      "reframeFocusXEnd": 84,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 49,
+      "reframeFocusXEnd": 76,
       "reframeFocusY": 50
     },
     {
@@ -434,8 +434,8 @@
       "customVolumeSet": false,
       "audioMuted": false,
       "reframe9x16Mode": "auto_pan",
-      "reframeFocusXStart": 82,
-      "reframeFocusXEnd": 28,
+      "reframeFocusXStart": 50,
+      "reframeFocusXEnd": 33,
       "reframeFocusY": 50
     },
     {
@@ -449,9 +449,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 83,
-      "reframeFocusXEnd": 83,
+      "reframe9x16Mode": "auto_center",
+      "reframeFocusXStart": 50,
+      "reframeFocusXEnd": 50,
       "reframeFocusY": 50
     },
     {
@@ -465,9 +465,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_pan",
-      "reframeFocusXStart": 22,
-      "reframeFocusXEnd": 73,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 16,
+      "reframeFocusXEnd": 16,
       "reframeFocusY": 50
     },
     {
@@ -482,8 +482,8 @@
       "customVolumeSet": false,
       "audioMuted": false,
       "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 71,
-      "reframeFocusXEnd": 71,
+      "reframeFocusXStart": 50,
+      "reframeFocusXEnd": 50,
       "reframeFocusY": 50
     },
     {
@@ -513,9 +513,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_pan",
-      "reframeFocusXStart": 49,
-      "reframeFocusXEnd": 27,
+      "reframe9x16Mode": "auto_center",
+      "reframeFocusXStart": 50,
+      "reframeFocusXEnd": 50,
       "reframeFocusY": 50
     },
     {
@@ -529,9 +529,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_pan",
-      "reframeFocusXStart": 22,
-      "reframeFocusXEnd": 72,
+      "reframe9x16Mode": "auto_center",
+      "reframeFocusXStart": 50,
+      "reframeFocusXEnd": 50,
       "reframeFocusY": 50
     },
     {
@@ -577,9 +577,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_pan",
-      "reframeFocusXStart": 77,
-      "reframeFocusXEnd": 19,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 16,
+      "reframeFocusXEnd": 16,
       "reframeFocusY": 50
     },
     {
@@ -593,9 +593,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 51,
+      "reframeFocusXEnd": 20,
       "reframeFocusY": 50
     },
     {
@@ -609,9 +609,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 74,
+      "reframeFocusXEnd": 74,
       "reframeFocusY": 50
     },
     {
@@ -641,9 +641,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_pan",
-      "reframeFocusXStart": 78,
-      "reframeFocusXEnd": 65,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 84,
+      "reframeFocusXEnd": 84,
       "reframeFocusY": 50
     },
     {
@@ -657,9 +657,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 43,
+      "reframeFocusXEnd": 43,
       "reframeFocusY": 50
     },
     {
@@ -673,9 +673,9 @@
       "foleyVolume": 0,
       "customVolumeSet": true,
       "audioMuted": true,
-      "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 17,
-      "reframeFocusXEnd": 17,
+      "reframe9x16Mode": "auto_center",
+      "reframeFocusXStart": 50,
+      "reframeFocusXEnd": 50,
       "reframeFocusY": 50
     },
     {
@@ -705,9 +705,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 16,
+      "reframeFocusXEnd": 16,
       "reframeFocusY": 50
     },
     {
@@ -721,9 +721,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 22,
+      "reframeFocusXEnd": 75,
       "reframeFocusY": 50
     },
     {
@@ -737,9 +737,9 @@
       "foleyVolume": 20,
       "customVolumeSet": true,
       "audioMuted": true,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 18,
+      "reframeFocusXEnd": 76,
       "reframeFocusY": 50
     },
     {
@@ -753,9 +753,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 21,
+      "reframeFocusXEnd": 21,
       "reframeFocusY": 50
     },
     {
@@ -769,9 +769,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 28,
+      "reframeFocusXEnd": 28,
       "reframeFocusY": 50
     },
     {
@@ -785,9 +785,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 82,
+      "reframeFocusXEnd": 24,
       "reframeFocusY": 50
     },
     {
@@ -833,9 +833,9 @@
       "foleyVolume": 20,
       "customVolumeSet": true,
       "audioMuted": true,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 20,
+      "reframeFocusXEnd": 20,
       "reframeFocusY": 50
     },
     {
@@ -849,9 +849,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 82,
+      "reframeFocusXEnd": 24,
       "reframeFocusY": 50
     },
     {
@@ -865,9 +865,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 83,
+      "reframeFocusXEnd": 44,
       "reframeFocusY": 50
     },
     {
@@ -898,8 +898,8 @@
       "customVolumeSet": false,
       "audioMuted": false,
       "reframe9x16Mode": "auto_pan",
-      "reframeFocusXStart": 35,
-      "reframeFocusXEnd": 16,
+      "reframeFocusXStart": 22,
+      "reframeFocusXEnd": 78,
       "reframeFocusY": 50
     },
     {
@@ -913,9 +913,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 84,
+      "reframeFocusXEnd": 84,
       "reframeFocusY": 50
     },
     {
@@ -961,9 +961,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 22,
+      "reframeFocusXEnd": 78,
       "reframeFocusY": 50
     },
     {
@@ -977,9 +977,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 58,
+      "reframeFocusXEnd": 58,
       "reframeFocusY": 50
     },
     {
@@ -993,9 +993,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 74,
-      "reframeFocusXEnd": 74,
+      "reframe9x16Mode": "auto_center",
+      "reframeFocusXStart": 50,
+      "reframeFocusXEnd": 50,
       "reframeFocusY": 50
     },
     {
@@ -1009,9 +1009,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 80,
+      "reframeFocusXEnd": 67,
       "reframeFocusY": 50
     },
     {
@@ -1025,9 +1025,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 22,
+      "reframeFocusXEnd": 78,
       "reframeFocusY": 50
     },
     {
@@ -1089,9 +1089,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_focus",
+      "reframeFocusXStart": 25,
+      "reframeFocusXEnd": 25,
       "reframeFocusY": 50
     },
     {
@@ -1106,8 +1106,8 @@
       "customVolumeSet": true,
       "audioMuted": true,
       "reframe9x16Mode": "auto_focus",
-      "reframeFocusXStart": 18,
-      "reframeFocusXEnd": 18,
+      "reframeFocusXStart": 37,
+      "reframeFocusXEnd": 37,
       "reframeFocusY": 50
     },
     {
@@ -1121,9 +1121,9 @@
       "foleyVolume": 20,
       "customVolumeSet": false,
       "audioMuted": false,
-      "reframe9x16Mode": "auto_center",
-      "reframeFocusXStart": 50,
-      "reframeFocusXEnd": 50,
+      "reframe9x16Mode": "auto_pan",
+      "reframeFocusXStart": 22,
+      "reframeFocusXEnd": 70,
       "reframeFocusY": 50
     },
     {
@@ -1314,9 +1314,9 @@
       "trimEnd": 8,
       "speed": 1,
       "smoothSlowMo": false,
-      "foleyVolume": 20,
-      "customVolumeSet": false,
-      "audioMuted": false
+      "foleyVolume": 0,
+      "customVolumeSet": true,
+      "audioMuted": true
     },
     {
       "id": "clip-76-1796794678955-76",

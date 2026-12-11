@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T17:18:34.184Z",
+    "updatedAt": "2026-12-11T17:22:09.856Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4208,7 +4208,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "82_generate_a_video_in_16_9_61f469f4_4K.mp4",
-        "videoSavedAt": 1797009514183
+        "videoSavedAt": 1797009514183,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1797009245534
       },
       {
         "id": "clip-83-1796794678956-83",
@@ -4237,12 +4241,15 @@
         "videoPrompt": "Clip 84: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at ground-level with a slow dolly-in looking up at the underside of the two massive 16-foot-diameter ribbed cast-iron rail tunnels spanning directly across the open muddy excavation pit in 1968. Solid, non-deforming cast-iron tunnel rings and steel cradles with rigid 3D architectural geometry. Steady continuous overcast daylight with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep muffled metallic rumble of an active commuter train passing inside the suspended cast-iron tube overhead. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_84_generate_a_video_in_16_9",
         "narrationSegment": "commuters were still riding to work. Cutting straight across the pit sat two active, 60-year-old cast-iron rail tunnels, each",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "84_generate_a_video_in_16_9_6b42885b_4K.mp4",
+        "videoSavedAt": 1797009618579,
+        "videoDiscardOverriddenAt": 1797009618579
       },
       {
         "id": "clip-85-1796794678956-85",
@@ -4271,13 +4278,16 @@
         "videoPrompt": "Clip 86: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot at eye-level with a slow pan following the 30-year-old American geotechnical engineer in his khaki coat and the 31-year-old Italian field engineer in his hard hat as they point carefully toward the curved cast-iron tunnel crown meeting the western slurry wall in 1967. Solid, non-deforming tunnel rings and concrete walls with rigid 3D architectural geometry, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hollow construction-pit wind, muffled metallic rumble inside the iron tunnel, faint gravel shift. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_86_generate_a_video_in_16_9",
         "narrationSegment": "[pausa: 1.5s] Shutting down that interstate rail link was out of the question. So Tamaro and his team projected two short segments",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "promptUpdatedAt": 1796954941211
+        "promptUpdatedAt": 1796954941211,
+        "videoSavedFileName": "86_generate_a_video_in_16_9_0b16e62b_4K.mp4",
+        "videoSavedAt": 1797009661348,
+        "videoDiscardOverriddenAt": 1797009661348
       },
       {
         "id": "clip-87-1796794678956-87",
@@ -4289,12 +4299,15 @@
         "videoPrompt": "Clip 87: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot from a high angle with a slow dolly-in toward the two projecting concrete slurry-wall collars bridging cleanly over the twin cast-iron rail tunnels along the West Street edge in 1968. Solid, non-deforming concrete collars and cast-iron tunnel segments with rigid 3D architectural geometry. Steady continuous overcast daylight with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of distant muffled subterranean rail hum vibrating through heavy concrete and quiet waterfront breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_87_generate_a_video_in_16_9",
         "narrationSegment": "of the West Street slurry wall 66 feet and 87 feet westward to pass directly over the active tubes. Crews poured concrete",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "87_generate_a_video_in_16_9_4207585a_4K.mp4",
+        "videoSavedAt": 1797009729856,
+        "videoDiscardOverriddenAt": 1797009729856
       },
       {
         "id": "clip-88-1796794678956-88",
@@ -4306,12 +4319,15 @@
         "videoPrompt": "Clip 88: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up from a low angle with a slow tilt tracing the watertight concrete seal poured directly over the curved cast-iron tunnel crown and socketed firmly into solid bedrock on both sides in 1968. Solid, non-deforming iron rings, concrete, and stone with rigid 3D architectural geometry. Steady continuous overcast daylight with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint low metallic resonance inside the iron tunnel and quiet damp pit room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_88_generate_a_video_in_16_9",
         "narrationSegment": "directly against the curved tops of the cast-iron tunnel rings and socketed the wall into solid rock on both sides, forming a watertight",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "88_generate_a_video_in_16_9_8724ec31_4K.mp4",
+        "videoSavedAt": 1797009729856,
+        "videoDiscardOverriddenAt": 1797009729856
       },
       {
         "id": "clip-89-1796794678956-89",
