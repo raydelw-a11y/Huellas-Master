@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T00:55:33.288Z",
+    "updatedAt": "2026-12-11T01:04:45.216Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796950533288",
+      "PROMPTS_RESTORED_AT": "1796951085216",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -2366,12 +2366,14 @@
         "videoPrompt": "Clip 22: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at eye-level with a slow dolly-in as the 34-year-old female concourse shopkeeper in her cream knit cardigan and tailored blouse pours steaming hot coffee from a glass carafe into a ceramic mug at her quiet New Jersey kitchen counter before dawn in 1999. All kitchen appliances, mugs, and counter props remain 100% gravity-locked and stationary, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle stream of hot coffee pouring into ceramic, faint glass clink, quiet pre-dawn kitchen stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_22_generate_a_video_in_16_9",
         "narrationSegment": "across the Hudson River in New Jersey, a concourse shopkeeper is already pouring her first cup of coffee, getting",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "22_generate_a_video_in_16_9_bcf427b8_4K.mp4",
+        "videoSavedAt": 1796951087315
       },
       {
         "id": "clip-23-1796794678952-23",
@@ -2383,12 +2385,14 @@
         "videoPrompt": "Clip 23: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot from a shot through a doorway, grille or window angle with a parallax past a foreground object as the 34-year-old female concourse shopkeeper in her cream knit cardigan and wool coat glances down at her wristwatch and steps calmly toward the yellow safety line on a quiet New Jersey rail platform before sunrise in 1999. Solid, non-deforming station pillars and rigid 3D architectural geometry. All benches and station fixtures remain 100% gravity-locked and stationary, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp early-morning outdoor breeze, faint distant electric rail hum approaching along steel tracks. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_23_generate_a_video_in_16_9",
         "narrationSegment": "ready for the commuter ride that will carry her straight into the basement of Lower Manhattan before sunrise.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "23_generate_a_video_in_16_9_1c9e7c31_4K.mp4",
+        "videoSavedAt": 1796951087315
       },
       {
         "id": "clip-24-1796794678952-24",
@@ -2423,12 +2427,14 @@
         "videoPrompt": "Clip 25: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot from a low angle with a slow tilt following heavy insulated industrial pipes and steel support brackets mounted tight against the bare concrete ceiling of Level B-6 in 1999. All pipes and brackets remain 100% gravity-locked and stationary. Steady continuous industrial lighting with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of steady internal rushing water inside insulated steel pipes and low electrical hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_25_generate_a_video_in_16_9",
         "narrationSegment": "Here, all consumer finishes disappear. The walls and floors are painted concrete beneath bare concrete ceilings, and heavy",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "25_generate_a_video_in_16_9_1dcd9c01_4K.mp4",
+        "videoSavedAt": 1796951087315
       },
       {
         "id": "clip-26-1796794678952-26",
@@ -2440,12 +2446,14 @@
         "videoPrompt": "Clip 26: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at ground-level with a lateral tracking shot past the scuffed steel-toe work boots of the 39-year-old male stationary operating engineer in dark charcoal work trousers as he takes three deliberate measured steps beside a floor drain grate on Level B-6 in 1999. Solid, non-deforming concrete floor and rigid 3D architectural geometry. The drain grate and sump pipes remain 100% gravity-locked and stationary, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy rubber-soled boot steps echoing on painted concrete, low mechanical vibration humming through the slab. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_26_generate_a_video_in_16_9",
         "narrationSegment": "insulated pipes hug the upper corners of the corridors. A low, steady mechanical hum vibrates through the soles of our",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "26_generate_a_video_in_16_9_177d61a9_4K.mp4",
+        "videoSavedAt": 1796951087315
       },
       {
         "id": "clip-27-1796794678952-27",
@@ -2457,12 +2465,14 @@
         "videoPrompt": "Clip 27: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at eye-level with a slow dolly-in as the 39-year-old male stationary operating engineer in his dark charcoal uniform leans slightly closer to inspect the analog pressure gauges mounted along the massive concrete perimeter wall on Level B-6 and jots a reading on his metal clipboard in 1999. All gauges, pipes, and valves remain 100% gravity-locked and stationary, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft pencil scratching on paper, steady rhythmic throb of nearby groundwater pumps. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_27_generate_a_video_in_16_9",
         "narrationSegment": "engineer's boots. He pauses beside a massive vertical concrete barrier, checking his gauges and listening to the distant",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "27_generate_a_video_in_16_9_b312b70e_4K.mp4",
+        "videoSavedAt": 1796951087315
       },
       {
         "id": "clip-28-1796794678952-28",
@@ -2474,12 +2484,14 @@
         "videoPrompt": "Clip 28: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up from a low angle with a slow pan across the heavy cast-iron groundwater sump pump housing and damp concrete seam at the foot of the 3-foot-thick perimeter wall on Level B-6 in 1999. All iron pump bolts and discharge pipes remain 100% gravity-locked and stationary. Steady continuous industrial lighting with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rhythmic mechanical sump pump hum, steady trickle of clear seepage water draining into a steel basin. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_28_generate_a_video_in_16_9",
         "narrationSegment": "rhythm of groundwater pumps working steadily to clear routine seepage from the basin. Just beyond that 3-foot-thick wall lies",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "28_generate_a_video_in_16_9_f639708c_4K.mp4",
+        "videoSavedAt": 1796951087315
       },
       {
         "id": "clip-29-1796794678952-29",
@@ -6899,8 +6911,11 @@
       "mixAudio": "/Users/raydelsantana/antigravity/Huellas Master/data/viral-clips/masters/doc-1796945292538-6544_mezcla_original.m4a",
       "scenes": 62
     },
-    "thumbnailPrompt": "",
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
+    "clip1Line1LocationTime": "",
+    "clip1Line2Hook": "",
+    "clip1OptionsRaw": "",
+    "thumbnailPrompt": ""
   },
   {
     "id": "doc-1793066748998-7if4",
