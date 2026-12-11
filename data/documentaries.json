@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T01:05:28.927Z",
+    "updatedAt": "2026-12-11T01:07:18.013Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796951128927",
+      "PROMPTS_RESTORED_AT": "1796951238013",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -2379,7 +2379,11 @@
         "reframeConfidence": 0.84,
         "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
         "videoSavedFileName": "22_generate_a_video_in_16_9_bcf427b8_4K.mp4",
-        "videoSavedAt": 1796951087315
+        "videoSavedAt": 1796951087315,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796950890816
       },
       {
         "id": "clip-23-1796794678952-23",
@@ -2404,7 +2408,11 @@
         "reframeConfidence": 0.89,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (17%)",
         "videoSavedFileName": "23_generate_a_video_in_16_9_1c9e7c31_4K.mp4",
-        "videoSavedAt": 1796951087315
+        "videoSavedAt": 1796951087315,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796950799540
       },
       {
         "id": "clip-24-1796794678952-24",
@@ -2458,7 +2466,11 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoSavedFileName": "25_generate_a_video_in_16_9_1dcd9c01_4K.mp4",
-        "videoSavedAt": 1796951087315
+        "videoSavedAt": 1796951087315,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796950902842
       },
       {
         "id": "clip-26-1796794678952-26",
@@ -2483,7 +2495,11 @@
         "reframeConfidence": 0.69,
         "reframeReason": "Paneo dinámico IA (77% → 19%) siguiendo acción/sujeto",
         "videoSavedFileName": "26_generate_a_video_in_16_9_177d61a9_4K.mp4",
-        "videoSavedAt": 1796951087315
+        "videoSavedAt": 1796951087315,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796950939309
       },
       {
         "id": "clip-27-1796794678952-27",
@@ -2508,7 +2524,11 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoSavedFileName": "27_generate_a_video_in_16_9_b312b70e_4K.mp4",
-        "videoSavedAt": 1796951087315
+        "videoSavedAt": 1796951087315,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796950864393
       },
       {
         "id": "clip-28-1796794678952-28",
@@ -2533,7 +2553,11 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoSavedFileName": "28_generate_a_video_in_16_9_f639708c_4K.mp4",
-        "videoSavedAt": 1796951087315
+        "videoSavedAt": 1796951087315,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1796950974358
       },
       {
         "id": "clip-29-1796794678952-29",
@@ -2562,8 +2586,8 @@
         "videoPrompt": "Clip 30: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at eye-level with a slow orbit partially around the 39-year-old male stationary operating engineer in his dark charcoal uniform as he stands quietly with one hand resting against the massive concrete perimeter wall on Level B-6 in 1999, listening to the deep stillness of the basement. All pipes and corridor fixtures remain 100% gravity-locked and stationary, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet deep subterranean room tone, faint distant rumble of water behind thick concrete. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_30_generate_a_video_in_16_9",
         "narrationSegment": "Standing in that quiet, painted concrete corridor at 4:00 a.m., a simple question hangs in the air. Before the first morning rush pours down the",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
@@ -2573,7 +2597,13 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.9,
-        "reframeReason": "El clip ya trae paneo de cámara hacia la izquierda (13% del ancho): encuadre central fijo, sin paneo añadido"
+        "reframeReason": "El clip ya trae paneo de cámara hacia la izquierda (13% del ancho): encuadre central fijo, sin paneo añadido",
+        "videoSavedFileName": "30_generate_a_video_in_16_9_c6cdf025_4K.mp4",
+        "videoSavedAt": 1796951236297,
+        "videoDiscardOverriddenAt": 1796951236297,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-31-1796794678952-31",
@@ -2585,12 +2615,18 @@
         "videoPrompt": "Clip 31: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot from an aerial bird's-eye view with a crane down toward the colossal muddy World Trade Center excavation pit in 1967, revealing the raw concrete perimeter wall and the two cast-iron rail tunnels spanning the deep basin. Solid, non-deforming concrete walls and rigid 3D architectural geometry. All excavation walls, tunnels, and parked machinery remain 100% gravity-locked and stationary. Steady continuous overcast daylight with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hollow wind blowing across a deep open excavation pit, distant muffled 1960s Lower Manhattan city hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_31_generate_a_video_in_16_9",
         "narrationSegment": "escalators, how did engineers ever carve six dry subterranean floors out of porous river mud in the middle of Lower Manhattan, especially with",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "31_generate_a_video_in_16_9_282903e8_4K.mp4",
+        "videoSavedAt": 1796951236297,
+        "videoDiscardOverriddenAt": 1796951236297,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-32-1796794678952-32",
@@ -2602,14 +2638,20 @@
         "videoPrompt": "",
         "narrationSegment": "two active commuter rail tunnels running straight through the middle of the pit? [pausa: 2s] To understand the",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoSavedFileName": "32_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1796951238013,
+        "videoDiscardOverriddenAt": 1796951238013,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-33-1796794678953-33",
@@ -6965,11 +7007,8 @@
       "mixAudio": "/Users/raydelsantana/antigravity/Huellas Master/data/viral-clips/masters/doc-1796945292538-6544_mezcla_original.m4a",
       "scenes": 62
     },
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "clip1Line1LocationTime": "",
-    "clip1Line2Hook": "",
-    "clip1OptionsRaw": "",
-    "thumbnailPrompt": ""
+    "thumbnailPrompt": "",
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
   },
   {
     "id": "doc-1793066748998-7if4",
