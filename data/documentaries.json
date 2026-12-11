@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T01:17:17.866Z",
+    "updatedAt": "2026-12-11T01:17:58.515Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796951837866",
+      "PROMPTS_RESTORED_AT": "1796951878515",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -2669,12 +2669,18 @@
         "videoPrompt": "Clip 33: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot from a high angle with a slow pan across the historic 1962 Lower Manhattan city blocks bounded by West, Church, Liberty, and Vesey Streets before construction began, showing vintage 1960s brick storefronts and parked period sedans. Solid, non-deforming brick facades and rigid 3D architectural geometry. All parked 1960s vehicles and lampposts remain 100% gravity-locked and stationary. Steady continuous overcast daylight with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of distant 1960s city avenue ambience and light wind rustling along old brick streets. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_33_generate_a_video_in_16_9",
         "narrationSegment": "ground beneath our engineer's boots in 1999, we have to step back more than three decades to the birth of the complex.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "33_generate_a_video_in_16_9_f70a84ff_4K.mp4",
+        "videoSavedAt": 1796951851515,
+        "videoDiscardOverriddenAt": 1796951851515,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-34-1796794678953-34",
@@ -2783,12 +2789,18 @@
         "videoPrompt": "Clip 39: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a medium shot from a low angle with a crane up along towering vertical aluminum facade columns against pale sky, then a hard cut to a second shot, a wide establishing shot at eye-level with a slow dolly-in across cracked 1965 Lower Manhattan asphalt pavement and old waterfront brick warehouses bounded by West Street. Solid, non-deforming architecture and rigid 3D geometry. All parked 1960s crates and street fixtures remain 100% gravity-locked and stationary. Steady continuous overcast daylight with zero sudden flashes, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of soft high wind cutting to damp waterfront street ambience and distant harbor tugboat horn. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_39_generate_a_video_in_16_9",
         "narrationSegment": "cities?\" [pausa: 1.5s] Yet before a single steel column could rise toward the clouds, the Port Authority's engineers faced a far",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "39_generate_a_video_in_16_9_94af3a11_4K.mp4",
+        "videoSavedAt": 1796951848633,
+        "videoDiscardOverriddenAt": 1796951848633,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-40-1796794678953-40",
@@ -5681,6 +5693,37 @@
         "h": 720,
         "boxes": [],
         "at": 1796951837783
+      },
+      "14_generate_a_video_in_16_9_78c1c4b7_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796951846691
+      },
+      "15_generate_a_video_in_16_9_b5b35db0_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796951854518
+      },
+      "16_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796951865273
+      },
+      "17_generate_a_video_in_16_9_2aed2992_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            50,
+            16.5,
+            56.7,
+            30.5
+          ]
+        ],
+        "at": 1796951878415
       }
     }
   },
