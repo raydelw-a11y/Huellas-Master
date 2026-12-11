@@ -915,9 +915,68 @@ export function resolveLocationDescriptorFromTag(
 // English/Spanish nouns that make a reference tag a PLACE ("@Alkaline_Lake_Texcoco_1325", "@Cutzamala_Pumping_Station_2026")
 // unless the tag also names a person's role ("@Mexica_Lake_Warrior_1325")
 const AT_TAG_EXTRA_PLACE_WORD_RE =
-  /(?:^@|_)(?:Lake|Lakes|Lagoon|Canal|Canals|Chinampas?|Dike|Dyke|Dam|Aqueduct|Tunnel|Drainage|City|Center|Centre|Downtown|Station|Valley|Basin|Causeway|Temple|Pyramid|Island|Islet|Swamp|Marsh|Reservoir|Desert|Forest|Jungle|Mountain|Mountains|Volcano|Coast|Beach|Bay|Port|Mine|Market|Field|Fields|Village|Town|Ruins|Road|Avenue|Canyon|Cave|Spring|Springs|Deck|Floor|Gate|Office|Pit|Mast|Summit|Site|Yard|Cafeteria|Railway|Building|Skyscraper|Factory|Workshop|Dock|Pier|Quarry|Hotel|Warehouse|Laboratory|Rooftop|Terrace|Lobby|Entrance|Shipyard|Lago|Laguna|Canales|Dique|Acueducto|T[uú]nel|Desag[uü]e|Centro|Valle|Cuenca|Calzada|Templo|Pir[aá]mide|Isla|Islote|Pantano|Presa|Bosque|Selva|Monta[nñ]a|Volc[aá]n|Costa|Playa|Bah[ií]a|Mina|Pueblo|Ruinas|Camino|Avenida|Cueva|Manantial)(?:_|$)/i;
+  /(?:^@|_)(?:Lake|Lakes|Lagoon|Canal|Canals|Chinampas?|Dike|Dyke|Dam|Aqueduct|Tunnel|Drainage|City|Center|Centre|Downtown|Station|Valley|Basin|Causeway|Temple|Pyramid|Island|Islet|Swamp|Marsh|Reservoir|Desert|Forest|Jungle|Mountain|Mountains|Volcano|Coast|Beach|Bay|Port|Mine|Market|Field|Fields|Village|Town|Ruins|Road|Avenue|Canyon|Cave|Spring|Springs|Deck|Floor|Gate|Office|Pit|Mast|Summit|Site|Yard|Cafeteria|Railway|Building|Skyscraper|Factory|Workshop|Dock|Pier|Quarry|Hotel|Warehouse|Laboratory|Rooftop|Terrace|Lobby|Entrance|Shipyard|Mall|Concourse|Excavation|Platform|Corridor|Mezzanine|Basement|Vault|Vaults|Bathtub|Subway|Terminal|Arcade|Atrium|Level|Room|Shop|Store|Boutique|Tunnels|Hub|Lago|Laguna|Canales|Dique|Acueducto|T[uú]nel|Desag[uü]e|Centro|Valle|Cuenca|Calzada|Templo|Pir[aá]mide|Isla|Islote|Pantano|Presa|Bosque|Selva|Monta[nñ]a|Volc[aá]n|Costa|Playa|Bah[ií]a|Mina|Pueblo|Ruinas|Camino|Avenida|Cueva|Manantial)(?:_|$)/i;
 const AT_TAG_PERSON_ROLE_WORD_RE =
-  /(?:^@|_)(?:Warrior|Farmer|Architect|Ruler|Emperor|King|Queen|Prince|Princess|Lord|Lady|Noble|Commander|Soldier|Captain|General|Officer|Guard|Sailor|Cosmographer|Engineer|Explorer|Naturalist|Scientist|Hydrologist|Geologist|Scout|Priest|Priestess|Monk|Nun|Merchant|Vendor|Trader|Worker|Laborer|Builder|Fisherman|Chronicler|Scribe|Doctor|Physician|Healer|Man|Woman|Boy|Girl|Child|Elder|Mother|Father|Guerrero|Campesino|Arquitecto|Gobernante|Emperador|Rey|Reina|Soldado|Capit[aá]n|Ingeniero|Explorador|Sacerdote|Comerciante|Vendedor|Obrero|Pescador|Cronista|M[eé]dico|Hombre|Mujer|Ni[nñ]o|Ni[nñ]a|Anciano|Anciana)(?:_|$)/i;
+  /(?:^@|_)(?:Warrior|Farmer|Architect|Ruler|Emperor|King|Queen|Prince|Princess|Lord|Lady|Noble|Commander|Soldier|Captain|General|Officer|Guard|Sailor|Cosmographer|Engineer|Explorer|Naturalist|Scientist|Hydrologist|Geologist|Scout|Priest|Priestess|Monk|Nun|Merchant|Vendor|Trader|Worker|Laborer|Builder|Fisherman|Chronicler|Scribe|Doctor|Physician|Healer|Cleaner|Janitor|Custodian|Shopkeeper|Commuter|Commuters|Operator|Clerk|Mechanic|Technician|Attendant|Porter|Manager|Banker|Broker|Driver|Conductor|Nurse|Customer|Shopper|Executive|Secretary|Electrician|Foreman|Ironworker|Welder|Surveyor|Man|Woman|Boy|Girl|Child|Elder|Mother|Father|Guerrero|Campesino|Arquitecto|Gobernante|Emperador|Rey|Reina|Soldado|Capit[aá]n|Ingeniero|Explorador|Sacerdote|Comerciante|Vendedor|Obrero|Pescador|Cronista|M[eé]dico|Hombre|Mujer|Ni[nñ]o|Ni[nñ]a|Anciano|Anciana)(?:_|$)/i;
+
+// Plain words a role tag may carry besides its role ("@Night_Shift_Engineer", "@Concourse_Shopkeeper"); any other
+// word could be a real person's name and is never written into the prompt
+const AT_TAG_ROLE_DESCRIPTOR_WORDS = new Set([
+  'night', 'day', 'shift', 'morning', 'evening', 'senior', 'junior', 'chief', 'head', 'young', 'old', 'elderly',
+  'female', 'male', 'stationary', 'operating', 'building', 'service', 'field', 'geotechnical', 'structural',
+  'construction', 'union', 'transit', 'concourse', 'mall', 'office', 'bank', 'vault', 'security', 'maintenance',
+  'italian', 'american', 'british', 'french', 'spanish', 'german', 'irish', 'mexican', 'japanese', 'chinese',
+  'consulting', 'site', 'port', 'harbor', 'factory', 'farm', 'market', 'street', 'local', 'retail', 'shop',
+]);
+
+/**
+ * A person @tag with no Stage 4 sheet (12/10/2026): the role its own words name ("@Concourse_Shopkeeper" ->
+ * "the concourse shopkeeper") instead of a faceless "adult historical figure"; the image prompt then takes the full
+ * description from its own clip's video prompt (fillImageSubjectFromVideoPrompt).
+ */
+function roleProfileFromBareAtTag(atTag: string): CuratedPersonProfile {
+  const words = String(atTag || '').replace(/^@+/, '').split(/[_\s-]+/).filter(Boolean);
+  const kept = words.filter(
+    (w) => AT_TAG_ROLE_DESCRIPTOR_WORDS.has(w.toLowerCase()) || AT_TAG_PERSON_ROLE_WORD_RE.test(`_${w}`)
+  );
+  const hasRole = words.some((w) => AT_TAG_PERSON_ROLE_WORD_RE.test(`_${w}`));
+  if (!hasRole || !kept.length) {
+    return {
+      core: 'adult historical figure in authentic period attire',
+      role: 'adult historical figure',
+      article: 'the',
+      videoDesc: 'the adult historical figure in authentic period attire',
+    };
+  }
+  const role = kept.map((w) => w.toLowerCase()).join(' ');
+  return { core: role, role, article: 'the', videoDesc: `the ${role}`, isAnonymousRole: true };
+}
+
+const IMAGE_GENERIC_PERSON_RE = /\bthe adult historical figure(?: in authentic period attire)?\b/g;
+const VIDEO_SUBJECT_RE =
+  /\b(?:the|a|an)\s+(\d{2}-year-old\s[^,.]*?)(?=\s+(?:as|while|who|whose|and\s+the|alongside|beside|toward|towards|into|onto|across|along|through|past|near|at|on|under|from|walks|walk|stands|stand|begins|steadily|shines|pours|carefully|sweeps|wipes|pushes|reaches|turns|checks|leans|looks|sits|holds|opens|closes|unlocks|counts|adjusts|pauses|lifts|rides|steps|presses|places|slides|scans|writes|glances|gently|slowly|quietly|calmly|briefly|finishes|inspects|locks|rings|hands|guides|kneels|smiles|points|gestures|examines|signals|raises|studies|watches|waits|enters|exits|climbs|descends|arrives|leaves|smoothly|firmly)\b|[,.])/gi;
+
+/**
+ * Fills the faceless "adult historical figure" of an image prompt with the character its own clip's video prompt
+ * describes ("the 39-year-old male stationary operating engineer in his dark charcoal uniform"), in order, so the
+ * initial image and the clip show the same person. Prompts without such a phrase are returned unchanged.
+ */
+export function fillImageSubjectFromVideoPrompt(imagePrompt: string, videoPrompt: string): string {
+  const img = String(imagePrompt || '');
+  if (!img || !IMAGE_GENERIC_PERSON_RE.test(img)) return img;
+  IMAGE_GENERIC_PERSON_RE.lastIndex = 0;
+  const subjects: string[] = [];
+  for (const m of String(videoPrompt || '').matchAll(VIDEO_SUBJECT_RE)) {
+    const subj = m[1].replace(/\s+(?:and|with|in|his|her)$/i, '').trim();
+    // A character the image already describes ("a 30-year-old American engineer") is not the faceless one
+    const key = (subj.match(/^\d{2}-year-old\s+\S+/) || [subj])[0].toLowerCase();
+    if (img.toLowerCase().includes(key)) continue;
+    if (subj.length <= 160 && !subjects.some((x) => x.toLowerCase() === subj.toLowerCase())) subjects.push(subj);
+  }
+  if (!subjects.length) return img;
+  let i = 0;
+  return img.replace(IMAGE_GENERIC_PERSON_RE, () => `the ${subjects[Math.min(i++, subjects.length - 1)]}`);
+}
 
 function isPlaceLikeAtTag(atTag: string): boolean {
   if (AT_TAG_PLACE_WORD_RE.test(atTag)) return true;
@@ -1870,12 +1929,8 @@ export function sanitizePromptRemovePersonNames(
 
     const prof: CuratedPersonProfile =
       profileByAtTag.get(lowerAt) ||
-      (matchedRef ? extractProfileFromReference(matchedRef) : undefined) || {
-        core: 'adult historical figure in authentic period attire',
-        role: 'adult historical figure',
-        article: 'the',
-        videoDesc: 'the adult historical figure in authentic period attire',
-      };
+      (matchedRef ? extractProfileFromReference(matchedRef) : undefined) ||
+      roleProfileFromBareAtTag(atTag);
     const tagRe = new RegExp(`${escapeRegexLiteral(atTag)}(?:['’]s)?\\b`, 'gi');
     p = applyContextAwarePersonReplacement(p, tagRe, prof, mode);
   }
@@ -1885,7 +1940,7 @@ export function sanitizePromptRemovePersonNames(
     .replace(/@[A-Za-z0-9_ÁÉÍÓÚáéíóúÜüÑñ-]+/g, (residualTag) =>
       KNOWN_LOCATION_AT_TAG_PREFIX_RE.test(residualTag) || isPlaceLikeAtTag(residualTag)
         ? resolveLocationDescriptorFromTag(residualTag)
-        : 'the adult historical figure in authentic period attire'
+        : roleProfileFromBareAtTag(residualTag).videoDesc
     )
     .replace(/@+/g, '');
 
@@ -3203,6 +3258,11 @@ export function parseClipsFromRawText(
   }
 
   if (clipsMap.size === 0) return existingClips;
+  for (const clip of clipsMap.values()) {
+    if (clip.imagePrompt && clip.videoPrompt) {
+      clip.imagePrompt = fillImageSubjectFromVideoPrompt(clip.imagePrompt, clip.videoPrompt);
+    }
+  }
   return Array.from(clipsMap.values()).sort((a, b) => a.clipNumber - b.clipNumber);
 }
 
