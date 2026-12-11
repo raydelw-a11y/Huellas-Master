@@ -31325,6 +31325,21 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   } catch (e) {
     console.warn('[ViralClips] No se pudo rellenar la música de los tramos sin canción:', e);
   }
+  // Songs only for the documentary's other language (Video 16, 12/11/2026, the user's choice): its Spanish clips keep
+  // CapCut's whole sound as published, and the English ones get these songs under the English voice. Same gaps
+  // rule as the documentary's own songs.
+  try {
+    const other = Array.isArray(body.otherLangMusicTracks) ? body.otherLangMusicTracks : [];
+    if (other.length > 0) {
+      const timelineEnd = slots.reduce((m, sl) => (sl.dur > 0 ? Math.max(m, sl.start + sl.dur) : m), 0);
+      const songDurs = viralSongDurations(rootFolder);
+      if (other.every((t: any) => songDurs.has(Number(t?.trackNumber || 0)))) {
+        body.otherLangMusicTracks = musicTracksWithGapFills(other, songDurs, timelineEnd, 0.12589).tracks;
+      }
+    }
+  } catch (e) {
+    console.warn('[ViralClips] No se pudo rellenar la música del otro idioma:', e);
+  }
   // A scene, with its neighbours: fades and joins are decided looking at the scene before and the one after
   const cleanClips = clips.map((c) => {
     const { videoUrl, videoDataUrl, opticalFlowUrl, ...rest } = c || {};
@@ -31333,11 +31348,22 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   const clipHashes = cleanClips.map((own, i) => sha1Of(`${i}|${cleanClips[i - 1] || ''}|${own}|${cleanClips[i + 1] || ''}`));
   // Everything that is not a scene: voice, music, logo, sizes. An Intro in the middle of the voice moves the
   // voice and stops the music from there on, so its place counts for every stretch.
-  const { clips: _clips, voiceoverDataUrl: _vo, resolution: _res, bitrateMbps: _br, ...rest } = body;
-  // (the Spanish key is written as before: the stretches already made keep serving)
+  const {
+    clips: _clips,
+    voiceoverDataUrl: _vo,
+    resolution: _res,
+    bitrateMbps: _br,
+    otherLangMusicTracks: _otherMusic,
+    ...rest
+  } = body;
+  // (the Spanish key is written as before: the stretches already made keep serving; the other language's own songs
+  // only count for that language)
   const generalFor = (lang: ViralLang) =>
     JSON.stringify({
       ...rest,
+      ...(lang !== viralDocLang(docId) && Array.isArray(_otherMusic) && _otherMusic.length > 0
+        ? { otherLangMusicTracks: _otherMusic.map(({ audioDataUrl, ...track }: any) => track) }
+        : {}),
       musicTracks: (Array.isArray(body.musicTracks) ? body.musicTracks : []).map((m: any) => {
         const { audioDataUrl, ...track } = m || {};
         return track;
@@ -31776,6 +31802,10 @@ async function buildViralTramo(req: ViralTramoRequest) {
     const result = await postInternalJson('/api/editor/render-ffmpeg', {
       ...info.recipe.body,
       ...(spanishVoice ? { voiceoverFilePath: spanishVoice } : {}),
+      // (the other language's own songs, when the documentary has them: its sound as published keeps the original)
+      ...(spanishVoice && Array.isArray(info.recipe.body.otherLangMusicTracks) && info.recipe.body.otherLangMusicTracks.length > 0
+        ? { musicTracks: info.recipe.body.otherLangMusicTracks, sunoMasterVolume: 0.12589 }
+        : {}),
       resolution: quality.resolution,
       bitrateMbps: quality.bitrateMbps,
       docId: req.docId,
