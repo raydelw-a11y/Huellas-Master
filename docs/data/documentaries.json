@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T22:32:01.443Z",
+    "updatedAt": "2026-12-11T22:32:38.635Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797028321443",
+      "PROMPTS_RESTORED_AT": "1797028358635",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -6933,14 +6933,16 @@
         "imagePrompt": "Image 180: Create an image in 16-9 horizontal aspect ratio the five-acre granite plaza of the World Trade Center at midnight in 1999 seen from ground level looking steeply upward, the twin 110-story towers soaring 1,368 feet as immense slender square shafts, each tower about seven times taller than it is wide, their illuminated vertical aluminum facades rising far beyond the top edge of the frame with strong vertical perspective convergence, the small bronze sphere sculpture and warm plaza lamps tiny at the base, dwarfed by the colossal height of the towers against a clear starry indigo night sky, 14mm ultra-wide lens, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_180_create_an_image_in_16_9",
         "videoPrompt": "Clip 180: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot from a low ground-level angle with a slow tilt up starting on the quiet moonlit granite plaza and the tiny bronze sphere sculpture, then rising smoothly up the illuminated vertical aluminum facades of the twin 110-story towers, which keep climbing far above the camera as immense slender shafts about seven times taller than they are wide, revealing their colossal 1,368-foot height until the twin rooftops meet the calm 1999 night sky. Solid, non-deforming granite plaza, bronze sculpture, and towering facades with rigid 3D architectural geometry and constant proportions, the towers never shrink or shorten, steady continuous nocturnal lighting with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle midnight breeze gliding across open granite paving and soft distant city stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_180_generate_a_video_in_16_9",
         "narrationSegment": "kept it alive—ran like clockwork while millions looked only at the sky. [pausa: 2s] Let us know in the comments:",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "promptUpdatedAt": 1797028178508
+        "promptUpdatedAt": 1797028178508,
+        "videoSavedFileName": "180_generate_a_video_in_16_9_2dd45124_4K.mp4",
+        "videoSavedAt": 1797028358634
       },
       {
         "id": "clip-181-1796936864898-ktnv",
