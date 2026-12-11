@@ -1,0 +1,210 @@
+{
+  "docId": "doc-1797014275797-0d88",
+  "savedAt": 1797017782699,
+  "selectedClipId": "vc-1797017770707-0",
+  "selectedClipAt": 1797017771207,
+  "youtubeUrl": "https://youtu.be/7lgpnoQpDXc",
+  "docStyle": {
+    "titleFont": "alfa_slab",
+    "captionFont": "fjalla_one",
+    "titleColor": "#EBF2F7",
+    "titleAccentColor": "#E06D3B",
+    "captionColor": "#EBF2F7",
+    "captionActiveColor": "#E06D3B",
+    "texture": "scratched",
+    "textureAmount": 22,
+    "outline": "medium",
+    "shadow": "drop",
+    "titleAnimation": "fall",
+    "captionAnimation": "highlight",
+    "titleShrink": "together",
+    "captionEdge": "classic",
+    "source": "gemini",
+    "reason": "La tipografía industrial pesada con textura de metal rayado, blanco hielo y naranja de remache incandescente refleja la forja de acero en los astilleros de Belfast de 1909-1912 y el destino helado del Titanic."
+  },
+  "clipSpeed": 1.15,
+  "clips": [
+    {
+      "id": "vc-1797017770707-0",
+      "rank": 1,
+      "title": "April 14, 1912: The Titanic's 'Shut Up' That Silenced Its Only Rescue",
+      "viralityScore": 99,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Máxima tensión dramática con el intercambio real por radio entre el SS Californian y Jack Phillips apenas diez minutos antes del choque con el iceberg.",
+      "structureMode": "continuous",
+      "startSec": 377.67,
+      "endSec": 472.85,
+      "durationSec": 88.4,
+      "segments": [
+        {
+          "startSec": 377.67,
+          "endSec": 386.95
+        },
+        {
+          "startSec": 393.72,
+          "endSec": 472.85
+        }
+      ],
+      "hookBannerText": "APRIL 14, 1912: THE MESSAGE THAT DOOMED THE TITANIC",
+      "socialCaption": "On the night of April 14, 1912, inside the Titanic's Marconi wireless room, operators were overwhelmed sending private messages and stock quotes for first-class passengers. When Cyril Evans aboard the SS Californian warned that they were surrounded by ice, exhausted operator Jack Phillips snapped at him to shut up just ten minutes before the collision. How many ice warnings sat ignored under a paperweight that night?",
+      "hashtags": "#MarconiWireless #JackPhillips #CalifornianShip #IceWarning #TitanicNight",
+      "pinnedComment": "📻 If you were Cyril Evans after getting snapped at over the radio, would you have shut down for the night or pushed back?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "14 de abril de 1912: El 'cállate' del Titanic que arruinó su rescate",
+          "hookBannerText": "ABRIL DE 1912: EL MENSAJE QUE SILENCIÓ AL TITANIC",
+          "socialCaption": "La noche del 14 de abril de 1912, en la sala del telégrafo Marconi del Titanic, los operadores estaban saturados enviando mensajes privados y cotizaciones de bolsa para primera clase. Cuando Cyril Evans, del buque SS Californian, avisó que estaban rodeados de hielo, el exhausto Jack Phillips le gritó que se callara apenas diez minutos antes del impacto. ¿Cuántas alertas de hielo quedaron ignoradas bajo un pisapapeles esa misma noche?",
+          "hashtags": "#TelegrafoMarconi #JackPhillips #BuqueCalifornian #AlertaHielo #NocheTitanic",
+          "pinnedComment": "📻 Si hubieras estado en el lugar de Cyril Evans tras recibir esa respuesta, ¿habrías apagado la radio o insistido una vez más?"
+        },
+        "en": {
+          "title": "April 14, 1912: The Titanic's 'Shut Up' That Silenced Its Only Rescue",
+          "hookBannerText": "APRIL 14, 1912: THE MESSAGE THAT DOOMED THE TITANIC",
+          "socialCaption": "On the night of April 14, 1912, inside the Titanic's Marconi wireless room, operators were overwhelmed sending private messages and stock quotes for first-class passengers. When Cyril Evans aboard the SS Californian warned that they were surrounded by ice, exhausted operator Jack Phillips snapped at him to shut up just ten minutes before the collision. How many ice warnings sat ignored under a paperweight that night?",
+          "hashtags": "#MarconiWireless #JackPhillips #CalifornianShip #IceWarning #TitanicNight",
+          "pinnedComment": "📻 If you were Cyril Evans after getting snapped at over the radio, would you have shut down for the night or pushed back?"
+        }
+      },
+      "wordsSource": "estimated",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797017770709-1",
+      "rank": 2,
+      "title": "Titanic, 1911: They Cut 28 Lifeboats Just to Protect First-Class Views",
+      "viralityScore": 98,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Tiene un conflicto humano directo con diálogos memorables entre Alexander Carlisle y J. Bruce Ismay, además del dato viral de la cuarta chimenea falsa.",
+      "structureMode": "continuous",
+      "startSec": 254.25,
+      "endSec": 329.15,
+      "durationSec": 74.9,
+      "hookBannerText": "TITANIC, 1911: LIFEBOATS CUT FOR OCEAN VIEWS",
+      "socialCaption": "While designing the Titanic in Belfast, chief architect Alexander Carlisle demanded 48 lifeboats so every soul on board would have a seat. White Star Line president J. Bruce Ismay slashed that number to 20 so first-class passengers would have unobstructed ocean views, while also approving a fake fourth funnel purely for symmetry. What happened after Carlisle resigned in frustration?",
+      "hashtags": "#TitanicLifeboats #BruceIsmay #AlexanderCarlisle #FourthFunnel #FirstClass",
+      "pinnedComment": "🚢 Did you know the Titanic's fourth funnel was completely fake and only added to make the ship look more powerful?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Titanic, 1911: Eliminaron 28 botes salvavidas para no tapar la vista",
+          "hookBannerText": "TITANIC, 1911: QUITARON BOTES POR UNA VISTA AL MAR",
+          "socialCaption": "Durante el diseño del Titanic en Belfast, el arquitecto jefe Alexander Carlisle exigió instalar 48 botes salvavidas para garantizar un lugar a cada pasajero. J. Bruce Ismay, presidente de White Star Line, redujo la cifra a 20 para no arruinar las vistas al océano de primera clase, al mismo tiempo que aprobaba una cuarta chimenea falsa solo por estética. ¿Por qué Carlisle renunció poco después y qué otras decisiones de vanidad condenaron al barco?",
+          "hashtags": "#BotesSalvavidas #BruceIsmay #AlexanderCarlisle #CuartaChimenea #PrimeraClase",
+          "pinnedComment": "🚢 ¿Sabías que la cuarta chimenea del Titanic era completamente falsa y solo servía para que el barco se viera más poderoso?"
+        },
+        "en": {
+          "title": "Titanic, 1911: They Cut 28 Lifeboats Just to Protect First-Class Views",
+          "hookBannerText": "TITANIC, 1911: LIFEBOATS CUT FOR OCEAN VIEWS",
+          "socialCaption": "While designing the Titanic in Belfast, chief architect Alexander Carlisle demanded 48 lifeboats so every soul on board would have a seat. White Star Line president J. Bruce Ismay slashed that number to 20 so first-class passengers would have unobstructed ocean views, while also approving a fake fourth funnel purely for symmetry. What happened after Carlisle resigned in frustration?",
+          "hashtags": "#TitanicLifeboats #BruceIsmay #AlexanderCarlisle #FourthFunnel #FirstClass",
+          "pinnedComment": "🚢 Did you know the Titanic's fourth funnel was completely fake and only added to make the ship look more powerful?"
+        }
+      },
+      "wordsSource": "estimated",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797017770710-2",
+      "rank": 3,
+      "title": "Titanic, 1911: Why the Bow Rivets Shattered Like Glass in the Ice",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Revela un detalle de ingeniería poco conocido y altamente visual: el ruido ensordecedor, el lenguaje de señas y el ahorro de costos que convirtió la proa en una trampa frágil.",
+      "structureMode": "continuous",
+      "startSec": 136.32,
+      "endSec": 213.53,
+      "durationSec": 77.2,
+      "hookBannerText": "TITANIC, 1911: THE CHEAP RIVETS THAT SHATTERED",
+      "socialCaption": "Inside the hollow hull of the Titanic in Belfast in 1911, the noise was so deafening that riveters had to communicate using tactical sign language. Because giant hydraulic machines could not fit inside the narrow bow, executives approved cheaper wrought-iron rivets hammered by hand, creating microscopic fracture lines. How did this hidden material flaw combine with other design shortcuts on the night of the disaster?",
+      "hashtags": "#TitanicRivets #WroughtIron #NavalEngineering #StructuralFailure #SteelHull",
+      "pinnedComment": "🔩 Do you think the Titanic would have survived the iceberg strike if the entire bow had been built with solid steel rivets?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Titanic, 1911: Por qué los remaches de la proa estallaron como cristal",
+          "hookBannerText": "TITANIC, 1911: LOS REMACHES QUE ESTALLARON EN HIELO",
+          "socialCaption": "En 1911, dentro del casco hueco del Titanic en Belfast, el ruido era tan ensordecedor que los remachadores solo podían comunicarse por señas. Como las máquinas hidráulicas no cabían en la curva de la proa, los directivos aprobaron usar remaches de hierro forjado barato que se martillaron a mano y se volvieron frágiles en el frío. ¿Cómo se combinó esta falla química con otras negligencias de diseño la noche del hundimiento?",
+          "hashtags": "#RemachesTitanic #HierroForjado #IngenieriaNaval #FallaEstructural #CascoAcero",
+          "pinnedComment": "🔩 ¿Crees que el Titanic habría sobrevivido al impacto con el iceberg si toda la proa hubiera llevado remaches de acero sólido?"
+        },
+        "en": {
+          "title": "Titanic, 1911: Why the Bow Rivets Shattered Like Glass in the Ice",
+          "hookBannerText": "TITANIC, 1911: THE CHEAP RIVETS THAT SHATTERED",
+          "socialCaption": "Inside the hollow hull of the Titanic in Belfast in 1911, the noise was so deafening that riveters had to communicate using tactical sign language. Because giant hydraulic machines could not fit inside the narrow bow, executives approved cheaper wrought-iron rivets hammered by hand, creating microscopic fracture lines. How did this hidden material flaw combine with other design shortcuts on the night of the disaster?",
+          "hashtags": "#TitanicRivets #WroughtIron #NavalEngineering #StructuralFailure #SteelHull",
+          "pinnedComment": "🔩 Do you think the Titanic would have survived the iceberg strike if the entire bow had been built with solid steel rivets?"
+        }
+      },
+      "wordsSource": "estimated",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797017770711-3",
+      "rank": 4,
+      "title": "Belfast, 1911: The 15,000 Workers Who Built the Titanic Without Harnesses",
+      "viralityScore": 92,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Abre con una tesis provocadora que desafía el mito del accidente fortuito y contrasta la belleza del barco con las brutales condiciones laborales de Harland & Wolff.",
+      "structureMode": "continuous",
+      "startSec": 2.92,
+      "endSec": 82.98,
+      "durationSec": 80.1,
+      "hookBannerText": "BELFAST, 1911: THE HELL WHERE THE TITANIC WAS BUILT",
+      "socialCaption": "In the harsh winter of 1911 in Belfast, 15,000 workers at the Harland & Wolff shipyard endured over 50 hours a week beneath the Arrol Gantry. Breathing coal dust and working high above the ground without harnesses, they forged a floating palace they would never enjoy. What corporate decisions made inside that shipyard sealed the Titanic's fate before it ever hit the ice?",
+      "hashtags": "#BelfastShipyard #HarlandWolff #TitanicHistory #ShipyardWorkers #MaritimeHistory",
+      "pinnedComment": "⚒️ Did you know the workers who built the Titanic in 1911 worked dozens of feet in the air with zero safety harnesses?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Belfast, 1911: Los 15.000 obreros que forjaron el Titanic sin arneses",
+          "hookBannerText": "BELFAST, 1911: EL INFIERNO DONDE NACIÓ EL TITANIC",
+          "socialCaption": "En el crudo invierno de 1911 en Belfast, 15.000 obreros de los astilleros Harland & Wolff trabajaban más de 50 horas semanales bajo el pórtico Arrol. Sin arneses y rodeados de polvo de carbón, forjaron a destajo un lujo que jamás llegarían a pisar. ¿Qué decisiones corporativas tomadas en ese mismo astillero condenaron al Titanic antes de tocar el agua?",
+          "hashtags": "#AstillerosBelfast #HarlandWolff #ConstruccionTitanic #ObrerosNavales #HistoriaNaval",
+          "pinnedComment": "⚒️ ¿Sabías que los obreros que construyeron el Titanic en 1911 trabajaban a decenas de metros de altura sin ningún tipo de arnés?"
+        },
+        "en": {
+          "title": "Belfast, 1911: The 15,000 Workers Who Built the Titanic Without Harnesses",
+          "hookBannerText": "BELFAST, 1911: THE HELL WHERE THE TITANIC WAS BUILT",
+          "socialCaption": "In the harsh winter of 1911 in Belfast, 15,000 workers at the Harland & Wolff shipyard endured over 50 hours a week beneath the Arrol Gantry. Breathing coal dust and working high above the ground without harnesses, they forged a floating palace they would never enjoy. What corporate decisions made inside that shipyard sealed the Titanic's fate before it ever hit the ice?",
+          "hashtags": "#BelfastShipyard #HarlandWolff #TitanicHistory #ShipyardWorkers #MaritimeHistory",
+          "pinnedComment": "⚒️ Did you know the workers who built the Titanic in 1911 worked dozens of feet in the air with zero safety harnesses?"
+        }
+      },
+      "wordsSource": "estimated",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
