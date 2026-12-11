@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T00:51:48.202Z",
+    "updatedAt": "2026-12-11T00:55:33.288Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796950308202",
+      "PROMPTS_RESTORED_AT": "1796950533288",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -2400,12 +2400,18 @@
         "videoPrompt": "Clip 24: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at eye-level with a slow dolly-in down the stark, cavernous Level B-6 industrial service corridor beneath the World Trade Center in 1999. All steel doors, conduits, and painted concrete surfaces remain 100% gravity-locked and stationary. Steady continuous fluorescent lighting with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep subterranean ventilation drone and faint distant metallic vibration. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_24_generate_a_video_in_16_9",
         "narrationSegment": "[pausa: 1.5s] Down on Level B-6, the polished world of retail storefronts and marble lobbies feels like another planet.",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "24_generate_a_video_in_16_9_229fb1cd_4K.mp4",
+        "videoSavedAt": 1796950533286,
+        "videoDiscardOverriddenAt": 1796950533286,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-25-1796794678952-25",
@@ -6893,11 +6899,8 @@
       "mixAudio": "/Users/raydelsantana/antigravity/Huellas Master/data/viral-clips/masters/doc-1796945292538-6544_mezcla_original.m4a",
       "scenes": 62
     },
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "clip1Line1LocationTime": "",
-    "clip1Line2Hook": "",
-    "clip1OptionsRaw": "",
-    "thumbnailPrompt": ""
+    "thumbnailPrompt": "",
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
   },
   {
     "id": "doc-1793066748998-7if4",
