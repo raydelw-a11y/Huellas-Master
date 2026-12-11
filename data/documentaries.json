@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-11T01:07:18.013Z",
+    "updatedAt": "2026-12-11T01:12:39.488Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1796951238013",
+      "PROMPTS_RESTORED_AT": "1796951559488",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -2569,12 +2569,18 @@
         "videoPrompt": "Clip 29: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot from a high angle with a slow dolly-out reveal looking down at the brackish tidal water of the Hudson River swelling gently against the Lower Manhattan seawall before dawn in 1999. Solid, non-deforming stone bulkhead and rigid 3D architectural geometry. All pilings and railings remain 100% gravity-locked and stationary. Steady continuous pre-dawn lighting with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rhythmic heavy river swells slapping wet stone, low tidal rushing sound. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_29_generate_a_video_in_16_9",
         "narrationSegment": "saturated riverfront soil, brackish water, and the tidal pull of the Hudson River only 200 feet away. [pausa: 1.5s]",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "29_generate_a_video_in_16_9_c3a5a966_4K.mp4",
+        "videoSavedAt": 1796951410299,
+        "videoDiscardOverriddenAt": 1796951410299,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-30-1796794678952-30",
@@ -2714,12 +2720,18 @@
         "videoPrompt": "Clip 36: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up from a low angle with a slow tilt moving gently upward along a static, locked-off scene in which nothing inside the frame moves, showcasing the hand-built 1962 architectural scale model diorama of the twin towers and plaza on the studio table. Solid, non-deforming model geometry and rigid studio table. Steady continuous warm spotlighting with zero sudden flashes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet studio stillness and faint air tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_36_generate_a_video_in_16_9",
         "narrationSegment": "deeply about how human beings would actually feel inside a modern skyline, far from the cold abstraction of glass",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "36_generate_a_video_in_16_9_64bda4f4_4K.mp4",
+        "videoSavedAt": 1796951519982,
+        "videoDiscardOverriddenAt": 1796951519982
       },
       {
         "id": "clip-37-1796794678953-37",
@@ -5584,6 +5596,14 @@
       "reason": "Tipografía moderna y técnica de ingeniería urbana del siglo XX con tonos acero oscuro, concreto claro y oro de bóveda que reflejan el contraste entre el subsuelo industrial y la ciudad oculta bajo las Torres Gemelas en 1999.",
       "source": "gemini",
       "editedAt": 1796874883461
+    },
+    "clipFaces": {
+      "01_generate_a_video_in_16_9_b8b22551_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1796951559299
+      }
     }
   },
   {
