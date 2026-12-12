@@ -219,8 +219,10 @@ export function ViralTrailerPanel(props: {
   // The cover picker is always open under a finished trailer, as in Viral Clips (12/08/2026)
   const coverOpen = true;
   const [coverCands, setCoverCands] = useState<{
-    candidates: Array<{ clip: number; sec: number; role: string; url: string; trailerSec: number; faces?: ViralFaceBox[] }>;
-    chosen: { clip: number; sec: number } | null;
+    candidates: Array<{ clip: number; sec: number; role: string; url: string; trailerSec: number; faces?: ViralFaceBox[]; focusX?: number; fromDoc?: boolean }>;
+    chosen: { clip: number; sec: number; focusX?: number } | null;
+    /** The list holds every scene of the documentary, not only the trailer's */
+    all?: boolean;
     needsMontage?: boolean;
     titleLines: string[];
     titleTopPct: number;
@@ -228,7 +230,12 @@ export function ViralTrailerPanel(props: {
     logo: { url: string; xPct: number; yPct: number; wPct: number; opacity: number } | null;
   } | null>(null);
   // The frame picked in the picker and not saved yet (null: nothing picked; sec undefined: the automatic one)
-  const [coverPick, setCoverPick] = useState<{ sec?: number } | null>(null);
+  // (focusX: the framing moved by hand, 0 left … 1 right)
+  const [coverPick, setCoverPick] = useState<{ sec?: number; focusX?: number } | null>(null);
+  // «Ver todas las escenas del documental» (12/12/2026): the picker also offers the scenes the trailer does not show
+  const [coverAll, setCoverAll] = useState(false);
+  // The picked frame cut again with the framing moved by hand (what the picker shows big while it is moved)
+  const [coverFrame, setCoverFrame] = useState<{ sec: number; focusX: number; url: string; faces: ViralFaceBox[] } | null>(null);
   // Captions on/off chosen and not saved yet: applied when «Guardar el tráiler» is pressed (or at the next
   // montage), as a picked cover is; switching it creates nothing (null = no change)
   const [captionsPick, setCaptionsPick] = useState<boolean | null>(null);
@@ -681,7 +688,7 @@ export function ViralTrailerPanel(props: {
           slot,
           save,
           ...(songOrder ? { songOrder } : {}),
-          ...(picked ? { cover: { clip: picked.clip, sec: picked.sec } } : {}),
+          ...(picked ? { cover: { clip: picked.clip, sec: picked.sec, ...(coverPick?.focusX !== undefined ? { focusX: coverPick.focusX } : {}) } } : {}),
           ...(captionsPick !== null ? { captionsOff: !captionsPick } : {}),
         }),
       });
@@ -712,6 +719,12 @@ export function ViralTrailerPanel(props: {
   useEffect(() => {
     setCoverCands(null);
   }, [docId, trailerFile]);
+  // Another documentary or the other trailer: the picker starts again with the trailer's own scenes
+  useEffect(() => {
+    setCoverAll(false);
+    setCoverPick(null);
+    setCoverFrame(null);
+  }, [docId, slot]);
   useEffect(() => {
     if (!coverOpen || coverCands || !trailerFile || offline) return;
     let cancelled = false;
@@ -723,7 +736,7 @@ export function ViralTrailerPanel(props: {
     const MAX_ATTEMPTS = 5;
     const ask = (): Promise<any> => {
       attempt += 1;
-      return fetch(api(`/api/viral-clips/trailer/cover-candidates?docId=${encodeURIComponent(docId)}&slot=${slot}`), { cache: 'no-store' })
+      return fetch(api(`/api/viral-clips/trailer/cover-candidates?docId=${encodeURIComponent(docId)}&slot=${slot}${coverAll ? '&all=1' : ''}`), { cache: 'no-store' })
         .then((r) => r.json().catch(() => ({})))
         .catch(() => ({ ok: false, unreachable: true }))
         .then((d) => {
@@ -744,10 +757,12 @@ export function ViralTrailerPanel(props: {
           );
           return;
         }
-        setCoverPick(null);
+        // (asking for every scene keeps what was picked: the same frames are still there)
+        if (!d.all) setCoverPick(null);
         setCoverCands({
           candidates: Array.isArray(d.candidates) ? d.candidates : [],
           chosen: d.chosen || null,
+          all: Boolean(d.all),
           needsMontage: Boolean(d.needsMontage),
           titleLines: Array.isArray(d.titleLines) ? d.titleLines : [],
           titleTopPct: Number(d.titleTopPct) || 13.5,
@@ -770,7 +785,35 @@ export function ViralTrailerPanel(props: {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coverOpen, coverCands, trailerFile, docId, offline]);
-  const chooseCover = async (clip: number, sec: number, save: boolean) => {
+  // The picked frame with its framing moved by hand: cut again by the Mac a moment after the slider stops
+  useEffect(() => {
+    const fx = coverPick?.focusX;
+    const sec = coverPick?.sec;
+    if (fx === undefined || sec === undefined || !coverCands || offline) {
+      setCoverFrame(null);
+      return;
+    }
+    const cand = coverCands.candidates.find((c) => c.trailerSec === sec);
+    if (!cand) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      fetch(
+        api(`/api/viral-clips/trailer/cover-frame?docId=${encodeURIComponent(docId)}&slot=${slot}&clip=${cand.clip}&sec=${cand.sec}&focusX=${fx.toFixed(2)}`),
+        { cache: 'no-store' }
+      )
+        .then((r) => r.json().catch(() => ({})))
+        .then((d) => {
+          if (!cancelled && d?.ok && d.url) setCoverFrame({ sec, focusX: fx, url: String(d.url), faces: Array.isArray(d.faces) ? d.faces : [] });
+        })
+        .catch(() => {});
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coverPick?.sec, coverPick?.focusX, coverCands, docId, slot, offline]);
+  const chooseCover = async (clip: number, sec: number, save: boolean, focusX?: number) => {
     if (phase || jobRunning) return;
     setPhase('cover');
     lastActionRef.current = save ? 'save' : 'preview';
@@ -778,7 +821,7 @@ export function ViralTrailerPanel(props: {
       const resp = await fetch(api('/api/viral-clips/trailer/cover'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, slot, clip, sec, save }),
+        body: JSON.stringify({ docId, slot, clip, sec, save, ...(focusX !== undefined && clip > 0 ? { focusX } : {}) }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) {
@@ -809,19 +852,24 @@ export function ViralTrailerPanel(props: {
   const needsMount = !trailer || dirty || scriptNewerThanTrailer || langDiffers || captionsDirty;
   const coverSavedSec = coverCands?.chosen ? coverCands.candidates.find((c) => c.clip === coverCands.chosen!.clip)?.trailerSec : undefined;
   const coverPickSec = coverPick ? coverPick.sec : coverSavedSec;
-  const coverDirty = Boolean(coverCands) && coverPick !== null && coverPickSec !== coverSavedSec;
+  // (a framing moved by hand counts as a change even on the frame already saved)
+  const coverSavedFx = coverCands?.chosen?.focusX;
+  const coverDirty =
+    Boolean(coverCands) &&
+    coverPick !== null &&
+    (coverPickSec !== coverSavedSec || (coverPick.focusX !== undefined && Math.abs(coverPick.focusX - (coverSavedFx ?? -1)) > 0.004));
   const pickedCover = coverDirty && coverPickSec !== undefined ? coverCands?.candidates.find((c) => c.trailerSec === coverPickSec) || null : null;
   // The copy in 07_Viral_Clips is this very trailer (older trailers carry no mark: they were saved when mounted)
   const trailerSaved = Boolean(trailer && (trailer.saved === true || (trailer.saved === undefined && trailer.savedInDocFolder)));
   const previewTrailer = () => {
     if (needsMount) return void createTrailer(false, false);
-    if (coverDirty) return void chooseCover(pickedCover ? pickedCover.clip : 0, pickedCover ? pickedCover.sec : 0, false);
+    if (coverDirty) return void chooseCover(pickedCover ? pickedCover.clip : 0, pickedCover ? pickedCover.sec : 0, false, coverPick?.focusX);
     notify('👁 La vista previa ya está al día: reprodúcela abajo.');
     document.querySelector(`[data-trailer-video="${slot}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   const saveTrailer = () => {
     if (needsMount) return void createTrailer(false, true);
-    if (coverDirty) return void chooseCover(pickedCover ? pickedCover.clip : 0, pickedCover ? pickedCover.sec : 0, true);
+    if (coverDirty) return void chooseCover(pickedCover ? pickedCover.clip : 0, pickedCover ? pickedCover.sec : 0, true, coverPick?.focusX);
     if (!trailerSaved) return void saveToFolder();
     notify(`✅ El Tráiler ${slot} ya está guardado en 07_Viral_Clips tal como se ve.`);
   };
@@ -1597,7 +1645,11 @@ export function ViralTrailerPanel(props: {
                     Elige el fotograma de la portada, como en los Viral Clips: se aplica en la próxima «Vista previa» o al pulsar «Guardar
                     el tráiler», y se mantiene en los montajes siguientes.
                   </p>
-                  {coverLoading && <p className="text-[11px] text-amber-200">Preparando los fotogramas…</p>}
+                  {coverLoading && (
+                    <p className="text-[11px] text-amber-200">
+                      {coverAll ? 'Preparando un fotograma de cada escena del documental (la primera vez tarda alrededor de un minuto)…' : 'Preparando los fotogramas…'}
+                    </p>
+                  )}
                   {coverCands?.needsMontage && (
                     <p className="text-[11px] text-amber-300">Este tráiler se montó antes de poder elegir portada: pulsa «Vista previa» una vez.</p>
                   )}
@@ -1613,16 +1665,71 @@ export function ViralTrailerPanel(props: {
                           {/* As wide as in Viral Clips: in this wide panel the frames would come out huge */}
                           <div className="max-w-2xl">
                           <ViralCoverPicker
-                            candidates={coverCands.candidates.map((c) => ({
-                              clipSec: c.trailerSec,
-                              score: 0,
-                              faces: Array.isArray(c.faces) ? c.faces : [],
-                              thumb: media(c.url),
-                            }))}
+                            candidates={coverCands.candidates.map((c) => {
+                              // The picked frame is shown with its framing as moved by hand
+                              const moved = coverFrame && coverFrame.sec === c.trailerSec && coverPick?.sec === c.trailerSec && coverPick?.focusX !== undefined ? coverFrame : null;
+                              return {
+                                clipSec: c.trailerSec,
+                                score: 0,
+                                faces: moved ? moved.faces : Array.isArray(c.faces) ? c.faces : [],
+                                thumb: media(moved ? moved.url : c.url),
+                                label: `escena ${c.clip}`,
+                              };
+                            })}
                             middleWhenFaceAbove
                             bestClipSec={best}
                             chosenClipSec={pickSec}
                             onChoose={(sec) => setCoverPick({ sec })}
+                            gridMaxHeightPx={coverCands.all ? 420 : undefined}
+                            extra={(() => {
+                              const picked = pickSec !== undefined ? coverCands.candidates.find((c) => c.trailerSec === pickSec) || null : null;
+                              const savedHere = Boolean(picked && coverCands.chosen && coverCands.chosen.clip === picked.clip && (!coverPick || coverPick.sec === pickSec));
+                              const fx = picked
+                                ? coverPick?.sec === pickSec && coverPick?.focusX !== undefined
+                                  ? coverPick.focusX
+                                  : savedHere && coverCands.chosen?.focusX !== undefined
+                                    ? coverCands.chosen.focusX
+                                    : Number.isFinite(Number(picked.focusX))
+                                      ? Number(picked.focusX)
+                                      : 0.5
+                                : 0.5;
+                              return (
+                                <div className="space-y-1.5 pt-1">
+                                  {picked ? (
+                                    <label className="flex items-center gap-2 text-[11px] text-slate-300">
+                                      <span className="shrink-0">Encuadre ◀</span>
+                                      <input
+                                        type="range"
+                                        min={0}
+                                        max={1}
+                                        step={0.02}
+                                        value={fx}
+                                        disabled={working}
+                                        onChange={(e) => setCoverPick({ sec: pickSec, focusX: Number(e.target.value) })}
+                                        className="flex-1 accent-amber-400"
+                                        aria-label="Mover el encuadre de la portada a la izquierda o a la derecha"
+                                      />
+                                      <span className="shrink-0">▶</span>
+                                    </label>
+                                  ) : (
+                                    <p className="text-[11px] text-slate-500">Elige un fotograma para poder mover su encuadre a la izquierda o a la derecha.</p>
+                                  )}
+                                  {!coverCands.all && (
+                                    <button
+                                      type="button"
+                                      disabled={coverLoading || working}
+                                      onClick={() => {
+                                        setCoverAll(true);
+                                        setCoverCands(null);
+                                      }}
+                                      className="text-[11px] text-amber-300 hover:text-amber-200 disabled:opacity-50 cursor-pointer"
+                                    >
+                                      ＋ Ver todas las escenas del documental
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })()}
                             titleLines={coverCands.titleLines}
                             titleTopPct={coverCands.titleTopPct}
                             loading={coverLoading}

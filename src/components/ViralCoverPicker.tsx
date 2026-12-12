@@ -12,6 +12,8 @@ export interface ViralCoverCandidate {
   score: number;
   faces: ViralFaceBox[];
   thumb?: string;
+  /** What the frame is called instead of its second ("escena 28"): for frames that are not on the clip's clock */
+  label?: string;
 }
 
 const COVER_W = 150;
@@ -37,7 +39,11 @@ export const ViralCoverPicker: React.FC<{
   logo?: { url: string; wPct: number; opacity: number } | null;
   /** A face in the upper half sends the title to the middle, as the exported cover does (default: yes) */
   middleWhenFaceAbove?: boolean;
-}> = ({ candidates, bestClipSec, chosenClipSec, onChoose, titleLines, titleTopPct, loading, docStyle, logoXPct, logoYPct, logo, middleWhenFaceAbove }) => {
+  /** Many frames (every scene of a documentary): the grid scrolls inside this height */
+  gridMaxHeightPx?: number;
+  /** Shown under the frames (the trailer's framing slider and its «all the scenes» button) */
+  extra?: React.ReactNode;
+}> = ({ candidates, bestClipSec, chosenClipSec, onChoose, titleLines, titleTopPct, loading, docStyle, logoXPct, logoYPct, logo, middleWhenFaceAbove, gridMaxHeightPx, extra }) => {
   const activeSec =
     typeof chosenClipSec === 'number' && candidates.some((c) => c.clipSec === chosenClipSec)
       ? chosenClipSec
@@ -59,6 +65,7 @@ export const ViralCoverPicker: React.FC<{
   });
   const topPx = COVER_H * place.topFrac;
   const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  const nameOf = (sec: number) => candidates.find((c) => c.clipSec === sec)?.label || mmss(sec);
 
   if (candidates.length === 0) {
     return (
@@ -106,8 +113,8 @@ export const ViralCoverPicker: React.FC<{
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-300">
             {typeof chosenClipSec === 'number' && activeSec === chosenClipSec
-              ? `Elegida a mano (${mmss(chosenClipSec)})`
-              : `Elegida por la página${activeSec !== null ? ` (${mmss(activeSec)})` : ''}`}
+              ? `Elegida a mano (${nameOf(chosenClipSec)})`
+              : `Elegida por la página${activeSec !== null ? ` (${nameOf(activeSec)})` : ''}`}
           </span>
           {typeof chosenClipSec === 'number' && (
             <button
@@ -119,7 +126,10 @@ export const ViralCoverPicker: React.FC<{
             </button>
           )}
         </div>
-        <div className="grid grid-cols-6 gap-1">
+        <div
+          className={`grid grid-cols-6 gap-1${gridMaxHeightPx ? ' overflow-y-auto pr-1' : ''}`}
+          style={gridMaxHeightPx ? { maxHeight: gridMaxHeightPx } : undefined}
+        >
           {candidates.map((c) => {
             const isActive = c.clipSec === activeSec;
             return (
@@ -127,7 +137,7 @@ export const ViralCoverPicker: React.FC<{
                 key={c.clipSec}
                 type="button"
                 onClick={() => onChoose(c.clipSec === bestClipSec ? undefined : c.clipSec)}
-                title={`Usar el fotograma del segundo ${mmss(c.clipSec)}${c.clipSec === bestClipSec ? ' (propuesto)' : ''}`}
+                title={`Usar el fotograma ${c.label ? `de la ${c.label}` : `del segundo ${mmss(c.clipSec)}`}${c.clipSec === bestClipSec ? ' (propuesto)' : ''}`}
                 className={`relative rounded overflow-hidden border cursor-pointer ${
                   isActive ? 'border-amber-400 ring-1 ring-amber-400' : 'border-slate-700 hover:border-slate-500'
                 }`}
@@ -146,6 +156,7 @@ export const ViralCoverPicker: React.FC<{
         <p className="text-[11px] text-slate-400 italic">
           Toca otro fotograma para cambiar la portada. ★ es el que propone la página.
         </p>
+        {extra}
       </div>
     </div>
   );

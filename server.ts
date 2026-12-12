@@ -30350,6 +30350,8 @@ async function renderViralClipMp4Internal(params: {
   savedInDocFolderPath?: string;
   publicServeUrl: string;
   durationSec: number;
+  /** The cover as an upright 8K image beside the clip (when the clip has a cover) */
+  thumb8kPath?: string;
 }> {
   const {
     sourceVideoPath,
@@ -30430,6 +30432,9 @@ async function renderViralClipMp4Internal(params: {
   // until the end. The notice shows for 5 seconds around the middle and for the last 5 seconds. If an image
   // cannot be drawn, the clip is made without it (the title falls back to the yellow banner).
   const titleArtFiles: string[] = [];
+  // The cover's picture (a temporary PNG) and the 8K image made from it once the clip is whole
+  let coverPngPath = '';
+  let thumb8kPath = '';
   const titleOverlays: Array<{ art: ViralTitleArt; y: number; startSec: number; durSec: number; fadeOut: boolean }> = [];
   let titleWordsArt: ViralTitleWordsArt | null = null;
   let titleWordsMorph: { startSec: number; durSec: number; staggerSec: number } | null = null;
@@ -31055,6 +31060,7 @@ async function renderViralClipMp4Internal(params: {
         const coverTopY = Math.round(outH * coverPlace.topFrac);
         const coverScale = coverPlace.scale;
         const coverPath = path.join(os.tmpdir(), `viral_cover_${stamp}.png`);
+        coverPngPath = coverPath;
         // The frame goes through the clip's own framing (without captions), then every word of the title on top
         const coverVf = reframeVf.replace(`,${overlaysFilter}`, '');
         const coverArgs = ['-hide_banner', '-v', 'error', '-y', '-ss', viralClipSecToSourceSec(frameSource, coverSec).toFixed(3), '-i', sourceVideoPath];
@@ -31198,6 +31204,11 @@ async function renderViralClipMp4Internal(params: {
       });
     });
     fs.renameSync(encodingFilePath, outputFilePath);
+    // The clip's cover as an image of its own beside the video (12/12/2026): upright 8K, same name as the clip
+    if (coverPngPath && fs.existsSync(coverPngPath)) {
+      const thumb = viralThumb8kPathFor(outputFilePath);
+      if (await writeViralThumb8k(coverPngPath, thumb)) thumb8kPath = thumb;
+    }
   } finally {
     try {
       if (fs.existsSync(encodingFilePath)) fs.unlinkSync(encodingFilePath);
@@ -31230,6 +31241,13 @@ async function renderViralClipMp4Internal(params: {
       const targetDocCopy = path.join(viralDir, fileName);
       fs.copyFileSync(outputFilePath, targetDocCopy);
       savedInDocFolderPath = targetDocCopy;
+      if (thumb8kPath && fs.existsSync(thumb8kPath)) {
+        try {
+          fs.copyFileSync(thumb8kPath, viralThumb8kPathFor(targetDocCopy));
+        } catch (e) {
+          console.warn('[ViralClips] No se pudo copiar la miniatura 8K a 07_Viral_Clips:', e);
+        }
+      }
     } catch (e) {
       console.warn('[ViralClips] Could not copy to 07_Viral_Clips:', e);
     }
@@ -31240,7 +31258,35 @@ async function renderViralClipMp4Internal(params: {
     savedInDocFolderPath,
     publicServeUrl: `/viral-clips-media/exports/${fileName}`,
     durationSec: outDurSec,
+    ...(thumb8kPath ? { thumb8kPath } : {}),
   };
+}
+
+/** Where a saved clip's (or trailer's) cover goes as an image of its own: beside the video, with its name. */
+function viralThumb8kPathFor(videoPath: string): string {
+  return `${videoPath.replace(/\.[a-z0-9]+$/i, '')}_Miniatura_8K.jpg`;
+}
+/** A cover picture (9:16) written as an upright 8K JPEG, 4320×7680. True when the file is there. */
+function writeViralThumb8k(srcImage: string, outFile: string): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const tmp = `${outFile}.nueva.jpg`;
+    execFile(
+      getFfmpegPath(),
+      ['-hide_banner', '-v', 'error', '-y', '-i', srcImage, '-frames:v', '1', '-vf', 'scale=4320:7680:flags=lanczos,format=yuvj420p', '-q:v', '2', tmp],
+      { timeout: 120000 },
+      (err) => {
+        try {
+          if (!err && fs.existsSync(tmp) && fs.statSync(tmp).size > 1000) {
+            fs.renameSync(tmp, outFile);
+            return resolve(true);
+          }
+          if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+        } catch {}
+        if (err) console.warn('[ViralClips] No se pudo escribir la miniatura 8K:', String(err.message || err).slice(-200));
+        resolve(false);
+      }
+    );
+  });
 }
 
 // ============================================================================
@@ -33682,7 +33728,7 @@ function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: st
  * «Guardar» of a trailer already mounted (12/10/2026): the trailer into the documentary's 07_Viral_Clips and its voice
  * into 02_Audio, as the montage used to do at its end. Returns what changed in its trailer.json.
  */
-async function saveViralTrailerToFolder(tid: string): Promise<{ savedInDocFolder: string; saved: boolean; savedAt: number }> {
+async function saveViralTrailerToFolder(tid: string): Promise<{ savedInDocFolder: string; saved: boolean; savedAt: number; thumb8kInDocFolder?: string }> {
   const dir = viralTrailerDirFor(tid);
   const stateFile = path.join(dir, 'trailer.json');
   const state = readJsonSafe(stateFile);
@@ -33710,7 +33756,33 @@ async function saveViralTrailerToFolder(tid: string): Promise<{ savedInDocFolder
   const copied = fs.existsSync(saved) ? fs.statSync(saved).size : -1;
   if (copied !== fs.statSync(src).size) throw new Error('La copia en 07_Viral_Clips quedó incompleta: vuelve a pulsar «Guardar el tráiler».');
   console.log(`[Tráiler] ${tid} guardado en 07_Viral_Clips: ${path.basename(saved)} (${(copied / 1e6).toFixed(1)} MB)`);
-  const change = { savedInDocFolder: saved, saved: true, savedAt: Date.now() };
+  // Its cover as an image of its own beside the video (12/12/2026), upright 8K: the chosen frame composed at
+  // that size, or the cover the montage made by itself enlarged
+  let thumb8k = '';
+  try {
+    const coverDir = path.join(dir, 'portada');
+    const target = viralThumb8kPathFor(saved);
+    const native = path.join(coverDir, 'elegida_8k.jpg');
+    const coverName = path.basename(String(state.coverUrl || '').split('?')[0] || 'auto.png');
+    const coverPng = [path.join(coverDir, coverName), path.join(coverDir, 'auto.png')].find((f) => fs.existsSync(f)) || '';
+    if (state.cover && fs.existsSync(native)) {
+      fs.copyFileSync(native, target);
+      thumb8k = target;
+    } else if (coverPng && (await writeViralThumb8k(coverPng, target))) {
+      thumb8k = target;
+    }
+    // The thumbnail of a copy that no longer exists (another title) goes with it
+    if (thumb8k) {
+      for (const n of fs.readdirSync(path.dirname(saved))) {
+        const f = path.join(path.dirname(saved), n);
+        if (/_Miniatura_8K\.jpg$/i.test(n) && f !== thumb8k && /_Trailer2?(EN)?_/.test(n) && !fs.existsSync(f.replace(/_Miniatura_8K\.jpg$/i, '.mp4'))) fs.unlinkSync(f);
+      }
+      console.log(`[Tráiler] ${tid}: miniatura 8K guardada (${path.basename(thumb8k)}, ${(fs.statSync(thumb8k).size / 1e6).toFixed(1)} MB)`);
+    }
+  } catch (e) {
+    console.warn('[Tráiler] No se pudo guardar la miniatura 8K:', e);
+  }
+  const change = { savedInDocFolder: saved, saved: true, savedAt: Date.now(), ...(thumb8k ? { thumb8kInDocFolder: thumb8k } : {}) };
   writeFileAtomicUtf8(stateFile, JSON.stringify({ ...readJsonSafe(stateFile), ...change }));
   scheduleViralTrailerPublicCopy(tid);
   return change;
@@ -35183,7 +35255,8 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   });
   writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(state));
   // The cover chosen for the previous montage stays, as long as its scene is still in the trailer
-  if (previousCover && coverShots.some((c: any) => c.clip === Number(previousCover.clip))) {
+  // (or, since 12/12/2026, is another scene of the documentary)
+  if (previousCover && viralTrailerCoverShot(tid, { coverShots }, Number(previousCover.clip))) {
     try {
       setStep('Portada elegida', 98);
       Object.assign(state, await applyViralTrailerCover(tid, previousCover, undefined, { save: false }));
@@ -35521,7 +35594,7 @@ async function backfillViralTrailerCoverData(tid: string): Promise<any | null> {
  */
 async function applyViralTrailerCover(
   tid: string,
-  choice: { clip: number; sec: number } | null,
+  choice: { clip: number; sec: number; focusX?: number } | null,
   job?: ViralTrailerJob,
   opts: { save?: boolean } = {}
 ): Promise<any> {
@@ -35544,37 +35617,22 @@ async function applyViralTrailerCover(
   let coverPng = path.join(coverDir, 'auto.png');
   let coverName = 'auto.png';
   if (choice) {
-    const shot = state.coverShots.find((c: any) => c.clip === Number(choice.clip));
-    if (!shot) throw new Error('Esa escena no está en este tráiler.');
+    // The trailer's own shots, or (12/12/2026) any other scene of the documentary
+    const shot = viralTrailerCoverShot(tid, state, Number(choice.clip));
+    if (!shot) throw new Error('Esa escena no está en esta Mac (o ya no está en el documental).');
     if (!viralTrailerFileHere(shot.file)) throw new Error('Esa escena no está en esta Mac (solo en iCloud).');
     const sec = Math.max(0, Math.min(Number(shot.fromSec) + Number(shot.srcDurSec), Number(choice.sec) || Number(shot.fromSec)));
     const z = Math.max(1, Number(shot.zoom) || 1);
-    const w2 = 2 * Math.round((W * z) / 2);
-    const h2 = 2 * Math.round((H * z) / 2);
-    const fx = Math.max(0, Math.min(1, Number(shot.focusX))).toFixed(4);
+    // The framing moved by hand in the picker wins over the shot's own
+    const handFx = Number(choice.focusX);
+    const fx = Math.max(0, Math.min(1, choice.focusX !== undefined && Number.isFinite(handFx) ? handFx : Number(shot.focusX))).toFixed(4);
     const fy = Math.max(0, Math.min(1, Number(shot.focusY))).toFixed(4);
-    const args = ['-ss', sec.toFixed(3), '-i', shot.file];
-    const parts = [
-      `[0:v]scale=${w2}:${h2}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',` +
-        `format=yuv420p,${TRAILER_CRUSH_BLACKS},eq=contrast=1.06:saturation=0.94,format=rgba[c0]`,
-    ];
-    let v = 'c0';
-    let i = 1;
-    const lay = (file: string, x: number, y: number, pre: string) => {
-      const f = path.join(coverDir, String(file || ''));
-      if (!file || !fs.existsSync(f)) return;
-      args.push('-i', f);
-      parts.push(`[${i}:v]${pre}format=rgba[l${i}]`, `[${v}][l${i}]overlay=${Math.round(x)}:${Math.round(y)}[c${i}]`);
-      v = `c${i}`;
-      i++;
-    };
-    if (art.logo) lay(art.logo.file, art.logo.x, art.logo.y, `scale=${art.logo.w}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${Number(art.logo.opacity).toFixed(2)},`);
     // A face in the upper half of the chosen frame sends the title to the middle (12/10/2026; the picker shows it so)
     let titleY = art.title ? Number(art.title.y) : 0;
     if (art.title) {
       try {
         const thumbs = path.join(coverDir, 'miniaturas');
-        const thumbName = `${Number(choice.clip)}_${Math.round(Number(choice.sec) * 100)}.jpg`;
+        const thumbName = viralTrailerCoverThumbName(Number(choice.clip), Number(choice.sec), choice.focusX);
         const faces = (await viralTrailerThumbFaces(thumbs, [thumbName]))[thumbName] || [];
         if (viralFaceInUpperHalf(faces)) {
           const png = fs.readFileSync(path.join(coverDir, String(art.title.file)));
@@ -35582,14 +35640,48 @@ async function applyViralTrailerCover(
           if (titleH > 0) titleY = Math.round(viralTitleMiddleTopFrac(titleH / H) * H);
         }
       } catch {}
-      lay(art.title.file, art.title.x, titleY, '');
     }
-    if (art.badge) lay(art.badge.file, art.badge.x, art.badge.y, `scale=${Math.max(24, art.badge.w)}:-1:flags=lanczos,`);
+    // The cover at `k` times the trailer's size: 1 for its last frame, 3 for the 8K image saved beside the video
+    // (the scene is taken straight from its 4K file at that size; the title's picture is enlarged)
+    const compose = async (k: number, outFile: string, jpeg: boolean) => {
+      const args = ['-ss', sec.toFixed(3), '-i', shot.file];
+      const parts = [
+        `[0:v]scale=${2 * Math.round((W * z * k) / 2)}:${2 * Math.round((H * z * k) / 2)}:force_original_aspect_ratio=increase:flags=lanczos,` +
+          `crop=${W * k}:${H * k}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',` +
+          `format=yuv420p,${TRAILER_CRUSH_BLACKS},eq=contrast=1.06:saturation=0.94,format=rgba[c0]`,
+      ];
+      let v = 'c0';
+      let i = 1;
+      const lay = (file: string, x: number, y: number, pre: string) => {
+        const f = path.join(coverDir, String(file || ''));
+        if (!file || !fs.existsSync(f)) return;
+        args.push('-i', f);
+        parts.push(`[${i}:v]${pre}format=rgba[l${i}]`, `[${v}][l${i}]overlay=${Math.round(x * k)}:${Math.round(y * k)}[c${i}]`);
+        v = `c${i}`;
+        i++;
+      };
+      if (art.logo) lay(art.logo.file, art.logo.x, art.logo.y, `scale=${art.logo.w * k}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${Number(art.logo.opacity).toFixed(2)},`);
+      if (art.title) lay(art.title.file, art.title.x, titleY, k === 1 ? '' : `scale=iw*${k}:ih*${k}:flags=lanczos,`);
+      if (art.badge) lay(art.badge.file, art.badge.x, art.badge.y, `scale=${Math.max(24, art.badge.w) * k}:-1:flags=lanczos,`);
+      await run(
+        [...args, '-filter_complex', parts.join(';') + (jpeg ? `;[${v}]format=yuvj420p[out]` : ''), '-map', jpeg ? '[out]' : `[${v}]`, '-frames:v', '1', ...(jpeg ? ['-q:v', '2'] : []), outFile],
+        180000
+      );
+    };
     coverName = `elegida_${Date.now()}.png`;
     coverPng = path.join(coverDir, coverName);
-    for (const f of fs.readdirSync(coverDir)) if (/^elegida_\d+\.png$/.test(f)) fs.unlinkSync(path.join(coverDir, f));
+    for (const f of fs.readdirSync(coverDir)) if (/^elegida_\d+\.png$/.test(f) || f === 'elegida_8k.jpg') fs.unlinkSync(path.join(coverDir, f));
     if (job) job.step = 'Preparando la portada';
-    await run([...args, '-filter_complex', parts.join(';'), '-map', `[${v}]`, '-frames:v', '1', coverPng], 120000);
+    await compose(1, coverPng, false);
+    try {
+      await compose(3, path.join(coverDir, 'elegida_8k.jpg'), true);
+    } catch (e) {
+      console.warn('[Tráiler] No se pudo componer la portada en 8K (al guardar se ampliará la normal):', e);
+    }
+  } else {
+    try {
+      fs.unlinkSync(path.join(coverDir, 'elegida_8k.jpg'));
+    } catch {}
   }
   if (!fs.existsSync(coverPng)) throw new Error('No se pudo preparar la portada.');
   // Every frame of the trailer but the last, then the cover
@@ -35654,7 +35746,9 @@ async function applyViralTrailerCover(
     // A new cover not saved yet: the copy in 07_Viral_Clips no longer matches
     ...(opts.save === undefined ? {} : { saved: false }),
     url: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/${fileName}`,
-    cover: choice ? { clip: Number(choice.clip), sec: Number(choice.sec) } : null,
+    cover: choice
+      ? { clip: Number(choice.clip), sec: Number(choice.sec), ...(choice.focusX !== undefined && Number.isFinite(Number(choice.focusX)) ? { focusX: Number(choice.focusX) } : {}) }
+      : null,
     coverUrl: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/portada/${coverName}?v=${stamp}`,
   };
   writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(next));
@@ -35692,8 +35786,72 @@ async function viralTrailerThumbFaces(thumbsDir: string, names: string[]): Promi
   return cache;
 }
 
+/** Framing (0–1) the editor has for a documentary's scenes in 9:16: the reframe cache's, else the editor's, else the middle. */
+function viralTrailerSceneFraming(docId: string, doc: any): (clip: number) => { focusX: number; focusY: number } {
+  const editorClips = new Map<number, any>();
+  for (const c of readJsonSafe(viralMasterFiles(docId).recipe)?.body?.clips || []) {
+    if (c && Number(c.clipNumber) > 0 && Number(c.clipNumber) < 999) editorClips.set(Number(c.clipNumber), c);
+  }
+  const reframe = new Map<number, any>();
+  try {
+    const cached = readJsonSafe(path.join(viralTrailerDocRoot(doc), '05_Clips_Video', '.reframe_9x16_cache.json')) || {};
+    for (const v of Object.values(cached) as any[]) if (v && typeof v.clipNumber === 'number') reframe.set(v.clipNumber, v);
+  } catch {}
+  const num = (v: any, fb: number) => (Number.isFinite(Number(v)) ? Number(v) : fb);
+  const unit = (v: number) => Math.max(0, Math.min(1, v));
+  return (clip) => {
+    const ed = editorClips.get(clip);
+    const rf = reframe.get(clip);
+    const fx0 = num(rf?.focusXStart, num(ed?.reframeFocusXStart, 50));
+    const fx1 = num(rf?.focusXEnd, num(ed?.reframeFocusXEnd, fx0));
+    return { focusX: unit((fx0 + fx1) / 200), focusY: unit(num(rf?.focusY, num(ed?.reframeFocusY, 50)) / 100) };
+  };
+}
+
+/**
+ * The shot a trailer's cover is taken from: one of the trailer's own, or (12/12/2026: the trailer's scenes did not
+ * always hold the best picture for a cover) any other scene of the documentary that is on this Mac.
+ */
+function viralTrailerCoverShot(tid: string, state: any, clip: number): any | null {
+  const own = (Array.isArray(state?.coverShots) ? state.coverShots : []).find((c: any) => c.clip === clip);
+  if (own) return own;
+  const docId = viralTrailerDocIdOf(tid);
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  if (!doc || !(clip > 0)) return null;
+  const file = viralTrailerSceneFiles(doc).here.get(clip);
+  if (!file) return null;
+  const fr = viralTrailerSceneFraming(docId, doc)(clip);
+  return { clip, role: 'doc', startSec: 100000 + clip, file, fromSec: 0, srcDurSec: 3600, focusX: fr.focusX, focusY: fr.focusY, zoom: 1, fromDoc: true };
+}
+
+/** Name of a cover picker's small frame: scene, second and (when the framing was moved by hand) its position. */
+function viralTrailerCoverThumbName(clip: number, sec: number, focusX?: number): string {
+  const fx = focusX !== undefined && Number.isFinite(Number(focusX)) ? `_fx${Math.round(Math.max(0, Math.min(1, Number(focusX))) * 100)}` : '';
+  return `${Number(clip)}_${Math.round(Number(sec) * 100)}${fx}.jpg`;
+}
+
+/** Cuts one small frame (270×480) of a shot for the cover picker, framed at `focusX`. */
+function makeViralTrailerCoverThumb(shot: any, sec: number, focusX: number, outFile: string): Promise<void> {
+  const z = Math.max(1, Number(shot.zoom) || 1);
+  const w2 = 2 * Math.round((270 * z) / 2);
+  const h2 = 2 * Math.round((480 * z) / 2);
+  return new Promise<void>((resolve) =>
+    execFile(
+      getFfmpegPath(),
+      [
+        '-hide_banner', '-v', 'error', '-y', '-ss', Number(sec).toFixed(3), '-i', shot.file, '-frames:v', '1',
+        '-vf', `scale=${w2}:${h2}:force_original_aspect_ratio=increase,crop=270:480:'(iw-ow)*${Math.max(0, Math.min(1, Number(focusX))).toFixed(4)}':'(ih-oh)*${Math.max(0, Math.min(1, Number(shot.focusY))).toFixed(4)}'`,
+        '-q:v', '4', outFile,
+      ],
+      { timeout: 30000 },
+      () => resolve()
+    )
+  );
+}
+
 // Frames the trailer's cover can be taken from: one per shot, from its scene at the middle of the stretch the
-// trailer shows, framed as in the trailer (small pictures, kept next to the cover's files)
+// trailer shows, framed as in the trailer (small pictures, kept next to the cover's files). With `all=1`
+// (12/12/2026), also one from the middle of every other scene of the documentary
 app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
   try {
     const docId = String(req.query.docId || '');
@@ -35710,35 +35868,56 @@ app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
     const shots = [...state.coverShots]
       .sort((a: any, b: any) => rank(a.role) - rank(b.role) || a.startSec - b.startSec)
       .filter((c: any) => (seen.has(c.clip) ? false : (seen.add(c.clip), true)));
+    // «Todas las escenas del documental»: the scenes the trailer does not show, in the documentary's order
+    const wantAll = String(req.query.all || '') === '1';
+    // The second each of them was cut at (so it is not measured again on every read)
+    const docSecsFile = path.join(thumbs, 'escenas.json');
+    const docSecs: Record<string, number> = readJsonSafe(docSecsFile) || {};
+    // The cover in use, when it is a scene the trailer does not show, is always in the list; its framing moved
+    // by hand is the one its frame shows
+    const chosenClip = Number(state.cover?.clip) || 0;
+    const chosenFx = chosenClip > 0 && Number.isFinite(Number(state.cover?.focusX)) && state.cover?.focusX !== undefined && state.cover?.focusX !== null ? Number(state.cover.focusX) : undefined;
+    if (wantAll || (chosenClip > 0 && !seen.has(chosenClip))) {
+      const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+      if (doc) {
+        const framing = viralTrailerSceneFraming(docId, doc);
+        for (const [clip, file] of [...viralTrailerSceneFiles(doc).here].sort((a, b) => a[0] - b[0])) {
+          if (seen.has(clip) || (!wantAll && clip !== chosenClip)) continue;
+          seen.add(clip);
+          const fr = framing(clip);
+          shots.push({ clip, role: 'doc', startSec: 100000 + clip, file, fromSec: 0, srcDurSec: 0, focusX: fr.focusX, focusY: fr.focusY, zoom: 1, fromDoc: true });
+        }
+      }
+    }
     const out: Array<{ clip: number; sec: number; role: string; url: string }> = [];
     let k = 0;
     const worker = async () => {
       while (k < shots.length) {
         const c: any = shots[k++];
-        const sec = Number((Number(c.fromSec) + Number(c.srcDurSec) * 0.5).toFixed(2));
-        const name = `${c.clip}_${Math.round(sec * 100)}.jpg`;
-        const f = path.join(thumbs, name);
-        if (!fs.existsSync(f) && viralTrailerFileHere(c.file)) {
-          const z = Math.max(1, Number(c.zoom) || 1);
-          const w2 = 2 * Math.round((270 * z) / 2);
-          const h2 = 2 * Math.round((480 * z) / 2);
-          await new Promise<void>((resolve) =>
-            execFile(
-              ffmpegBin,
-              [
-                '-hide_banner', '-v', 'error', '-y', '-ss', sec.toFixed(3), '-i', c.file, '-frames:v', '1',
-                '-vf', `scale=${w2}:${h2}:force_original_aspect_ratio=increase,crop=270:480:'(iw-ow)*${Number(c.focusX).toFixed(4)}':'(ih-oh)*${Number(c.focusY).toFixed(4)}'`,
-                '-q:v', '4', f,
-              ],
-              { timeout: 30000 },
-              () => resolve()
-            )
-          );
+        let sec = Number((Number(c.fromSec) + Number(c.srcDurSec) * 0.5).toFixed(2));
+        if (c.fromDoc) {
+          // The middle of the scene (a still image has no length: its only frame)
+          if (typeof docSecs[c.clip] === 'number') sec = docSecs[c.clip];
+          else if (!viralTrailerFileHere(c.file)) continue;
+          else {
+            const dur = /\.(png|jpe?g|webp)$/i.test(c.file) ? 0 : (await probeViralTrailerClip(c.file).catch(() => ({ dur: 0 }))).dur || 0;
+            sec = Number((dur * 0.5).toFixed(2));
+            docSecs[c.clip] = sec;
+          }
         }
+        const handFx = c.clip === chosenClip ? chosenFx : undefined;
+        const name = viralTrailerCoverThumbName(c.clip, sec, handFx);
+        const f = path.join(thumbs, name);
+        if (!fs.existsSync(f) && viralTrailerFileHere(c.file)) await makeViralTrailerCoverThumb(c, sec, handFx ?? Number(c.focusX), f);
         if (fs.existsSync(f)) out.push({ clip: c.clip, sec, role: c.role, url: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/portada/miniaturas/${name}` });
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
+    if (shots.some((c: any) => c.fromDoc)) {
+      try {
+        writeFileAtomicUtf8(docSecsFile, JSON.stringify(docSecs));
+      } catch {}
+    }
     // The faces of each frame: a face in the upper half sends the cover's title to the middle (12/10/2026)
     const faces = await viralTrailerThumbFaces(thumbs, out.map((c) => path.basename(c.url)));
     const order = new Map(shots.map((c: any, i: number) => [c.clip, i]));
@@ -35754,9 +35933,17 @@ app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
       ok: true,
       candidates: out.map((c) => {
         const shot = shots.find((x: any) => x.clip === c.clip);
-        // The picker keys its frames by second: the second of the trailer where the shot is
-        return { ...c, trailerSec: Number(Number(shot?.startSec || 0).toFixed(2)), faces: faces[path.basename(c.url)] || [] };
+        // The picker keys its frames by second: the second of the trailer where the shot is (a scene the trailer
+        // does not show: 100000 + its number)
+        return {
+          ...c,
+          trailerSec: Number(Number(shot?.startSec || 0).toFixed(2)),
+          faces: faces[path.basename(c.url)] || [],
+          focusX: Number(Number(c.clip === chosenClip && chosenFx !== undefined ? chosenFx : shot?.focusX ?? 0.5).toFixed(4)),
+          ...(shot?.fromDoc ? { fromDoc: true } : {}),
+        };
       }),
+      all: wantAll,
       chosen: state.cover || null,
       coverUrl: state.coverUrl || '',
       titleLines: trailerTitleLines(String(state.mountedTitle || state.recipe?.title || ''), (text) => splitViralTitleLines(text, 1), 14),
@@ -35771,6 +35958,33 @@ app.get('/api/viral-clips/trailer/cover-candidates', async (req, res) => {
   }
 });
 
+// One frame of the cover picker with its framing moved by hand (12/12/2026): {clip, sec, focusX 0–1} → the small
+// picture and its faces
+app.get('/api/viral-clips/trailer/cover-frame', async (req, res) => {
+  try {
+    const docId = String(req.query.docId || '');
+    const tid = viralTrailerId(docId, viralTrailerSlotParam(req.query.slot));
+    const dir = viralTrailerDirFor(tid);
+    const state = readJsonSafe(path.join(dir, 'trailer.json'));
+    const clip = Number(req.query.clip) || 0;
+    const sec = Math.max(0, Number(req.query.sec) || 0);
+    const focusX = Math.max(0, Math.min(1, Number(req.query.focusX)));
+    const shot = state ? viralTrailerCoverShot(tid, state, clip) : null;
+    if (!shot || !Number.isFinite(focusX)) return res.status(404).json({ ok: false, error: 'Esa escena no está en esta Mac.' });
+    if (!viralTrailerFileHere(shot.file)) return res.status(404).json({ ok: false, error: 'Esa escena no está en esta Mac (solo en iCloud).' });
+    const thumbs = path.join(dir, 'portada', 'miniaturas');
+    fs.mkdirSync(thumbs, { recursive: true });
+    const name = viralTrailerCoverThumbName(clip, sec, focusX);
+    const f = path.join(thumbs, name);
+    if (!fs.existsSync(f)) await makeViralTrailerCoverThumb(shot, sec, focusX, f);
+    if (!fs.existsSync(f)) return res.status(500).json({ ok: false, error: 'No se pudo cortar ese fotograma.' });
+    const faces = (await viralTrailerThumbFaces(thumbs, [name]))[name] || [];
+    res.json({ ok: true, url: `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/portada/miniaturas/${name}`, faces, focusX });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo cortar ese fotograma.') });
+  }
+});
+
 // Puts the chosen frame as the trailer's cover ({clip, sec}; clip 0 = the cover the montage made)
 app.post('/api/viral-clips/trailer/cover', (req, res) => {
   const docId = String(req.body?.docId || '');
@@ -35779,7 +35993,11 @@ app.post('/api/viral-clips/trailer/cover', (req, res) => {
   const running = viralTrailerJobs.get(tid);
   if (running && running.status === 'running') return res.status(409).json({ ok: false, error: 'El tráiler se está montando: espera a que termine.' });
   const clip = Number(req.body?.clip) || 0;
-  const choice = clip > 0 ? { clip, sec: Number(req.body?.sec) || 0 } : null;
+  const handFx = req.body?.focusX;
+  const choice =
+    clip > 0
+      ? { clip, sec: Number(req.body?.sec) || 0, ...(handFx !== undefined && handFx !== null && Number.isFinite(Number(handFx)) ? { focusX: Math.max(0, Math.min(1, Number(handFx))) } : {}) }
+      : null;
   // «Vista previa» (save false) only changes the trailer seen here; «Guardar» (save true) then puts it in
   // 07_Viral_Clips; an older page sends nothing (as before)
   const save: boolean | undefined = typeof req.body?.save === 'boolean' ? req.body.save : undefined;
@@ -35833,7 +36051,11 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
     const stateFile = path.join(viralTrailerDirFor(tid), 'trailer.json');
     const saved = readJsonSafe(stateFile);
     if (saved) {
-      saved.cover = { clip: Number(pickedCover.clip), sec: Number(pickedCover.sec) };
+      saved.cover = {
+        clip: Number(pickedCover.clip),
+        sec: Number(pickedCover.sec),
+        ...(Number.isFinite(Number(pickedCover.focusX)) && pickedCover.focusX !== null && pickedCover.focusX !== undefined ? { focusX: Math.max(0, Math.min(1, Number(pickedCover.focusX))) } : {}),
+      };
       writeFileAtomicUtf8(stateFile, JSON.stringify(saved));
     }
   }
