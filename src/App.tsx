@@ -314,12 +314,13 @@ import {
   getTunnelAccessToken,
 } from './utils/mediaBridge';
 import { useNoticeStack } from './utils/noticeStack';
+import { ScriptResearchCheck, VoiceCheckPanel } from './components/VoiceCheckPanel';
 import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './utils/hdBadge';
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:14 PM - 12/11/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:13 PM - 12/11/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -22834,6 +22835,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       </div>
                     </div>
 
+                    {/* Script against the research, before the voice is recorded (12/11/2026) */}
+                    <ScriptResearchCheck doc={activeDoc} />
+
                     {/* Generate Full Voiceover Button */}
                     <button
                       disabled={ttsGenerating}
@@ -23110,6 +23114,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         </div>
                       )}
                     </div>
+
+                    {/* The recorded voice against the whole text, word by word (Mac), with "Corregir frase" (12/11/2026) */}
+                    <VoiceCheckPanel doc={activeDoc} />
                   </div>
                 </div>
               </div>

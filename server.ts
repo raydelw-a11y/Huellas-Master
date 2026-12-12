@@ -210,6 +210,7 @@ import {
 import { getOrQueueClipLoudness, measureClipLoudness, type ClipLoudnessResult } from './server/clipLoudness';
 import { isRangeHidden, remapSrtToFinalVideo } from './src/utils/brandClips';
 import { fieldsOwnedByRecordedVoice, VOICEOVER_SCRIPT_EDITED_AT_KEY } from './src/utils/recordedVoiceGuard';
+import { registerVoiceCheckRoutes } from './server/voiceCheck';
 import {
   registerLangVersionRoutes,
   saveLangBaseStem,
@@ -3052,6 +3053,25 @@ const VOICE_SYNC_MAX_FILE_BYTES = 60 * 1024 * 1024;
 const VOICE_SYNC_MAX_BATCH_BYTES = 90 * 1024 * 1024;
 /** Blobs already uploaded in this run (by file, size and date), so a retried push does not upload them again. */
 const voiceSyncBlobShaCache = new Map<string, string>();
+/** Voice files corrected under the same name (voice check, "Corregir frase"): GitHub has them, but an older
+ *  copy, so they are uploaded again on the next push. Kept on disk until a push carries them. */
+const VOICE_REUPLOAD_FILE = path.join(HUELLAS_STORE_ROOT, 'doc-store', 'voice-reupload.json');
+const voiceFilesToReupload = new Set<string>(
+  (() => {
+    try {
+      const list = JSON.parse(fs.readFileSync(VOICE_REUPLOAD_FILE, 'utf8'));
+      return Array.isArray(list) ? list.map((n: any) => path.basename(String(n || ''))).filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  })()
+);
+function saveVoiceReuploadList() {
+  try {
+    fs.mkdirSync(path.dirname(VOICE_REUPLOAD_FILE), { recursive: true });
+    fs.writeFileSync(VOICE_REUPLOAD_FILE, JSON.stringify([...voiceFilesToReupload]));
+  } catch {}
+}
 
 function collectVoiceFilesMissingOnGitHub(
   docs: any[],
@@ -3075,7 +3095,7 @@ function collectVoiceFilesMissingOnGitHub(
   const out: Array<{ name: string; localPath: string; size: number; cacheKey: string }> = [];
   let batchBytes = 0;
   for (const name of wanted) {
-    if (remoteTtsFiles.has(name)) continue;
+    if (remoteTtsFiles.has(name) && !voiceFilesToReupload.has(name)) continue;
     for (const dir of [DOCS_TTS_DIR, TTS_DIR]) {
       const localPath = path.join(dir, name);
       let st: fs.Stats | null = null;
@@ -3326,6 +3346,9 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
             console.log(
               `[CloudSync] Audio de voz subido a GitHub: ${voiceTreeEntries.map((e) => path.basename(e.path)).join(', ')}`
             );
+            let reuploaded = false;
+            for (const e of voiceTreeEntries) reuploaded = voiceFilesToReupload.delete(path.basename(e.path)) || reuploaded;
+            if (reuploaded) saveVoiceReuploadList();
           }
           return { synced: true, total: mergedList.length };
         }
@@ -39770,6 +39793,31 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
   },
   readHookBlock: (docId) => readHookBlock(docId),
   extensionSeenAgoMs: () => (lastExtensionOrderPollAt ? Date.now() - lastExtensionOrderPollAt : null),
+});
+
+// Voice check (server/voiceCheck.ts): the recorded voice against its script, and "Corregir frase"
+registerVoiceCheckRoutes(app, {
+  storeRoot: HUELLAS_STORE_ROOT,
+  ttsDir: TTS_DIR,
+  docsTtsDir: DOCS_TTS_DIR,
+  scriptsDir: path.join(process.cwd(), 'scripts'),
+  readDocumentaries: () => readDocumentaries(),
+  ensureVosk: () => ensureVoskAlignerRuntime(),
+  englishModelName: VOSK_ENGLISH_MODEL,
+  docLanguage: (doc: any) => docPrimaryLanguage(doc),
+  synthesize: (opts) => synthesizeSpeechCore({ ...opts, consistencyMode: true }),
+  resolveDocFolder: (doc: any) =>
+    resolveLocalDocumentaryFolder(
+      doc?.downloadFolderPath || '',
+      doc?.downloadFolderName || '',
+      `${doc?.title || ''} ${doc?.topic || ''}`.trim()
+    ),
+  reuploadVoiceFiles: (names: string[]) => {
+    for (const n of names) voiceFilesToReupload.add(path.basename(n));
+    saveVoiceReuploadList();
+    scheduleGitHubPush();
+  },
+  ffmpegPath: () => getFfmpegPath(),
 });
 
 app.post('/api/stage5-triggers/generate', async (req, res) => {
