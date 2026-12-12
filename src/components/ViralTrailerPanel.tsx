@@ -1314,29 +1314,10 @@ export function ViralTrailerPanel(props: {
                 )}
                 {!last && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {/* (the sentence with digits, "display", is no longer asked for: since 12/12/2026 the captions show
+                        the numbers in words, as they are spoken) */}
                     <input
-                      className={field}
-                      value={line.display || ''}
-                      onChange={(e) => edit((r) => void (r.lines[i].display = e.target.value || undefined))}
-                      placeholder="En pantalla, con cifras (solo si la frase tiene números)"
-                    />
-                    {trailerLang === 'en' && (
-                      <input
-                        className={`${field} border-sky-800/70 sm:col-span-2`}
-                        value={line.en?.display || ''}
-                        onChange={(e) =>
-                          edit((r) => {
-                            const cur = r.lines[i].en;
-                            if (!cur) return;
-                            r.lines[i].en = { text: cur.text, ...(e.target.value ? { display: e.target.value } : {}) };
-                          })
-                        }
-                        disabled={!line.en?.text}
-                        placeholder="🇺🇸 En pantalla en inglés, con cifras (solo si la frase tiene números)"
-                      />
-                    )}
-                    <input
-                      className={`${field} font-mono`}
+                      className={`${field} font-mono sm:col-span-2`}
                       value={line.clips.join(', ')}
                       onChange={(e) => edit((r) => void (r.lines[i].clips = numbersOf(e.target.value)))}
                       placeholder="Escenas (números de clip), la más fuerte primero"

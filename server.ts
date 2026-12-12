@@ -34853,7 +34853,9 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   for (const v of timeline.voice) {
     if (v.line === closing) continue;
     const line = recipe.lines[v.line];
-    const own = line.display ? mapDisplayWords(voice[v.line].words, line.display) : voice[v.line].words;
+    // Numbers go in words, as they are spoken (12/12/2026, the user's rule: a lone "6" came out as a caption).
+    // Until then a line's "display" (the same sentence with digits) was shown instead; it is no longer used
+    const own = voice[v.line].words;
     if (words.length > 0) chunkBreaks.push(Number((v.startSec - 0.01).toFixed(3)));
     for (const w of own) words.push({ word: w.word, start: Number((v.startSec + w.start).toFixed(3)), end: Number((v.startSec + w.end).toFixed(3)) });
   }
