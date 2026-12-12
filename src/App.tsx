@@ -320,7 +320,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:13 PM - 12/11/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:49 PM - 12/11/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -10987,7 +10987,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     }
     setArchiveBusyClipMap((p) => ({ ...p, [clipNum]: 'search' }));
     const yearM = String(activeDoc?.historicalTime || '').match(/\b(1\d{3}|20[0-2]\d)\b/);
-    const r = await postToMacBridge('/api/archive-images/search', { terms, year: yearM ? yearM[1] : '', limit: 10 });
+    const r = await postToMacBridge('/api/archive-images/search', {
+      terms,
+      year: yearM ? yearM[1] : '',
+      limit: 10,
+      place: activeDoc?.historicalLocation || '',
+    });
     setArchiveBusyClipMap((p) => {
       const n = { ...p };
       delete n[clipNum];

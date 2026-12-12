@@ -22353,7 +22353,38 @@ interface ArchiveSearchOutcome {
  * Searches every term (at most 3) in both archives. Order: search relevance, then resolution, then the year
  * closest to `yearIn`; the two archives alternate and duplicates (same page, file or title) are removed.
  */
-async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any): Promise<ArchiveSearchOutcome> {
+const ARCHIVE_YEARS_BEFORE_SCENE = 12;
+const ARCHIVE_YEARS_AFTER_SCENE = 3;
+// Words of a search term that say nothing about the subject (every photo of the city has them)
+const ARCHIVE_GENERIC_WORDS = new Set(
+  (
+    'the and of in on at to for from with by a an new york city nyc usa united states america american photo ' +
+    'photograph image picture view views old historic historical street st avenue ave lower upper downtown ' +
+    'midtown building buildings interior exterior early late circa ca night day year years era century de del ' +
+    'la el los las en y con por para una un'
+  ).split(/\s+/)
+);
+
+/** True when the hit's title shares a meaningful word (or its first 5 letters) with the term it was found by. */
+function archiveHitMatchesTerm(title: any, term: any, contextWords?: Set<string>): boolean {
+  const words = (v: any) =>
+    String(v ?? '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3 && !/^\d+s?$/.test(w) && !ARCHIVE_GENERIC_WORDS.has(w));
+  // The documentary's own place ("World Trade Center") is in every term: the photo must match the scene's subject
+  const want = [...new Set(words(term).filter((w) => !contextWords?.has(w)))];
+  // A term that only names the documentary's place says nothing about the scene: no photo can prove it fits
+  if (!want.length) return false;
+  const have = words(title);
+  const hits = want.filter((w) => have.some((h) => h === w || (w.length >= 5 && h.length >= 5 && h.slice(0, 5) === w.slice(0, 5))));
+  // Two words of the subject when it has two or more ("Washington Market" is not Seattle's Pike Place Market)
+  return hits.length >= Math.min(2, want.length);
+}
+
+async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any, placeIn?: any): Promise<ArchiveSearchOutcome> {
   const terms: string[] = [];
   for (const raw of ([] as any[]).concat(termsIn || [])) {
     const t = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 100);
@@ -22362,6 +22393,23 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any): P
   }
   const limit = Math.max(1, Math.min(20, Math.round(Number(limitIn) || 8)));
   const targetYear = archiveYearNumber(yearIn);
+  // The scene's own year, from its search terms: a 1965 scene of a 1999 documentary wants a photo of the 1960s,
+  // not one of 1909 (Video 34, clip 40, 12/11/2026). Without a year in the terms, the documentary's year.
+  const termYears = terms
+    .flatMap((t) => t.match(/\b(1[5-9]\d\d|20[0-2]\d)s?\b/g) || [])
+    // "the 1990s" reaches to the end of the decade
+    .map((y) => parseInt(y, 10) + (/s$/.test(y) ? 9 : 0))
+    .filter((y) => y > 0);
+  const sceneYear = termYears.length ? termYears[0] : targetYear;
+  const contextWords = new Set(
+    String(placeIn ?? '')
+      .slice(0, 160)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3)
+  );
   const outcome: ArchiveSearchOutcome = {
     candidates: [],
     providerCalls: 0,
@@ -22402,10 +22450,22 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any): P
         // Never a photo taken after the story's time (12/09/2026): a 2017 mall is not the 1999 concourse
         const hitYear = archiveYearNumber(hit.year);
         // (Commons may give the upload date: a title that dates the photo itself to the story's time still counts)
+        const titleYears = (String(hit.title || '').match(/\b(18[3-9]\d|19\d\d|20[0-2]\d)\b/g) || []).map(Number);
         if (targetYear && hitYear && hitYear > targetYear + 1) {
-          const titleYears = (String(hit.title || '').match(/\b(18[3-9]\d|19\d\d|20[0-2]\d)\b/g) || []).map(Number);
           if (!titleYears.length || Math.max(...titleYears) > targetYear + 1) continue;
         }
+        // Nor one far from the scene's own year (12/11/2026): at most 12 years before it, 3 after it
+        if (sceneYear) {
+          const photoYear = titleYears.length
+            ? titleYears.reduce((best, y) => (Math.abs(y - sceneYear) < Math.abs(best - sceneYear) ? y : best), titleYears[0])
+            : hitYear;
+          // An undated photo cannot prove it shows the scene's time (most are recent uploads): left out
+          if (!photoYear) continue;
+          if (photoYear < sceneYear - ARCHIVE_YEARS_BEFORE_SCENE || photoYear > sceneYear + ARCHIVE_YEARS_AFTER_SCENE) continue;
+        }
+        // And the photo must be about what the scene searched: its title shares a word of the term
+        // (the search without years once brought a museum drone for a PATH train, clip 177)
+        if (!archiveHitMatchesTerm(hit.title, run.term, contextWords)) continue;
         hit._rel += run.ti * 30;
         byProvider[hit.provider].push(hit);
         kept++;
@@ -22434,7 +22494,7 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any): P
     // A Library of Congress hit with a IIIF master is usually far larger than its listed 1024 px copy
     const px = Math.max(Number(h.width || 0), Number(h.height || 0), h._iiif?.length ? 3000 : 0);
     const y = archiveYearNumber(h.year);
-    const yearBonus = targetYear && y ? Math.max(0, 8 - Math.abs(y - targetYear) / 4) : 0;
+    const yearBonus = sceneYear && y ? Math.max(0, 8 - Math.abs(y - sceneYear) / 2) : 0;
     return -h._rel + 6 * (Math.min(3840, px) / 3840) + yearBonus;
   };
   // Same photo in both archives or cropped copies: "[Title]" / "Title - LCCN123" / "Title (cropped)"
@@ -22492,7 +22552,7 @@ app.post('/api/archive-images/search', async (req, res) => {
       res.status(400).json({ ok: false, candidates: [], error: 'Faltan los términos de búsqueda.' });
       return;
     }
-    const result = await searchArchiveImages(terms, req.body?.year, req.body?.limit);
+    const result = await searchArchiveImages(terms, req.body?.year, req.body?.limit, req.body?.place);
     if (!result.candidates.length && result.providerCalls > 0 && result.providerErrors === result.providerCalls) {
       res.status(502).json({
         ok: false,
@@ -23232,7 +23292,7 @@ async function runArchiveAutoFill(docId: string, job: ArchiveAutoFillJob): Promi
       });
       let search: ArchiveSearchOutcome | null = null;
       try {
-        search = await searchArchiveImages(terms, year, 8);
+        search = await searchArchiveImages(terms, year, 8, doc.historicalLocation);
       } catch {}
       if (!search || (search.providerCalls > 0 && search.providerErrors === search.providerCalls)) {
         patchArchiveClipInDocs(resolvedRoot, docId, docTitle, clipNumber, (c) => {
