@@ -8,15 +8,20 @@
  * meta.json there, so P1.3's first boot is always a real first boot from the legacy file. It reads the real
  * tombstones (never writes them). After logging a difference the shadow is realigned to the legacy result, so one
  * difference is logged once and later writes are compared on their own.
+ *
+ * Cost (measured on the real 9 MB file): the written text is cut into one slice per doc (~10 ms) and only docs whose
+ * bytes changed since the previous write are parsed, committed and compared; the temp dir skips fsync. A write
+ * that changes one doc costs a few tens of ms instead of ~0.4-1.2 s.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { diffLeaves } from '../../src/sync/core/leaves';
+import { diffLeaves, isPlainObject } from '../../src/sync/core/leaves';
 import { pathLabel } from '../../src/sync/core/paths';
 import { DocTombstones } from '../docTombstones';
 import { DocStore, stripForStore, type CommitCtx, type Doc } from './store';
 import type { Origin } from './journal';
+import { setNoSyncRoot } from './fsx';
 
 /** Reads the real tombstones; deletes made by the shadow itself stay in its temp dir. */
 class MirrorTombstones extends DocTombstones {
@@ -26,6 +31,22 @@ class MirrorTombstones extends DocTombstones {
   has(id: unknown): boolean {
     return this.real.has(id) || super.has(id);
   }
+  /** Deleted by the shadow itself (a doc the legacy writer dropped), not by a real delete. */
+  ownHas(id: unknown): boolean {
+    return super.has(id);
+  }
+}
+
+/**
+ * The text of JSON.stringify(list, null, 2) cut into one JSON text per doc, or null when it does not have that shape.
+ * A top-level doc boundary is the only place a line is exactly "  }," followed by "  {" (JSON strings never hold a
+ * raw newline).
+ */
+export function splitPrettyList(text: string): string[] | null {
+  if (text === '[]') return [];
+  if (!text.startsWith('[\n  {\n') || !text.endsWith('\n  }\n]')) return null;
+  const parts = text.slice(2, -2).split('\n  },\n  {\n');
+  return parts.map((part, i) => `${i === 0 ? '' : '  {\n'}${part}${i === parts.length - 1 ? '' : '\n  }'}`);
 }
 
 export interface ShadowDiff {
@@ -108,10 +129,14 @@ export class ShadowComparer {
     } catch {}
   }
 
-  /** Boots the shadow from the legacy list as it is now (in a fresh temp dir). */
+  /** slice of the last written text → doc id (docs whose bytes did not change are skipped) */
+  private lastSlices = new Map<string, string>();
+
+  /** Boots the shadow from the legacy list as it is now (in a fresh temp dir, without fsync). */
   boot(list: ReadonlyArray<unknown>, legacyRevision: number) {
     fs.rmSync(this.tmpDir, { recursive: true, force: true });
     fs.mkdirSync(this.tmpDir, { recursive: true });
+    setNoSyncRoot(this.tmpDir);
     const tomb = new MirrorTombstones(this.realTombstones, path.join(this.tmpDir, 'tombstones.json'), path.join(this.tmpDir, 'deleted'));
     this.store = new DocStore({
       storeDir: path.join(this.tmpDir, 'doc-store'),
@@ -124,6 +149,13 @@ export class ShadowComparer {
     });
     const text = JSON.stringify(list, null, 2);
     this.store.boot({ readTrackedText: () => text, legacyRevision });
+    const slices = splitPrettyList(text);
+    if (slices && slices.length === list.length) {
+      slices.forEach((sl, i) => {
+        const id = (list[i] as any)?.id;
+        if (typeof id === 'string' && id) this.lastSlices.set(sl, id);
+      });
+    }
     this.stats.bootedAt = this.now();
     this.record({ event: 'boot', docs: this.store.peekAll().length });
     this.log(`modo comparación activo (${this.store.peekAll().length} documentales, sombra en ${this.tmpDir})`);
@@ -140,26 +172,66 @@ export class ShadowComparer {
     return { ...this.stats };
   }
 
-  /**
-   * After a legacy write: commit the same list to the shadow, then compare doc by doc with what legacy wrote.
-   * Never throws (compare mode must not affect the legacy path).
-   */
+  /** Same as afterLegacyWriteText, from a list (tests). */
   afterLegacyWrite(legacyList: ReadonlyArray<any>, origin: Origin): ShadowDiff[] {
+    return this.afterLegacyWriteText(JSON.stringify(legacyList, null, 2), origin);
+  }
+
+  /**
+   * After a legacy write, with the exact text it wrote: commit the docs whose bytes changed to the shadow, then
+   * compare them with what legacy wrote. Never throws (compare mode must not affect the legacy path).
+   */
+  afterLegacyWriteText(text: string, origin: Origin): ShadowDiff[] {
     const store = this.store;
     if (!store) return [];
     const t0 = performance.now();
     const diffs: ShadowDiff[] = [];
     try {
       this.stats.writes++;
+      const tomb = store.tombstones as MirrorTombstones;
       // A doc deleted through the legacy route (real tombstone) leaves the shadow too.
       for (const d of store.peekAll()) {
         const id = String(d.id);
         if (this.realTombstones.has(id)) store.deleteDoc(id, { origin: { kind: 'server', actor: 'shadow' } });
       }
+      // Only the docs whose bytes changed since the previous write.
+      const changed: any[] = [];
+      const ids = new Set<string>();
+      const slices = splitPrettyList(text);
+      const nextSlices = new Map<string, string>();
+      if (slices) {
+        for (const sl of slices) {
+          let id = this.lastSlices.get(sl);
+          if (id === undefined) {
+            const doc = JSON.parse(sl);
+            id = isPlainObject(doc) && typeof doc.id === 'string' ? doc.id : '';
+            if (id) changed.push(doc);
+          }
+          if (id) {
+            ids.add(id);
+            nextSlices.set(sl, id);
+          }
+        }
+      } else {
+        const list = JSON.parse(text);
+        for (const d of Array.isArray(list) ? list : []) {
+          if (isPlainObject(d) && typeof d.id === 'string' && d.id) {
+            changed.push(d);
+            ids.add(d.id);
+          }
+        }
+      }
+      this.lastSlices = nextSlices;
       const ctx: CommitCtx = { origin };
-      store.commitLegacyList(legacyList, ctx);
+      // A doc the shadow dropped earlier that the legacy list has again comes back first.
+      for (const d of changed) {
+        if (!this.realTombstones.has(d.id) && tomb.ownHas(d.id)) {
+          store.undeleteDoc(d.id, { origin: { kind: 'server', actor: 'shadow-realign' } });
+        }
+      }
+      store.commitLegacyList(changed, ctx);
       const legacyById = new Map<string, any>();
-      for (const d of legacyList) if (d && typeof d.id === 'string') legacyById.set(d.id, d);
+      for (const d of changed) legacyById.set(d.id, d);
       for (const [id, legacyDoc] of legacyById) {
         if (this.realTombstones.has(id)) continue;
         this.stats.docsCompared++;
@@ -182,7 +254,7 @@ export class ShadowComparer {
       // Docs the shadow keeps but the legacy list no longer has (the legacy writer dropped them).
       for (const d of store.peekAll()) {
         const id = String(d.id);
-        if (!legacyById.has(id) && !this.realTombstones.has(id)) {
+        if (!ids.has(id) && !this.realTombstones.has(id)) {
           diffs.push({ docId: id, kind: 'legacy-dropped-doc' });
           store.deleteDoc(id, { origin: { kind: 'server', actor: 'shadow-realign' } });
         }

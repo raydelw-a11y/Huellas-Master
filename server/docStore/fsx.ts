@@ -44,8 +44,32 @@ export function ensureDir(dir: string) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
+const noSyncRoots: string[] = [];
+
+/**
+ * A throwaway store (compare mode's shadow, in a temp dir) skips fsync under `dir`: nothing there has to survive a
+ * crash, and F_FULLFSYNC costs tens of ms each. Never registered for the real store's directories.
+ */
+export function setNoSyncRoot(dir: string) {
+  noSyncRoots.push(path.resolve(dir) + path.sep);
+}
+
+/** False under a no-sync root (see setNoSyncRoot). */
+export function shouldSync(filePath: string): boolean {
+  if (!noSyncRoots.length) return true;
+  const r = path.resolve(filePath);
+  return !noSyncRoots.some((root) => r.startsWith(root));
+}
+
 export function writeAtomicDurable(targetPath: string, content: string | Buffer) {
   faultInjector?.('write', targetPath);
+  if (!shouldSync(targetPath)) {
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    const tmp = `${targetPath}.tmp.${process.pid}`;
+    fs.writeFileSync(tmp, content);
+    fs.renameSync(tmp, targetPath);
+    return;
+  }
   writeAtomicDurableRaw(targetPath, content);
 }
 
@@ -57,6 +81,10 @@ export function appendDurable(filePath: string, text: string) {
   faultInjector?.('append', filePath);
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
+  if (!shouldSync(filePath)) {
+    fs.appendFileSync(filePath, text, 'utf8');
+    return;
+  }
   const existed = fs.existsSync(filePath);
   const fd = fs.openSync(filePath, 'a');
   let sizeBefore = 0;
@@ -96,6 +124,7 @@ export function gunzipText(buf: Buffer): string {
 }
 
 export function fsyncDir(dir: string) {
+  if (!shouldSync(path.join(dir, 'x'))) return;
   try {
     const fd = fs.openSync(dir, 'r');
     try {

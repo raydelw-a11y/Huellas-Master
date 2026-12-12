@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { canonicalJson } from '../../src/sync/core/canonical';
-import { faultCheck, gunzipText, gzipText, writeAllSync } from './fsx';
+import { faultCheck, gunzipText, gzipText, shouldSync, writeAllSync } from './fsx';
 
 /** Values whose canonical JSON is longer than this go to a blob (inline otherwise). */
 export const INLINE_VALUE_LIMIT = 4096;
@@ -54,7 +54,7 @@ export class BlobStore {
       const fd = fs.openSync(tmp, 'w');
       try {
         writeAllSync(fd, data);
-        fs.fsyncSync(fd);
+        if (shouldSync(file)) fs.fsyncSync(fd);
       } finally {
         fs.closeSync(fd);
       }

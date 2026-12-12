@@ -1646,7 +1646,7 @@ function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
     const origin = originFromCtx(currentRequestCtx());
     setImmediate(() => {
       try {
-        shadow.afterLegacyWrite(JSON.parse(writtenJson), origin);
+        shadow.afterLegacyWriteText(writtenJson, origin);
       } catch (e: any) {
         console.warn('[DocStore] compare:', e?.message || e);
       }
@@ -40483,9 +40483,10 @@ app.get('/data/flow_pc_tunnel.enc.json', (_req, res) => {
 });
 
 // Setup Vite Dev Server or Production static serving
-async function bootstrap() {
-  // Document store (sync plan P1.2): never keeps the server from listening; any error only logs.
-  if (DOC_STORE_MODE !== 'off') {
+/** Document store compare mode (sync plan P1.2): started after listen, so it never delays the server; errors only log. */
+function startDocStoreCompare() {
+  if (DOC_STORE_MODE === 'off' || docShadow) return;
+  try {
     const started = startCompareMode({
       mode: DOC_STORE_MODE,
       isMainCheckout: IS_MAIN_CHECKOUT,
@@ -40498,7 +40499,13 @@ async function bootstrap() {
     });
     docShadow = started.shadow;
     docStoreStartError = started.error || '';
+  } catch (e: any) {
+    docStoreStartError = String(e?.message || e);
+    console.warn('[DocStore] el modo comparación no arrancó:', docStoreStartError);
   }
+}
+
+async function bootstrap() {
   const httpServer = http.createServer(app);
   httpServer.keepAliveTimeout = 65000;
   httpServer.headersTimeout = 66000;
@@ -40543,6 +40550,7 @@ async function bootstrap() {
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Huellas Master running at http://localhost:${PORT}`);
+    if (DOC_STORE_MODE !== 'off') setImmediate(startDocStoreCompare);
     flowPcManager.attachServer(httpServer);
     officialAssetsManager.init();
     if (process.platform === 'darwin') {

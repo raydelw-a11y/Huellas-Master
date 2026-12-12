@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import express from 'express';
 import { setSha256Hex } from '../../src/sync/core/canonical.ts';
-import { ShadowComparer } from '../../server/docStore/shadow.ts';
+import { ShadowComparer, splitPrettyList } from '../../server/docStore/shadow.ts';
 import { readDocStoreMode, runBootstrap, startCompareMode } from '../../server/docStore/wiring.ts';
 import { currentRequestCtx, originFromCtx, originMiddleware } from '../../server/docStore/origin.ts';
 import type { OwnerProbes } from '../../server/docStore/owner.ts';
@@ -85,6 +85,34 @@ test('compare mode leaves no meta.json, checkpoint or journal in doc-store; it l
   assert.ok(fs.readdirSync(path.join(storeDir, 'shadow')).every((f) => /^compare-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)));
   const log = fs.readFileSync(path.join(storeDir, 'shadow', fs.readdirSync(path.join(storeDir, 'shadow'))[0]), 'utf8');
   assert.ok(log.includes('legacy-dropped-doc'));
+  shadow.dispose();
+});
+
+test('splitPrettyList: one JSON text per doc of JSON.stringify(list, null, 2), null for any other shape', () => {
+  const list = [
+    { id: 'a', s: 'line\n  },\n  {\nnot a boundary', n: [1, { x: {} }], e: {} },
+    { id: 'b', clips: [] },
+    { id: 'c' },
+  ];
+  const slices = splitPrettyList(JSON.stringify(list, null, 2))!;
+  assert.deepEqual(slices.map((s) => JSON.parse(s)), list);
+  assert.deepEqual(splitPrettyList('[]'), []);
+  assert.equal(splitPrettyList(JSON.stringify(list)), null);
+  assert.equal(splitPrettyList('[\n  1\n]'), null);
+});
+
+test('compare mode: only changed docs are compared; a doc dropped and put back by the legacy writer comes back', () => {
+  const storeDir = path.join(tmp('cmp2-'), 'doc-store');
+  const shadow = new ShadowComparer({ storeDir, realTombstones: { has: () => false }, log: () => {} });
+  shadow.boot(docs(), 0);
+  const origin = { kind: 'tab' as const, actor: 'tab' };
+  const one = docs();
+  one[1].topic = 'Paris 2';
+  assert.deepEqual(shadow.afterLegacyWrite(one, origin), []);
+  assert.equal(shadow.status().docsCompared, 1, 'the unchanged doc was skipped');
+  assert.deepEqual(shadow.afterLegacyWrite([one[0]], origin).map((d) => d.kind), ['legacy-dropped-doc']);
+  assert.deepEqual(shadow.afterLegacyWrite(one, origin), [], 'back without a shadow-missing-doc');
+  assert.deepEqual(shadow.afterLegacyWrite(one, origin), []);
   shadow.dispose();
 });
 
