@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-12T01:34:14.260Z",
+    "updatedAt": "2026-12-12T01:35:14.739Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797039254260",
+      "PROMPTS_RESTORED_AT": "1797039314739",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -7696,7 +7696,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:20 Brisk minimalist piano arpeggio and light brushed jazz drums]\n[01:15 Warm walking upright bass and subtle vibraphone accents mirroring commuter flow]\n[02:10 Subtle Emotional Swell with warm chamber strings as the three workers cross paths]\n[02:55 Softly easing back to warm piano and muted bass]\n[03:07 Gentle 3s Fade-Out Outro]\n[End - 3:10]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, late-1990s New York City commuter energy, minimalist acoustic piano arpeggios, warm walking double bass, soft brushed snare drum, gentle vibraphone and warm low strings, 104 BPM, bustling, human, rhythmic and uplifting without ever overpowering speech.",
         "explanation": "Entra tras una pausa sin música de 36 segundos (11:24–12:00) que cierra el flashback de 1968 y devuelve el relato a 1999, capturando el pulso vital de la hora pico matutina en la estación PATH, las cinco líneas de metro y el cruce cotidiano de los tres personajes antes de ceder el paso a la mención sobria de la seguridad posterior a 1993.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_04_Rush_Hour_Below_Manhattan_(6_00_a.m._–_8_00_a.m.).mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797039035843-5",
