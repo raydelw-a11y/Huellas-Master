@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-12T01:30:35.997Z",
+    "updatedAt": "2026-12-12T01:31:40.876Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797039035997",
+      "PROMPTS_RESTORED_AT": "1797039100876",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -7651,7 +7651,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:15 Gentle felt piano ostinato with deep bowed contrabass]\n[01:10 Soft warm cello harmonic bed as the 4:00 a.m. concourse awakens]\n[02:05 Subtle Emotional Swell with muted vibraphone and light brushed percussion]\n[02:55 Returning to sparse, intimate low-register piano and warm analog pad]\n[03:17 Gentle 3s Fade-Out Outro]\n[End - 3:20]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, late-1990s New York urban documentary atmosphere, warm felt upright piano, deep resonant cello, muted acoustic double bass, subtle warm Rhodes electric piano pad, 72 BPM, contemplative, intimate, mysterious and warm pre-dawn wonder.",
         "explanation": "Abre el documental sumergiendo al espectador en la calma nocturna de las 4:00 a.m. bajo el World Trade Center en 1999, acompañando la presentación del eslogan y de los tres trabajadores compuestos; no lleva pausa previa por ser el primer tema y se retira en 03:28 para dejar un silencio musical de 48 segundos mientras el ingeniero escucha las bombas de agua y plantea la pregunta central sobre la construcción.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_01_Pre-Dawn_Beneath_the_Plaza_(4_00_a.m.).mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797039035843-2",
