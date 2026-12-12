@@ -1,6 +1,6 @@
 {
   "docId": "doc-1795401867074-v32r",
-  "savedAt": 1796842648196,
+  "savedAt": 1797089303881,
   "selectedClipId": "vc-1796261037955-1",
   "selectedClipAt": 1796261489217,
   "youtubeUrl": "https://youtu.be/uTP3Y66RvMg",
@@ -72,7 +72,7 @@
     {
       "id": "vc-1796261037955-1",
       "rank": 2,
-      "title": "Empire State, 1930: Comedores en el cielo y el sueldo que salvaba vidas",
+      "title": "Empire State, 1930: Lunch in the Sky and a Paycheck That Saved Lives",
       "viralityScore": 95,
       "scoreBreakdown": {
         "hook": 95,
@@ -95,10 +95,10 @@
           "endSec": 744.81
         }
       ],
-      "hookBannerText": "EMPIRE STATE, 1930: COMER A 300 METROS DE ALTURA",
-      "socialCaption": "En el Nueva York de 1930, bajar a la calle a almorzar desde lo alto del Empire State Building habría consumido medio descanso. Los constructores instalaron cinco cafeterías que subían con la obra por solo cuarenta centavos, mientras abajo cientos esperaban a que un obrero cayera para pedir su puesto. ¿Cuánto ganaban realmente por arriesgar la vida cada mañana?",
-      "hashtags": "#GranDepresion #NuevaYork #DatosHistoricos #VidaObrera #HistoriaUrbana",
-      "pinnedComment": "🍽️ ¿Sabías que construyeron cafeterías portátiles hasta el piso 64 para que los obreros no tuvieran que bajar a comer?",
+      "hookBannerText": "EMPIRE STATE, 1930: LUNCH 1,000 FEET ABOVE THE STREET",
+      "socialCaption": "In 1930s New York, riding down from the top of the Empire State Building for lunch would have used up half the break. So the builders set up five cafeterias that climbed with the construction and served meals for just 40 cents, while hundreds of men waited below for a worker to fall so they could ask for his job. How much did these men really earn for risking their lives every morning?",
+      "hashtags": "#GreatDepression #NewYork #HistoricFacts #WorkingClass #UrbanLife",
+      "pinnedComment": "🍽️ Did you know they built portable cafeterias as high as the 64th floor so workers never had to go down to eat?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -119,7 +119,8 @@
           "hashtags": "#GreatDepression #NewYork #HistoricFacts #WorkingClass #UrbanLife",
           "pinnedComment": "🍽️ Did you know they built portable cafeterias as high as the 64th floor so workers never had to go down to eat?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796261037955-2",
