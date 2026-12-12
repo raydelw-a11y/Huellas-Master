@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-12T01:32:45.069Z",
+    "updatedAt": "2026-12-12T01:34:14.260Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797039165069",
+      "PROMPTS_RESTORED_AT": "1797039254260",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -7681,7 +7681,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:18 Rhythmic low marimba and muted cello ostinato driving the excavation montage]\n[01:10 Deep muffled orchestral bass drum pulse and steady acoustic bass]\n[02:00 Subtle Emotional Swell with warm low brass and sustained contrabass as active rail tunnels appear]\n[02:45 Stripping back to steady marimba pulse and soft cello]\n[02:57 Gentle 3s Fade-Out Outro]\n[End - 3:00]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, industrial civil engineering documentary score, warm wooden marimba pulse, deep rhythmic cello ostinato, muted low brass, soft timpani heartbeat, 92 BPM, industrious, awe-inspiring, architectural momentum.",
         "explanation": "Precedido por un respiro sin música de 48 segundos (07:36–08:24) dedicado a corregir el mito de que el muro rodeaba una sola torre, este bloque imprime ritmo mecánico e ingenieril a la excavación de los 158 paneles, los 1,400 anclajes y el relleno de Battery Park City, deteniéndose en 11:24 para dejar en silencio el momento delicado de sellar los túneles activos del PATH.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_03_Concrete_Against_the_Hudson_(1967–1968).mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797039035843-4",
