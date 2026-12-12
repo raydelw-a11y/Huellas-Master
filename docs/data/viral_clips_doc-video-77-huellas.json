@@ -1,6 +1,6 @@
 {
   "docId": "doc-video-77-huellas",
-  "savedAt": 1796947691567,
+  "savedAt": 1797040122817,
   "selectedClipId": "vc-1795969356554-4",
   "selectedClipAt": 1796594613862,
   "youtubeUrl": "https://youtu.be/3uxAt5KeXQY",
@@ -212,7 +212,7 @@
     {
       "id": "vc-1795969356554-4",
       "rank": 5,
-      "title": "Londres, 1928: El olvido en el sótano que creó la penicilina",
+      "title": "London, 1928: The Basement Oversight That Created Penicillin",
       "viralityScore": 94,
       "scoreBreakdown": {
         "hook": 95,
@@ -225,10 +225,10 @@
       "startSec": 159.23,
       "endSec": 229.47,
       "durationSec": 70.2,
-      "hookBannerText": "LONDRES, 1928: EL DESCUIDO QUE SALVÓ MILLONES",
-      "socialCaption": "El 28 de septiembre de 1928, el bacteriólogo Alexander Fleming regresó de vacaciones a su pequeño sótano del Hospital St. Mary en Londres. Al revisar una placa olvidada frente a la ventana, descubrió que una espora de moho había frenado por completo sus colonias de estafilococos. ¿Qué fuerzas invisibles lograron sepultar este hallazgo durante doce años enteros?",
-      "hashtags": "#AlexanderFleming #Londres1928 #DescubrimientoAccidental #HospitalStMary #CienciaHistorica",
-      "pinnedComment": "🔬 ¿Crees que los grandes avances de la ciencia nacen más del azar o de saber observar lo que otros ignoran?",
+      "hookBannerText": "LONDON, 1928: THE OVERSIGHT THAT SAVED MILLIONS",
+      "socialCaption": "On September 28, 1928, bacteriologist Alexander Fleming returned from vacation to his small basement lab at St. Mary's Hospital in London. Checking a forgotten plate near the window, he found that a mold spore had completely halted his staph colonies. What invisible forces managed to bury this discovery for twelve whole years?",
+      "hashtags": "#AlexanderFleming #AccidentalDiscovery #LondonHistory #ScienceStories #LabMistakes",
+      "pinnedComment": "🔬 Do you think great scientific breakthroughs come more from luck or from noticing what others ignore?",
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
@@ -249,7 +249,9 @@
           "hashtags": "#AlexanderFleming #AccidentalDiscovery #LondonHistory #ScienceStories #LabMistakes",
           "pinnedComment": "🔬 Do you think great scientific breakthroughs come more from luck or from noticing what others ignore?"
         }
-      }
+      },
+      "lang": "en",
+      "downloaded": true
     },
     {
       "id": "vc-1795969356554-5",
