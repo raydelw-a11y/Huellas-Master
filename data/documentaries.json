@@ -1,5 +1,49 @@
 [
   {
+    "title": "Prueba borrar F",
+    "topic": "Prueba de borrados (Claude)",
+    "clips": [],
+    "id": "doc-prueba-borrar-f-1797041273",
+    "createdAt": "2026-12-12T02:07:53.726Z",
+    "updatedAt": "2026-12-12T02:07:53.726Z",
+    "productionType": "DOCUMENTAL_16X9",
+    "masterAudioUrl": "",
+    "audioTracks": []
+  },
+  {
+    "title": "Prueba borrar E",
+    "topic": "Prueba de borrados (Claude)",
+    "clips": [],
+    "id": "doc-prueba-borrar-e-1797041271",
+    "createdAt": "2026-12-12T02:07:52.027Z",
+    "updatedAt": "2026-12-12T02:07:52.027Z",
+    "productionType": "DOCUMENTAL_16X9",
+    "masterAudioUrl": "",
+    "audioTracks": []
+  },
+  {
+    "title": "Prueba borrar D",
+    "topic": "Prueba de borrados (Claude)",
+    "clips": [],
+    "id": "doc-prueba-borrar-d-1797041270",
+    "createdAt": "2026-12-12T02:07:50.422Z",
+    "updatedAt": "2026-12-12T02:07:50.422Z",
+    "productionType": "DOCUMENTAL_16X9",
+    "masterAudioUrl": "",
+    "audioTracks": []
+  },
+  {
+    "title": "Prueba borrar C",
+    "topic": "Prueba de borrados (Claude)",
+    "clips": [],
+    "id": "doc-prueba-borrar-c-1797041266",
+    "createdAt": "2026-12-12T02:07:48.947Z",
+    "updatedAt": "2026-12-12T02:07:48.947Z",
+    "productionType": "DOCUMENTAL_16X9",
+    "masterAudioUrl": "",
+    "audioTracks": []
+  },
+  {
     "id": "doc-1796782682453-vv0i",
     "title": "Video 34 Ciudad escondida bajo las Torres Gemelas",
     "subtitle": "",
