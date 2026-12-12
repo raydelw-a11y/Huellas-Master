@@ -35974,6 +35974,52 @@ const hookBlockDraftFile = (docId: string) => path.join(hookBlockDirFor(docId), 
 const hookBlockFileUrl = (docId: string, name: string, v?: number) =>
   `/api/hook-block/file/${viralTrailerDirName(docId)}/${encodeURIComponent(name)}${v ? `?v=${v}` : ''}`;
 
+// A light copy of the montaged gancho (720p, ~2.5 Mbps) for the phone: the montage itself runs at ~15 Mbps, far more
+// than the tunnel carries to an iPhone. Made after each montage, and on demand for a montage that has none.
+const hookLightVideoName = (fileName: string) => fileName.replace(/\.mp4$/i, '_ligero.mp4');
+const hookLightVideoRuns = new Map<string, Promise<boolean>>();
+function ensureHookLightVideo(dir: string, fileName: string): Promise<boolean> {
+  const src = path.join(dir, fileName);
+  const out = path.join(dir, hookLightVideoName(fileName));
+  if (fs.existsSync(out)) return Promise.resolve(true);
+  if (!fs.existsSync(src)) return Promise.resolve(false);
+  const running = hookLightVideoRuns.get(out);
+  if (running) return running;
+  const tmp = out.replace(/\.mp4$/i, '.haciendo.mp4');
+  const run = new Promise<boolean>((resolve) => {
+    const proc = spawn(
+      'nice',
+      [
+        '-n', '10', getFfmpegPath(), '-y', '-v', 'error', '-i', src,
+        '-vf', 'scale=w=1280:h=1280:force_original_aspect_ratio=decrease:force_divisible_by=2',
+        '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'main', '-crf', '25', '-maxrate', '2500k', '-bufsize', '5000k', '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', tmp,
+      ],
+      { stdio: ['ignore', 'ignore', 'ignore'] }
+    );
+    const timer = setTimeout(() => {
+      try {
+        proc.kill('SIGKILL');
+      } catch {}
+    }, 10 * 60_000);
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      try {
+        if (ok) fs.renameSync(tmp, out);
+        else if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+      } catch {
+        ok = false;
+      }
+      hookLightVideoRuns.delete(out);
+      resolve(ok);
+    };
+    proc.on('close', (code) => done(code === 0));
+    proc.on('error', () => done(false));
+  });
+  hookLightVideoRuns.set(out, run);
+  return run;
+}
+
 interface HookBlockJob {
   docId: string;
   kind: 'build' | 'render';
@@ -36874,6 +36920,9 @@ app.get('/api/hook-block', (req, res) => {
     const song = findHookSong(docId);
     const preview = readJsonSafe(path.join(hookBlockDirFor(docId), 'vista.json'));
     const previewOk = preview?.fileName && fs.existsSync(path.join(hookBlockDirFor(docId), String(preview.fileName)));
+    const lightName = previewOk ? hookLightVideoName(String(preview.fileName)) : '';
+    const lightOk = Boolean(lightName) && fs.existsSync(path.join(hookBlockDirFor(docId), lightName));
+    if (previewOk && !lightOk) void ensureHookLightVideo(hookBlockDirFor(docId), String(preview.fileName));
     const scenesFrom = String(hook?.scenesFrom || draft?.scenesFrom || '');
     const proxies = hookBlockProxyState(docId, hook);
     // A gancho saved before its small copies existed (or with scenes changed by hand): they are made now
@@ -36895,7 +36944,13 @@ app.get('/api/hook-block', (req, res) => {
       draft,
       job: hookBlockJobs.get(docId) || null,
       song: song ? path.basename(song) : '',
-      preview: previewOk ? { ...preview, url: hookBlockFileUrl(docId, String(preview.fileName), Number(preview.builtAt) || 0) } : null,
+      preview: previewOk
+        ? {
+            ...preview,
+            url: hookBlockFileUrl(docId, String(preview.fileName), Number(preview.builtAt) || 0),
+            lightUrl: lightOk ? hookBlockFileUrl(docId, lightName, Number(preview.builtAt) || 0) : '',
+          }
+        : null,
       scenesFrom,
       proxies,
       ...(scenes ? { scenes } : {}),
@@ -37074,9 +37129,9 @@ app.post('/api/hook-block/render', (req, res) => {
     // No subtitles in the montage: the editor's viewer draws the gancho's lines over it, following its captions
     // switch, and the export writes them when that switch is on (captionSetup is kept for it)
   })
-    .then((info) => {
+    .then(async (info) => {
       for (const f of fs.readdirSync(dir)) {
-        if (/^gancho_\d+\.mp4$/.test(f) || (/\.haciendo\.mp4$/.test(f) && f !== path.basename(tmp))) {
+        if (/^gancho_\d+(_ligero)?\.mp4$/.test(f) || (/\.haciendo\.mp4$/.test(f) && f !== path.basename(tmp))) {
           try {
             fs.unlinkSync(path.join(dir, f));
           } catch {}
@@ -37084,6 +37139,10 @@ app.post('/api/hook-block/render', (req, res) => {
       }
       fs.renameSync(tmp, path.join(dir, fileName));
       writeFileAtomicUtf8(path.join(dir, 'vista.json'), JSON.stringify({ fileName, builtAt: stamp, hookUpdatedAt: hook.updatedAt, durationSec: info.totalSec, lufs: info.lufs, provisionalMusic: info.provisionalMusic, missingVoice: info.missingVoice, captionsOn: false }));
+      // The phone's light copy belongs to the montage: «Listo» means the iPhone can play it too
+      job.step = 'Copia ligera para el iPhone';
+      job.pct = 99;
+      await ensureHookLightVideo(dir, fileName);
       job.status = 'done';
       job.step = 'Listo';
       job.pct = 100;

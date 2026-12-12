@@ -75,7 +75,7 @@ interface HookServerState {
   draft: { recipe?: HookRecipe; at?: number; source?: string; error?: string; errorAt?: number } | null;
   job: HookJob | null;
   song: string;
-  preview: { url: string; builtAt: number; hookUpdatedAt?: number; durationSec?: number; lufs?: number | null; provisionalMusic?: boolean } | null;
+  preview: { url: string; lightUrl?: string; builtAt: number; hookUpdatedAt?: number; durationSec?: number; lufs?: number | null; provisionalMusic?: boolean } | null;
   /** Scenes of the gancho whose small copy for this player is ready on the Mac */
   proxies?: { ready: number; total: number };
   scenes?: HookSceneInfo[];
@@ -216,7 +216,30 @@ export function HookBlockPanel(props: {
   // iPhone: a page cannot cover Safari's/Chrome's bars; only a video's own player is truly full screen (and it
   // turns to landscape). There the button plays the montaged gancho video in that player.
   const fullVideoRef = useRef<HTMLVideoElement | null>(null);
-  const previewUrl = server?.preview?.url || '';
+  // The phone plays the light copy (the montage itself is too heavy for the tunnel)
+  const previewUrl = server?.preview?.lightUrl || server?.preview?.url || '';
+  const fullVideoReport = (ev: string, v: HTMLVideoElement | null) => {
+    try {
+      void fetch(hookApi('/api/editor/voice-diagnostic'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tag: 'hook-full',
+          ev,
+          docId,
+          light: Boolean(server?.preview?.lightUrl),
+          ct: v ? Number(v.currentTime.toFixed(2)) : -1,
+          dur: v && Number.isFinite(v.duration) ? Number(v.duration.toFixed(1)) : 0,
+          rs: v?.readyState ?? -1,
+          net: v?.networkState ?? -1,
+          err: v?.error ? String(v.error.code) : '',
+          ua: navigator.userAgent,
+        }),
+      }).catch(() => {});
+    } catch {
+      /* diagnostics only */
+    }
+  };
   useEffect(() => {
     // Leaving the iPhone's player stops the video (it would keep playing, hidden, under the editor)
     const v = fullVideoRef.current;
@@ -230,11 +253,15 @@ export function HookBlockPanel(props: {
     if (!pageFullScreen) {
       const v: any = fullVideoRef.current;
       if (v) {
-        // Synchronous, inside the tap: on the iPhone a video without playsinline goes full screen when it plays
-        try {
-          v.currentTime = 0;
-        } catch {
-          /* not loaded yet */
+        // Synchronous, inside the tap: on the iPhone a video without playsinline goes full screen when it plays.
+        // Never a seek before it has data (it freezes the iPhone's player): it starts over only once loaded.
+        fullVideoReport('tap', v);
+        if (v.readyState >= 2 && v.currentTime > 0.05) {
+          try {
+            v.currentTime = 0;
+          } catch {
+            /* stays where it was */
+          }
         }
         const started = v.play?.();
         try {
@@ -242,7 +269,11 @@ export function HookBlockPanel(props: {
         } catch {
           /* play() takes it to full screen anyway */
         }
-        if (started?.catch) started.catch(() => {});
+        if (started?.catch)
+          started.catch((e: any) => {
+            fullVideoReport(`play-rejected:${String(e?.name || e)}`, v);
+            notify('⚠️ El iPhone no pudo abrir el video del gancho. Comprueba que la Mac está encendida y vuelve a pulsar «⛶ Pantalla completa».');
+          });
         return;
       }
       notify(
@@ -1713,13 +1744,19 @@ export function HookBlockPanel(props: {
                       // The montaged video, for the iPhone's own full-screen player (see enterFullView)
                       <video
                         ref={fullVideoRef}
-                        src={hookMedia(server.preview.url)}
+                        src={hookMedia(previewUrl)}
                         preload="metadata"
                         className="fixed left-0 top-0 w-px h-px opacity-0 pointer-events-none"
+                        onPlaying={(e) => fullVideoReport('playing', e.currentTarget)}
+                        onStalled={(e) => fullVideoReport('stalled', e.currentTarget)}
+                        onError={(e) => {
+                          fullVideoReport('error', e.currentTarget);
+                          notify('⚠️ El video del gancho no cargó en este dispositivo. Comprueba que la Mac está encendida.');
+                        }}
                       />
                     )}
                     {server?.preview?.url && (
-                      <a className={btnDark} href={hookMedia(server.preview.url)} target="_blank" rel="noreferrer">
+                      <a className={btnDark} href={hookMedia(typeof window !== 'undefined' && window.innerWidth < 1024 ? previewUrl : server.preview.url)} target="_blank" rel="noreferrer">
                         ▶ Ver video montado
                       </a>
                     )}
