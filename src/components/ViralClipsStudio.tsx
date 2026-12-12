@@ -2906,12 +2906,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // can go back to normal speed when the video loads again (Safari), so it is set again on load and on play.
   const clipSpeedRef = useRef<number>(clipSpeed);
   clipSpeedRef.current = clipSpeed;
-  // On an iPhone the preview always plays at ×1 (12/11/2026, Reel 65 clip 1 at ×1.1): at any other speed Safari
-  // played the sound while the video's clock stayed at 0 (frozen picture and title) and every later jump stayed
-  // "seeking" for good; every clip played on an iPhone at ×1 went fine. The saved clip keeps its speed.
   const applyPlayerSpeed = (vid: HTMLVideoElement | null) => {
     if (!vid) return;
-    const s = audioLeadDevice ? 1 : clipSpeedRef.current;
+    const s = clipSpeedRef.current;
     try {
       (vid as HTMLVideoElement & { preservesPitch?: boolean }).preservesPitch = true;
       if (vid.defaultPlaybackRate !== s) vid.defaultPlaybackRate = s;
@@ -3126,8 +3123,42 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     seekRetriesRef.current = 0;
     seekGaveUpRef.current = false;
     lastSeekFixAtRef.current = performance.now();
+    // An iPhone that has not loaded any of the video yet (it loads nothing until «Reproducir» when it is saving
+    // battery or data) is left alone (12/11/2026, Reel 65 clip 1): a jump asked for then, even of a hundredth of
+    // a second, broke Safari's player for good — the sound played on with the video's clock at 0 (frozen title
+    // and captions) and no later jump ever landed (WebKit bug 261512). The jump stays pending and
+    // applyClipCutsAt makes it once the video has data.
+    if (audioLeadDevice && vid.readyState < 2) return;
     try {
       vid.currentTime = sourceSec;
+    } catch {}
+  };
+  // The broken player described above, should it still happen: playing with data and its clock not moving for
+  // 2.5 s. The video is loaded again, once per file, and goes on playing from where the clip was.
+  const stuckWatchRef = useRef<{ ct: number; wall: number } | null>(null);
+  const stuckReloadedSrcRef = useRef<string>('');
+  const resumeAfterReloadRef = useRef<boolean>(false);
+  const watchStuckClock = (vid: HTMLVideoElement) => {
+    if (vid.paused || vid.ended || vid.seeking || vid.readyState < 3 || pendingSeekRef.current !== null) {
+      stuckWatchRef.current = null;
+      return;
+    }
+    const now = performance.now();
+    const w = stuckWatchRef.current;
+    if (!w || Math.abs(vid.currentTime - w.ct) > 0.001) {
+      stuckWatchRef.current = { ct: vid.currentTime, wall: now };
+      return;
+    }
+    if (now - w.wall < 2500) return;
+    stuckWatchRef.current = null;
+    const src = String(vid.currentSrc || vid.src || '');
+    if (!src || stuckReloadedSrcRef.current === src) return;
+    stuckReloadedSrcRef.current = src;
+    sendPlayerDiagRef.current('stuck-reload', vid);
+    resumeAfterReloadRef.current = true;
+    anchorPlayerClock(null);
+    try {
+      vid.load();
     } catch {}
   };
   const toClipTime = (sourceSec: number) => (playCuts ? viralSourceToClipTime(playCuts, sourceSec, partRef.current) : 0);
@@ -3222,7 +3253,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         // given up: over a slow link (iPhone through the tunnel) the video takes long to have data, and giving
         // up left it playing from the start of the file instead of from the clip.
         const now = performance.now();
-        if (vid.readyState >= 1 && now - lastSeekFixAtRef.current > (seekRetriesRef.current > 30 ? 2000 : 400)) {
+        // (an iPhone only once the video has data: see requestVideoSeek)
+        if (
+          vid.readyState >= (audioLeadDevice ? 2 : 1) &&
+          now - lastSeekFixAtRef.current > (seekRetriesRef.current > 30 ? 2000 : 400)
+        ) {
           lastSeekFixAtRef.current = now;
           seekRetriesRef.current += 1;
           try {
@@ -3370,6 +3405,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       const vid = videoRef.current;
       if (vid) {
         updateHoldCanvas(vid);
+        if (audioLeadDevice) watchStuckClock(vid);
         if (applyClipCutsAt(vid)) lastBucket = -2;
         const ct = toClipTime(playerTime(vid));
         // index of the last boundary already passed
@@ -4933,6 +4969,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         // Keep the place (on the clip's own timeline) when the player switches source or preview
                         seekClipTime(captionSec);
                         sendPlayerDiag('after-first-jump', e.currentTarget);
+                        // Loaded again because its clock had stopped (watchStuckClock): it goes on playing
+                        if (resumeAfterReloadRef.current) {
+                          resumeAfterReloadRef.current = false;
+                          e.currentTarget.play().catch(() => setIsPlaying(false));
+                        }
                       }}
                       onError={(e) => sendPlayerDiag('error', e.currentTarget)}
                       onSeeked={(e) => {
@@ -5363,11 +5404,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   </button>
                   <span className="font-mono text-xs text-amber-300">
                     {/* Seconds as seen: at a faster speed the clip lasts less */}
-                    {/* (an iPhone plays the preview at ×1: see applyPlayerSpeed) */}
-                    {formatMMSS(Math.max(0, captionSec) / (audioLeadDevice ? 1 : clipSpeed))} /{' '}
-                    {formatMMSS(
-                      (clipCuts ? clipCuts.totalDurSec : selectedClip.endSec - selectedClip.startSec) / (audioLeadDevice ? 1 : clipSpeed)
-                    )}
+                    {formatMMSS(Math.max(0, captionSec) / clipSpeed)} /{' '}
+                    {formatMMSS((clipCuts ? clipCuts.totalDurSec : selectedClip.endSec - selectedClip.startSec) / clipSpeed)}
                   </span>
                 </div>
                 {/* Time bar: move through the clip */}
@@ -5410,12 +5448,6 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             clipCuts ? clipCuts.totalDurSec : 0
                           )} → ${formatMMSS((clipCuts ? clipCuts.totalDurSec : 0) / clipSpeed)}. Vale para todos los clips de este documental (vuelve a guardar los que ya exportaste).`}
                     </p>
-                    {audioLeadDevice && clipSpeed !== 1 && (
-                      <p className="text-[10px] text-amber-300">
-                        En el iPhone la vista previa va a ×1 (a otra velocidad Safari congela el video); el clip guardado sí sale a ×
-                        {String(clipSpeed).replace('.', ',')}.
-                      </p>
-                    )}
                   </div>
                 )}
 
