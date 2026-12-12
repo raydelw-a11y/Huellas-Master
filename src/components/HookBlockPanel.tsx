@@ -216,6 +216,8 @@ export function HookBlockPanel(props: {
   // iPhone: a page cannot cover Safari's/Chrome's bars; only a video's own player is truly full screen (and it
   // turns to landscape). There the button plays the montaged gancho video in that player.
   const fullVideoRef = useRef<HTMLVideoElement | null>(null);
+  // While the phone plays the montaged video the scenes' download waits: both share the tunnel (~8 Mbps)
+  const sceneLoadHoldRef = useRef<boolean>(false);
   // The phone plays the light copy (the montage itself is too heavy for the tunnel)
   const previewUrl = server?.preview?.lightUrl || server?.preview?.url || '';
   const fullVideoReport = (ev: string, v: HTMLVideoElement | null) => {
@@ -244,7 +246,10 @@ export function HookBlockPanel(props: {
     // Leaving the iPhone's player stops the video (it would keep playing, hidden, under the editor)
     const v = fullVideoRef.current;
     if (!v) return;
-    const stop = () => v.pause();
+    const stop = () => {
+      v.pause();
+      sceneLoadHoldRef.current = false;
+    };
     v.addEventListener('webkitendfullscreen', stop);
     return () => v.removeEventListener('webkitendfullscreen', stop);
   }, [previewUrl, open, tab]);
@@ -256,6 +261,7 @@ export function HookBlockPanel(props: {
         // Synchronous, inside the tap: on the iPhone a video without playsinline goes full screen when it plays.
         // Never a seek before it has data (it freezes the iPhone's player): it starts over only once loaded.
         fullVideoReport('tap', v);
+        sceneLoadHoldRef.current = true;
         if (v.readyState >= 2 && v.currentTime > 0.05) {
           try {
             v.currentTime = 0;
@@ -271,6 +277,7 @@ export function HookBlockPanel(props: {
         }
         if (started?.catch)
           started.catch((e: any) => {
+            sceneLoadHoldRef.current = false;
             fullVideoReport(`play-rejected:${String(e?.name || e)}`, v);
             notify('⚠️ El iPhone no pudo abrir el video del gancho. Comprueba que la Mac está encendida y vuelve a pulsar «⛶ Pantalla completa».');
           });
@@ -873,6 +880,8 @@ export function HookBlockPanel(props: {
           if (sceneBlobRef.current.has(clip)) continue;
           const scene = sceneByClipRef.current.get(clip);
           if (!scene) continue;
+          while (sceneLoadHoldRef.current && !stopped) await new Promise((r) => window.setTimeout(r, 500));
+          if (stopped) return;
           try {
             const resp = await fetch(hookMedia(scene.url));
             if (!resp.ok) {
@@ -1748,8 +1757,15 @@ export function HookBlockPanel(props: {
                         preload="metadata"
                         className="fixed left-0 top-0 w-px h-px opacity-0 pointer-events-none"
                         onPlaying={(e) => fullVideoReport('playing', e.currentTarget)}
+                        onPause={() => {
+                          sceneLoadHoldRef.current = false;
+                        }}
+                        onEnded={() => {
+                          sceneLoadHoldRef.current = false;
+                        }}
                         onStalled={(e) => fullVideoReport('stalled', e.currentTarget)}
                         onError={(e) => {
+                          sceneLoadHoldRef.current = false;
                           fullVideoReport('error', e.currentTarget);
                           notify('⚠️ El video del gancho no cargó en este dispositivo. Comprueba que la Mac está encendida.');
                         }}
