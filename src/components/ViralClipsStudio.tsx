@@ -3403,8 +3403,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   }, [clipCuts, selectedClip?.words]);
   const captionBoundaries = useMemo(() => {
     const out: number[] = [8]; // the on-screen title disappears at 8 s
-    // (in English a number is shown as its words, each with its own moment: see spellOutViralCaptionNumbers)
-    for (const w of selectedClipLang === 'en' ? spellOutViralCaptionNumbers(clipRawLocalWords) : clipLocalWords) {
+    // (a number is shown as its words, each with its own moment: see spellOutViralCaptionNumbers)
+    for (const w of spellOutViralCaptionNumbers(clipRawLocalWords, selectedClipLang)) {
       out.push(w.start - 0.08, w.start, w.end, w.end + 0.15);
     }
     return out.sort((a, b) => a - b);

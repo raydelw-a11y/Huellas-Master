@@ -8,7 +8,7 @@
  *  - a piece ends after the word in progress (and before the next word starts).
  * The clip's own startSec/endSec bound every piece, so trimming the clip start/end trims the first/last piece.
  */
-import { spellOutEnglishNumbers } from './translationRules';
+import { spellOutEnglishNumbers, spellOutSpanishNumberWord } from './translationRules';
 
 export interface ViralCutWord {
   word: string;
@@ -422,12 +422,14 @@ export const cleanViralCaptionWord = (w: string): string =>
 
 const EN_MONTH_WORD = /^(january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
 /**
- * English captions show numbers in words, as they are read (12/12/2026, the user's rule: "3,400" came out as a
- * caption): each word that is a number becomes its words ("three thousand four hundred"), sharing the time the
- * number took by their length. Same exceptions as the English subtitles (spellOutEnglishNumbers): years, the day
- * of a date, ordinals and amounts with a currency sign stay in digits.
+ * The captions show numbers in words, as they are read (12/12/2026, the user's rule: "3,400" came out as a
+ * caption; in English and in Spanish): each word that is a number becomes its words ("three thousand four
+ * hundred", "tres mil cuatrocientos"), sharing the time the number took by their length. Years, the day of a
+ * date, ordinals and amounts with a currency sign stay in digits (as in the English subtitles; see
+ * spellOutEnglishNumbers and spellOutSpanishNumberWord).
  */
-export function spellOutViralCaptionNumbers(words: ViralCutWord[]): ViralCutWord[] {
+export function spellOutViralCaptionNumbers(words: ViralCutWord[], lang: string = 'en'): ViralCutWord[] {
+  const spanish = String(lang || '').toLowerCase() !== 'en';
   const out: ViralCutWord[] = [];
   words.forEach((w, i) => {
     const raw = String(w.word || '');
@@ -437,10 +439,10 @@ export function spellOutViralCaptionNumbers(words: ViralCutWord[]): ViralCutWord
     const next = String(words[i + 1]?.word || '');
     const next2 = String(words[i + 2]?.word || '');
     const bare = raw.replace(/[^\d]/g, '');
-    if (/^\d{1,2}\D*$/.test(raw.trim()) && Number(bare) >= 1 && Number(bare) <= 31 && (EN_MONTH_WORD.test(prev) || EN_MONTH_WORD.test(next) || (/^of$/i.test(next) && EN_MONTH_WORD.test(next2)))) {
+    if (!spanish && /^\d{1,2}\D*$/.test(raw.trim()) && Number(bare) >= 1 && Number(bare) <= 31 && (EN_MONTH_WORD.test(prev) || EN_MONTH_WORD.test(next) || (/^of$/i.test(next) && EN_MONTH_WORD.test(next2)))) {
       return void out.push(w);
     }
-    const spelled = spellOutEnglishNumbers(raw);
+    const spelled = spanish ? spellOutSpanishNumberWord(raw, next, next2, prev) : spellOutEnglishNumbers(raw);
     const parts = spelled.split(/\s+/).filter(Boolean);
     if (spelled === raw || parts.length === 0) return void out.push(w);
     const total = parts.reduce((n, p) => n + Math.max(1, p.replace(/[^\p{L}\p{N}]/gu, '').length), 0);
@@ -463,9 +465,9 @@ export function spellOutViralCaptionNumbers(words: ViralCutWord[]): ViralCutWord
  */
 export function buildViralCaptionChunks(
   rawWords: ViralCutWord[],
-  opts: { wordsPerLine: number; cutTimes?: number[]; maxChars?: number; /** 'en': numbers are shown in words */ lang?: string }
+  opts: { wordsPerLine: number; cutTimes?: number[]; maxChars?: number; /** 'es' | 'en': numbers are shown in words; absent, as they come */ lang?: string }
 ): ViralCutWord[][] {
-  const words = String(opts.lang || '').toLowerCase() === 'en' ? spellOutViralCaptionNumbers(rawWords) : rawWords;
+  const words = opts.lang ? spellOutViralCaptionNumbers(rawWords, opts.lang) : rawWords;
   const maxChars = Math.max(4, Math.min(VIRAL_CAPTION_MAX_CHARS, Math.round(Number(opts.maxChars) || VIRAL_CAPTION_MAX_CHARS)));
   const perLine = Math.max(1, Math.min(VIRAL_CAPTION_MAX_WORDS, Math.round(Number(opts.wordsPerLine) || VIRAL_CAPTION_MAX_WORDS)));
   const cutTimes = opts.cutTimes || [];
