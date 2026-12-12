@@ -35329,8 +35329,9 @@ function readViralTrailerSettings(tid: string): ViralTrailerSettings {
   // A trailer whose language was never chosen: the one it was mounted in, and English for a new one (12/10/2026,
   // the user's choice)
   if (raw.lang === 'es' || raw.lang === 'en') return { captionsOff: raw.captionsOff === true, lang: raw.lang };
+  // (12/12/2026: English too for one mounted in Spanish and not published; a published trailer keeps its language)
   const mounted = readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'));
-  return { captionsOff: raw.captionsOff === true, lang: mounted ? viralLangOf(mounted.lang) : 'en' };
+  return { captionsOff: raw.captionsOff === true, lang: mounted && viralTrailerPublished(tid).published ? viralLangOf(mounted.lang) : 'en' };
 }
 app.post('/api/viral-clips/trailer/settings', (req, res) => {
   try {

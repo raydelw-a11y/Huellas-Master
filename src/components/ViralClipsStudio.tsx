@@ -2965,6 +2965,19 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     const nextTexts = store[l];
     updateSelectedClip({ lang: l, textsByLang: store, ...(nextTexts || {}) });
   };
+  // English by default also for the clips made before 12/10/2026 (12/12/2026, the user's rule): a clip whose
+  // language was never chosen takes its English texts when it is opened. A published clip is never changed, and
+  // one with no English texts stays as it is; Spanish chosen by hand is kept (it is then written in the clip).
+  const defaultedLangRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (sourceMode !== 'doc' || !selectedClip || selectedClip.published || selectedClip.lang) return;
+    const en = selectedClip.textsByLang?.en;
+    if (!en || !(en.title || en.hookBannerText)) return;
+    if (defaultedLangRef.current.has(selectedClip.id)) return;
+    defaultedLangRef.current.add(selectedClip.id);
+    switchClipLang('en');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceMode, selectedClip?.id, selectedClip?.lang, selectedClip?.published]);
   // Etapa 11 makes the other language's voice when it is missing (translation with Gemini Web and the recording:
   // it can take a while); what it is doing, read from it while it works
   const [langTrackJob, setLangTrackJob] = useState<{ docId: string; lang: ViralLang; text: string; error: string } | null>(null);
@@ -4491,6 +4504,26 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       >
                         🎬 Crear vista previa 9:16
                       </button>
+                    </span>
+                  ) : state === 'asking' ? (
+                    // The Mac has not answered yet (busy, or the iPhone is finding it again): the button is here all
+                    // the same (12/12/2026: from the iPhone it never showed while the Mac was slow); the order goes
+                    // with the next question the Mac answers
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {askedStretchKeysRef.current.has(clipPartsKey)
+                          ? '⏳ Vista previa 9:16 pedida: la Mac la empieza en cuanto conteste (está ocupada o reconectando).'
+                          : '⏳ Preguntando a la Mac por la vista previa 9:16 de este clip (si está ocupada, tarda en contestar).'}
+                      </span>
+                      {!askedStretchKeysRef.current.has(clipPartsKey) && (
+                        <button
+                          type="button"
+                          onClick={askStretchForClip}
+                          className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
+                        >
+                          🎬 Crear vista previa 9:16
+                        </button>
+                      )}
                     </span>
                   ) : state === 'no_recipe' ? (
                     <>
