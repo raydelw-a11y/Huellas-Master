@@ -7330,6 +7330,71 @@ function writeBufferAtomicallyToDir(buf: Buffer, destDir: string, finalFileName:
   return finalDest;
 }
 
+// Every thumbnail that was ever created is kept: the official file (Miniatura_Horizontal_16x9.png /
+// Miniatura_Vertical_9x16.png) is replaced by each new one, so a copy goes to 03_Miniaturas/Versiones.
+// The same image is written more than once while it is finished (8K, logos), so a tiny grayscale
+// signature tells "the same picture again" (its copy is refreshed) from "a new picture" (a new copy).
+const OFFICIAL_THUMBNAIL_NAME_RE = /^Miniatura_(Horizontal_16x9|Vertical_9x16)\.png$/;
+function thumbnailTinySignature(file: string): number[] | null {
+  try {
+    const out = execFileSync(
+      getFfmpegPath(),
+      ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=16:16,format=gray', '-f', 'rawvideo', '-'],
+      { maxBuffer: 1 << 20, timeout: 60000 }
+    );
+    return out.length >= 256 ? Array.from(out.subarray(0, 256)) : null;
+  } catch {
+    return null;
+  }
+}
+function keepThumbnailVersion(thumbsDir: string, officialName: string): string {
+  try {
+    if (!OFFICIAL_THUMBNAIL_NAME_RE.test(officialName)) return '';
+    const official = path.join(thumbsDir, officialName);
+    if (!fs.existsSync(official) || fs.statSync(official).size < 60000) return '';
+    const sig = thumbnailTinySignature(official);
+    if (!sig) return '';
+    const versionsDir = path.join(thumbsDir, 'Versiones');
+    fs.mkdirSync(versionsDir, { recursive: true });
+    const stem = officialName.replace(/\.png$/, '');
+    const cacheFile = path.join(versionsDir, '.firmas.json');
+    let cache: Record<string, { mtimeMs: number; sig: number[] }> = {};
+    try {
+      cache = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) || {};
+    } catch {}
+    const versionRe = new RegExp(`^${stem}_Version_(\\d+)\\.png$`);
+    const existing = fs.readdirSync(versionsDir).filter((n) => versionRe.test(n));
+    let maxNum = 0;
+    let sameAs = '';
+    for (const name of existing) {
+      maxNum = Math.max(maxNum, Number(versionRe.exec(name)?.[1] || 0));
+      const full = path.join(versionsDir, name);
+      const mtimeMs = fs.statSync(full).mtimeMs;
+      let entry = cache[name];
+      if (!entry || entry.mtimeMs !== mtimeMs) {
+        const other = thumbnailTinySignature(full);
+        if (!other) continue;
+        entry = { mtimeMs, sig: other };
+        cache[name] = entry;
+      }
+      let diff = 0;
+      for (let i = 0; i < 256; i++) diff += Math.abs(entry.sig[i] - sig[i]);
+      if (diff / 256 < 6) sameAs = name;
+    }
+    const targetName = sameAs || `${stem}_Version_${String(maxNum + 1).padStart(2, '0')}.png`;
+    const target = path.join(versionsDir, targetName);
+    fs.copyFileSync(official, target);
+    clearMacHiddenFlag(target);
+    cache[targetName] = { mtimeMs: fs.statSync(target).mtimeMs, sig };
+    for (const k of Object.keys(cache)) if (!fs.existsSync(path.join(versionsDir, k))) delete cache[k];
+    fs.writeFileSync(cacheFile, JSON.stringify(cache));
+    return target;
+  } catch (e) {
+    console.warn('[Thumbnail] No se pudo guardar la copia en Versiones:', e);
+    return '';
+  }
+}
+
 function moveFileSafely(srcFull: string, destFull: string): string {
   const resolvedSrc = path.resolve(srcFull);
   const resolvedDest = path.resolve(destFull);
@@ -7745,6 +7810,23 @@ app.post('/api/music/convert-to-mp3', async (req, res) => {
 });
 
 // Save any captured asset into its corresponding subfolder inside the single root folder
+// The page wrote the official thumbnail itself (folder permission in Chrome): keep its copy in Versiones
+app.post('/api/flow/keep-thumbnail-version', (req, res) => {
+  try {
+    const { folderPath = '', folderName = '', docTitle = '', fileName = '' } = req.body || {};
+    const root = resolveLocalDocumentaryFolder(folderPath, folderName, docTitle);
+    const name = path.basename(String(fileName));
+    if (!root || !OFFICIAL_THUMBNAIL_NAME_RE.test(name)) {
+      res.status(400).json({ ok: false, error: 'Faltan datos de la miniatura.' });
+      return;
+    }
+    const kept = keepThumbnailVersion(path.join(root, '03_Miniaturas'), name);
+    res.json({ ok: Boolean(kept), file: kept ? path.basename(kept) : '' });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
 app.post('/api/flow/save-asset-to-folder', async (req, res) => {
   try {
     const { folderPath = '', folderName = '', docTitle = '', fileName, dataUrl, subFolder } = req.body || {};
@@ -7789,6 +7871,7 @@ app.post('/api/flow/save-asset-to-folder', async (req, res) => {
     const runSave = async () => {
       const finalBuffer = isClipVideo ? await upscaleMp4BufferTo4K(rawBuffer) : rawBuffer;
       const fullTarget = writeBufferAtomicallyToDir(finalBuffer, targetDir, safeName);
+      if (resolvedSub === '03_Miniaturas') keepThumbnailVersion(targetDir, safeName);
       let frameUrl = '';
       if (isClipVideo) {
         const finalized = await finalizeSavedClipVideoInFolder(targetDir, safeName);
@@ -14887,6 +14970,7 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
           execSync(`chflags nohidden "${targetFile.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
         } catch {}
         savedPaths.push(targetFile);
+        keepThumbnailVersion(thumbsDir, name);
       }
     }
 

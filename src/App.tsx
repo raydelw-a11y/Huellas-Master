@@ -320,7 +320,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '03:52 PM - 12/12/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '04:32 PM - 12/12/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -8556,6 +8556,28 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           await writable.write(resolvedPayload);
         }
         await writable.close();
+        // Every thumbnail is kept: the Mac copies the one just written to 03_Miniaturas/Versiones
+        if (/^Miniatura_(Horizontal_16x9|Vertical_9x16)\.png$/.test(cleanFileName)) {
+          const docForKeep = activeDocRef.current;
+          const keepBody = JSON.stringify({
+            folderPath: docForKeep?.downloadFolderPath || '',
+            folderName: docForKeep?.downloadFolderName || '',
+            docTitle: `${docForKeep?.title || ''} ${docForKeep?.topic || ''}`.trim(),
+            fileName: cleanFileName,
+          });
+          void (async () => {
+            for (const baseOrigin of getMacMediaBridgeBases()) {
+              try {
+                const keepRes = await fetch(`${baseOrigin}/api/flow/keep-thumbnail-version`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: keepBody,
+                });
+                if (keepRes.ok) break;
+              } catch {}
+            }
+          })();
+        }
         return true;
       } catch (e) {
         console.warn('Error writing via DirectoryHandle, falling back:', e);
