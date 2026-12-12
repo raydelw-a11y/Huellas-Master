@@ -284,44 +284,79 @@ function addBraam(out: Stereo, t: number, dur: number, gain: number, rnd: () => 
 }
 
 /**
- * Clock tick: a mechanical wall clock (12/12/2026, the user's ear: the one before «suena muy metálico, queremos
- * que suene como reloj mecánico de pared»). What made it metallic was a pure high note (2.3 kHz) that rang on;
- * a wall clock has none. This one is the escapement's dry double contact (a very short click, and a softer one
- * 11 ms later) on a wooden case: three low, short notes of wood (the higher, the shorter) and a little weight
- * underneath. «Tic» and «tac» differ as in a pendulum clock: the «tac» is lower and a little fuller. Each one
- * is tuned a hair differently, so it never sounds like a tone played by a machine.
+ * The clock's sounds to choose from (12/12/2026: neither the first one, «muy metálico», nor the wooden wall
+ * clock convinced the user's ear, who asked for more options). All are made here, a dry blow with no note
+ * ringing on, and one single contact (no second click a moment later: it read as an off-beat):
+ *  - pared: a wall clock; the escapement's click on a wooden case.
+ *  - pendulo: a tall pendulum clock; a deep, round «toc» with hardly any click.
+ *  - seco: almost only the click, short and dull, as a clock sounds in a film.
+ *  - metronomo: a metronome's hollow knock of wood.
+ *  - cronometro: a fine, fast «tk», high but too short to ring.
+ * Each has its «tic» and its «tac» (a little lower), equally loud.
  */
-function addTick(out: Stereo, t: number, gain: number, tock: boolean, rnd: () => number) {
+export type TrailerTickVoice = 'pared' | 'pendulo' | 'seco' | 'metronomo' | 'cronometro';
+export const TRAILER_TICK_VOICES: TrailerTickVoice[] = ['pared', 'pendulo', 'seco', 'metronomo', 'cronometro'];
+/** The one the trailers use while the user has not chosen another */
+export const TRAILER_TICK_VOICE_DEFAULT: TrailerTickVoice = 'pared';
+interface TickRecipe {
+  /** The click: its band (Hz), how wide it is, its level and how long it lasts (s) */
+  click: { tic: number; tac: number; q: number; level: number; sec: number };
+  /** What rings after it, for the «tic» and the «tac»: frequency (Hz), level and how long (s) */
+  tic: number[][];
+  tac: number[][];
+  /** A low thud under it (Hz for tic and tac, level, seconds) */
+  weight?: { tic: number; tac: number; level: number; sec: number };
+}
+const TICK_RECIPES: Record<TrailerTickVoice, TickRecipe> = {
+  pared: {
+    click: { tic: 2700, tac: 2300, q: 0.8, level: 0.3, sec: 0.0022 },
+    tic: [[560, 0.3, 0.022], [930, 0.31, 0.015], [1480, 0.16, 0.007]],
+    tac: [[440, 0.33, 0.026], [760, 0.31, 0.016], [1220, 0.15, 0.008]],
+    weight: { tic: 205, tac: 170, level: 0.1, sec: 0.018 },
+  },
+  pendulo: {
+    click: { tic: 1900, tac: 1700, q: 0.7, level: 0.14, sec: 0.003 },
+    tic: [[330, 0.38, 0.045], [610, 0.26, 0.028], [980, 0.12, 0.012]],
+    tac: [[265, 0.4, 0.05], [520, 0.26, 0.03], [860, 0.12, 0.012]],
+    weight: { tic: 150, tac: 130, level: 0.14, sec: 0.03 },
+  },
+  seco: {
+    click: { tic: 2300, tac: 2000, q: 0.6, level: 0.44, sec: 0.006 },
+    tic: [[720, 0.14, 0.008], [1300, 0.09, 0.005]],
+    tac: [[610, 0.14, 0.009], [1120, 0.09, 0.005]],
+  },
+  metronomo: {
+    click: { tic: 3000, tac: 2700, q: 0.8, level: 0.12, sec: 0.0015 },
+    tic: [[1250, 0.62, 0.012], [2050, 0.2, 0.006]],
+    tac: [[1040, 0.62, 0.014], [1750, 0.2, 0.006]],
+  },
+  cronometro: {
+    click: { tic: 4300, tac: 3800, q: 1.2, level: 0.52, sec: 0.0035 },
+    tic: [[2600, 0.07, 0.004]],
+    tac: [[2300, 0.07, 0.004]],
+  },
+};
+function addTick(out: Stereo, t: number, gain: number, tock: boolean, rnd: () => number, voice: TrailerTickVoice = TRAILER_TICK_VOICE_DEFAULT) {
+  const r = TICK_RECIPES[voice] || TICK_RECIPES[TRAILER_TICK_VOICE_DEFAULT];
   const start = Math.round(t * TRAILER_SR);
   const len = Math.round(0.2 * TRAILER_SR);
-  const bp = new Biquad().set('bp', tock ? 2300 : 2700, 0.8);
-  const mk = noiseMakeup((tock ? 2300 : 2700) / 0.8);
-  const detune = 1 + (rnd() - 0.5) * 0.04;
-  // The case's wood: frequency (Hz), level and how long it rings (s)
-  const wood = (tock
-    ? [
-        [440, 0.33, 0.026],
-        [760, 0.31, 0.016],
-        [1220, 0.15, 0.008],
-      ]
-    : [
-        [560, 0.3, 0.022],
-        [930, 0.31, 0.015],
-        [1480, 0.16, 0.007],
-      ]
-  ).map(([f, a, d]) => ({ w: 2 * Math.PI * f * detune, a, d, ph: rnd() * 0.6 }));
-  const second = 0.011;
+  const fc = tock ? r.click.tac : r.click.tic;
+  const bp = new Biquad().set('bp', fc, r.click.q);
+  const mk = noiseMakeup(fc / r.click.q);
+  // Each one is tuned a hair differently, so it never sounds like a tone played by a machine
+  const detune = 1 + (rnd() - 0.5) * 0.03;
+  const modes = (tock ? r.tac : r.tic).map(([f, a, d]) => ({ w: 2 * Math.PI * f * detune, a, d, ph: rnd() * 0.6 }));
+  const wf = r.weight ? (tock ? r.weight.tac : r.weight.tic) : 0;
   for (let n = 0; n < len; n++) {
     const i = start + n;
     if (i < 0) continue;
     if (i >= out[0].length) break;
     const tt = n / TRAILER_SR;
-    const contact = Math.exp(-tt / 0.0022) + (tt >= second ? 0.45 * Math.exp(-(tt - second) / 0.002) : 0);
-    const click = bp.run(rnd()) * mk * 0.3 * contact;
+    const click = bp.run(rnd()) * mk * r.click.level * Math.exp(-tt / r.click.sec);
     let body = 0;
-    for (const m of wood) body += Math.sin(m.w * tt + m.ph) * m.a * Math.exp(-tt / m.d);
-    const weight = Math.sin(2 * Math.PI * (tock ? 170 : 205) * tt) * 0.1 * Math.exp(-tt / 0.018);
-    const v = (click + (body + weight) * (1 - Math.exp(-tt / 0.0005))) * (tock ? 1 : 0.92);
+    for (const m of modes) body += Math.sin(m.w * tt + m.ph) * m.a * Math.exp(-tt / m.d);
+    if (r.weight) body += Math.sin(2 * Math.PI * wf * tt) * r.weight.level * Math.exp(-tt / r.weight.sec);
+    const v = click + body * (1 - Math.exp(-tt / 0.0005));
     out[0][i] += gain * v;
     out[1][i] += gain * v;
   }
@@ -690,6 +725,8 @@ export function renderTrailerSound(opts: {
    * voice. Left out, they go with the other effects
    */
   accentFile?: string;
+  /** The clock's sound (absent: TRAILER_TICK_VOICE_DEFAULT) */
+  tickVoice?: TrailerTickVoice;
 }): TrailerSoundResult {
   const total = Math.ceil(opts.durationSec * TRAILER_SR);
   const rnd = mulberry32(opts.seed ?? 31);
@@ -717,7 +754,7 @@ export function renderTrailerSound(opts: {
     else if (e.kind === 'subdrop') addSubDrop(sfx, t, Math.max(0.5, e.dur ?? 1.6), g);
     else if (e.kind === 'tick') {
       if (opts.accentFile) hasClock = true;
-      addTick(opts.accentFile ? clock : sfx, t, g, Boolean(e.tock), rnd);
+      addTick(opts.accentFile ? clock : sfx, t, g, Boolean(e.tock), rnd, opts.tickVoice);
     }
     else if (e.kind === 'toll') addToll(sfx, t, g, rnd);
   }

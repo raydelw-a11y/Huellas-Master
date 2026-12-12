@@ -342,25 +342,6 @@ export function trailerYearText(year: unknown): string {
     .slice(0, 12);
 }
 
-/** Ticks of a clock that speeds up exponentially over `durSec`: from one every `firstGapSec` to one every `lastGapSec`. */
-function acceleratingTicks(durSec: number, firstGapSec: number, lastGapSec = 0.075): number[] {
-  if (!(durSec > 0.3)) return [];
-  const r0 = 1 / Math.max(lastGapSec, firstGapSec);
-  const r1 = 1 / lastGapSec;
-  const out: number[] = [];
-  if (r1 <= r0 * 1.01) {
-    for (let t = 0; t < durSec - 0.03; t += 1 / r0) out.push(Number(t.toFixed(4)));
-    return out;
-  }
-  const lambda = Math.log(r1 / r0) / durSec;
-  for (let k = 0; k < 600; k++) {
-    const t = Math.log(1 + (k * lambda) / r0) / lambda;
-    if (t > durSec - 0.03) break;
-    out.push(Number(t.toFixed(4)));
-  }
-  return out;
-}
-
 /** Lengths (in beats, whole or half) of the run of years' shots: ever shorter, adding up to `beats`. */
 function rushShotBeats(count: number, beats: number): number[] {
   const halves = Math.max(1, Math.round(beats * 2));
@@ -484,6 +465,8 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     let t = 0;
     let side = 1;
     let tickN = 0;
+    // Second from which the clock ticks on every beat (the first of the later dates)
+    let clockFasterFrom = Infinity;
     const tick = (at: number, gain: number) => sfx.push({ kind: 'tick', t: at, gain, tock: tickN++ % 2 === 1 });
     const pushShots = (clips: number[], beatsList: number[], role: 'body' | 'burst' | 'question', zoomOf?: (k: number) => number) => {
       clips.forEach((clip, k) => {
@@ -499,7 +482,7 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     segments.push({ type: 'black', startSec: 0, durSec: openDur, text: '' });
     sections.push({ startSec: 0, endSec: openDur, level: 1 });
     sfx.push({ kind: 'toll', t: 0.25, gain: 0.85 });
-    for (let k = 0; k * 2 * beat < openDur - 1e-6; k++) tick(k * 2 * beat, 0.62);
+    // (the clock's ticks are laid further down, all of them on the beat grid)
     t = r6(openDur);
 
     // 2. The dates: the year (with its low note), two or three shots and the sentence
@@ -521,9 +504,8 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
       }
       pushShots(clips.slice(0, n), beatsList, 'body');
       voiceAt.push({ line: i, startSec: blockStart + dateLead(i), durSec: voice[i].durSec });
-      // The clock: a tick every two beats in the first dates, every beat in the later ones
-      const gap = i < Math.ceil(nDates / 2) ? 2 : 1;
-      for (let at = blockStart; at < t - 1e-6; at = r6(at + gap * beat)) tick(at, 0.45 + 0.12 * (i / Math.max(1, nDates - 1)));
+      // From the later dates on the clock ticks on every beat (see the clock below)
+      if (i === Math.ceil(nDates / 2)) clockFasterFrom = blockStart;
       const p = nDates > 1 ? i / (nDates - 1) : 0;
       sections.push({ startSec: blockStart, endSec: t, level: i === 0 ? 1 : p < 0.55 ? 2 : 3 });
       years.push({
@@ -550,8 +532,26 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     // The riser stops dead where the silence begins
     sfx.push({ kind: 'riser', t: rushStart, dur: rushDur, gain: 0.95 });
     sections.push({ startSec: rushStart, endSec: t, level: 4 });
-    const ticks = acceleratingTicks(rushDur, beat);
-    for (const at of ticks) tick(rushStart + at, 0.54 + 0.42 * (at / rushDur));
+    // The clock (12/12/2026, the user's rule: «que no haya contratiempos, que sea un sonido constante y a tiempo
+    // pero que sí aumente la velocidad con la intensidad del tráiler»): every tick falls on the trailer's beat
+    // grid, counted from its first frame, and the clock gets faster in steps, never between two beats: one tick
+    // every two beats (the opening and the first dates), one on every beat (the later dates), two per beat (the
+    // first third of the run of years) and four per beat (the rest of it, up to the silence). Until then the run
+    // of years sped up continuously, off the grid, and each date began its own count
+    const beatsBefore = Math.round(rushStart / beat);
+    const fasterBeat = Math.round(clockFasterFrom / beat);
+    for (let b = 0; b < beatsBefore; b++) {
+      if (b < fasterBeat && b % 2 === 1) continue;
+      tick(r6(b * beat), 0.55 + 0.07 * (b / Math.max(1, beatsBefore)));
+    }
+    const rushBeatsNow = Math.round(rushDur / beat);
+    const doubleBeats = Math.max(1, Math.ceil(rushBeatsNow / 3));
+    const ticks: number[] = [];
+    for (let b = 0; b < rushBeatsNow; b++) {
+      const per = b < doubleBeats ? 2 : 4;
+      for (let k = 0; k < per; k++) ticks.push(Number(((b + k / per) * beat).toFixed(4)));
+    }
+    for (const at of ticks) tick(r6(rushStart + at), 0.62 + 0.34 * (at / rushDur));
     // The counter runs some twenty years up to the key year: from the last date when that is far enough back,
     // otherwise from earlier (never from before the first date), so it always looks like time running
     const yLast = trailerYearNumber(lines[nDates - 1].year);
@@ -1310,6 +1310,8 @@ export function alignTrailerCutsToHits(
     seg.startSec = to;
     seg.durSec = Number((seg.durSec - delta).toFixed(4));
     for (const e of timeline.sfx) {
+      // (the clock stays on its beat: a tick moved with a cut was heard as an off-beat)
+      if (e.kind === 'tick') continue;
       if (Math.abs(e.t - from) < 0.03) e.t = Number((e.t + delta).toFixed(4));
       else if (e.kind === 'riser' && e.dur && Math.abs(e.t + e.dur - from) < 0.03) e.t = Number((e.t + delta).toFixed(4));
     }
