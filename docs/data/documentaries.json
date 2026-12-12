@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-12T01:35:14.739Z",
+    "updatedAt": "2026-12-12T01:36:10.177Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797039314739",
+      "PROMPTS_RESTORED_AT": "1797039370177",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -7711,7 +7711,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:18 Warm acoustic guitar fingerpicking paired with soft felt piano and upright bass]\n[01:05 Light jazz-influenced vibraphone and warm mellow strings]\n[01:45 Subtle Emotional Swell as the concourse reveals its $900-per-square-foot scale]\n[02:15 Tone subtly darkening to low cello drone as the J-bank service elevators descend]\n[02:27 Gentle 3s Fade-Out Outro]\n[End - 2:30]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, warm late-1990s New York retail and human-interest documentary score, nylon-string acoustic guitar, warm felt piano, mellow upright bass, soft vibraphone, subtle low cello transition, 88 BPM, inviting, nostalgic, warm and observant.",
         "explanation": "Después de un silencio musical de 50 segundos (15:10–16:00) que envuelve las medidas de seguridad de 1993 y la apertura de la persiana de la tendera, esta pieza cálida y luminosa viste el recorrido comercial por The Mall at the World Trade Center y el quiosco de 16 pies cuadrados, apagándose al descender por los elevadores de servicio J hacia los sótanos.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_05_The_Underground_Main_Street_(10_00_a.m.).mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797039035843-6",
