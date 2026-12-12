@@ -84,6 +84,19 @@ export class Checkpoints {
     return { ok: false, error: lastError || 'no existe' };
   }
 
+  /** The revs of the main checkpoint and of its .bak that parse (compaction keeps every value replay may need). */
+  revs(docId: string): number[] {
+    const file = this.fileFor(docId);
+    const out: number[] = [];
+    for (const f of [file, `${file}.bak`]) {
+      try {
+        const text = readTextIfExists(f);
+        if (text !== null) out.push(parseCheckpoint(text, docId).rev);
+      } catch {}
+    }
+    return out;
+  }
+
   /** Doc ids with a checkpoint (main or .bak). */
   docIds(): string[] {
     let files: string[] = [];

@@ -8,7 +8,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { writeAtomicDurable as writeAtomicDurableRaw } from '../docsFile';
+import { writeAllSync, writeAtomicDurable as writeAtomicDurableRaw } from '../docsFile';
+
+export { writeAllSync };
 
 export type FsOp = 'write' | 'append' | 'mkdir';
 type FaultInjector = (op: FsOp, filePath: string) => void;
@@ -20,15 +22,21 @@ export function setFsFaultInjector(fn: FaultInjector | null) {
   faultInjector = fn;
 }
 
+/** Lets other store modules honour the test fault injector. */
+export function faultCheck(op: FsOp, filePath: string) {
+  faultInjector?.(op, filePath);
+}
+
 export function enospcError(filePath: string): NodeJS.ErrnoException {
   const err = new Error(`ENOSPC: no space left on device, write '${filePath}'`) as NodeJS.ErrnoException;
   err.code = 'ENOSPC';
   return err;
 }
 
+/** A full disk, a quota or a file-size limit: no more bytes can be written. */
 export function isEnospc(err: unknown): boolean {
   const code = (err as NodeJS.ErrnoException)?.code;
-  return code === 'ENOSPC' || code === 'EDQUOT';
+  return code === 'ENOSPC' || code === 'EDQUOT' || code === 'EFBIG';
 }
 
 export function ensureDir(dir: string) {
@@ -41,17 +49,33 @@ export function writeAtomicDurable(targetPath: string, content: string | Buffer)
   writeAtomicDurableRaw(targetPath, content);
 }
 
-/** Appends text and fsyncs the file before returning. */
+/**
+ * Appends text and fsyncs the file before returning. A short or failed write is cut back to the size the file had,
+ * so a half line is never left for the next append to glue onto; a new file also fsyncs its directory.
+ */
 export function appendDurable(filePath: string, text: string) {
   faultInjector?.('append', filePath);
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true });
+  const existed = fs.existsSync(filePath);
   const fd = fs.openSync(filePath, 'a');
+  let sizeBefore = 0;
   try {
-    fs.writeSync(fd, text, null, 'utf8');
-    fs.fsyncSync(fd);
+    sizeBefore = fs.fstatSync(fd).size;
+    try {
+      writeAllSync(fd, Buffer.from(text, 'utf8'));
+      fs.fsyncSync(fd);
+    } catch (err) {
+      try {
+        fs.ftruncateSync(fd, sizeBefore);
+        fs.fsyncSync(fd);
+      } catch {}
+      throw err;
+    }
   } finally {
     fs.closeSync(fd);
   }
+  if (!existed) fsyncDir(dir);
 }
 
 export function readTextIfExists(filePath: string): string | null {

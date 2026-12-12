@@ -58,6 +58,8 @@ export interface JournalOp {
   pv?: unknown;
   nv?: unknown;
   after?: string | null;
+  /** line ops: what the op does (replace, insert, delete), never inferred from which values remain */
+  lk?: 'insert' | 'delete' | 'replace';
   /** set when a burst was compacted into this op: the intermediate changes, hashes only */
   mids?: MidChange[];
   /** values dropped by burst compaction (their hashes stay): docAtRev inside the burst reports the boundary */
@@ -84,6 +86,8 @@ export interface DocJournalRead {
   lines: JournalLine[];
   torn: Array<{ file: string; lineNo: number }>;
   corrupt: Array<{ file: string; lineNo: number; error: string }>;
+  /** files whose last line is whole but lacks its '\n' (the next append would glue onto it) */
+  unterminated: string[];
 }
 
 export function monthOf(atMs: number): string {
@@ -135,7 +139,11 @@ export class Journal {
     }
   }
 
-  static parseFile(file: string, text: string, out: DocJournalRead) {
+  /**
+   * Parses one month file. Only the last row of the newest file (`isLastFile`) can be a torn write; an unreadable
+   * row anywhere else is corruption.
+   */
+  static parseFile(file: string, text: string, out: DocJournalRead, isLastFile = true) {
     const rows = text.split('\n');
     // A file written by append always ends with '\n', so the last row is '' unless the last write was torn.
     const lastIdx = rows.length - 1;
@@ -148,27 +156,34 @@ export class Journal {
           throw new Error('línea sin seq/docId/ops');
         }
         out.lines.push(parsed);
+        if (i === lastIdx) out.unterminated.push(file);
       } catch (e: any) {
-        if (i === lastIdx) out.torn.push({ file, lineNo: i + 1 });
+        if (i === lastIdx && isLastFile) out.torn.push({ file, lineNo: i + 1 });
         else out.corrupt.push({ file, lineNo: i + 1, error: String(e?.message || e) });
       }
     }
   }
 
   readDoc(docId: string): DocJournalRead {
-    const out: DocJournalRead = { lines: [], torn: [], corrupt: [] };
-    for (const file of this.files(docId)) {
+    const out: DocJournalRead = { lines: [], torn: [], corrupt: [], unterminated: [] };
+    const files = this.files(docId);
+    files.forEach((file, idx) => {
       let text = '';
       try {
         text = fs.readFileSync(file, 'utf8');
       } catch (e: any) {
         out.corrupt.push({ file, lineNo: 0, error: String(e?.message || e) });
-        continue;
+        return;
       }
-      Journal.parseFile(file, text, out);
-    }
+      Journal.parseFile(file, text, out, idx === files.length - 1);
+    });
     out.lines.sort((a, b) => a.seq - b.seq);
     return out;
+  }
+
+  /** Ends a file whose last whole line lacks '\n' with one (boot), so the next append starts on a fresh line. */
+  terminate(file: string) {
+    appendDurable(file, '\n');
   }
 
   /** Rewrites a month file atomically (compaction). */

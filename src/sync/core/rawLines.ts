@@ -14,7 +14,9 @@ export type RawLineEntry = { key: string; text: string };
 export const HEADER_KEY = '@header';
 export const GRAPHICS_KEY = '@graphics';
 
-const LABEL_RE = /^(Image|Clip)[ \t]+0*(\d+)[^\n]*?:/;
+// A label is the number, then optionally a [tag] and a (MM:SS - MM:SS) suffix, then ':' — "Image 01:",
+// "Image 2 [B-Roll: STATIC_PAN_LEFT]:", "Clip 01 (00:00 - 00:08):". Prose such as "Clip 2 shows…:" is not a label.
+const LABEL_RE = /^(Image|Clip)[ \t]+0*(\d+)[ \t]*(?:\[[^\]\n]*\][ \t]*)?(?:\([^)\n]*\)[ \t]*)?:/;
 const GRAPHICS_START_RE = /^\s*=== ON-SCREEN GRAPHICS ===\s*$/;
 const GRAPHICS_END_RE = /^\s*=== END ON-SCREEN GRAPHICS ===\s*$/;
 

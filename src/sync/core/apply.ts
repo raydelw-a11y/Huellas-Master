@@ -12,7 +12,7 @@
 import { canonicalJson } from './canonical';
 import { RAW_CLIPS_FIELD, fieldFamily, isLineSelector, segmentKey } from './paths';
 import { collectionSlots, isPlainObject, type ElementSlot, type LeafOp } from './leaves';
-import { joinRawClipsText, parseRawClipsText, type RawLineEntry } from './rawLines';
+import { HEADER_KEY, joinRawClipsText, parseRawClipsText, type RawLineEntry } from './rawLines';
 
 type AnyObj = Record<string, unknown>;
 
@@ -60,6 +60,16 @@ function reorderByKeys<T>(list: T[], keys: string[], order: string[]): T[] {
   return [...listed.map((x) => x[1]), ...rest];
 }
 
+const HEADER_SEGMENT_KEY = segmentKey({ line: HEADER_KEY });
+
+/** What a line op does: its explicit kind, else (older journal lines) inferred from the values present. */
+export function lineOpKind(op: LeafOp): 'insert' | 'delete' | 'replace' {
+  if (op.lk) return op.lk;
+  if (op.nv === undefined) return 'delete';
+  if (op.pv === undefined) return 'insert';
+  return 'replace';
+}
+
 function slotsOf(field: string, arr: unknown[]): ElementSlot[] | null {
   return collectionSlots(field, arr);
 }
@@ -71,10 +81,18 @@ export function applyOps<T extends AnyObj>(doc: T, ops: ReadonlyArray<LeafOp>): 
   const skipped: Array<{ op: LeafOp; reason: string }> = [];
   // Parsed rawClipsText entries while ops on it run (joined back at the end).
   let lines: RawLineEntry[] | null = null;
+  /** segment keys of `lines`, kept in step with it (never recomputed per op: 600 line ops stay linear) */
+  let lineKeys: string[] = [];
   let linesBroken = false;
 
   const flushLines = () => {
     if (lines) {
+      // Every entry but the last ends with '\n', so the next label stays at the start of its line (a merged insert
+      // after an entry that was last, without a newline, would otherwise glue onto it). Never changes a text that
+      // came from a parse, where this always holds.
+      for (let i = 0; i < lines.length - 1; i++) {
+        if (lines[i].text && !lines[i].text.endsWith('\n')) lines[i] = { ...lines[i], text: `${lines[i].text}\n` };
+      }
       root[RAW_CLIPS_FIELD] = joinRawClipsText(lines);
       lines = null;
     }
@@ -86,23 +104,29 @@ export function applyOps<T extends AnyObj>(doc: T, ops: ReadonlyArray<LeafOp>): 
       skipped.push({ op, reason: 'bad-path' });
       continue;
     }
+    // An op that sets a value whose bytes compaction dropped cannot be applied (never sets `undefined`).
+    if ((op.k === 'set' || op.k === 'insert' || op.k === 'order') && op.nv === undefined) {
+      skipped.push({ op, reason: 'value-dropped' });
+      continue;
+    }
 
     // rawClipsText line ops and their order.
     if (field === RAW_CLIPS_FIELD && op.p.length === 2 && (op.k === 'line' || op.k === 'order')) {
       if (!lines && !linesBroken) {
         const parsed = parseRawClipsText(root[RAW_CLIPS_FIELD] ?? '');
-        if (parsed) lines = parsed.map((e) => ({ ...e }));
-        else linesBroken = true;
+        if (parsed) {
+          lines = parsed.map((e) => ({ ...e }));
+          lineKeys = lines.map((e) => segmentKey({ line: e.key }));
+        } else linesBroken = true;
       }
       if (!lines) {
         skipped.push({ op, reason: 'raw-unparsable' });
         continue;
       }
-      const keys = lines.map((e) => segmentKey({ line: e.key }));
       if (op.k === 'order') {
         const order = Array.isArray(op.nv) ? (op.nv as string[]) : [];
-        const reordered = reorderByKeys(lines, keys, order);
-        lines = reordered;
+        lines = reorderByKeys(lines, lineKeys, order);
+        lineKeys = lines.map((e) => segmentKey({ line: e.key }));
         applied.push(op);
         continue;
       }
@@ -112,25 +136,36 @@ export function applyOps<T extends AnyObj>(doc: T, ops: ReadonlyArray<LeafOp>): 
       }
       const lineKey = (seg as { line: string }).line;
       const k = segmentKey({ line: lineKey });
-      const idx = keys.indexOf(k);
-      if (op.nv === undefined) {
+      const idx = lineKeys.indexOf(k);
+      const kind = lineOpKind(op);
+      if (kind === 'delete') {
         if (idx === -1) {
           skipped.push({ op, reason: 'missing' });
           continue;
         }
         lines.splice(idx, 1);
-      } else if (op.pv === undefined) {
-        if (idx !== -1) {
-          skipped.push({ op, reason: 'exists' });
-          continue;
-        }
-        insertAfter(lines, keys, k, { key: lineKey, text: String(op.nv) }, op.after);
+        lineKeys.splice(idx, 1);
       } else {
-        if (idx === -1) {
-          skipped.push({ op, reason: 'missing' });
+        if (op.nv === undefined) {
+          // The new text was dropped (compaction): the op cannot be replayed.
+          skipped.push({ op, reason: 'value-dropped' });
           continue;
         }
-        lines[idx] = { key: lineKey, text: String(op.nv) };
+        if (kind === 'insert') {
+          if (idx !== -1) {
+            skipped.push({ op, reason: 'exists' });
+            continue;
+          }
+          // A line never goes before the header: no known predecessor means right after it.
+          const after = op.after ?? (lineKeys[0] === HEADER_SEGMENT_KEY ? HEADER_SEGMENT_KEY : null);
+          insertAfter(lines, lineKeys, k, { key: lineKey, text: String(op.nv) }, after);
+        } else {
+          if (idx === -1) {
+            skipped.push({ op, reason: 'missing' });
+            continue;
+          }
+          lines[idx] = { key: lineKey, text: String(op.nv) };
+        }
       }
       applied.push(op);
       continue;
@@ -263,9 +298,12 @@ export function invertOps(ops: ReadonlyArray<LeafOp>): LeafOp[] {
       case 'order':
         out.push({ k: 'order', p: op.p, pv: op.nv, nv: op.pv });
         break;
-      case 'line':
-        out.push({ k: 'line', p: op.p, pv: op.nv, nv: op.pv, after: op.after });
+      case 'line': {
+        const kind = lineOpKind(op);
+        const lk = kind === 'insert' ? 'delete' : kind === 'delete' ? 'insert' : 'replace';
+        out.push({ k: 'line', lk, p: op.p, pv: op.nv, nv: op.pv, after: op.after });
         break;
+      }
     }
   }
   return out;

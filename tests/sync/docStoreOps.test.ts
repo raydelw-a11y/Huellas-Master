@@ -78,8 +78,14 @@ test('compaction: a closed burst keeps its first and last value, hashes stay exa
   // Still open (last change 1 minute ago): nothing compacted.
   env.clock.t += 60_000;
   assert.equal(store.compact().dropped, 0);
-  // Closed after 10 minutes.
+  // Closed after 10 minutes. New values are dropped only below both checkpoint files (replay from the .bak still
+  // finds every value it needs): one more change of another field, checkpointed, moves the .bak past the burst.
   env.clock.t += 10 * 60_000;
+  store.flushCheckpoints();
+  const l = store.readClones();
+  l.find((d) => d.id === 'doc-a')!.title = 'A2';
+  store.commitLegacyList(l, ctxA);
+  store.flushCheckpoints();
   const r = store.compact();
   assert.ok(r.dropped >= 4);
   assert.ok(r.blobsDeleted > 0 && store.blobs.list().length < blobsBefore, 'intermediate blobs collected');
@@ -139,11 +145,11 @@ test('compaction: another origin ends a burst; a crash during the rewrite leaves
   assert.equal(s2.peek('doc-c')!.topic, 'Q3');
 });
 
-test('full disk: the ballast is released on the first ENOSPC; with none left the store is degraded until an append works', () => {
+test('full disk: the ballast is released on the first ENOSPC; with none left the store is degraded until an append works', async () => {
   const env = setup();
   const store = env.make();
   store.boot(env.seedSource);
-  store.ensureBallast();
+  assert.equal(await store.ensureBallast(), true);
   assert.ok(store.hasBallast());
   let failures = 1;
   setFsFaultInjector((op, p) => {
@@ -175,17 +181,25 @@ test('full disk: the ballast is released on the first ENOSPC; with none left the
   assert.equal(store.peek('doc-b')!.topic, 'saved again');
   // The disk guard re-creates the ballast once free space is above 10 GB.
   store.checkDiskGuard({ freeBytes: 50 * 1024 ** 3, storeBytes: 1024 });
+  assert.equal(await store.ensureBallast(), true);
   assert.ok(store.hasBallast());
+  assert.ok(!fs.existsSync(`${store.ballastPath}.tmp`));
   store.checkDiskGuard({ freeBytes: 5 * 1024 ** 3, storeBytes: 1024 });
   assert.ok(store.storeWarning.includes('libres'));
 });
 
-test('pause flag: every write is refused at once, reads keep working', () => {
+test('pause flag: every write is refused at once and kept in not-saved, reads keep working', () => {
   const env = setup();
   const store = env.make();
   store.boot(env.seedSource);
   store.setWritesPaused(true);
-  assert.throws(() => editTopic(store, 'doc-a', 'x', ctxA), StoreUnavailableError);
+  const res = editTopic(store, 'doc-a', 'x', ctxA);
+  assert.deepEqual(res.failed.map((f) => f.docId), ['doc-a']);
+  assert.ok(env.notSaved.some((e) => e.reason === 'store-paused' && e.docId === 'doc-a' && (e.value as any).topic === 'x'));
+  const ops = store.commitDocOps('doc-b', [{ k: 'set', p: ['topic'], pv: 'Paris', nv: 'y' }], ctxA, { mode: 'checked' });
+  assert.equal(ops.status, 'not-saved');
+  assert.ok(env.notSaved.some((e) => e.reason === 'store-paused' && e.docId === 'doc-b'));
+  assert.throws(() => store.deleteDoc('doc-a', ctxA), StoreUnavailableError);
   assert.equal(store.peek('doc-a')!.topic, 'Roma');
   assert.ok(store.isReady());
   store.setWritesPaused(false);

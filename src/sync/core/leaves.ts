@@ -39,6 +39,11 @@ export interface LeafOp {
   nv?: unknown;
   /** insert/remove/line: segment key of the predecessor in the list where the element sits (null = first) */
   after?: string | null;
+  /**
+   * line ops only: what the op does, stated explicitly (never inferred from which values are present, because
+   * compaction may drop a value while the op still replaces a line).
+   */
+  lk?: 'insert' | 'delete' | 'replace';
 }
 
 type AnyObj = Record<string, unknown>;
@@ -181,7 +186,7 @@ function diffRawLines(ops: LeafOp[], aEntries: RawLineEntry[], bEntries: RawLine
   for (let i = aEntries.length - 1; i >= 0; i--) {
     const e = aEntries[i];
     if (bMap.has(e.key)) continue;
-    ops.push({ k: 'line', p: [RAW_CLIPS_FIELD, lineSeg(e.key)], pv: e.text, after: i > 0 ? lk(aEntries[i - 1].key) : null });
+    ops.push({ k: 'line', lk: 'delete', p: [RAW_CLIPS_FIELD, lineSeg(e.key)], pv: e.text, after: i > 0 ? lk(aEntries[i - 1].key) : null });
   }
   const commonA = aEntries.filter((e) => bMap.has(e.key)).map((e) => lk(e.key));
   const commonB = bEntries.filter((e) => aMap.has(e.key)).map((e) => lk(e.key));
@@ -191,7 +196,7 @@ function diffRawLines(ops: LeafOp[], aEntries: RawLineEntry[], bEntries: RawLine
     const e = bEntries[i];
     if (aMap.has(e.key)) continue;
     const after = i > 0 ? lk(bEntries[i - 1].key) : null;
-    ops.push({ k: 'line', p: [RAW_CLIPS_FIELD, lineSeg(e.key)], nv: e.text, after });
+    ops.push({ k: 'line', lk: 'insert', p: [RAW_CLIPS_FIELD, lineSeg(e.key)], nv: e.text, after });
     if (reordered) {
       const at = after === null ? 0 : afterInserts.indexOf(after) + 1;
       afterInserts.splice(at <= 0 && after !== null ? afterInserts.length : at, 0, lk(e.key));
@@ -203,7 +208,7 @@ function diffRawLines(ops: LeafOp[], aEntries: RawLineEntry[], bEntries: RawLine
   for (const e of bEntries) {
     const prev = aMap.get(e.key);
     if (prev === undefined || prev === e.text) continue;
-    ops.push({ k: 'line', p: [RAW_CLIPS_FIELD, lineSeg(e.key)], pv: prev, nv: e.text });
+    ops.push({ k: 'line', lk: 'replace', p: [RAW_CLIPS_FIELD, lineSeg(e.key)], pv: prev, nv: e.text });
   }
 }
 
@@ -251,6 +256,51 @@ export function diffField(field: string, av: unknown, bv: unknown): LeafOp[] {
  * The value an op's path addresses in `doc` (undefined = absent): a top-level value, a map key, a collection
  * element or one of its fields, a rawClipsText entry's text, or a collection's key list for '@order'.
  */
+/**
+ * A reader of many leaves of one doc: rawClipsText is parsed and each collection's slots are keyed once, however
+ * many paths are read (getLeafValue re-parses on every call). The doc must not change while the reader is used.
+ */
+export function leafReader(doc: AnyObj | undefined | null): (path: Path) => unknown {
+  let entries: Map<string, string> | null | undefined;
+  let order: string[] | null = null;
+  const slotMaps = new Map<string, { order: string[]; byKey: Map<string, any> } | null>();
+  return (path: Path) => {
+    if (!doc) return undefined;
+    const [field, seg, leaf] = path as [string, PathSegment | undefined, unknown];
+    const top = doc[field];
+    if (path.length === 1) return top;
+    if (field === RAW_CLIPS_FIELD) {
+      if (entries === undefined) {
+        const parsed = parseRawClipsText(top ?? '');
+        entries = parsed ? new Map(parsed.map((e) => [e.key, e.text])) : null;
+        order = parsed ? parsed.map((e) => segmentKey({ line: e.key })) : null;
+      }
+      if (!entries) return undefined;
+      if (seg === ORDER_SEGMENT) return order ? [...order] : undefined;
+      const key = typeof seg === 'object' && seg && 'line' in seg ? (seg as { line: string }).line : undefined;
+      return key === undefined ? undefined : entries.get(key);
+    }
+    const family = fieldFamily(field);
+    if (family === 'map') {
+      return typeof seg === 'string' && isPlainObject(top) ? top[seg] : undefined;
+    }
+    if (family === 'clips' || family === 'keyed') {
+      let m = slotMaps.get(field);
+      if (m === undefined) {
+        const slots = collectionSlots(field, top);
+        m = slots ? { order: slots.map((s) => s.key), byKey: new Map(slots.map((s) => [s.key, s.value])) } : null;
+        slotMaps.set(field, m);
+      }
+      if (!m) return undefined;
+      if (seg === ORDER_SEGMENT) return [...m.order];
+      const el = m.byKey.get(segmentKey(seg as PathSegment));
+      if (path.length === 2) return el;
+      return el && typeof leaf === 'string' ? el[leaf] : undefined;
+    }
+    return undefined;
+  };
+}
+
 export function getLeafValue(doc: AnyObj | undefined | null, path: Path): unknown {
   if (!doc) return undefined;
   const [field, seg, leaf] = path as [string, PathSegment | undefined, unknown];

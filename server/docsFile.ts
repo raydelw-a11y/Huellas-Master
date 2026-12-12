@@ -37,6 +37,23 @@ export function sleepSync(ms: number) {
 
 let durableWriteSeq = 0;
 
+/**
+ * Writes every byte or throws. fs.writeSync may write fewer bytes than asked without throwing (a disk that fills
+ * mid-write, a file-size limit); the remainder is retried, and a write that makes no progress is an ENOSPC.
+ */
+export function writeAllSync(fd: number, data: Buffer) {
+  let off = 0;
+  while (off < data.length) {
+    const n = fs.writeSync(fd, data, off, data.length - off);
+    if (!(n > 0)) {
+      const err = new Error(`ENOSPC: no space left on device (escritura incompleta: ${off} de ${data.length} bytes)`) as NodeJS.ErrnoException;
+      err.code = 'ENOSPC';
+      throw err;
+    }
+    off += n;
+  }
+}
+
 /** Temp file + fsync + rename + fsync of the directory. The target is either the old or the new content, never a mix. */
 export function writeAtomicDurable(targetPath: string, content: string | Buffer) {
   const dir = path.dirname(targetPath);
@@ -45,15 +62,21 @@ export function writeAtomicDurable(targetPath: string, content: string | Buffer)
     dir,
     `${path.basename(targetPath)}.tmp.${process.pid}.${Date.now()}.${++durableWriteSeq}`
   );
-  const fd = fs.openSync(tmpPath, 'w');
+  const data = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
   try {
-    if (typeof content === 'string') fs.writeSync(fd, content, null, 'utf8');
-    else fs.writeSync(fd, content);
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-  try {
+    const fd = fs.openSync(tmpPath, 'w');
+    try {
+      writeAllSync(fd, data);
+      fs.fsyncSync(fd);
+      // Never rename a short file over a good one.
+      if (fs.fstatSync(fd).size !== data.length) {
+        const err = new Error(`escritura incompleta de ${targetPath}`) as NodeJS.ErrnoException;
+        err.code = 'ENOSPC';
+        throw err;
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
     fs.renameSync(tmpPath, targetPath);
   } catch (err) {
     try {

@@ -391,6 +391,11 @@ test('tracked data file: silent for a known blob and for HEAD/origin, quarantine
     now: () => clock.t,
     settleMs: 10_000,
   });
+  // The file as found at boot is examined too (an edit made while the server was down): here a known blob.
+  known.add(gitBlobSha('[]'));
+  assert.equal(w.poll(), 'settling');
+  clock.t += 11_000;
+  assert.equal(w.poll(), 'git');
   assert.equal(w.poll(), 'unchanged');
   const touch = (text: string) => {
     fs.writeFileSync(file, text);

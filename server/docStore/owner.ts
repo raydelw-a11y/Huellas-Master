@@ -4,8 +4,11 @@
  * - Only a main-checkout process (`.git` is a directory) may open the default store; a worktree never reads or
  *   writes OWNER.json.
  * - The recorded owner is alive only when its pid exists AND its process start time, the boot session
- *   (kern.bootsessionuuid) and a command line containing that checkout's server.ts all match: a pid reused after a
- *   reboot, or by another program, is not alive.
+ *   (kern.bootsessionuuid) and its exact command line (recorded at acquisition, whatever way it was launched:
+ *   launchd's absolute path, `tsx server.ts` from the .command file, `npm run dev`, `dist/server.cjs`) all match: a
+ *   pid reused after a reboot, or by another program, is not alive. A probe that fails (ps or sysctl timing out)
+ *   counts as alive: the lock fails closed, never open.
+ * - Read, decide and write happen under a small mutex (an exclusive mkdir), so two launches never both take it.
  * - A main-checkout server takes over a stale owner (or one recorded for another path) and logs it; it refuses only
  *   when a live server of the same checkout already owns the store (a second launch).
  * - Released from a synchronous process 'exit' listener (it still runs after flowPcManager's process.exit(0)).
@@ -22,6 +25,9 @@ export interface OwnerInfo {
   bootSessionUuid: string;
   startedAt: number;
   storeVersion: number;
+  /** the owner's exact command line and working directory when it took the lock */
+  commandLine?: string;
+  cwd?: string;
 }
 
 export interface OwnerProbes {
@@ -73,13 +79,50 @@ export function ownerFile(storeDir: string) {
   return path.join(storeDir, 'OWNER.json');
 }
 
+/** False only when the owner is certainly gone; a probe that cannot answer keeps it alive (fail closed). */
 export function ownerIsAlive(owner: OwnerInfo, probes: OwnerProbes): boolean {
   if (!owner || !Number.isInteger(owner.pid) || owner.pid <= 0) return false;
   if (!probes.pidAlive(owner.pid)) return false;
-  if (probes.procStartTime(owner.pid) !== owner.procStartTime) return false;
-  if (owner.bootSessionUuid && probes.bootSessionUuid() !== owner.bootSessionUuid) return false;
-  const cmd = probes.commandLine(owner.pid) || '';
-  return cmd.includes(path.join(owner.checkoutPath, 'server.ts'));
+  const boot = probes.bootSessionUuid();
+  if (owner.bootSessionUuid && boot && boot !== owner.bootSessionUuid) return false; // a reboot since
+  const start = probes.procStartTime(owner.pid);
+  if (start && owner.procStartTime && start !== owner.procStartTime) return false; // the pid was reused
+  const cmd = probes.commandLine(owner.pid);
+  if (cmd) {
+    if (owner.commandLine) return cmd === owner.commandLine;
+    // An owner file written before the command line was recorded.
+    return /\bserver\.(ts|cjs|js)\b/.test(cmd);
+  }
+  return true;
+}
+
+/** An exclusive mkdir around read-decide-write; a mutex left by a killed process is cleared after 30 s. */
+function withMutex<T>(storeDir: string, now: () => number, fn: () => T): T {
+  const dir = path.join(storeDir, 'OWNER.lock.d');
+  fs.mkdirSync(storeDir, { recursive: true });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.mkdirSync(dir);
+      break;
+    } catch (e: any) {
+      if (e?.code !== 'EEXIST' || attempt >= 1) throw new Error('el candado del dueño está ocupado por otro arranque');
+      let age = 0;
+      try {
+        age = now() - fs.statSync(dir).mtimeMs;
+      } catch {}
+      if (age < 30_000) throw new Error('el candado del dueño está ocupado por otro arranque');
+      try {
+        fs.rmdirSync(dir);
+      } catch {}
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      fs.rmdirSync(dir);
+    } catch {}
+  }
 }
 
 export type OwnerLockResult =
@@ -98,6 +141,14 @@ export function acquireOwnerLock(opts: {
 }): OwnerLockResult {
   // A worktree never touches the real store's owner file.
   if (!opts.isMain) return { ok: false, reason: 'worktree' };
+  const now = opts.now || (() => Date.now());
+  return withMutex(opts.storeDir, now, () => acquireLocked(opts, now));
+}
+
+function acquireLocked(
+  opts: Parameters<typeof acquireOwnerLock>[0],
+  now: () => number
+): OwnerLockResult {
   const probes = opts.probes || realOwnerProbes;
   const pid = opts.pid ?? process.pid;
   const file = ownerFile(opts.storeDir);
@@ -116,8 +167,10 @@ export function acquireOwnerLock(opts: {
     pid,
     procStartTime: probes.procStartTime(pid) || '',
     bootSessionUuid: probes.bootSessionUuid(),
-    startedAt: opts.now ? opts.now() : Date.now(),
+    startedAt: now(),
     storeVersion: opts.storeVersion,
+    commandLine: probes.commandLine(pid) || '',
+    cwd: opts.pid === undefined ? process.cwd() : '',
   };
   writeAtomicDurable(file, JSON.stringify(info, null, 2));
   if (current && current.pid !== pid) {

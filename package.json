@@ -11,7 +11,7 @@
     "start": "UV_THREADPOOL_SIZE=32 NODE_ENV=production node dist/server.cjs",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test:sync": "tsx --test tests/sync/*.test.ts",
+    "test:sync": "tsx --test tests/sync/*.test.ts && tsx --test tests/sync/docStorePerf.perf.ts",
     "docs:backup": "node scripts/docs-backup.mjs"
   },
   "dependencies": {

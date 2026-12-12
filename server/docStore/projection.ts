@@ -89,7 +89,8 @@ export class TrackedFileWatcher {
   private quarantinedShas = new Set<string>();
 
   constructor(private readonly file: string, private readonly deps: TrackedFileDeps) {
-    this.lastStamp = statStamp(file);
+    // No baseline: the file as found at boot is examined too (an edit made while the server was down).
+    this.lastStamp = null;
   }
 
   private now() {
@@ -110,16 +111,22 @@ export class TrackedFileWatcher {
       return 'settling';
     }
     if (this.now() - this.changedAt < (this.deps.settleMs ?? 10_000)) return 'settling';
-    this.pendingStamp = null;
-    this.lastStamp = stamp;
     let bytes: Buffer;
     try {
       bytes = fs.readFileSync(this.file);
     } catch {
-      return 'missing';
+      // Not examined yet: try again on the next poll (the change is not dropped).
+      this.changedAt = this.now();
+      return 'settling';
     }
+    this.pendingStamp = null;
+    this.lastStamp = stamp;
     const sha = gitBlobSha(bytes);
-    if (this.deps.knownBlobs().has(sha) || this.deps.gitBlobShas().includes(sha)) return 'git';
+    if (this.deps.knownBlobs().has(sha) || this.deps.gitBlobShas().includes(sha)) {
+      // Back to a known version: the same foreign content written again later is reported again.
+      this.quarantinedShas.clear();
+      return 'git';
+    }
     if (!this.quarantinedShas.has(sha)) {
       this.quarantinedShas.add(sha);
       this.deps.quarantine({ file: this.file, sha, bytes, reason: 'Edición externa ignorada (archivo del repositorio)' });

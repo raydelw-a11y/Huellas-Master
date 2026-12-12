@@ -139,3 +139,43 @@ test('performance on an ~8.8 MB store: op commit < 50 ms, legacy list commit < 4
   s2.buildIndex();
   t.diagnostic(`leaf index after listen: ${(performance.now() - t1).toFixed(0)} ms, ${JSON.stringify(s2.index.stats())}`);
 });
+
+test('performance: a stale whole-list write that rewrites every line of a 366 KB rawClipsText, and its restore', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'docstore-perf-raw-'));
+  const lines: string[] = ['HEADER', ''];
+  for (let k = 1; k <= 300; k++) lines.push(`Image ${k}: ${text(k, 560)}`, '', `Clip ${k}: ${text(k + 7, 560)}`, '');
+  const raw = lines.join('\n');
+  const docs = [{ id: 'doc-raw', title: 'R', updatedAt: new Date(T0).toISOString(), rawClipsText: raw, topic: 't' }];
+  const clock = { t: T0 };
+  const store = new DocStore({
+    storeDir: path.join(root, 'doc-store'),
+    projectionPath: path.join(root, 'live.json'),
+    foreignDir: path.join(root, 'foreign'),
+    now: () => clock.t,
+    log: () => {},
+    timers: false,
+  });
+  store.boot({ readTrackedText: () => JSON.stringify(docs), legacyRevision: 0 });
+  t.diagnostic(`rawClipsText ${(raw.length / 1024).toFixed(0)} KB`);
+  const rev0 = store.peek('doc-raw')!.rev as number;
+  const stale = store.readClones();
+  // Another writer moves current on (so the stale copy takes the diff branch).
+  const l = store.readClones();
+  l[0].topic = 'moved on';
+  store.commitLegacyList(l, ctx);
+  (stale[0] as any).rawClipsText = raw.replace(/^(Image|Clip) (\d+): /gm, '$1 $2: edited ');
+  const t0 = performance.now();
+  const r = store.commitLegacyList(stale, ctx);
+  const ms = performance.now() - t0;
+  assert.equal(r.changed.length, 1);
+  assert.equal(store.peek('doc-raw')!.topic, 'moved on');
+  t.diagnostic(`diff-branch write of 600 line edits: ${ms.toFixed(0)} ms`);
+  assert.ok(ms < 400, `${ms.toFixed(0)} ms ≥ 400 ms`);
+  const t1 = performance.now();
+  const res = store.restore('doc-raw', rev0, { paths: [['rawClipsText']] }, ctx);
+  const ms2 = performance.now() - t1;
+  assert.equal(res.result!.status, 'applied');
+  assert.equal(store.peek('doc-raw')!.rawClipsText, raw);
+  t.diagnostic(`restore of ${res.ops.length} line ops: ${ms2.toFixed(0)} ms`);
+  assert.ok(ms2 < 400, `${ms2.toFixed(0)} ms ≥ 400 ms`);
+});

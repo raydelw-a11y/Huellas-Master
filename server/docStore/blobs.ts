@@ -1,12 +1,17 @@
 /**
  * Content-addressed blobs for journal values over 4 KB (sync plan §3.1, §3.3): blobs/<aa>/<sha256>.json.gz.
- * The key is the full SHA-256 of the value's canonical JSON, so equal values are stored once.
+ * The key is the full SHA-256 of the value's canonical JSON, so equal values are stored once (consecutive journal
+ * lines share them: one line's new value is the next line's previous value).
+ *
+ * Durability at one fsync per new blob: the gzip is written to a temp name, fsynced and renamed, without a directory
+ * fsync. If a crash loses the rename, the temp file is still there: `get` finds it, checks its hash and renames it.
+ * The journal line that references a blob is appended (and fsynced) only after the blob's own fsync.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { canonicalJson } from '../../src/sync/core/canonical';
-import { ensureDir, gunzipText, gzipText, writeAtomicDurable } from './fsx';
+import { faultCheck, gunzipText, gzipText, writeAllSync } from './fsx';
 
 /** Values whose canonical JSON is longer than this go to a blob (inline otherwise). */
 export const INLINE_VALUE_LIMIT = 4096;
@@ -23,6 +28,12 @@ export function isBlobRef(v: unknown): v is BlobRef {
   );
 }
 
+let tmpSeq = 0;
+
+function sha256(text: string) {
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
 export class BlobStore {
   constructor(private readonly dir: string) {}
 
@@ -32,22 +43,62 @@ export class BlobStore {
 
   /** Stores a value (if not stored yet) and returns its sha. `json` may be passed when already computed. */
   put(value: unknown, json: string = canonicalJson(value)): string {
-    const sha = crypto.createHash('sha256').update(json, 'utf8').digest('hex');
+    const sha = sha256(json);
     const file = this.fileFor(sha);
-    if (!fs.existsSync(file)) {
-      ensureDir(path.dirname(file));
-      writeAtomicDurable(file, gzipText(json));
+    if (fs.existsSync(file)) return sha;
+    faultCheck('write', file);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.tmp.${process.pid}.${++tmpSeq}`;
+    const data = gzipText(json);
+    try {
+      const fd = fs.openSync(tmp, 'w');
+      try {
+        writeAllSync(fd, data);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.renameSync(tmp, file);
+    } catch (err) {
+      try {
+        fs.unlinkSync(tmp);
+      } catch {}
+      throw err;
     }
     return sha;
   }
 
+  /** A temp file left by a crash before its rename, with the right content: renamed into place. */
+  private recover(sha: string): boolean {
+    const dir = path.dirname(this.fileFor(sha));
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(dir).filter((n) => n.startsWith(`${sha}.json.gz.tmp.`));
+    } catch {
+      return false;
+    }
+    for (const n of names) {
+      const p = path.join(dir, n);
+      try {
+        const json = gunzipText(fs.readFileSync(p));
+        if (sha256(json) === sha) {
+          fs.renameSync(p, this.fileFor(sha));
+          return true;
+        }
+      } catch {}
+    }
+    return false;
+  }
+
   get(sha: string): unknown {
     if (!/^[0-9a-f]{64}$/.test(sha)) throw new Error(`Blob inválido: ${sha}`);
-    return JSON.parse(gunzipText(fs.readFileSync(this.fileFor(sha))));
+    const file = this.fileFor(sha);
+    if (!fs.existsSync(file) && !this.recover(sha)) throw new Error(`Falta el blob ${sha}`);
+    return JSON.parse(gunzipText(fs.readFileSync(file)));
   }
 
   has(sha: string): boolean {
-    return /^[0-9a-f]{64}$/.test(sha) && fs.existsSync(this.fileFor(sha));
+    return /^[0-9a-f]{64}$/.test(sha) && (fs.existsSync(this.fileFor(sha)) || this.recover(sha));
   }
 
   delete(sha: string) {
