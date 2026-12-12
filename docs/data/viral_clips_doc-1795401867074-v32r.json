@@ -1,6 +1,6 @@
 {
   "docId": "doc-1795401867074-v32r",
-  "savedAt": 1797089303881,
+  "savedAt": 1797093056206,
   "selectedClipId": "vc-1796261037955-1",
   "selectedClipAt": 1796261489217,
   "youtubeUrl": "https://youtu.be/uTP3Y66RvMg",
@@ -120,7 +120,9 @@
           "pinnedComment": "🍽️ Did you know they built portable cafeterias as high as the 64th floor so workers never had to go down to eat?"
         }
       },
-      "lang": "en"
+      "lang": "en",
+      "coverSec": 21.89,
+      "coverDocSec": 653.745
     },
     {
       "id": "vc-1796261037955-2",
