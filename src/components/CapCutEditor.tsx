@@ -19343,6 +19343,21 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           >
             ◨
           </button>
+          {/* Opción C: the gancho lives in the inspector, closed by default on the iPhone; this opens it from the bar */}
+          {isHookDoc && activeDoc && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsRightPanelCollapsed(false);
+                if (typeof window !== 'undefined' && window.innerWidth < 1024) setIsLeftPanelCollapsed(true);
+                window.setTimeout(() => window.dispatchEvent(new Event('huellas:open-hook-block')), 0);
+              }}
+              className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/50 font-bold text-amber-200 cursor-pointer"
+              title="Abrir el gancho de apertura (Opción C)"
+            >
+              🎣 Gancho
+            </button>
+          )}
         </div>
 
         {/* Aspect Ratio (16:9 vs 9:16) + Export Quality (HD / 2K / 4K / 8K) + Folder & Download (with Render) */}

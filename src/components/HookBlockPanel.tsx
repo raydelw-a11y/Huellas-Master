@@ -168,6 +168,17 @@ export function HookBlockPanel(props: {
   const [selection, setSelection] = useState<Selection>(null);
   const [saving, setSaving] = useState<boolean>(false);
   const [sound, setSound] = useState<{ url: string; lufs: number | null; provisionalMusic: boolean; missingVoice: number } | null>(null);
+  // The editor's «🎣 Gancho» button (visible on the iPhone, where the inspector starts closed) opens it from outside
+  const hasPiecesRef = useRef<boolean>(false);
+  hasPiecesRef.current = Boolean(hook && hook.video.length > 0);
+  useEffect(() => {
+    const onOpen = () => {
+      setOpen(true);
+      if (!hasPiecesRef.current) setTab('script');
+    };
+    window.addEventListener('huellas:open-hook-block', onOpen);
+    return () => window.removeEventListener('huellas:open-hook-block', onOpen);
+  }, []);
   const [soundBusy, setSoundBusy] = useState<boolean>(false);
   const [soundError, setSoundError] = useState<string>('');
   const [playing, setPlaying] = useState<boolean>(false);
