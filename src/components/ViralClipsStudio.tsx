@@ -2906,9 +2906,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // can go back to normal speed when the video loads again (Safari), so it is set again on load and on play.
   const clipSpeedRef = useRef<number>(clipSpeed);
   clipSpeedRef.current = clipSpeed;
+  // On an iPhone the preview always plays at ×1 (12/11/2026, Reel 65 clip 1 at ×1.1): at any other speed Safari
+  // played the sound while the video's clock stayed at 0 (frozen picture and title) and every later jump stayed
+  // "seeking" for good; every clip played on an iPhone at ×1 went fine. The saved clip keeps its speed.
   const applyPlayerSpeed = (vid: HTMLVideoElement | null) => {
     if (!vid) return;
-    const s = clipSpeedRef.current;
+    const s = audioLeadDevice ? 1 : clipSpeedRef.current;
     try {
       (vid as HTMLVideoElement & { preservesPitch?: boolean }).preservesPitch = true;
       if (vid.defaultPlaybackRate !== s) vid.defaultPlaybackRate = s;
@@ -3290,6 +3293,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           useMaster: useMasterSource,
           captionSec: Number(captionSec.toFixed(2)),
           lead: Number(clockLeadRef.current.toFixed(2)),
+          rate: vid.playbackRate,
           built: typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '',
           ua: navigator.userAgent.slice(0, 120),
         }),
@@ -5359,8 +5363,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   </button>
                   <span className="font-mono text-xs text-amber-300">
                     {/* Seconds as seen: at a faster speed the clip lasts less */}
-                    {formatMMSS(Math.max(0, captionSec) / clipSpeed)} /{' '}
-                    {formatMMSS((clipCuts ? clipCuts.totalDurSec : selectedClip.endSec - selectedClip.startSec) / clipSpeed)}
+                    {/* (an iPhone plays the preview at ×1: see applyPlayerSpeed) */}
+                    {formatMMSS(Math.max(0, captionSec) / (audioLeadDevice ? 1 : clipSpeed))} /{' '}
+                    {formatMMSS(
+                      (clipCuts ? clipCuts.totalDurSec : selectedClip.endSec - selectedClip.startSec) / (audioLeadDevice ? 1 : clipSpeed)
+                    )}
                   </span>
                 </div>
                 {/* Time bar: move through the clip */}
@@ -5403,6 +5410,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             clipCuts ? clipCuts.totalDurSec : 0
                           )} → ${formatMMSS((clipCuts ? clipCuts.totalDurSec : 0) / clipSpeed)}. Vale para todos los clips de este documental (vuelve a guardar los que ya exportaste).`}
                     </p>
+                    {audioLeadDevice && clipSpeed !== 1 && (
+                      <p className="text-[10px] text-amber-300">
+                        En el iPhone la vista previa va a ×1 (a otra velocidad Safari congela el video); el clip guardado sí sale a ×
+                        {String(clipSpeed).replace('.', ',')}.
+                      </p>
+                    )}
                   </div>
                 )}
 
