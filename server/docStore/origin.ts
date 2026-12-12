@@ -1,0 +1,131 @@
+/**
+ * Who wrote what (sync plan §3.7). One AsyncLocalStorage context per request, set right AFTER the body parsers
+ * (express.json calls next() from the stream's 'end' callback, outside any earlier als.run), so the journal
+ * records the writer of every leaf without touching the 29 legacy call sites. Timers and jobs run under
+ * `runAsActor('server:<name>', …)`. Pure helpers plus the middleware; no imports from server.ts.
+ */
+import { AsyncLocalStorage } from 'node:async_hooks';
+import crypto from 'node:crypto';
+import type { Origin, OriginKind } from './journal';
+
+export type Transport = 'local' | 'tunnel' | 'lan';
+export type UaKind = 'browser' | 'agent';
+
+export interface RequestCtx {
+  route?: string;
+  method?: string;
+  transport?: Transport;
+  ua?: UaKind;
+  deviceKey?: string;
+  /** the body's copy stamp `_k` (provenance only, §2.10) */
+  stamp?: unknown;
+  src?: string;
+  clientBuild?: string;
+  actor: string;
+  /** a body may say it is an agent, never a tab */
+  agentName?: string;
+  extension?: boolean;
+}
+
+const als = new AsyncLocalStorage<RequestCtx>();
+
+const SCRIPT_UA_RE = /(curl|wget|python|httpie|node|undici|axios|got\/|okhttp|go-http|postman|insomnia|deno|bun\/|java\/|libwww|ruby|php)/i;
+
+/** 'browser' only for a Mozilla/ User-Agent that is not a known script client; anything else is an agent. */
+export function classifyUserAgent(ua: unknown): UaKind {
+  const s = typeof ua === 'string' ? ua.trim() : '';
+  if (!s) return 'agent';
+  if (!/^Mozilla\//.test(s)) return 'agent';
+  return SCRIPT_UA_RE.test(s) ? 'agent' : 'browser';
+}
+
+function headerOf(headers: Record<string, unknown> | undefined, name: string): string {
+  const v = headers?.[name];
+  return Array.isArray(v) ? String(v[0] ?? '') : typeof v === 'string' ? v : '';
+}
+
+/** 'tunnel' with Cloudflare headers or a *.trycloudflare.com Host; 'local' from loopback; 'lan' otherwise. */
+export function transportOf(req: { headers?: Record<string, unknown>; socket?: { remoteAddress?: string }; ip?: string }): Transport {
+  const headers = req.headers || {};
+  const host = headerOf(headers, 'host').toLowerCase();
+  if (headerOf(headers, 'cf-ray') || headerOf(headers, 'cf-connecting-ip') || /\.trycloudflare\.com(:\d+)?$/.test(host)) {
+    return 'tunnel';
+  }
+  const addr = String(req.socket?.remoteAddress || req.ip || '');
+  if (addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1') return 'local';
+  return 'lan';
+}
+
+/** sha1(User-Agent) + ':' + transport (logging and the P2.3 disagreement log; never identity, §2.10). */
+export function deviceKeyOf(ua: unknown, transport: Transport): string {
+  const s = typeof ua === 'string' ? ua : '';
+  return `${crypto.createHash('sha1').update(s).digest('hex').slice(0, 16)}:${transport}`;
+}
+
+export function buildRequestCtx(req: {
+  method?: string;
+  path?: string;
+  originalUrl?: string;
+  route?: { path?: string };
+  headers?: Record<string, unknown>;
+  socket?: { remoteAddress?: string };
+  ip?: string;
+  body?: unknown;
+}): RequestCtx {
+  const transport = transportOf(req);
+  const uaHeader = headerOf(req.headers, 'user-agent');
+  const ua = classifyUserAgent(uaHeader);
+  const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}) as Record<string, any>;
+  const originHeader = headerOf(req.headers, 'origin');
+  const agentName =
+    body._origin && typeof body._origin === 'object' && body._origin.kind === 'agent' ? String(body._origin.name || 'agent') : undefined;
+  return {
+    method: req.method,
+    route: String(req.originalUrl || req.path || '').split('?')[0],
+    transport,
+    ua,
+    deviceKey: deviceKeyOf(uaHeader, transport),
+    stamp: body._k,
+    src: typeof body._src === 'string' ? body._src : undefined,
+    clientBuild: typeof body._clientBuild === 'string' ? body._clientBuild : undefined,
+    actor: agentName ? `agent:${agentName}` : ua === 'browser' ? 'tab' : 'agent',
+    agentName,
+    extension: originHeader.startsWith('chrome-extension://'),
+  };
+}
+
+/** Express middleware: register right after the body parsers. */
+export function originMiddleware(req: any, _res: unknown, next: () => void) {
+  als.run(buildRequestCtx(req), next);
+}
+
+export function currentRequestCtx(): RequestCtx | undefined {
+  return als.getStore();
+}
+
+export function runAsActor<T>(actor: string, fn: () => T): T {
+  return als.run({ actor }, fn);
+}
+
+export function runWithCtx<T>(ctx: RequestCtx, fn: () => T): T {
+  return als.run(ctx, fn);
+}
+
+/** The journal origin for a context (or for code running outside any request: the server itself). */
+export function originFromCtx(ctx: RequestCtx | undefined, fallbackKind: OriginKind = 'server'): Origin {
+  if (!ctx) return { kind: fallbackKind, actor: 'server' };
+  let kind: OriginKind;
+  if (ctx.actor.startsWith('server:')) kind = 'job';
+  else if (ctx.extension) kind = 'extension';
+  else if (ctx.ua === 'browser' && !ctx.agentName) kind = 'tab';
+  else if (ctx.ua) kind = 'agent';
+  else kind = fallbackKind;
+  const origin: Origin = { kind, actor: ctx.actor };
+  if (ctx.route) origin.route = `${ctx.method || ''} ${ctx.route}`.trim();
+  if (ctx.deviceKey) origin.deviceKey = ctx.deviceKey;
+  if (ctx.ua) origin.ua = ctx.ua;
+  if (ctx.transport) origin.transport = ctx.transport;
+  if (ctx.clientBuild) origin.clientBuild = ctx.clientBuild;
+  if (ctx.src) origin.src = ctx.src;
+  return origin;
+}

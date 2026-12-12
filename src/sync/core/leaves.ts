@@ -247,6 +247,38 @@ export function diffField(field: string, av: unknown, bv: unknown): LeafOp[] {
   return ops;
 }
 
+/**
+ * The value an op's path addresses in `doc` (undefined = absent): a top-level value, a map key, a collection
+ * element or one of its fields, a rawClipsText entry's text, or a collection's key list for '@order'.
+ */
+export function getLeafValue(doc: AnyObj | undefined | null, path: Path): unknown {
+  if (!doc) return undefined;
+  const [field, seg, leaf] = path as [string, PathSegment | undefined, unknown];
+  const top = doc[field];
+  if (path.length === 1) return top;
+  if (field === RAW_CLIPS_FIELD) {
+    const entries = parseRawClipsText(top ?? '');
+    if (!entries) return undefined;
+    if (seg === ORDER_SEGMENT) return entries.map((e) => segmentKey({ line: e.key }));
+    const key = typeof seg === 'object' && seg && 'line' in seg ? (seg as { line: string }).line : undefined;
+    return key === undefined ? undefined : entries.find((e) => e.key === key)?.text;
+  }
+  const family = fieldFamily(field);
+  if (family === 'map') {
+    return typeof seg === 'string' && isPlainObject(top) ? top[seg] : undefined;
+  }
+  if (family === 'clips' || family === 'keyed') {
+    const slots = collectionSlots(field, top);
+    if (!slots) return undefined;
+    if (seg === ORDER_SEGMENT) return slots.map((s) => s.key);
+    const key = segmentKey(seg as PathSegment);
+    const el = slots.find((s) => s.key === key)?.value;
+    if (path.length === 2) return el;
+    return el && typeof leaf === 'string' ? el[leaf] : undefined;
+  }
+  return undefined;
+}
+
 /** Ops that turn doc `a` into doc `b` (top-level fields in b's key order, then fields only a has). */
 export function diffLeaves(a: AnyObj | undefined | null, b: AnyObj | undefined | null): LeafOp[] {
   const ops: LeafOp[] = [];
