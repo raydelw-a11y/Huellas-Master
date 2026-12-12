@@ -300,8 +300,8 @@ function addBraam(out: Stereo, t: number, dur: number, gain: number, rnd: () => 
  */
 export type TrailerTickVoice = 'pared' | 'pendulo' | 'seco' | 'metronomo' | 'cronometro' | 'mecanico';
 export const TRAILER_TICK_VOICES: TrailerTickVoice[] = ['pared', 'pendulo', 'seco', 'metronomo', 'cronometro', 'mecanico'];
-/** The one the trailers use while the user has not chosen another */
-export const TRAILER_TICK_VOICE_DEFAULT: TrailerTickVoice = 'pared';
+/** The one the trailers use: the metronome, chosen by the user among the six (12/12/2026: «usemos la opción 4 metrónomo») */
+export const TRAILER_TICK_VOICE_DEFAULT: TrailerTickVoice = 'metronomo';
 interface TickRecipe {
   /** The click: its band (Hz), how wide it is, its level and how long it lasts (s) */
   click: { tic: number; tac: number; q: number; level: number; sec: number };
