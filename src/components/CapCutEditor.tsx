@@ -7852,6 +7852,53 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const detectedAudioSilencesRef = useRef<Array<{ start: number; end: number; dur: number }>>([]);
   const decodedSilenceUrlRef = useRef<string>('');
 
+  // Closing song (12/11/2026, user: «la última canción no llega hasta el final… cortar el final en silencio y
+  // correrla»): Suno songs fade out and go quiet on their own in their last seconds, so a song whose FILE ends
+  // with the documentary is already silent before it. Where each song stops sounding (seconds into its file;
+  // null = being read or could not be read), measured once in the browser.
+  const songAudibleEndRef = useRef<Record<string, number | null>>({});
+  const [songAudibleEndTick, setSongAudibleEndTick] = useState(0);
+  const measureSongAudibleEnd = async (url: string): Promise<number | null> => {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) return null;
+      const buf = await r.arrayBuffer();
+      const Ctx: any = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return null;
+      const ctx = new Ctx();
+      try {
+        const audio: AudioBuffer = await new Promise((resolve, reject) => {
+          const p = ctx.decodeAudioData(buf, resolve, reject);
+          if (p && typeof p.then === 'function') p.then(resolve, reject);
+        });
+        const data = audio.getChannelData(0);
+        const rate = audio.sampleRate;
+        const win = Math.max(1, Math.round(rate * 0.1));
+        const levels: number[] = [];
+        for (let i = 0; i + win <= data.length; i += win) {
+          let sum = 0;
+          for (let j = i; j < i + win; j++) sum += data[j] * data[j];
+          levels.push(10 * Math.log10(sum / win + 1e-12));
+        }
+        if (levels.length < 200) return null;
+        // The song's usual level in its last half-minute (before its closing seconds)
+        const ref = levels.slice(Math.max(0, levels.length - 350), levels.length - 80).sort((x, y) => x - y);
+        const median = ref[Math.floor(ref.length / 2)];
+        if (!Number.isFinite(median)) return null;
+        // Last moment it still sounds at most 10 dB under that level
+        let lastLoud = levels.length - 1;
+        while (lastLoud > 0 && levels[lastLoud] < median - 10) lastLoud--;
+        return Number(((lastLoud + 1) * 0.1).toFixed(2));
+      } finally {
+        try {
+          ctx.close?.();
+        } catch {}
+      }
+    } catch {
+      return null;
+    }
+  };
+
   // Sync tracks from activeDoc whenever documentary changes or user clicks "Sincronizar"
   const syncTracksFromDocumentary = () => {
     if (!activeDoc) return;
@@ -9355,6 +9402,30 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           });
         }
       }
+      // The closing song ends with the documentary at full sound: its quiet tail is cut and the song starts that much
+      // later, keeping 1.5 s of its own fade so it never stops dead (the export cuts each song at its duration too)
+      {
+        const closing = builtMusic[builtMusic.length - 1];
+        const url = closing?.audioUrl ? String(closing.audioUrl) : '';
+        if (closing && url && Math.abs(closing.start + closing.duration - bodySpanEndSec) < 1) {
+          const known = songAudibleEndRef.current[url];
+          if (typeof known === 'number') {
+            const keep = Number(Math.min(closing.duration, known + 1.5).toFixed(2));
+            const prev = builtMusic.length > 1 ? builtMusic[builtMusic.length - 2] : null;
+            const shift = closing.duration - keep;
+            if (shift > 0.3 && (!prev || closing.start + shift >= prev.start + prev.duration)) {
+              closing.start = Number((closing.start + shift).toFixed(2));
+              closing.duration = keep;
+            }
+          } else if (known === undefined) {
+            songAudibleEndRef.current[url] = null;
+            void measureSongAudibleEnd(url).then((sec) => {
+              songAudibleEndRef.current[url] = sec;
+              if (typeof sec === 'number') setSongAudibleEndTick((t) => t + 1);
+            });
+          }
+        }
+      }
       setMusicTracks((prev) =>
         builtMusic.map((bm) => {
           const prevMatch =
@@ -9461,6 +9532,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     officialOutroTier,
     mediaBridgeGen,
     montageSyncTick,
+    songAudibleEndTick,
   ]);
 
   const prealignedVideo76SrtRef = useRef<string>('');
