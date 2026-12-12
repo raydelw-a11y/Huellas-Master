@@ -180,6 +180,62 @@ export function HookBlockPanel(props: {
     window.addEventListener('huellas:open-hook-block', onOpen);
     return () => window.removeEventListener('huellas:open-hook-block', onOpen);
   }, []);
+  // Full screen, always horizontal. Where the browser allows it (Mac, Android) the real full screen with the
+  // orientation locked to landscape; on the iPhone (no full screen for a page) the player fills the screen and
+  // turns itself 90° while the phone is held upright.
+  const [fullView, setFullView] = useState<boolean>(false);
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
+  useEffect(() => {
+    if (!fullView) return;
+    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    const onFsChange = () => {
+      if (!document.fullscreenElement && fullViewNativeRef.current) {
+        fullViewNativeRef.current = false;
+        setFullView(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFullView(false);
+    };
+    onResize();
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [fullView]);
+  const fullViewNativeRef = useRef<boolean>(false);
+  const enterFullView = async () => {
+    setFullView(true);
+    try {
+      const root: any = document.documentElement;
+      if (root.requestFullscreen && !document.fullscreenElement) {
+        await root.requestFullscreen({ navigationUI: 'hide' });
+        fullViewNativeRef.current = true;
+      }
+      await (screen.orientation as any)?.lock?.('landscape');
+    } catch {
+      // iPhone: no page full screen nor orientation lock; the player turns itself instead
+    }
+  };
+  const exitFullView = () => {
+    setFullView(false);
+    try {
+      (screen.orientation as any)?.unlock?.();
+    } catch {
+      /* nothing to unlock */
+    }
+    if (fullViewNativeRef.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    fullViewNativeRef.current = false;
+  };
   const [soundBusy, setSoundBusy] = useState<boolean>(false);
   const [soundError, setSoundError] = useState<string>('');
   const [playing, setPlaying] = useState<boolean>(false);
@@ -1451,7 +1507,31 @@ export function HookBlockPanel(props: {
               <div className="lg:flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
                 {/* Player */}
                 <div className="lg:flex-1 min-h-0 p-2 flex flex-col gap-1.5 items-center justify-start">
-                  <div className="relative w-full max-w-[860px] bg-black rounded-lg overflow-hidden border border-slate-800" style={{ aspectRatio: '16 / 9', containerType: 'size' }}>
+                  {fullView && <div className="fixed inset-0 z-[320] bg-black" />}
+                  <div
+                    className={fullView ? 'bg-black overflow-hidden' : 'relative w-full max-w-[860px] bg-black rounded-lg overflow-hidden border border-slate-800'}
+                    style={(() => {
+                      if (!fullView) return { aspectRatio: '16 / 9', containerType: 'size' } as React.CSSProperties;
+                      // Held upright: the long side of the screen is the frame's width, turned 90°
+                      const upright = viewport.h > viewport.w;
+                      const long = upright ? viewport.h : viewport.w;
+                      const short = upright ? viewport.w : viewport.h;
+                      const width = Math.min(long, (short * 16) / 9);
+                      return {
+                        position: 'fixed',
+                        zIndex: 321,
+                        left: '50%',
+                        top: '50%',
+                        width,
+                        height: (width * 9) / 16,
+                        transform: `translate(-50%, -50%)${upright ? ' rotate(90deg)' : ''}`,
+                        containerType: 'size',
+                      } as React.CSSProperties;
+                    })()}
+                    onClick={() => {
+                      if (fullView) (playing ? pause() : play());
+                    }}
+                  >
                     {Array.from({ length: HOOK_DECKS }, (_, k) => (
                       <video
                         key={k}
@@ -1537,6 +1617,22 @@ export function HookBlockPanel(props: {
                       </div>
                     )}
                     <audio ref={audioRef} preload="auto" />
+                    {fullView && (
+                      <div className="absolute left-0 right-0 bottom-0 z-30 flex items-center gap-2 px-2 py-1 bg-gradient-to-t from-black/80 to-transparent text-[11px]" onClick={(e) => e.stopPropagation()}>
+                        <button type="button" className={btnAmber} onClick={() => (playing ? pause() : play())}>
+                          {playing ? '⏸' : '▶'}
+                        </button>
+                        <button type="button" className={btnDark} onClick={() => seek(0)}>
+                          ⏮
+                        </button>
+                        <span className="font-mono text-amber-200">
+                          {formatHookClock(clock)} / {formatHookClock(total)}
+                        </span>
+                        <button type="button" className={`${btnDark} ml-auto`} onClick={exitFullView}>
+                          ✕ Salir
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div className="w-full max-w-[860px] flex items-center gap-2 flex-wrap text-[11px]">
                     <button type="button" className={btnAmber} onClick={() => (playing ? pause() : play())}>
@@ -1544,6 +1640,9 @@ export function HookBlockPanel(props: {
                     </button>
                     <button type="button" className={btnDark} onClick={() => seek(0)}>
                       ⏮ Inicio
+                    </button>
+                    <button type="button" className={btnDark} onClick={() => void enterFullView()} title="Pantalla completa en horizontal (toca la imagen para pausar)">
+                      ⛶ Pantalla completa
                     </button>
                     <span className="font-mono text-amber-200">
                       {formatHookClock(clock)} / {formatHookClock(total)}
