@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-12T01:37:08.643Z",
+    "updatedAt": "2026-12-12T01:38:00.312Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797039428643",
+      "PROMPTS_RESTORED_AT": "1797039480312",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -7741,7 +7741,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:15 Tender solo felt piano theme supported by warm low cello sustain]\n[00:45 Subtle Emotional Swell with lush warm chamber strings as the last PATH train departs and lights dim]\n[01:12 Serene, nostalgic piano chords resolving peacefully over the panoramic night skyline]\n[01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, reflective late-1990s New York cinematic documentary finale, intimate felt upright piano, warm lush low-mid chamber strings, soft bowed contrabass, subtle warm Rhodes resonance, 68 BPM, nostalgic, peaceful, dignified and filled with quiet wonder.",
         "explanation": "Precedido por un silencio musical de 43 segundos (22:04–22:47) que potencia la tensión histórica de la tormenta de 1992 y los bolsillos vacíos para compuertas en los túneles del PATH, este tema final de 1:30 exactos cierra el día completo con emoción serena y nostalgia luminosa mientras parte el último tren, se apagan las luces del Concourse y se formula la pregunta final a la audiencia.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_07_Quiet_Clockwork_Beneath_the_Sky_(Midnight_Closing).mp3",
+        "musicEngine": "SUNO"
       }
     ],
     "thumbnailOrientation": "HORIZONTAL_16X9",
