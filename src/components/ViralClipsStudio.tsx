@@ -5976,7 +5976,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   {showDesignEditor &&
                     (() => {
                       const st = lookStyle;
-                      const sharedKeys = titleFollowsDocDesign ? ['titleFont', 'titleColor', 'titleAccentColor'] : [];
+                      const sharedKeys = titleFollowsDocDesign ? ['titleFont', 'titleColor', 'titleAccentColor', 'captionColor', 'captionActiveColor'] : [];
                       const sharedTip = 'Viene del diseño del documental: cámbialo en el editor, pestaña Gráficos («🎨 Diseño de este documental»)';
                       const pick = (
                         label: string,
@@ -6028,9 +6028,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         <div className="space-y-2 pt-2 border-t border-slate-800">
                           {titleFollowsDocDesign && (
                             <p className="text-[10px] text-sky-200/90 leading-snug">
-                              🎨 Un solo diseño por documental: la letra y los dos colores del título vienen del diseño de este
-                              documental (los mismos de sus gráficos y del gancho). Se cambian en el editor, pestaña Gráficos; lo
-                              demás (captions, textura, animaciones) se elige aquí.
+                              🎨 Un solo diseño por documental: la letra y los colores del título y los colores de los captions
+                              vienen del diseño de este documental (los mismos de sus gráficos, del gancho y de los tráileres). Se
+                              cambian en el editor, pestaña Gráficos; lo demás (letra de los captions, textura, animaciones) se
+                              elige aquí.
                             </p>
                           )}
                           <div className="grid grid-cols-2 gap-2">
@@ -6042,6 +6043,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                               Paleta de colores (pone los cuatro colores de una vez)
                             </span>
                             <select
+                              disabled={titleFollowsDocDesign}
+                              title={titleFollowsDocDesign ? sharedTip : undefined}
                               value={
                                 VIRAL_PALETTES.find(
                                   (pal) =>

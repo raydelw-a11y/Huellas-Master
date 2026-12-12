@@ -9,8 +9,8 @@ import { VIRAL_TITLE_FONTS, viralLuminance, type ViralDocStyle } from './viralSt
 /**
  * The Viral Clips look of a documentary with a graphics design: the title takes the design's poster letters,
  * its "Papel" colour and, for the title's last line, its "Destacado" colour (the colour dates have in the
- * graphics). Captions, texture, outline, shadow and animations stay the clips' own. A design fixed with the
- * padlock in Viral Clips is not touched.
+ * graphics); the captions' words take "Papel" and the word being said "Destacado". Caption letters, texture,
+ * outline, shadow and animations stay the clips' own. A design fixed with the padlock in Viral Clips is not touched.
  */
 export function viralStyleWithDocDesign(style: ViralDocStyle, design: DocGraphicsDesign | null | undefined, locked = false): ViralDocStyle {
   if (!design || locked) return style;
@@ -18,7 +18,23 @@ export function viralStyleWithDocDesign(style: ViralDocStyle, design: DocGraphic
   // Over moving pictures the title needs light letters: a dark "Papel" falls back to the highlighter colour
   const titleColor = viralLuminance(design.paper) >= 0.45 ? design.paper : viralLuminance(design.highlight) >= 0.45 ? design.highlight : style.titleColor;
   const titleAccentColor = viralLuminance(design.accent) >= 0.18 ? design.accent : viralLuminance(design.mark) >= 0.18 ? design.mark : style.titleAccentColor;
-  return { ...style, titleFont, titleColor: titleColor.toUpperCase(), titleAccentColor: titleAccentColor.toUpperCase() };
+  // Captions too (12/11/2026, user: each documentary with its clips and trailers in one design — graphics,
+  // captions, texts): the words in "Papel" and the word being said in "Destacado", as Video 33's clips had
+  const captionColor = viralLuminance(design.paper) >= 0.45 ? design.paper : viralLuminance(design.highlight) >= 0.45 ? design.highlight : style.captionColor;
+  const captionActiveColor =
+    viralLuminance(design.accent) >= 0.18 && design.accent.toUpperCase() !== captionColor.toUpperCase()
+      ? design.accent
+      : viralLuminance(design.mark) >= 0.18
+        ? design.mark
+        : style.captionActiveColor;
+  return {
+    ...style,
+    titleFont,
+    titleColor: titleColor.toUpperCase(),
+    titleAccentColor: titleAccentColor.toUpperCase(),
+    captionColor: captionColor.toUpperCase(),
+    captionActiveColor: captionActiveColor.toUpperCase(),
+  };
 }
 
 /** True when the clips' title letters and colours come from the documentary's graphics design */
