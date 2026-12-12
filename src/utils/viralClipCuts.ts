@@ -8,6 +8,8 @@
  *  - a piece ends after the word in progress (and before the next word starts).
  * The clip's own startSec/endSec bound every piece, so trimming the clip start/end trims the first/last piece.
  */
+import { spellOutEnglishNumbers } from './translationRules';
+
 export interface ViralCutWord {
   word: string;
   start: number;
@@ -418,15 +420,52 @@ export const cleanViralCaptionWord = (w: string): string =>
     .replace(/^-+|-+$/g, '')
     .trim();
 
+const EN_MONTH_WORD = /^(january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
+/**
+ * English captions show numbers in words, as they are read (12/12/2026, the user's rule: "3,400" came out as a
+ * caption): each word that is a number becomes its words ("three thousand four hundred"), sharing the time the
+ * number took by their length. Same exceptions as the English subtitles (spellOutEnglishNumbers): years, the day
+ * of a date, ordinals and amounts with a currency sign stay in digits.
+ */
+export function spellOutViralCaptionNumbers(words: ViralCutWord[]): ViralCutWord[] {
+  const out: ViralCutWord[] = [];
+  words.forEach((w, i) => {
+    const raw = String(w.word || '');
+    if (!/\d/.test(raw)) return void out.push(w);
+    // The day of a date ("September 11", "11 September", "11 of September")
+    const prev = String(words[i - 1]?.word || '');
+    const next = String(words[i + 1]?.word || '');
+    const next2 = String(words[i + 2]?.word || '');
+    const bare = raw.replace(/[^\d]/g, '');
+    if (/^\d{1,2}\D*$/.test(raw.trim()) && Number(bare) >= 1 && Number(bare) <= 31 && (EN_MONTH_WORD.test(prev) || EN_MONTH_WORD.test(next) || (/^of$/i.test(next) && EN_MONTH_WORD.test(next2)))) {
+      return void out.push(w);
+    }
+    const spelled = spellOutEnglishNumbers(raw);
+    const parts = spelled.split(/\s+/).filter(Boolean);
+    if (spelled === raw || parts.length === 0) return void out.push(w);
+    const total = parts.reduce((n, p) => n + Math.max(1, p.replace(/[^\p{L}\p{N}]/gu, '').length), 0);
+    const span = Math.max(0, Number(w.end) - Number(w.start));
+    let at = Number(w.start);
+    parts.forEach((p, k) => {
+      const share = (Math.max(1, p.replace(/[^\p{L}\p{N}]/gu, '').length) / total) * span;
+      const end = k === parts.length - 1 ? Number(w.end) : at + share;
+      out.push({ ...w, word: p, start: Number(at.toFixed(3)), end: Number(end.toFixed(3)) });
+      at = end;
+    });
+  });
+  return out;
+}
+
 /**
  * The clip's words (on the clip's own timeline, as spoken, with their punctuation) grouped into caption
  * lines. A line holds up to `wordsPerLine` words (3 at most) and never joins words of two sentences, words
  * with a pause between them, or words on both sides of a cut. The words come back without punctuation.
  */
 export function buildViralCaptionChunks(
-  words: ViralCutWord[],
-  opts: { wordsPerLine: number; cutTimes?: number[]; maxChars?: number }
+  rawWords: ViralCutWord[],
+  opts: { wordsPerLine: number; cutTimes?: number[]; maxChars?: number; /** 'en': numbers are shown in words */ lang?: string }
 ): ViralCutWord[][] {
+  const words = String(opts.lang || '').toLowerCase() === 'en' ? spellOutViralCaptionNumbers(rawWords) : rawWords;
   const maxChars = Math.max(4, Math.min(VIRAL_CAPTION_MAX_CHARS, Math.round(Number(opts.maxChars) || VIRAL_CAPTION_MAX_CHARS)));
   const perLine = Math.max(1, Math.min(VIRAL_CAPTION_MAX_WORDS, Math.round(Number(opts.wordsPerLine) || VIRAL_CAPTION_MAX_WORDS)));
   const cutTimes = opts.cutTimes || [];

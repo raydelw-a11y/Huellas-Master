@@ -15,6 +15,7 @@ import {
   viralCaptionLineShrink,
   VIRAL_CLIP_SPEEDS,
   normalizeViralClipSpeed,
+  spellOutViralCaptionNumbers,
 } from '../utils/viralClipCuts';
 import {
   Sparkles,
@@ -3402,11 +3403,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   }, [clipCuts, selectedClip?.words]);
   const captionBoundaries = useMemo(() => {
     const out: number[] = [8]; // the on-screen title disappears at 8 s
-    for (const w of clipLocalWords) {
+    // (in English a number is shown as its words, each with its own moment: see spellOutViralCaptionNumbers)
+    for (const w of selectedClipLang === 'en' ? spellOutViralCaptionNumbers(clipRawLocalWords) : clipLocalWords) {
       out.push(w.start - 0.08, w.start, w.end, w.end + 0.15);
     }
     return out.sort((a, b) => a - b);
-  }, [clipLocalWords]);
+  }, [clipLocalWords, clipRawLocalWords, selectedClipLang]);
   useEffect(() => {
     setCaptionSec(toClipTime(playheadSec));
   }, [playheadSec]);
@@ -3447,6 +3449,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       wordsPerLine: lookStyle?.captionAnimation === 'single' ? 1 : wordsPerLine,
       cutTimes: viralCutTimes(clipCuts),
       maxChars: viralCaptionMaxChars(fontSizeScale),
+      lang: selectedClipLang,
     });
     // The line that already started wins (latest start <= time). The 0.08 s lead and 0.15 s tail only fill
     // silences: before, the previous line's tail covered the next one and short words ("de", "y", "la")
@@ -3474,7 +3477,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       return { chunk, activeIdx };
     }
     return null;
-  }, [clipCuts, clipLocalWords, clipRawLocalWords, captionSec, wordsPerLine, lookStyle?.captionAnimation, fontSizeScale]);
+  }, [clipCuts, clipLocalWords, clipRawLocalWords, captionSec, wordsPerLine, lookStyle?.captionAnimation, fontSizeScale, selectedClipLang]);
   // The design's caption font (loaded from the Mac the first time it is needed)
   const captionFontDef = lookStyle ? viralFontById(lookStyle.captionFont) : null;
   useViralFontTick(captionFontDef);

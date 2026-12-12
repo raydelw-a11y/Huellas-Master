@@ -29773,6 +29773,8 @@ function buildOpusClipAssSubtitles(params: {
   chunkBreaks?: number[];
   /** The documentary's design (captions' font, colours and animation); absent, the classic captions */
   docStyle?: ViralDocStyle | null;
+  /** The captions' language: in English the numbers are shown in words (12/12/2026) */
+  lang?: string;
 }): string {
   const {
     outW,
@@ -29974,6 +29976,7 @@ function buildOpusClipAssSubtitles(params: {
     cutTimes: chunkBreaks,
     // Bigger letters, shorter lines: the line never runs off the sides
     maxChars: viralCaptionMaxChars(fontSizeScale),
+    lang: params.lang,
   });
   for (const chunk of wordChunks) {
     if (chunk.length === 0) continue;
@@ -30759,6 +30762,7 @@ async function renderViralClipMp4Internal(params: {
     outH,
     // Captions switched off for this clip: only the yellow banner (when it is drawn here) is left
     words: params.captionsOff === true ? [] : captionWords,
+    lang: viralLangOf(params.lang),
     captionStyle,
     wordsPerLine,
     fontSizeScale,
