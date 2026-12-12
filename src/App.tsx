@@ -320,7 +320,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:20 AM - 12/12/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:27 AM - 12/12/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -7577,14 +7577,21 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       : '');
   const hasSelectedDocFolder = Boolean(effectiveDocFolderName);
 
+  // A clip whose video left the documentary: rejected by the audit, or its real archive image discarded with nothing
+  // saved after it (12/12/2026: that clip goes back to "Pendiente" also in a tab that was already open)
+  const isClipVideoWithdrawn = (c: DocumentaryClip) =>
+    !isClipDiscardOverridden(c) &&
+    (c.videoAuditStatus === 'rejected' ||
+      c.auditStatus === 'mismatch' ||
+      (c.archiveStatus === 'rejected' &&
+        c.brollOrigin !== 'archive' &&
+        !c.videoSavedFileName &&
+        Boolean(getEffectiveClipDiscardedFileName(c))));
+
   const rejectedInMemoryClipsSig = useMemo(() => {
     if (!activeDoc?.clips?.length) return '';
     return activeDoc.clips
-      .filter(
-        (c) =>
-          !isClipDiscardOverridden(c) &&
-          (c.videoAuditStatus === 'rejected' || c.auditStatus === 'mismatch')
-      )
+      .filter((c) => isClipVideoWithdrawn(c))
       .map(
         (c) =>
           `${c.clipNumber}:${getEffectiveClipDiscardedFileName(c)}:${getEffectiveClipDiscardedAt(c)}:${c.videoDiscardOverriddenAt || 0}:${c.videoSavedFileName || ''}`
@@ -7597,12 +7604,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     if (!rejectedInMemoryClipsSig || !activeDoc?.clips?.length) return;
     const rejectedSet = new Set<number>();
     for (const c of activeDoc.clips) {
-      if (
-        c &&
-        c.clipNumber > 0 &&
-        !isClipDiscardOverridden(c) &&
-        (c.videoAuditStatus === 'rejected' || c.auditStatus === 'mismatch')
-      ) {
+      if (c && c.clipNumber > 0 && isClipVideoWithdrawn(c)) {
         rejectedSet.add(c.clipNumber);
       }
     }
