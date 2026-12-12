@@ -264,10 +264,11 @@ function planEpicTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extra
   // The question, over slow shots and an almost bare score
   {
     const blockStart = t;
-    const lead = 0.3;
-    // The picture comes back from the silence; the boom lands on the question's first word (12/10/2026: it
-    // sounded before the voice and read as early). Under the voice the effects give way (sidechain), so it is as
-    // strong as the slam to black: at 0.45 it was barely heard
+    // The picture comes back from the black, the boom lands and the question's first word starts, all three at
+    // the same instant (12/12/2026; until then the voice and the boom came 0.3 s after the picture). Under the
+    // voice the effects give way (sidechain), so the boom is as strong as the slam to black: at 0.45 it was
+    // barely heard. With no burst (and so no black) before it, the question keeps a breath after the last line
+    const lead = burst.length >= 4 ? 0 : 0.3;
     // A boom is mostly sub, which a phone speaker barely plays and the voice covers: a drum hit (its skin and
     // click are in the mids) makes it heard there too
     // `accent`: kept whole under the voice (the effects give way to it, and this one landed on a word unheard)
@@ -315,7 +316,7 @@ function planEpicTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extra
 // ---------------------------------------------------------------------------------------------------
 // «Línea del tiempo»
 // The story told by its dates: the first year alone on black with a slow clock; each date with its year big
-// on screen (it then shrinks into the corner), two or three shots and one sentence; the years then run faster
+// on screen (it then shrinks into the top right corner, level with the logo), two or three shots and one sentence; the years then run faster
 // and faster towards the key year while the clock speeds up; the counter freezes on that year over black with
 // a second of total silence; the climax hits (a boom, the strongest shot and the key sentence, then a short
 // burst with a boom on every shot); the counter jumps to «HOY» for the question; the end card closes.
@@ -583,16 +584,23 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     t = r6(t + freezeDur);
     const climaxAt = t;
 
-    // 5. The climax: a boom, the strongest shot and the key sentence; then a short burst, a boom on every shot
-    sfx.push({ kind: 'boom', t: climaxAt, gain: 1.15 }, { kind: 'subdrop', t: climaxAt + 0.04, dur: 1.8, gain: 0.8 });
+    // 5. The climax: a boom, the strongest shot and the key sentence; then a short burst, a boom on every shot.
+    // Out of the black the picture, the boom and the sentence's first word come in at the same instant
+    // (12/12/2026; until then the voice came 0.35 s later). The boom is an accent (kept whole under the voice,
+    // which now speaks over it) and has a drum hit with it: a boom alone is sub, which a phone barely plays
+    sfx.push(
+      { kind: 'boom', t: climaxAt, gain: 1.15, accent: true },
+      { kind: 'hit', t: climaxAt, gain: 0.7, accent: true },
+      { kind: 'subdrop', t: climaxAt + 0.04, dur: 1.8, gain: 0.8 }
+    );
     {
       const blockStart = t;
-      const beats = Math.max(4, Math.ceil((0.35 + voice[climax].durSec + 0.35) / beat - 1e-6)) + climaxExtra;
+      const beats = Math.max(4, Math.ceil((voice[climax].durSec + 0.6) / beat - 1e-6)) + climaxExtra;
       const clips = uniqueClips(lines[climax].clips, used);
       if (clips.length === 0) throw new Error('El clímax del tráiler no tiene escenas disponibles.');
       const n = Math.max(1, Math.min(clips.length, beats >= 7 ? 2 : 1));
       pushShots(clips.slice(0, n), spread(beats, n), 'body');
-      voiceAt.push({ line: climax, startSec: blockStart + 0.35, durSec: voice[climax].durSec });
+      voiceAt.push({ line: climax, startSec: blockStart, durSec: voice[climax].durSec });
       sections.push({ startSec: blockStart, endSec: t, level: 5 });
     }
     const burst = uniqueClips(recipe.burst, used).slice(0, 6);
@@ -615,9 +623,9 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     // 6. The counter jumps to «HOY» (or the epilogue's year): the music drops, a shot of what remains and the question
     {
       const blockStart = t;
-      const lead = 1.0;
-      // The bell rings with the jump to «HOY»; the boom lands on the question's first word (12/10/2026: a second
-      // before the voice it read as early)
+      // The jump to «HOY»: the picture, the bell, the boom and the question's first word, all at the same
+      // instant (12/12/2026; until then the boom and the voice came a second after the picture)
+      const lead = 0;
       // (stronger than the others: under the voice the effects give way)
       // (with a drum hit: the boom alone is sub, which a phone barely plays)
       sfx.push(
@@ -753,14 +761,14 @@ export function pickTimelineMusicFit(opts: {
 
 /**
  * The years of a «Línea del tiempo» trailer as an ASS style and its events (added to the captions' file): big
- * in the middle of the picture, then small in the corner under the logo; the counter's values cut hard.
+ * in the middle of the picture, then small in the top right corner, level with the logo; the counter's values cut hard.
  */
 export function trailerYearAss(opts: {
   outW: number;
   outH: number;
   marks: TrailerYearMark[];
-  /** Top-left corner of the small year, in pixels */
-  corner: { x: number; y: number };
+  /** Where the small year rests, in pixels: its right edge and the height of its middle (the logo's) */
+  corner: { rightX: number; centerY: number };
 }): { style: string; events: string[] } {
   const { outW, outH } = opts;
   const big = Math.round(outH * 0.16);
@@ -770,6 +778,10 @@ export function trailerYearAss(opts: {
   // League Gothic is narrow: a digit or a capital takes about 0.42 of the letter size
   const widthOf = (text: string, size: number) =>
     [...text].reduce((w, ch) => w + (/\s/.test(ch) ? 0.2 : ch === '.' ? 0.16 : 0.42), 0) * size;
+  // What the drawn text really measures (League Gothic at libass's size, measured 12/12/2026: "1962" is 0.98
+  // of the size wide, "TODAY" 1.41, "480 A. C." 1.9), to rest its right edge on the margin
+  const inkWidthOf = (text: string, size: number) =>
+    [...text].reduce((w, ch) => w + (/\s/.test(ch) ? 0.12 : ch === '.' ? 0.14 : ch === '1' ? 0.18 : /\d/.test(ch) ? 0.27 : 0.28), 0) * size;
   const events: string[] = [];
   for (const m of opts.marks) {
     const text = String(m.text || '')
@@ -787,8 +799,9 @@ export function trailerYearAss(opts: {
       if (m.cornerAtSec !== undefined && m.cornerAtSec < m.endSec - 0.25) {
         const t1 = Math.max(0, Math.round((m.cornerAtSec - m.startSec) * 1000));
         const t2 = t1 + 380;
-        const kx = Math.round(opts.corner.x + (widthOf(text, size) * small) / 2);
-        const ky = Math.round(opts.corner.y + size * small * 0.5);
+        const kx = Math.round(opts.corner.rightX - (inkWidthOf(text, size) * small) / 2);
+        // (the digits sit a hair below the middle of their line)
+        const ky = Math.round(opts.corner.centerY - size * small * 0.024);
         tags +=
           `\\move(${cx},${cy},${kx},${ky},${t1},${t2})\\fad(${fadeIn},160)${pop}` +
           (m.kind === 'freeze' && t1 > 0 ? `\\t(0,${t1},\\fscx106\\fscy106)` : '') +
@@ -1248,7 +1261,7 @@ export function scoreTrailerHitFit(timeline: TrailerTimeline, hits: TrailerHitOn
 
 /**
  * Moves each cut that falls within `reach` of one of the song's hits onto the hit (the strongest hits first,
- * one hit per cut), with the effects on that cut, the year that comes in on it and the end card. The shots on
+ * one hit per cut), with the effects on that cut, the line that starts on it, the year that comes in on it and the end card. The shots on
  * both sides keep at least `minSegSec`. Changes the timeline in place; returns the cuts moved and the hits
  * that met no cut.
  */
@@ -1299,6 +1312,11 @@ export function alignTrailerCutsToHits(
     for (const e of timeline.sfx) {
       if (Math.abs(e.t - from) < 0.03) e.t = Number((e.t + delta).toFixed(4));
       else if (e.kind === 'riser' && e.dur && Math.abs(e.t + e.dur - from) < 0.03) e.t = Number((e.t + delta).toFixed(4));
+    }
+    // A line that starts on the cut itself (the question after the climax: picture, boom and voice together)
+    // moves with it
+    for (const v of timeline.voice) {
+      if (Math.abs(v.startSec - from) < 0.03) v.startSec = Number((v.startSec + delta).toFixed(4));
     }
     for (const sec of timeline.sections) {
       if (Math.abs(sec.startSec - from) < 0.03) sec.startSec = to;

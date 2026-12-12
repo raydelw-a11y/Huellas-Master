@@ -28250,6 +28250,7 @@ function getViral916Look(docId?: string) {
     logoWPct,
     logoXPct: logoPosX + (4 / stageW) * 100,
     logoYPct,
+    logoBottomPct,
     hookBannerTopPct,
     logoOpacity: Math.max(0.05, Math.min(1, num(profile.logoOpacity, 95) / 100)),
     captionBottomPct,
@@ -34790,7 +34791,8 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     outH,
     cards: timeline.segments.filter((s) => s.type === 'black').map((s: any) => ({ startSec: s.startSec, durSec: s.durSec, text: s.text })),
   });
-  // «Línea del tiempo»: the years, big in the middle and then small under the logo
+  // «Línea del tiempo»: the years, big in the middle and then small in the top right corner, level with the
+  // logo (its right edge mirrors the logo's left margin)
   const years =
     template === 'timeline' && timeline.years?.length
       ? trailerYearAss({
@@ -34806,7 +34808,10 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
                     .replace(/\s*A\.\s*C\.$/i, ' BC'),
                 }))
               : timeline.years,
-          corner: { x: Math.round((outW * look916.logoXPct) / 100), y: Math.round((outH * look916.hookBannerTopPct) / 100) },
+          corner: {
+            rightX: outW - Math.round((outW * look916.logoXPct) / 100),
+            centerY: Math.round((outH * (look916.logoYPct + look916.logoBottomPct)) / 200),
+          },
         })
       : { style: '', events: [] as string[] };
   const assFile = path.join(workDir, 'textos.ass');

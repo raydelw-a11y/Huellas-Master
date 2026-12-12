@@ -283,24 +283,30 @@ function addBraam(out: Stereo, t: number, dur: number, gain: number, rnd: () => 
   }
 }
 
-/** Clock tick: a short, dry click of wood and metal (the part a phone speaker plays well). */
+/**
+ * Clock tick: a dry click of wood and metal (the part a phone speaker plays well). Since 12/12/2026 it is
+ * some 6 dB stronger and rings two to three times longer, with a knock of wood in the mids: the first one
+ * (a click of a few milliseconds) was barely heard under the music and the voice.
+ */
 function addTick(out: Stereo, t: number, gain: number, tock: boolean, rnd: () => number) {
   const start = Math.round(t * TRAILER_SR);
-  const len = Math.round(0.1 * TRAILER_SR);
+  const len = Math.round(0.2 * TRAILER_SR);
   const f0 = tock ? 1650 : 2300;
   const bp = new Biquad().set('bp', f0 * 1.45, 2.2);
   const mk = noiseMakeup((f0 * 1.45) / 2.2);
   const ph = rnd() * Math.PI;
   const bodyF = tock ? 430 : 560;
+  const woodF = tock ? 900 : 1180;
   for (let n = 0; n < len; n++) {
     const i = start + n;
     if (i < 0) continue;
     if (i >= out[0].length) break;
     const tt = n / TRAILER_SR;
-    const click = bp.run(rnd()) * mk * 0.24 * Math.exp(-tt / 0.0045);
-    const ring = Math.sin(2 * Math.PI * f0 * tt + ph) * 0.17 * (1 - Math.exp(-tt / 0.0006)) * Math.exp(-tt / 0.013);
-    const body = Math.sin(2 * Math.PI * bodyF * tt) * 0.11 * (1 - Math.exp(-tt / 0.001)) * Math.exp(-tt / 0.02);
-    const v = (click + ring + body) * (tock ? 0.82 : 1);
+    const click = bp.run(rnd()) * mk * 0.27 * Math.exp(-tt / 0.006);
+    const ring = Math.sin(2 * Math.PI * f0 * tt + ph) * 0.21 * (1 - Math.exp(-tt / 0.0006)) * Math.exp(-tt / 0.026);
+    const wood = Math.sin(2 * Math.PI * woodF * tt) * 0.16 * (1 - Math.exp(-tt / 0.0008)) * Math.exp(-tt / 0.03);
+    const body = Math.sin(2 * Math.PI * bodyF * tt) * 0.13 * (1 - Math.exp(-tt / 0.001)) * Math.exp(-tt / 0.034);
+    const v = (click + ring + wood + body) * (tock ? 0.82 : 1);
     out[0][i] += gain * v;
     out[1][i] += gain * v;
   }
@@ -664,7 +670,10 @@ export function renderTrailerSound(opts: {
   seed?: number;
   /** Stretches of total silence: not even the room's tail of what came before rings there */
   silences?: Array<{ startSec: number; endSec: number }>;
-  /** Where the accents (events with `accent`) go; left out, they go with the other effects */
+  /**
+   * Where the accents (events with `accent`) and the clock's ticks go: the stem that does not give way to the
+   * voice. Left out, they go with the other effects
+   */
   accentFile?: string;
 }): TrailerSoundResult {
   const total = Math.ceil(opts.durationSec * TRAILER_SR);
@@ -673,6 +682,10 @@ export function renderTrailerSound(opts: {
   const sfx = sfxMain;
   const acc: Stereo = [new Float32Array(total), new Float32Array(total)];
   let hasAccent = false;
+  // The clock's ticks (12/12/2026): kept whole under the voice like the accents, and apart from them and from
+  // the other effects, so a strong boom that brings a stem down to its ceiling does not take the clock with it
+  const clock: Stereo = [new Float32Array(total), new Float32Array(total)];
+  let hasClock = false;
   for (const e of [...opts.events].sort((a, b) => a.t - b.t)) {
     const g = e.gain ?? 1;
     const toAccents = Boolean(e.accent && opts.accentFile);
@@ -687,22 +700,35 @@ export function renderTrailerSound(opts: {
     else if (e.kind === 'whoosh') addWhoosh(sfx, t, g, e.pan ?? 1, rnd);
     else if (e.kind === 'braam') addBraam(sfx, t, Math.max(0.8, e.dur ?? 2.8), g, rnd);
     else if (e.kind === 'subdrop') addSubDrop(sfx, t, Math.max(0.5, e.dur ?? 1.6), g);
-    else if (e.kind === 'tick') addTick(sfx, t, g, Boolean(e.tock), rnd);
+    else if (e.kind === 'tick') {
+      if (opts.accentFile) hasClock = true;
+      addTick(opts.accentFile ? clock : sfx, t, g, Boolean(e.tock), rnd);
+    }
     else if (e.kind === 'toll') addToll(sfx, t, g, rnd);
   }
   addReverb(sfx, 0.5);
   applySilences(sfx, opts.silences);
   let accentWritten = false;
-  if (hasAccent && opts.accentFile) {
-    addReverb(acc, 0.5);
-    applySilences(acc, opts.silences);
+  if ((hasAccent || hasClock) && opts.accentFile) {
+    if (hasAccent) {
+      addReverb(acc, 0.5);
+      applySilences(acc, opts.silences);
+    }
     // Never louder than the effects stem's ceiling, and the same short fade at the end
     const peak = peakOf(acc);
     const k = peak > 0.92 ? 0.92 / peak : 1;
-    const fade = Math.round(0.06 * TRAILER_SR);
-    for (const ch of acc) {
-      for (let i = 0; i < ch.length; i++) ch[i] *= k * (i > ch.length - fade ? (ch.length - i) / fade : 1);
+    if (hasClock) {
+      // A little room only: a clock is a dry sound
+      addReverb(clock, 0.16);
+      applySilences(clock, opts.silences);
     }
+    const fade = Math.round(0.06 * TRAILER_SR);
+    acc.forEach((ch, c) => {
+      for (let i = 0; i < ch.length; i++) {
+        const v = ch[i] * k + (hasClock ? clock[c][i] : 0);
+        ch[i] = Math.max(-0.98, Math.min(0.98, v)) * (i > ch.length - fade ? (ch.length - i) / fade : 1);
+      }
+    });
     writeStereoWav(opts.accentFile, acc);
     accentWritten = true;
   }
