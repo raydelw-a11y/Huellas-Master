@@ -347,6 +347,19 @@ export function ViralTrailerPanel(props: {
   };
   const infoRef = useRef<TrailerInfo | null>(null);
   infoRef.current = info;
+  // A trailer whose light copy (the one the page plays) is still being made: asked again until it is there
+  const lightPendingFile = info?.trailer && !info.trailer.lightUrl ? String(info.trailer.fileName || '') : '';
+  useEffect(() => {
+    if (!lightPendingFile) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (tries > 20) clearInterval(timer);
+      else void load();
+    }, 8000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lightPendingFile, docId, slot]);
   const youtubeUrlRef = useRef(props.youtubeUrl);
   youtubeUrlRef.current = props.youtubeUrl;
 
@@ -1579,12 +1592,13 @@ export function ViralTrailerPanel(props: {
       {trailer && (
         <div className="flex gap-3 flex-wrap items-start">
           <video
-            key={String(trailer.fileName)}
+            key={`${String(trailer.fileName)}${trailer.lightUrl ? '-ligero' : ''}`}
             data-trailer-video={slot}
             controls
             playsInline
             preload="metadata"
-            src={media(String(trailer.url || ''))}
+            // The light copy: the trailer itself weighs more than the tunnel carries to an iPhone
+            src={media(String(trailer.lightUrl || trailer.url || ''))}
             className="w-40 rounded-xl border border-slate-800 bg-black"
             style={{ aspectRatio: '9 / 16' }}
           />

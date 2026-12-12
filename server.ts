@@ -35234,7 +35234,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   // Older exports of this trailer are removed; the new one is served under a name of its own
   const fileName = `trailer_${stamp}.mp4`;
   for (const f of fs.readdirSync(dir)) {
-    if (/^trailer_\d+\.mp4$/.test(f) || (/\.encoding\.mp4$/.test(f) && f !== path.basename(tmpOut))) {
+    if (/^trailer_\d+(_ligero)?\.mp4$/.test(f) || /\.haciendo\.mp4$/.test(f) || (/\.encoding\.mp4$/.test(f) && f !== path.basename(tmpOut))) {
       try {
         fs.unlinkSync(path.join(dir, f));
       } catch {}
@@ -35380,17 +35380,23 @@ app.get('/api/viral-clips/trailer', (req, res) => {
   const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
   const song = doc ? findViralTrailerSong(doc, viralTrailerDirFor(tid), slot) : '';
   const other = viralTrailerOther(tid);
+  // The page plays a light copy (720 px wide, ~2.5 Mbps): the trailer itself (1440×2560, ~16 Mbps) is more than
+  // the tunnel carries to an iPhone. Made on demand for a trailer that has none; `lightUrl` appears once it exists.
+  const fileOk = Boolean(file && fs.existsSync(file));
+  const lightName = fileOk ? hookLightVideoName(String(state.fileName)) : '';
+  const lightOk = Boolean(lightName && fs.existsSync(path.join(viralTrailerDirFor(tid), lightName)));
+  if (fileOk && !lightOk) void ensureHookLightVideo(viralTrailerDirFor(tid), String(state.fileName));
+  const lightUrl = lightOk ? `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/${lightName}` : '';
   res.json({
     ok: true,
     slot,
     // Marked saved but its copy is no longer in 07_Viral_Clips (12/10/2026: one vanished minutes after being saved):
     // the page shows it as not saved, so «Guardar» puts it there again
-    trailer:
-      file && fs.existsSync(file)
-        ? state.saved === true && state.savedInDocFolder && !fs.existsSync(String(state.savedInDocFolder))
-          ? { ...state, saved: false, savedCopyMissing: true }
-          : state
-        : null,
+    trailer: fileOk
+      ? state.saved === true && state.savedInDocFolder && !fs.existsSync(String(state.savedInDocFolder))
+        ? { ...state, lightUrl, saved: false, savedCopyMissing: true }
+        : { ...state, lightUrl }
+      : null,
     job: viralTrailerJobs.get(tid) || null,
     // The script being reviewed (Gemini's or the edited one); the finished trailer keeps the one it was built from
     draft: readJsonSafe(viralTrailerDraftFile(tid)) || null,
@@ -35825,6 +35831,11 @@ async function applyViralTrailerCover(
   try {
     fs.unlinkSync(src);
   } catch {}
+  // The light copy the page plays: the old trailer's one goes, this trailer's one is made in the background
+  try {
+    fs.unlinkSync(path.join(dir, hookLightVideoName(path.basename(src))));
+  } catch {}
+  void ensureHookLightVideo(dir, fileName);
   const savedCopyIsThis = state.savedInDocFolder && state.saved !== false;
   if (opts.save === undefined && savedCopyIsThis) {
     try {
