@@ -1,5 +1,6 @@
 import { isOfficialIntroShown } from '../utils/brandClips';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntimeOrigin, subscribeMediaBridge, withTunnelAccessParam } from '../utils/mediaBridge';
 import { ensureViralFont, measureViralTextWidth100, viralFontCssFamily } from '../utils/viralFonts';
@@ -1263,8 +1264,21 @@ export function HookBlockPanel(props: {
   return (
     <>
       {bar}
-      <div className="fixed inset-0 z-[80] bg-black/85 flex items-stretch justify-center p-1 sm:p-3" data-keep-clip-selection="true" data-editor-keys-off="true">
-        <div className="w-full max-w-[1500px] bg-[#0e0c09] border border-amber-500/40 rounded-xl flex flex-col overflow-hidden text-slate-200">
+      {/* On document.body: inside the inspector (closed or a narrow overlay on the iPhone) it was cut. On small screens
+          the whole editor scrolls instead of cramming the player, the side panel and the lanes into one screen. */}
+      {createPortal(
+      <div
+        className="fixed inset-0 z-[300] bg-black/85 overflow-y-auto overscroll-contain lg:overflow-hidden lg:flex lg:items-stretch lg:justify-center p-1 sm:p-3"
+        style={{
+          paddingTop: 'max(4px, env(safe-area-inset-top))',
+          paddingBottom: 'max(4px, env(safe-area-inset-bottom))',
+          paddingLeft: 'max(4px, env(safe-area-inset-left))',
+          paddingRight: 'max(4px, env(safe-area-inset-right))',
+        }}
+        data-keep-clip-selection="true"
+        data-editor-keys-off="true"
+      >
+        <div className="w-full max-w-[1500px] mx-auto min-h-full lg:min-h-0 bg-[#0e0c09] border border-amber-500/40 rounded-xl flex flex-col lg:overflow-hidden text-slate-200">
           {/* Header */}
           <div className="px-3 py-2 bg-[#15100a] border-b border-slate-800 flex items-center gap-2 flex-wrap">
             <span className="text-sm font-black text-amber-300">🎣 Gancho de apertura</span>
@@ -1433,8 +1447,8 @@ export function HookBlockPanel(props: {
           )}
 
           {tab === 'pieces' && hasHook && hook && (
-            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-              <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col lg:overflow-hidden">
+              <div className="lg:flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
                 {/* Player */}
                 <div className="lg:flex-1 min-h-0 p-2 flex flex-col gap-1.5 items-center justify-start">
                   <div className="relative w-full max-w-[860px] bg-black rounded-lg overflow-hidden border border-slate-800" style={{ aspectRatio: '16 / 9', containerType: 'size' }}>
@@ -1896,7 +1910,7 @@ export function HookBlockPanel(props: {
 
         {/* Scene picker */}
         {pickerPiece && (
-          <div className="fixed inset-0 z-[90] bg-black/70 flex items-center justify-center p-3" onClick={() => setScenePickerFor('')}>
+          <div className="fixed inset-0 z-[310] bg-black/70 flex items-center justify-center p-3" onClick={() => setScenePickerFor('')}>
             <div className="w-full max-w-2xl max-h-[80vh] bg-[#120f0c] border border-slate-700 rounded-xl flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
               <div className="p-2 border-b border-slate-800 flex items-center gap-2">
                 <span className="text-[12px] font-black text-amber-300">Elegir escena</span>
@@ -1935,7 +1949,9 @@ export function HookBlockPanel(props: {
             </div>
           </div>
         )}
-      </div>
+      </div>,
+      document.body
+      )}
     </>
   );
 }
