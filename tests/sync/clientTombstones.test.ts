@@ -96,6 +96,7 @@ test('a delete made on GitHub Pages goes into doc-tombstones.json in the same pu
   store.set('huellas_master_gh_token', 'test-token');
   sync.markLocalDeletedDocId('doc-gone');
   sync.queueRemoteTombstone('doc-gone', 'Borrado');
+  assert.equal(sync.hasPendingRemoteTombstones(), true);
   const remoteDocs = [{ id: 'doc-keep', title: 'Keep', updatedAt: '2026-12-01T00:00:00Z' }, { id: 'doc-gone', title: 'Borrado' }];
   const remoteTombs = { tombstones: [{ id: 'doc-old', deletedAt: '2026-11-01T00:00:00.000Z' }], undeleted: [] };
   const blobs: string[] = [];
@@ -152,6 +153,7 @@ test('a delete made on GitHub Pages goes into doc-tombstones.json in the same pu
   assert.deepEqual(pushedTombs.tombstones.map((t: any) => t.id), ['doc-old', 'doc-gone']);
   assert.match(commitBody.message, /borrado en GitHub Pages/);
   assert.deepEqual(JSON.parse(store.get('huellas_master_pending_tombstones_v1') || '[]'), []);
+  assert.equal(sync.hasPendingRemoteTombstones(), false);
   assert.ok(sync.getLocalDeletedDocIds().includes('doc-old'));
 });
 

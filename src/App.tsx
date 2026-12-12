@@ -260,6 +260,7 @@ import {
   applyServerTombstones,
   onServerTombstonesAdded,
   queueRemoteTombstone,
+  hasPendingRemoteTombstones,
   mergeDocumentariesLists,
   fetchRemoteDocumentariesFromGitHub,
   pushDocumentariesToGitHub,
@@ -318,7 +319,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '9:05 PM - 12/11/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:16 PM - 12/11/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -4573,6 +4574,26 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   // Lista de documentales del render más reciente (la sincronización periódica solo ve la del render que la arrancó)
   const latestRenderDocumentariesRef = React.useRef<DocumentaryProject[]>(documentaries);
   latestRenderDocumentariesRef.current = documentaries;
+
+  // GitHub Pages / iPhone: a delete made on this device whose push never finished (the page was closed or reloaded
+  // right after the delete) is sent again with a push of the current list, so the Mac and the other devices get it
+  // without waiting for the next edit made here. Only through GitHub: its file keeps a later undelete from the Mac
+  // winning (a direct DELETE to the Mac could delete again a documentary the Mac brought back on purpose).
+  useEffect(() => {
+    if (!isAuthenticated || !isCloudMode) return;
+    const flushPendingDeletes = () => {
+      if (!hasPendingRemoteTombstones() || cloudPushTimerRef.current) return;
+      const docs = latestRenderDocumentariesRef.current;
+      if (!Array.isArray(docs) || docs.length === 0) return;
+      triggerDebouncedCloudPush(docs);
+    };
+    const firstTimer = window.setTimeout(flushPendingDeletes, 15000);
+    const timer = window.setInterval(flushPendingDeletes, 60000);
+    return () => {
+      window.clearTimeout(firstTimer);
+      window.clearInterval(timer);
+    };
+  }, [isAuthenticated, isCloudMode]);
   // Última fusión periódica aplicada: con qué copia remota se hizo y qué lista dejó en la página. Mientras ni la copia
   // remota ni la lista de la página cambien, repetir la fusión da exactamente lo mismo, así que el ciclo se salta.
   // (Sin esto la página volvía a descargar los 5 MB y a limpiar todos los prompts de todos los documentales cada 4.5s:

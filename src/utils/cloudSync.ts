@@ -2007,6 +2007,11 @@ function readPendingRemoteTombstones(): PendingRemoteTombstone[] {
   }
 }
 
+/** True while a delete made on this device (GitHub Pages / iPhone) has not reached GitHub yet. */
+export function hasPendingRemoteTombstones(): boolean {
+  return readPendingRemoteTombstones().length > 0;
+}
+
 /**
  * A delete made on GitHub Pages (cloud mode): it goes into data/doc-tombstones.json with this device's next push,
  * so the Mac and every other tab delete it too (otherwise the Mac's union merge brings it back).
