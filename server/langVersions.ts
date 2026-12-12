@@ -224,6 +224,8 @@ interface LangCache {
     cutsByWords?: number;
     spedUp: number;
     slowed: number;
+    /** Sentences played faster or slower to keep one pace along the whole voice (planPaceEvening, 12/11/2026) */
+    paceEvened?: number;
     maxLateSec: number;
     /** Sentences that started later than their Spanish one (pushed by the one before), and of those, the ones that
      *  were pushed while the sentence before them had itself been pushed */
@@ -990,9 +992,57 @@ export function buildVoiceBlocks<T extends { start: number; end: number }>(segme
   return blocks;
 }
 
+/** Seconds of a piece in which the voice is heard (its pauses left out) */
+function voicedSeconds(pcm: Int16Array, sampleRate: number): number {
+  const win = Math.max(1, Math.round(sampleRate * 0.02));
+  const thr = 0.006 * 32768;
+  let frames = 0;
+  for (let from = 0; from < pcm.length; from += win) {
+    const to = Math.min(pcm.length, from + win);
+    let sum = 0;
+    for (let i = from; i < to; i++) sum += pcm[i] * pcm[i];
+    if (Math.sqrt(sum / Math.max(1, to - from)) > thr) frames++;
+  }
+  return (frames * win) / sampleRate;
+}
+
+/**
+ * One pace for the whole voice (12/11/2026, the user's rule): the narrator's engine speeds up along a long
+ * recording (Reel 65 in English: 12.5 letters a second at the start of a take, 17.9 at its end, and back to 13 when
+ * the next take began; a viral clip that fell on that join said its first sentence fast and the rest slowly). Each
+ * sentence is played faster or slower, at its own pitch, by what the voice around it (the sentences of its own
+ * recording within `windowSec` of it) differs from the pace of the whole voice. A sentence said a little faster
+ * or slower than its neighbours keeps that; only the drift goes. Answers one tempo per piece (1 = as recorded).
+ */
+export function planPaceEvening(
+  pieces: Array<{ take: number; at: number; chars: number; voicedSec: number }>,
+  opts: { windowSec?: number; minTempo?: number; maxTempo?: number } = {}
+): number[] {
+  const windowSec = opts.windowSec ?? 20;
+  const minTempo = opts.minTempo ?? 0.82;
+  const maxTempo = opts.maxTempo ?? 1.25;
+  const pace = (list: Array<{ chars: number; voicedSec: number }>) => {
+    const sec = list.reduce((n, x) => n + x.voicedSec, 0);
+    return sec > 0 ? list.reduce((n, x) => n + x.chars, 0) / sec : 0;
+  };
+  const whole = pace(pieces);
+  if (!(whole > 0)) return pieces.map(() => 1);
+  return pieces.map((p) => {
+    const sameTake = pieces.filter((x) => x.take === p.take);
+    let near = sameTake.filter((x) => Math.abs(x.at - p.at) <= windowSec);
+    // (too little voice around it to tell a pace: the whole recording's)
+    if (near.reduce((n, x) => n + x.voicedSec, 0) < 8) near = sameTake;
+    const local = pace(near);
+    if (!(local > 0)) return 1;
+    const tempo = Math.max(minTempo, Math.min(maxTempo, whole / local));
+    return Math.abs(tempo - 1) < 0.03 ? 1 : Number(tempo.toFixed(4));
+  });
+}
+
 /**
  * Where each recorded sentence goes on the video's clock (12/07/2026, the user's rules): it starts on the second
- * its Spanish sentence starts and is never slowed down (the pauses that are left do the documentary good). When it
+ * its Spanish sentence starts and is never slowed down to fill its room (the pauses that are left do the
+ * documentary good; planPaceEvening, before this, is what may slow a sentence the engine said too fast). When it
  * is longer than the room until the next sentence it is played faster, up to `maxTempo` (15%); only what still
  * does not fit pushes the next sentence a little later, and that one catches up in its own pause.
  */
@@ -1981,7 +2031,16 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     job.total = blocks.length;
     job.done = 0;
 
-    const takes: Array<{ pcm: Int16Array; seg: VoiceSegment; t0: number; level: number; cues: Array<{ text: string; t0: number; t1: number }> }> = [];
+    const takes: Array<{
+      pcm: Int16Array;
+      seg: VoiceSegment;
+      t0: number;
+      level: number;
+      cues: Array<{ text: string; t0: number; t1: number }>;
+      /** The recording it was cut from, and its letters (for planPaceEvening) */
+      take: number;
+      chars: number;
+    }> = [];
     let cutsMade = 0;
     let cutsMissed = 0;
     let cutsByWords = 0;
@@ -2157,6 +2216,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
             t0,
             level: takeLevel,
             cues: cues.map((c, i) => ({ text: c.text, t0: c.t as number, t1: i + 1 < cues.length ? (cues[i + 1].t as number) : t1 })),
+            take: bi,
+            chars: lens.slice(groupStart, k + 1).reduce((a, b) => a + b, 0),
           });
           groupStart = k + 1;
           fromSample = toSample;
@@ -2176,8 +2237,13 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const videoSec = base.totalSec && base.totalSec > 0 ? base.totalSec : await probeFinalVideoSec(root);
     const lastEsEnd = takes.length > 0 ? takes[takes.length - 1].seg.end : 0;
     const endSec = videoSec > 0 ? Math.max(lastEsEnd, videoSec - 0.3) : lastEsEnd > 0 ? lastEsEnd + 1 : undefined;
+    // One pace for the whole voice (planPaceEvening); what it leaves too long for its room is still played up to
+    // 15% faster by the placement, as before
+    const paceTempo = planPaceEvening(
+      takes.map((t) => ({ take: t.take, at: t.t0 + t.pcm.length / SR / 2, chars: t.chars, voicedSec: voicedSeconds(t.pcm, SR) }))
+    );
     const plan = planVoicePlacement(
-      takes.map((t) => ({ start: t.seg.start, dur: t.pcm.length / SR })),
+      takes.map((t, i) => ({ start: t.seg.start, dur: t.pcm.length / SR / paceTempo[i] })),
       { endSec }
     );
     // Once per run: a paragraph whose sentences, even 15% faster and pushing one another inside it, still reach the
@@ -2208,7 +2274,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       if (preview) {
         const lateList = plan.map((p) => p.lateSec);
         job.step =
-          `Prueba: ${takes.length} frases; ${plan.filter((p) => Math.abs(p.tempo - 1) > 0.012).length} aceleradas, ` +
+          `Prueba: ${takes.length} frases; ${paceTempo.filter((x) => x !== 1).length} llevadas al ritmo medio (×${Math.min(...paceTempo).toFixed(2)}–×${Math.max(...paceTempo).toFixed(2)}), ` +
+          `${plan.filter((p) => Math.abs(p.tempo - 1) > 0.012).length} aceleradas para caber, ` +
           `${lateList.filter((x) => x > 0.05).length} empujadas (máx. ${Math.max(...lateList).toFixed(2)} s), ` +
           `${new Set(over.map((o) => o.seg.idx)).size} frase(s) a acortar en ${over.length ? new Set(over.map((o) => o.share)).size : 0} párrafo(s); ` +
           `cortes ${cutsMade} hechos, ${cutsMissed} sin hacer (${cutsByWords} por palabras).`;
@@ -2225,6 +2292,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
                 dur: Number((t.pcm.length / SR).toFixed(2)),
                 at: Number(plan[i].at.toFixed(2)),
                 tempo: Number(plan[i].tempo.toFixed(3)),
+                pace: Number(paceTempo[i].toFixed(3)),
                 late: Number(plan[i].lateSec.toFixed(2)),
                 para: paraStart.has(t.seg.sentences[0]?.key),
                 n: t.seg.sentences.length,
@@ -2249,7 +2317,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const totalSec = videoSec > 0 ? (lastEnd <= videoSec ? videoSec : lastEnd + 0.15) : lastEnd + 0.5;
     const master = new Float32Array(Math.ceil(totalSec * SR));
     let spedUp = 0;
-    const slowed = 0;
+    let slowed = 0;
+    let paceEvened = 0;
     let maxLate = 0;
     let pushed = 0;
     let pushedInChain = 0;
@@ -2258,10 +2327,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     takes.forEach((t, i) => {
       const p = plan[i];
       let pcm = t.pcm;
-      if (Math.abs(p.tempo - 1) > 0.012) {
-        pcm = changeTempo(pcm, p.tempo);
-        spedUp++;
-      }
+      // (the pace of the whole voice and the squeeze into its room, in one change)
+      const tempo = paceTempo[i] * p.tempo;
+      if (Math.abs(tempo - 1) > 0.012) pcm = changeTempo(pcm, tempo);
+      if (Math.abs(p.tempo - 1) > 0.012) spedUp++;
+      if (paceTempo[i] !== 1) paceEvened++;
+      if (tempo < 0.988) slowed++;
       maxLate = Math.max(maxLate, p.lateSec);
       if (p.lateSec > 0.05) {
         pushed++;
@@ -2276,7 +2347,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         else if (pcm.length - k < fade) g *= (pcm.length - k) / fade;
         master[off + k] += (pcm[k] / 32768) * g;
       }
-      const onClock = (sec: number) => Math.min(p.at + p.outDur, Math.max(p.at, p.at + (sec - t.t0) / p.tempo));
+      const onClock = (sec: number) => Math.min(p.at + p.outDur, Math.max(p.at, p.at + (sec - t.t0) / tempo));
       for (const c of t.cues) {
         const start = onClock(c.t0);
         const end = onClock(c.t1);
@@ -2342,6 +2413,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         cutsByWords,
         spedUp,
         slowed,
+        paceEvened,
         maxLateSec: Number(maxLate.toFixed(2)),
         pushed,
         pushedInChain,
@@ -2360,7 +2432,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     });
     job.done = job.total;
     job.step =
-      `Listo: ${blocks.length} grabaciones en ${takes.length} frases, cada una en el segundo de su frase en español${spedUp > 0 ? `, ${spedUp} algo más rápidas para caber` : ''}${pushed > 0 ? `, ${pushed} empujadas un poco` : ''}. Subtítulos al ritmo de la voz. ` +
+      `Listo: ${blocks.length} grabaciones en ${takes.length} frases, cada una en el segundo de su frase en español${spedUp > 0 ? `, ${spedUp} algo más rápidas para caber` : ''}${paceEvened > 0 ? `, ${paceEvened} llevadas al ritmo medio de la voz` : ''}${pushed > 0 ? `, ${pushed} empujadas un poco` : ''}. Subtítulos al ritmo de la voz. ` +
       (mixProblem ? 'Por ahora solo la voz: el audio completo saldrá cuando el video 16:9 se exporte otra vez.' : 'Audio completo con la música y los efectos guardado.');
   };
 
