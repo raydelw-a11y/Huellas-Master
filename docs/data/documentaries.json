@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-12T01:36:10.177Z",
+    "updatedAt": "2026-12-12T01:37:08.643Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -58,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797039370177",
+      "PROMPTS_RESTORED_AT": "1797039428643",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -7726,7 +7726,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:20 Deep atmospheric bass clarinet, low cello drone, and sparse metallic vibraphone]\n[01:05 Subtle Emotional Swell revealing the silver-dominated vault beneath 4 WTC]\n[01:50 Gentle rhythmic shift with muted piano and low strings for the 6:00 p.m. exodus and night shift]\n[02:35 Deep steady mechanical cello pulse inside the B-5 refrigeration plant]\n[02:57 Gentle 3s Fade-Out Outro]\n[End - 3:00]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, intriguing subterranean documentary underscore, deep resonant cello, warm bass clarinet, subtle metallic vibraphone harmonics, muted felt piano, low ambient analog synth pad, 76 BPM, secretive, wondrous, quietly industrial.",
         "explanation": "Tras una pausa sin música de 34 segundos (18:30–19:04) que subraya el contraste al bajar cuatro pisos bajo el edificio 4 WTC y presentar el depósito de ScotiaMocatta, esta pista acompaña el giro de las 935 toneladas de plata, el éxodo vespertino y el turno nocturno en la planta de refrigeración del río Hudson, retirándose en 22:04 para dejar desnuda la revelación de las compuertas nunca instaladas.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_06_Silver_Vaults_and_the_Midnight_Plant_(B-4_to_B-6).mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797039035843-7",
