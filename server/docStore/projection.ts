@@ -75,6 +75,8 @@ export interface TrackedFileDeps {
   /** this path's blob sha at HEAD and at origin/main in the checkout ('' when unknown) */
   gitBlobShas: () => string[];
   quarantine: (info: { file: string; sha: string; bytes: Buffer; reason: string }) => void;
+  /** shas already quarantined in an earlier run (persisted by the caller): not quarantined and reported again */
+  alreadyQuarantined?: (sha: string) => boolean;
   now?: () => number;
   settleMs?: number;
 }
@@ -127,7 +129,7 @@ export class TrackedFileWatcher {
       this.quarantinedShas.clear();
       return 'git';
     }
-    if (!this.quarantinedShas.has(sha)) {
+    if (!this.quarantinedShas.has(sha) && !this.deps.alreadyQuarantined?.(sha)) {
       this.quarantinedShas.add(sha);
       this.deps.quarantine({ file: this.file, sha, bytes, reason: 'Edición externa ignorada (archivo del repositorio)' });
     }

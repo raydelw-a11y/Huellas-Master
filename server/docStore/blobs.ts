@@ -3,15 +3,15 @@
  * The key is the full SHA-256 of the value's canonical JSON, so equal values are stored once (consecutive journal
  * lines share them: one line's new value is the next line's previous value).
  *
- * Durability at one fsync per new blob: the gzip is written to a temp name, fsynced and renamed, without a directory
- * fsync. If a crash loses the rename, the temp file is still there: `get` finds it, checks its hash and renames it.
- * The journal line that references a blob is appended (and fsynced) only after the blob's own fsync.
+ * Durability: the gzip is written to a temp name, fsynced and renamed; the directories that got a new blob are
+ * fsynced once per commit (syncNewDirs, called before the journal line that names them is appended). If a crash
+ * still loses a rename, the temp file is found by `get`, checked against its hash and renamed.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { canonicalJson } from '../../src/sync/core/canonical';
-import { faultCheck, gunzipText, gzipText, shouldSync, writeAllSync } from './fsx';
+import { faultCheck, fsyncDir, gunzipText, gzipText, shouldSync, writeAllSync } from './fsx';
 
 /** Values whose canonical JSON is longer than this go to a blob (inline otherwise). */
 export const INLINE_VALUE_LIMIT = 4096;
@@ -35,7 +35,16 @@ function sha256(text: string) {
 }
 
 export class BlobStore {
+  /** directories with a new entry since the last syncNewDirs() */
+  private newDirs = new Set<string>();
+
   constructor(private readonly dir: string) {}
+
+  /** Fsyncs the directories that got a new blob (and the store's blob dir when a subdirectory was created). */
+  syncNewDirs() {
+    for (const d of this.newDirs) fsyncDir(d);
+    this.newDirs.clear();
+  }
 
   private fileFor(sha: string): string {
     return path.join(this.dir, sha.slice(0, 2), `${sha}.json.gz`);
@@ -47,7 +56,10 @@ export class BlobStore {
     const file = this.fileFor(sha);
     if (fs.existsSync(file)) return sha;
     faultCheck('write', file);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (!fs.existsSync(path.dirname(file))) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      this.newDirs.add(this.dir);
+    }
     const tmp = `${file}.tmp.${process.pid}.${++tmpSeq}`;
     const data = gzipText(json);
     try {
@@ -59,6 +71,7 @@ export class BlobStore {
         fs.closeSync(fd);
       }
       fs.renameSync(tmp, file);
+      this.newDirs.add(path.dirname(file));
     } catch (err) {
       try {
         fs.unlinkSync(tmp);

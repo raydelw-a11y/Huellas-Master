@@ -4,9 +4,15 @@
  * difference other than `rev` is logged to doc-store/shadow/compare-<day>.jsonl. Any `updatedAt` difference counts
  * as unexplained.
  *
- * The shadow store lives in a throwaway temp directory, never in doc-store/: it writes no checkpoint, journal or
- * meta.json there, so P1.3's first boot is always a real first boot from the legacy file. It reads the real
- * tombstones (never writes them). After logging a difference the shadow is realigned to the legacy result, so one
+ * The shadow store keeps everything in memory (memoryOnly): no checkpoint, journal, blob, projection or meta.json
+ * anywhere, so P1.3's first boot is always a real first boot from the legacy file and nothing grows on disk. Only
+ * a doc the shadow drops is recorded, in a small temp folder (left by a killed process, it is removed at the next
+ * boot). It reads the real tombstones (never writes them).
+ *
+ * Writer bases: the docs a request first read (readDocumentaries, recorded in its context) are the BASE of what it
+ * writes, so the shadow runs the store's real three-way merge. Where the store would keep a value the legacy write
+ * set back (a concurrent change the stale whole-list writer reverted), the difference is `store-would-keep`: the
+ * bug class P1.3 fixes, logged with its paths. After logging a difference the shadow is realigned to the legacy result, so one
  * difference is logged once and later writes are compared on their own.
  *
  * Cost (measured on the real 9 MB file): the written text is cut into one slice per doc (~10 ms) and only docs whose
@@ -19,7 +25,7 @@ import path from 'node:path';
 import { diffLeaves, isPlainObject } from '../../src/sync/core/leaves';
 import { pathLabel } from '../../src/sync/core/paths';
 import { DocTombstones } from '../docTombstones';
-import { DocStore, stripForStore, type CommitCtx, type Doc } from './store';
+import { BASE, DocStore, stripForStore, type CommitCtx, type Doc } from './store';
 import type { Origin } from './journal';
 import { setNoSyncRoot } from './fsx';
 
@@ -51,10 +57,13 @@ export function splitPrettyList(text: string): string[] | null {
 
 export interface ShadowDiff {
   docId: string;
-  kind: 'doc-bytes' | 'updatedAt' | 'legacy-dropped-doc' | 'shadow-missing-doc' | 'shadow-error';
+  kind: 'doc-bytes' | 'updatedAt' | 'store-would-keep' | 'legacy-dropped-doc' | 'shadow-missing-doc' | 'shadow-error';
   paths?: string[];
   pathCount?: number;
   detail?: string;
+  /** three-way merge: leaves both sides changed, and writer changes that could not apply */
+  wouldConflict?: string[];
+  notApplied?: string[];
 }
 
 export interface ShadowStatus {
@@ -64,6 +73,8 @@ export interface ShadowStatus {
   docsCompared: number;
   differences: number;
   unexplainedUpdatedAt: number;
+  /** writes the store would have merged differently, keeping a change the legacy write set back */
+  wouldKeep: number;
   lastDifferenceAt: number | null;
   errors: number;
   lastError: string;
@@ -98,6 +109,7 @@ export class ShadowComparer {
       docsCompared: 0,
       differences: 0,
       unexplainedUpdatedAt: 0,
+      wouldKeep: 0,
       lastDifferenceAt: null,
       errors: 0,
       lastError: '',
@@ -134,6 +146,7 @@ export class ShadowComparer {
 
   /** Boots the shadow from the legacy list as it is now (in a fresh temp dir, without fsync). */
   boot(list: ReadonlyArray<unknown>, legacyRevision: number) {
+    this.removeStaleTempDirs();
     fs.rmSync(this.tmpDir, { recursive: true, force: true });
     fs.mkdirSync(this.tmpDir, { recursive: true });
     setNoSyncRoot(this.tmpDir);
@@ -146,6 +159,7 @@ export class ShadowComparer {
       now: this.now,
       log: (m) => this.log(m),
       timers: false,
+      memoryOnly: true,
     });
     const text = JSON.stringify(list, null, 2);
     this.store.boot({ readTrackedText: () => text, legacyRevision });
@@ -161,6 +175,39 @@ export class ShadowComparer {
     this.log(`modo comparación activo (${this.store.peekAll().length} documentales, sombra en ${this.tmpDir})`);
   }
 
+  /** Temp folders of shadows whose process is gone (killed before its exit listener ran). */
+  private removeStaleTempDirs() {
+    const root = path.dirname(this.tmpDir);
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(root).filter((n) => /^huellas-docstore-shadow-\d+$/.test(n));
+    } catch {
+      return;
+    }
+    for (const n of names) {
+      const pid = Number(n.slice('huellas-docstore-shadow-'.length));
+      if (pid === process.pid) continue;
+      let alive = true;
+      try {
+        process.kill(pid, 0);
+      } catch (e: any) {
+        alive = e?.code === 'EPERM';
+      }
+      if (!alive) {
+        try {
+          fs.rmSync(path.join(root, n), { recursive: true, force: true });
+        } catch {}
+      }
+    }
+  }
+
+  /** The shadow's docs now (frozen, shared): a request's first read records them as its writer base. */
+  baseSnapshot(): Map<string, unknown> {
+    const out = new Map<string, unknown>();
+    for (const d of this.store?.peekAll() || []) out.set(String(d.id), d);
+    return out;
+  }
+
   /** Removes the temp dir (process exit). */
   dispose() {
     try {
@@ -173,15 +220,15 @@ export class ShadowComparer {
   }
 
   /** Same as afterLegacyWriteText, from a list (tests). */
-  afterLegacyWrite(legacyList: ReadonlyArray<any>, origin: Origin): ShadowDiff[] {
-    return this.afterLegacyWriteText(JSON.stringify(legacyList, null, 2), origin);
+  afterLegacyWrite(legacyList: ReadonlyArray<any>, origin: Origin, bases?: Map<string, unknown>): ShadowDiff[] {
+    return this.afterLegacyWriteText(JSON.stringify(legacyList, null, 2), origin, bases);
   }
 
   /**
    * After a legacy write, with the exact text it wrote: commit the docs whose bytes changed to the shadow, then
    * compare them with what legacy wrote. Never throws (compare mode must not affect the legacy path).
    */
-  afterLegacyWriteText(text: string, origin: Origin): ShadowDiff[] {
+  afterLegacyWriteText(text: string, origin: Origin, bases?: Map<string, unknown>): ShadowDiff[] {
     const store = this.store;
     if (!store) return [];
     const t0 = performance.now();
@@ -229,9 +276,22 @@ export class ShadowComparer {
           store.undeleteDoc(d.id, { origin: { kind: 'server', actor: 'shadow-realign' } });
         }
       }
-      store.commitLegacyList(changed, ctx);
+      // The writer's base: the version this request first read, when it is not the current one (else the plain
+      // "writer is the result" path runs, as in legacy).
+      const threeWay = new Set<string>();
       const legacyById = new Map<string, any>();
-      for (const d of changed) legacyById.set(d.id, d);
+      for (const d of changed) {
+        legacyById.set(d.id, d);
+        const base = bases?.get(d.id);
+        if (base && base !== store.peek(d.id)) {
+          // A copy carries the BASE, so the legacy doc itself stays as written (it is compared below).
+          const withBase = { ...d, [BASE]: base };
+          threeWay.add(d.id);
+          legacyById.set(d.id, d);
+          changed[changed.indexOf(d)] = withBase;
+        }
+      }
+      const res = store.commitLegacyList(changed, ctx);
       for (const [id, legacyDoc] of legacyById) {
         if (this.realTombstones.has(id)) continue;
         this.stats.docsCompared++;
@@ -246,10 +306,19 @@ export class ShadowComparer {
         if (legacyText === shadowText) continue;
         const ops = diffLeaves(stripForStore(legacyDoc), stripForStore(shadowNoRev));
         const paths = ops.map((o) => pathLabel(o.p));
-        const kind: ShadowDiff['kind'] = paths.includes('updatedAt') ? 'updatedAt' : 'doc-bytes';
-        diffs.push({ docId: id, kind, paths: paths.slice(0, 20), pathCount: paths.length, detail: ops.length ? undefined : 'solo orden de claves o bytes' });
-        // Realign: the legacy result is what is on disk.
+        const kind: ShadowDiff['kind'] =
+          threeWay.has(id) && ops.length ? 'store-would-keep' : paths.includes('updatedAt') ? 'updatedAt' : 'doc-bytes';
+        const diff: ShadowDiff = { docId: id, kind, paths: paths.slice(0, 20), pathCount: paths.length };
+        if (!ops.length) diff.detail = 'solo orden de claves o bytes';
+        const wc = res.wouldConflict.filter((w) => w.docId === id).map((w) => pathLabel(w.path));
+        const na = res.skipped.filter((w) => w.docId === id).map((w) => `${pathLabel(w.path)} (${w.reason})`);
+        if (wc.length) diff.wouldConflict = wc.slice(0, 20);
+        if (na.length) diff.notApplied = na.slice(0, 20);
+        diffs.push(diff);
+        // Realign: the legacy result is what is on disk (content first, then its exact bytes).
         store.commitLegacyList([legacyDoc], { origin: { kind: 'server', actor: 'shadow-realign' } });
+        const after = store.peek(id);
+        if (after && JSON.stringify(stripRev(after), null, 2) !== legacyText) store.adoptForCompare(id, legacyDoc);
       }
       // Docs the shadow keeps but the legacy list no longer has (the legacy writer dropped them).
       for (const d of store.peekAll()) {
@@ -270,6 +339,7 @@ export class ShadowComparer {
     if (diffs.length) {
       this.stats.differences += diffs.length;
       this.stats.unexplainedUpdatedAt += diffs.filter((d) => d.kind === 'updatedAt').length;
+      this.stats.wouldKeep += diffs.filter((d) => d.kind === 'store-would-keep').length;
       this.stats.lastDifferenceAt = this.now();
       // The same difference repeating on every write is logged at most once an hour (still counted).
       const fresh = diffs.filter((d) => {

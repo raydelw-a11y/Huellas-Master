@@ -2,7 +2,9 @@
  * Who wrote what (sync plan §3.7). One AsyncLocalStorage context per request, set right AFTER the body parsers
  * (express.json calls next() from the stream's 'end' callback, outside any earlier als.run), so the journal
  * records the writer of every leaf without touching the 29 legacy call sites. Timers and jobs run under
- * `runAsActor('server:<name>', …)`. Pure helpers plus the middleware; no imports from server.ts.
+ * `runAsActor('server:<name>', …)`. A timer armed inside a request inherits its context; once the reply is sent,
+ * what runs there is a background job (`server:after-reply`), never the request's writer. Pure helpers plus the
+ * middleware; no imports from server.ts.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
@@ -25,6 +27,10 @@ export interface RequestCtx {
   /** a body may say it is an agent, never a tab */
   agentName?: string;
   extension?: boolean;
+  /** set when the reply was sent (or the connection closed): later work in this context is a background job */
+  replied?: boolean;
+  /** compare mode: the shadow's docs as this request first read them (the writer's base, P1.2) */
+  shadowBases?: Map<string, unknown>;
 }
 
 const als = new AsyncLocalStorage<RequestCtx>();
@@ -95,8 +101,17 @@ export function buildRequestCtx(req: {
 }
 
 /** Express middleware: register right after the body parsers. */
-export function originMiddleware(req: any, _res: unknown, next: () => void) {
-  als.run(buildRequestCtx(req), next);
+export function originMiddleware(req: any, res: any, next: () => void) {
+  const ctx = buildRequestCtx(req);
+  if (res && typeof res.once === 'function') {
+    const done = () => {
+      ctx.replied = true;
+      ctx.shadowBases = undefined;
+    };
+    res.once('finish', done);
+    res.once('close', done);
+  }
+  als.run(ctx, next);
 }
 
 export function currentRequestCtx(): RequestCtx | undefined {
@@ -114,6 +129,12 @@ export function runWithCtx<T>(ctx: RequestCtx, fn: () => T): T {
 /** The journal origin for a context (or for code running outside any request: the server itself). */
 export function originFromCtx(ctx: RequestCtx | undefined, fallbackKind: OriginKind = 'server'): Origin {
   if (!ctx) return { kind: fallbackKind, actor: 'server' };
+  if (ctx.replied) {
+    // A timer or job armed by a request, running after its reply (e.g. the GitHub push timer re-armed by a PUT).
+    const origin: Origin = { kind: 'job', actor: 'server:after-reply' };
+    if (ctx.route) origin.route = `${ctx.method || ''} ${ctx.route}`.trim();
+    return origin;
+  }
   let kind: OriginKind;
   if (ctx.actor.startsWith('server:')) kind = 'job';
   else if (ctx.extension) kind = 'extension';

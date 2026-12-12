@@ -936,6 +936,11 @@ function readDocumentaries(): any[] {
   } catch (e) {
     console.error('Error normalizing documentaries.json headers:', e);
   }
+  // Compare mode (P1.2): the first read of a request is the base of what it writes later.
+  if (docShadow) {
+    const reqCtx = currentRequestCtx();
+    if (reqCtx && reqCtx.route && !reqCtx.replied && !reqCtx.shadowBases) reqCtx.shadowBases = docShadow.baseSnapshot();
+  }
   // A deleted documentary is never handed to anyone (routes, merges, jobs), so no writer can bring it back.
   return data.filter((d: any) => !docTombstones.has(d?.id));
 }
@@ -1643,10 +1648,13 @@ function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
     // Compare mode (P1.2): the bytes written above, compared off the reply path. Never affects the legacy write.
     const shadow = docShadow;
     const writtenJson = jsonStr;
-    const origin = originFromCtx(currentRequestCtx());
+    const reqCtx = currentRequestCtx();
+    const origin = originFromCtx(reqCtx);
+    // What this request first read is the writer's base: the shadow runs the store's three-way merge on it.
+    const bases = reqCtx && !reqCtx.replied ? reqCtx.shadowBases : undefined;
     setImmediate(() => {
       try {
-        shadow.afterLegacyWriteText(writtenJson, origin);
+        shadow.afterLegacyWriteText(writtenJson, origin, bases);
       } catch (e: any) {
         console.warn('[DocStore] compare:', e?.message || e);
       }

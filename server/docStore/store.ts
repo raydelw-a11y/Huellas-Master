@@ -2,11 +2,13 @@
  * The document store (sync plan §3): every write goes through one synchronous commit; the journal keeps every
  * leaf change with its previous and new value; per-doc checkpoints and the live projection are derived.
  * Importing this module has no side effects; server.ts only wires it (P1.2/P1.3). Synchronous throughout: no await
- * between reading the base and committing (I7).
+ * between reading the base and committing (I7). The only effect of importing it: SHA-256 comes from node:crypto
+ * (the pure one in canonical.ts stays for the browser; the parity test checks both agree).
  */
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
-import { canonicalJson, hashText, hashValue, NonFiniteNumberError } from '../../src/sync/core/canonical';
+import { canonicalJson, hashText, hashValue, NonFiniteNumberError, setSha256Hex } from '../../src/sync/core/canonical';
 import { diffLeaves, isPlainObject, leafReader, type LeafOp } from '../../src/sync/core/leaves';
 import { alignKeyOrder, applyOps, invertOps, lineOpKind } from '../../src/sync/core/apply';
 import { pathKey, type Path } from '../../src/sync/core/paths';
@@ -18,6 +20,8 @@ import { buildProjectionText, gitBlobSha, prettyDocJson, sameStamp, sha256Hex, s
 import { BURST_GAP_MS, burstKeyOf, compactAll } from './compact';
 import { ensureDir, gzipText, isEnospc, readTextIfExists, writeAtomicDurable } from './fsx';
 import { DocTombstones } from '../docTombstones';
+
+setSha256Hex((text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex'));
 
 export type Doc = Record<string, unknown>;
 
@@ -87,6 +91,11 @@ export interface StoreOptions {
   ballastBytes?: number;
   /** owner alerts (ntfy, macOS notification, /api/status) */
   onAlert?: (kind: 'disk-full' | 'disk-guard' | 'degraded' | 'external-edit', message: string) => void;
+  /**
+   * Compare mode's shadow (P1.2): everything in memory. No checkpoint, journal, blob, projection or meta.json is
+   * written (only tombstones, if the shadow drops a doc), and no leaf index is kept.
+   */
+  memoryOnly?: boolean;
 }
 
 export interface SeedSource {
@@ -293,7 +302,6 @@ export class DocStore {
   private projectionDirty = false;
   private lastProjection: { hash: string; stamp: FileStamp | null } | null = null;
   private pendingExternal: { hash: string; since: number } | null = null;
-  private pendingIndexLines: JournalLine[] = [];
   private readonly checkpointDebouncer: Debouncer;
   private readonly projectionDebouncer: Debouncer;
 
@@ -575,16 +583,18 @@ export class DocStore {
   // journal encoding
   // -------------------------------------------------------------------------------------------------------------
 
-  private encodeOp(op: LeafOp, at?: { docId: string; burstKey: string; at: number }): JournalOp {
+  private encodeOp(op: LeafOp, at?: { docId: string; burstKey: string; at: number; marked: boolean }): JournalOp {
     const jop: JournalOp = { p: op.p, k: op.k, ph: hashValue(op.pv), nh: hashValue(op.nv) };
-    if (op.lk) jop.lk = op.lk;
-    // Disk guard (§3.3): a large previous value that only continues a burst (the same origin changed this path
-    // less than 10 minutes ago and left exactly this value) is written hash-only right away; compaction would drop
-    // it anyway. Replay never needs previous values.
+    // A line op always says what it does, whoever built it (never inferred later from the values left).
+    if (op.k === 'line') jop.lk = op.lk ?? lineOpKind(op);
+    // Disk guard (§3.3): a large previous value that only continues a burst is written hash-only right away;
+    // compaction would drop it anyway, and replay never needs previous values. "Continues" is stricter than
+    // compaction's rule: the doc's previous commit was by the same origin less than 10 minutes ago, neither is a
+    // marked line, and it left exactly this value (so nothing touched the path, or one around it, in between).
     let pvHashOnly = false;
-    if (this.storeWarningText && op.pv !== undefined && at) {
-      const last = this.lastOps.get(`${at.docId}\u0000${pathKey(op.p)}`);
-      if (last && last.burstKey === at.burstKey && at.at - last.at < BURST_GAP_MS && last.nh === jop.ph) {
+    if (this.storeWarningText && op.pv !== undefined && at && !at.marked) {
+      const last = this.lastDocCommit.get(at.docId);
+      if (last && !last.marked && last.burstKey === at.burstKey && at.at - last.at < BURST_GAP_MS && last.nh.get(pathKey(op.p)) === jop.ph) {
         pvHashOnly = canonicalJson(op.pv).length > INLINE_VALUE_LIMIT;
       }
     }
@@ -605,8 +615,8 @@ export class DocStore {
     return op;
   }
 
-  /** The last change of each path (disk guard), updated after every append. */
-  private lastOps = new Map<string, { burstKey: string; at: number; nh: string }>();
+  /** Each doc's last commit (disk guard), updated after every append. */
+  private lastDocCommit = new Map<string, { burstKey: string; at: number; marked: boolean; nh: Map<string, string> }>();
 
   // -------------------------------------------------------------------------------------------------------------
   // boot
@@ -636,9 +646,10 @@ export class DocStore {
     });
     if (!check.ok) throw new SeedRefusedError(check.reasons);
 
-    // Leftovers of an earlier first boot that never wrote meta.json are moved aside, never reused.
+    // Leftovers of an earlier first boot that never wrote meta.json are moved aside, never reused (blobs with
+    // them: only the retired journal names them).
     let retiredDir: string | undefined;
-    const leftovers = ['docs', 'journal'].filter((d) => fs.existsSync(path.join(this.opts.storeDir, d)));
+    const leftovers = this.opts.memoryOnly ? [] : ['docs', 'journal', 'blobs'].filter((d) => fs.existsSync(path.join(this.opts.storeDir, d)));
     if (leftovers.length) {
       retiredDir = path.join(this.opts.storeDir, `retired-${this.now()}`);
       ensureDir(retiredDir);
@@ -646,9 +657,9 @@ export class DocStore {
       this.log(`primer arranque: restos de un intento anterior movidos a ${retiredDir}`);
     }
 
-    this.opts.backup?.('primer-arranque-almacen', seedText);
+    if (!this.opts.memoryOnly) this.opts.backup?.('primer-arranque-almacen', seedText);
     let projection: BootReport['projection'] = 'ok';
-    if (liveText === null) {
+    if (liveText === null && !this.opts.memoryOnly) {
       writeAtomicDurable(this.opts.projectionPath, seedText);
       projection = 'created';
     }
@@ -667,10 +678,10 @@ export class DocStore {
     seq = list.length ? seq + list.length - 1 : seq;
     this.seqValue = seq;
 
-    for (const [docId, e] of this.docs) {
+    for (const [docId, e] of this.opts.memoryOnly ? [] : this.docs) {
       this.checkpoints.write({ docId, rev: e.rev, docHash: e.hash, savedAt: now, doc: e.doc as Doc });
     }
-    for (const [docId, e] of this.docs) {
+    for (const [docId, e] of this.opts.memoryOnly ? [] : this.docs) {
       this.journal.append({
         seq: e.rev,
         rev: e.rev,
@@ -756,7 +767,7 @@ export class DocStore {
       const jr = this.journal.readDoc(docId);
       // seq never goes below any rev the journal holds, deleted docs included (§2.1).
       for (const l of jr.lines) maxSeq = Math.max(maxSeq, l.seq);
-      if (this.tombstones.has(docId)) continue;
+      // Repairs first, deleted docs too (an undelete appends to this file later).
       for (const t of jr.torn) {
         tornTails++;
         if (opts.repair) this.journal.repairTornTail(t.file);
@@ -764,62 +775,62 @@ export class DocStore {
       }
       // A whole last line without its newline would have the next append glued onto it.
       if (opts.repair) for (const f of jr.unterminated) this.journal.terminate(f);
-      if (jr.corrupt.length) {
-        this.unavailable.set(docId, { error: `diario dañado (${jr.corrupt.map((c) => `${path.basename(c.file)}:${c.lineNo}`).join(', ')})` });
-        continue;
+      if (this.tombstones.has(docId)) continue;
+      // Per doc: anything that goes wrong (a missing blob, …) makes only this doc unavailable (§3.4).
+      try {
+        this.loadOneDoc(docId, jr, opts);
+      } catch (err) {
+        this.unavailable.set(docId, { error: `no se pudo reconstruir (${String((err as any)?.message || err).slice(0, 200)})` });
       }
-      const cpRead = this.checkpoints.read(docId);
-      let doc: Doc | null = null;
-      let rev = 0;
-      if (cpRead.ok) {
-        doc = stripForStore(cpRead.cp.doc);
-        rev = cpRead.cp.rev;
-        maxSeq = Math.max(maxSeq, rev);
-        if (cpRead.source === 'bak') this.log(`${docId}: punto de control dañado, se usó la copia .bak (${cpRead.error})`);
-      } else if (cpRead.error !== 'no existe') {
-        this.unavailable.set(docId, { error: `punto de control ilegible (${cpRead.error})` });
-        continue;
-      }
-      const replay = jr.lines.filter((l) => l.rev > rev);
-      const lastStructural = [...replay].reverse().find((l) => l.mark === 'create' || l.mark === 'undelete' || l.mark === 'delete');
-      if (lastStructural?.mark === 'delete') continue; // deleted (its checkpoint is gone on purpose)
-      if (!doc && !lastStructural) {
-        if (replay.length) this.unavailable.set(docId, { error: 'sin punto de control ni creación en el diario' });
-        continue;
-      }
-      let failed = '';
-      for (const line of replay) {
-        if (line.mark === 'delete') {
-          doc = null;
-          rev = line.rev;
-          continue;
-        }
-        if (line.mark === 'create' || line.mark === 'undelete') doc = {};
-        if (!doc) continue;
-        // Replay needs every new value above the checkpoint; compaction never drops those, so this is damage.
-        if (line.ops.some((o) => o.dropped?.includes('nv') || (o.k === 'line' && !o.lk && o.dropped?.length))) {
-          failed = `la línea ${line.seq} no tiene sus valores (compactada por encima del punto de control)`;
-          break;
-        }
-        const ops = line.ops.map((j) => this.decodeOp(j));
-        const res = applyOps(doc, ops);
-        if (res.skipped.length) {
-          failed = `la línea ${line.seq} no se pudo aplicar (${res.skipped[0].reason})`;
-          break;
-        }
-        doc = res.doc;
-        rev = line.rev;
-      }
-      if (failed) {
-        this.unavailable.set(docId, { error: failed });
-        continue;
-      }
-      if (!doc) continue;
-      const entry = this.makeEntry({ ...doc, rev }, rev);
-      this.docs.set(docId, entry);
-      if (replay.length && opts.repair) this.dirtyCheckpoints.add(docId);
     }
     return { maxSeq, tornTails };
+  }
+
+  private loadOneDoc(docId: string, jr: ReturnType<Journal['readDoc']>, opts: { repair: boolean }) {
+    if (jr.corrupt.length) {
+      this.unavailable.set(docId, { error: `diario dañado (${jr.corrupt.map((c) => `${path.basename(c.file)}:${c.lineNo}`).join(', ')})` });
+      return;
+    }
+    const cpRead = this.checkpoints.read(docId);
+    let doc: Doc | null = null;
+    let rev = 0;
+    if (cpRead.ok) {
+      doc = stripForStore(cpRead.cp.doc);
+      rev = cpRead.cp.rev;
+      if (cpRead.source === 'bak') this.log(`${docId}: punto de control dañado, se usó la copia .bak (${cpRead.error})`);
+    } else if (cpRead.error !== 'no existe') {
+      this.unavailable.set(docId, { error: `punto de control ilegible (${cpRead.error})` });
+      return;
+    }
+    let replay = jr.lines.filter((l) => l.rev > rev);
+    const structural = (l: JournalLine) => l.mark === 'create' || l.mark === 'undelete' || l.mark === 'delete';
+    const lastStructural = [...replay].reverse().find(structural);
+    if (lastStructural?.mark === 'delete') return; // deleted (its checkpoint is gone on purpose)
+    if (!doc && !lastStructural) {
+      if (replay.length) this.unavailable.set(docId, { error: 'sin punto de control ni creación en el diario' });
+      return;
+    }
+    // A creation or undelete holds every field: replay starts there (what came before it no longer matters).
+    if (lastStructural) replay = replay.slice(replay.indexOf(lastStructural));
+    for (const line of replay) {
+      if (line.mark === 'create' || line.mark === 'undelete') doc = {};
+      if (!doc) continue;
+      // Replay needs every new value above the checkpoint; compaction never drops those, so this is damage.
+      if (line.ops.some((o) => o.dropped?.includes('nv') || (o.k === 'line' && !o.lk && o.dropped?.length))) {
+        this.unavailable.set(docId, { error: `la línea ${line.seq} no tiene sus valores (compactada por encima del punto de control)` });
+        return;
+      }
+      const res = applyOps(doc, line.ops.map((j) => this.decodeOp(j)));
+      if (res.skipped.length) {
+        this.unavailable.set(docId, { error: `la línea ${line.seq} no se pudo aplicar (${res.skipped[0].reason})` });
+        return;
+      }
+      doc = res.doc;
+      rev = line.rev;
+    }
+    if (!doc) return;
+    this.docs.set(docId, this.makeEntry({ ...doc, rev }, rev));
+    if (replay.length && opts.repair) this.dirtyCheckpoints.add(docId);
   }
 
   /** §3.4 step 4: a projection edited while the server was down is quarantined (or imported after a rollback). */
@@ -873,9 +884,12 @@ export class DocStore {
    * the ballast and retries like one on the journal.
    */
   private appendWithBallast(line: JournalLine, ops: LeafOp[]) {
-    const at = { docId: line.docId, burstKey: burstKeyOf(line), at: line.at };
+    if (this.opts.memoryOnly) return;
+    const at = { docId: line.docId, burstKey: burstKeyOf(line), at: line.at, marked: !!line.mark };
     const write = () => {
       line.ops = ops.map((o) => this.encodeOp(o, at));
+      // A new blob's directory entry is on disk before the journal line that names it.
+      this.blobs.syncNewDirs();
       this.journal.append(line);
     };
     try {
@@ -896,7 +910,7 @@ export class DocStore {
     current: Entry | undefined,
     next: Doc | null,
     ctx: CommitCtx,
-    opts: { mark?: JournalMark; notes?: string[]; legacy?: boolean } = {}
+    opts: { mark?: JournalMark; notes?: string[]; legacy?: boolean; canon?: string } = {}
   ): { status: 'applied' | 'noop'; rev: number } {
     let draft = next;
     const notes = [...(opts.notes || [])];
@@ -905,7 +919,7 @@ export class DocStore {
       draft = stripForStore(r.doc);
       if (r.notes?.length) notes.push(...r.notes);
     }
-    const nextCanon = draft ? canonicalJson(draft) : '';
+    const nextCanon = draft ? (draft === next && opts.canon !== undefined ? opts.canon : canonicalJson(draft)) : '';
     if (current && draft && nextCanon === current.canon && !opts.mark) return { status: 'noop', rev: current.rev };
     const before = current ? stripForStore(current.doc) : {};
     // A delete journals the removal of every field, so docAtRev can rebuild the doc before it (exact undo).
@@ -939,8 +953,14 @@ export class DocStore {
     }
     this.seqValue = rev;
     if (this.meta) this.meta.seq = rev;
-    const bk = burstKeyOf(line);
-    for (const jop of line.ops) this.lastOps.set(`${docId}\u0000${pathKey(jop.p)}`, { burstKey: bk, at: line.at, nh: jop.nh });
+    if (!this.opts.memoryOnly) {
+      this.lastDocCommit.set(docId, {
+        burstKey: burstKeyOf(line),
+        at: line.at,
+        marked: !!line.mark,
+        nh: new Map(line.ops.map((jop) => [pathKey(jop.p), jop.nh])),
+      });
+    }
     if (draft) {
       this.docs.set(docId, this.makeEntry({ ...draft, rev }, rev, nextCanon));
       this.dirtyCheckpoints.add(docId);
@@ -948,8 +968,8 @@ export class DocStore {
       this.docs.delete(docId);
       this.dirtyCheckpoints.delete(docId);
     }
-    if (this.index.ready) this.index.addLine(line);
-    else this.pendingIndexLines.push(line);
+    // Before the index is built (after listen) nothing is kept: buildIndex reads every line from disk.
+    if (this.index.ready && !this.opts.memoryOnly) this.index.addLine(line);
     this.projectionDirty = true;
     this.checkpointDebouncer.schedule();
     this.projectionDebouncer.schedule();
@@ -1016,6 +1036,18 @@ export class DocStore {
           continue;
         }
         if (writerCanon === cur.canon) {
+          // Same content in another top-level key order: the stored doc takes the writer's order, as the file has
+          // it today (nothing changed, so no journal line).
+          const curKeys = Object.keys(cur.doc).filter((k) => k !== 'rev').join('\u0000');
+          if (Object.keys(writer).join('\u0000') !== curKeys) {
+            this.docs.set(id, this.makeEntry({ ...writer, rev: cur.rev }, cur.rev, cur.canon));
+            if (!this.opts.memoryOnly) {
+              this.dirtyCheckpoints.add(id);
+              this.projectionDirty = true;
+              this.checkpointDebouncer.schedule();
+              this.projectionDebouncer.schedule();
+            }
+          }
           out.unchanged++;
           continue;
         }
@@ -1056,7 +1088,7 @@ export class DocStore {
         }
         // Legacy mode keeps the writer's updatedAt (§2.1); now only when it is missing or invalid.
         if (!validIsoDate(next.updatedAt)) next = { ...next, updatedAt: new Date(this.now()).toISOString() };
-        const r = this.commitDoc(id, cur, next, ctx, { notes, legacy: true });
+        const r = this.commitDoc(id, cur, next, ctx, { notes, legacy: true, canon: next === writer ? writerCanon : undefined });
         if (r.status === 'applied') out.changed.push({ docId: id, rev: r.rev });
         else out.unchanged++;
       } catch (err) {
@@ -1136,6 +1168,17 @@ export class DocStore {
     }
   }
 
+  /**
+   * Compare mode only (memoryOnly): the shadow takes the legacy doc's exact bytes when the content is already equal
+   * (nested key order), so one difference is reported once.
+   */
+  adoptForCompare(id: string, raw: unknown) {
+    if (!this.opts.memoryOnly) throw new Error('adoptForCompare: solo para la sombra del modo comparación');
+    const cur = this.docs.get(id);
+    if (!cur) return;
+    this.docs.set(id, this.makeEntry({ ...stripForStore(raw), rev: cur.rev }, cur.rev));
+  }
+
   /** A new doc (create and duplicate routes). Refuses a tombstoned or existing id. */
   createDoc(doc: Doc, ctx: CommitCtx): OpsCommitResult {
     this.assertBooted();
@@ -1172,6 +1215,8 @@ export class DocStore {
     try {
       this.commitDoc(id, cur, null, ctx, { mark: 'delete' });
     } catch (err) {
+      // Taken back as an undelete: tombstones are merged as an on-disk union, so an entry can only be outweighed,
+      // never removed. Publishing "undeleted" for a doc no device deleted is harmless; the deleted/ copy stays.
       this.tombstones.undelete(id);
       throw err;
     }
@@ -1188,14 +1233,27 @@ export class DocStore {
     if (this.pausedReason) throw new StoreUnavailableError(`escrituras en pausa: ${this.pausedReason}`);
     if (this.docs.has(id) && !this.tombstones.has(id)) return { status: 'rejected' };
     if (!this.tombstones.has(id)) return { status: 'unknown' };
+    this.recordRemoteDelete(id);
     let content: unknown = this.tombstones.newestKeptContent(id);
     if (!isPlainObject(content)) content = this.contentBeforeLastDelete(id);
     if (!isPlainObject(content)) return { status: 'unknown' };
     const stored: Doc = { ...stripForStore(content), updatedAt: new Date(this.now()).toISOString() };
-    const cur = this.docs.get(id); // still in memory when the delete was ingested from GitHub
-    const r = this.commitDoc(id, cur, stored, ctx, { mark: 'undelete' });
+    // From nothing: the undelete line holds every field (replay restarts the doc there).
+    const r = this.commitDoc(id, undefined, stored, ctx, { mark: 'undelete' });
     this.tombstones.undelete(id);
     return { status: r.status === 'noop' ? 'applied' : r.status, rev: r.rev };
+  }
+
+  /**
+   * A delete ingested from GitHub (DocTombstones.ingestRemote) hides the doc at once; this journals it (every field
+   * removed) and drops it from memory and checkpoints. P1.3 calls it after each ingest; undelete calls it too.
+   */
+  recordRemoteDelete(id: string, ctx: CommitCtx = { origin: { kind: 'github-pull', actor: 'store:remote-tombstone' } }): boolean {
+    const cur = this.docs.get(id);
+    if (!cur || !this.tombstones.has(id)) return false;
+    this.commitDoc(id, cur, null, ctx, { mark: 'delete' });
+    this.checkpoints.remove(id);
+    return true;
   }
 
   /** The doc right before its last journaled delete (the delete line holds every field). */
@@ -1309,8 +1367,6 @@ export class DocStore {
     const lines: JournalLine[] = [];
     for (const id of this.journal.docIds()) lines.push(...this.journal.readDoc(id).lines);
     this.index.build(lines, this.now());
-    // Commits made while it was building were already read from disk; nothing to add twice.
-    this.pendingIndexLines = [];
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -1319,6 +1375,7 @@ export class DocStore {
 
   flushCheckpoints() {
     this.checkpointDebouncer.cancel();
+    if (this.opts.memoryOnly) return;
     for (const docId of [...this.dirtyCheckpoints]) {
       const e = this.docs.get(docId);
       if (!e) {
@@ -1342,6 +1399,7 @@ export class DocStore {
   }
 
   private writeProjectionNow() {
+    if (this.opts.memoryOnly) return;
     const text = this.projectionText();
     writeAtomicDurable(this.opts.projectionPath, text);
     const hash = sha256Hex(text);
@@ -1369,7 +1427,7 @@ export class DocStore {
   }
 
   saveMeta() {
-    if (!this.meta) return;
+    if (!this.meta || this.opts.memoryOnly) return;
     this.meta.seq = this.seqValue;
     writeAtomicDurable(this.metaPath, JSON.stringify(this.meta));
   }
@@ -1550,9 +1608,12 @@ export class DocStore {
     // A second `off` boot in a row: the legacy writer wrote since the last export (the file is not one the store
     // wrote). Rebuilding would throw its edits away, so the file stays as it is, and so does legacyBase.
     const current = readTextIfExists(opts.projectionPath);
-    if (!target && meta.lastWriter === 'legacy' && meta.legacyBase && current !== null) {
+    if (meta.lastWriter === 'legacy' && meta.legacyBase && current !== null) {
       const curHash = sha256Hex(current);
       if (!(meta.projectionHashes || []).some((r) => r.hash === curHash)) {
+        if (target) {
+          throw new Error('el modo antiguo guardó cambios después de la última exportación: arranca en `on` para importarlos (o exporta sin destino)');
+        }
         let docs = 0;
         try {
           docs = (JSON.parse(current) as unknown[]).length;
@@ -1680,22 +1741,47 @@ export class DocStore {
     }
     const prefixes = opts.paths.map((p) => pathKey(p));
     const byDoc = new Map<string, LeafOp[]>();
+    const results: Record<string, OpsCommitResult> = {};
     for (const it of proposal.items) {
       const k = pathKey(it.path);
       if (!prefixes.some((p) => k === p || k.startsWith(`${p}/`))) continue;
       if (it.direction === 'new-doc') continue;
-      const op: LeafOp = { ...it.op, pv: it.current };
-      if (op.pv === undefined) delete op.pv;
+      const op = foreignOpAgainst(it.op, it.current);
+      if (!op) {
+        results[it.docId] = { status: 'rejected', skipped: [{ path: it.path, reason: 'element-replace-unsupported' }] };
+        continue;
+      }
       const list = byDoc.get(it.docId) || [];
       list.push(op);
       byDoc.set(it.docId, list);
     }
-    const results: Record<string, OpsCommitResult> = {};
     for (const [docId, ops] of byDoc) {
+      if (results[docId]) continue;
       results[docId] = this.commitDocOps(docId, ops, { ...ctx, origin: { ...ctx.origin, kind: 'external-import' } }, { mode: 'checked' });
     }
     return results;
   }
+}
+
+/**
+ * The op that takes a leaf from `current` (its value when the proposal was made) to the file's value, whatever kind
+ * the base→file op was: a line the file adds that current already has is a replace, and so on. null for a whole
+ * collection element that both have with different contents (not supported: change its fields instead).
+ */
+function foreignOpAgainst(op: LeafOp, current: unknown): LeafOp | null {
+  const out: LeafOp = { k: op.k, p: op.p };
+  if (current !== undefined) out.pv = current;
+  if (op.nv !== undefined) out.nv = op.nv;
+  if (op.after !== undefined) out.after = op.after;
+  if (op.k === 'line') {
+    out.lk = op.nv === undefined ? 'delete' : current === undefined ? 'insert' : 'replace';
+  } else if (op.k === 'set' || op.k === 'del') {
+    out.k = op.nv === undefined ? 'del' : 'set';
+  } else if (op.k === 'insert' || op.k === 'remove') {
+    if (op.nv !== undefined && current !== undefined) return null;
+    out.k = op.nv === undefined ? 'remove' : 'insert';
+  }
+  return out;
 }
 
 export interface ForeignProposal {

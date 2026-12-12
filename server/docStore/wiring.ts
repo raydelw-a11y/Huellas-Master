@@ -51,26 +51,27 @@ export function startCompareMode(opts: {
   if (opts.mode === 'on') log('sync.docStore = "on" todavía no está instalado (llega en P1.3): se usa el modo comparación');
   const onExit = opts.onExit || ((fn: () => void) => process.on('exit', fn));
   let ownerLock: CompareStart['ownerLock'] = 'worktree';
-  if (opts.isMainCheckout) {
-    const lock = acquireOwnerLock({
-      storeDir: opts.storeDir,
-      checkoutPath: opts.checkoutPath,
-      isMain: true,
-      storeVersion: STORE_VERSION,
-      probes: opts.probes,
-      log,
-    });
-    if (lock.ok === false) {
-      const owner = 'owner' in lock ? lock.owner : undefined;
-      const msg = `El almacén de documentales ya lo usa otro servidor de esta carpeta (pid ${owner?.pid}); el modo comparación no arranca`;
-      log(msg);
-      opts.alert?.(msg);
-      return { shadow: null, mode: 'compare', ownerLock: 'refused', error: msg };
-    }
-    ownerLock = 'taken';
-    onExit(() => releaseOwnerLock(opts.storeDir));
-  }
+  // Everything inside the try: a lock error (EACCES, ENOSPC, a busy mutex) only logs, the server keeps serving.
   try {
+    if (opts.isMainCheckout) {
+      const lock = acquireOwnerLock({
+        storeDir: opts.storeDir,
+        checkoutPath: opts.checkoutPath,
+        isMain: true,
+        storeVersion: STORE_VERSION,
+        probes: opts.probes,
+        log,
+      });
+      if (lock.ok === false) {
+        const owner = 'owner' in lock ? lock.owner : undefined;
+        const msg = `El almacén de documentales ya lo usa otro servidor de esta carpeta (pid ${owner?.pid}); el modo comparación no arranca`;
+        log(msg);
+        opts.alert?.(msg);
+        return { shadow: null, mode: 'compare', ownerLock: 'refused', error: msg };
+      }
+      ownerLock = 'taken';
+      onExit(() => releaseOwnerLock(opts.storeDir));
+    }
     const shadow =
       opts.makeShadow?.() || new ShadowComparer({ storeDir: opts.storeDir, realTombstones: opts.realTombstones, log: (m) => log(`compare: ${m}`) });
     shadow.boot(opts.readLegacyList(), opts.legacyRevision);

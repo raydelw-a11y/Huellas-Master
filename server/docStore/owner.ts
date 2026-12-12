@@ -105,7 +105,8 @@ function withMutex<T>(storeDir: string, now: () => number, fn: () => T): T {
       fs.mkdirSync(dir);
       break;
     } catch (e: any) {
-      if (e?.code !== 'EEXIST' || attempt >= 1) throw new Error('el candado del dueño está ocupado por otro arranque');
+      if (e?.code !== 'EEXIST') throw e; // EACCES, ENOSPC…: the real error, not "busy"
+      if (attempt >= 1) throw new Error('el candado del dueño está ocupado por otro arranque');
       let age = 0;
       try {
         age = now() - fs.statSync(dir).mtimeMs;
