@@ -48,7 +48,7 @@
     "_v10_9x16_captionBottom20": true,
     "_v11_profile_ratio_repair": true
   },
-  "updatedAt": "2026-12-12T03:03:04.358Z",
+  "updatedAt": "2026-12-12T04:23:58.736Z",
   "overlayStyles": {
     "logoScalePct": 5,
     "logoOpacity": 95,
@@ -393,7 +393,7 @@
     {
       "id": "clip-15-1796794678951-15",
       "clipNumber": 15,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -409,7 +409,7 @@
     {
       "id": "clip-16-1796794678951-16",
       "clipNumber": 16,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -473,7 +473,7 @@
     {
       "id": "clip-20-1796794678952-20",
       "clipNumber": 20,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -489,7 +489,7 @@
     {
       "id": "clip-21-1796794678952-21",
       "clipNumber": 21,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -553,7 +553,7 @@
     {
       "id": "clip-25-1796794678952-25",
       "clipNumber": 25,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -569,7 +569,7 @@
     {
       "id": "clip-26-1796794678952-26",
       "clipNumber": 26,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -633,7 +633,7 @@
     {
       "id": "clip-30-1796794678952-30",
       "clipNumber": 30,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -649,7 +649,7 @@
     {
       "id": "clip-31-1796794678952-31",
       "clipNumber": 31,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -665,7 +665,7 @@
     {
       "id": "clip-32-1796794678952-32",
       "clipNumber": 32,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -681,7 +681,7 @@
     {
       "id": "clip-33-1796794678953-33",
       "clipNumber": 33,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -713,7 +713,7 @@
     {
       "id": "clip-35-1796794678953-35",
       "clipNumber": 35,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -729,7 +729,7 @@
     {
       "id": "clip-36-1796794678953-36",
       "clipNumber": 36,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -745,7 +745,7 @@
     {
       "id": "clip-37-1796794678953-37",
       "clipNumber": 37,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -761,7 +761,7 @@
     {
       "id": "clip-38-1796794678953-38",
       "clipNumber": 38,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -793,7 +793,7 @@
     {
       "id": "clip-40-1796794678953-40",
       "clipNumber": 40,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -809,7 +809,7 @@
     {
       "id": "clip-41-1796794678953-41",
       "clipNumber": 41,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -825,7 +825,7 @@
     {
       "id": "clip-42-1796794678953-42",
       "clipNumber": 42,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -857,7 +857,7 @@
     {
       "id": "clip-44-1796794678953-44",
       "clipNumber": 44,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -873,7 +873,7 @@
     {
       "id": "clip-45-1796794678953-45",
       "clipNumber": 45,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -889,7 +889,7 @@
     {
       "id": "clip-46-1796794678953-46",
       "clipNumber": 46,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -905,7 +905,7 @@
     {
       "id": "clip-47-1796794678953-47",
       "clipNumber": 47,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -937,7 +937,7 @@
     {
       "id": "clip-49-1796794678954-49",
       "clipNumber": 49,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -953,7 +953,7 @@
     {
       "id": "clip-50-1796794678954-50",
       "clipNumber": 50,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -969,7 +969,7 @@
     {
       "id": "clip-51-1796794678954-51",
       "clipNumber": 51,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -985,7 +985,7 @@
     {
       "id": "clip-52-1796794678954-52",
       "clipNumber": 52,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1017,7 +1017,7 @@
     {
       "id": "clip-54-1796794678954-54",
       "clipNumber": 54,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1033,7 +1033,7 @@
     {
       "id": "clip-55-1796794678954-55",
       "clipNumber": 55,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1049,7 +1049,7 @@
     {
       "id": "clip-56-1796794678954-56",
       "clipNumber": 56,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1065,7 +1065,7 @@
     {
       "id": "clip-57-1796794678954-57",
       "clipNumber": 57,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1097,7 +1097,7 @@
     {
       "id": "clip-59-1796794678954-59",
       "clipNumber": 59,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1113,7 +1113,7 @@
     {
       "id": "clip-60-1796794678954-60",
       "clipNumber": 60,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1129,7 +1129,7 @@
     {
       "id": "clip-61-1796794678954-61",
       "clipNumber": 61,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1145,7 +1145,7 @@
     {
       "id": "clip-62-1796794678954-62",
       "clipNumber": 62,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1177,7 +1177,7 @@
     {
       "id": "clip-64-1796794678955-64",
       "clipNumber": 64,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1193,7 +1193,7 @@
     {
       "id": "clip-65-1796794678955-65",
       "clipNumber": 65,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1257,7 +1257,7 @@
     {
       "id": "clip-69-1796794678955-69",
       "clipNumber": 69,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1273,7 +1273,7 @@
     {
       "id": "clip-70-1796794678955-70",
       "clipNumber": 70,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1337,7 +1337,7 @@
     {
       "id": "clip-74-1796794678955-74",
       "clipNumber": 74,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1353,7 +1353,7 @@
     {
       "id": "clip-75-1796794678955-75",
       "clipNumber": 75,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1417,7 +1417,7 @@
     {
       "id": "clip-79-1796794678955-79",
       "clipNumber": 79,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1433,7 +1433,7 @@
     {
       "id": "clip-80-1796794678955-80",
       "clipNumber": 80,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1497,7 +1497,7 @@
     {
       "id": "clip-84-1796794678956-84",
       "clipNumber": 84,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1513,7 +1513,7 @@
     {
       "id": "clip-85-1796794678956-85",
       "clipNumber": 85,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1577,7 +1577,7 @@
     {
       "id": "clip-89-1796794678956-89",
       "clipNumber": 89,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1593,7 +1593,7 @@
     {
       "id": "clip-90-1796794678956-90",
       "clipNumber": 90,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1657,7 +1657,7 @@
     {
       "id": "clip-94-1796794678956-94",
       "clipNumber": 94,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1673,7 +1673,7 @@
     {
       "id": "clip-95-1796794678956-95",
       "clipNumber": 95,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1737,7 +1737,7 @@
     {
       "id": "clip-99-1796794678957-99",
       "clipNumber": 99,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1753,7 +1753,7 @@
     {
       "id": "clip-100-1796794678957-100",
       "clipNumber": 100,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1817,7 +1817,7 @@
     {
       "id": "clip-104-1796794678957-104",
       "clipNumber": 104,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1833,7 +1833,7 @@
     {
       "id": "clip-105-1796794678957-105",
       "clipNumber": 105,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1897,7 +1897,7 @@
     {
       "id": "clip-109-1796794678957-109",
       "clipNumber": 109,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1913,7 +1913,7 @@
     {
       "id": "clip-110-1796794678957-110",
       "clipNumber": 110,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1977,7 +1977,7 @@
     {
       "id": "clip-114-1796794752798-114",
       "clipNumber": 114,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -1993,7 +1993,7 @@
     {
       "id": "clip-115-1796794752798-115",
       "clipNumber": 115,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2057,7 +2057,7 @@
     {
       "id": "clip-119-1796794752799-119",
       "clipNumber": 119,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2073,7 +2073,7 @@
     {
       "id": "clip-120-1796794752799-120",
       "clipNumber": 120,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2105,7 +2105,7 @@
     {
       "id": "clip-122-1796794752799-122",
       "clipNumber": 122,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2121,7 +2121,7 @@
     {
       "id": "clip-123-1796794752799-123",
       "clipNumber": 123,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2137,7 +2137,7 @@
     {
       "id": "clip-124-1796794752799-124",
       "clipNumber": 124,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2153,7 +2153,7 @@
     {
       "id": "clip-125-1796794752799-125",
       "clipNumber": 125,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2185,7 +2185,7 @@
     {
       "id": "clip-127-1796794752799-127",
       "clipNumber": 127,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2201,7 +2201,7 @@
     {
       "id": "clip-128-1796794752799-128",
       "clipNumber": 128,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2217,7 +2217,7 @@
     {
       "id": "clip-129-1796794752799-129",
       "clipNumber": 129,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2233,7 +2233,7 @@
     {
       "id": "clip-130-1796794752799-130",
       "clipNumber": 130,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2265,7 +2265,7 @@
     {
       "id": "clip-132-1796794752799-132",
       "clipNumber": 132,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2281,7 +2281,7 @@
     {
       "id": "clip-133-1796794752800-133",
       "clipNumber": 133,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2297,7 +2297,7 @@
     {
       "id": "clip-134-1796794752800-134",
       "clipNumber": 134,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2313,7 +2313,7 @@
     {
       "id": "clip-135-1796794752800-135",
       "clipNumber": 135,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2345,7 +2345,7 @@
     {
       "id": "clip-137-1796794752800-137",
       "clipNumber": 137,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2361,7 +2361,7 @@
     {
       "id": "clip-138-1796794752800-138",
       "clipNumber": 138,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2377,7 +2377,7 @@
     {
       "id": "clip-139-1796794752800-139",
       "clipNumber": 139,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2393,7 +2393,7 @@
     {
       "id": "clip-140-1796794752800-140",
       "clipNumber": 140,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2425,7 +2425,7 @@
     {
       "id": "clip-142-1796794752800-142",
       "clipNumber": 142,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2441,7 +2441,7 @@
     {
       "id": "clip-143-1796794752800-143",
       "clipNumber": 143,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2457,7 +2457,7 @@
     {
       "id": "clip-144-1796794752800-144",
       "clipNumber": 144,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2489,7 +2489,7 @@
     {
       "id": "clip-146-1796794752800-146",
       "clipNumber": 146,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2505,7 +2505,7 @@
     {
       "id": "clip-147-1796794752800-147",
       "clipNumber": 147,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2521,7 +2521,7 @@
     {
       "id": "clip-148-1796794752800-148",
       "clipNumber": 148,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2537,7 +2537,7 @@
     {
       "id": "clip-149-1796794752800-149",
       "clipNumber": 149,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2569,7 +2569,7 @@
     {
       "id": "clip-151-1796843401426-151",
       "clipNumber": 151,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2585,7 +2585,7 @@
     {
       "id": "clip-152-1796843401426-152",
       "clipNumber": 152,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2601,7 +2601,7 @@
     {
       "id": "clip-153-1796843401426-153",
       "clipNumber": 153,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2617,7 +2617,7 @@
     {
       "id": "clip-154-1796843401426-154",
       "clipNumber": 154,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2681,7 +2681,7 @@
     {
       "id": "clip-158-1796843401427-158",
       "clipNumber": 158,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2697,7 +2697,7 @@
     {
       "id": "clip-159-1796843401427-159",
       "clipNumber": 159,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2761,7 +2761,7 @@
     {
       "id": "clip-163-1796843401427-163",
       "clipNumber": 163,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2777,7 +2777,7 @@
     {
       "id": "clip-164-1796843401427-164",
       "clipNumber": 164,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2841,7 +2841,7 @@
     {
       "id": "clip-168-1796843401427-168",
       "clipNumber": 168,
-      "duration": 8,
+      "duration": 8.01,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
@@ -2857,7 +2857,7 @@
     {
       "id": "clip-169-1796843401428-169",
       "clipNumber": 169,
-      "duration": 8.01,
+      "duration": 8,
       "trimStart": 0,
       "trimEnd": 8,
       "speed": 1,
