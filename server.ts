@@ -22005,6 +22005,8 @@ const ARCHIVE_IMAGE_ALLOWED_HOSTS = new Set([
   'tile.loc.gov',
   'www.loc.gov',
   'cdn.loc.gov',
+  // Openverse (12/12/2026): the photos it finds on Flickr are downloaded from Flickr itself
+  'live.staticflickr.com',
 ]);
 // The Flow image of a row that uses a real archive image is kept here (never picked as a B-Roll source)
 const ARCHIVE_AI_FALLBACK_SUFFIX = '_Broll_Source_AI_Fallback';
@@ -22012,7 +22014,7 @@ const ARCHIVE_AI_FALLBACK_SUFFIX = '_Broll_Source_AI_Fallback';
 /** Network failure (timeout, connection, 429/5xx): the search or the download can be tried again later. */
 class ArchiveNetworkError extends Error {}
 
-type ArchiveSearchHit = ArchiveImageCredit & { _rel: number; _iiif?: string[] };
+type ArchiveSearchHit = ArchiveImageCredit & { _rel: number; _iiif?: string[]; _match?: string };
 
 /** True while the row really uses a real archive image (its B-Roll must not be replaced by a Flow image). */
 function isServerArchiveBrollActive(clip: any): boolean {
@@ -22322,6 +22324,63 @@ async function searchLocArchiveImages(term: string): Promise<ArchiveSearchHit[]>
   return out;
 }
 
+// Openverse (12/12/2026): Creative Commons photos indexed from Flickr and other sites. Only licences that allow
+// commercial use and changes (CC0, public domain mark, CC BY, CC BY-SA); Flickr serves at most 1024 px here.
+const OPENVERSE_MIN_WIDTH = 1000;
+const OPENVERSE_LICENSES: Record<string, string> = { cc0: 'CC0', pdm: 'Public domain', by: 'CC BY', 'by-sa': 'CC BY-SA' };
+
+async function searchOpenverseArchiveImages(term: string): Promise<ArchiveSearchHit[]> {
+  const params = new URLSearchParams({
+    q: term,
+    license: Object.keys(OPENVERSE_LICENSES).join(','),
+    page_size: '20',
+    mature: 'false',
+  });
+  const data = await fetchArchiveJson(`https://api.openverse.org/v1/images/?${params.toString()}`);
+  const out: ArchiveSearchHit[] = [];
+  for (const r of Array.isArray(data?.results) ? data.results : []) {
+    const code = String(r?.license || '').toLowerCase();
+    const base = OPENVERSE_LICENSES[code];
+    if (!base) continue;
+    const version = String(r?.license_version || '').trim();
+    const license = acceptableArchiveLicense({ shortName: base.startsWith('CC BY') && version ? `${base} ${version}` : base });
+    if (!license) continue;
+    const imageUrl = String(r?.url || '').trim();
+    let host = '';
+    try {
+      host = new URL(imageUrl).hostname.toLowerCase();
+    } catch {}
+    if (!/^https:\/\//i.test(imageUrl) || !ARCHIVE_IMAGE_ALLOWED_HOSTS.has(host)) continue;
+    const width = Number(r?.width) || 0;
+    const height = Number(r?.height) || 0;
+    if (width < OPENVERSE_MIN_WIDTH || height <= 0) continue;
+    const title = String(r?.title || '').replace(/\s+/g, ' ').trim().slice(0, 160) || 'Sin título';
+    const tags: string[] = (Array.isArray(r?.tags) ? r.tags : []).map((t: any) => String(t?.name || '')).filter(Boolean);
+    const tagYear = tags.map((t) => (t.match(/^(18[3-9]\d|19\d\d|20[0-2]\d)$/) || [])[1]).find(Boolean) || '';
+    const year = archiveYearFromText(title) || tagYear;
+    const author = String(r?.creator || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const sourceUrl = String(r?.foreign_landing_url || '').trim();
+    if (!/^https?:\/\//i.test(sourceUrl)) continue;
+    out.push({
+      provider: 'openverse',
+      title,
+      ...(author ? { author } : {}),
+      ...(year ? { year } : {}),
+      license,
+      ...(/^https?:\/\//i.test(String(r?.license_url || '')) ? { licenseUrl: String(r.license_url) } : {}),
+      sourceUrl,
+      imageUrl,
+      ...(/^https:\/\//i.test(String(r?.thumbnail || '')) ? { thumbUrl: String(r.thumbnail) } : {}),
+      width,
+      height,
+      searchTerm: term,
+      _rel: out.length,
+      _match: `${title} ${tags.join(' ')}`,
+    });
+  }
+  return out;
+}
+
 /** Points a Library of Congress hit to its largest real copy (IIIF, at most 3840 px); false = too small. */
 async function resolveLocArchiveHit(hit: ArchiveSearchHit): Promise<boolean> {
   for (const base of hit._iiif || []) {
@@ -22420,11 +22479,15 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any, pl
   const byProvider: Record<ArchiveImageCredit['provider'], ArchiveSearchHit[]> = {
     wikimedia_commons: [],
     library_of_congress: [],
+    openverse: [],
   };
   // Commons answers fast and takes every term at once; loc.gov is slow and times out when it gets several searches
   // together, so its searches go one after another (12/09/2026)
   const runPass = async (passTerms: string[], tiBase: number) => {
-    const runs = passTerms.map((term, i) => ({ label: 'Wikimedia Commons', term, ti: tiBase + i, p: searchCommonsArchiveImages(term) }));
+    const runs = [
+      ...passTerms.map((term, i) => ({ label: 'Wikimedia Commons', term, ti: tiBase + i, p: searchCommonsArchiveImages(term) })),
+      ...passTerms.map((term, i) => ({ label: 'Openverse', term, ti: tiBase + i, p: searchOpenverseArchiveImages(term) })),
+    ];
     const locRuns = passTerms.map((term, i) => ({ label: 'Library of Congress', term, ti: tiBase + i, p: null as any }));
     const locChain = (async () => {
       const out: PromiseSettledResult<ArchiveSearchHit[]>[] = [];
@@ -22451,6 +22514,8 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any, pl
         const hitYear = archiveYearNumber(hit.year);
         // (Commons may give the upload date: a title that dates the photo itself to the story's time still counts)
         const titleYears = (String(hit.title || '').match(/\b(18[3-9]\d|19\d\d|20[0-2]\d)\b/g) || []).map(Number);
+        // (Openverse gives no date: only a year written in the title or the tags dates its photo)
+        if (hit.provider === 'openverse' && !titleYears.length && !hitYear) continue;
         if (targetYear && hitYear && hitYear > targetYear + 1) {
           if (!titleYears.length || Math.max(...titleYears) > targetYear + 1) continue;
         }
@@ -22465,7 +22530,7 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any, pl
         }
         // And the photo must be about what the scene searched: its title shares a word of the term
         // (the search without years once brought a museum drone for a PATH train, clip 177)
-        if (!archiveHitMatchesTerm(hit.title, run.term, contextWords)) continue;
+        if (!archiveHitMatchesTerm(hit._match || hit.title, run.term, contextWords)) continue;
         hit._rel += run.ti * 30;
         byProvider[hit.provider].push(hit);
         kept++;
@@ -22506,7 +22571,7 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any, pl
       .trim();
     return k.length >= 16 ? `t:${k.slice(0, 48)}` : '';
   };
-  const lists = (['wikimedia_commons', 'library_of_congress'] as const).map((prov) => {
+  const lists = (['wikimedia_commons', 'library_of_congress', 'openverse'] as const).map((prov) => {
     const seen = new Map<string, ArchiveSearchHit>();
     for (const h of byProvider[prov]) {
       const k = h.sourceUrl.toLowerCase();
@@ -22515,11 +22580,12 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any, pl
     }
     return Array.from(seen.values()).sort((a, b) => score(b) - score(a));
   });
-  if (lists[1].length && (!lists[0].length || score(lists[1][0]) > score(lists[0][0]))) lists.reverse();
+  // The archive with the best first hit leads the turns
+  lists.sort((a, b) => (b.length ? score(b[0]) : -Infinity) - (a.length ? score(a[0]) : -Infinity));
   const merged: ArchiveSearchHit[] = [];
   const seenKeys = new Set<string>();
   const want = limit + 6; // a few spare ones: a Library of Congress hit may turn out too small
-  for (let i = 0; merged.length < want && (i < lists[0].length || i < lists[1].length); i++) {
+  for (let i = 0; merged.length < want && lists.some((l) => i < l.length); i++) {
     for (const list of lists) {
       const h = list[i];
       if (!h || merged.length >= want) continue;
@@ -22541,7 +22607,7 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any, pl
   outcome.candidates = merged
     .filter((h) => !dropped.has(h))
     .slice(0, limit)
-    .map(({ _rel, _iiif, ...rest }) => rest as ArchiveImageCredit);
+    .map(({ _rel, _iiif, _match, ...rest }) => rest as ArchiveImageCredit);
   return outcome;
 }
 
@@ -22581,7 +22647,9 @@ app.post('/api/archive-images/search', async (req, res) => {
 function sanitizeArchiveCandidate(raw: any): ArchiveImageCredit | null {
   if (!raw || typeof raw !== 'object') return null;
   const provider: ArchiveImageCredit['provider'] | null =
-    raw.provider === 'wikimedia_commons' || raw.provider === 'library_of_congress' ? raw.provider : null;
+    raw.provider === 'wikimedia_commons' || raw.provider === 'library_of_congress' || raw.provider === 'openverse'
+      ? raw.provider
+      : null;
   if (!provider) return null;
   const str = (v: any, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
   const imageUrl = str(raw.imageUrl, 2000);
@@ -22628,7 +22696,7 @@ function assertArchiveImageUrlAllowed(raw: string): URL {
     u.password ||
     (u.port && u.port !== '443')
   ) {
-    throw new Error('Solo se descargan imágenes de Wikimedia Commons o de la Library of Congress (https).');
+    throw new Error('Solo se descargan imágenes de Wikimedia Commons, la Library of Congress o Flickr vía Openverse (https).');
   }
   return u;
 }

@@ -256,7 +256,7 @@ export interface DocumentaryClip {
 
 /** Datos de una imagen real de archivo y de su licencia (lo que hace falta para el crédito). */
 export interface ArchiveImageCredit {
-  provider: 'wikimedia_commons' | 'library_of_congress';
+  provider: 'wikimedia_commons' | 'library_of_congress' | 'openverse';
   title: string;
   /** Autor o fotógrafo, si se conoce. */
   author?: string;

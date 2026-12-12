@@ -197,6 +197,7 @@ export function acceptableArchiveLicense(raw: {
 const PROVIDER_LABEL: Record<ArchiveImageCredit['provider'], string> = {
   wikimedia_commons: 'Wikimedia Commons',
   library_of_congress: 'Library of Congress',
+  openverse: 'Openverse',
 };
 
 /**
@@ -217,7 +218,7 @@ export function archiveOnScreenCredit(img: ArchiveImageCredit | null | undefined
   const author = String(img.author || '').trim();
   const who =
     String(img.institution || '').trim() ||
-    (img.provider === 'wikimedia_commons' && author && author.length <= 36 && !/unknown|desconocido|anonymous/i.test(author)
+    ((img.provider === 'wikimedia_commons' || img.provider === 'openverse') && author && author.length <= 36 && !/unknown|desconocido|anonymous/i.test(author)
       ? author
       : '') ||
     PROVIDER_LABEL[img.provider] ||
