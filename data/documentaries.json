@@ -1,23 +1,12 @@
 [
   {
-    "title": "Prueba borrar B",
-    "topic": "Prueba de borrados (Claude)",
-    "clips": [],
-    "id": "doc-prueba-borrar-b-1797041102",
-    "createdAt": "2026-12-12T02:05:05.877Z",
-    "updatedAt": "2026-12-12T02:05:05.877Z",
-    "productionType": "DOCUMENTAL_16X9",
-    "masterAudioUrl": "",
-    "audioTracks": []
-  },
-  {
     "id": "doc-1796782682453-vv0i",
     "title": "Video 34 Ciudad escondida bajo las Torres Gemelas",
     "subtitle": "",
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-12T02:03:52.829Z",
+    "updatedAt": "2026-12-12T02:05:13.594Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -69,7 +58,7 @@
       "VOICEOVER_SCRIPT_EDITED_AT": "1796795431179",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
-      "PROMPTS_RESTORED_AT": "1797041032829",
+      "PROMPTS_RESTORED_AT": "1797041113594",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"hired architect Minoru Yamasaki to design an\",\"a\":\"Minoru Yamasaki\",\"b\":\"artist\"},{\"kind\":\"name\",\"spoken\":\"Chief Engineer John M. Kyle Jr.\",\"a\":\"John M. Kyle Jr.\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"geotechnical engineer George J. Tamaro\",\"a\":\"George J. Tamaro\",\"b\":\"engineer\"},{\"kind\":\"name\",\"spoken\":\"Italian geotechnical engineer Arturo Ressi\",\"a\":\"Arturo Ressi\",\"b\":\"engineer\"},{\"kind\":\"thesis\",\"spoken\":\"assumed that this subterranean wall only wrapped around\",\"a\":\"1\",\"b\":\"70%\"},{\"kind\":\"stamp\",\"spoken\":\"Shutting down that interstate rail link was out\",\"a\":\"✗\"},{\"kind\":\"stamp\",\"spoken\":\"yet no doors were ever installed, because deploying\",\"a\":\"✗\"}]",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Clip 146: la toma de apoyo queda demasiado cerca del B-roll del clip 145.",
@@ -9260,6 +9249,42 @@
     },
     "docGraphics": [
       {
+        "id": "route_map_mxjrvoqe_xoeq6",
+        "startSec": 0,
+        "durationSec": 7,
+        "editedAt": 1797041112566,
+        "kind": "route_map",
+        "aspect": "16:9",
+        "points": [
+          {
+            "xPct": 24.5,
+            "yPct": 50.5
+          },
+          {
+            "xPct": 56,
+            "yPct": 52.5
+          },
+          {
+            "xPct": 60.5,
+            "yPct": 39.5
+          },
+          {
+            "xPct": 65.2,
+            "yPct": 56.5
+          }
+        ],
+        "icon": "arrow",
+        "label": "Lower Manhattan",
+        "places": [
+          "Newark",
+          "Jersey City",
+          "Hoboken",
+          "Lower Manhattan"
+        ],
+        "clipNumber": 94,
+        "anchorClip": true
+      },
+      {
         "id": "date_card_mxibt2va_gv1fd",
         "startSec": 7.93,
         "durationSec": 6,
@@ -9440,7 +9465,13 @@
         "stamp|yet no doors were ever installed because deploying"
       ],
       "datesSig": "v3|21629:1vrwgb2",
-      "openingDateCard": true
+      "openingDateCard": true,
+      "routeClips": [
+        94
+      ],
+      "routeFiles": [
+        "94|94_generate_a_video_in_16_9_45242c8c_4K.mp4"
+      ]
     }
   },
   {
