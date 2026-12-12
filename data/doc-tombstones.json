@@ -24,6 +24,12 @@
       "id": "doc-prueba-borrar-d-1797041270",
       "deletedAt": "2026-12-12T02:10:26.804Z",
       "title": "Prueba borrar D"
+    },
+    {
+      "id": "doc-prueba-borrar-e-1797041271",
+      "deletedAt": "2026-12-12T02:12:53.242Z",
+      "title": "Prueba borrar E",
+      "by": "github-pages"
     }
   ],
   "undeleted": []
