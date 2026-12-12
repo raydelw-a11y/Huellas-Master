@@ -11753,8 +11753,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           durationSec: Number(Math.min(13, Math.max(6, hit.endSec - hit.startSec + 2.8)).toFixed(1)),
           quote: q.quote,
           highlight: '',
-          source: q.source,
-          ...(usesNeutralScreenGraphics(activeDoc) ? { plainSource: true } : {}),
+          // English documentaries: the classic label in English ("Source: …"), never the Spanish "Fuente:"
+          source: q.source && isDocEnglish(activeDoc) && !usesNeutralScreenGraphics(activeDoc) ? `Source: ${q.source}` : q.source,
+          ...(usesNeutralScreenGraphics(activeDoc) || isDocEnglish(activeDoc) ? { plainSource: true } : {}),
           side: quoteSide,
           anchorSpoken: q.spoken || q.quote,
         },
