@@ -1231,13 +1231,21 @@ export interface TrailerHitOnTimeline {
   strength: number;
 }
 
-/** The trailer's cuts that may be moved: every change of segment, except inside or at a silence. */
+/**
+ * The trailer's cuts that may be moved: every change of segment, except inside or at a silence, and except the
+ * cuts of a run of booms (the burst after the climax, a boom on every shot, and the boom that closes it with the
+ * question): those keep the beat. One of them moved onto a hit of the song came 0.13 s late and was heard as an
+ * off-beat against the booms before it (12/12/2026, the user's ear).
+ */
 function trailerMovableCuts(timeline: TrailerTimeline, keepAwayFrom: number[]): number[] {
   const out: number[] = [];
+  const booms = (timeline.sfx || []).filter((e) => e.kind === 'boom').map((e) => e.t);
+  const boomRun = 2 * (60 / (timeline.bpm || 100)) + 0.05;
   for (let k = 1; k < timeline.segments.length; k++) {
     const c = timeline.segments[k].startSec;
     if ((timeline.silences || []).some((s) => c >= s.startSec - 0.05 && c <= s.endSec + 0.05)) continue;
     if (keepAwayFrom.some((t) => Math.abs(t - c) < 0.5)) continue;
+    if (booms.some((t) => Math.abs(t - c) < 0.03) && booms.some((t) => Math.abs(t - c) >= 0.03 && Math.abs(t - c) <= boomRun)) continue;
     out.push(k);
   }
   return out;
