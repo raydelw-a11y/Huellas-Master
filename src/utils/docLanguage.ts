@@ -53,9 +53,20 @@ export function isDocEnglish(doc: LanguageDocLike): boolean {
   return docPrimaryLanguage(doc) === 'en';
 }
 
-/** New documentaries use language-neutral on-screen graphics and thumbnails. */
+/** New documentaries use language-neutral thumbnails (and the universal Clip 1 card). */
 export function usesNeutralGraphics(doc: LanguageDocLike): boolean {
   return isNewEraDoc(doc);
+}
+
+/**
+ * The documentary's on-screen graphics (name tags, dates, quotes, theses, stamps). Since 12/11/2026 every
+ * documentary, Spanish or English, uses the classic format again (user: «regresemos el mismo formato en español
+ * a los gráficos de los documentales en inglés»): name with role and place, full dates, theses and stamps in
+ * words, quotes in the narration's language — written in the documentary's own language. Return
+ * `isNewEraDoc(doc)` here to bring the language-neutral graphics back.
+ */
+export function usesNeutralScreenGraphics(_doc: LanguageDocLike): boolean {
+  return false;
 }
 
 /** Older documentaries are always locked; new ones lock when Etapa 1 is first sent to Gemini. */

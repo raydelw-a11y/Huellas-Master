@@ -55,6 +55,8 @@ export interface DocGraphicsPanelProps {
   onAskGeminiDesign?: () => void;
   /** Documentaries created after the language selector: dates written the same in every language. */
   neutralText?: boolean;
+  /** English narration: its dates are searched too ("July 6, 1971") */
+  englishText?: boolean;
 }
 
 const fmt = (sec: number) => {
@@ -124,6 +126,7 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
     designUsedByOthers,
     onAskGeminiDesign,
     neutralText,
+    englishText,
   } = props;
   const [notice, setNotice] = useState('');
   const sorted = useMemo(() => [...graphics].sort((a, b) => a.startSec - b.startSec), [graphics]);
@@ -228,6 +231,7 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
       skipBeforeSec,
       max: maxAutoDateCards(lastEnd - skipBeforeSec),
       neutral: Boolean(neutralText),
+      english: Boolean(englishText),
     });
     const existing = graphics.filter((g) => g.kind === 'date_card');
     const fresh = found.filter((f) => !existing.some((g) => Math.abs(g.startSec - f.startSec) < 3));

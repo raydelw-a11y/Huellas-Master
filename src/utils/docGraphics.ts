@@ -1571,15 +1571,19 @@ export function detectDateCardSuggestions(
      * language ("SEPT 2001", "1513"), and English narration is searched too.
      */
     neutral?: boolean;
+    /** English narration with the classic cards ("July 6, 1971", "1962", "500 BC") */
+    english?: boolean;
   } = {}
 ): DateCardSuggestion[] {
   const { text, tokens } = buildTokenStream(captions);
   if (!text) return [];
   const neutral = Boolean(opts.neutral);
+  const english = Boolean(opts.english);
   const found: Array<DateCardSuggestion & { prio: number }> = [];
   const isBc = (s?: string) => Boolean(s && /antes|B\.?\s?C\.?/i.test(s));
   const bc = (s?: string) => (isBc(s) ? ' A. C.' : '');
-  const yearText = (year: string, era?: string) => (neutral ? universalDateText(year, null, isBc(era)) : `${year}${bc(era)}`);
+  const yearText = (year: string, era?: string) =>
+    neutral ? universalDateText(year, null, isBc(era)) : english ? `${year}${isBc(era) ? ' BC' : ''}` : `${year}${bc(era)}`;
   const push = (index: number, line1: string, line2: string, spoken: string, prio: number, opening = false) => {
     const tk = tokenAtOffset(tokens, index);
     if (!tk) return;
@@ -1614,7 +1618,7 @@ export function detectDateCardSuggestions(
     const line1 = `${day} de ${m[2]}${m[3] ? ` de ${m[3]}${bc(m[4])}` : ''}`;
     push(m.index || 0, line1, '', m[0], m[3] ? 2 : 1);
   }
-  if (neutral) {
+  if (neutral || english) {
     // English narration (English documentaries)
     // 1) "1928, London, England." opening a sentence
     const triadEn = /(?:^|[.?!]\s+)((\d{3,4})(\s*(?:BC|B\.C\.|AD|A\.D\.))?\s*,\s*([^.;:?!]{3,70})[.;])/g;
@@ -1631,7 +1635,7 @@ export function detectDateCardSuggestions(
     for (const m of text.matchAll(fullEn)) {
       const month = m[1] || m[3];
       const year = m[2] || m[4];
-      push(m.index || 0, universalDateText(year, month), '', m[0], 2);
+      push(m.index || 0, neutral ? universalDateText(year, month) : m[0].replace(/\s+/g, ' ').trim(), '', m[0], 2);
     }
     // 3) "In 1520," at the start of a sentence
     const yearLeadEn =

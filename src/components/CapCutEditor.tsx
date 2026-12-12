@@ -1,4 +1,4 @@
-import { isDocEnglish, usesNeutralGraphics } from '../utils/docLanguage';
+import { isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from '../utils/docLanguage';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Film,
@@ -11648,7 +11648,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       let found = detectDateCardSuggestions(timed, {
         skipBeforeSec: voiceStartOffsetSec + 20,
         max: maxAutoDateCards(voiceSeconds),
-        neutral: usesNeutralGraphics(activeDoc),
+        neutral: usesNeutralScreenGraphics(activeDoc),
+        english: isDocEnglish(activeDoc),
       });
       // The same narration was already searched with the older rules: the cards that search made (or that were
       // deleted after it) stay as they are, and only what the new rules find is added
@@ -11704,11 +11705,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     // Opción C: the opening sentence ("Año 1637, Portobelo, Panamá.") has no Clip 1 text on screen (Clip 1 went
     // to the gancho), so its date and place card is made here, once, in the lower left corner
     if (isHookIntroPlacement(activeDoc) && !auto.openingDateCard) {
-      const neutralDates = usesNeutralGraphics(activeDoc);
+      const neutralDates = usesNeutralScreenGraphics(activeDoc);
       const opening = detectDateCardSuggestions(timed, {
         skipBeforeSec: Math.max(0, voiceStartOffsetSec - 1),
         max: 3,
         neutral: neutralDates,
+        english: isDocEnglish(activeDoc),
       }).find((f) => f.startSec <= voiceStartOffsetSec + 20 && (f.opening || /^\s*a[ñn]o\b/i.test(f.spoken)));
       if (opening) {
         if (!next.some((g) => g.kind === 'date_card' && Math.abs(g.startSec - opening.startSec) < 3)) {
@@ -11752,7 +11754,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           quote: q.quote,
           highlight: '',
           source: q.source,
-          ...(usesNeutralGraphics(activeDoc) ? { plainSource: true } : {}),
+          ...(usesNeutralScreenGraphics(activeDoc) ? { plainSource: true } : {}),
           side: quoteSide,
           anchorSpoken: q.spoken || q.quote,
         },
@@ -11795,7 +11797,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             durationSec: DOC_GRAPHIC_DEFAULT_DURATION.name_tag,
             name: it.a,
             // New documentaries: Gemini writes a trade icon instead of a role (the tag reads the same in every language)
-            ...(usesNeutralGraphics(activeDoc) && normalizeTradeIcon(it.b)
+            ...(usesNeutralScreenGraphics(activeDoc) && normalizeTradeIcon(it.b)
               ? { role: '', icon: normalizeTradeIcon(it.b) || undefined }
               : { role: it.b || '' }),
             target: null,
@@ -22209,7 +22211,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           {/* TAB 5: DOCUMENTARY GRAPHICS (date cards, source quotes, routes) */}
           {activeInspectorTab === 'graphics' && (
             <DocGraphicsPanel
-              neutralText={usesNeutralGraphics(activeDoc)}
+              neutralText={usesNeutralScreenGraphics(activeDoc)}
+              englishText={isDocEnglish(activeDoc)}
               graphics={resolvedDocGraphics}
               onChange={commitDocGraphics}
               currentTime={currentTime}

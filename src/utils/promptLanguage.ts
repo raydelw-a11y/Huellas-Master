@@ -107,10 +107,13 @@ const NEUTRAL_SCRIPT_QUOTE_RULES: Rule[] = [
 export function neutralizeScreenTextInPrompt(
   prompt: string,
   stageNumber: number,
-  narrationLanguage: 'Spanish' | 'English' = 'Spanish'
+  narrationLanguage: 'Spanish' | 'English' = 'Spanish',
+  /** false = only the thumbnail is universal; graphics and quotes keep the classic format (docLanguage.ts) */
+  screenGraphics = true
 ): string {
   if (!prompt) return prompt;
   if (stageNumber === 5) return applyRules(prompt, NEUTRAL_THUMBNAIL_RULES);
+  if (!screenGraphics) return prompt;
   if (stageNumber === 8) return applyRules(prompt, NEUTRAL_GRAPHICS_RULES);
   if (stageNumber === 1 || stageNumber === 2 || stageNumber === 3) {
     return applyRules(prompt, neutralResearchQuoteRules(narrationLanguage));
@@ -241,6 +244,13 @@ const ENGLISH_RULES: Rule[] = [
     'the ONLY place in your answer where narration words and real person names are allowed',
   ],
   ['consecutive Spanish words copied exactly', 'consecutive English words copied exactly'],
+  // Classic on-screen graphics written in English (name tag, thesis, stamp)
+  [
+    /<who they were as a short index-card label of at most 5 Spanish words: role first[^\n]*?add the age only when the narration states it and it matters>/,
+    '<who they were as a short index-card label of at most 5 English words: role first, then place or team after a comma, with NO prepositions, articles or pronouns (write "Physician, Radcliffe Infirmary", "Chemical engineer, Pfizer", "Chief engineer, Port Authority"; never "Physician at the Radcliffe Infirmary"); it must say who the person really was, never a vague word alone such as "Physician" or "Engineer"; add the age only when the narration states it and it matters>',
+  ],
+  ['| <the old belief, at most 8 Spanish words> | <what really happened, at most 8 Spanish words>', '| <the old belief, at most 8 English words> | <what really happened, at most 8 English words>'],
+  ['<1 or 2 Spanish words in capitals, e.g. DENEGADO, FRACASÓ, CONDENADO>', '<1 or 2 English words in capitals, e.g. DENIED, FAILED, CONDEMNED>'],
   ['copied word for word from the Spanish narration table above', 'copied word for word from the English narration table above'],
 
   // --- Etapa 9 · metadata (stages 11, 111-115) -------------------------------------------------------------------

@@ -72,7 +72,7 @@ import {
 } from './geminiTtsAudioClean';
 import { groupTtsSegments, joinParagraphsForTake, slicePcm16AtCuts, type TtsSegmentGroup } from './ttsParagraphCuts';
 import { HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './hdBadge';
-import { isDocEnglish, usesNeutralGraphics } from './docLanguage';
+import { isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from './docLanguage';
 import {
   BRAND_SAFETY_LEXICAL_RULE_ENGLISH_DOC,
   UNIVERSAL_SCREEN_TEXT_RULE,
@@ -5432,7 +5432,7 @@ UNBREAKABLE RULES:
 
   // Documentaries created after the language selector: universal thumbnail text (any language)
   if (stagePrompt && usesNeutralGraphics(doc)) {
-    stagePrompt = neutralizeScreenTextInPrompt(stagePrompt, stageNumber, isDocEnglish(doc) ? 'English' : 'Spanish');
+    stagePrompt = neutralizeScreenTextInPrompt(stagePrompt, stageNumber, isDocEnglish(doc) ? 'English' : 'Spanish', usesNeutralScreenGraphics(doc));
   }
   const englishDoc = isDocEnglish(doc);
   if (stagePrompt && stageNumber !== 9) {
