@@ -75,7 +75,7 @@ interface HookServerState {
   draft: { recipe?: HookRecipe; at?: number; source?: string; error?: string; errorAt?: number } | null;
   job: HookJob | null;
   song: string;
-  preview: { url: string; lightUrl?: string; builtAt: number; hookUpdatedAt?: number; durationSec?: number; lufs?: number | null; provisionalMusic?: boolean } | null;
+  preview: { url: string; lightUrl?: string; turnedUrl?: string; builtAt: number; hookUpdatedAt?: number; durationSec?: number; lufs?: number | null; provisionalMusic?: boolean } | null;
   /** Scenes of the gancho whose small copy for this player is ready on the Mac */
   proxies?: { ready: number; total: number };
   scenes?: HookSceneInfo[];
@@ -220,6 +220,10 @@ export function HookBlockPanel(props: {
   const sceneLoadHoldRef = useRef<boolean>(false);
   // The phone plays the light copy (the montage itself is too heavy for the tunnel)
   const previewUrl = server?.preview?.lightUrl || server?.preview?.url || '';
+  const lightUrlRef = useRef<string>('');
+  const turnedUrlRef = useRef<string>('');
+  lightUrlRef.current = previewUrl;
+  turnedUrlRef.current = server?.preview?.turnedUrl || '';
   const fullVideoReport = (ev: string, v: HTMLVideoElement | null) => {
     try {
       void fetch(hookApi('/api/editor/voice-diagnostic'), {
@@ -230,6 +234,8 @@ export function HookBlockPanel(props: {
           ev,
           docId,
           light: Boolean(server?.preview?.lightUrl),
+          turned: Boolean(v && turnedUrlRef.current && (v.getAttribute('src') || '') === hookMedia(turnedUrlRef.current)),
+          upright: typeof window !== 'undefined' && window.innerHeight > window.innerWidth,
           ct: v ? Number(v.currentTime.toFixed(2)) : -1,
           dur: v && Number.isFinite(v.duration) ? Number(v.duration.toFixed(1)) : 0,
           rs: v?.readyState ?? -1,
@@ -250,8 +256,39 @@ export function HookBlockPanel(props: {
       v.pause();
       sceneLoadHoldRef.current = false;
     };
+    // The phone turned while the sideways copy plays (its rotation lock is off, so the player turned too): the
+    // upright copy takes over from the same moment
+    const onTurn = () => {
+      const anyV: any = v;
+      if (!anyV.webkitDisplayingFullscreen || !turnedUrlRef.current || !lightUrlRef.current) return;
+      const landscape = window.matchMedia?.('(orientation: landscape)').matches;
+      const playingTurned = (v.getAttribute('src') || '') === hookMedia(turnedUrlRef.current);
+      if (!landscape || !playingTurned) return;
+      const at = v.currentTime;
+      fullVideoReport('turned-swap', v);
+      v.addEventListener(
+        'canplay',
+        () => {
+          if (at > 0.5) {
+            try {
+              v.currentTime = at;
+            } catch {
+              /* plays from the start */
+            }
+          }
+        },
+        { once: true }
+      );
+      v.src = hookMedia(lightUrlRef.current);
+      const started = v.play();
+      if (started?.catch) started.catch(() => {});
+    };
     v.addEventListener('webkitendfullscreen', stop);
-    return () => v.removeEventListener('webkitendfullscreen', stop);
+    window.addEventListener('orientationchange', onTurn);
+    return () => {
+      v.removeEventListener('webkitendfullscreen', stop);
+      window.removeEventListener('orientationchange', onTurn);
+    };
   }, [previewUrl, open, tab]);
   const enterFullView = async () => {
     const pageFullScreen = Boolean((document.documentElement as any).requestFullscreen) && (document as any).fullscreenEnabled !== false;
@@ -260,6 +297,11 @@ export function HookBlockPanel(props: {
       if (v) {
         // Synchronous, inside the tap: on the iPhone a video without playsinline goes full screen when it plays.
         // Never a seek before it has data (it freezes the iPhone's player): it starts over only once loaded.
+        // Held upright: the sideways copy, which fills the screen horizontally whatever the rotation lock says.
+        // Held sideways already: the upright copy.
+        const upright = window.innerHeight > window.innerWidth;
+        const wanted = hookMedia(upright && turnedUrlRef.current ? turnedUrlRef.current : lightUrlRef.current);
+        if (wanted && (v.getAttribute('src') || '') !== wanted) v.src = wanted;
         fullVideoReport('tap', v);
         sceneLoadHoldRef.current = true;
         if (v.readyState >= 2 && v.currentTime > 0.05) {

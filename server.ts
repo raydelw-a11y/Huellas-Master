@@ -35976,11 +35976,14 @@ const hookBlockFileUrl = (docId: string, name: string, v?: number) =>
 
 // A light copy of the montaged gancho (720p, ~2.5 Mbps) for the phone: the montage itself runs at ~15 Mbps, far more
 // than the tunnel carries to an iPhone. Made after each montage, and on demand for a montage that has none.
-const hookLightVideoName = (fileName: string) => fileName.replace(/\.mp4$/i, '_ligero.mp4');
+// `turned` is the same copy turned 90° clockwise: the iPhone's full-screen player only goes landscape when the phone
+// itself rotates (never with its rotation lock on), so a horizontal gancho is played from a file that is already
+// sideways and fills the upright screen.
+const hookLightVideoName = (fileName: string, turned = false) => fileName.replace(/\.mp4$/i, turned ? '_ligero_girado.mp4' : '_ligero.mp4');
 const hookLightVideoRuns = new Map<string, Promise<boolean>>();
-function ensureHookLightVideo(dir: string, fileName: string): Promise<boolean> {
+function ensureHookLightVideo(dir: string, fileName: string, turned = false): Promise<boolean> {
   const src = path.join(dir, fileName);
-  const out = path.join(dir, hookLightVideoName(fileName));
+  const out = path.join(dir, hookLightVideoName(fileName, turned));
   if (fs.existsSync(out)) return Promise.resolve(true);
   if (!fs.existsSync(src)) return Promise.resolve(false);
   const running = hookLightVideoRuns.get(out);
@@ -35991,7 +35994,8 @@ function ensureHookLightVideo(dir: string, fileName: string): Promise<boolean> {
       'nice',
       [
         '-n', '10', getFfmpegPath(), '-y', '-v', 'error', '-i', src,
-        '-vf', 'scale=w=1280:h=1280:force_original_aspect_ratio=decrease:force_divisible_by=2',
+        '-vf', `scale=w=1280:h=1280:force_original_aspect_ratio=decrease:force_divisible_by=2${turned ? ',transpose=1' : ''}`,
+        '-metadata:s:v:0', 'rotate=0',
         '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'main', '-crf', '25', '-maxrate', '2500k', '-bufsize', '5000k', '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', tmp,
       ],
@@ -36923,6 +36927,11 @@ app.get('/api/hook-block', (req, res) => {
     const lightName = previewOk ? hookLightVideoName(String(preview.fileName)) : '';
     const lightOk = Boolean(lightName) && fs.existsSync(path.join(hookBlockDirFor(docId), lightName));
     if (previewOk && !lightOk) void ensureHookLightVideo(hookBlockDirFor(docId), String(preview.fileName));
+    const turnedName = previewOk ? hookLightVideoName(String(preview.fileName), true) : '';
+    const turnedOk = Boolean(turnedName) && fs.existsSync(path.join(hookBlockDirFor(docId), turnedName));
+    // Only a horizontal montage has a turned copy (a 9:16 one already fills the upright screen)
+    const previewWide = previewOk && preview.vertical !== true;
+    if (previewWide && lightOk && !turnedOk) void ensureHookLightVideo(hookBlockDirFor(docId), String(preview.fileName), true);
     const scenesFrom = String(hook?.scenesFrom || draft?.scenesFrom || '');
     const proxies = hookBlockProxyState(docId, hook);
     // A gancho saved before its small copies existed (or with scenes changed by hand): they are made now
@@ -36949,6 +36958,7 @@ app.get('/api/hook-block', (req, res) => {
             ...preview,
             url: hookBlockFileUrl(docId, String(preview.fileName), Number(preview.builtAt) || 0),
             lightUrl: lightOk ? hookBlockFileUrl(docId, lightName, Number(preview.builtAt) || 0) : '',
+            turnedUrl: previewWide && turnedOk ? hookBlockFileUrl(docId, turnedName, Number(preview.builtAt) || 0) : '',
           }
         : null,
       scenesFrom,
@@ -37131,18 +37141,19 @@ app.post('/api/hook-block/render', (req, res) => {
   })
     .then(async (info) => {
       for (const f of fs.readdirSync(dir)) {
-        if (/^gancho_\d+(_ligero)?\.mp4$/.test(f) || (/\.haciendo\.mp4$/.test(f) && f !== path.basename(tmp))) {
+        if (/^gancho_\d+(_ligero(_girado)?)?\.mp4$/.test(f) || (/\.haciendo\.mp4$/.test(f) && f !== path.basename(tmp))) {
           try {
             fs.unlinkSync(path.join(dir, f));
           } catch {}
         }
       }
       fs.renameSync(tmp, path.join(dir, fileName));
-      writeFileAtomicUtf8(path.join(dir, 'vista.json'), JSON.stringify({ fileName, builtAt: stamp, hookUpdatedAt: hook.updatedAt, durationSec: info.totalSec, lufs: info.lufs, provisionalMusic: info.provisionalMusic, missingVoice: info.missingVoice, captionsOn: false }));
+      writeFileAtomicUtf8(path.join(dir, 'vista.json'), JSON.stringify({ fileName, builtAt: stamp, hookUpdatedAt: hook.updatedAt, durationSec: info.totalSec, lufs: info.lufs, provisionalMusic: info.provisionalMusic, missingVoice: info.missingVoice, captionsOn: false, vertical }));
       // The phone's light copy belongs to the montage: «Listo» means the iPhone can play it too
       job.step = 'Copia ligera para el iPhone';
       job.pct = 99;
       await ensureHookLightVideo(dir, fileName);
+      if (!vertical) await ensureHookLightVideo(dir, fileName, true);
       job.status = 'done';
       job.step = 'Listo';
       job.pct = 100;
