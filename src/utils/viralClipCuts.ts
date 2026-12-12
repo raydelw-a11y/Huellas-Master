@@ -413,20 +413,42 @@ export const viralCaptionLineShrink = (words: Array<{ word: string }>, fontSizeS
 /** Silence between two words (seconds) from which they never share a line */
 export const VIRAL_CAPTION_PAUSE_SEC = 0.35;
 
-/** A word as the captions show it: no periods, commas or other punctuation. */
+/**
+ * A word as the captions show it: no periods, commas or other punctuation. A period or a comma inside a number
+ * stays (12/12/2026: "$15.40" came out as "$1540"; money and figures keep their format).
+ */
 export const cleanViralCaptionWord = (w: string): string =>
   String(w || '')
-    .replace(/[.,;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, '')
+    .replace(/[.,](?!\d)|(?<!\d)[.,]/g, '')
+    .replace(/[;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, (ch, at: number, all: string) => (ch === ':' && /\d/.test(all[at - 1] || '') && /\d/.test(all[at + 1] || '') ? ch : ''))
     .replace(/^-+|-+$/g, '')
     .trim();
 
+/** Words of money (12/12/2026, the user's rule: «el dinero tiene que ir en su formato»): a number before one stays in digits. */
+const MONEY_WORD =
+  /^(cents?|dollars?|bucks?|euros?|pesos?|pesetas?|francs?|shillings?|pence|penn(?:y|ies)|guineas?|nickels?|dimes?|d[oó]lar(?:es)?|c[eé]ntimos?|centavos?|reales|maraved[ií]e?s?|ducados?|escudos?|francos?|marcos?|liras?|bol[ií]var(?:es)?|soles|quetzal(?:es)?|doblon(?:es)?|dobl[oó]n|florines?|flor[ií]n|coronas?|rublos?|yenes?|yuanes?|rupias?|libras\s+esterlinas)$/i;
+/** Words between an amount and its coin ("5 million dollars", "10 mil millones de dólares") */
+const MONEY_BRIDGE = /^(hundred|thousand|million|billion|trillion|mil|mill[oó]n|millones|billones|de|of)$/i;
+/** True when the number at `i` is an amount of money: its coin comes right after it (past "mil", "million", "de"…). */
+function viralNumberIsMoney(words: ViralCutWord[], i: number): boolean {
+  const bare = (k: number) => String(words[k]?.word || '').replace(/[^\p{L}\s]/gu, '').trim();
+  for (let k = i + 1; k <= i + 4 && k < words.length; k++) {
+    const w = bare(k);
+    if (!w) return false;
+    if (MONEY_WORD.test(w) || (/^libras$/i.test(w) && /^esterlinas$/i.test(bare(k + 1)))) return true;
+    if (!MONEY_BRIDGE.test(w)) return false;
+    // The sentence ended on that word
+    if (/[.!?;:]$/.test(String(words[k]?.word || '').trim())) return false;
+  }
+  return false;
+}
 const EN_MONTH_WORD = /^(january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
 /**
  * The captions show numbers in words, as they are read (12/12/2026, the user's rule: "3,400" came out as a
  * caption; in English and in Spanish): each word that is a number becomes its words ("three thousand four
  * hundred", "tres mil cuatrocientos"), sharing the time the number took by their length. Years, the day of a
- * date, ordinals and amounts with a currency sign stay in digits (as in the English subtitles; see
- * spellOutEnglishNumbers and spellOutSpanishNumberWord).
+ * date, ordinals and money ("$5", "40 cents", "1.500 pesetas") stay in digits (see spellOutEnglishNumbers and
+ * spellOutSpanishNumberWord).
  */
 export function spellOutViralCaptionNumbers(words: ViralCutWord[], lang: string = 'en'): ViralCutWord[] {
   const spanish = String(lang || '').toLowerCase() !== 'en';
@@ -434,6 +456,8 @@ export function spellOutViralCaptionNumbers(words: ViralCutWord[], lang: string 
   words.forEach((w, i) => {
     const raw = String(w.word || '');
     if (!/\d/.test(raw)) return void out.push(w);
+    // Money keeps its format: "$5" (the converters leave it), and "40 cents", "1.500 pesetas", "5 million dollars"
+    if (!/[.!?;:]$/.test(raw.trim()) && viralNumberIsMoney(words, i)) return void out.push(w);
     // The day of a date ("September 11", "11 September", "11 of September")
     const prev = String(words[i - 1]?.word || '');
     const next = String(words[i + 1]?.word || '');
