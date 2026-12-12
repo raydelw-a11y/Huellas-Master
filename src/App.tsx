@@ -320,7 +320,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '01:23 PM - 12/12/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '03:52 PM - 12/12/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -1042,6 +1042,11 @@ function extractCleanEnglishThumbnailSceneFromDoc(doc?: DocumentaryProject | nul
   return 'an authentic period-accurate historical documentary setting filled with tense dramatic atmosphere';
 }
 
+// Text-free thumbnail chosen for this documentary: one image that serves every language
+function isThumbnailNoTextDoc(doc?: DocumentaryProject | null): boolean {
+  return doc?.promptConfig?.THUMBNAIL_NO_TEXT === 'SI';
+}
+
 function buildOrUpdateThumbnailPrompt(
   currentPrompt: string,
   orientation: 'HORIZONTAL_16X9' | 'VERTICAL_9X16',
@@ -1049,6 +1054,10 @@ function buildOrUpdateThumbnailPrompt(
   doc?: DocumentaryProject | null,
   allowEmptyOverlay = false
 ): string {
+  if (isThumbnailNoTextDoc(doc)) {
+    overlayText = '';
+    allowEmptyOverlay = true;
+  }
   const isVertical = orientation === 'VERTICAL_9X16';
   const aspectPhrase = isVertical ? '9:16 vertical aspect ratio' : '16:9 horizontal aspect ratio';
   const positionOnlyPhrase = isVertical
@@ -1174,8 +1183,9 @@ function buildPsychologicalThumbnailVariantPrompt(
   }
   const isVertical = orientation === 'VERTICAL_9X16';
   const fallbackHooks = getDefaultCuriosityGapHooks(doc);
-  const effectiveRawOverlay =
-    parseThumbnailOverlayLines(overlayText).length > 0
+  const effectiveRawOverlay = isThumbnailNoTextDoc(doc)
+    ? ''
+    : parseThumbnailOverlayLines(overlayText).length > 0
       ? overlayText
       : fallbackHooks[0] || '';
   const aspectPhrase = isVertical ? '9:16 vertical aspect ratio' : '16:9 horizontal aspect ratio';
@@ -14163,8 +14173,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       (t) => t.id === effectiveOptionLabel
     );
     const fallbackHooks = getDefaultCuriosityGapHooks(activeDoc);
-    const effectiveOverlay =
-      isUserLockedOv && hasTypedLines
+    const effectiveOverlay = isThumbnailNoTextDoc(activeDoc)
+      ? ''
+      : isUserLockedOv && hasTypedLines
         ? activeDoc.thumbnailTextOverlay
         : matchedDynamicTrigger?.suggestedOverlay ||
           (hasTypedLines ? activeDoc.thumbnailTextOverlay : '') ||
@@ -23231,6 +23242,35 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 });
               };
 
+              const thumbnailNoText = isThumbnailNoTextDoc(activeDoc);
+              const handleToggleThumbnailNoText = () => {
+                const turnOn = !thumbnailNoText;
+                const nextPromptCfg = {
+                  ...(activeDoc.promptConfig || {}),
+                  THUMBNAIL_NO_TEXT: turnOn ? 'SI' : 'NO',
+                  ...(turnOn ? { THUMBNAIL_OVERLAY_USER_LOCKED: 'NO' } : {}),
+                };
+                const nextDoc = { ...activeDoc, promptConfig: nextPromptCfg } as DocumentaryProject;
+                const cleanExisting = isCorruptedThumbnailPrompt(activeDoc.thumbnailPrompt)
+                  ? ''
+                  : (activeDoc.thumbnailPrompt || '').trim();
+                if (turnOn) delete userExplicitlyPickedOverlayDocRef.current[activeDoc.id];
+                updateActiveDoc({
+                  promptConfig: nextPromptCfg,
+                  ...(turnOn ? { thumbnailTextOverlay: '' } : {}),
+                  ...(turnOn && cleanExisting
+                    ? {
+                        thumbnailPrompt: buildOrUpdateThumbnailPrompt(
+                          cleanExisting,
+                          currentOrientation,
+                          '',
+                          nextDoc,
+                          true
+                        ),
+                      }
+                    : {}),
+                });
+              };
               const handleChangeThumbnailTextOverlay = (newText: string) => {
                 const hasTrimmedText = Boolean(newText.trim());
                 if (hasTrimmedText) {
@@ -23454,18 +23494,32 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           <span>1. Texto en Pantalla en la Imagen</span>
                           <span
                             className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold uppercase tracking-wider ${
-                              hasOverlayText
+                              hasOverlayText || thumbnailNoText
                                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                                 : 'bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse'
                             }`}
                           >
-                            {hasOverlayText
+                            {thumbnailNoText
+                              ? '✓ Sin texto'
+                              : hasOverlayText
                               ? overlayLineCount >= 2
                                 ? `✓ ${overlayLineCount} líneas configuradas`
                                 : '✓ 1 línea lista'
                               : 'Obligatorio antes de generar'}
                           </span>
                         </label>
+                        <button
+                          type="button"
+                          onClick={handleToggleThumbnailNoText}
+                          title="Miniatura sin ningún texto: la misma imagen sirve para todos los idiomas"
+                          className={`text-[11px] px-2.5 py-1 rounded-lg font-bold border ${
+                            thumbnailNoText
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              : 'bg-slate-800 text-slate-300 border-slate-600 hover:border-amber-400'
+                          }`}
+                        >
+                          {thumbnailNoText ? '✓ Sin texto (todos los idiomas)' : '🚫 Sin texto (todos los idiomas)'}
+                        </button>
                         <span className="text-[11px] text-slate-400">
                           Presiona <strong className="text-amber-300">Enter</strong> para saltar de línea (2 o más líneas exactas en la miniatura)
                         </span>
@@ -23473,7 +23527,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       <textarea
                         id="thumbnail-text-overlay-input"
                         rows={3}
-                        value={activeDoc.thumbnailTextOverlay || ''}
+                        disabled={thumbnailNoText}
+                        value={thumbnailNoText ? '' : activeDoc.thumbnailTextOverlay || ''}
                         onChange={(e) => handleChangeThumbnailTextOverlay(e.target.value)}
                         placeholder={'Ej. Línea 1: EL SECRETO\nLínea 2: PROHIBIDO'}
                         className="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg px-3.5 py-2.5 text-sm font-bold text-amber-300 outline-none resize-y leading-snug"
