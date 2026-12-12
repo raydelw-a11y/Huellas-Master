@@ -92,6 +92,11 @@ import {
   splitProposalTimeAndPlace,
 } from './stage1Proposals';
 
+// Fictional/composite characters are a production rule, not something the narrator says:
+// "our fictional shopkeeper" sounds forced on air (Video 34, 12/11/2026).
+const COMPOSITE_CHARACTERS_NARRATION_RULE =
+  '- CHARACTERS SPOKEN NATURALLY (NEVER LABEL THEM ON AIR): if the documentary follows fictional or composite characters (people built from the research rather than real individuals), introduce and refer to them the way a storyteller would, by their role, place and moment (e.g., "a cleaner finishing her night shift", "the woman behind the cigar counter", "una limpiadora del turno de noche"). Strictly FORBIDDEN to say in the narration that they are fictional, composite, invented, imaginary, hypothetical or illustrative (never "our fictional shopkeeper", "our three composite workers", "nuestro personaje ficticio", "personajes compuestos"). Never give them proper names either.';
+
 export const GITHUB_OWNER = 'raydelw-a11y';
 export const GITHUB_REPO = 'Huellas-Master';
 export const GITHUB_BRANCH = 'main';
@@ -4604,6 +4609,7 @@ REWRITE AND CALIBRATE this Spanish historical script so it matches EXACTLY ${bud
   }.
   3) Strategic pause tags [pausa: 1.5s] or [pausa: 2s] (~${budget.estPauseSec}s total pauses).
   4) The final paragraph starting with "Déjanos saber en los comentarios..." and closing with "Cada historia deja una huella. Aquí seguimos sus rastros.".
+${COMPOSITE_CHARACTERS_NARRATION_RULE} If the current script labels them that way, rewrite those sentences.
 - Write all years in digits, centuries and monarchs in Roman numerals (e.g., siglo XIX, Felipe II), thousands using the Spanish word "mil" (e.g., "70 mil"), and ZERO exclamation marks (!).
 - MANDATORY FIRST DAY OF THE MONTH PHONETIC RULE IN SPANISH NARRATION ("primero", NEVER "1" NOR "uno"): Whenever the Spanish voiceover mentions the first day of any month, ALWAYS spell it out with the Spanish word "primero" (e.g., "el primero de septiembre de 1939", "Primero de enero de 1885, La Habana, Cuba.", "aquel primero de mayo"). Writing "1 de [month]", "01 de [month]", "1º de [month]", or "uno de [month]" is strictly forbidden.
 - 100% CLEAN VOXFLOW DELIVERY FORMAT (ZERO TECHNICAL CLUTTER): Output SOLELY the exact Spanish words the narrator will read aloud (with [pausa: Xs] tags). Strictly FORBIDDEN to include headers ("ETAPA 4...", "STAGE 4..."), act/chapter titles, timestamps like "(00:00 - 00:08...)", parenthetical stage/camera notes, or word-count footers. Start directly with "Año ..." and end directly with "...Aquí seguimos sus rastros.".
@@ -4648,6 +4654,7 @@ Write the complete VOICEOVER SCRIPT 100% in Neutral Latin American Documentary S
             }. So the narration enters directly inside the story: Paragraph 1 opens on the first scene itself, with no silent opening before it; never tease, summarize or re-sell what is coming beyond the mandatory Paragraph 2, and never refer to the trailer.`
           : ''
       }
+${COMPOSITE_CHARACTERS_NARRATION_RULE}
 - Close in a standalone final paragraph starting with "Déjanos saber en los comentarios..." and ending with the exact slogan: "Cada historia deja una huella. Aquí seguimos sus rastros."`;
     }
   } else if (stageNumber === 5) {
