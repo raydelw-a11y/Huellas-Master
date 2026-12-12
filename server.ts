@@ -262,6 +262,10 @@ import { DocBackups, namedBackupLabel } from './server/docBackups';
 import { PersistedIdSet } from './server/persistedIdSet';
 import { newClipId } from './src/sync/core/clipNumbers';
 import { DocTombstones } from './server/docTombstones';
+// Document store (sync plan P1): compare mode in P1.2; the store itself is switched on in P1.3.
+import { currentRequestCtx, originFromCtx, originMiddleware } from './server/docStore/origin';
+import { readDocStoreMode, runBootstrap, startCompareMode } from './server/docStore/wiring';
+import type { ShadowComparer } from './server/docStore/shadow';
 
 // Ensure sufficient libuv I/O worker threads for local + iCloud operations
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '32';
@@ -400,6 +404,9 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '500mb' }));
 app.use(express.urlencoded({ limit: '500mb', extended: true }));
+// Who wrote what (sync plan §3.7): right AFTER the body parsers (express.json calls next() from the stream's 'end'
+// callback, outside any earlier AsyncLocalStorage run), so every write records its origin without per-site edits.
+app.use(originMiddleware);
 
 // Initialize Local Database Directories inside Huellas Master/data
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -429,6 +436,11 @@ const docTombstones = new DocTombstones(
 );
 /** The local docs/data copy last written by writeDocumentaries (skips re-reading the 9 MB file when unchanged). */
 let lastWrittenPublicDocsJson = '';
+// sync.docStore in data/config.json, read once at boot: 'off' (default) | 'compare' (P1.2) | 'on' (from P1.3).
+const DOC_STORE_MODE = readDocStoreMode(path.join(process.cwd(), 'data', 'config.json'));
+/** Compare mode: a shadow store fed every legacy write logs any byte difference (doc-store/shadow/). */
+let docShadow: ShadowComparer | null = null;
+let docStoreStartError = '';
 const docsFileGuard = new DocsFileGuard(DOCS_FILE, {
   loadNewestBackupText: () => docBackups.newestText(),
   hasAnyBackup: () => docBackups.hasAny(),
@@ -692,6 +704,9 @@ app.get('/api/status', (req, res) => {
     },
     // Deleted documentaries (§2.9): the page drops them from its list and caches.
     ...docTombstones.forAnswers(),
+    docStore: docShadow
+      ? docShadow.status()
+      : { mode: DOC_STORE_MODE, ...(docStoreStartError ? { error: docStoreStartError } : {}) },
   });
 });
 
@@ -1623,6 +1638,19 @@ function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
   } catch {}
   if (!skipCloudPush) {
     scheduleGitHubPush();
+  }
+  if (docShadow && Array.isArray(sanitizedList)) {
+    // Compare mode (P1.2): the bytes written above, compared off the reply path. Never affects the legacy write.
+    const shadow = docShadow;
+    const writtenJson = jsonStr;
+    const origin = originFromCtx(currentRequestCtx());
+    setImmediate(() => {
+      try {
+        shadow.afterLegacyWrite(JSON.parse(writtenJson), origin);
+      } catch (e: any) {
+        console.warn('[DocStore] compare:', e?.message || e);
+      }
+    });
   }
   return Array.isArray(sanitizedList) ? sanitizedList : null;
 }
@@ -40456,6 +40484,21 @@ app.get('/data/flow_pc_tunnel.enc.json', (_req, res) => {
 
 // Setup Vite Dev Server or Production static serving
 async function bootstrap() {
+  // Document store (sync plan P1.2): never keeps the server from listening; any error only logs.
+  if (DOC_STORE_MODE !== 'off') {
+    const started = startCompareMode({
+      mode: DOC_STORE_MODE,
+      isMainCheckout: IS_MAIN_CHECKOUT,
+      checkoutPath: process.cwd(),
+      storeDir: path.join(HUELLAS_STORE_ROOT, 'doc-store'),
+      realTombstones: docTombstones,
+      readLegacyList: () => readDocumentaries(),
+      legacyRevision: serverDocsRevisionCounter,
+      alert: (msg) => notifyOwnerOnMac(msg),
+    });
+    docShadow = started.shadow;
+    docStoreStartError = started.error || '';
+  }
   const httpServer = http.createServer(app);
   httpServer.keepAliveTimeout = 65000;
   httpServer.headersTimeout = 66000;
@@ -40520,4 +40563,5 @@ async function bootstrap() {
   });
 }
 
-bootstrap();
+// A failure before listen exits, so launchd restarts the server (never a live process that does not listen).
+void runBootstrap(bootstrap);
