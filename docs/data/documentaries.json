@@ -8,7 +8,9 @@
     "updatedAt": "2026-12-12T02:07:53.726Z",
     "productionType": "DOCUMENTAL_16X9",
     "masterAudioUrl": "",
-    "audioTracks": []
+    "audioTracks": [],
+    "promptConfig": {},
+    "thumbnailPrompt": ""
   },
   {
     "title": "Prueba borrar E",
@@ -19,7 +21,9 @@
     "updatedAt": "2026-12-12T02:07:52.027Z",
     "productionType": "DOCUMENTAL_16X9",
     "masterAudioUrl": "",
-    "audioTracks": []
+    "audioTracks": [],
+    "promptConfig": {},
+    "thumbnailPrompt": ""
   },
   {
     "title": "Prueba borrar D",
@@ -30,7 +34,9 @@
     "updatedAt": "2026-12-12T02:07:50.422Z",
     "productionType": "DOCUMENTAL_16X9",
     "masterAudioUrl": "",
-    "audioTracks": []
+    "audioTracks": [],
+    "promptConfig": {},
+    "thumbnailPrompt": ""
   },
   {
     "title": "Prueba borrar C",
@@ -41,7 +47,9 @@
     "updatedAt": "2026-12-12T02:07:48.947Z",
     "productionType": "DOCUMENTAL_16X9",
     "masterAudioUrl": "",
-    "audioTracks": []
+    "audioTracks": [],
+    "promptConfig": {},
+    "thumbnailPrompt": ""
   },
   {
     "id": "doc-1796782682453-vv0i",
