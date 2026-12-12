@@ -284,29 +284,44 @@ function addBraam(out: Stereo, t: number, dur: number, gain: number, rnd: () => 
 }
 
 /**
- * Clock tick: a dry click of wood and metal (the part a phone speaker plays well). Since 12/12/2026 it is
- * some 6 dB stronger and rings two to three times longer, with a knock of wood in the mids: the first one
- * (a click of a few milliseconds) was barely heard under the music and the voice.
+ * Clock tick: a mechanical wall clock (12/12/2026, the user's ear: the one before «suena muy metálico, queremos
+ * que suene como reloj mecánico de pared»). What made it metallic was a pure high note (2.3 kHz) that rang on;
+ * a wall clock has none. This one is the escapement's dry double contact (a very short click, and a softer one
+ * 11 ms later) on a wooden case: three low, short notes of wood (the higher, the shorter) and a little weight
+ * underneath. «Tic» and «tac» differ as in a pendulum clock: the «tac» is lower and a little fuller. Each one
+ * is tuned a hair differently, so it never sounds like a tone played by a machine.
  */
 function addTick(out: Stereo, t: number, gain: number, tock: boolean, rnd: () => number) {
   const start = Math.round(t * TRAILER_SR);
   const len = Math.round(0.2 * TRAILER_SR);
-  const f0 = tock ? 1650 : 2300;
-  const bp = new Biquad().set('bp', f0 * 1.45, 2.2);
-  const mk = noiseMakeup((f0 * 1.45) / 2.2);
-  const ph = rnd() * Math.PI;
-  const bodyF = tock ? 430 : 560;
-  const woodF = tock ? 900 : 1180;
+  const bp = new Biquad().set('bp', tock ? 2300 : 2700, 0.8);
+  const mk = noiseMakeup((tock ? 2300 : 2700) / 0.8);
+  const detune = 1 + (rnd() - 0.5) * 0.04;
+  // The case's wood: frequency (Hz), level and how long it rings (s)
+  const wood = (tock
+    ? [
+        [440, 0.33, 0.026],
+        [760, 0.31, 0.016],
+        [1220, 0.15, 0.008],
+      ]
+    : [
+        [560, 0.3, 0.022],
+        [930, 0.31, 0.015],
+        [1480, 0.16, 0.007],
+      ]
+  ).map(([f, a, d]) => ({ w: 2 * Math.PI * f * detune, a, d, ph: rnd() * 0.6 }));
+  const second = 0.011;
   for (let n = 0; n < len; n++) {
     const i = start + n;
     if (i < 0) continue;
     if (i >= out[0].length) break;
     const tt = n / TRAILER_SR;
-    const click = bp.run(rnd()) * mk * 0.27 * Math.exp(-tt / 0.006);
-    const ring = Math.sin(2 * Math.PI * f0 * tt + ph) * 0.21 * (1 - Math.exp(-tt / 0.0006)) * Math.exp(-tt / 0.026);
-    const wood = Math.sin(2 * Math.PI * woodF * tt) * 0.16 * (1 - Math.exp(-tt / 0.0008)) * Math.exp(-tt / 0.03);
-    const body = Math.sin(2 * Math.PI * bodyF * tt) * 0.13 * (1 - Math.exp(-tt / 0.001)) * Math.exp(-tt / 0.034);
-    const v = (click + ring + wood + body) * (tock ? 0.82 : 1);
+    const contact = Math.exp(-tt / 0.0022) + (tt >= second ? 0.45 * Math.exp(-(tt - second) / 0.002) : 0);
+    const click = bp.run(rnd()) * mk * 0.3 * contact;
+    let body = 0;
+    for (const m of wood) body += Math.sin(m.w * tt + m.ph) * m.a * Math.exp(-tt / m.d);
+    const weight = Math.sin(2 * Math.PI * (tock ? 170 : 205) * tt) * 0.1 * Math.exp(-tt / 0.018);
+    const v = (click + (body + weight) * (1 - Math.exp(-tt / 0.0005))) * (tock ? 1 : 0.92);
     out[0][i] += gain * v;
     out[1][i] += gain * v;
   }
