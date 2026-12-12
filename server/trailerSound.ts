@@ -1,5 +1,4 @@
 import fs from 'fs';
-import path from 'path';
 
 // Sound of a documentary trailer, made here from nothing (no samples): the cinema effects (booms, impacts,
 // risers, whooshes, braams, sub drops) and a provisional score (drone, pulse, pad, drums) on the trailer's
@@ -293,39 +292,14 @@ function addBraam(out: Stereo, t: number, dur: number, gain: number, rnd: () => 
  *  - seco: almost only the click, short and dull, as a clock sounds in a film.
  *  - metronomo: a metronome's hollow knock of wood.
  *  - cronometro: a fine, fast «tk», high but too short to ring.
- * Each has its «tic» and its «tac» (a little lower), equally loud.
+ *  - mecanico: made like a real wall clock ticks, as measured on one (12/12/2026): not a note at all but a
+ *    dry burst of wide noise (0.6 to 6 kHz), the escapement's blow and three smaller contacts within 17 ms, a
+ *    short hold and a fall of some 35 ms. Nothing of any recording is in it: only its shape was measured.
+ * Each has its «tic» and its «tac» (a little lower), equally loud. All are made by this program: no recording
+ * is used (the user's rule, 12/12/2026: «usemos solo creadas por el sistema»).
  */
-export type TrailerTickVoice = 'pared' | 'pendulo' | 'seco' | 'metronomo' | 'cronometro' | 'real_pared' | 'real_cocina';
-export const TRAILER_TICK_VOICES: TrailerTickVoice[] = ['pared', 'pendulo', 'seco', 'metronomo', 'cronometro', 'real_pared', 'real_cocina'];
-/**
- * Real clocks (12/12/2026: «necesito el tic tac de los relojes original»): one «tic» and one «tac» cut from a
- * recording, laid on the trailer's beat like the made ones. Their files and licences: src/assets/sounds/CREDITOS.md
- * (real_pared is CC BY 4.0: it has to be credited where the trailer is published; real_cocina is public domain).
- */
-const TICK_SAMPLE_FILES: Partial<Record<TrailerTickVoice, { tic: string; tac: string; level: number }>> = {
-  real_pared: { tic: 'reloj_pared_tic.wav', tac: 'reloj_pared_tac.wav', level: 1 },
-  real_cocina: { tic: 'reloj_cocina_tic.wav', tac: 'reloj_cocina_tac.wav', level: 1 },
-};
-const tickSampleCache = new Map<string, Float32Array | null>();
-/** A clock sample (mono, 16 bits, at the trailers' rate), read once; null when its file is missing or of another kind. */
-function loadTickSample(name: string): Float32Array | null {
-  if (tickSampleCache.has(name)) return tickSampleCache.get(name) || null;
-  let out: Float32Array | null = null;
-  try {
-    const buf = fs.readFileSync(path.join(process.cwd(), 'src', 'assets', 'sounds', name));
-    const data = buf.indexOf('data', 12, 'ascii');
-    const rate = buf.readUInt32LE(24);
-    const channels = buf.readUInt16LE(22);
-    const bits = buf.readUInt16LE(34);
-    if (buf.toString('ascii', 0, 4) === 'RIFF' && data > 0 && rate === TRAILER_SR && channels === 1 && bits === 16) {
-      const n = Math.floor(Math.min(buf.readUInt32LE(data + 4), buf.length - data - 8) / 2);
-      out = new Float32Array(n);
-      for (let i = 0; i < n; i++) out[i] = buf.readInt16LE(data + 8 + 2 * i) / 32768;
-    }
-  } catch {}
-  tickSampleCache.set(name, out);
-  return out;
-}
+export type TrailerTickVoice = 'pared' | 'pendulo' | 'seco' | 'metronomo' | 'cronometro' | 'mecanico';
+export const TRAILER_TICK_VOICES: TrailerTickVoice[] = ['pared', 'pendulo', 'seco', 'metronomo', 'cronometro', 'mecanico'];
 /** The one the trailers use while the user has not chosen another */
 export const TRAILER_TICK_VOICE_DEFAULT: TrailerTickVoice = 'pared';
 interface TickRecipe {
@@ -366,24 +340,32 @@ const TICK_RECIPES: Record<'pared' | 'pendulo' | 'seco' | 'metronomo' | 'cronome
     tac: [[2300, 0.07, 0.004]],
   },
 };
+/** Level of the mechanical clock's noise (set by measure, so it is as loud as the others) */
+const MECHANICAL_TICK_LEVEL = 0.36;
 function addTick(out: Stereo, t: number, gain: number, tock: boolean, rnd: () => number, voice: TrailerTickVoice = TRAILER_TICK_VOICE_DEFAULT) {
   const start = Math.round(t * TRAILER_SR);
-  // A real clock: its recorded «tic» or «tac», as it is
-  const files = TICK_SAMPLE_FILES[voice];
-  const sample = files ? loadTickSample(tock ? files.tac : files.tic) : null;
-  if (files && sample) {
-    for (let n = 0; n < sample.length; n++) {
+  // The mechanical clock is made of noise, not of notes (see TICK_RECIPES' note)
+  if (voice === 'mecanico') {
+    const hp = new Biquad().set('hp', tock ? 420 : 650, 0.7);
+    const lp = new Biquad().set('lp', tock ? 5200 : 6200, 0.7);
+    // The escapement's contacts: the blow and three smaller ones within 17 ms (in the «tac» the third is strong)
+    const hits = [0, 0.004 + rnd() * 0.002, 0.01 + rnd() * 0.002, 0.015 + rnd() * 0.002];
+    const hitLevel = tock ? [1, 0.55, 0.85, 0.5] : [1, 0.5, 0.55, 0.45];
+    const len = Math.round(0.2 * TRAILER_SR);
+    for (let n = 0; n < len; n++) {
       const i = start + n;
       if (i < 0) continue;
       if (i >= out[0].length) break;
-      const v = sample[n] * files.level * gain;
-      out[0][i] += v;
-      out[1][i] += v;
+      const tt = n / TRAILER_SR;
+      let env = 0.55 * (tt < 0.018 ? 1 : Math.exp(-(tt - 0.018) / 0.035));
+      for (let k = 0; k < hits.length; k++) if (tt >= hits[k]) env += hitLevel[k] * Math.exp(-(tt - hits[k]) / 0.003);
+      const v = lp.run(hp.run(rnd() * 2 - 1)) * env * MECHANICAL_TICK_LEVEL;
+      out[0][i] += gain * v;
+      out[1][i] += gain * v;
     }
     return;
   }
-  // (a real clock whose file is missing falls back on the made wall clock)
-  const r = TICK_RECIPES[voice as keyof typeof TICK_RECIPES] || TICK_RECIPES[TRAILER_TICK_VOICE_DEFAULT as keyof typeof TICK_RECIPES];
+  const r = TICK_RECIPES[voice] || TICK_RECIPES[TRAILER_TICK_VOICE_DEFAULT as keyof typeof TICK_RECIPES];
   const len = Math.round(0.2 * TRAILER_SR);
   const fc = tock ? r.click.tac : r.click.tic;
   const bp = new Biquad().set('bp', fc, r.click.q);
