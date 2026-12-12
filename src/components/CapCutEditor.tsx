@@ -2702,6 +2702,32 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const viewerCanvasRef = useRef<HTMLDivElement | null>(null);
   const viewerContainerRef = useRef<HTMLDivElement | null>(null);
   const [isViewerFullscreen, setIsViewerFullscreen] = useState<boolean>(false);
+  // iPhone: a page element cannot go full screen there (only a video can). The viewer fills the page instead and,
+  // for a 16:9 documentary on a phone held upright, turns itself 90° so the picture is always horizontal.
+  const [viewerFill, setViewerFill] = useState<{ w: number; h: number } | null>(null);
+  const viewerFillTurned = Boolean(viewerFill) && aspectRatio === '16:9' && (viewerFill?.h || 0) > (viewerFill?.w || 0);
+  const viewerFillBox = viewerFill ? (viewerFillTurned ? { w: viewerFill.h, h: viewerFill.w } : viewerFill) : null;
+  useEffect(() => {
+    if (!viewerFill) return;
+    const onResize = () =>
+      setViewerFill((prev) =>
+        prev && (prev.w !== window.innerWidth || prev.h !== window.innerHeight) ? { w: window.innerWidth, h: window.innerHeight } : prev
+      );
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setViewerFill(null);
+        setIsViewerFullscreen(false);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [viewerFill]);
   const [showFullscreenControls, setShowFullscreenControls] = useState<boolean>(true);
   const fsInactivityTimerRef = useRef<any>(null);
   const CANONICAL_STAGE_HEIGHT = 520;
@@ -2754,7 +2780,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const el = viewerCanvasRef.current;
     if (!el) return;
     const syncViewerSize = () => {
-      const rect = el.getBoundingClientRect();
+      // Turned 90° (iPhone fill view) its bounding box has width and height swapped: the layout size is the real one
+      const rect = viewerFill ? { width: el.offsetWidth, height: el.offsetHeight } : el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         setViewerCanvasSize((prev) =>
           Math.abs(prev.width - rect.width) < 0.5 && Math.abs(prev.height - rect.height) < 0.5
@@ -2772,7 +2799,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       if (ro) ro.disconnect();
       window.removeEventListener('resize', syncViewerSize);
     };
-  }, [isViewerFullscreen, aspectRatio, isEditorActive, viewerStageSize]);
+  }, [isViewerFullscreen, aspectRatio, isEditorActive, viewerStageSize, viewerFill]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -2867,6 +2894,17 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const handleToggleViewerFullscreen = async () => {
     const el = viewerContainerRef.current;
     if (!el) return;
+    const enterFill = () => {
+      setViewerFill({ w: window.innerWidth, h: window.innerHeight });
+      setIsViewerFullscreen(true);
+      setShowFullscreenControls(true);
+      setSelectedCanvasObject(null);
+    };
+    if (viewerFill) {
+      setViewerFill(null);
+      setIsViewerFullscreen(false);
+      return;
+    }
     try {
       const fsEl =
         document.fullscreenElement || (document as any).webkitFullscreenElement || null;
@@ -2877,10 +2915,20 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           (document as any).webkitExitFullscreen();
         }
       } else {
-        if (el.requestFullscreen) {
-          await el.requestFullscreen();
+        if (el.requestFullscreen && (document as any).fullscreenEnabled !== false) {
+          try {
+            await el.requestFullscreen();
+          } catch {
+            enterFill();
+          }
         } else if ((el as any).webkitRequestFullscreen) {
           (el as any).webkitRequestFullscreen();
+          // An iPhone that has the method but refuses it for a page element
+          window.setTimeout(() => {
+            if (!(document.fullscreenElement || (document as any).webkitFullscreenElement)) enterFill();
+          }, 400);
+        } else {
+          enterFill();
         }
       }
     } catch {}
@@ -20668,10 +20716,25 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           <div
             ref={viewerContainerRef}
             className={`${
-              isViewerFullscreen
+              viewerFillBox
+                ? 'bg-black flex flex-col justify-center'
+                : isViewerFullscreen
                 ? 'relative w-screen h-screen bg-black flex flex-col justify-center'
                 : 'flex-1 min-h-0 w-full flex flex-col'
             } overflow-hidden bg-black`}
+            style={
+              viewerFillBox
+                ? {
+                    position: 'fixed',
+                    zIndex: 400,
+                    left: '50%',
+                    top: '50%',
+                    width: viewerFillBox.w,
+                    height: viewerFillBox.h,
+                    transform: `translate(-50%, -50%)${viewerFillTurned ? ' rotate(90deg)' : ''}`,
+                  }
+                : undefined
+            }
           >
             {/* Dynamic Stage Wrapper that measures exact available width/height so the 16:9 or 9:16 video is as large as possible */}
             <div
@@ -20730,7 +20793,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 }`}
                 style={{
                   ...((
-                  isViewerFullscreen
+                  viewerFillBox
+                    ? (() => {
+                        const ratio = aspectRatio === '16:9' ? 16 / 9 : 9 / 16;
+                        const w = Math.min(viewerFillBox.w, viewerFillBox.h * ratio);
+                        return { width: `${Math.floor(w)}px`, height: `${Math.floor(w / ratio)}px` };
+                      })()
+                    : isViewerFullscreen
                     ? {
                         width:
                           aspectRatio === '16:9'
