@@ -213,7 +213,42 @@ export function HookBlockPanel(props: {
     };
   }, [fullView]);
   const fullViewNativeRef = useRef<boolean>(false);
+  // iPhone: a page cannot cover Safari's/Chrome's bars; only a video's own player is truly full screen (and it
+  // turns to landscape). There the button plays the montaged gancho video in that player.
+  const fullVideoRef = useRef<HTMLVideoElement | null>(null);
+  const previewUrl = server?.preview?.url || '';
+  useEffect(() => {
+    // Leaving the iPhone's player stops the video (it would keep playing, hidden, under the editor)
+    const v = fullVideoRef.current;
+    if (!v) return;
+    const stop = () => v.pause();
+    v.addEventListener('webkitendfullscreen', stop);
+    return () => v.removeEventListener('webkitendfullscreen', stop);
+  }, [previewUrl, open, tab]);
   const enterFullView = async () => {
+    const pageFullScreen = Boolean((document.documentElement as any).requestFullscreen) && (document as any).fullscreenEnabled !== false;
+    if (!pageFullScreen) {
+      const v: any = fullVideoRef.current;
+      if (v) {
+        // Synchronous, inside the tap: on the iPhone a video without playsinline goes full screen when it plays
+        try {
+          v.currentTime = 0;
+        } catch {
+          /* not loaded yet */
+        }
+        const started = v.play?.();
+        try {
+          if (v.readyState >= 1) v.webkitEnterFullscreen?.();
+        } catch {
+          /* play() takes it to full screen anyway */
+        }
+        if (started?.catch) started.catch(() => {});
+        return;
+      }
+      notify(
+        'ℹ️ En el iPhone solo un video se ve a pantalla completa de verdad: pulsa «🎞️ Montar video del gancho» y, cuando termine, otra vez «⛶ Pantalla completa». Mientras, lo ves a pantalla llena dentro de la página.'
+      );
+    }
     setFullView(true);
     try {
       const root: any = document.documentElement;
@@ -1674,6 +1709,15 @@ export function HookBlockPanel(props: {
                     <button type="button" className={btnDark} onClick={() => void renderVideo()} disabled={Boolean(busy) || Boolean(job)}>
                       🎞️ Montar video del gancho
                     </button>
+                    {server?.preview?.url && (
+                      // The montaged video, for the iPhone's own full-screen player (see enterFullView)
+                      <video
+                        ref={fullVideoRef}
+                        src={hookMedia(server.preview.url)}
+                        preload="metadata"
+                        className="fixed left-0 top-0 w-px h-px opacity-0 pointer-events-none"
+                      />
+                    )}
                     {server?.preview?.url && (
                       <a className={btnDark} href={hookMedia(server.preview.url)} target="_blank" rel="noreferrer">
                         ▶ Ver video montado
