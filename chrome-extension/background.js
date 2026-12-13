@@ -7476,6 +7476,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // sends the order, and ends the hold once Gemini shows the order as sent.
   // Each batch of a long Etapa 6 brings its Gemini tab to the front if the user moved away (2.9.62); the tab the
   // user was on comes back when the last batch ends
+  // Gemini stopped on its usage limit («Demasiadas solicitudes… (1155)»): a question asked by the server in the
+  // documentary's chat (stage 980) is answered at once as rate-limited, so the server waits 1 minute and resends
+  // it in Neon instead of waiting out its 5 minutes. Other remote orders keep their current handling (12/13/2026)
+  if (message.type === 'GEMINI_RATE_LIMITED' && sender?.tab?.id) {
+    (async () => {
+      const key = `huellasRemoteStage_${sender.tab.id}`;
+      const st = await chrome.storage.local.get(key).catch(() => null);
+      const info = st && st[key];
+      const stageNumber = Number((info && info.stageNumber) || message.stageNumber || 0);
+      if (!info || !info.commandId || stageNumber !== 980) return { ok: false, skipped: true, stageNumber };
+      const outcome = await forwardRemoteStageResultIfAny({ stageNumber, text: '', rateLimited: true }, sender).catch(() => null);
+      huellasDebugLog('bg:rate-limited-reported', { tabId: sender.tab.id, commandId: info.commandId, saved: Boolean(outcome && outcome.saved) });
+      return { ok: Boolean(outcome && outcome.saved) };
+    })()
+      .then((r) => sendResponse(r))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   if (message.type === 'GEMINI_ORDER_TAB_FRONT' && sender?.tab?.id) {
     huellasShowGeminiOrderTab(sender.tab.id, message.stage)
       .then((shown) => sendResponse({ ok: true, shown }))
@@ -8043,6 +8061,7 @@ async function forwardRemoteStageResultIfAny(message, sender) {
     isPartialContinuation: Boolean(message.isPartialContinuation),
     continuationRound: Number(message.continuationRound || 0),
     text: message.text || '',
+    ...(message.rateLimited ? { rateLimited: true } : {}),
     chatUrl: sender?.tab?.url || '',
   });
   let saved = false;

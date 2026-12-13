@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 38) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 38;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 39) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 39;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -2298,6 +2298,10 @@
               } catch {}
               try {
                 chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:rate-limited', data: { stage: meta && meta.stageNumber, notice: finalFailureNotice.slice(0, 120), partialLen: String(rawTurnText || '').length, hidden: document.hidden } }).catch(() => {});
+              } catch {}
+              // Tell the server now (questions from the documentary's chat, stage 980), so it resends in 1 minute
+              try {
+                chrome.runtime.sendMessage({ type: 'GEMINI_RATE_LIMITED', stageNumber: Number(meta && meta.stageNumber) || 0 }).catch(() => {});
               } catch {}
               reportStatus(
                 'ERROR',
