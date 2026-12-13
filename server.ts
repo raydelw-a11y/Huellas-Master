@@ -5,7 +5,9 @@ import fs from 'fs';
 import fsp from 'fs/promises';
 import os from 'os';
 import crypto from 'crypto';
-import { exec, execFile, execFileSync, execSync, spawn, spawnSync, ChildProcess } from 'child_process';
+import { execFileSync, execSync, spawnSync, ChildProcess } from 'child_process';
+// spawn/execFile/exec lower the heavy tools (FFmpeg, Python, sips, unzip…) so the server keeps the CPU
+import { exec, execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -964,20 +966,30 @@ function getLocalGitHubToken(): string {
     return process.env.GITHUB_TOKEN.trim();
   }
 
+  // The keychain answer is kept for a while: asked on every GitHub push and tunnel publish, the blocking call held
+  // the whole server for seconds when the Mac was loaded (12/13/2026)
+  const now = Date.now();
+  if (keychainGitHubToken.at && now - keychainGitHubToken.at < (keychainGitHubToken.value ? 10 * 60_000 : 60_000)) {
+    return keychainGitHubToken.value;
+  }
+  let fromKeychain = '';
   try {
     const out = execSync(
       'printf "protocol=https\\nhost=github.com\\n\\n" | git credential-osxkeychain get',
-      { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }
+      { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'], timeout: 15000 }
     );
     for (const line of out.split(/\r?\n/)) {
       if (line.startsWith('password=')) {
-        return line.slice('password='.length).trim();
+        fromKeychain = line.slice('password='.length).trim();
+        break;
       }
     }
   } catch {}
-
-  return '';
+  keychainGitHubToken.at = now;
+  keychainGitHubToken.value = fromKeychain;
+  return fromKeychain;
 }
+const keychainGitHubToken = { at: 0, value: '' };
 
 let lastPushedGitHubJson = '';
 
@@ -7335,9 +7347,9 @@ function writeBufferAtomicallyToDir(buf: Buffer, destDir: string, finalFileName:
 // The same image is written more than once while it is finished (8K, logos), so a tiny grayscale
 // signature tells "the same picture again" (its copy is refreshed) from "a new picture" (a new copy).
 const OFFICIAL_THUMBNAIL_NAME_RE = /^Miniatura_(Horizontal_16x9|Vertical_9x16)\.png$/;
-function thumbnailTinySignature(file: string): number[] | null {
+async function thumbnailTinySignature(file: string): Promise<number[] | null> {
   try {
-    const out = execFileSync(
+    const out = await execFileBuffer(
       getFfmpegPath(),
       ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=16:16,format=gray', '-f', 'rawvideo', '-'],
       { maxBuffer: 1 << 20, timeout: 60000 }
@@ -7347,12 +7359,12 @@ function thumbnailTinySignature(file: string): number[] | null {
     return null;
   }
 }
-function keepThumbnailVersion(thumbsDir: string, officialName: string): string {
+async function keepThumbnailVersion(thumbsDir: string, officialName: string): Promise<string> {
   try {
     if (!OFFICIAL_THUMBNAIL_NAME_RE.test(officialName)) return '';
     const official = path.join(thumbsDir, officialName);
     if (!fs.existsSync(official) || fs.statSync(official).size < 60000) return '';
-    const sig = thumbnailTinySignature(official);
+    const sig = await thumbnailTinySignature(official);
     if (!sig) return '';
     const versionsDir = path.join(thumbsDir, 'Versiones');
     fs.mkdirSync(versionsDir, { recursive: true });
@@ -7372,7 +7384,7 @@ function keepThumbnailVersion(thumbsDir: string, officialName: string): string {
       const mtimeMs = fs.statSync(full).mtimeMs;
       let entry = cache[name];
       if (!entry || entry.mtimeMs !== mtimeMs) {
-        const other = thumbnailTinySignature(full);
+        const other = await thumbnailTinySignature(full);
         if (!other) continue;
         entry = { mtimeMs, sig: other };
         cache[name] = entry;
@@ -7811,7 +7823,7 @@ app.post('/api/music/convert-to-mp3', async (req, res) => {
 
 // Save any captured asset into its corresponding subfolder inside the single root folder
 // The page wrote the official thumbnail itself (folder permission in Chrome): keep its copy in Versiones
-app.post('/api/flow/keep-thumbnail-version', (req, res) => {
+app.post('/api/flow/keep-thumbnail-version', async (req, res) => {
   try {
     const { folderPath = '', folderName = '', docTitle = '', fileName = '' } = req.body || {};
     const root = resolveLocalDocumentaryFolder(folderPath, folderName, docTitle);
@@ -7820,7 +7832,7 @@ app.post('/api/flow/keep-thumbnail-version', (req, res) => {
       res.status(400).json({ ok: false, error: 'Faltan datos de la miniatura.' });
       return;
     }
-    const kept = keepThumbnailVersion(path.join(root, '03_Miniaturas'), name);
+    const kept = await keepThumbnailVersion(path.join(root, '03_Miniaturas'), name);
     res.json({ ok: Boolean(kept), file: kept ? path.basename(kept) : '' });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -7871,7 +7883,7 @@ app.post('/api/flow/save-asset-to-folder', async (req, res) => {
     const runSave = async () => {
       const finalBuffer = isClipVideo ? await upscaleMp4BufferTo4K(rawBuffer) : rawBuffer;
       const fullTarget = writeBufferAtomicallyToDir(finalBuffer, targetDir, safeName);
-      if (resolvedSub === '03_Miniaturas') keepThumbnailVersion(targetDir, safeName);
+      if (resolvedSub === '03_Miniaturas') await keepThumbnailVersion(targetDir, safeName);
       let frameUrl = '';
       if (isClipVideo) {
         const finalized = await finalizeSavedClipVideoInFolder(targetDir, safeName);
@@ -9021,7 +9033,16 @@ app.post('/api/lang-versions/base', (req, res) => {
   }
 });
 
-app.post('/api/editor/render-ffmpeg', async (req, res) => {
+/**
+ * The user's own export keeps its FFmpeg at the normal priority, as always. A viral clip's stretch and the
+ * "solo audio" of other languages (Etapa 11) run like every other heavy tool: lowered (server/childPriority.ts).
+ */
+function exportChildPriority(req: express.Request, _res: express.Response, next: express.NextFunction) {
+  const background = Boolean(req.body?.viralMasterExport) || req.body?.langStemOnly === true;
+  if (background) next();
+  else runAtFullPriority(() => next());
+}
+app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
   const startedAt = Date.now();
   let render8KRequested = false;
   const workDir = path.join(os.tmpdir(), `huellas_ffmpeg_render_${startedAt}${req.body?.viralMasterExport ? '_viral' : ''}`);
@@ -9189,7 +9210,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     // whole server for about a minute while it runs)
     if (!isBackgroundMaster && !langStemOnly && process.platform === 'darwin' && targetRoot.includes('com~apple~CloudDocs')) {
       try {
-        const dfOut = execSync('df -k /', { encoding: 'utf8' });
+        const dfOut = String(await execFileBuffer('/bin/df', ['-k', '/'], { timeout: 20000 }));
         const dfLines = dfOut.trim().split('\n');
         const cols = (dfLines[1] || '').trim().split(/\s+/);
         const availKb = parseInt(cols[3] || '0', 10);
@@ -9281,11 +9302,11 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     if (isIntelMac && wants8K) {
       if (intelHevc8KHardwareOk === null) {
         try {
-          execFileSync(
+          await execFileBuffer(
             getFfmpegPath(),
             ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=7680x4320:r=30', '-frames:v', '2',
              '-c:v', 'hevc_videotoolbox', '-b:v', '50M', '-pix_fmt', 'yuv420p', '-f', 'null', '-'],
-            { stdio: 'ignore', timeout: 60000 }
+            { timeout: 60000 }
           );
           intelHevc8KHardwareOk = true;
         } catch {
@@ -9419,10 +9440,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
             ? `scale=${targetLogoW}:-1,format=rgba,colorchannelmixer=aa=${clampedOpacity.toFixed(2)}`
             : `scale=${targetLogoW}:-1`;
         try {
-          execSync(
-            `"${ffmpegBin}" -y -i "${rawLogoPath.replace(/"/g, '\\"')}" -vf "${vfLogo}" "${prescaledLogoPath.replace(/"/g, '\\"')}"`,
-            { stdio: 'ignore' }
-          );
+          await execFileBuffer(ffmpegBin, ['-y', '-i', rawLogoPath, '-vf', vfLogo, prescaledLogoPath], { timeout: 120000 });
         } catch {}
         logoOverlayInfo = {
           filePath: fs.existsSync(prescaledLogoPath) ? prescaledLogoPath : rawLogoPath,
@@ -14787,7 +14805,7 @@ const THUMB_BRAND_GEOMETRY = {
   vertical: { refW: 3072, refH: 5504, logo: { x: 100, y: 110, w: 415 }, badge: { x: 2550, y: 165, w: 430 } },
   horizontal: { refW: 5504, refH: 3072, logo: { x: 165, y: 92, w: 530 }, badge: { x: 5065, y: 80, w: 370 } },
 };
-function stampBrandMarksOnThumbnailServer(img: Buffer, orientation: 'vertical' | 'horizontal'): Buffer {
+async function stampBrandMarksOnThumbnailServer(img: Buffer, orientation: 'vertical' | 'horizontal'): Promise<Buffer> {
   const g = THUMB_BRAND_GEOMETRY[orientation];
   const badgeFile = THUMB_BADGE_FILES[orientation];
   const tmpBase = path.join(os.tmpdir(), `huellas_brand_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
@@ -14840,7 +14858,7 @@ function stampBrandMarksOnThumbnailServer(img: Buffer, orientation: 'vertical' |
       cur = `[o${i}]`;
     });
     args.push('-filter_complex', parts.join(';'), '-map', cur, '-frames:v', '1', tmpOut);
-    execFileSync(getFfmpegPath(), args, { stdio: 'ignore', timeout: 180000 });
+    await execFileBuffer(getFfmpegPath(), args, { timeout: 180000 });
     const out = fs.existsSync(tmpOut) ? fs.readFileSync(tmpOut) : null;
     return out && out.length > 1000 ? out : img;
   } catch (e) {
@@ -14888,7 +14906,7 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
   try {
     // A thumbnail in another language (its order carries its own mark in the documentary id): saved in
     // 08_Idiomas by server/langVersions.ts; the official thumbnail and the documentary are not touched.
-    const langThumbAnswer = langVersionHandlers.handleCapturedThumbnail(req.body);
+    const langThumbAnswer = await langVersionHandlers.handleCapturedThumbnail(req.body);
     if (langThumbAnswer) {
       for (const [k, v] of pendingGeminiCommands.entries()) {
         if (v.docId === String(req.body?.docId || '').trim()) pendingGeminiCommands.delete(k);
@@ -14944,7 +14962,7 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
     const isVerticalCapture =
       String(req.body?.orientation || doc?.thumbnailOrientation || '').toUpperCase() === 'VERTICAL_9X16';
     // Every thumbnail carries the official logo (top-left) and the HD (9:16) / 8K (16:9) badge (top-right)
-    const stampedBuffer = stampBrandMarksOnThumbnailServer(imgBuffer, isVerticalCapture ? 'vertical' : 'horizontal');
+    const stampedBuffer = await stampBrandMarksOnThumbnailServer(imgBuffer, isVerticalCapture ? 'vertical' : 'horizontal');
     // The file in 03_Miniaturas is only written when the image is finished (8K + logo + badge): if the stamping
     // failed, the function returns the same raw buffer and nothing is saved to the folder.
     const thumbnailIsFinished = stampedBuffer !== imgBuffer;
@@ -14970,7 +14988,7 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
           execSync(`chflags nohidden "${targetFile.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
         } catch {}
         savedPaths.push(targetFile);
-        keepThumbnailVersion(thumbsDir, name);
+        await keepThumbnailVersion(thumbsDir, name);
       }
     }
 
@@ -15000,10 +15018,9 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
         ];
         for (const att of attempts) {
           try {
-            execSync(
-              `/usr/bin/sips -s format jpeg -s formatOptions ${att.quality} -Z ${att.maxDim} "${tmpIn}" --out "${tmpOut}"`,
-              { stdio: 'ignore' }
-            );
+            await execFileBuffer('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', String(att.quality), '-Z', String(att.maxDim), tmpIn, '--out', tmpOut], {
+              timeout: 60000,
+            });
             if (fs.existsSync(tmpOut)) {
               const jpgBuf = fs.readFileSync(tmpOut);
               const candidate = `data:image/jpeg;base64,${jpgBuf.toString('base64')}`;
@@ -15102,12 +15119,9 @@ app.post('/api/thumbnail/find-original', async (req, res) => {
       res.status(404).json({ ok: false, error: 'No se encontró la carpeta 03_Miniaturas del documental en este Mac.' });
       return;
     }
-    const readSize = (filePath: string): { w: number; h: number } | null => {
+    const readSize = async (filePath: string): Promise<{ w: number; h: number } | null> => {
       try {
-        const out = execFileSync('/usr/bin/sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', filePath], {
-          encoding: 'utf8',
-          timeout: 20000,
-        });
+        const out = String(await execFileBuffer('/usr/bin/sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', filePath], { timeout: 20000 }));
         const w = Number((out.match(/pixelWidth:\s*(\d+)/) || [])[1]);
         const h = Number((out.match(/pixelHeight:\s*(\d+)/) || [])[1]);
         return w > 0 && h > 0 ? { w, h } : null;
@@ -15133,7 +15147,7 @@ app.post('/api/thumbnail/find-original', async (req, res) => {
       })
       .sort((a, b) => b.mtimeMs - a.mtimeMs);
     for (const cand of candidates) {
-      const size = readSize(cand.filePath);
+      const size = await readSize(cand.filePath);
       if (!size || Math.min(size.w, size.h) < 600) continue;
       if (wantVertical ? size.h <= size.w : size.w <= size.h) continue;
       const bytes = fs.readFileSync(cand.filePath);
@@ -18216,11 +18230,7 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
           try {
             const st = fs.statSync(fullZip);
             if (!st.isFile() || nowMs - st.mtimeMs > 24 * 3600 * 1000) continue;
-            const listOut = execSync(`unzip -l "${fullZip.replace(/"/g, '\\"')}"`, {
-              encoding: 'utf8',
-              timeout: 5000,
-              stdio: ['ignore', 'pipe', 'ignore'],
-            });
+            const listOut = String(await execFileBuffer('unzip', ['-l', fullZip], { timeout: 5000 }));
             const hasClipVideos =
               /\.(mp4|mov|webm)/i.test(listOut) &&
               (/(?:^|\s|\/)(?:0*\d+_|clip|broll|b[\-_]?roll|video|create_a_video)/i.test(listOut) ||
@@ -18249,10 +18259,7 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
         fs.mkdirSync(tmpUnzipDir, { recursive: true });
         const tmpZipCopy = path.join(tmpUnzipDir, '__archive.zip');
         fs.copyFileSync(zipFull, tmpZipCopy);
-        execSync(`unzip -o -j "${tmpZipCopy.replace(/"/g, '\\"')}" -d "${tmpUnzipDir}"`, {
-          timeout: 60000,
-          stdio: 'ignore',
-        });
+        await execFileBuffer('unzip', ['-o', '-j', tmpZipCopy, '-d', tmpUnzipDir], { timeout: 60000 });
         try {
           fs.unlinkSync(tmpZipCopy);
         } catch {}
@@ -19168,11 +19175,7 @@ async function hasPendingRawClipsInFolder(resolvedRoot: string): Promise<boolean
           const cacheKey = `${fullDl}:${Math.floor(st.mtimeMs)}`;
           if (zipInspectNegativeCache.get(cacheKey)) continue;
           try {
-            const listOut = execSync(`unzip -l "${fullDl.replace(/"/g, '\\"')}"`, {
-              encoding: 'utf8',
-              timeout: 5000,
-              stdio: ['ignore', 'pipe', 'ignore'],
-            });
+            const listOut = String(await execFileBuffer('unzip', ['-l', fullDl], { timeout: 5000 }));
             const hasClipVideos =
               /\.(mp4|mov|webm)/i.test(listOut) &&
               (/(?:^|\s|\/)(?:0*\d+_|clip|broll|b[\-_]?roll|video|create_a_video)/i.test(listOut) ||
@@ -20187,9 +20190,7 @@ app.post('/api/flow/load-and-upscale-single-clip', async (req, res) => {
           );
           try {
             fs.mkdirSync(tmpUnzipDir, { recursive: true });
-            execSync(`unzip -o -j "${zipFull.replace(/"/g, '\\"')}" -d "${tmpUnzipDir}"`, {
-              stdio: 'ignore',
-            });
+            await execFileBuffer('unzip', ['-o', '-j', zipFull, '-d', tmpUnzipDir], { timeout: 600000 });
             let extractedAnyFromSingleZip = false;
             for (const extracted of fs.readdirSync(tmpUnzipDir)) {
               if (extracted.startsWith('.') || extracted.startsWith('__MACOSX')) continue;
@@ -28910,9 +28911,9 @@ function viralVoiceClockOf(info: ViralRecipeInfo): VoiceTimelineClock {
   return { voStart, introStart, introDur };
 }
 
-function viralMediaDurationSec(file: string): number {
+async function viralMediaDurationSec(file: string): Promise<number> {
   try {
-    const r = spawnSync(getFfmpegPath(), ['-hide_banner', '-i', file], { encoding: 'utf8', timeout: 30000 });
+    const r = await execFileText(getFfmpegPath(), ['-hide_banner', '-i', file], { timeout: 30000 });
     const d = String(r.stderr || '').match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
     return d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0;
   } catch {
@@ -29028,7 +29029,7 @@ async function ensureViralLangVoice(info: ViralRecipeInfo, lang: ViralLang): Pro
   const running = viralSpanishVoiceJobs.get(file);
   if (running) return running;
   const job = (async (): Promise<{ file: string } | { problem: string }> => {
-    const voiceDur = viralMediaDurationSec(englishVoice);
+    const voiceDur = await viralMediaDurationSec(englishVoice);
     if (!(voiceDur > 1)) return { problem: 'No se pudo leer la duración de la voz del documental.' };
     const pieces = spanishVoicePieces(vc, track.clock, voiceDur);
     if (pieces.length === 0) return { problem: 'La voz del documental está vacía.' };
@@ -30649,9 +30650,9 @@ async function renderViralClipMp4Internal(params: {
   {
     try {
       const fontsDir = path.join(process.cwd(), 'data', 'fonts');
-      const draw = (name: string, lines: string[], maxTextWidthPx: number, maxFontSize: number) => {
+      const draw = async (name: string, lines: string[], maxTextWidthPx: number, maxFontSize: number) => {
         const outPath = path.join(os.tmpdir(), `viral_title_${stamp}_${name}.png`);
-        const art = renderViralTitleArt({
+        const art = await renderViralTitleArt({
           ffmpegBin: getFfmpegPath(),
           fontsDir,
           lines,
@@ -30678,7 +30679,7 @@ async function renderViralClipMp4Internal(params: {
       let smallTextBottomY = titleTopY;
       if (timeline.big && titleStyle === 'poster_gold') {
         // One image per word, so each word can shrink and move on its own
-        const wordsArt = renderViralTitleWords({
+        const wordsArt = await renderViralTitleWords({
           ffmpegBin: getFfmpegPath(),
           fontsDir,
           bigLines: titleLines,
@@ -30700,7 +30701,7 @@ async function renderViralClipMp4Internal(params: {
           if (timeline.morph) smallTextBottomY = titleTopY + wordsArt.smallTextBottom;
         } else {
           // Words could not be drawn one by one: whole-title stills, big and then small, without the animation
-          const big = draw('big', titleLines, bigTextW, bigFont);
+          const big = await draw('big', titleLines, bigTextW, bigFont);
           if (big) {
             posterTitleDrawn = true;
             titleOverlays.push({
@@ -30711,7 +30712,7 @@ async function renderViralClipMp4Internal(params: {
               fadeOut: true,
             });
             if (timeline.small) {
-              const small = draw('small', smallLines, outW * L.smallTextWFrac, bigFont * L.smallFontScale);
+              const small = await draw('small', smallLines, outW * L.smallTextWFrac, bigFont * L.smallFontScale);
               if (small) {
                 titleOverlays.push({
                   art: small,
@@ -30728,7 +30729,7 @@ async function renderViralClipMp4Internal(params: {
       }
       // The notice is shown with either title style (with the yellow banner it comes after the banner is gone)
       if (timeline.notices.length > 0) {
-        const notice = draw('yt', [...VIRAL_NOTICE_LINES[viralLangOf(params.lang)]], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
+        const notice = await draw('yt', [...VIRAL_NOTICE_LINES[viralLangOf(params.lang)]], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
         if (notice) {
           const noticeDefaultTopY = smallTextBottomY + Math.round(outH * L.noticeGapHFrac);
           const noticeTextH = notice.height - 2 * notice.padTop;
@@ -30984,11 +30985,10 @@ async function renderViralClipMp4Internal(params: {
       fs.writeFileSync(rawLogo, Buffer.from(logoDataUrl.replace(/^data:[^;]+;base64,/, ''), 'base64'));
       logoPngPath = path.join(os.tmpdir(), `viral_logo_${stamp}.png`);
       const logoW = Math.max(24, 2 * Math.round((outW * look916.logoWPct) / 200));
-      execSync(
-        `"${getFfmpegPath()}" -y -v error -i "${rawLogo}" -vf "scale=${logoW}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${look916.logoOpacity.toFixed(
-          2
-        )}" "${logoPngPath}"`,
-        { stdio: 'ignore' }
+      await execFileBuffer(
+        getFfmpegPath(),
+        ['-y', '-v', 'error', '-i', rawLogo, '-vf', `scale=${logoW}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${look916.logoOpacity.toFixed(2)}`, logoPngPath],
+        { timeout: 120000 }
       );
       try {
         fs.unlinkSync(rawLogo);
@@ -31060,10 +31060,10 @@ async function renderViralClipMp4Internal(params: {
   try {
     // One input per piece, each read from its own point (input seeking: the 8K master is never decoded from
     // 00:00). Pieces are joined with a hard picture cut and a very short audio fade (no click, no half word).
-    const sourceHasAudio = (() => {
+    const sourceHasAudio = await (async () => {
       try {
-        const r = spawnSync(ffmpegBin, ['-hide_banner', '-i', sourceVideoPath], { encoding: 'utf8', timeout: 30000 });
-        return /Stream #[^\n]*Audio:/.test(String(r.stderr || ''));
+        const r = await execFileText(ffmpegBin, ['-hide_banner', '-i', sourceVideoPath], { timeout: 30000 });
+        return /Stream #[^\n]*Audio:/.test(r.stderr);
       } catch {
         return true;
       }
@@ -35179,7 +35179,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const drawArt = (name: string, lines: string[], maxTextWidthPx: number, maxFontSize: number) =>
     renderViralTitleArt({ ffmpegBin, fontsDir, lines, frameW: outW, maxTextWidthPx, maxFontSize, outPath: path.join(workDir, `${name}.png`), look: titleLook });
   const L = VIRAL_TITLE_LOOK;
-  const titleArt = drawArt(
+  const titleArt = await drawArt(
     'titulo',
     trailerTitleLines(recipe.title, (text) => splitViralTitleLines(text, titleFontDef ? titleFontDef.widthFactor : 1)),
     outW * L.bigTextWFrac,
@@ -35188,13 +35188,13 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   // The cover's title is drawn apart, in shorter lines and a little wider: bigger letters, so it reads on a
   // thumbnail the size of a fingernail
   const coverTitleArt =
-    drawArt(
+    (await drawArt(
       'titulo_portada',
       trailerTitleLines(recipe.title, (text) => splitViralTitleLines(text, 1), 14),
       outW * 0.9,
       outH * L.bigFontHFrac
-    ) || titleArt;
-  const noticeArt = drawArt('aviso', [recipe.notice || 'DOCUMENTAL COMPLETO|EN YOUTUBE'], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
+    )) || titleArt;
+  const noticeArt = await drawArt('aviso', [recipe.notice || 'DOCUMENTAL COMPLETO|EN YOUTUBE'], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
   const endArt: TrailerGraphInput['endArt'] = [];
   {
     const titleH = titleArt ? titleArt.height - 2 * titleArt.padTop : 0;

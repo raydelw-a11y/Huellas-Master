@@ -5,7 +5,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
-import { execFile, execFileSync } from 'child_process';
+// Heavy tools (FFmpeg, the recogniser, sips) run at low priority, so the server keeps answering (12/13/2026)
+import { execFile, execFileBuffer, unhideFileLater } from './childPriority';
 
 // Other-language versions of a documentary, for YouTube: the thumbnail, the subtitles (.srt) and the narrator's
 // voice. Spanish is the documentary itself; these are extra files made one by one, by hand, and saved in the
@@ -236,7 +237,7 @@ export interface LangVersionDeps {
     paceWordCount?: number;
   }) => Promise<{ buffer: Buffer; providerUsed: string }>;
   ffmpegPath: () => string;
-  stampThumbnail: (img: Buffer, orientation: 'vertical' | 'horizontal') => Buffer;
+  stampThumbnail: (img: Buffer, orientation: 'vertical' | 'horizontal') => Promise<Buffer>;
   /** Where the logo and the badge sit on a stamped thumbnail, as fractions of the frame */
   thumbMarkRects?: (orientation: 'vertical' | 'horizontal') => FrameRect[];
   enqueueGeminiOrder: (cmd: Record<string, any>) => void;
@@ -1588,9 +1589,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const tmp = path.join(path.dirname(dest), `.__incoming_${process.pid}_${Date.now()}_${path.basename(dest)}.part`);
     fs.writeFileSync(tmp, data);
     fs.renameSync(tmp, dest);
-    try {
-      execFileSync('/usr/bin/chflags', ['nohidden', dest], { stdio: 'ignore' });
-    } catch {}
+    unhideFileLater(dest);
   };
 
   // -- the video's clock -----------------------------------------------------------------------------------
@@ -1895,11 +1894,11 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   };
 
-  const changeTempo = (pcm: Int16Array, tempo: number): Int16Array => {
+  const changeTempo = async (pcm: Int16Array, tempo: number): Promise<Int16Array> => {
     const tmpIn = path.join(os.tmpdir(), `huellas_lang_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.wav`);
     try {
       fs.writeFileSync(tmpIn, pcmToWavBuffer(pcm));
-      const out = execFileSync(
+      const out = await execFileBuffer(
         deps.ffmpegPath(),
         ['-loglevel', 'error', '-i', tmpIn, '-filter:a', `atempo=${tempo.toFixed(4)}`, '-ar', String(SR), '-ac', '1', '-f', 's16le', '-'],
         { maxBuffer: 512 * 1024 * 1024, timeout: 120000 }
@@ -2225,7 +2224,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           const tmpIn = `${takeFile}.rs.wav`;
           fs.writeFileSync(tmpIn, pcmToWavBuffer(pcm, read.sampleRate));
           try {
-            const out = execFileSync(deps.ffmpegPath(), ['-loglevel', 'error', '-i', tmpIn, '-ar', String(SR), '-ac', '1', '-f', 's16le', '-'], {
+            const out = await execFileBuffer(deps.ffmpegPath(), ['-loglevel', 'error', '-i', tmpIn, '-ar', String(SR), '-ac', '1', '-f', 's16le', '-'], {
               maxBuffer: 512 * 1024 * 1024,
             });
             pcm = new Int16Array(out.length >> 1);
@@ -2467,12 +2466,13 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     let pushedInChain = 0;
     // The captions on this voice's own clock
     const voiceCues: Cue[] = [];
-    takes.forEach((t, i) => {
+    for (let i = 0; i < takes.length; i++) {
+      const t = takes[i];
       const p = plan[i];
       let pcm = t.pcm;
       // (the pace of the whole voice and the squeeze into its room, in one change)
       const tempo = paceTempo[i] * p.tempo;
-      if (Math.abs(tempo - 1) > 0.012) pcm = changeTempo(pcm, tempo);
+      if (Math.abs(tempo - 1) > 0.012) pcm = await changeTempo(pcm, tempo);
       if (Math.abs(p.tempo - 1) > 0.012) spedUp++;
       if (paceTempo[i] !== 1) paceEvened++;
       if (tempo < 0.988) slowed++;
@@ -2496,7 +2496,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         const end = onClock(c.t1);
         voiceCues.push({ start: Number(start.toFixed(3)), end: Number(Math.max(start + 0.3, end).toFixed(3)), text: c.text });
       }
-    });
+    }
     // (a caption never runs into the next one)
     voiceCues.sort((a, b) => a.start - b.start);
     for (let i = 0; i + 1 < voiceCues.length; i++) {
@@ -2696,13 +2696,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   };
 
   /** The official (Spanish) thumbnail, small enough to hand to Gemini as the picture to edit */
-  const officialThumbAsDataUrl = (root: string, orientation: 'horizontal' | 'vertical'): string => {
+  const officialThumbAsDataUrl = async (root: string, orientation: 'horizontal' | 'vertical'): Promise<string> => {
     const src = officialThumbFile(root, orientation);
     if (!fs.existsSync(src)) return '';
     const tmpOut = path.join(os.tmpdir(), `huellas_lang_thumb_${process.pid}_${Date.now()}.jpg`);
     try {
-      execFileSync('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '88', '-Z', '2048', src, '--out', tmpOut], {
-        stdio: 'ignore',
+      await execFileBuffer('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '88', '-Z', '2048', src, '--out', tmpOut], {
         timeout: 120000,
       });
       const buf = fs.readFileSync(tmpOut);
@@ -2724,7 +2723,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
    * through a soft-edged mask: the logo and the badge end up identical to the Spanish one, with no second outline.
    * Returns null when it could not be done.
    */
-  const composeWithOfficialCorners = (raw: Buffer, officialFile: string, orientation: 'horizontal' | 'vertical'): Buffer | null => {
+  const composeWithOfficialCorners = async (raw: Buffer, officialFile: string, orientation: 'horizontal' | 'vertical'): Promise<Buffer | null> => {
     const rects = deps.thumbMarkRects ? deps.thumbMarkRects(orientation) : [];
     if (!rects.length) return null;
     const [outW, outH] = orientation === 'vertical' ? [4320, 7680] : [7680, 4320];
@@ -2743,10 +2742,10 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         `[off][mask]alphamerge[offa]`,
         `[base][offa]overlay=format=rgb,format=rgb24[out]`,
       ].join(';');
-      execFileSync(
+      await execFileBuffer(
         deps.ffmpegPath(),
         ['-loglevel', 'error', '-y', '-i', tmpIn, '-i', officialFile, '-i', tmpMask, '-filter_complex', filter, '-map', '[out]', '-frames:v', '1', tmpOut],
-        { stdio: 'ignore', timeout: 240000 }
+        { timeout: 240000 }
       );
       const out = fs.existsSync(tmpOut) ? fs.readFileSync(tmpOut) : null;
       return out && out.length > 1000 ? out : null;
@@ -2801,7 +2800,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       );
     }
     job.step = 'Preparando la miniatura oficial…';
-    const baseDataUrl = officialThumbAsDataUrl(root, orientation);
+    const baseDataUrl = await officialThumbAsDataUrl(root, orientation);
     if (!baseDataUrl) {
       throw new Error(`No se pudo leer la miniatura oficial ${orientationLabel} de 03_Miniaturas. Vuelve a crearla en español.`);
     }
@@ -2906,7 +2905,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
    * A thumbnail captured from Gemini that belongs to another language (its documentary id carries the mark).
    * Returns the answer for the extension, or null when the capture is the official thumbnail's.
    */
-  const handleCapturedThumbnail = (body: any): Record<string, any> | null => {
+  const handleCapturedThumbnail = async (body: any): Promise<Record<string, any> | null> => {
     const parsed = parseMarkedDocId(body?.docId);
     if (!parsed) return null;
     const key = jobKey(parsed.docId, parsed.lang.code, 'thumbnail');
@@ -2928,10 +2927,10 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const officialFile = officialThumbFile(root, parsed.orientation);
       let stamped: Buffer | null = null;
       if (fs.existsSync(officialFile)) {
-        stamped = composeWithOfficialCorners(raw, officialFile, parsed.orientation);
+        stamped = await composeWithOfficialCorners(raw, officialFile, parsed.orientation);
         if (!stamped) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello de la miniatura oficial.');
       } else {
-        stamped = deps.stampThumbnail(raw, parsed.orientation);
+        stamped = await deps.stampThumbnail(raw, parsed.orientation);
         // The stamping returns the same buffer when it could not finish: nothing is saved then
         if (stamped === raw) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello.');
       }
@@ -3541,7 +3540,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   });
 
-  app.get('/api/lang-versions/file', (req: any, res: any) => {
+  app.get('/api/lang-versions/file', async (req: any, res: any) => {
     try {
       const docId = String(req.query.docId || '').trim();
       const lang = langByCodeFor(findDoc(docId), String(req.query.lang || ''));
@@ -3574,8 +3573,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         // A light copy for the page (the file itself is an 8K PNG of tens of MB)
         const tmpOut = path.join(os.tmpdir(), `huellas_lang_prev_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`);
         try {
-          execFileSync('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '960', file, '--out', tmpOut], {
-            stdio: 'ignore',
+          await execFileBuffer('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '960', file, '--out', tmpOut], {
             timeout: 60000,
           });
           res.setHeader('Content-Type', 'image/jpeg');

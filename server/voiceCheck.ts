@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { execFile } from 'child_process';
+import { execFile } from './childPriority';
 
 // Voice check (12/11/2026). The recorded narration is listened to on the Mac (Vosk, free and offline) and lined
 // up word by word with the voiceover script: every stretch where the voice does not say the text is reported
