@@ -1,7 +1,7 @@
 {
   "docId": "doc-1793103179924-1ztp",
-  "savedAt": 1797182852694,
-  "selectedClipId": "vc-1796265450468-2",
+  "savedAt": 1797184344237,
+  "selectedClipId": "vc-1796265450473-3",
   "selectedClipAt": 1796678524553,
   "youtubeUrl": "https://youtu.be/7oexZOHGQ8k",
   "docStyle": {
@@ -166,7 +166,7 @@
     {
       "id": "vc-1796265450473-3",
       "rank": 4,
-      "title": "Torre de Étampes, 1193-1213: 20 años presa por no aceptar el divorcio",
+      "title": "Tower of Étampes, 1193-1213: 20 Years Jailed for Refusing Divorce",
       "viralityScore": 96,
       "scoreBreakdown": {
         "hook": 95,
@@ -179,10 +179,10 @@
       "startSec": 539.27,
       "endSec": 622.49,
       "durationSec": 83.2,
-      "hookBannerText": "FRANCIA, 1193: 20 AÑOS PRESA POR SER REINA",
-      "socialCaption": "Entre 1193 y 1213, el rey Felipe II Augusto encerró a su esposa Ingeborg de Dinamarca en conventos y en la helada torre de Étampes por negarse a firmar la anulación matrimonial. Desde su celda, la reina escribió en latín al papa Inocencio III denunciando insultos, falta de ropa y la prohibición de bañarse o confesarse, resistiendo dos décadas hasta recuperar su corona. ¿Cómo lograron algunas de estas mujeres pasar de prisioneras a gobernar reinos enteros?",
-      "hashtags": "#ReinaCautiva #TorreEtampes #InocencioTercero #ResistenciaFemenina #CronicasMedievales",
-      "pinnedComment": "⛓️ ¿Habrías resistido 20 años en una torre de piedra para defender tu título como hizo Ingeborg?",
+      "hookBannerText": "FRANCE, 1193: 20 YEARS IMPRISONED FOR BEING QUEEN",
+      "socialCaption": "Between 1193 and 1213, King Philip II Augustus locked his wife Ingeborg of Denmark away in convents and in the freezing tower of Étampes for refusing to sign the annulment. From her cell, the queen wrote in Latin to Pope Innocent III about insults, a lack of clothing, and being forbidden to bathe or confess, and she held out for two decades until she regained her crown. How did some of these women go from prisoners to ruling entire kingdoms?",
+      "hashtags": "#CaptiveQueen #EtampesTower #PopeInnocent #FemaleResilience #MedievalChronicles",
+      "pinnedComment": "⛓️ Would you have endured 20 years in a stone tower to defend your title, like Ingeborg did?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -203,7 +203,8 @@
           "hashtags": "#CaptiveQueen #EtampesTower #PopeInnocent #FemaleResilience #MedievalChronicles",
           "pinnedComment": "⛓️ Would you have endured 20 years in a stone tower to defend your title, like Ingeborg did?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796265450474-4",
