@@ -906,6 +906,13 @@ export const VOSK_MODEL_BY_LANG: Record<string, string> = {
   zh: 'vosk-model-small-cn-0.22',
   ko: 'vosk-model-small-ko-0.22',
   ru: 'vosk-model-small-ru-0.22',
+  // Added on 2026-12-13 (measured on takes of Video 34: Turkish hears 71% of the words and places 22 of 24 cuts;
+  // Vietnamese 64% and 17 of 24, and takes almost as long as the take lasts). Vosk has no model for Indonesian,
+  // Bengali, Urdu, Thai or Tamil, and its Telugu one misses 88% of the words: those go by the silences alone.
+  tr: 'vosk-model-small-tr-0.3',
+  vi: 'vosk-model-small-vn-0.4',
+  uk: 'vosk-model-small-uk-v3-small',
+  fil: 'vosk-model-tl-ph-generic-0.6',
 };
 export interface HeardWord {
   w: string;
@@ -2087,7 +2094,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         execFile(
           python,
           ['-I', script, '--audio', tmp, '--model-dir', modelDir, '--ffmpeg', deps.ffmpegPath()],
-          { timeout: 300000, maxBuffer: 64 * 1024 * 1024 },
+          // (the Vietnamese and Filipino models listen at about the take's own length: 10 minutes of room)
+          { timeout: 600000, maxBuffer: 64 * 1024 * 1024 },
           (err, stdout) => (err ? reject(err) : resolve(String(stdout || '')))
         )
       );
