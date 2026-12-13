@@ -28669,6 +28669,87 @@ function makeSrtCueWordAligner(alignWords: AlignWordTuple[]) {
   return { aligner, matched: () => matchedCues };
 }
 
+/**
+ * The same for a translated track (Etapa 11), whose voice file and subtitles share one clock, so the recogniser's
+ * own times are used as they are (12/12/2026). Anchoring each cue on its first word, as the function above does,
+ * went wrong here in three ways: a first word the recogniser did not hear is stretched back over the pause before
+ * the sentence, and the whole sentence then ran late ("They checked…" in Video 74, 2.9 s); the cues of these
+ * tracks are not always where the voice is (up to 8 s off in Video 30); and one word written differently
+ * ("pheasant—shunning" against "pheasant—" + "shunning") left that cue AND every cue after it with estimated
+ * words (32 of Video 74's 65 sentences). Here the cue's letters are looked for in the recogniser's letters, so
+ * the way the words are split does not matter and a cue that is not found does not affect the next ones.
+ * `fromVoice` says which words came from the recogniser (the sentence's own start and end follow them).
+ */
+function makeTrackCueWordAligner(alignWords: AlignWordTuple[]) {
+  const norm = (w: string) =>
+    String(w || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9ñ]/g, '');
+  // A stretched word: one the recogniser did not hear takes the whole pause beside it. After a pause (the word
+  // before it closes a phrase) it was said at the end of that stretch; otherwise at its beginning.
+  const nominalSec = (letters: number) => Math.max(0.15, Math.min(0.9, 0.1 + 0.065 * letters));
+  const times: Array<[number, number]> = alignWords.map((w, i) => {
+    let s = Number(w[1]);
+    let e = Number(w[2]);
+    const letters = norm(String(w[0])).length;
+    if (e - s > Math.max(1, 0.25 + 0.11 * letters)) {
+      const afterPause = i === 0 || Number(alignWords[i - 1][3]) > 0;
+      const beforePause = Number(w[3]) > 0;
+      if (afterPause && !beforePause) s = e - nominalSec(letters);
+      else e = s + nominalSec(letters);
+    }
+    return [s, e];
+  });
+  // Every letter of the recogniser's words, and the word each one belongs to
+  let stream = '';
+  const wordOfChar: number[] = [];
+  const firstCharOfWord: number[] = [];
+  const lettersOfWord: number[] = [];
+  alignWords.forEach((w, i) => {
+    const n = norm(String(w[0]));
+    firstCharOfWord.push(stream.length);
+    lettersOfWord.push(n.length);
+    for (let k = 0; k < n.length; k++) wordOfChar.push(i);
+    stream += n;
+  });
+  /** When letter `c` begins (`edge` 0) or ends (`edge` 1), inside its word in proportion to its letters */
+  const timeOfChar = (c: number, edge: 0 | 1): number => {
+    const wi = wordOfChar[c];
+    const [ws, we] = times[wi];
+    return ws + ((c - firstCharOfWord[wi] + edge) / Math.max(1, lettersOfWord[wi])) * (we - ws);
+  };
+  let pos = 0;
+  let matchedCues = 0;
+  const fromVoice = new WeakSet<WordTimestamp>();
+  const aligner = (text: string, _start: number, _end: number): WordTimestamp[] | null => {
+    const tokens = String(text || '').trim().split(/\s+/).filter(Boolean);
+    const normed = tokens.map(norm);
+    const whole = normed.join('');
+    if (!whole || stream.length === 0) return null;
+    const at = stream.indexOf(whole, pos);
+    // The cues come in the recogniser's own order: one found far ahead is another sentence with the same words
+    if (at < 0 || at - pos > 600) return null;
+    pos = at + whole.length;
+    matchedCues++;
+    let c = at;
+    let lastEnd = timeOfChar(at, 0);
+    return tokens.map((tok, i) => {
+      const len = normed[i].length;
+      // A token with no letters or digits (a lone dash): it takes no time
+      const ws = len > 0 ? timeOfChar(c, 0) : lastEnd;
+      const we = len > 0 ? Math.max(ws + 0.05, timeOfChar(c + len - 1, 1)) : lastEnd + 0.05;
+      c += len;
+      lastEnd = we;
+      const word: WordTimestamp = { word: tok, start: Number(ws.toFixed(3)), end: Number(we.toFixed(3)) };
+      fromVoice.add(word);
+      return word;
+    });
+  };
+  return { aligner, matched: () => matchedCues, fromVoice: (w: WordTimestamp) => fromVoice.has(w) };
+}
+
 function buildSentenceSegmentsFromSrt(
   srtText: string,
   cueWordAligner?: (text: string, start: number, end: number) => WordTimestamp[] | null
@@ -29117,12 +29198,16 @@ async function viralLangTranscript(
     .join('\n');
   const key = sha1Of(`${track.stamp}|${sha1Of(scriptText)}`).slice(0, 20);
   const words = viralSpanishAlignWords(String(doc.id), track.voiceFile, scriptText, key, lang);
-  const cueAligner = words ? makeSrtCueWordAligner(words) : null;
+  const cueAligner = words ? makeTrackCueWordAligner(words) : null;
   const onFinal = buildSentenceSegmentsFromSrt(srtText, cueAligner ? cueAligner.aligner : undefined);
   const segments: TranscriptSegmentItem[] = [];
   for (const seg of onFinal) {
-    const start = finalToDocSec(seg.start, track.clock);
-    const end = finalToDocSec(seg.end, track.clock);
+    // A sentence whose words the recogniser placed begins and ends where the voice says them, not where its
+    // subtitle was put (the clips' edges and their pieces are taken from these times)
+    const sw = seg.words || [];
+    const heard = Boolean(cueAligner && sw.length > 0 && sw.every((w) => cueAligner.fromVoice(w)));
+    const start = finalToDocSec(heard ? Math.min(...sw.map((w) => w.start)) : seg.start, track.clock);
+    const end = finalToDocSec(heard ? Math.max(...sw.map((w) => w.end)) : seg.end, track.clock);
     if (start === null || end === null || !(end > start)) continue;
     const segWords: WordTimestamp[] = [];
     for (const w of seg.words || []) {
@@ -31803,7 +31888,8 @@ const VIRAL_VOICE_SCAN_FILE = path.join(VIRAL_MASTERS_DIR, 'voces_en_escenas.jso
 /** Speech: at least this many words understood, this sure on average */
 const VIRAL_VOICE_MIN_WORDS = 4;
 const VIRAL_VOICE_MIN_CONF = 0.75;
-type ViralVoiceScan = { words: number; conf: number; text: string };
+/** `langs`: how many languages it was listened in (absent: Spanish only, the first version) */
+type ViralVoiceScan = { words: number; conf: number; text: string; langs?: number };
 const viralVoiceScans = new Map<string, ViralVoiceScan>();
 const viralVoiceFailed = new Set<string>();
 const viralVoiceQueue: Array<{ key: string; file: string }> = [];
@@ -31817,7 +31903,12 @@ function loadViralVoiceScans() {
   const saved = readJsonSafe(VIRAL_VOICE_SCAN_FILE);
   for (const [k, v] of Object.entries(saved?.files || {})) {
     const x = v as any;
-    viralVoiceScans.set(k, { words: Number(x?.words) || 0, conf: Number(x?.conf) || 0, text: String(x?.text || '') });
+    const scan: ViralVoiceScan = { words: Number(x?.words) || 0, conf: Number(x?.conf) || 0, text: String(x?.text || ''), ...(Number(x?.langs) > 0 ? { langs: Number(x.langs) } : {}) };
+    // A file listened to in Spanish only and found without a voice is listened to again, now in English too
+    // (12/12/2026: Video 74's scene 12 carries an English voice reading the narration; the Spanish recogniser
+    // understood it at 66 %, under the bar, the English one at 99 %)
+    if (!(Number(scan.langs) >= 2) && !viralVoiceScanIsSpeech(scan)) continue;
+    viralVoiceScans.set(k, scan);
   }
 }
 /** The folders the exporter looks for a scene's file in, in its order, with what each one holds. */
@@ -31891,12 +31982,35 @@ async function runViralVoiceQueue() {
             timeout: 240000,
           });
           const byWav = new Map<string, any>((JSON.parse(stdout || '[]') as any[]).map((r) => [String(r?.file || ''), r]));
+          // The same files in English: the video model speaks the language of its prompt, and a voice in one
+          // language is hardly understood by the other language's recogniser
+          let byWavEn = new Map<string, any>();
+          const englishModelDir = path.join(path.dirname(modelDir), VOSK_ENGLISH_MODEL);
+          if (fs.existsSync(path.join(englishModelDir, 'am', 'final.mdl'))) {
+            try {
+              const en = await runExecFileAsync(pythonBin, [script, '--model-dir', englishModelDir, ...wavOf.values()], { timeout: 240000 });
+              byWavEn = new Map<string, any>((JSON.parse(en.stdout || '[]') as any[]).map((r) => [String(r?.file || ''), r]));
+            } catch (e: any) {
+              console.warn('[ViralTramo] No se pudo escuchar en inglés el audio propio de las escenas:', e?.message || e);
+            }
+          }
+          const scanOf = (r: any): ViralVoiceScan | null =>
+            r && !r.error ? { words: Number(r.words) || 0, conf: Number(r.conf) || 0, text: String(r.text || '').slice(0, 160) } : null;
           for (const [key, wav] of wavOf) {
-            const r = byWav.get(wav);
-            results.set(
-              key,
-              r && !r.error ? { words: Number(r.words) || 0, conf: Number(r.conf) || 0, text: String(r.text || '').slice(0, 160) } : null
-            );
+            const es = scanOf(byWav.get(wav));
+            const en = scanOf(byWavEn.get(wav));
+            // The reading that hears a voice wins; with none (or both), the one that understood more
+            const pick =
+              es && en
+                ? viralVoiceScanIsSpeech(en) !== viralVoiceScanIsSpeech(es)
+                  ? viralVoiceScanIsSpeech(en)
+                    ? en
+                    : es
+                  : en.words * en.conf > es.words * es.conf
+                    ? en
+                    : es
+                : es || en;
+            results.set(key, pick ? { ...pick, langs: es && en ? 2 : 1 } : null);
           }
         }
       } catch (e: any) {
