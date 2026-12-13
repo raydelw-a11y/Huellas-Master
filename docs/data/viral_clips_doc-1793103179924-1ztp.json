@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793103179924-1ztp",
-  "savedAt": 1797128037897,
+  "savedAt": 1797128921255,
   "selectedClipId": "vc-1796265450468-2",
   "selectedClipAt": 1796678524553,
   "youtubeUrl": "https://youtu.be/7oexZOHGQ8k",
@@ -157,7 +157,8 @@
           "pinnedComment": "⚖️ If you were Eleanor of Aquitaine, would you have picked beauty or character to rule in Paris?"
         }
       },
-      "lang": "en"
+      "lang": "en",
+      "downloaded": true
     },
     {
       "id": "vc-1796265450473-3",
