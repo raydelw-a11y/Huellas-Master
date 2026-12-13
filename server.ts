@@ -253,19 +253,22 @@ import {
 } from './src/utils/archiveImages';
 import type { ArchiveImageCredit } from './src/types';
 import {
-  DocsFileGuard,
   appendNotSaved,
   getHuellasStoreRoot,
   replyWithClientLocalAudio,
   writeAtomicDurable,
+  type DocsFileGuardOptions,
 } from './server/docsFile';
 import { DocBackups, namedBackupLabel } from './server/docBackups';
 import { PersistedIdSet } from './server/persistedIdSet';
 import { newClipId } from './src/sync/core/clipNumbers';
 import { DocTombstones } from './server/docTombstones';
-// Document store (sync plan P1): compare mode in P1.2; the store itself is switched on in P1.3.
+// Document store (sync plan P1): compare mode (P1.2) and the store itself (P1.3, server/docStore/liveDocs.ts decides at
+// boot which file is live and whether the store is authoritative; design p1.3-design.md §1-§5).
 import { currentRequestCtx, originFromCtx, originMiddleware } from './server/docStore/origin';
-import { readDocStoreMode, runBootstrap, startCompareMode } from './server/docStore/wiring';
+import { runBootstrap, startCompareMode } from './server/docStore/wiring';
+import { LiveDocs, type GuardStep, type WriteCtx } from './server/docStore/liveDocs';
+import { registerDocRoutes } from './server/docRoutes';
 import type { ShadowComparer } from './server/docStore/shadow';
 import { setFsFaultInjector } from './server/docStore/fsx';
 // Test mode (sync plan P1.3 §18) and the launcher env (J34)
@@ -490,7 +493,7 @@ const CHUNK_DIR = path.join(os.tmpdir(), 'huellas-master-chunks');
 // The docs file, its docs/data mirror, the live file, the editor state and the config (sync plan §18): under
 // HUELLAS_TEST_DATA_DIR in test mode when it is set, so a test run never touches the checkout's tracked files.
 const DATA_PATHS = testDataPaths(process.cwd(), process.env);
-const DOCS_FILE = DATA_PATHS.trackedFile;
+// (DOCS_FILE, the live docs file, is declared below with the store's bridge: LiveDocs picks it at boot, §1.)
 const CONFIG_FILE = DATA_PATHS.configFile;
 const CUSTOM_VOICES_FILE = path.join(DATA_DIR, 'custom_voices.json');
 // Safe reads and backups of DOCS_FILE (server/docsFile.ts, server/docBackups.ts). A server started from a
@@ -524,13 +527,11 @@ const docTombstones = new DocTombstones(
 );
 /** The local docs/data copy last written by writeDocumentaries (skips re-reading the 9 MB file when unchanged). */
 let lastWrittenPublicDocsJson = '';
-// sync.docStore in data/config.json, read once at boot: 'off' (default) | 'compare' (P1.2) | 'on' (from P1.3).
-// Test mode: HUELLAS_DOC_STORE_MODE replaces it (§18).
-const DOC_STORE_MODE = testDocStoreMode(process.env) ?? readDocStoreMode(CONFIG_FILE);
 /** Compare mode: a shadow store fed every legacy write logs any byte difference (doc-store/shadow/). */
 let docShadow: ShadowComparer | null = null;
 let docStoreStartError = '';
-const docsFileGuard = new DocsFileGuard(DOCS_FILE, {
+/** Today's DocsFileGuard options for the docs file (LiveDocs turns heal off when the legacy file is data/live, §5). */
+const LEGACY_DOCS_GUARD_OPTIONS: DocsFileGuardOptions = {
   loadNewestBackupText: () => docBackups.newestText(),
   hasAnyBackup: () => docBackups.hasAny(),
   // Conflict markers heal at once, other parse errors after 30 s; the bad bytes are kept in foreign/.
@@ -552,7 +553,82 @@ const docsFileGuard = new DocsFileGuard(DOCS_FILE, {
       ? 'El archivo de documentales estuvo ilegible; se repuso la última copia buena.'
       : `El archivo de documentales no se puede leer (${error}). Los guardados están en pausa.`
   ),
+};
+// The document store's bridge (sync plan P1.3; server/docStore/liveDocs.ts, design §1-§5, §23.3). At boot it reads
+// sync.docStore (data/config.json; test mode: HUELLAS_DOC_STORE_MODE) and decides which file is live and whether the
+// store is authoritative. With 'off' or 'compare' and no doc-store/meta.json nothing changes: the tracked
+// data/documentaries.json stays the live file and the legacy reader and writer below run as before P1.3. The
+// constructor does no I/O; bootSync() is bootstrap()'s first statement. Deps are closures over this module.
+const liveDocs = new LiveDocs({
+  checkoutRoot: process.cwd(),
+  storeRoot: HUELLAS_STORE_ROOT,
+  trackedFile: DATA_PATHS.trackedFile,
+  mirrorFile: DATA_PATHS.mirrorFile,
+  liveFile: DATA_PATHS.liveFile,
+  configFile: CONFIG_FILE,
+  isMainCheckout: IS_MAIN_CHECKOUT,
+  testMode: TEST_MODE,
+  modeOverride: testDocStoreMode(process.env) ?? undefined,
+  // §12: the main checkout runs the GitHub sync, a worktree does not; test mode only against the fake GitHub (no config
+  // can switch it on there).
+  githubPushDefault: TEST_MODE ? Boolean(TEST_GITHUB_API_BASE) : IS_MAIN_CHECKOUT,
+  ballastBytes: testModeNumber(process.env, 'HUELLAS_TEST_BALLAST_BYTES') ?? undefined,
+  docTombstones,
+  docBackups,
+  legacyGuardOptions: LEGACY_DOCS_GUARD_OPTIONS,
+  legacyRevision: () => serverDocsRevisionCounter,
+  notifyMac: (text) => notifyOwnerOnMac(text),
+  gitBlobAt: (ref, repoPath) => gitBlobAtServer(ref, repoPath),
+  scheduleGitHubPush: () => scheduleGitHubPush(),
+  // §5 (R41, J35): the write guards in the order writeDocumentaries applied them before P1.3, run by both the store
+  // path and the legacy writer, with per-guard rewrite telemetry.
+  guardSteps: docWriteGuardSteps(),
+  canonicalizeIncoming: (doc, base) => canonicalizeIncomingDocServer(doc, base),
+  legacyRead: () => legacyReadDocumentaries(),
+  currentCtx: () => currentRequestCtx(),
+  // Test mode: the legacy peekAll() list is deep-frozen, so a caller that mutates it fails in the E2E (J21).
+  freezeLegacyPeek: TEST_MODE,
 });
+/** The live docs file: the tracked data/documentaries.json, or data/live once the store has been on. Set again from
+ *  liveDocs.bootSync() as bootstrap()'s first statement, before anything reads the docs (§1). */
+let DOCS_FILE = liveDocs.initialDocsFile();
+/** Safe reads of DOCS_FILE (server/docsFile.ts): today's guard on the tracked file; set again from bootSync() too. */
+let docsFileGuard = liveDocs.legacyGuard();
+if (IGNORED_STORE_DIR) liveDocs.ownerAlert('store-dir-ignored', 'HUELLAS_STORE_DIR ignorado en el checkout principal');
+
+/** §5: the guards of every docs write, in today's order (tombstones and `_` keys first, Nano Banana casing last). */
+function docWriteGuardSteps(): GuardStep[] {
+  return [
+    { name: 'tombstonesAndTransientKeys', run: (list) => list.filter((d: any) => !docTombstones.has(d?.id)).map(stripTransientDocKeys) },
+    { name: 'protectPublishMetadata', run: protectPublishMetadata },
+    { name: 'protectRecordedNarrationScripts', run: protectRecordedNarrationScripts },
+    { name: 'protectAgainstForeignClips', run: protectAgainstForeignClips },
+    { name: 'protectAgainstForeignVoice', run: protectAgainstForeignVoice },
+    { name: 'protectClearedVoice', run: protectClearedVoice },
+    { name: 'protectRecordedVoiceBundle', run: protectRecordedVoiceBundle },
+    { name: 'protectClipFrameTransforms', run: protectClipFrameTransforms },
+    { name: 'protectClipArchiveFields', run: protectClipArchiveFields },
+    { name: 'protectLockedDocs', run: protectLockedDocs },
+    { name: 'sanitizeServerDocAudioUrls', run: (list) => list.map(sanitizeServerDocAudioUrls) },
+    { name: 'normalizeServerNanoBananaCasing', run: (list) => list.map(normalizeServerNanoBananaCasing) },
+  ];
+}
+
+/** A repo path's git blob at HEAD or origin/main (LiveDocs' tracked-file checks, §2, §8): read only, 5 s, null on error. */
+function gitBlobAtServer(ref: 'HEAD' | 'origin/main', repoPath: string): string | null {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--verify', '--quiet', `${ref}:${repoPath}`], {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+      timeout: 5000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const sha = String(out || '').trim();
+    return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+  } catch {
+    return null;
+  }
+}
 
 // One macOS notification for problems the owner must know about (only the real server: a worktree's or a test-mode
 // server's alerts go to its log only, §13, §18).
@@ -575,11 +651,12 @@ for (const dir of [DATA_DIR, TTS_DIR, ASSETS_DIR, CHUNK_DIR]) {
 }
 
 // Seed config.json & custom_voices.json from VoxFlow if not yet created locally (never in test mode: next to a real
-// checkout the VoxFlow config holds real keys, §18)
+// checkout the VoxFlow config holds real keys, §18). Never once the store has been on either (J17): a missing
+// config.json then keeps the store on with an alert, and a copied one carries no sync settings.
 if (TEST_MODE) testModeSkip('config de VoxFlow');
 try {
   const voxConfig = path.join(SIBLING_VOXFLOW_DIR, 'data', 'config.json');
-  if (!TEST_MODE && !fs.existsSync(CONFIG_FILE) && fs.existsSync(voxConfig)) {
+  if (!TEST_MODE && !liveDocs.storeEverOn && !fs.existsSync(CONFIG_FILE) && fs.existsSync(voxConfig)) {
     fs.copyFileSync(voxConfig, CONFIG_FILE);
   }
   const voxVoices = path.join(SIBLING_VOXFLOW_DIR, 'data', 'custom_voices.json');
@@ -671,17 +748,43 @@ function getSavedGeminiKey(): string {
   return '';
 }
 
-function saveGeminiKey(key: string) {
-  const cleanKey = key.trim();
-  process.env.GEMINI_API_KEY = cleanKey;
-  let cfg: any = {};
-  if (fs.existsSync(CONFIG_FILE)) {
+/**
+ * data/config.json as an object to update (J17): {} when it does not exist. One that exists and does not parse (caught
+ * mid-write, or broken by hand) is never rewritten from scratch, since it also holds the sync settings: nothing is
+ * written, the owner is alerted and the caller's route answers 500. Its text is never logged (it holds API keys).
+ */
+const CONFIG_UNREADABLE_MESSAGE = 'data/config.json ilegible: no se guardó la clave';
+function readConfigForUpdate(): Record<string, any> {
+  if (!fs.existsSync(CONFIG_FILE)) return {};
+  let cfg: unknown = null;
+  try {
+    cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+  } catch {}
+  if (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) return cfg as Record<string, any>;
+  console.error(`[Config] ${CONFIG_UNREADABLE_MESSAGE}`);
+  liveDocs.ownerAlert('config-unreadable', CONFIG_UNREADABLE_MESSAGE);
+  throw Object.assign(new Error(CONFIG_UNREADABLE_MESSAGE), { configUnreadable: true });
+}
+/** config.json written atomically (temp, fsync, rename), keeping the file's permissions. */
+function writeConfigAtomic(cfg: Record<string, any>) {
+  let mode: number | null = null;
+  try {
+    mode = fs.statSync(CONFIG_FILE).mode & 0o777;
+  } catch {}
+  writeAtomicDurable(CONFIG_FILE, JSON.stringify(cfg, null, 2));
+  if (mode !== null) {
     try {
-      cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+      fs.chmodSync(CONFIG_FILE, mode);
     } catch {}
   }
+}
+
+function saveGeminiKey(key: string) {
+  const cleanKey = key.trim();
+  const cfg = readConfigForUpdate();
+  process.env.GEMINI_API_KEY = cleanKey;
   cfg.geminiApiKey = cleanKey;
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), 'utf8');
+  writeConfigAtomic(cfg);
 }
 
 // --- Voice keys ------------------------------------------------------------------------------------------
@@ -715,14 +818,9 @@ function getGeminiTtsExtraKeys(): string[] {
 function addGeminiTtsExtraKey(key: string): boolean {
   const clean = String(key || '').trim();
   if (clean.length < 20 || /\s/.test(clean) || getGeminiTtsKeys().includes(clean)) return false;
-  let cfg: any = {};
-  if (fs.existsSync(CONFIG_FILE)) {
-    try {
-      cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) || {};
-    } catch {}
-  }
+  const cfg = readConfigForUpdate();
   cfg.geminiTtsExtraKeys = [...(Array.isArray(cfg.geminiTtsExtraKeys) ? cfg.geminiTtsExtraKeys : []), clean];
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), 'utf8');
+  writeConfigAtomic(cfg);
   return true;
 }
 /** Key → moment its daily cap resets (midnight in California, where Google counts the day) */
@@ -789,21 +887,23 @@ app.get('/api/status', (req, res) => {
     hasGoogleTts: true,
     ttsKeyCount: getGeminiTtsKeys().length,
     ffmpegAvailable,
-    docsFile: {
-      health: docsFileGuard.health,
-      heals: docsFileGuard.heals,
-      githubPullFailures: gitHubDocsPullFailures,
-      ...(docsFileGuard.health === 'ok'
-        ? {}
-        : { degradedSince: docsFileGuard.degradedSince, error: docsFileGuard.lastError }),
-    },
+    docsFile: docsFileStatus(),
     // Deleted documentaries (§2.9): the page drops them from its list and caches.
     ...docTombstones.forAnswers(),
-    docStore: docShadow
-      ? docShadow.status()
-      : { mode: DOC_STORE_MODE, ...(docStoreStartError ? { error: docStoreStartError } : {}) },
+    // The store's state in every mode (§14), with the compare shadow's stats under `shadow` while compare runs.
+    docStore: {
+      ...liveDocs.status(),
+      ...(docShadow ? { shadow: docShadow.status() } : docStoreStartError ? { shadow: { error: docStoreStartError } } : {}),
+    },
+    sync: liveDocs.syncStatus(),
   });
 });
+
+/** /api/status.docsFile (§14): the store's health in `on`; elsewhere today's DocsFileGuard status, same keys and order. */
+function docsFileStatus(): Record<string, unknown> {
+  const { health, heals, ...rest } = (liveDocs.docsHealth() || {}) as Record<string, unknown>;
+  return { health, ...(heals !== undefined ? { heals } : {}), githubPullFailures: gitHubDocsPullFailures, ...rest };
+}
 
 app.get('/api/health', (req, res) => {
   res.json({
@@ -825,7 +925,8 @@ app.post('/api/settings/gemini-tts-extra-key', (req, res) => {
     const added = addGeminiTtsExtraKey(key);
     res.json({ ok: true, added, ttsKeyCount: getGeminiTtsKeys().length });
   } catch (err: any) {
-    res.status(400).json({ ok: false, error: err?.message || 'No se pudo guardar la clave de voz.' });
+    // An unreadable config.json is never rewritten (J17): 500, nothing saved
+    res.status(err?.configUnreadable ? 500 : 400).json({ ok: false, error: err?.message || 'No se pudo guardar la clave de voz.' });
   }
 });
 
@@ -861,7 +962,8 @@ app.post('/api/settings/gemini-key', async (req, res) => {
       message: '¡Gemini API Key guardada y activada en Huellas Master!',
     });
   } catch (err: any) {
-    res.status(400).json({ error: err.message || 'Error al guardar la clave.' });
+    // An unreadable config.json is never rewritten (J17): 500, nothing saved
+    res.status(err?.configUnreadable ? 500 : 400).json({ error: err.message || 'Error al guardar la clave.' });
   }
 });
 
@@ -1005,9 +1107,41 @@ function ensureOperationalHeaderText(
   return sanitizeOperationalHeaderServer(trimmed, engine);
 }
 
+/**
+ * §3 step 4 (R39, R40): in `on` the header clean-up of the legacy reader below runs on INCOMING values only, once,
+ * on the store's write path. A header that differs from the stored one is sanitized, and a non-empty rawClipsText gets
+ * the clean header when it, the header or the video engine (an input of the clean header) changed. `base` is the stored
+ * doc the writer read (or the stored doc); `doc` is a copy, changed in place.
+ */
+function canonicalizeIncomingDocServer(doc: any, base: any): void {
+  if (!doc || typeof doc !== 'object') return;
+  const headerChanged = doc.operationalHeader !== base?.operationalHeader || doc.flowVideoEngine !== base?.flowVideoEngine;
+  const hasRaw = typeof doc.rawClipsText === 'string' && Boolean(doc.rawClipsText.trim());
+  const rawChanged = hasRaw && doc.rawClipsText !== base?.rawClipsText;
+  if (!headerChanged && !rawChanged) return;
+  const eng =
+    doc.flowVideoEngine === 'OMNI_1_1_FLASH' || doc.flowVideoEngine === 'VEO_3_1_LITE_LOWER_PRIORITY'
+      ? doc.flowVideoEngine
+      : 'HYBRID_PEOPLE_OMNI_REST_LOWER';
+  const cleanHeader = sanitizeOperationalHeaderServer(doc.operationalHeader, eng);
+  if (headerChanged && doc.operationalHeader && cleanHeader !== doc.operationalHeader) doc.operationalHeader = cleanHeader;
+  if (hasRaw) {
+    const fixed = ensureOperationalHeaderText(doc.rawClipsText, cleanHeader, eng);
+    if (fixed !== doc.rawClipsText) doc.rawClipsText = fixed;
+  }
+}
+
+/**
+ * Every reader of the docs (§3, §4). In `on`: fresh deep clones of the stored docs (each carries its base for the
+ * write path). Elsewhere the legacy reader on DOCS_FILE, as before P1.3.
+ */
+function readDocumentaries(): any[] {
+  return liveDocs.storeOn ? liveDocs.readClones() : legacyReadDocumentaries();
+}
+
 // Reads never write (the header clean-up below only changes the copy in memory; the next real write keeps it),
 // and a file that cannot be read gives the last good copy instead of an empty list (server/docsFile.ts).
-function readDocumentaries(): any[] {
+function legacyReadDocumentaries(): any[] {
   const { list: data } = docsFileGuard.read();
   try {
     for (const doc of data) {
@@ -1293,10 +1427,9 @@ function protectPublishMetadata(list: any[]): any[] {
   if (!Array.isArray(list)) return list;
   let diskById = new Map<string, any>();
   try {
-    if (fs.existsSync(DOCS_FILE)) {
-      const disk = JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8'));
-      if (Array.isArray(disk)) diskById = new Map(disk.filter((d: any) => d?.id).map((d: any) => [d.id, d]));
-    }
+    // The docs as stored (§5: the legacy file, parsed; in `on` the write's snapshot of the store)
+    const disk = liveDocs.guardDiskDocs();
+    if (Array.isArray(disk)) diskById = new Map(disk.filter((d: any) => d?.id).map((d: any) => [d.id, d]));
   } catch {}
   return list.map((doc) => {
     if (!doc || typeof doc !== 'object') return doc;
@@ -1320,7 +1453,7 @@ function protectPublishMetadata(list: any[]): any[] {
 function protectAgainstForeignClips(list: any[]): any[] {
   let disk: any[];
   try {
-    const raw = fs.existsSync(DOCS_FILE) ? JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) : [];
+    const raw = liveDocs.guardDiskDocs();
     disk = Array.isArray(raw) ? raw : [];
   } catch {
     return list;
@@ -1441,7 +1574,7 @@ const CLIP_FRAME_TRANSFORM_FIELDS = [
 function protectClipFrameTransforms(list: any[]): any[] {
   let diskById: Map<string, any>;
   try {
-    const raw = fs.existsSync(DOCS_FILE) ? JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) : [];
+    const raw = liveDocs.guardDiskDocs();
     diskById = new Map((Array.isArray(raw) ? raw : []).map((d: any) => [d?.id, d]));
   } catch {
     return list;
@@ -1482,7 +1615,7 @@ function getTtsFileBaseName(url: any): string {
 function protectAgainstForeignVoice(list: any[]): any[] {
   let disk: any[];
   try {
-    const raw = fs.existsSync(DOCS_FILE) ? JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) : [];
+    const raw = liveDocs.guardDiskDocs();
     disk = Array.isArray(raw) ? raw : [];
   } catch {
     return list;
@@ -1520,7 +1653,7 @@ function protectAgainstForeignVoice(list: any[]): any[] {
 function protectClearedVoice(list: any[]): any[] {
   let diskById: Map<string, any>;
   try {
-    const raw = fs.existsSync(DOCS_FILE) ? JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) : [];
+    const raw = liveDocs.guardDiskDocs();
     diskById = new Map((Array.isArray(raw) ? raw : []).map((d: any) => [d?.id, d]));
   } catch {
     return list;
@@ -1544,7 +1677,7 @@ function protectClearedVoice(list: any[]): any[] {
 function protectLockedDocs(list: any[]): any[] {
   let diskById: Map<string, any>;
   try {
-    const raw = fs.existsSync(DOCS_FILE) ? JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) : [];
+    const raw = liveDocs.guardDiskDocs();
     diskById = new Map((Array.isArray(raw) ? raw : []).map((d: any) => [d?.id, d]));
   } catch {
     return list;
@@ -1596,7 +1729,7 @@ function protectLockedDocs(list: any[]): any[] {
 function protectRecordedNarrationScripts(list: any[]): any[] {
   let diskById: Map<string, any>;
   try {
-    const raw = fs.existsSync(DOCS_FILE) ? JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) : [];
+    const raw = liveDocs.guardDiskDocs();
     diskById = new Map((Array.isArray(raw) ? raw : []).map((d: any) => [d?.id, d]));
   } catch {
     return list;
@@ -1630,7 +1763,7 @@ function protectRecordedNarrationScripts(list: any[]): any[] {
 function protectRecordedVoiceBundle(list: any[]): any[] {
   let diskById: Map<string, any>;
   try {
-    const raw = fs.existsSync(DOCS_FILE) ? JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) : [];
+    const raw = liveDocs.guardDiskDocs();
     diskById = new Map((Array.isArray(raw) ? raw : []).map((d: any) => [d?.id, d]));
   } catch {
     return list;
@@ -1653,7 +1786,7 @@ function protectRecordedVoiceBundle(list: any[]): any[] {
 function protectClipArchiveFields(list: any[]): any[] {
   let diskById: Map<string, any>;
   try {
-    const raw = fs.existsSync(DOCS_FILE) ? JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8')) : [];
+    const raw = liveDocs.guardDiskDocs();
     diskById = new Map((Array.isArray(raw) ? raw : []).map((d: any) => [d?.id, d]));
   } catch {
     return list;
@@ -1678,9 +1811,27 @@ function protectClipArchiveFields(list: any[]): any[] {
   });
 }
 
+/**
+ * Every writer of the docs (§3). In `on`: the store (guards, canonicalizers, commit, push, backups; liveDocs.write).
+ * Elsewhere the legacy writer below. Returns the list as stored, or null when a doc the caller changed was not saved
+ * (its values are then in not-saved/). `opts.ctx`: an explicit origin (GitHub merges, §7); the legacy rows ignore it.
+ */
+function writeDocumentaries(list: any[], skipCloudPush = false, opts: { ctx?: WriteCtx } = {}): any[] | null {
+  return liveDocs.storeOn
+    ? liveDocs.write(list, { skipCloudPush, ctx: opts.ctx })
+    : legacyWriteDocumentaries(list, skipCloudPush);
+}
+
 // Returns the list as stored (after the guards), or null when nothing was written because the file on disk
 // cannot be read right now (server/docsFile.ts): then the docs that would have changed go to the not-saved log.
-function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
+// P1.3 (§5): DOCS_FILE is the tracked file, or data/live in `off`/`fallback`, whose docs/data mirror is then never
+// written; a read-only fallback refuses every write into not-saved/.
+function legacyWriteDocumentaries(list: any[], skipCloudPush = false): any[] | null {
+  const refusal = liveDocs.legacyWriteRefusal();
+  if (refusal) {
+    logRefusedDocumentariesWrite(list, 'writeDocumentaries', refusal.reason);
+    return null;
+  }
   if (!docsFileGuard.canWrite()) {
     docsFileGuard.read();
   }
@@ -1690,32 +1841,20 @@ function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
   }
   // Top-level keys starting with "_" are request or reply markers (_patchKeys, _notSaved, later rev stamps),
   // never data: no writer stores them. A deleted documentary is never written back (its content is in deleted/).
-  const cleanList = Array.isArray(list)
-    ? list.filter((d: any) => !docTombstones.has(d?.id)).map(stripTransientDocKeys)
-    : list;
-  const sanitizedList = Array.isArray(cleanList)
-    ? protectLockedDocs(
-        protectClipArchiveFields(protectClipFrameTransforms(
-          protectRecordedVoiceBundle(
-            protectClearedVoice(
-              protectAgainstForeignVoice(
-                protectAgainstForeignClips(protectRecordedNarrationScripts(protectPublishMetadata(cleanList)))
-              )
-            )
-          )
-        ))
-      )
-        .map(sanitizeServerDocAudioUrls)
-        .map(normalizeServerNanoBananaCasing)
-    : list;
+  // Then the guards, in their order (docWriteGuardSteps), with per-guard rewrite telemetry (J35).
+  const sanitizedList = Array.isArray(list) ? liveDocs.runGuardChain(list) : list;
   const jsonStr = JSON.stringify(sanitizedList, null, 2);
   try {
     const currentDisk = fs.existsSync(DOCS_FILE) ? fs.readFileSync(DOCS_FILE, 'utf8') : '';
     if (currentDisk !== jsonStr) {
+      // off / fallback: meta.json records the legacy write first, so data/live is never newer than that record
+      // (a no-op in the rows where the tracked file is live; never throws)
+      liveDocs.noteLegacyWrite();
       docBackups.beforeWrite(currentDisk);
       writeFileAtomicUtf8(DOCS_FILE, jsonStr);
     }
   } catch {
+    liveDocs.noteLegacyWrite();
     writeFileAtomicUtf8(DOCS_FILE, jsonStr);
   }
   docsFileGuard.noteWritten(jsonStr);
@@ -1727,9 +1866,10 @@ function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
   } catch {}
   try {
     // The GitHub Pages copy is the same bytes GitHub gets (no heavy media, portable URLs): the build no longer
-    // rewrites it (scripts/sync-public-docs-json.mjs), so this keeps Gate 5 J4/J5 holding.
+    // rewrites it (scripts/sync-public-docs-json.mjs), so this keeps Gate 5 J4/J5 holding. Written only while the
+    // tracked file is the live file (§1, R50): after the store has been on, GitHub is its only writer.
     const docsDataDir = path.dirname(DATA_PATHS.mirrorFile);
-    if (fs.existsSync(docsDataDir) && Array.isArray(sanitizedList)) {
+    if (liveDocs.legacyWritesTrackedFiles() && fs.existsSync(docsDataDir) && Array.isArray(sanitizedList)) {
       const docsTarget = DATA_PATHS.mirrorFile;
       // One pass (the list is already sanitized), with the strip mode taken from the full JSON's size.
       const publicJson = buildPublicDocsJson(sanitizedList, { alreadySanitized: true, fullLength: jsonStr.length });
@@ -1821,8 +1961,10 @@ function stripTransientDocKeys(doc: any): any {
   return out;
 }
 
-// A write refused while DOCS_FILE is unreadable keeps the docs it would have changed in the not-saved log.
-function logRefusedDocumentariesWrite(list: any[], route: string) {
+// A write refused while DOCS_FILE is unreadable keeps the docs it would have changed in the not-saved log. So does
+// one refused by a read-only fallback (§1 rule 2, §5(f): `readOnlyReason` 'store-unreadable' or 'legacy-base-missing').
+// Through liveDocs.recordNotSaved: the same not-saved/ entry, plus the in-memory ring of /api/status (J2).
+function logRefusedDocumentariesWrite(list: any[], route: string, readOnlyReason?: string) {
   try {
     const before = new Map<string, string>();
     for (const d of readDocumentaries()) {
@@ -1831,16 +1973,15 @@ function logRefusedDocumentariesWrite(list: any[], route: string) {
     const changedDocs = (Array.isArray(list) ? list : []).filter(
       (d: any) => d?.id && before.get(d.id) !== JSON.stringify(d)
     );
-    appendNotSaved(
-      {
-        reason: `documentaries.json unreadable (${docsFileGuard.lastError || 'unknown'})`,
-        route,
-        body: { changedDocs, totalDocs: Array.isArray(list) ? list.length : 0 },
-      },
-      HUELLAS_STORE_ROOT
-    );
+    liveDocs.recordNotSaved({
+      reason: readOnlyReason || `documentaries.json unreadable (${docsFileGuard.lastError || 'unknown'})`,
+      route,
+      body: { changedDocs, totalDocs: Array.isArray(list) ? list.length : 0 },
+    });
     console.error(
-      `[DocsFile] Write refused (${route}): documentaries.json cannot be read. ${changedDocs.length} doc(s) kept in not-saved/.`
+      readOnlyReason
+        ? `[DocsFile] Write refused (${route}): read-only (${readOnlyReason}). ${changedDocs.length} doc(s) kept in not-saved/.`
+        : `[DocsFile] Write refused (${route}): documentaries.json cannot be read. ${changedDocs.length} doc(s) kept in not-saved/.`
     );
   } catch {}
 }
@@ -3542,37 +3683,80 @@ app.get('/api/cloud/setup-link', (req, res) => {
 // Tabs poll this every few seconds. It no longer makes the server pull GitHub (4 API calls per tab per poll):
 // the 4.5 s watcher pulls when GitHub changes, and every tab gets the list as stored on this Mac.
 app.post('/api/cloud/sync', (_req, res) => {
+  if (liveDocs.storeOn) {
+    // `on` (J33): the store's cached compact list, «documentaries» last, byte-stable between unchanged polls (the page
+    // compares the text from «"documentaries":» on); unavailable docs keep their last good bytes in it.
+    const synced = liveDocs.docsCanWrite();
+    res.type('application/json').send(
+      liveDocs.cloudSyncBody({
+        synced,
+        total: liveDocs.store?.docIndex().length ?? 0,
+        ...(synced ? {} : { error: 'escrituras en pausa' }),
+        ...docTombstones.forAnswers(),
+      })
+    );
+    return;
+  }
   const read = readDocumentaries();
   // An old backup served at boot (the file unreadable and nothing better in memory) is never handed to tabs
   // to merge: they keep their own copies until the real file is back.
   const documentaries = docsFileGuard.lastSource === 'backup' ? [] : read;
+  // (liveDocs.docsCanWrite(): the guard's own check, and false in a read-only fallback, §5)
   res.json({
-    synced: docsFileGuard.canWrite(),
+    synced: liveDocs.docsCanWrite(),
     total: documentaries.length,
-    ...(docsFileGuard.canWrite() ? {} : { error: 'documentaries.json unreadable' }),
+    ...(liveDocs.docsCanWrite() ? {} : { error: 'documentaries.json unreadable' }),
     // Deleted documentaries (§2.9); before `documentaries`, which the page expects last in this answer.
     ...docTombstones.forAnswers(),
     documentaries,
   });
 });
 
-// Named backup of the documentaries (npm run docs:backup -- <label>), taken before risky steps. Mac only.
-app.post('/api/docs/backup', (req, res) => {
-  if (!isDirectLocalRequest(req)) {
-    res.status(403).json({ ok: false, error: 'Solo desde la Mac.' });
-    return;
-  }
-  try {
+// The store's owner and agent routes (server/docRoutes.ts, §17; `npm run docs`): list, conflicts view, one doc, history,
+// restore, import-foreign, the named backup (npm run docs:backup -- <label>) and undelete, all Mac-only where they
+// write. Registered here, before bootstrap's static files and catch-all. While the store is not on, the backup and
+// undelete keep today's behaviour through the two closures below.
+registerDocRoutes(app, {
+  live: liveDocs,
+  isLocal: isDirectLocalRequest,
+  storeRoot: HUELLAS_STORE_ROOT,
+  docBackups,
+  namedBackupLabel,
+  tombstonesText: () => docTombstones.toPublicJson(),
+  // Named backup of the documentaries, taken before risky steps (the legacy body of POST /api/docs/backup).
+  legacyBackup: (label) => {
     const list = readDocumentaries();
     const text =
       docsFileGuard.canWrite() && fs.existsSync(DOCS_FILE)
         ? fs.readFileSync(DOCS_FILE, 'utf8')
         : JSON.stringify(list, null, 2);
-    const file = docBackups.create(namedBackupLabel(req.body?.label || 'manual'), text);
-    res.json({ ok: true, file, docs: list.length, health: docsFileGuard.health });
-  } catch (e: any) {
-    res.status(500).json({ ok: false, error: String(e?.message || e) });
-  }
+    const file = docBackups.create(label, text);
+    return { file, docs: list.length, health: docsFileGuard.health };
+  },
+  // Undelete (owner only, on the Mac): the doc comes back with its last content, newer than any stale copy (the legacy
+  // body of POST /api/documentaries/:id/undelete after its localhost check).
+  legacyUndelete: (id) => {
+    if (!liveDocs.docsCanWrite()) {
+      return { httpStatus: 503, body: { ok: false, error: 'documentaries.json no se puede leer ahora; inténtalo en un momento.' } };
+    }
+    const result = docTombstones.undelete(id);
+    if (!result) {
+      return { httpStatus: 404, body: { ok: false, error: 'Ese documental no está borrado.' } };
+    }
+    const list = readDocumentaries();
+    let restored: any = list.find((d) => d?.id === id) || null;
+    if (!restored && result.content && typeof result.content === 'object') {
+      restored = { ...result.content, id, updatedAt: new Date().toISOString() };
+      list.unshift(restored);
+    }
+    if (!writeDocumentaries(list)) {
+      // Not saved: the doc stays deleted (its content is still in deleted/), so the undelete can be retried.
+      docTombstones.add({ id, title: restored?.title || '', by: 'undelete-failed' });
+      return { httpStatus: 503, body: { ok: false, error: 'No se pudo guardar; el documental sigue borrado y puede recuperarse otra vez.' } };
+    }
+    console.log(`[DocTombstones] ${id} («${restored?.title || ''}») undeleted.`);
+    return { httpStatus: 200, body: { ok: true, restored: Boolean(restored), title: restored?.title || '', ...docTombstones.forAnswers() } };
+  },
 });
 
 let lastServerWriteDocsMtimeMs = 0;
@@ -3601,6 +3785,13 @@ function getServerVersionInfo(): {
     } catch {}
   }
   let docsMtimeMs = 0;
+  if (liveDocs.storeOn) {
+    // `on` (R54): the docs revision is the store's seq; data/live is the store's projection, so no mtime heuristic.
+    try {
+      docsMtimeMs = Math.floor(fs.statSync(DOCS_FILE).mtimeMs);
+    } catch {}
+    return { codeMtimeMs, docsMtimeMs, docsRevision: liveDocs.seq() };
+  }
   try {
     if (fs.existsSync(DOCS_FILE)) {
       const st = fs.statSync(DOCS_FILE);
@@ -3628,10 +3819,33 @@ app.get('/api/documentaries', (req, res) => {
   const v = getServerVersionInfo();
   res.setHeader('X-Server-Code-Version', String(v.codeMtimeMs));
   res.setHeader('X-Server-Docs-Version', String(v.docsRevision));
+  if (liveDocs.storeOn) {
+    // `on` (J31): the store's cached compact list; the ETag is set first, so Express never hashes the 9 MB body.
+    const answer = liveDocs.listAnswer();
+    res.setHeader('ETag', answer.etag);
+    res.type('application/json').send(answer.body);
+    return;
+  }
   res.json(readDocumentaries());
 });
 
 app.get('/api/documentaries/:id', (req, res) => {
+  if (liveDocs.storeOn) {
+    // `on` (J31): the stored doc (ETag rev-N); an unavailable doc answers its last good bytes, marked
+    // X-Doc-Unavailable: 1; unknown or deleted → 404 as before.
+    const answer = liveDocs.getDocAnswer(String(req.params.id));
+    if (answer.status !== 200 || answer.body === undefined) {
+      res.status(404).json({ error: 'Documental no encontrado.' });
+      return;
+    }
+    const vOn = getServerVersionInfo();
+    res.setHeader('X-Server-Code-Version', String(vOn.codeMtimeMs));
+    res.setHeader('X-Server-Docs-Version', String(vOn.docsRevision));
+    if (answer.etag) res.setHeader('ETag', answer.etag);
+    if (answer.unavailable) res.setHeader('X-Doc-Unavailable', '1');
+    res.type('application/json').send(answer.body);
+    return;
+  }
   const list = readDocumentaries();
   const doc = list.find((d) => d.id === req.params.id);
   if (!doc) {
@@ -3855,8 +4069,8 @@ app.put('/api/documentaries/:id', (req, res) => {
 
   // DOCS FILE UNREADABLE (git half-way through, conflict markers): nothing is written, the body is kept in
   // not-saved/, and the tab gets a 200 echo of its own copy, so it never falls back to pushing the whole
-  // list to GitHub (A:6060-6070).
-  if (!docsFileGuard.canWrite()) {
+  // list to GitHub (A:6060-6070). (P1.3, §5: also a read-only fallback, and writes paused in `on`.)
+  if (!liveDocs.docsCanWrite()) {
     appendNotSaved(
       {
         reason: `documentaries.json unreadable (${docsFileGuard.lastError || 'unknown'})`,
@@ -4221,37 +4435,8 @@ app.delete('/api/documentaries/:id', (req, res) => {
   res.json({ success: true, ...docTombstones.forAnswers() });
 });
 
-// Undelete (owner only, on the Mac): the doc comes back with its last content, newer than any stale copy.
-app.post('/api/documentaries/:id/undelete', (req, res) => {
-  if (!isDirectLocalRequest(req)) {
-    res.status(403).json({ ok: false, error: 'Solo desde la Mac.' });
-    return;
-  }
-  const id = String(req.params.id || '');
-  if (!docsFileGuard.canWrite()) {
-    res.status(503).json({ ok: false, error: 'documentaries.json no se puede leer ahora; inténtalo en un momento.' });
-    return;
-  }
-  const result = docTombstones.undelete(id);
-  if (!result) {
-    res.status(404).json({ ok: false, error: 'Ese documental no está borrado.' });
-    return;
-  }
-  const list = readDocumentaries();
-  let restored: any = list.find((d) => d?.id === id) || null;
-  if (!restored && result.content && typeof result.content === 'object') {
-    restored = { ...result.content, id, updatedAt: new Date().toISOString() };
-    list.unshift(restored);
-  }
-  if (!writeDocumentaries(list)) {
-    // Not saved: the doc stays deleted (its content is still in deleted/), so the undelete can be retried.
-    docTombstones.add({ id, title: restored?.title || '', by: 'undelete-failed' });
-    res.status(503).json({ ok: false, error: 'No se pudo guardar; el documental sigue borrado y puede recuperarse otra vez.' });
-    return;
-  }
-  console.log(`[DocTombstones] ${id} («${restored?.title || ''}») undeleted.`);
-  res.json({ ok: true, restored: Boolean(restored), title: restored?.title || '', ...docTombstones.forAnswers() });
-});
+// Undelete: POST /api/documentaries/:id/undelete lives in server/docRoutes.ts (registered with the store's routes above;
+// legacyUndelete keeps this route's legacy body).
 
 /** PUT bodies to deleted documentaries already kept in not-saved/ (id:hash → when). */
 const notSavedDeletedSeen = new Map<string, number>();
@@ -18087,6 +18272,8 @@ function isFileStableForAutoPipeline(
 // every file by a "_4K" copy, and CapCut would lose its media). Read light, without the doc reader's own repairs.
 let capcutImportCache: { mtimeMs: number; docs: any[] } = { mtimeMs: -1, docs: [] };
 function capcutImportDocs(): any[] {
+  // `on` (J21): the store's frozen docs; elsewhere this light read of DOCS_FILE with its own cache, as before P1.3.
+  if (liveDocs.storeOn) return liveDocs.peekAll().filter((d: any) => d && d.capcutImport);
   try {
     const mtimeMs = fs.statSync(DOCS_FILE).mtimeMs;
     if (mtimeMs !== capcutImportCache.mtimeMs) {
@@ -18874,16 +19061,16 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
               let rejectedDuringUpscale = false;
               if (!abortedByLifecycle && effectiveLockNum > 0) {
                 try {
-                  const liveDocs = readDocumentaries();
+                  const latestDocs = readDocumentaries();
                   const liveIdx = findMatchingDocForPipeline(
-                    liveDocs,
+                    latestDocs,
                     resolvedRoot,
                     effectiveDocId,
                     effectiveDocTitle
                   );
                   const liveClip =
-                    liveIdx !== -1 && Array.isArray(liveDocs[liveIdx]?.clips)
-                      ? liveDocs[liveIdx].clips.find(
+                    liveIdx !== -1 && Array.isArray(latestDocs[liveIdx]?.clips)
+                      ? latestDocs[liveIdx].clips.find(
                           (c: any) => Number(c?.clipNumber) === effectiveLockNum
                         )
                       : null;
@@ -19374,7 +19561,8 @@ async function runAutonomousClipsWatcherTick() {
     }
 
     // Only inspect the most recent project automatically if no active folder was registered
-    const docs = readDocumentaries();
+    // (read only, every 3.5 s: the cached list, §4 J31; newest doc first, as before)
+    const docs = liveDocs.peekAll();
     const latestDoc = Array.isArray(docs) && docs.length > 0 ? docs[0] : null;
     if (latestDoc) {
       const resolvedLatest = resolveLocalDocumentaryFolder(
@@ -20288,7 +20476,7 @@ app.post('/api/flow/load-and-upscale-single-clip', async (req, res) => {
           }
         }
       }
-      if (fs.existsSync(DOCS_FILE)) {
+      if (liveDocs.docsAvailable()) {
         try {
           const dbDocs = readDocumentaries();
           if (Array.isArray(dbDocs)) {
@@ -21158,7 +21346,7 @@ app.post('/api/flow/rerender-broll-clip', async (req, res) => {
 
         let acceptedAt = Date.now();
         // Persist updated brollCameraMotion & tag in documentaries.json
-        if (fs.existsSync(DOCS_FILE)) {
+        if (liveDocs.docsAvailable()) {
           try {
             const allDocs = readDocumentaries();
             if (Array.isArray(allDocs)) {
@@ -21376,7 +21564,7 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
           narrationSegment?: string;
           expectedFileName?: string;
         }> = [];
-        if (fs.existsSync(DOCS_FILE)) {
+        if (liveDocs.docsAvailable()) {
           try {
             const docsSnap = readDocumentaries();
             const matchedDocIdx = findMatchingDocForPipeline(
@@ -22006,7 +22194,7 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
 
           // Persist to documentaries.json & Prompts_Clips_Flow.txt
           let acceptedAt = Math.max(Date.now(), effDiscardedAt + 1);
-          if (fs.existsSync(DOCS_FILE)) {
+          if (liveDocs.docsAvailable()) {
             try {
               const allDocs = readDocumentaries();
               if (Array.isArray(allDocs)) {
@@ -23158,7 +23346,7 @@ function patchArchiveClipInDocs(
   clipNumber: number,
   mutate: (clip: any, doc: any) => boolean | void
 ): any | null {
-  if (!fs.existsSync(DOCS_FILE)) return null;
+  if (!liveDocs.docsAvailable()) return null;
   const docs = readDocumentaries();
   const idx = findMatchingDocForPipeline(docs, resolvedRoot, docId, docTitle);
   const doc = idx >= 0 ? docs[idx] : null;
@@ -29386,9 +29574,10 @@ async function viralLangTranscript(
 async function applyRealViralWords(body: any): Promise<void> {
   try {
     const docId = String(body?.docId || '');
-    if (!docId || !fs.existsSync(DOCS_FILE)) return;
-    const docs: any[] = JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8'));
-    const doc = docs.find((d) => d.id === docId);
+    if (!docId || !liveDocs.docsAvailable()) return;
+    // Read only (§4, J21): the cached list (a raw parse of the docs file, deleted docs left out; the store's docs in `on`)
+    const docs = liveDocs.peekAll();
+    const doc = docs.find((d: any) => d.id === docId);
     if (!doc) return;
     const icloudVideosBase = path.join(
       os.homedir(),
@@ -29467,10 +29656,9 @@ async function applyRealViralWords(body: any): Promise<void> {
 app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
   try {
     const { docId, downloadFolderPath, downloadFolderName } = req.body || {};
-    const docs: any[] = fs.existsSync(DOCS_FILE)
-      ? JSON.parse(fs.readFileSync(DOCS_FILE, 'utf8'))
-      : [];
-    const doc = docs.find((d) => d.id === docId) || docs[0];
+    // Read only (§4, J21): the cached list (a raw parse of the docs file, deleted docs left out; the store's docs in `on`)
+    const docs = liveDocs.docsAvailable() ? liveDocs.peekAll() : [];
+    const doc = docs.find((d: any) => d.id === docId) || docs[0];
     if (!doc) {
       return res.status(404).json({ ok: false, error: 'Documental no encontrado.' });
     }
@@ -39310,6 +39498,9 @@ const inFlightRemoteTriggerIds = new Set<string>();
 
 function expireStaleRunningStage3JobsServer(): void {
   try {
+    // Every 4.5 s: scanned through the cached read-only list (§4, J31); today's full list only on the rare tick where a
+    // job is running (the only case that can write).
+    if (!liveDocs.peekAll().some((d: any) => d?.promptConfig?.REMOTE_GEMINI_STAGE_STATUS === 'running')) return;
     const list = readDocumentaries();
     let mutated = false;
     const now = Date.now();
@@ -40351,7 +40542,8 @@ async function checkGitHubRemoteRenameCommands() {
         }
       }
     }
-    const docs = readDocumentaries();
+    // Read only (§4): the cached list; the orders below write through their own fresh readDocumentaries()
+    const docs = liveDocs.peekAll();
     for (const d of docs) {
       if (d?.promptConfig?.REMOTE_GEMINI_STAGE_COMMAND_JSON) {
         enqueueRemoteGeminiStageFromDoc(d);
@@ -41345,12 +41537,13 @@ app.get('/data/flow_pc_tunnel.enc.json', (_req, res) => {
 });
 
 // Setup Vite Dev Server or Production static serving
-/** Document store compare mode (sync plan P1.2): started after listen, so it never delays the server; errors only log. */
+/** Document store compare mode (sync plan P1.2): started after listen, so it never delays the server; errors only log.
+ *  Only for the boot outcome `compare` (sync.docStore 'compare' on a store that was never on, §1). */
 function startDocStoreCompare() {
-  if (DOC_STORE_MODE === 'off' || docShadow) return;
+  if (liveDocs.outcome !== 'compare' || docShadow) return;
   try {
     const started = startCompareMode({
-      mode: DOC_STORE_MODE,
+      mode: 'compare',
       // Test mode takes the owner lock on its temp store, as the main checkout does on the real one (§1, §18)
       isMainCheckout: IS_MAIN_CHECKOUT || TEST_MODE,
       checkoutPath: process.cwd(),
@@ -41369,6 +41562,21 @@ function startDocStoreCompare() {
 }
 
 async function bootstrap() {
+  // §1: which file is live and whether the store is authoritative. The first statement, before any await (in dev the
+  // vite await comes after) and before any module timer can fire, so nothing reads the docs before it. It never
+  // throws; only a live owner of the store (or its lock held by another boot for 35 s) asks for an exit.
+  const docsBoot = liveDocs.bootSync();
+  if (docsBoot.exit) {
+    console.error(`[DocStore] arranque detenido: ${docsBoot.exit.reason}`);
+    process.exit(docsBoot.exit.code);
+  }
+  DOCS_FILE = docsBoot.docsFile;
+  docsFileGuard = docsBoot.guard;
+  // off / fallback: tabs holding a store seq still trip the PUT version lock (§1)
+  if (docsBoot.legacyRevisionFloor) {
+    serverDocsRevisionCounter = Math.max(serverDocsRevisionCounter, docsBoot.legacyRevisionFloor);
+  }
+
   const httpServer = http.createServer(app);
   httpServer.keepAliveTimeout = 65000;
   httpServer.headersTimeout = 66000;
@@ -41418,7 +41626,9 @@ async function bootstrap() {
     // pieces of a bake the running server owns. Never in test mode (J22).
     if (TEST_MODE) testModeSkip('limpieza de restos de cámara lenta');
     else sweepOpticalFlowLeftovers();
-    if (DOC_STORE_MODE !== 'off') setImmediate(startDocStoreCompare);
+    // The store's timers (§10; in legacy rows only the 60 s GitHub-health check) and P1.2's compare shadow
+    liveDocs.afterListen();
+    if (liveDocs.outcome === 'compare') setImmediate(startDocStoreCompare);
     flowPcManager?.attachServer(httpServer);
     if (TEST_MODE) testModeSkip('officialAssetsManager.init (Intro y Outro de iCloud)');
     else officialAssetsManager.init();
