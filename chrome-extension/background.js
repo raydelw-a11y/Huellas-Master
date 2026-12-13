@@ -2887,6 +2887,16 @@ async function huellasShowOrderTab(tabId, opts = {}) {
   try {
     const tab = await chrome.tabs.get(tabId);
     if (!tab) return false;
+    // A new order to a tab that is still in front from the previous one cancels that order's pending return, and
+    // keeps where to return to for when this order ends. Before 2.9.65 the early exit below skipped it: two
+    // language orders in a row (Video 34, Etapa 11, 12/13/2026) and the tab went away 3 s after the second was
+    // sent, so its answer was not drawn and timed out.
+    const pendingReturn = huellasReturnTabs.get(tabId);
+    if (pendingReturn && pendingReturn.timer) {
+      clearTimeout(pendingReturn.timer);
+      pendingReturn.timer = null;
+      huellasDebugLog('bg:order-tab-return-cancelled', { tabId, stage: opts.stage, prevTabId: pendingReturn.prevTabId });
+    }
     const raise = await huellasShouldRaiseOrderWindow(tab, opts.fromWindowId);
     if (tab.active && !raise) return false;
     await huellasRememberTabBeforeFront(tabId, raise ? { fromWindowId: opts.fromWindowId } : {});
