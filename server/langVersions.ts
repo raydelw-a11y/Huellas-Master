@@ -1,4 +1,5 @@
 import { PRIMARY_LANGUAGE_PROMPT_NAME, docPrimaryLanguage, usesNeutralGraphics } from '../src/utils/docLanguage';
+import { MEMBER_JOIN_URL, stripMemberFooter, withMemberFooter } from '../src/utils/memberFooter';
 import { properNamesRule, spellOutEnglishNumbers } from '../src/utils/translationRules';
 import fs from 'fs';
 import os from 'os';
@@ -2588,16 +2589,26 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         .map((l) => l.replace(/^[⠀\s]+|[⠀\s]+$/g, ''))
         .find(Boolean) || '';
     const title = normText(doc?.publishTitle || '') || normText(firstLine(doc?.rawFacebookMetadata));
-    const description = String(doc?.rawYoutubeMetadata ?? doc?.rawMetadataText ?? '')
-      .replace(/\r\n/g, '\n')
-      .trim();
+    // (without the membership closing: it is fixed text added to every language by itself, never translated, and
+    // adding it to the original must not make the translations look out of date)
+    const description = stripMemberFooter(String(doc?.rawYoutubeMetadata ?? doc?.rawMetadataText ?? '')).trim();
     return { title, description, key: sha1(`${title}\n${description}`) };
   };
   const isBlankLine = (l: string) => !l.replace(/[⠀\s]/g, '');
-  const seoFileText = (title: string, description: string) => `${title}\n\n${description}\n`;
+  /** The file of a language: its title, and its description closed with the membership invitation in that language */
+  const seoFileText = (title: string, description: string, code: string) => `${title}\n\n${withMemberFooter(description, code)}\n`;
   const writeSeoFile = (doc: any, lang: LangVersionDef, title: string, description: string) => {
     const root = docRoot(doc);
-    if (root) writeFileWhole(outFile(root, lang, 'seo'), seoFileText(title, description));
+    if (root) writeFileWhole(outFile(root, lang, 'seo'), seoFileText(title, description, lang.code));
+  };
+  /** A file written before the membership closing existed gets it (once: afterwards the link is in the file). */
+  const refreshSeoFile = (doc: any, lang: LangVersionDef, kept: { title: string; description: string } | undefined) => {
+    const root = docRoot(doc);
+    if (!root || !kept) return;
+    try {
+      const f = outFile(root, lang, 'seo');
+      if (fs.existsSync(f) && !fs.readFileSync(f, 'utf8').includes(MEMBER_JOIN_URL)) writeSeoFile(doc, lang, kept.title, kept.description);
+    } catch {}
   };
 
   const runSeo = async (doc: any, lang: LangVersionDef, job: LangJob) => {
@@ -3307,6 +3318,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         if (base && translated === base.sentences.length) {
           voiceCallsLeft = voiceBlocksFor(docId, lang, segments, cache.sentences, voice, style, speed).filter((b) => !takeIsKept(b.takeFile)).length;
         }
+        refreshSeoFile(doc, lang, cache.seo);
         const srtFile = fileInfo('srt');
         const voiceFile = fileInfo('voice');
         const mixStat = root ? statOrNull(mixOutFile(root, lang)) : null;
@@ -3344,7 +3356,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           seo: cache.seo
             ? {
                 title: cache.seo.title,
-                description: cache.seo.description,
+                // as it is uploaded: closed with the membership invitation in this language
+                description: withMemberFooter(cache.seo.description, lang.code),
                 at: cache.seo.at,
                 edited: Boolean(cache.seo.edited),
                 // The Spanish title or description changed after this translation was made
@@ -3477,13 +3490,14 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const lang = langByCodeFor(doc, req.body?.lang);
       if (!doc || !lang) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
       const title = normText(req.body?.title || '').slice(0, 300);
-      const description = String(req.body?.description || '').replace(/\r\n/g, '\n').trim().slice(0, 12000);
+      // (kept without the membership closing the page shows: it is added again wherever the text goes out)
+      const description = stripMemberFooter(String(req.body?.description || '')).trim().slice(0, 12000);
       if (!title && !description) return res.status(400).json({ ok: false, error: 'El título y la descripción están vacíos.' });
       const cache = patchCache(docId, lang.code, (c) => {
         c.seo = { source: c.seo?.source || seoSource(doc).key, title, description, edited: true, at: Date.now() };
       });
       writeSeoFile(doc, lang, title, description);
-      res.json({ ok: true, seo: cache.seo });
+      res.json({ ok: true, seo: cache.seo ? { ...cache.seo, description: withMemberFooter(cache.seo.description, lang.code) } : cache.seo });
     } catch (err: any) {
       res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar el texto.' });
     }
@@ -3510,7 +3524,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         file = path.join(dir, `Subtitulos_${code}.srt`);
         writeFileWhole(file, serializeSrtCues(base.cues));
         const src = seoSource(doc);
-        if (src.title && src.description) writeFileWhole(path.join(dir, `Titulo_y_Descripcion_${code}.txt`), seoFileText(src.title, src.description));
+        if (src.title && src.description) writeFileWhole(path.join(dir, `Titulo_y_Descripcion_${code}.txt`), seoFileText(src.title, src.description, code));
       } else {
         const lang = langByCodeFor(doc, code);
         if (!lang || !['seo', 'srt', 'voice', 'thumbnail', 'mix'].includes(kind)) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
@@ -3551,7 +3565,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('Content-Disposition', `attachment; filename="Titulo_y_Descripcion_${lang.code}.txt"`);
-        return res.end(seoFileText(kept.title, kept.description));
+        return res.end(seoFileText(kept.title, kept.description, lang.code));
       }
       if (!doc || !lang || !root || !['srt', 'voice', 'thumbnail', 'mix'].includes(kind)) return res.status(404).end();
       const file = (kind as string) === 'mix' ? mixOutFile(root, lang) : outFile(root, lang, kind, orientation);

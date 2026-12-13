@@ -225,6 +225,7 @@ import {
   primaryLanguagePatch,
   usesNeutralGraphics,
 } from './utils/docLanguage';
+import { withMemberFooter } from './utils/memberFooter';
 import PrimaryLanguageSelector from './components/PrimaryLanguageSelector';
 
 // The brand-safety rewording rules are Spanish ("mortal" -> "letal"...): English documentaries get their own rule
@@ -320,7 +321,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:30 PM - 12/13/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:53 PM - 12/13/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -29949,7 +29950,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 ETAPA 11: METADATA DE PUBLICACIÓN (4 SECCIONES: YOUTUBE, FACEBOOK, COMENTARIO FIJADO Y TAGS YOUTUBE)
             =============================================================== */}
             {activeStage === 11 && (() => {
-              const youtubeMeta = activeDoc.rawYoutubeMetadata ?? activeDoc.rawMetadataText ?? '';
+              // The description is always shown and copied closed with the membership invitation (see memberFooter)
+              const youtubeMetaStored = activeDoc.rawYoutubeMetadata ?? activeDoc.rawMetadataText ?? '';
+              const youtubeMeta = youtubeMetaStored.trim()
+                ? withMemberFooter(youtubeMetaStored, isDocEnglish(activeDoc) ? 'en' : 'es')
+                : youtubeMetaStored;
               const facebookMeta = activeDoc.rawFacebookMetadata ?? '';
               const pinnedCommentVal = activeDoc.pinnedComment ?? '';
               const youtubeTagsVal = activeDoc.youtubeTags ?? '';
