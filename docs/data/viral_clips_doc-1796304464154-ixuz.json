@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1796842648238,
+  "savedAt": 1797184825150,
   "selectedClipId": "vc-1796603235469-0",
   "selectedClipAt": 1796603235832,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
@@ -26,7 +26,7 @@
     {
       "id": "vc-1796603235469-0",
       "rank": 1,
-      "title": "Galeón San José hoy: la batalla legal por 20 mil millones",
+      "title": "San José Galleon Today: The Legal Battle Over $20 Billion",
       "viralityScore": 98,
       "scoreBreakdown": {
         "hook": 95,
@@ -49,10 +49,10 @@
           "endSec": 1910.04
         }
       ],
-      "hookBannerText": "CARIBE, 2026: CUATRO BANDOS POR 20 MIL MILLONES",
-      "socialCaption": "Localizado por la Armada de Colombia en 2015 a seiscientos metros de profundidad, el galeón San José desata hoy una disputa por un cargamento tasado entre 17 mil y 20 mil millones de dólares. Colombia reclama soberanía, España inmunidad de buque de Estado, una firma estadounidense exige 10 mil millones en La Haya y la nación indígena boliviana Qhara Qhara reivindica sus derechos por la plata de Potosí. ¿Cómo terminó en el fondo del mar esta joya de la Flota de Indias?",
-      "hashtags": "#GaleonSanJose #LitigioHistorico #PatrimonioSumergido #QharaQhara #NoticiasHistoria",
-      "pinnedComment": "⚖️ ¿De quién crees que debería ser el tesoro del galeón San José: de Colombia, de España, del pueblo indígena Qhara Qhara o de la empresa que lo buscó?",
+      "hookBannerText": "CARIBBEAN, 2026: FOUR SIDES FIGHT FOR $20 BILLION",
+      "socialCaption": "The Colombian Navy found the San José galleon in 2015, nearly 2,000 feet below the surface, and today it's at the center of a fight over cargo valued at $17 to $20 billion. Colombia claims sovereignty, Spain claims immunity as a state vessel, a U.S. firm wants $10 billion at The Hague, and Bolivia's Indigenous Qhara Qhara nation claims rights to the Potosí silver. How did this jewel of the Spanish Treasure Fleet end up on the seabed?",
+      "hashtags": "#SpanishGalleon #LegalBattle #SunkenTreasure #IndigenousRights #HistoryNews",
+      "pinnedComment": "⚖️ Who do you think should own the San José treasure: Colombia, Spain, the Qhara Qhara people, or the company that searched for it?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -73,7 +73,8 @@
           "hashtags": "#SpanishGalleon #LegalBattle #SunkenTreasure #IndigenousRights #HistoryNews",
           "pinnedComment": "⚖️ Who do you think should own the San José treasure: Colombia, Spain, the Qhara Qhara people, or the company that searched for it?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796603235473-1",
