@@ -39440,7 +39440,10 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
     if (waiting) {
       pendingDocChatAsks.delete(remoteCommandId);
       clearTimeout(waiting.timer);
-      if (trimmed && !isError) waiting.resolve({ ok: true, response: text });
+      // Gemini stopped on its usage limit («Demasiadas solicitudes… (1155)»): the extension says so at once
+      // (rateLimited: true), instead of the order waiting out its 5 minutes (12/13/2026)
+      if (req.body?.rateLimited === true) waiting.resolve({ ok: false, rateLimited: true, error: 'Gemini cortó por su límite de uso.' });
+      else if (trimmed && !isError) waiting.resolve({ ok: true, response: text });
       else waiting.resolve({ ok: false, error: isError ? trimmed.slice(0, 300) : 'Gemini respondió vacío.' });
     }
     res.json({ ok: Boolean(waiting) });
@@ -40394,7 +40397,7 @@ function runInternalSilentGeminiCarbonLow(
 const DOC_CHAT_ASK_STAGE_NUMBER = 980;
 const pendingDocChatAsks = new Map<
   string,
-  { resolve: (r: { ok: boolean; response?: string; error?: string }) => void; timer: NodeJS.Timeout }
+  { resolve: (r: { ok: boolean; response?: string; error?: string; rateLimited?: boolean }) => void; timer: NodeJS.Timeout }
 >();
 function askGeminiInDocChat(
   docId: string,
@@ -40402,7 +40405,7 @@ function askGeminiInDocChat(
   timeoutMs = 300000,
   /** 'HYDROGEN': the second option, when Neon did not answer (12/07/2026) */
   model: 'NEON' | 'HYDROGEN' = 'NEON'
-): Promise<{ ok: boolean; response?: string; error?: string }> {
+): Promise<{ ok: boolean; response?: string; error?: string; rateLimited?: boolean }> {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) return Promise.resolve({ ok: false, error: 'Prompt vacío.' });
   const doc = readDocumentaries().find((d) => d && d.id === docId);
@@ -40467,7 +40470,15 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
   // (user decision 2026-12-07: "pon a Hydrogen como segunda opción")
   askGemini: async (prompt, timeoutMs, docId) => {
     if (!docId) return runInternalSilentGeminiCarbonLow(prompt, timeoutMs);
-    const first = await askGeminiInDocChat(docId, prompt, timeoutMs);
+    let first = await askGeminiInDocChat(docId, prompt, timeoutMs);
+    // Gemini's usage limit lifts in a few minutes: 1 minute and the same order again on Neon, up to 3 times
+    // (user decision 12/13/2026), never on to Hydrogen for it
+    for (let wait = 1; first.rateLimited && wait <= 3; wait++) {
+      console.warn(`[LangVersions] Gemini cortó por su límite de uso; se reenvía la orden en 1 minuto (${wait}/3).`);
+      await new Promise((r) => setTimeout(r, 60_000));
+      first = await askGeminiInDocChat(docId, prompt, timeoutMs);
+    }
+    if (first.rateLimited) return first;
     if (first.ok || /sesi[oó]n|login|wrong_browser/i.test(String(first.error || ''))) return first;
     console.warn(`[LangVersions] Neon no respondió (${String(first.error || '').slice(0, 120)}); se reintenta con Hydrogen.`);
     const second = await askGeminiInDocChat(docId, prompt, timeoutMs, 'HYDROGEN');
