@@ -982,7 +982,11 @@
         "reviewedForEditor": false,
         "recreated": false,
         "videoSavedFileName": "18_Create_a_video_of_Blanche_1080p_20261027110844_4K.mp4",
-        "videoSavedAt": 1797128435821
+        "videoSavedAt": 1797128435821,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1797128085324
       },
       {
         "id": "clip-19-1793105097300-69ny",
