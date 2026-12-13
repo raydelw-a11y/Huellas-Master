@@ -28993,7 +28993,16 @@ async function ensureViralLangVoice(info: ViralRecipeInfo, lang: ViralLang): Pro
   // The documentary's own voice file, found exactly as the exporter finds it (Video 33 keeps it as
   // "Voz_Narrativa_Master_Video_33_….mp3")
   const audioDirs = ['02_Audio', 'Audio', ''].map((d) => (d ? path.join(info.rootFolder, d) : info.rootFolder));
+  // A documentary imported from CapCut (Video 73, Reel 66) has no Voz_Narrativa: its clips carry the voice the
+  // remix laid on the CapCut video's clock (data/viral-clips/masters/…_voz_alineada_….wav), and that is the clock
+  // the other language's track has to follow (12/13/2026)
+  const recipeVoice = String(info.recipe?.body?.voiceoverFilePath || '');
+  const capcutVoice =
+    (info.recipe?.body?.capcutRemix || capcutImportDocById(info.docId)) && recipeVoice && fs.existsSync(recipeVoice)
+      ? recipeVoice
+      : '';
   const englishVoice =
+    capcutVoice ||
     ['02_Audio', 'Audio'].map((d) => path.join(info.rootFolder, d, 'Voz_Narrativa.mp3')).find((f) => fs.existsSync(f)) ||
     (() => {
       for (const ad of audioDirs) {
