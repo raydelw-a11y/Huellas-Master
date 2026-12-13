@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1797184825150,
+  "savedAt": 1797187573876,
   "selectedClipId": "vc-1796603235469-0",
   "selectedClipAt": 1796603235832,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
@@ -37,8 +37,8 @@
       "viralityReason": "Clímax contemporáneo ultra-polémico con actualización a 2026 y cuatro bandos enfrentados: Colombia, España, Sea Search Armada y el pueblo Qhara Qhara.",
       "structureMode": "continuous",
       "startSec": 1774.76,
-      "endSec": 1910.04,
-      "durationSec": 79.7,
+      "endSec": 1925.31,
+      "durationSec": 95,
       "segments": [
         {
           "startSec": 1774.76,
@@ -46,7 +46,7 @@
         },
         {
           "startSec": 1844.22,
-          "endSec": 1910.04
+          "endSec": 1925.31
         }
       ],
       "hookBannerText": "CARIBBEAN, 2026: FOUR SIDES FIGHT FOR $20 BILLION",
@@ -74,7 +74,9 @@
           "pinnedComment": "⚖️ Who do you think should own the San José treasure: Colombia, Spain, the Qhara Qhara people, or the company that searched for it?"
         }
       },
-      "lang": "en"
+      "lang": "en",
+      "coverSec": 8.4,
+      "coverDocSec": 1789.532
     },
     {
       "id": "vc-1796603235473-1",
