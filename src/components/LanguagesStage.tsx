@@ -644,9 +644,13 @@ export default function LanguagesStage({
   const allOpen = shownRows.length > 0 && shownRows.every((l) => open[l.code]);
   const batch = status?.batch || null;
   const batchRunning = batch?.status === 'running';
-  const langName = (code: string) => rows.find((l) => l.code === code)?.name || code;
+  const langName = (code: string) => YOUTUBE_LANG_NAME[code] || rows.find((l) => l.code === code)?.name || code;
   // The documentary's own language (Spanish, or English for English documentaries)
-  const original = status?.primaryLanguage === 'en' ? { code: 'en', name: 'Inglés' } : { code: 'es', name: 'Español' };
+  // (name: as YouTube Studio lists it and as its folder is named; prose: the word inside Spanish sentences)
+  const original =
+    status?.primaryLanguage === 'en'
+      ? { code: 'en', name: 'English', prose: 'inglés', label: YOUTUBE_LANG_NAME.en }
+      : { code: 'es', name: 'Spanish', prose: 'español', label: 'Spanish' };
   const autoThumbnails = status?.autoThumbnails !== false;
 
   return (
@@ -655,7 +659,7 @@ export default function LanguagesStage({
         <div className="min-w-0">
           <h3 className="text-base font-bold text-sky-300">🌍 Idiomas para YouTube</h3>
           <p className="text-[11px] text-slate-400 mt-0.5 leading-snug max-w-3xl">
-            El {original.name.toLowerCase()} es el del documental y es el único que usan el editor y el video exportado. Aquí está todo lo demás,
+            El {original.prose} es el del documental y es el único que usan el editor y el video exportado. Aquí está todo lo demás,
             ordenado por idioma: título y descripción, miniatura, subtítulos y audio. Cada pieza se crea a mano y se guarda
             sola en la carpeta de su idioma dentro de <strong className="text-slate-200">08_Idiomas</strong> del documental en la
             Mac al crearla: no se descarga nada ni hay que elegir carpeta; debajo de cada pieza dice dónde quedó.
@@ -795,7 +799,7 @@ export default function LanguagesStage({
         <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1.5">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <span className="text-sm font-extrabold text-slate-100">{original.name}</span>
+              <span className="text-sm font-extrabold text-slate-100">{original.label}</span>
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">{original.code}</span>
               <Chip tone="done">✓ El del documental</Chip>
               <span className="text-[11px] text-slate-400">Se crea en sus etapas (2, 3, 7 y 9); de él salen los demás idiomas.</span>
@@ -805,9 +809,9 @@ export default function LanguagesStage({
                 type="button"
                 onClick={() => void reveal(original.code, 'srt')}
                 className={BTN_GET}
-                title={`Guarda los subtítulos (y el título y la descripción) en ${original.name.toLowerCase()} en 08_Idiomas/${original.name} (${original.code}), sin abrir ninguna ventana`}
+                title={`Guarda los subtítulos (y el título y la descripción) en ${original.prose} en 08_Idiomas/${original.name} (${original.code}), sin abrir ninguna ventana`}
               >
-                💾 Guardar {original.name.toLowerCase()} en su carpeta
+                💾 Guardar {original.prose} en su carpeta
               </button>
             )}
           </div>
@@ -855,13 +859,13 @@ export default function LanguagesStage({
           )}
           {!seoReady && (
             <div className="text-[11px] leading-snug text-amber-300 font-semibold">
-              ⚠️ Título y descripción: falta {status.seoSource?.title ? 'la descripción' : 'el título'} de YouTube en {original.name.toLowerCase()}; créalo
+              ⚠️ Título y descripción: falta {status.seoSource?.title ? 'la descripción' : 'el título'} de YouTube en {original.prose}; créalo
               primero en la Etapa 9.
             </div>
           )}
           {(!status.thumbSource || (!status.officialThumb.horizontal && !status.officialThumb.vertical)) && (
             <div className="text-[11px] leading-snug text-amber-300 font-semibold">
-              ⚠️ Miniatura: falta {!status.thumbSource ? 'el «Texto en Pantalla»' : 'la miniatura oficial'} en {original.name.toLowerCase()}; créala primero
+              ⚠️ Miniatura: falta {!status.thumbSource ? 'el «Texto en Pantalla»' : 'la miniatura oficial'} en {original.prose}; créala primero
               en la Etapa 3.
             </div>
           )}
@@ -938,8 +942,7 @@ export default function LanguagesStage({
                 <span className="flex items-center gap-2 min-w-0">
                   <span className="text-slate-400 text-xs w-3">{isOpen ? '▾' : '▸'}</span>
                   <span className="text-sm font-extrabold text-slate-100">
-                    {lang.name}
-                    {(YOUTUBE_LANG_NAME[lang.code] || lang.youtubeName) ? ` · ${YOUTUBE_LANG_NAME[lang.code] || lang.youtubeName}` : ''}
+                    {YOUTUBE_LANG_NAME[lang.code] || lang.youtubeName || lang.name}
                   </span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">{lang.code}</span>
                 </span>

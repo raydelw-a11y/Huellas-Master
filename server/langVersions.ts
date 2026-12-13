@@ -43,21 +43,21 @@ export interface LangVersionDef {
 export const LANG_VERSIONS: LangVersionDef[] = [
   {
     code: 'en',
-    name: 'Inglés',
+    name: 'English',
     english: 'English',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in English with a native, neutral documentary narrator accent.',
   },
   {
     code: 'pt',
-    name: 'Portugués',
+    name: 'Portuguese',
     english: 'Brazilian Portuguese',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Brazilian Portuguese with a native, neutral, solemn documentary narrator accent.',
   },
   {
     code: 'ar',
-    name: 'Árabe',
+    name: 'Arabic',
     english: 'Modern Standard Arabic',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     rtl: true,
@@ -72,14 +72,14 @@ export const LANG_VERSIONS: LangVersionDef[] = [
   },
   {
     code: 'id',
-    name: 'Indonesio',
+    name: 'Indonesian',
     english: 'Indonesian (Bahasa Indonesia)',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Indonesian (Bahasa Indonesia) with a native, neutral, solemn documentary narrator accent.',
   },
   {
     code: 'ja',
-    name: 'Japonés',
+    name: 'Japanese',
     english: 'Japanese',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     cjk: true,
@@ -87,14 +87,14 @@ export const LANG_VERSIONS: LangVersionDef[] = [
   },
   {
     code: 'fr',
-    name: 'Francés',
+    name: 'French',
     english: 'French',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in French (France) with a native, solemn documentary narrator accent.',
   },
   {
     code: 'de',
-    name: 'Alemán',
+    name: 'German',
     english: 'German',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in German (Hochdeutsch) with a native, solemn documentary narrator accent.',
@@ -102,21 +102,21 @@ export const LANG_VERSIONS: LangVersionDef[] = [
   // Added on 2026-12-07 below German (the user's order)
   {
     code: 'pl',
-    name: 'Polaco',
+    name: 'Polish',
     english: 'Polish',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Polish with a native, neutral, solemn documentary narrator accent.',
   },
   {
     code: 'it',
-    name: 'Italiano',
+    name: 'Italian',
     english: 'Italian',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Italian with a native, solemn documentary narrator accent.',
   },
   {
     code: 'zh',
-    name: 'Chino',
+    name: 'Chinese',
     english: 'Traditional Chinese (Mandarin, Taiwan)',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     cjk: true,
@@ -126,14 +126,14 @@ export const LANG_VERSIONS: LangVersionDef[] = [
   // Added at the end on 2026-12-06 (the user's order). Korean writes spaces between words, so it is not "cjk" here.
   {
     code: 'ko',
-    name: 'Coreano',
+    name: 'Korean',
     english: 'Korean',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Korean (standard Seoul Korean) with a native, solemn documentary narrator delivery.',
   },
   {
     code: 'ru',
-    name: 'Ruso',
+    name: 'Russian',
     english: 'Russian',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Russian with a native, neutral, solemn documentary narrator accent.',
@@ -142,21 +142,21 @@ export const LANG_VERSIONS: LangVersionDef[] = [
   // left in Arabic script; Thai writes no spaces between words (its captions are cut by words, see thaiTokens).
   {
     code: 'tr',
-    name: 'Turco',
+    name: 'Turkish',
     english: 'Turkish',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Turkish (standard Istanbul Turkish) with a native, solemn documentary narrator accent.',
   },
   {
     code: 'vi',
-    name: 'Vietnamita',
+    name: 'Vietnamese',
     english: 'Vietnamese',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Vietnamese (standard Hanoi accent) with a native, solemn documentary narrator delivery.',
   },
   {
     code: 'bn',
-    name: 'Bengalí',
+    name: 'Bangla',
     english: 'Bengali (Bangla, Bengali script)',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Bengali (standard Bangla) with a native, clear, solemn documentary narrator delivery.',
@@ -171,7 +171,7 @@ export const LANG_VERSIONS: LangVersionDef[] = [
   },
   {
     code: 'th',
-    name: 'Tailandés',
+    name: 'Thai',
     english: 'Thai',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Thai (standard Central Thai) with a native, solemn documentary narrator delivery.',
@@ -192,7 +192,7 @@ export const LANG_VERSIONS: LangVersionDef[] = [
   },
   {
     code: 'uk',
-    name: 'Ucraniano',
+    name: 'Ukrainian',
     english: 'Ukrainian',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Ukrainian with a native, neutral, solemn documentary narrator accent.',
@@ -217,6 +217,71 @@ export const YOUTUBE_AUTO_FROM_ENGLISH = new Set(['es', 'pt', 'hi', 'id', 'fr', 
 const COMPACT_SCRIPT_LANGS = new Set(['ar', 'hi', 'ur', 'bn', 'ta', 'te', 'th']);
 
 export const LANG_OUTPUT_FOLDER = '08_Idiomas';
+/**
+ * The folder of each language inside 08_Idiomas, named in English like YouTube Studio lists it (12/13/2026; before,
+ * in Spanish: «Árabe (ar)»). A folder still under its old Spanish name is renamed the first time it is used.
+ */
+export const LANG_FOLDER_NAME: Record<string, string> = {
+  en: 'English',
+  pt: 'Portuguese',
+  ar: 'Arabic',
+  hi: 'Hindi',
+  id: 'Indonesian',
+  ja: 'Japanese',
+  fr: 'French',
+  de: 'German',
+  pl: 'Polish',
+  it: 'Italian',
+  zh: 'Chinese',
+  ko: 'Korean',
+  ru: 'Russian',
+  tr: 'Turkish',
+  vi: 'Vietnamese',
+  bn: 'Bangla',
+  ur: 'Urdu',
+  th: 'Thai',
+  ta: 'Tamil',
+  te: 'Telugu',
+  uk: 'Ukrainian',
+  fil: 'Filipino',
+  es: 'Spanish',
+};
+const OLD_LANG_FOLDER_NAME: Record<string, string> = {
+  en: 'Inglés',
+  pt: 'Portugués',
+  ar: 'Árabe',
+  hi: 'Hindi',
+  id: 'Indonesio',
+  ja: 'Japonés',
+  fr: 'Francés',
+  de: 'Alemán',
+  pl: 'Polaco',
+  it: 'Italiano',
+  zh: 'Chino',
+  ko: 'Coreano',
+  ru: 'Ruso',
+  tr: 'Turco',
+  vi: 'Vietnamita',
+  bn: 'Bengalí',
+  ur: 'Urdu',
+  th: 'Tailandés',
+  ta: 'Tamil',
+  te: 'Telugu',
+  uk: 'Ucraniano',
+  fil: 'Filipino',
+  es: 'Español',
+};
+export function langDir(root: string, code: string): string {
+  const dir = path.join(root, LANG_OUTPUT_FOLDER, `${LANG_FOLDER_NAME[code] || code} (${code})`);
+  const oldName = OLD_LANG_FOLDER_NAME[code];
+  if (oldName && oldName !== LANG_FOLDER_NAME[code]) {
+    const oldDir = path.join(root, LANG_OUTPUT_FOLDER, `${oldName} (${code})`);
+    try {
+      if (fs.existsSync(oldDir) && !fs.existsSync(dir)) fs.renameSync(oldDir, dir);
+    } catch {}
+  }
+  return dir;
+}
 /** A thumbnail order for another language travels with this mark in its documentary id, so nothing that
  *  handles the official (Spanish) thumbnail ever takes it for its own. */
 const THUMB_ID_MARK = '__lang_';
@@ -347,7 +412,7 @@ const langByCode = (code: string) => LANG_VERSIONS.find((l) => l.code === String
  */
 export const SPANISH_LANG_VERSION: LangVersionDef = {
   code: 'es',
-  name: 'Español',
+  name: 'Spanish',
   english: 'neutral Latin American Spanish',
   kinds: ['seo', 'thumbnail', 'srt', 'voice'],
   // the same words as the documentary voice's own Spanish (server.ts synthesizeSpeechCore, 'es-la')
@@ -1573,7 +1638,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       return '';
     }
   };
-  const langFolder = (root: string, lang: LangVersionDef) => path.join(root, LANG_OUTPUT_FOLDER, `${lang.name} (${lang.code})`);
+  const langFolder = (root: string, lang: LangVersionDef) => langDir(root, lang.code);
   const outFile = (root: string, lang: LangVersionDef, kind: LangKind, orientation: 'horizontal' | 'vertical' = 'horizontal') => {
     const dir = langFolder(root, lang);
     if (kind === 'srt') return path.join(dir, `Subtitulos_${lang.code}.srt`);
@@ -3340,7 +3405,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           youtubeName: lang.youtubeName || '',
           // YouTube dubs and translates it by itself (English documentaries): shown apart, left out of «Crear todo»
           youtubeAuto: isYoutubeAutoLang(doc, lang.code),
-          folder: root ? path.join(path.basename(root), LANG_OUTPUT_FOLDER, `${lang.name} (${lang.code})`) : '',
+          folder: root ? path.join(path.basename(root), path.relative(root, langDir(root, lang.code))) : '',
           translated,
           srt: srtFile
             ? { ...srtFile, cues: cache.srt?.cues || 0, stale: Boolean(base && cache.srt && cache.srt.baseMtimeMs !== base.mtimeMs) }
@@ -3528,7 +3593,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       let file = '';
       // The documentary's own language (Spanish, or English for English documentaries): its original subtitles
       if (code === primaryCodeOf(doc)) {
-        const dir = path.join(root, LANG_OUTPUT_FOLDER, code === 'en' ? 'Inglés (en)' : 'Español (es)');
+        const dir = langDir(root, code);
         const { base, error } = loadBase(doc);
         if (!base) return res.status(400).json({ ok: false, error: error || 'No están los subtítulos del video exportado.' });
         file = path.join(dir, `Subtitulos_${code}.srt`);

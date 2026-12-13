@@ -7,7 +7,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { LANG_OUTPUT_FOLDER, readLangBaseTiming } from './langVersions';
+import { LANG_OUTPUT_FOLDER, langDir, readLangBaseTiming } from './langVersions';
 
 export interface FinalVideoClock {
   /** Seconds of gancho in front of the documentary in the finished video (0 = none) */
@@ -113,11 +113,11 @@ export function spanishVoicePieces(vc: VoiceTimelineClock, clock: FinalVideoCloc
   return out;
 }
 
-export const spanishTrackDir = (root: string) => path.join(root, LANG_OUTPUT_FOLDER, 'Español (es)');
+// (08_Idiomas folders are named in English since 12/13/2026: «Spanish (es)», «English (en)»; see langDir)
+export const spanishTrackDir = (root: string) => langDir(root, 'es');
 /** Viral Clips and trailers in either language (12/09/2026): the folder of a language's Etapa 11 track. */
 export const VIRAL_TRACK_LANG_NAME: Record<'es' | 'en', string> = { es: 'Español', en: 'Inglés' };
-export const langTrackDir = (root: string, code: 'es' | 'en') =>
-  path.join(root, LANG_OUTPUT_FOLDER, `${VIRAL_TRACK_LANG_NAME[code]} (${code})`);
+export const langTrackDir = (root: string, code: 'es' | 'en') => langDir(root, code);
 
 export type SpanishTrack =
   | {
