@@ -44,6 +44,8 @@ interface LangRow {
   rtl: boolean;
   /** YouTube dubs and translates it by itself (English documentaries); older servers do not send it */
   youtubeAuto?: boolean;
+  /** Which one it is in YouTube's language menu (Chinese: «Chinese (Taiwan)»); older servers do not send it */
+  youtubeName?: string;
   folder: string;
   translated: number;
   seo: { title: string; description: string; at: number; edited: boolean; stale: boolean; fileName: string } | null;
@@ -905,7 +907,10 @@ export default function LanguagesStage({
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <span className="text-slate-400 text-xs w-3">{isOpen ? '▾' : '▸'}</span>
-                  <span className="text-sm font-extrabold text-slate-100">{lang.name}</span>
+                  <span className="text-sm font-extrabold text-slate-100">
+                    {lang.name}
+                    {lang.youtubeName ? ` · ${lang.youtubeName}` : ''}
+                  </span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">{lang.code}</span>
                 </span>
                 <span className="flex items-center gap-1.5 flex-wrap">

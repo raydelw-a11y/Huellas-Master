@@ -28,6 +28,8 @@ export interface LangVersionDef {
   /** Written without spaces between words */
   cjk?: boolean;
   rtl?: boolean;
+  /** Which one it is in YouTube's language menu, shown next to the name when the name alone does not say it */
+  youtubeName?: string;
   /** How the narrator is told to speak */
   ttsInstruction: string;
 }
@@ -116,6 +118,7 @@ export const LANG_VERSIONS: LangVersionDef[] = [
     english: 'Traditional Chinese (Mandarin, Taiwan)',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     cjk: true,
+    youtubeName: 'Chinese (Taiwan)',
     ttsInstruction: 'Speak in Mandarin Chinese with a native Taiwanese Mandarin accent and a solemn documentary narrator delivery.',
   },
   // Added at the end on 2026-12-06 (the user's order). Korean writes spaces between words, so it is not "cjk" here.
@@ -3312,6 +3315,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           name: lang.name,
           kinds: lang.kinds,
           rtl: Boolean(lang.rtl),
+          youtubeName: lang.youtubeName || '',
           // YouTube dubs and translates it by itself (English documentaries): shown apart, left out of «Crear todo»
           youtubeAuto: isYoutubeAutoLang(doc, lang.code),
           folder: root ? path.join(path.basename(root), LANG_OUTPUT_FOLDER, `${lang.name} (${lang.code})`) : '',
