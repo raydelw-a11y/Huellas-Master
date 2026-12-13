@@ -195,14 +195,20 @@ test('pause flag: every write is refused at once and kept in not-saved, reads ke
   store.setWritesPaused(true);
   const res = editTopic(store, 'doc-a', 'x', ctxA);
   assert.deepEqual(res.failed.map((f) => f.docId), ['doc-a']);
-  assert.ok(env.notSaved.some((e) => e.reason === 'store-paused' && e.docId === 'doc-a' && (e.value as any).topic === 'x'));
+  // P1.3 J16: only the changed top-level keys of a doc the store holds.
+  assert.ok(env.notSaved.some((e) => e.reason === 'store-paused' && e.docId === 'doc-a' && e.changed?.topic === 'x' && e.value === undefined));
   const ops = store.commitDocOps('doc-b', [{ k: 'set', p: ['topic'], pv: 'Paris', nv: 'y' }], ctxA, { mode: 'checked' });
   assert.equal(ops.status, 'not-saved');
   assert.ok(env.notSaved.some((e) => e.reason === 'store-paused' && e.docId === 'doc-b'));
-  assert.throws(() => store.deleteDoc('doc-a', ctxA), StoreUnavailableError);
+  // P1.3 J13: a delete is never refused: the tombstone hides the doc now, its journal line waits for the unpause.
+  assert.equal(store.deleteDoc('doc-c', ctxA).status, 'journal-pending');
+  assert.equal(store.peek('doc-c'), undefined);
+  assert.equal(store.journal.readDoc('doc-c').lines.at(-1)!.mark, 'migration:init');
+  assert.throws(() => store.undeleteDoc('doc-c', ctxA), StoreUnavailableError);
   assert.equal(store.peek('doc-a')!.topic, 'Roma');
   assert.ok(store.isReady());
   store.setWritesPaused(false);
+  assert.equal(store.journal.readDoc('doc-c').lines.at(-1)!.mark, 'delete', 'journaled at the unpause');
   editTopic(store, 'doc-a', 'x', ctxA);
   assert.equal(store.peek('doc-a')!.topic, 'x');
 });

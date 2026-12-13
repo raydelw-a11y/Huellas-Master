@@ -104,10 +104,15 @@ export class BlobStore {
   }
 
   get(sha: string): unknown {
+    return JSON.parse(this.getJson(sha));
+  }
+
+  /** The value's canonical JSON text (callers that count what they decode, P1.3 J26). */
+  getJson(sha: string): string {
     if (!/^[0-9a-f]{64}$/.test(sha)) throw new Error(`Blob inválido: ${sha}`);
     const file = this.fileFor(sha);
     if (!fs.existsSync(file) && !this.recover(sha)) throw new Error(`Falta el blob ${sha}`);
-    return JSON.parse(gunzipText(fs.readFileSync(file)));
+    return gunzipText(fs.readFileSync(file));
   }
 
   has(sha: string): boolean {

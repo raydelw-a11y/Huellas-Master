@@ -139,6 +139,25 @@ export class Journal {
     }
   }
 
+  /** Month files of a doc, newest first (bounded reads: history, the import base search; P1.3 J26). */
+  filesNewestFirst(docId: string): string[] {
+    return this.files(docId).reverse();
+  }
+
+  /** One month file parsed (`isLastFile`: the doc's newest file, the only one whose last row can be torn). */
+  readFile(file: string, isLastFile: boolean): DocJournalRead {
+    const out: DocJournalRead = { lines: [], torn: [], corrupt: [], unterminated: [] };
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch (e: any) {
+      out.corrupt.push({ file, lineNo: 0, error: String(e?.message || e) });
+      return out;
+    }
+    Journal.parseFile(file, text, out, isLastFile);
+    return out;
+  }
+
   /**
    * Parses one month file. Only the last row of the newest file (`isLastFile`) can be a torn write; an unreadable
    * row anywhere else is corruption.

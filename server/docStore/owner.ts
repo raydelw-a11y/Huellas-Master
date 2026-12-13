@@ -8,15 +8,22 @@
  *   launchd's absolute path, `tsx server.ts` from the .command file, `npm run dev`, `dist/server.cjs`) all match: a
  *   pid reused after a reboot, or by another program, is not alive. A probe that fails (ps or sysctl timing out)
  *   counts as alive: the lock fails closed, never open.
- * - Read, decide and write happen under a small mutex (an exclusive mkdir), so two launches never both take it.
+ * - Read, decide and write happen under a small mutex (an exclusive mkdir), so two launches never both take it. A
+ *   mutex held by another launch is answered `{ok:false, reason:'busy'}` (P1.3 J32: the caller retries), never a
+ *   throw; a real error (EACCES, ENOSPC…) still throws.
  * - A main-checkout server takes over a stale owner (or one recorded for another path) and logs it; it refuses only
  *   when a live server of the same checkout already owns the store (a second launch).
+ * - Every P1.3 lock taker writes `codePhase` (P1.3 J1): an OWNER.json without it was written by older code, which
+ *   is how a boot notices that reverted code ran the store's checkout (readOwnerFile, before taking the lock).
  * - Released from a synchronous process 'exit' listener (it still runs after flowPcManager's process.exit(0)).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { readTextIfExists, writeAtomicDurable } from './fsx';
+
+/** Written into OWNER.json by this code (later phases write their own value; any value means "P1.3 or later"). */
+export const CODE_PHASE = 'p1.3';
 
 export interface OwnerInfo {
   checkoutPath: string;
@@ -28,6 +35,8 @@ export interface OwnerInfo {
   /** the owner's exact command line and working directory when it took the lock */
   commandLine?: string;
   cwd?: string;
+  /** the code phase of the owner ('p1.3', …); absent in files written by P1.2 and earlier */
+  codePhase?: string;
 }
 
 export interface OwnerProbes {
@@ -96,8 +105,13 @@ export function ownerIsAlive(owner: OwnerInfo, probes: OwnerProbes): boolean {
   return true;
 }
 
-/** An exclusive mkdir around read-decide-write; a mutex left by a killed process is cleared after 30 s. */
-function withMutex<T>(storeDir: string, now: () => number, fn: () => T): T {
+const MUTEX_BUSY: unique symbol = Symbol('owner-mutex-busy');
+
+/**
+ * An exclusive mkdir around read-decide-write; a mutex left by a killed process is cleared after 30 s. Another
+ * launch holding it gives MUTEX_BUSY ("ocupado por otro arranque"); any other error throws.
+ */
+function withMutex<T>(storeDir: string, now: () => number, fn: () => T): T | typeof MUTEX_BUSY {
   const dir = path.join(storeDir, 'OWNER.lock.d');
   fs.mkdirSync(storeDir, { recursive: true });
   for (let attempt = 0; ; attempt++) {
@@ -106,12 +120,12 @@ function withMutex<T>(storeDir: string, now: () => number, fn: () => T): T {
       break;
     } catch (e: any) {
       if (e?.code !== 'EEXIST') throw e; // EACCES, ENOSPC…: the real error, not "busy"
-      if (attempt >= 1) throw new Error('el candado del dueño está ocupado por otro arranque');
+      if (attempt >= 1) return MUTEX_BUSY;
       let age = 0;
       try {
         age = now() - fs.statSync(dir).mtimeMs;
       } catch {}
-      if (age < 30_000) throw new Error('el candado del dueño está ocupado por otro arranque');
+      if (age < 30_000) return MUTEX_BUSY;
       try {
         fs.rmdirSync(dir);
       } catch {}
@@ -128,13 +142,15 @@ function withMutex<T>(storeDir: string, now: () => number, fn: () => T): T {
 
 export type OwnerLockResult =
   | { ok: true; info: OwnerInfo; tookOver?: OwnerInfo }
-  | { ok: false; reason: 'worktree' | 'owned'; owner?: OwnerInfo };
+  | { ok: false; reason: 'worktree' | 'owned' | 'busy'; owner?: OwnerInfo };
 
 export function acquireOwnerLock(opts: {
   storeDir: string;
   checkoutPath: string;
   isMain: boolean;
   storeVersion: number;
+  /** written into OWNER.json; defaults to CODE_PHASE (this code is P1.3) */
+  codePhase?: string;
   pid?: number;
   probes?: OwnerProbes;
   now?: () => number;
@@ -143,7 +159,21 @@ export function acquireOwnerLock(opts: {
   // A worktree never touches the real store's owner file.
   if (!opts.isMain) return { ok: false, reason: 'worktree' };
   const now = opts.now || (() => Date.now());
-  return withMutex(opts.storeDir, now, () => acquireLocked(opts, now));
+  const r = withMutex(opts.storeDir, now, () => acquireLocked(opts, now));
+  // Another launch is deciding right now: the caller retries (bootSync: 1 s apart, up to 35 s).
+  return r === MUTEX_BUSY ? { ok: false, reason: 'busy' } : r;
+}
+
+/** OWNER.json as it is on disk (read BEFORE this boot takes the lock: R21 signal b2); null when missing or unreadable. */
+export function readOwnerFile(storeDir: string): OwnerInfo | null {
+  try {
+    const text = readTextIfExists(ownerFile(storeDir));
+    if (!text) return null;
+    const info = JSON.parse(text);
+    return info && typeof info === 'object' && !Array.isArray(info) ? (info as OwnerInfo) : null;
+  } catch {
+    return null;
+  }
 }
 
 function acquireLocked(
@@ -172,6 +202,7 @@ function acquireLocked(
     storeVersion: opts.storeVersion,
     commandLine: probes.commandLine(pid) || '',
     cwd: opts.pid === undefined ? process.cwd() : '',
+    codePhase: opts.codePhase || CODE_PHASE,
   };
   writeAtomicDurable(file, JSON.stringify(info, null, 2));
   if (current && current.pid !== pid) {

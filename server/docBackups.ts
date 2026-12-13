@@ -19,6 +19,15 @@ import { writeAtomicDurable } from './docsFile';
 const AUTO_LABELS = new Set(['boot', 'auto', 'daily']);
 const HOUR_MS = 3600 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+let asyncWriteSeq = 0;
+
+/**
+ * The backup payload without parsing or re-stringifying the 9 MB docs text (J29): with tombstones, the two JSON texts
+ * concatenated inside the {documentaries, tombstones} wrapper that readText understands.
+ */
+function payloadOf(docsText: string, tombstonesText: string | null | undefined): string {
+  return tombstonesText ? `{"documentaries":${docsText},"tombstones":${tombstonesText}}` : docsText;
+}
 
 export interface BackupEntry {
   file: string;
@@ -131,6 +140,157 @@ export class DocBackups {
       } catch {}
     }
     return null;
+  }
+
+  /**
+   * The newest AUTOMATIC backup (boot / auto / daily) as a list, for the store's first-boot seed checks (§3.4 step
+   * 5.3). Named backups are skipped: one taken by hand from an older copy must not decide the checks.
+   */
+  newestAutomaticList(): any[] | null {
+    const auto = this.list().filter((b) => AUTO_LABELS.has(b.label));
+    for (let i = auto.length - 1; i >= 0; i--) {
+      try {
+        const list = JSON.parse(this.readText(auto[i].file));
+        if (Array.isArray(list)) return list;
+      } catch {}
+    }
+    return null;
+  }
+
+  /**
+   * Like beforeWrite, for writers that have no file text at hand (the store, P1.3): the label is decided and the texts
+   * are taken synchronously, only when a backup is due (boot, daily or every 30 minutes), so a write that needs none
+   * costs nothing; the gzip, the write, the fsync and the rename run off the event loop (J29). Returns the promise of
+   * the file (null when no backup was due or it failed); it never rejects and never throws.
+   */
+  beforeWriteLazy(docsTextFn: () => string | null, tombstonesTextFn?: () => string | null): Promise<string | null> {
+    try {
+      const nowMs = this.now();
+      const day = new Date(nowMs).toISOString().slice(0, 10);
+      let label: 'boot' | 'daily' | 'auto' | null = null;
+      if (!this.bootBackupDone) label = 'boot';
+      else if (day !== this.lastDailyDay && !this.hasDailyFor(day)) {
+        // Marked before trying, so a failing daily backup is not retried on every write of the day.
+        this.lastDailyDay = day;
+        label = 'daily';
+      } else if (nowMs - this.lastBackupAt >= 30 * 60 * 1000) label = 'auto';
+      this.wroteSinceBackup = true;
+      if (!label) return Promise.resolve(null);
+      const docsText = docsTextFn();
+      if (!docsText) return Promise.resolve(null);
+      const tombstonesText = tombstonesTextFn ? tombstonesTextFn() : null;
+      if (label === 'boot') {
+        this.bootBackupDone = true;
+        this.lastDailyDay = this.lastDailyDay || day;
+      }
+      return this.writeInBackground(label, docsText, tombstonesText, nowMs);
+    } catch (err: any) {
+      this.log(`[DocBackups] backup failed: ${err?.message || err}`);
+      return Promise.resolve(null);
+    }
+  }
+
+  /**
+   * The boot backup of the store (P1.3 §10): the caller snapshots the texts at the end of the boot, before any write;
+   * it is marked taken at once (no write after it takes another 'boot'), then written like beforeWriteLazy's.
+   */
+  bootBackupAsync(docsText: string, tombstonesText?: string | null): Promise<string | null> {
+    try {
+      const nowMs = this.now();
+      this.bootBackupDone = true;
+      this.lastDailyDay = this.lastDailyDay || new Date(nowMs).toISOString().slice(0, 10);
+      if (!docsText) return Promise.resolve(null);
+      return this.writeInBackground('boot', docsText, tombstonesText ?? null, nowMs);
+    } catch (err: any) {
+      this.log(`[DocBackups] backup failed: ${err?.message || err}`);
+      return Promise.resolve(null);
+    }
+  }
+
+  /** A named backup written off the event loop (POST /api/docs/backup in `on`). Rejects when it cannot be written. */
+  createAsync(label: string, docsText: string, extras?: { tombstonesText?: string }): Promise<string> {
+    const at = this.now();
+    this.lastBackupAt = at;
+    this.wroteSinceBackup = false;
+    const target = path.join(this.dir, `${stamp(at)}-${sanitizeBackupLabel(label)}.json.gz`);
+    return this.writeGzipAsync(target, payloadOf(docsText, extras?.tombstonesText));
+  }
+
+  /**
+   * A named backup unless the newest backup with that label holds exactly these bytes (the store's first boot, J5: a
+   * first boot retried after a failure does not pile up identical named backups, which are never pruned). Returns the
+   * file, or null when it was skipped. Synchronous; throws when the write fails.
+   */
+  createUnlessSame(label: string, docsText: string): string | null {
+    const safe = sanitizeBackupLabel(label);
+    const same = this.list().filter((b) => b.label === safe);
+    const newest = same[same.length - 1];
+    if (newest) {
+      try {
+        if (zlib.gunzipSync(fs.readFileSync(newest.file)).equals(Buffer.from(docsText, 'utf8'))) return null;
+      } catch {}
+    }
+    return this.create(label, docsText);
+  }
+
+  /** Marks the backup taken now (so later writes do not start another), then writes it; resolves null on failure. */
+  private writeInBackground(label: string, docsText: string, tombstonesText: string | null, at: number): Promise<string | null> {
+    this.lastBackupAt = at;
+    const target = path.join(this.dir, `${stamp(at)}-${sanitizeBackupLabel(label)}.json.gz`);
+    return this.writeGzipAsync(target, payloadOf(docsText, tombstonesText)).then(
+      (file) => {
+        try {
+          this.prune();
+        } catch {}
+        return file;
+      },
+      (err: any) => {
+        this.log(`[DocBackups] backup failed: ${err?.message || err}`);
+        return null;
+      }
+    );
+  }
+
+  /** zlib.gzip on the threadpool, then temp file, fsync, rename and directory fsync, all asynchronous. */
+  private async writeGzipAsync(target: string, payload: string): Promise<string> {
+    const gz = await new Promise<Buffer>((resolve, reject) =>
+      zlib.gzip(Buffer.from(payload, 'utf8'), { level: 6 }, (err, out) => (err ? reject(err) : resolve(out)))
+    );
+    await fs.promises.mkdir(this.dir, { recursive: true });
+    const tmp = `${target}.tmp.${process.pid}.${++asyncWriteSeq}`;
+    let fh: fs.promises.FileHandle | null = null;
+    try {
+      fh = await fs.promises.open(tmp, 'w');
+      let off = 0;
+      while (off < gz.length) {
+        const { bytesWritten } = await fh.write(gz, off, gz.length - off);
+        if (!(bytesWritten > 0)) {
+          const err = new Error(`ENOSPC: escritura incompleta de ${target}`) as NodeJS.ErrnoException;
+          err.code = 'ENOSPC';
+          throw err;
+        }
+        off += bytesWritten;
+      }
+      await fh.sync();
+      await fh.close();
+      fh = null;
+      await fs.promises.rename(tmp, target);
+    } catch (err) {
+      if (fh) await fh.close().catch(() => {});
+      await fs.promises.unlink(tmp).catch(() => {});
+      throw err;
+    }
+    try {
+      const dh = await fs.promises.open(this.dir, 'r');
+      try {
+        await dh.sync();
+      } finally {
+        await dh.close();
+      }
+    } catch {
+      // Some file systems refuse fsync on a directory; the rename already happened.
+    }
+    return target;
   }
 
   /**

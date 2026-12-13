@@ -100,3 +100,27 @@ test('bad input is ignored', () => {
   assert.equal(t.add({ id: '' }), false);
   assert.equal(t.has(undefined), false);
 });
+
+test('P1.3: a change whose save fails is taken back (memory stays equal to the file) and thrown; version moves', () => {
+  const s = tmpStore();
+  const now = 1_800_000_000_000;
+  const t = new DocTombstones(s.file, s.deletedDir, { now: () => now, log: () => {} });
+  const v0 = t.version;
+  t.add({ id: 'doc-1' });
+  assert.ok(t.version > v0, 'an add moves the version');
+  const v1 = t.version;
+  const dir = path.dirname(s.file);
+  fs.chmodSync(dir, 0o555);
+  try {
+    assert.throws(() => t.add({ id: 'doc-2' }, { id: 'doc-2', title: 'Dos' }), /EACCES|EPERM/);
+    assert.throws(() => t.undelete('doc-1'), /EACCES|EPERM/);
+  } finally {
+    fs.chmodSync(dir, 0o755);
+  }
+  assert.equal(t.has('doc-2'), false, 'never hides a doc the file does not');
+  assert.equal(t.has('doc-1'), true, 'the failed undelete is taken back');
+  assert.ok(t.version > v1, 'caches keyed on the version are dropped either way');
+  const again = new DocTombstones(s.file, s.deletedDir, { log: () => {} });
+  assert.deepEqual([again.has('doc-1'), again.has('doc-2')], [true, false]);
+  assert.deepEqual(t.forAnswers().undeleted, []);
+});

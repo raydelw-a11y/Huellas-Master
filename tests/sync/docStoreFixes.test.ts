@@ -12,7 +12,7 @@ import { EventEmitter } from 'node:events';
 import { setSha256Hex } from '../../src/sync/core/canonical.ts';
 import { parseRawClipsText } from '../../src/sync/core/rawLines.ts';
 import { applyOps } from '../../src/sync/core/apply.ts';
-import { DocStore, SeedRefusedError, StoreUnavailableError, installShutdownFlush, type CommitCtx } from '../../server/docStore/store.ts';
+import { DocStore, installShutdownFlush, trackedFilesLookReverted, type CommitCtx } from '../../server/docStore/store.ts';
 import { setFsFaultInjector, enospcError } from '../../server/docStore/fsx.ts';
 import { Journal } from '../../server/docStore/journal.ts';
 import { acquireOwnerLock, ownerFile, type OwnerProbes } from '../../server/docStore/owner.ts';
@@ -122,7 +122,9 @@ test('#1 a short write never counts as written: the journal is cut back and chec
     assert.equal(store.degraded, 'disco lleno');
     assert.equal(fs.statSync(file).size, sizeBefore, 'the half line was cut back');
     assert.equal(store.peek('doc-a')!.topic, 'Roma');
-    assert.ok(env.notSaved.some((e) => e.docId === 'doc-a' && e.value.topic === 'lost?'));
+    // P1.3 J16: a doc the store holds is kept as its changed top-level keys only, never the whole doc.
+    assert.ok(env.notSaved.some((e) => e.docId === 'doc-a' && e.changed?.topic === 'lost?' && e.value === undefined));
+    assert.deepEqual(Object.keys(env.notSaved.find((e) => e.docId === 'doc-a' && e.changed)!.changed), ['topic']);
     // A checkpoint write that comes up short never replaces the good file.
     short = false;
     edit(store, 'doc-a', (d) => (d.topic = 'saved'), ctxA);
@@ -278,14 +280,14 @@ test('#7 undelete: content from the journal when deleted/ lost it; a failed comm
   const env = setup();
   const store = env.make();
   store.boot(env.seedSource);
-  assert.ok(store.deleteDoc('doc-b', ctxA));
+  assert.equal(store.deleteDoc('doc-b', ctxA).status, 'deleted');
   for (const f of fs.readdirSync(path.join(env.storeDir, 'deleted'))) fs.unlinkSync(path.join(env.storeDir, 'deleted', f));
   const r = store.undeleteDoc('doc-b', ctxA);
   assert.equal(r.status, 'applied');
   assert.equal(store.peek('doc-b')!.topic, 'Paris');
   assert.ok(!store.tombstones.has('doc-b'));
   // A failing journal: the tombstone stays (no stale writer can recreate the doc from an old copy).
-  assert.ok(store.deleteDoc('doc-c', ctxA));
+  assert.equal(store.deleteDoc('doc-c', ctxA).status, 'deleted');
   setFsFaultInjector((op) => {
     if (op === 'append') throw new Error('EIO');
   });
@@ -360,13 +362,17 @@ test('#9 owner lock: a relative command line, a failing probe and two launches a
   start.set(111, 'Mon 10:00');
   cmd.set(111, 'node something-else.js');
   assert.equal(take(222).ok, true);
-  // Two launches at once: the second finds the mutex taken; one left by a killed process is cleared after 30 s.
+  // Two launches at once: the second finds the mutex taken (P1.3 J32: answered as busy, never a throw, so bootSync
+  // retries); one left by a killed process is cleared after 30 s.
   const mutex = path.join(dir, 'OWNER.lock.d');
   fs.mkdirSync(mutex);
-  assert.throws(() => take(111), /ocupado/);
+  assert.deepEqual(take(111), { ok: false, reason: 'busy' });
+  assert.ok(fs.existsSync(mutex), 'another launch’s mutex is left alone');
   const old = new Date(Date.now() - 60_000);
   fs.utimesSync(mutex, old, old);
-  assert.doesNotThrow(() => take(111));
+  // The stale mutex is cleared and the decision is made again: 222 is the live owner, so 111 is refused as such.
+  assert.deepEqual(take(111), { ok: false, reason: 'owned', owner: JSON.parse(fs.readFileSync(ownerFile(dir), 'utf8')) });
+  assert.ok(!fs.existsSync(mutex));
 });
 
 test('#10 a whole last journal line without its newline is ended at boot', () => {
@@ -497,7 +503,7 @@ test('risk: NaN in a legacy doc is stored as null (as JSON writes it today), nev
   assert.equal(store.peek('doc-a')!.topic, 'with NaN');
 });
 
-test('risk: a delete ingested from GitHub hides the doc at once; a failed delete takes its tombstone back', () => {
+test('risk: a delete ingested from GitHub hides the doc at once; a failed delete keeps its tombstone (J13)', () => {
   const env = setup();
   const store = env.make();
   store.boot(env.seedSource);
@@ -505,16 +511,29 @@ test('risk: a delete ingested from GitHub hides the doc at once; a failed delete
   assert.equal(store.peek('doc-c'), undefined);
   assert.ok(!store.readClones().some((d) => d.id === 'doc-c'));
   assert.ok(!store.projectionText().includes('"doc-c"'));
+  // P1.3 J13: a delete whose journal line fails is never taken back as an undelete (a recorded undelete would
+  // outweigh a concurrent Pages delete forever): the tombstone stays, the doc is hidden, the line waits.
   setFsFaultInjector((op) => {
     if (op === 'append') throw new Error('EIO');
   });
+  let r: ReturnType<DocStore['deleteDoc']>;
   try {
-    assert.throws(() => store.deleteDoc('doc-b', ctxA), StoreUnavailableError);
+    r = store.deleteDoc('doc-b', ctxA);
   } finally {
     setFsFaultInjector(null);
   }
-  assert.ok(!store.tombstones.has('doc-b'));
-  assert.equal(store.peek('doc-b')!.topic, 'Paris');
+  assert.equal(r.status, 'journal-pending');
+  assert.ok(store.tombstones.has('doc-b'));
+  assert.equal(store.peek('doc-b'), undefined);
+  assert.ok(!store.tombstones.forAnswers().undeleted.includes('doc-b'), 'no undelete published');
+  assert.ok(store.degraded);
+  // The next successful append journals both waiting deletes (doc-c from GitHub, doc-b from the tab).
+  edit(store, 'doc-a', (d) => (d.topic = 'after'), ctxA);
+  assert.equal(store.degraded, '');
+  const lastB = store.journal.readDoc('doc-b').lines.at(-1)!;
+  assert.equal(lastB.mark, 'delete');
+  assert.deepEqual(lastB.origin, ctxA.origin, 'journaled with the delete’s own origin');
+  assert.equal(store.journal.readDoc('doc-c').lines.at(-1)!.mark, 'delete');
 });
 
 test('risk: blobs named by a damaged journal line are never collected; a torn row in an older month is damage', () => {
@@ -587,21 +606,38 @@ test('risk: import-foreign applies against the value it proposed against, never 
   assert.equal(store.peek('doc-b')!.topic, 'newer edit');
 });
 
-test('risk: the shutdown flush installed twice flushes both stores, re-raises once, runs extras only at exit', () => {
+test('risk: the shutdown flush installed twice flushes both stores once, at exit, then runs the extras', () => {
+  // P1.3 §9.3: the flush moved from a prepended signal listener to the exit listener; the store's signal listener is
+  // appended and only ends the process (exit 128+n) when it is the last listener of that signal.
   const proc: any = new EventEmitter();
   proc.pid = 4242;
-  const kills: string[] = [];
-  proc.kill = (_pid: number, sig: string) => kills.push(sig);
+  const exits: number[] = [];
+  proc.exit = (code: number) => exits.push(code);
   const flushed: string[] = [];
   const extras: string[] = [];
+  const order: string[] = [];
+  // The flowPcManager shape, registered first (here it does not exit, so the store's listener runs after it, alone).
+  proc.once('SIGTERM', () => order.push('flowpc'));
   installShutdownFlush({ flushSync: () => flushed.push('a') }, proc, () => extras.push('lock'));
   installShutdownFlush({ flushSync: () => flushed.push('b') }, proc);
+  assert.equal(proc.listeners('SIGTERM').length, 2, 'one store listener for both stores, appended');
   proc.emit('SIGTERM');
+  assert.deepEqual(order, ['flowpc'], 'the earlier listener ran first');
+  assert.deepEqual(flushed, [], 'nothing is flushed in the signal listener');
+  assert.deepEqual(exits, [143], 'alone after the once listener: exit(128+15)');
+  proc.emit('SIGTERM');
+  assert.deepEqual(exits, [143, 143]);
+  proc.emit('exit', 0);
   assert.deepEqual(flushed, ['a', 'b']);
-  assert.deepEqual(kills, ['SIGTERM']);
-  assert.deepEqual(extras, []);
-  proc.emit('exit');
   assert.deepEqual(extras, ['lock']);
+  // With another listener still to run, the store's does not end the process.
+  const proc2: any = new EventEmitter();
+  const exits2: number[] = [];
+  proc2.exit = (code: number) => exits2.push(code);
+  installShutdownFlush({ flushSync: () => {} }, proc2);
+  proc2.on('SIGHUP', () => {});
+  proc2.emit('SIGHUP');
+  assert.deepEqual(exits2, []);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -667,17 +703,25 @@ test('plan §2.1: boot seq covers the journal of deleted docs too', () => {
   assert.ok(s2.seq >= delSeq);
 });
 
-test('plan §3.4 step 4: a tracked file written by reverted code after the store refuses to open the store', () => {
+test('plan §3.4 step 4: tracked files written by reverted code after the store are detected before it opens', () => {
+  // P1.3 J1: the check inside normalBoot became the pure trackedFilesLookReverted, evaluated by LiveDocs before
+  // store.boot(); the store opens on its own and never refuses for it (more cases in docStoreP13.test.ts).
   const env = setup();
   const s1 = env.make();
   s1.boot(env.seedSource);
   s1.flushSync();
+  const meta = s1.getMeta()!;
   const later = env.clock.t + 60_000;
-  const refused = env.make();
-  assert.throws(() => refused.boot({ ...env.seedSource, trackedFile: () => ({ mtimeMs: later, blobSha: 'f'.repeat(40) }) }), SeedRefusedError);
-  assert.ok(env.alerts.some((a) => a.message.includes('no se abrió')));
-  const ok = env.make();
-  assert.doesNotThrow(() => ok.boot({ ...env.seedSource, mainBlobShas: ['e'.repeat(40)], trackedFile: () => ({ mtimeMs: later, blobSha: 'e'.repeat(40) }) }));
+  const tracked = (blob: string) => [
+    { path: '/x/data/documentaries.json', repoPath: 'data/documentaries.json' as const, mtimeMs: later, blobSha: () => blob },
+    { path: '/x/docs/data/documentaries.json', repoPath: 'docs/data/documentaries.json' as const, mtimeMs: later, blobSha: () => blob },
+  ];
+  const reverted = trackedFilesLookReverted(meta, { ...env.seedSource, trackedFiles: () => tracked('f'.repeat(40)) }, null);
+  assert.deepEqual(reverted, { reverted: true, signals: ['tracked-files'], loneEdits: [] });
+  const fromGit = trackedFilesLookReverted(meta, { ...env.seedSource, mainBlobShas: ['e'.repeat(40)], trackedFiles: () => tracked('e'.repeat(40)) }, null);
+  assert.equal(fromGit.reverted, false);
+  const s2 = env.make();
+  assert.doesNotThrow(() => s2.boot({ ...env.seedSource, trackedFiles: () => tracked('f'.repeat(40)) }));
 });
 
 test('plan §3.4 step 3: an unavailable doc with no good bytes suspends pushes', () => {

@@ -1,0 +1,2102 @@
+/**
+ * The bridge between server.ts and the document store (sync plan P1.3; design p1.3-design.md §1-§16, §23.3).
+ *
+ * server.ts keeps its legacy reader and writer and two module variables (DOCS_FILE, docsFileGuard). This module decides
+ * at boot which file is live and whether the store is authoritative (`bootSync`, which never throws); runs the store's
+ * write path for the legacy whole-list writers (`write`: the guard chain, the canonicalizers, the GitHub push and the
+ * backups are injected, D1); answers the readers (clones, a mode-aware `peekAll`, the cached list strings); and owns
+ * the store's timers, the owner alerts, the GitHub health checks and /api/status.docStore. Everything that decides
+ * lives here so it can be tested without server.ts. Every write path is synchronous: no await between the read of a
+ * base and its commit (I7).
+ *
+ * Outcomes (§1): `legacy` and `compare` (the store was never on), `legacy-seed-refused` and `legacy-boot-failed` (a
+ * first boot that did not happen) and `legacy-reverted` (pre-P1.3 code wrote the tracked files after the store's last
+ * write) run the legacy writer on the tracked data/documentaries.json, exactly as before P1.3. `on`: the store, with
+ * data/live as its projection. `off` and `fallback`: the legacy writer on data/live, rebuilt by exportLive first, and
+ * only with a recorded legacy base (otherwise read-only).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { DocsFileGuard, appendNotSaved, sleepSync as defaultSleepSync, type DocsFileGuardOptions } from '../docsFile';
+import * as docsFileModule from '../docsFile';
+import type { DocTombstones } from '../docTombstones';
+import type { DocBackups } from '../docBackups';
+import type { NotSavedRing, NotSavedRingEntry, NotSavedWrite } from '../docsFile';
+import { isPlainObject } from '../../src/sync/core/leaves';
+import { pathLabel } from '../../src/sync/core/paths';
+import {
+  BASE,
+  DocStore,
+  STORE_VERSION,
+  SeedRefusedError,
+  installShutdownFlush,
+  type BootReport,
+  type CommitCtx,
+  type Doc,
+  type NotSavedEntry,
+  type OpsCommitResult,
+  type RevertCheck,
+  type SeedSource,
+  type StoreMeta,
+  type StoreOptions,
+  type TrackedFileInfo,
+} from './store';
+import * as storeModule from './store';
+import { acquireOwnerLock, releaseOwnerLock, type OwnerInfo, type OwnerLockResult, type OwnerProbes } from './owner';
+import * as ownerModule from './owner';
+import { TrackedFileWatcher, gitBlobSha, type TrackedFileVerdict } from './projection';
+import * as projectionModule from './projection';
+import { isEnospc, writeAtomicDurable } from './fsx';
+import { readBootMode, SyncFlagsReader, type StoreWritesFlag, type SyncFlags } from './flags';
+import { originFromCtx, runAsActor, type RequestCtx } from './origin';
+import { RevertDetector } from './revertDetector';
+import { AGENT_ECHO_HINT, appendAgentEchoLog, checkAgentEcho } from './agentEcho';
+import type { DocStoreMode } from './wiring';
+
+// -------------------------------------------------------------------------------------------------------------------
+// types (§23.3)
+// -------------------------------------------------------------------------------------------------------------------
+
+export type DocsOutcome =
+  | 'legacy'
+  | 'compare'
+  | 'on'
+  | 'off'
+  | 'fallback'
+  | 'legacy-seed-refused'
+  | 'legacy-boot-failed'
+  | 'legacy-reverted';
+
+export type WriteCtx = CommitCtx & { githubMerge?: true };
+
+export type OwnerAlertKind =
+  | 'seed-refused'
+  | 'boot-failed'
+  | 'fallback'
+  | 'store-read-only'
+  | 'legacy-base-missing'
+  | 'code-reverted'
+  | 'meta-bak'
+  | 'owner-lock'
+  | 'unavailable'
+  | 'disk-guard'
+  | 'disk-full'
+  | 'degraded'
+  | 'tracked-file-quarantined'
+  | 'external-edit'
+  | 'config-unreadable'
+  | 'index-unavailable'
+  | 'github-push-failing'
+  | 'github-unreadable'
+  | 'store-dir-ignored';
+
+export interface GuardStep {
+  name: string;
+  run: (list: any[]) => any[];
+}
+
+type TrackedRepoPath = TrackedFileInfo['repoPath'];
+type NotSavedAppend = Parameters<typeof appendNotSaved>[0];
+
+/**
+ * The module-level store functions LiveDocs calls. Defaults to the real store package; unit tests replace single
+ * members (the store package and this module are written in parallel, D1).
+ */
+export interface LiveDocsApi {
+  readMetaFile: (storeDir: string, onBak?: (message: string) => void) => StoreMeta | null;
+  exportLive: (opts: StoreOptions, target?: string) => ReturnType<typeof DocStore.exportLive>;
+  adoptLiveAsLegacyBase: (opts: StoreOptions) => { hash: string; seq: number } | null;
+  markLegacyWrite: (storeDir: string, nowMs?: number) => void;
+  trackedFilesLookReverted: (meta: Readonly<StoreMeta>, seed: SeedSource, ownerBefore: OwnerInfo | null) => RevertCheck;
+  readOwnerFile: (storeDir: string) => OwnerInfo | null;
+  acquireOwnerLock: (opts: Parameters<typeof acquireOwnerLock>[0]) => OwnerLockResult;
+  releaseOwnerLock: (storeDir: string) => void;
+  writeForeignCopy: (foreignDir: string, data: string | Buffer, label: string, opts?: { dedupe?: boolean }) => string;
+  appendNotSaved: (entry: NotSavedAppend, root: string) => NotSavedWrite;
+  createNotSavedRing: () => NotSavedRing;
+  /** the store's flush at process exit, then `extra` (the owner lock's release) */
+  installShutdownFlush: (store: { flushSync: () => void }, extra?: () => void) => void;
+  onProcessExit: (fn: () => void) => void;
+  codePhase: string;
+}
+
+function defaultApi(): LiveDocsApi {
+  return {
+    readMetaFile: (storeDir, onBak) => DocStore.readMetaFile(storeDir, onBak),
+    exportLive: (opts, target) => DocStore.exportLive(opts, target),
+    adoptLiveAsLegacyBase: (opts) => DocStore.adoptLiveAsLegacyBase(opts),
+    markLegacyWrite: (storeDir, nowMs) => DocStore.markLegacyWrite(storeDir, nowMs),
+    trackedFilesLookReverted: (meta, seed, ownerBefore) => storeModule.trackedFilesLookReverted(meta, seed, ownerBefore),
+    readOwnerFile: (storeDir) => ownerModule.readOwnerFile(storeDir),
+    acquireOwnerLock: (opts) => acquireOwnerLock(opts),
+    releaseOwnerLock: (storeDir) => releaseOwnerLock(storeDir),
+    writeForeignCopy: (foreignDir, data, label, opts) => projectionModule.writeForeignCopy(foreignDir, data, label, opts),
+    appendNotSaved: (entry, root) => appendNotSaved(entry, root),
+    createNotSavedRing: () => new docsFileModule.NotSavedRing(),
+    installShutdownFlush: (store, extra) => installShutdownFlush(store, process, extra),
+    onProcessExit: (fn) => {
+      process.on('exit', fn);
+    },
+    codePhase: ownerModule.CODE_PHASE,
+  };
+}
+
+export interface LiveDocsDeps {
+  /** process.cwd() */
+  checkoutRoot: string;
+  /** HUELLAS_STORE_ROOT (test mode: HUELLAS_STORE_DIR); doc-store/, foreign/, not-saved/ live inside */
+  storeRoot: string;
+  trackedFile: string;
+  mirrorFile: string;
+  liveFile: string;
+  configFile: string;
+  isMainCheckout: boolean;
+  testMode: boolean;
+  /** HUELLAS_DOC_STORE_MODE (test mode only) */
+  modeOverride?: DocStoreMode;
+  /** sync.githubPush when the config does not say (§12) */
+  githubPushDefault: boolean;
+  /** HUELLAS_TEST_BALLAST_BYTES */
+  ballastBytes?: number;
+  docTombstones: DocTombstones;
+  docBackups: DocBackups;
+  /** today's DocsFileGuard options for the tracked file (server.ts:445-467); heal is turned off on data/live */
+  legacyGuardOptions: DocsFileGuardOptions;
+  /** serverDocsRevisionCounter */
+  legacyRevision: () => number;
+  /** notifyOwnerOnMac */
+  notifyMac: (text: string) => void;
+  /** a repo path's blob at HEAD or origin/main (execFileSync, 5 s; null on error) */
+  gitBlobAt: (ref: 'HEAD' | 'origin/main', repoPath: string) => string | null;
+  scheduleGitHubPush: () => void;
+  /** §5, today's order: tombstone filter + transient keys, the 9 protect*, audio URLs, Nano Banana casing */
+  guardSteps: GuardStep[];
+  /** §3 step 4: canonicalizes the INCOMING header and rawClipsText of one doc clone in place */
+  canonicalizeIncoming: (doc: any, base: Readonly<Doc> | undefined) => void;
+  /** legacyReadDocumentaries */
+  legacyRead: () => any[];
+  /** the request context (origin.ts) */
+  currentCtx: () => RequestCtx | undefined;
+  now?: () => number;
+  log?: (msg: string) => void;
+  sleepSync?: (ms: number) => void;
+  ownerProbes?: OwnerProbes;
+  storeFactory?: (opts: StoreOptions) => DocStore;
+  /** false in unit tests: no intervals, no store debouncers */
+  timers?: boolean;
+  /** tests: the legacy peekAll() list is deep-frozen so that a mutating caller fails (J21) */
+  freezeLegacyPeek?: boolean;
+  /** tests: replace members of the store package functions */
+  api?: Partial<LiveDocsApi>;
+}
+
+export interface LiveDocsBoot {
+  outcome: DocsOutcome;
+  /** → DOCS_FILE */
+  docsFile: string;
+  /** → docsFileGuard */
+  guard: DocsFileGuard;
+  /** → serverDocsRevisionCounter = max(counter, floor) */
+  legacyRevisionFloor?: number;
+  report?: BootReport;
+  /** owner lock: server.ts calls process.exit(code) */
+  exit?: { code: 1; reason: string };
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// small helpers
+// -------------------------------------------------------------------------------------------------------------------
+
+const TRACKED_REPO_PATH: TrackedRepoPath = 'data/documentaries.json';
+const MIRROR_REPO_PATH: TrackedRepoPath = 'docs/data/documentaries.json';
+const AGENT_PUT_ROUTE = /^PUT \/api\/documentaries\/[^/]+$/;
+const OWNER_BUSY_RETRIES = 35;
+const OWNER_LOCK_EXIT_SLEEP_MS = 30_000;
+const MINUTE_MS = 60_000;
+const LEGACY_FILE_OUTCOMES: ReadonlySet<DocsOutcome> = new Set<DocsOutcome>([
+  'legacy',
+  'compare',
+  'legacy-seed-refused',
+  'legacy-boot-failed',
+  'legacy-reverted',
+]);
+
+function errMsg(err: unknown): string {
+  return String((err as any)?.message || err);
+}
+
+function uniqStrings(list: Array<string | null | undefined>): string[] {
+  return [...new Set(list.filter((s): s is string => typeof s === 'string' && s.length > 0))];
+}
+
+function deepFreeze<T>(v: T): T {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const k of Object.keys(v as object)) deepFreeze((v as any)[k]);
+  }
+  return v;
+}
+
+function gitBlobShaOfFile(file: string): string | null {
+  try {
+    return gitBlobSha(fs.readFileSync(file));
+  } catch {
+    return null;
+  }
+}
+
+function msOf(iso: unknown): number {
+  const n = Date.parse(String(iso || ''));
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * Equality of two JSON values as JSON.stringify would write them (key order included), with reference shortcuts, so
+ * the guard telemetry costs nothing for the values a guard passed through.
+ */
+function jsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
+    if (typeof a === 'number' && typeof b === 'number') return JSON.stringify(a) === JSON.stringify(b);
+    return false;
+  }
+  if (typeof (a as any).toJSON === 'function' || typeof (b as any).toJSON === 'function') return JSON.stringify(a) === JSON.stringify(b);
+  const arrA = Array.isArray(a);
+  if (arrA !== Array.isArray(b)) return false;
+  if (arrA) {
+    const x = a as unknown[];
+    const y = b as unknown[];
+    if (x.length !== y.length) return false;
+    const asJson = (v: unknown) => (v === undefined || typeof v === 'function' || typeof v === 'symbol' ? null : v);
+    for (let i = 0; i < x.length; i++) if (!jsonEqual(asJson(x[i]), asJson(y[i]))) return false;
+    return true;
+  }
+  const keysOf = (o: object) =>
+    Object.keys(o).filter((k) => {
+      const v = (o as any)[k];
+      return v !== undefined && typeof v !== 'function' && typeof v !== 'symbol';
+    });
+  const ka = keysOf(a as object);
+  const kb = keysOf(b as object);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i] !== kb[i]) return false;
+    if (!jsonEqual((a as any)[ka[i]], (b as any)[kb[i]])) return false;
+  }
+  return true;
+}
+
+/** The top-level data keys (never `_` request markers) whose JSON differs between a guard's input and output doc. */
+function changedTopKeys(before: Record<string, unknown>, after: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const k of [...Object.keys(before), ...Object.keys(after)]) {
+    if (seen.has(k) || k.startsWith('_')) continue;
+    seen.add(k);
+    if (before[k] === after[k]) continue;
+    if (!jsonEqual(before[k], after[k])) out.push(k);
+  }
+  return out;
+}
+
+/** Recursive size of a directory (symlinks not followed; unreadable entries skipped). */
+function dirBytes(dir: string, skip: ReadonlySet<string>): number {
+  let total = 0;
+  let entries: fs.Dirent[] = [];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    if (skip.has(p)) continue;
+    try {
+      if (e.isDirectory()) total += dirBytes(p, skip);
+      else if (e.isFile()) total += fs.lstatSync(p).size;
+    } catch {}
+  }
+  return total;
+}
+
+/**
+ * R21 signal (b1): pre-P1.3 code booted after `sinceMs` when the compare shadow logged a `boot` event later than it
+ * (doc-store/shadow/compare-YYYY-MM-DD.jsonl; P1.3 code never runs the shadow once the store has been on).
+ */
+export function shadowBootAfter(storeDir: string, sinceMs: number): boolean {
+  const dir = path.join(storeDir, 'shadow');
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return false;
+  }
+  const fromDay = new Date(Math.max(0, Number(sinceMs) || 0)).toISOString().slice(0, 10);
+  for (const name of names) {
+    const m = /^compare-(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(name);
+    if (!m || m[1] < fromDay) continue;
+    let text = '';
+    try {
+      text = fs.readFileSync(path.join(dir, name), 'utf8');
+    } catch {
+      continue;
+    }
+    for (const row of text.split('\n')) {
+      if (!row.includes('"boot"')) continue;
+      try {
+        const e = JSON.parse(row);
+        if (e?.event === 'boot' && msOf(e.at) > sinceMs) return true;
+      } catch {}
+    }
+  }
+  return false;
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// owner alerts (§13): console always, a ring for /api/status, a macOS notification throttled across restarts
+// -------------------------------------------------------------------------------------------------------------------
+
+export interface OwnerAlertRecord {
+  at: number;
+  kind: OwnerAlertKind;
+  message: string;
+}
+
+const ALERT_RING_SIZE = 20;
+const ALERT_THROTTLE_MS = 10 * MINUTE_MS;
+const ALERT_THROTTLE_KEEP_MS = 24 * 60 * MINUTE_MS;
+
+export class OwnerAlerts {
+  private readonly ring: OwnerAlertRecord[] = [];
+  private throttle: Record<string, number> | null = null;
+  private suppressed = 0;
+
+  constructor(
+    private readonly opts: {
+      /** doc-store/alerts-throttle.json of the running checkout's store root */
+      throttleFile: string;
+      /** null: no notification (worktrees, test mode) */
+      notify: ((text: string) => void) | null;
+      now: () => number;
+      errorLog: (m: string) => void;
+      log: (m: string) => void;
+    }
+  ) {}
+
+  get throttled(): number {
+    return this.suppressed;
+  }
+
+  alert(kind: OwnerAlertKind, message: string): void {
+    const at = this.opts.now();
+    try {
+      this.opts.errorLog(`[OwnerAlert] ${kind}: ${message}`);
+    } catch {}
+    this.ring.push({ at, kind, message });
+    if (this.ring.length > ALERT_RING_SIZE) this.ring.splice(0, this.ring.length - ALERT_RING_SIZE);
+    if (!this.opts.notify) return;
+    // Throttled per kind and message (digits removed: pids, sizes, counts), persisted, so a restart loop notifies once
+    // per 10 minutes instead of once per process (J19, J32).
+    const key = `${kind}:${message.replace(/\d+/g, '')}`;
+    const t = this.loadThrottle();
+    const last = t[key];
+    if (typeof last === 'number' && Math.abs(at - last) < ALERT_THROTTLE_MS) {
+      this.suppressed++;
+      return;
+    }
+    t[key] = at;
+    for (const k of Object.keys(t)) if (!(at - t[k] < ALERT_THROTTLE_KEEP_MS)) delete t[k];
+    try {
+      writeAtomicDurable(this.opts.throttleFile, JSON.stringify(t));
+    } catch (err) {
+      this.opts.log(`[OwnerAlert] no se pudo guardar el registro de avisos: ${errMsg(err)}`);
+    }
+    try {
+      this.opts.notify(message);
+    } catch {}
+  }
+
+  list(): ReadonlyArray<OwnerAlertRecord> {
+    return this.ring;
+  }
+
+  private loadThrottle(): Record<string, number> {
+    if (!this.throttle) {
+      const out: Record<string, number> = {};
+      try {
+        const raw = JSON.parse(fs.readFileSync(this.opts.throttleFile, 'utf8'));
+        if (isPlainObject(raw)) for (const [k, v] of Object.entries(raw)) if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+      } catch {}
+      this.throttle = out;
+    }
+    return this.throttle;
+  }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// GitHub health (J20): push and read failures stop being silent, in every mode
+// -------------------------------------------------------------------------------------------------------------------
+
+const PUSH_FAILING_AFTER_MS = 15 * MINUTE_MS;
+const PUSH_FAILING_AFTER_FAILURES = 3;
+const SHA_UNREADABLE_AFTER_MS = 10 * MINUTE_MS;
+
+export class GitHubHealth {
+  private consecutiveFailures = 0;
+  private lastError = '';
+  private readonly loggedErrorKinds = new Set<string>();
+  private shaNullSince: number | null = null;
+  private lastShaStatus: number | undefined;
+  private tokenPresent = false;
+  private pushAlerted = false;
+  private readAlerted = false;
+
+  constructor(
+    private readonly opts: {
+      /** doc-store/github-push-pending.json (server.ts writes it when a push is scheduled, removes it on success) */
+      pendingFile: string;
+      now: () => number;
+      alert: (kind: OwnerAlertKind, message: string) => void;
+      log: (m: string) => void;
+    }
+  ) {}
+
+  notePushResult(r: { synced: boolean; error?: string }): void {
+    if (r?.synced) {
+      if (this.consecutiveFailures) this.opts.log('[CloudSync] GitHub vuelve a recibir los cambios');
+      this.consecutiveFailures = 0;
+      this.lastError = '';
+      this.loggedErrorKinds.clear();
+      return;
+    }
+    this.consecutiveFailures++;
+    this.lastError = String(r?.error || 'sin detalle').slice(0, 300);
+    // Logged once per kind of error (digits removed), not on every attempt.
+    const kind = this.lastError.replace(/\d+/g, '#');
+    if (!this.loggedErrorKinds.has(kind)) {
+      this.loggedErrorKinds.add(kind);
+      this.opts.log(`[CloudSync] GitHub no recibió los cambios: ${this.lastError}`);
+    }
+  }
+
+  noteShaRead(sha: string | null, tokenPresent: boolean, httpStatus?: number): void {
+    this.tokenPresent = tokenPresent;
+    if (sha || !tokenPresent) {
+      this.shaNullSince = null;
+      this.lastShaStatus = undefined;
+      return;
+    }
+    if (this.shaNullSince === null) this.shaNullSince = this.opts.now();
+    if (httpStatus !== undefined) this.lastShaStatus = httpStatus;
+  }
+
+  /** When the push-pending marker was written (null: no push pending). */
+  pendingSince(): number | null {
+    let text = '';
+    try {
+      text = fs.readFileSync(this.opts.pendingFile, 'utf8');
+    } catch {
+      return null;
+    }
+    try {
+      const at = msOf(JSON.parse(text)?.since);
+      if (at) return at;
+    } catch {}
+    try {
+      return fs.statSync(this.opts.pendingFile).mtimeMs;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The 60 s check: one alert per episode (an episode ends when the condition clears). */
+  check(): void {
+    const now = this.opts.now();
+    const since = this.pendingSince();
+    const failing = (since !== null && now - since > PUSH_FAILING_AFTER_MS) || this.consecutiveFailures >= PUSH_FAILING_AFTER_FAILURES;
+    if (failing && !this.pushAlerted) {
+      this.pushAlerted = true;
+      this.opts.alert('github-push-failing', `GitHub no recibe los cambios desde hace 15 min: ${this.lastError || 'sin respuesta'}`);
+    } else if (!failing) this.pushAlerted = false;
+    const unreadable = this.tokenPresent && this.shaNullSince !== null && now - this.shaNullSince >= SHA_UNREADABLE_AFTER_MS;
+    if (unreadable && !this.readAlerted) {
+      this.readAlerted = true;
+      this.opts.alert('github-unreadable', `no se puede leer GitHub desde hace 10 min (HTTP ${this.lastShaStatus ?? 'sin respuesta'})`);
+    } else if (!unreadable) this.readAlerted = false;
+  }
+
+  status(): { pushPendingSince: string | null; consecutivePushFailures: number; lastPushError: string; shaNullSince: string | null } {
+    const since = this.pendingSince();
+    return {
+      pushPendingSince: since === null ? null : new Date(since).toISOString(),
+      consecutivePushFailures: this.consecutiveFailures,
+      lastPushError: this.lastError,
+      shaNullSince: this.shaNullSince === null ? null : new Date(this.shaNullSince).toISOString(),
+    };
+  }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// tracked files (§8): watched in `on`, never written; an unknown blob is copied to foreign/ once and reported
+// -------------------------------------------------------------------------------------------------------------------
+
+export type TrackedWatcherStore = Pick<DocStore, 'knownMainBlobs' | 'noteQuarantinedTrackedSha' | 'isQuarantinedTrackedSha' | 'saveMeta'>;
+
+export class TrackedWatchers {
+  private readonly watchers: Array<{ repoPath: TrackedRepoPath; watcher: TrackedFileWatcher }>;
+
+  constructor(opts: {
+    files: Array<{ path: string; repoPath: TrackedRepoPath }>;
+    store: TrackedWatcherStore;
+    /** recomputed at each examination, never cached across moves of HEAD */
+    gitBlobAt: (ref: 'HEAD' | 'origin/main', repoPath: string) => string | null;
+    foreignDir: string;
+    writeForeignCopy: LiveDocsApi['writeForeignCopy'];
+    alert: (kind: OwnerAlertKind, message: string) => void;
+    log: (m: string) => void;
+    now?: () => number;
+    settleMs?: number;
+  }) {
+    this.watchers = opts.files.map(({ path: file, repoPath }) => ({
+      repoPath,
+      watcher: new TrackedFileWatcher(file, {
+        knownBlobs: () => opts.store.knownMainBlobs(),
+        gitBlobShas: () => uniqStrings([opts.gitBlobAt('HEAD', repoPath), opts.gitBlobAt('origin/main', repoPath)]),
+        quarantine: ({ sha, bytes, reason }) => {
+          let copy = '';
+          try {
+            copy = opts.writeForeignCopy(opts.foreignDir, bytes, `repo-${repoPath.replace(/[^\w]+/g, '-')}`, { dedupe: true });
+          } catch (err) {
+            opts.log(`[DocStore] ${repoPath}: no se pudo guardar la copia en foreign/ (${errMsg(err)})`);
+          }
+          opts.log(`[DocStore] ${reason}: ${repoPath} (blob ${sha.slice(0, 12)})${copy ? `, copia en ${copy}` : ''}`);
+          try {
+            // Persisted with meta, so the same content is never reported twice, also across restarts.
+            opts.store.noteQuarantinedTrackedSha(sha);
+            opts.store.saveMeta();
+          } catch (err) {
+            opts.log(`[DocStore] ${repoPath}: no se pudo anotar el blob ${sha.slice(0, 12)} (${errMsg(err)})`);
+          }
+          opts.alert('tracked-file-quarantined', `Edición externa ignorada (archivo del repositorio): ${repoPath}`);
+        },
+        alreadyQuarantined: (sha) => opts.store.isQuarantinedTrackedSha(sha),
+        now: opts.now,
+        settleMs: opts.settleMs,
+      }),
+    }));
+  }
+
+  poll(): Array<{ repoPath: TrackedRepoPath; verdict: TrackedFileVerdict }> {
+    return this.watchers.map(({ repoPath, watcher }) => ({ repoPath, verdict: watcher.poll() }));
+  }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// LiveDocs
+// -------------------------------------------------------------------------------------------------------------------
+
+const OK_WRITE: NotSavedWrite = { ok: true, file: null, offset: 0, bytes: 0, bodyOmitted: false };
+
+export class LiveDocs {
+  private readonly api: LiveDocsApi;
+  private readonly storeDir: string;
+  private readonly foreignDir: string;
+  private readonly ring: NotSavedRing;
+  private readonly ownerAlerts: OwnerAlerts;
+  private readonly github: GitHubHealth;
+  private flagsReader: SyncFlagsReader;
+
+  private outcomeValue: DocsOutcome = 'legacy';
+  private configuredMode: DocStoreMode = 'off';
+  private everOn: boolean | null = null;
+  private docsFileValue: string | null = null;
+  private storeValue: DocStore | null = null;
+  private report: BootReport | null = null;
+  private bootFlags: SyncFlags | null = null;
+  private bootAt: number;
+  private booted = false;
+  private bootError = '';
+  /** read-only fallback (§1 rule 2, §5(c)): every legacy write is refused into not-saved */
+  private readOnlyReason: 'store-unreadable' | 'legacy-base-missing' | null = null;
+  /** the outcome a read-only fallback switches to once exportLive works again */
+  private retryOutcome: 'off' | 'fallback' = 'fallback';
+  /** this process recorded (or verified) meta.legacyBase: only then are legacy writes marked and accepted */
+  private legacyBaseOk = false;
+  private legacyBaseAlerted = false;
+  private lockHeld = false;
+  private lockReleaseRegistered = false;
+  private lastNotSavedEnospcAt = 0;
+  private bootExplicitDocStore: DocStoreMode | null = null;
+  private lastLoggedDocStoreChange: DocStoreMode | null | undefined = undefined;
+  private revertDetector: RevertDetector | null = null;
+  private trackedWatchers: TrackedWatchers | null = null;
+  private readonly guards = new Map<string, DocsFileGuard>();
+  private legacyPeekCache: { stamp: string; badStamp: string; list: any[] } | null = null;
+  /** the guard snapshot of the write in progress (§3 step 2) */
+  private snapshot: any[] | null = null;
+  private writeDepth = 0;
+  private readonly githubSkippedUnavailable = new Set<string>();
+  private readonly pushPauseLogged = new Set<string>();
+  private afterListenDone = false;
+  private storeBytesCache = { at: 0, bytes: 0 };
+  private readonly counters = {
+    writes: 0,
+    commits: 0,
+    changedDocs: 0,
+    notSaved: 0,
+    guardRewrites: {} as Record<string, number>,
+    agentEchoLogged: 0,
+    agentEchoSkipped: 0,
+  };
+
+  /** No I/O. */
+  constructor(private readonly deps: LiveDocsDeps) {
+    this.api = { ...defaultApi(), ...(deps.api || {}) };
+    this.storeDir = path.join(deps.storeRoot, 'doc-store');
+    this.foreignDir = path.join(deps.storeRoot, 'foreign');
+    this.ring = this.api.createNotSavedRing();
+    this.bootAt = this.now();
+    this.flagsReader = new SyncFlagsReader(deps.configFile);
+    this.ownerAlerts = new OwnerAlerts({
+      throttleFile: path.join(this.storeDir, 'alerts-throttle.json'),
+      notify: deps.isMainCheckout && !deps.testMode ? (text) => deps.notifyMac(text) : null,
+      now: () => this.now(),
+      errorLog: (m) => this.logError(m),
+      log: (m) => this.log(m),
+    });
+    this.github = new GitHubHealth({
+      pendingFile: path.join(this.storeDir, 'github-push-pending.json'),
+      now: () => this.now(),
+      alert: (kind, message) => this.ownerAlert(kind, message),
+      log: (m) => this.log(m),
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // basics
+  // ---------------------------------------------------------------------------------------------------------------
+
+  private now(): number {
+    return this.deps.now ? this.deps.now() : Date.now();
+  }
+
+  private log(m: string) {
+    (this.deps.log || ((x: string) => console.log(x)))(m);
+  }
+
+  private logError(m: string) {
+    (this.deps.log || ((x: string) => console.error(x)))(m);
+  }
+
+  private sleep(ms: number) {
+    (this.deps.sleepSync || defaultSleepSync)(ms);
+  }
+
+  private safe<T>(fn: () => T, fallback: T): T {
+    try {
+      return fn();
+    } catch {
+      return fallback;
+    }
+  }
+
+  private metaExists(): boolean {
+    return fs.existsSync(path.join(this.storeDir, 'meta.json')) || fs.existsSync(path.join(this.storeDir, 'meta.json.bak'));
+  }
+
+  /** The store, only while it is authoritative and booted. */
+  private storeIfOn(): DocStore | null {
+    const s = this.storeValue;
+    return this.outcomeValue === 'on' && s && s.isReady() ? s : null;
+  }
+
+  private defaultCtx(): WriteCtx {
+    return { origin: originFromCtx(this.deps.currentCtx(), 'server') };
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // boot (§1, §2)
+  // ---------------------------------------------------------------------------------------------------------------
+
+  /** DOCS_FILE at module load: data/live once the store has been on (a cheap existsSync), else the tracked file. */
+  initialDocsFile(): string {
+    if (this.docsFileValue === null) {
+      this.everOn = this.metaExists();
+      this.docsFileValue = this.everOn ? this.deps.liveFile : this.deps.trackedFile;
+    }
+    return this.docsFileValue;
+  }
+
+  /** docsFileGuard: today's guard on the tracked file; on data/live the same guard without heal (never races the store). */
+  legacyGuard(): DocsFileGuard {
+    return this.guardFor(this.docsFile);
+  }
+
+  private guardFor(file: string): DocsFileGuard {
+    let g = this.guards.get(file);
+    if (!g) {
+      const base = this.deps.legacyGuardOptions;
+      const opts: DocsFileGuardOptions =
+        file === this.deps.trackedFile
+          ? base
+          : {
+              ...base,
+              healAfterMs: undefined,
+              // Read-only fallback: data/live if it parses, else the newest AUTOMATIC backup (§1 rule 2).
+              loadNewestBackupText: () => {
+                if (this.readOnlyReason) {
+                  const list = this.deps.docBackups.newestAutomaticList();
+                  return list ? JSON.stringify(list) : null;
+                }
+                return base.loadNewestBackupText ? base.loadNewestBackupText() : null;
+              },
+            };
+      g = new DocsFileGuard(file, opts);
+      this.guards.set(file, g);
+    }
+    return g;
+  }
+
+  /** The first synchronous statement of bootstrap(). Never throws (J3): only the owner-lock rows ask for an exit. */
+  bootSync(): LiveDocsBoot {
+    this.bootAt = this.now();
+    let boot: LiveDocsBoot;
+    try {
+      boot = this.decideBoot();
+    } catch (err) {
+      boot = this.unexpectedBootError(err);
+    }
+    this.booted = true;
+    this.docsFileValue = boot.docsFile;
+    if (!boot.exit) {
+      const rel = path.relative(this.deps.checkoutRoot, boot.docsFile) || boot.docsFile;
+      this.log(`[DocStore] arranque: ${boot.outcome}${this.readOnlyReason ? ' (solo lectura)' : ''}, modo ${this.configuredMode}, archivo ${rel}`);
+    }
+    return boot;
+  }
+
+  private decideBoot(): LiveDocsBoot {
+    const everOn = this.metaExists();
+    this.everOn = everOn;
+    const bm = readBootMode(this.deps.configFile, everOn);
+    this.bootFlags = bm.flags;
+    this.bootExplicitDocStore = bm.flags.explicitDocStore ? bm.flags.docStore : null;
+    this.flagsReader = new SyncFlagsReader(this.deps.configFile, bm.flags);
+    let mode = bm.mode;
+    if (this.deps.testMode && this.deps.modeOverride) mode = this.deps.modeOverride;
+    else if (bm.unreadable) {
+      this.log(`[DocStore] data/config.json: ${bm.unreadable}`);
+      this.ownerAlert(
+        'config-unreadable',
+        everOn
+          ? 'data/config.json ilegible o sin sync.docStore: el almacén sigue encendido'
+          : 'data/config.json ilegible: se sigue con el archivo de siempre'
+      );
+    }
+    this.configuredMode = mode;
+    this.retryOutcome = mode === 'on' ? 'fallback' : 'off';
+
+    if (!everOn && mode === 'off') return this.trackedRow('legacy');
+    if (!everOn && mode === 'compare') return this.trackedRow('compare');
+
+    // Every other row touches the store: OWNER.json as found before this boot (R21 signal b2), then the lock (J32).
+    const ownerBefore = this.safe(() => this.api.readOwnerFile(this.storeDir), null);
+    const lock = this.takeOwnerLock();
+    if (lock.exit) return { outcome: everOn ? 'fallback' : 'legacy', docsFile: this.initialDocsFile(), guard: this.legacyGuard(), exit: lock.exit };
+    if (lock.error !== undefined) {
+      this.bootError = `candado del dueño: ${lock.error}`;
+      this.log(`[DocStore] no se pudo tomar el candado del dueño: ${lock.error}`);
+      if (!everOn) {
+        this.ownerAlert('boot-failed', `falló el primer arranque del almacén: ${this.bootError}; se sigue con el archivo de siempre`);
+        return this.trackedRow('legacy-boot-failed');
+      }
+      return this.readOnlyRow(null);
+    }
+    if (!everOn) return this.firstBootRow();
+    return this.storeEverOnRow(mode, ownerBefore);
+  }
+
+  /** Owner lock (J32): a live owner → exit after 30 s; a busy mutex → retried 1 s apart for ≤ 35 s. */
+  private takeOwnerLock(): { exit?: { code: 1; reason: string }; error?: string } {
+    const opts = this.lockOptions();
+    for (let attempt = 0; ; attempt++) {
+      let r: OwnerLockResult;
+      try {
+        r = this.api.acquireOwnerLock(opts);
+      } catch (err) {
+        return { error: errMsg(err) };
+      }
+      if (r.ok === true) {
+        this.lockHeld = true;
+        return {};
+      }
+      if (r.reason === 'worktree') return {};
+      if (r.reason === 'busy') {
+        if (attempt >= OWNER_BUSY_RETRIES) {
+          this.log('[DocStore] el candado del dueño sigue ocupado por otro arranque: este arranque se detiene');
+          return { exit: { code: 1, reason: 'candado del dueño ocupado por otro arranque' } };
+        }
+        this.sleep(1000);
+        continue;
+      }
+      const pid = r.owner?.pid ?? '?';
+      this.ownerAlert('owner-lock', `otro servidor tiene el almacén (pid ${pid}): este arranque se detiene`);
+      // launchd restarts the job ~5 s after an exit: the sleep spaces the retries to about 35 s.
+      this.sleep(OWNER_LOCK_EXIT_SLEEP_MS);
+      return { exit: { code: 1, reason: `otro servidor tiene el almacén (pid ${pid})` } };
+    }
+  }
+
+  private lockOptions(): Parameters<typeof acquireOwnerLock>[0] {
+    return {
+      storeDir: this.storeDir,
+      checkoutPath: this.deps.checkoutRoot,
+      isMain: this.deps.isMainCheckout || this.deps.testMode,
+      storeVersion: STORE_VERSION,
+      codePhase: this.api.codePhase,
+      probes: this.deps.ownerProbes,
+      now: this.deps.now,
+      log: (m: string) => this.log(m),
+    };
+  }
+
+  /** Releases the owner lock at exit, for the rows that do not install the store's shutdown flush. */
+  private registerLockRelease() {
+    if (!this.lockHeld || this.lockReleaseRegistered) return;
+    this.lockReleaseRegistered = true;
+    this.api.onProcessExit(() => this.api.releaseOwnerLock(this.storeDir));
+  }
+
+  /** What the store needs to seed or to check the tracked files (J1); git and sha work only when called. */
+  private seed(): SeedSource {
+    const blobAt = (ref: 'HEAD' | 'origin/main', repoPath: string) => this.safe(() => this.deps.gitBlobAt(ref, repoPath), null);
+    let mainBlobs: string[] | null = null;
+    const main = () => (mainBlobs ??= uniqStrings([blobAt('HEAD', TRACKED_REPO_PATH), blobAt('origin/main', TRACKED_REPO_PATH)]));
+    const tracked = this.deps.trackedFile;
+    const mirror = this.deps.mirrorFile;
+    const info = (file: string, repoPath: TrackedRepoPath): TrackedFileInfo => {
+      let mtimeMs: number | null = null;
+      try {
+        mtimeMs = fs.statSync(file).mtimeMs;
+      } catch {}
+      return { path: file, repoPath, mtimeMs, blobSha: () => gitBlobShaOfFile(file) };
+    };
+    return {
+      readTrackedText: () => {
+        try {
+          return fs.readFileSync(tracked, 'utf8');
+        } catch (err: any) {
+          if (err?.code === 'ENOENT') return null;
+          throw err;
+        }
+      },
+      newestBackupList: () => this.deps.docBackups.newestAutomaticList(),
+      legacyRevision: this.safe(() => this.deps.legacyRevision(), 0),
+      mainBlobShas: () => main(),
+      firstBootKnownBlobs: () =>
+        uniqStrings([
+          ...main(),
+          blobAt('HEAD', MIRROR_REPO_PATH),
+          blobAt('origin/main', MIRROR_REPO_PATH),
+          gitBlobShaOfFile(tracked),
+          gitBlobShaOfFile(mirror),
+        ]),
+      trackedFiles: () => [info(tracked, TRACKED_REPO_PATH), info(mirror, MIRROR_REPO_PATH)],
+      shadowBootAfter: (sinceMs) => shadowBootAfter(this.storeDir, sinceMs),
+    };
+  }
+
+  private storeOptions(): StoreOptions {
+    return {
+      storeDir: this.storeDir,
+      projectionPath: this.deps.liveFile,
+      foreignDir: this.foreignDir,
+      tombstones: this.deps.docTombstones,
+      now: this.deps.now,
+      log: this.deps.log,
+      notSaved: (e) => this.storeNotSaved(e),
+      notSavedRing: this.ring,
+      // The first boot's named backup, skipped when identical to the newest one with that label (J5).
+      backup: (label, text) => {
+        this.deps.docBackups.createUnlessSame(label, text);
+      },
+      timers: this.deps.timers !== false,
+      ballastBytes: this.deps.ballastBytes,
+      onAlert: (kind, message) => this.ownerAlert(kind, message),
+      onJournaled: (line, index) => this.revertDetector?.onJournaled(line, index),
+    };
+  }
+
+  private makeStore(): DocStore {
+    this.revertDetector = new RevertDetector({ storeDir: this.storeDir, bootAt: this.bootAt, log: (m) => this.log(m) });
+    const opts = this.storeOptions();
+    const store = this.deps.storeFactory ? this.deps.storeFactory(opts) : new DocStore(opts);
+    this.storeValue = store;
+    return store;
+  }
+
+  private discardStore() {
+    this.storeValue = null;
+    this.report = null;
+  }
+
+  /** legacy, compare, legacy-seed-refused, legacy-boot-failed: the tracked file stays the live file, as before P1.3. */
+  private trackedRow(outcome: 'legacy' | 'compare' | 'legacy-seed-refused' | 'legacy-boot-failed'): LiveDocsBoot {
+    this.outcomeValue = outcome;
+    this.docsFileValue = this.deps.trackedFile;
+    this.registerLockRelease();
+    return { outcome, docsFile: this.deps.trackedFile, guard: this.guardFor(this.deps.trackedFile) };
+  }
+
+  private firstBootRow(): LiveDocsBoot {
+    const store = this.makeStore();
+    let report: BootReport;
+    try {
+      report = store.boot(this.seed());
+    } catch (err) {
+      this.discardStore();
+      if (err instanceof SeedRefusedError) {
+        this.bootError = errMsg(err);
+        const reasons = (err.reasons || []).join('; ') || this.bootError;
+        this.ownerAlert('seed-refused', `el almacén no arrancó: ${reasons}; se sigue con el archivo de siempre`);
+        return this.trackedRow('legacy-seed-refused');
+      }
+      // Classified by what is on disk AFTER the attempt (J1): once meta.json exists, the store exists.
+      if (this.metaExists()) return this.fallbackRow(err);
+      this.bootError = errMsg(err);
+      const moved = (err as any)?.movedLiveTo;
+      if (moved) this.log(`[DocStore] el data/live de este intento se movió a ${moved}`);
+      const detail = this.bootError.replace(/^falló el primer arranque del almacén:\s*/, '');
+      this.ownerAlert('boot-failed', `falló el primer arranque del almacén: ${detail}; se sigue con el archivo de siempre`);
+      return this.trackedRow('legacy-boot-failed');
+    }
+    return this.afterStoreBoot(store, report);
+  }
+
+  private storeEverOnRow(mode: DocStoreMode, ownerBefore: OwnerInfo | null): LiveDocsBoot {
+    const meta = this.safe(
+      () => this.api.readMetaFile(this.storeDir, (message) => this.ownerAlert('meta-bak', message)),
+      null as StoreMeta | null
+    );
+    if (!meta) {
+      this.bootError = 'meta.json y meta.json.bak ilegibles';
+      this.log(`[DocStore] ${this.bootError}`);
+      return this.readOnlyRow(null);
+    }
+    let revert: RevertCheck | null = null;
+    try {
+      revert = this.api.trackedFilesLookReverted(meta, this.seed(), ownerBefore);
+    } catch (err) {
+      // Unknown: the store opens, and the tracked-file watcher still quarantines an unknown edit (§8).
+      this.log(`[DocStore] no se pudo comprobar los archivos del repositorio: ${errMsg(err)}`);
+    }
+    if (revert?.reverted) return this.revertedRow(revert);
+    if (revert?.loneEdits?.length) {
+      this.log(`[DocStore] archivo del repositorio editado fuera del servidor: ${revert.loneEdits.join(', ')} (se guarda una copia; nunca se usa)`);
+    }
+    if (mode === 'on') {
+      const store = this.makeStore();
+      let report: BootReport;
+      try {
+        report = store.boot(this.seed());
+      } catch (err) {
+        this.discardStore();
+        return this.fallbackRow(err);
+      }
+      return this.afterStoreBoot(store, report);
+    }
+    if (mode === 'compare') this.log('[DocStore] compare después de on se trata como off');
+    return this.legacyOnLive('off', meta);
+  }
+
+  /** The steps after a successful store.boot(); any throw here is `fallback` (meta.json exists now, J1). */
+  private afterStoreBoot(store: DocStore, report: BootReport): LiveDocsBoot {
+    try {
+      this.report = report;
+      this.outcomeValue = 'on';
+      this.docsFileValue = this.deps.liveFile;
+      // The boot backup holds the state before any write (J29): both texts are taken now, written off the loop.
+      void this.deps.docBackups.bootBackupAsync(store.projectionText(), this.tombstonesText());
+      this.log(
+        `[DocStore] almacén encendido: ${report.docs} documentales, seq ${report.seq}${report.firstBoot ? ' (primer arranque)' : ''}, proyección ${report.projection}`
+      );
+      if (report.unavailable.length) {
+        this.ownerAlert('unavailable', `documentales no disponibles: ${report.unavailable.map((u) => u.docId).join(', ')}`);
+      }
+      if (report.projection === 'quarantined') this.ownerAlert('external-edit', 'Edición externa de data/live ignorada; copia en foreign/');
+      this.applyWritesFlag();
+      // Last: the flush only ever writes this store, and only while it is the authoritative one.
+      const release = this.lockHeld && !this.lockReleaseRegistered ? () => this.api.releaseOwnerLock(this.storeDir) : undefined;
+      this.api.installShutdownFlush(
+        {
+          flushSync: () => {
+            if (this.storeValue === store && this.outcomeValue === 'on') store.flushSync();
+          },
+        },
+        release
+      );
+      if (release) this.lockReleaseRegistered = true;
+      return { outcome: 'on', docsFile: this.deps.liveFile, guard: this.guardFor(this.deps.liveFile), report };
+    } catch (err) {
+      this.discardStore();
+      this.outcomeValue = 'fallback';
+      return this.fallbackRow(err);
+    }
+  }
+
+  private fallbackRow(err: unknown): LiveDocsBoot {
+    this.bootError = errMsg(err);
+    this.log(`[DocStore] el almacén falló al arrancar: ${this.bootError}`);
+    this.ownerAlert('fallback', 'el almacén falló al arrancar: modo antiguo sobre data/live');
+    this.retryOutcome = 'fallback';
+    return this.legacyOnLive('fallback', null);
+  }
+
+  /**
+   * `off` and `fallback`: the legacy writer on data/live, rebuilt by exportLive. When the export fails (J3): data/live
+   * becomes the legacy base if it is a projection the store wrote; otherwise read-only. No legacy write is accepted
+   * without a recorded base.
+   */
+  private legacyOnLive(outcome: 'off' | 'fallback', meta: Readonly<StoreMeta> | null): LiveDocsBoot {
+    this.outcomeValue = outcome;
+    this.docsFileValue = this.deps.liveFile;
+    this.registerLockRelease();
+    let seq = Number(meta?.seq) || 0;
+    try {
+      const r = this.api.exportLive(this.storeOptions());
+      seq = Math.max(seq, Number(r.seq) || 0);
+      this.legacyBaseOk = true;
+      this.log(
+        r.kept
+          ? `[DocStore] modo antiguo: data/live se conserva (el modo antiguo ya guardó cambios sobre la base ${r.seq})`
+          : `[DocStore] modo antiguo: data/live reconstruido (${r.docs} documentales, seq ${r.seq})`
+      );
+      if ((r as any).keptCopy) this.log(`[DocStore] el data/live anterior se guardó en ${(r as any).keptCopy}`);
+    } catch (err) {
+      this.log(`[DocStore] no se pudo reconstruir data/live: ${errMsg(err)}`);
+      let adopted: { hash: string; seq: number } | null = null;
+      try {
+        adopted = this.api.adoptLiveAsLegacyBase(this.storeOptions());
+      } catch (err2) {
+        this.log(`[DocStore] no se pudo registrar data/live como base: ${errMsg(err2)}`);
+      }
+      if (!adopted) return this.readOnlyRow(meta);
+      seq = Math.max(seq, Number(adopted.seq) || 0);
+      this.legacyBaseOk = true;
+      this.log(`[DocStore] modo antiguo sobre data/live tal como está (base registrada, seq ${adopted.seq})`);
+    }
+    return {
+      outcome,
+      docsFile: this.deps.liveFile,
+      guard: this.guardFor(this.deps.liveFile),
+      legacyRevisionFloor: Math.max(this.now(), seq + 1),
+    };
+  }
+
+  /** §1 rule 2: legacy reads data/live (or the newest automatic backup) and refuses every write; retried every 60 s. */
+  private readOnlyRow(meta: Readonly<StoreMeta> | null): LiveDocsBoot {
+    this.outcomeValue = 'fallback';
+    this.readOnlyReason = 'store-unreadable';
+    this.legacyBaseOk = false;
+    this.docsFileValue = this.deps.liveFile;
+    this.registerLockRelease();
+    this.ownerAlert('store-read-only', 'almacén ilegible: solo lectura');
+    const seq = Number(meta?.seq) || 0;
+    return {
+      outcome: 'fallback',
+      docsFile: this.deps.liveFile,
+      guard: this.guardFor(this.deps.liveFile),
+      ...(seq ? { legacyRevisionFloor: Math.max(this.now(), seq + 1) } : {}),
+    };
+  }
+
+  /** Pre-P1.3 code wrote the tracked files after the store's last write (J1): legacy keeps running on them. */
+  private revertedRow(revert: RevertCheck): LiveDocsBoot {
+    this.outcomeValue = 'legacy-reverted';
+    this.docsFileValue = this.deps.trackedFile;
+    this.registerLockRelease();
+    for (const [file, label] of [
+      [this.deps.liveFile, 'live-codigo-revertido'],
+      [this.deps.trackedFile, 'archivo-repo-codigo-revertido'],
+    ] as const) {
+      try {
+        if (fs.existsSync(file)) this.api.writeForeignCopy(this.foreignDir, fs.readFileSync(file), label, { dedupe: true });
+      } catch (err) {
+        this.log(`[DocStore] no se pudo guardar la copia ${label}: ${errMsg(err)}`);
+      }
+    }
+    this.log(`[DocStore] código revertido sin retirar el almacén (${(revert.signals || []).join(', ')}): el modo antiguo sigue sobre ${TRACKED_REPO_PATH}`);
+    this.ownerAlert('code-reverted', 'código revertido sin retirar el almacén');
+    return { outcome: 'legacy-reverted', docsFile: this.deps.trackedFile, guard: this.guardFor(this.deps.trackedFile) };
+  }
+
+  /** A bug in the boot itself: the safest row for what is on disk. */
+  private unexpectedBootError(err: unknown): LiveDocsBoot {
+    this.bootError = errMsg(err);
+    this.log(`[DocStore] error inesperado al arrancar: ${this.bootError}`);
+    this.discardStore();
+    if (this.safe(() => this.metaExists(), true)) {
+      this.ownerAlert('fallback', 'el almacén falló al arrancar: modo antiguo sobre data/live');
+      return this.readOnlyRow(null);
+    }
+    if (this.configuredMode === 'on') {
+      this.ownerAlert('boot-failed', `falló el primer arranque del almacén: ${this.bootError}; se sigue con el archivo de siempre`);
+      return this.trackedRow('legacy-boot-failed');
+    }
+    return this.trackedRow(this.configuredMode === 'compare' ? 'compare' : 'legacy');
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // state
+  // ---------------------------------------------------------------------------------------------------------------
+
+  get outcome(): DocsOutcome {
+    return this.outcomeValue;
+  }
+
+  get configured(): DocStoreMode {
+    return this.configuredMode;
+  }
+
+  get storeOn(): boolean {
+    return this.storeIfOn() !== null;
+  }
+
+  get storeEverOn(): boolean {
+    if (this.everOn === null) this.everOn = this.metaExists();
+    return this.everOn;
+  }
+
+  get readOnly(): boolean {
+    return this.readOnlyReason !== null;
+  }
+
+  get docsFile(): string {
+    return this.initialDocsFile();
+  }
+
+  get store(): DocStore | null {
+    return this.storeIfOn();
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // reads (§4)
+  // ---------------------------------------------------------------------------------------------------------------
+
+  /** readDocumentaries() in `on`: deep clones carrying BASE. A store that is not booted falls back to the legacy read. */
+  readClones(): any[] {
+    const store = this.storeIfOn();
+    return store ? store.readClones() : this.deps.legacyRead();
+  }
+
+  /**
+   * Read-only callers (J21, R42). In `on`: the frozen store docs. Elsewhere: a raw parse of DOCS_FILE cached by its
+   * mtime and size (no header repair), tombstone-filtered; a file that does not parse keeps the previous list.
+   * Never mutate what it returns.
+   */
+  peekAll(): ReadonlyArray<any> {
+    const store = this.storeIfOn();
+    if (store) return store.peekAll();
+    const file = this.docsFile;
+    let stamp = `${file}:missing`;
+    try {
+      const st = fs.statSync(file);
+      stamp = `${file}:${st.mtimeMs}:${st.size}`;
+    } catch {}
+    const cache = this.legacyPeekCache;
+    if (!cache || (cache.stamp !== stamp && cache.badStamp !== stamp)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (!Array.isArray(parsed)) throw new Error('no es una lista');
+        this.legacyPeekCache = { stamp, badStamp: '', list: this.deps.freezeLegacyPeek ? deepFreeze(parsed) : parsed };
+      } catch {
+        this.legacyPeekCache = cache ? { ...cache, badStamp: stamp } : { stamp: '', badStamp: stamp, list: [] };
+      }
+    }
+    const tombs = this.deps.docTombstones;
+    return this.legacyPeekCache!.list.filter((d: any) => !tombs.has(d?.id));
+  }
+
+  getDoc(id: string): { rev: number; doc: Readonly<Doc>; docHash: string } | null {
+    const store = this.storeIfOn();
+    if (store) return store.getDoc(id);
+    const doc = this.peekAll().find((d: any) => d?.id === id);
+    return doc ? { rev: 0, doc, docHash: '' } : null;
+  }
+
+  /** The seven `fs.existsSync(DOCS_FILE)` preconditions. */
+  docsAvailable(): boolean {
+    const store = this.storeIfOn();
+    return store ? store.isReady() : fs.existsSync(this.docsFile);
+  }
+
+  /** docsRevision: the store's seq in `on` (R54); the legacy counter elsewhere. */
+  seq(): number {
+    const store = this.storeIfOn();
+    return store ? store.seq : this.safe(() => this.deps.legacyRevision(), 0);
+  }
+
+  /** GET /api/documentaries in `on`: the cached compact list, with an ETag set before res.send (J31). */
+  listAnswer(): { body: string; etag: string } {
+    const store = this.storeIfOn();
+    if (!store) return { body: JSON.stringify(this.readClones()), etag: `"docs-legacy-${this.seq()}"` };
+    return {
+      body: store.listJson(),
+      etag: `"docs-${this.bootAt}-${store.generation}-${this.deps.docTombstones.version}"`,
+    };
+  }
+
+  /** GET /api/documentaries/:id: the stored doc (ETag rev-N); an unavailable doc's last good bytes; else 404. */
+  getDocAnswer(id: string): { status: 200 | 404; body?: string; etag?: string; unavailable?: true } {
+    if (this.deps.docTombstones.has(id)) return { status: 404 };
+    const store = this.storeIfOn();
+    if (!store) {
+      const doc = this.peekAll().find((d: any) => d?.id === id);
+      return doc ? { status: 200, body: JSON.stringify(doc) } : { status: 404 };
+    }
+    const g = store.getDoc(id);
+    if (g) return { status: 200, body: JSON.stringify(g.doc), etag: `"rev-${g.rev}"` };
+    const good = store.unavailableLastGood(id);
+    if (good) return { status: 200, body: JSON.stringify(good.doc), unavailable: true };
+    return { status: 404 };
+  }
+
+  /**
+   * /api/cloud/sync in `on` (J33): the head fields serialized compactly, then `"documentaries":` and the cached compact
+   * list string, last. Byte-stable between polls while nothing changes.
+   */
+  cloudSyncBody(head: Record<string, unknown>): string {
+    const store = this.storeIfOn();
+    const list = store ? store.listJson() : JSON.stringify(this.readClones());
+    const { documentaries: _ignored, ...rest } = head || {};
+    const h = JSON.stringify(rest);
+    return h === '{}' ? `{"documentaries":${list}}` : `${h.slice(0, -1)},"documentaries":${list}}`;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // writes (§3, §5)
+  // ---------------------------------------------------------------------------------------------------------------
+
+  /**
+   * writeDocumentaries in `on` (§3, D1). Returns the stored list (full fresh clones with the new revs, D2), or null
+   * when a doc the caller wrote was not saved (paused, a failed append, an unavailable doc): its values are then in
+   * not-saved/.
+   */
+  write(list: any[], opts: { skipCloudPush?: boolean; ctx?: WriteCtx } = {}): any[] | null {
+    const store = this.storeIfOn();
+    if (!store) {
+      this.log('[DocStore] write() sin el almacén encendido: no se guardó nada');
+      return null;
+    }
+    if (!Array.isArray(list)) return null;
+    this.counters.writes++;
+    const ctx: WriteCtx = opts.ctx ?? this.defaultCtx();
+
+    // 1. Pause (J2, J4, J10): the store keeps each changed doc in not-saved. Degraded never short-circuits.
+    this.applyWritesFlag();
+    if (store.writesPaused) {
+      store.commitLegacyList(
+        list.filter((d) => !this.deps.docTombstones.has(d?.id)),
+        ctx
+      );
+      return null;
+    }
+
+    this.writeDepth++;
+    try {
+      // GitHub merges never write an unavailable doc (main's copy or its last good bytes are pushed instead, J6).
+      const input = ctx.githubMerge ? this.dropUnavailableForGitHub(store, list) : list;
+      // 2-3. The guard chain against one snapshot (built on the first guardDiskDocs() of this write).
+      const guarded = this.runGuardChain(input);
+      if (!Array.isArray(guarded)) return null;
+      // 4. Canonicalizers on incoming values only (R39, R40).
+      const incoming = guarded.map((doc) => this.canonicalized(store, doc));
+      // 5. Commit (the agent half of §2.10 is logged first).
+      this.agentEcho(store, incoming, ctx);
+      const res = store.commitLegacyList(incoming, ctx);
+      const committed = res.changed.length + res.created.length;
+      if (committed) {
+        this.counters.commits++;
+        this.counters.changedDocs += committed;
+        // 7. Push only when something changed (J31).
+        if (!opts.skipCloudPush) this.deps.scheduleGitHubPush();
+        // 8. Automatic backups: decided now, written off the event loop (J29).
+        void this.deps.docBackups.beforeWriteLazy(
+          () => store.projectionText(),
+          () => this.tombstonesText()
+        );
+      }
+      // 6. Outcome (J6): an unavailable doc written by any caller but the GitHub merges, or a failed changed doc.
+      if (res.failed.length || (!ctx.githubMerge && res.unavailable.length)) return null;
+      return store.readClones();
+    } finally {
+      this.writeDepth--;
+      if (this.writeDepth === 0) this.snapshot = null;
+    }
+  }
+
+  private dropUnavailableForGitHub(store: DocStore, list: any[]): any[] {
+    const out: any[] = [];
+    for (const d of list) {
+      const id = d?.id;
+      if (typeof id === 'string' && store.isUnavailable(id)) {
+        if (!this.githubSkippedUnavailable.has(id)) {
+          this.githubSkippedUnavailable.add(id);
+          this.log(`[DocStore] ${id} no está disponible: la fusión con GitHub lo deja fuera (se publica su última copia buena o la de GitHub)`);
+        }
+        continue;
+      }
+      out.push(d);
+    }
+    // An episode ends when the doc is available again.
+    for (const id of [...this.githubSkippedUnavailable]) if (!store.isUnavailable(id)) this.githubSkippedUnavailable.delete(id);
+    return out;
+  }
+
+  /** A shallow copy (BASE kept) canonicalized against what the writer read (or the stored doc). */
+  private canonicalized(store: DocStore, doc: any): any {
+    if (!isPlainObject(doc) || typeof doc.id !== 'string' || !doc.id) return doc;
+    const base = ((doc as any)[BASE] as Readonly<Doc> | undefined) ?? store.peek(doc.id);
+    const copy = { ...doc };
+    try {
+      this.deps.canonicalizeIncoming(copy, base);
+    } catch (err) {
+      this.log(`[DocStore] no se pudo normalizar la cabecera de ${doc.id}: ${errMsg(err)}`);
+    }
+    return copy;
+  }
+
+  /** §16: an agent PUT's would-drops are logged and returned in the reply's _warning; nothing is dropped. */
+  private agentEcho(store: DocStore, incoming: any[], ctx: WriteCtx) {
+    const origin = ctx.origin;
+    if (origin?.kind !== 'agent' || !AGENT_PUT_ROUTE.test(origin.route || '')) return;
+    const reqCtx = this.deps.currentCtx();
+    const put = reqCtx?.putInfo;
+    if (!put?.docId) return;
+    const doc = incoming.find((d) => d?.id === put.docId);
+    const cur = store.getDoc(put.docId);
+    if (!doc || !cur) return;
+    if (!store.index.ready) {
+      this.counters.agentEchoSkipped++;
+      return;
+    }
+    try {
+      const r = checkAgentEcho({
+        current: cur.doc,
+        incoming: doc,
+        currentRev: cur.rev,
+        firstBootSeq: Number(store.getMeta()?.firstBootSeq) || 0,
+        put,
+        index: store.index,
+      });
+      const labels = r.wouldDrop.map((p) => pathLabel(p));
+      appendAgentEchoLog(this.storeDir, {
+        at: this.now(),
+        docId: put.docId,
+        route: origin.route || '',
+        ...(origin.actor ? { actor: origin.actor } : {}),
+        k: r.k,
+        kSource: r.kSource,
+        wouldDrop: labels,
+      });
+      this.counters.agentEchoLogged++;
+      if (labels.length && reqCtx) reqCtx.staleEchoWarning = { staleEchoDropped: labels, hint: AGENT_ECHO_HINT, mode: 'log' };
+    } catch (err) {
+      this.log(`[DocStore] registro de agente: ${errMsg(err)}`);
+    }
+  }
+
+  /**
+   * The guard chain (§5) in today's order, in every mode, with per-guard rewrite telemetry (J35): a doc counts as
+   * rewritten by a guard only for the top-level keys whose JSON changed (a new object with the same content is not).
+   */
+  runGuardChain(list: any[]): any[] {
+    if (!Array.isArray(list)) return list;
+    let cur = list;
+    for (const step of this.deps.guardSteps) {
+      const next = step.run(cur);
+      this.noteGuardRewrites(step.name, cur, next);
+      cur = next;
+    }
+    return cur;
+  }
+
+  private noteGuardRewrites(name: string, before: any[], after: any[]) {
+    try {
+      if (before === after || !Array.isArray(after) || !Array.isArray(before)) return;
+      let byId: Map<string, any> | null = null;
+      for (let i = 0; i < after.length; i++) {
+        const out = after[i];
+        if (!isPlainObject(out) || typeof out.id !== 'string') continue;
+        let inp = before[i];
+        if (inp === out) continue;
+        if (!isPlainObject(inp) || inp.id !== out.id) {
+          byId ??= new Map(before.filter((d) => isPlainObject(d) && typeof d.id === 'string').map((d) => [d.id as string, d]));
+          inp = byId.get(out.id);
+        }
+        if (!isPlainObject(inp) || inp === out) continue;
+        const keys = changedTopKeys(inp, out);
+        if (!keys.length) continue;
+        this.counters.guardRewrites[name] = (this.counters.guardRewrites[name] || 0) + 1;
+        this.log(`[GuardRewrite] ${name} ${out.id} ${keys.join(',')}`);
+      }
+    } catch {}
+  }
+
+  /**
+   * Each guard's disk read (§5). In `on`: the write's snapshot (clones of every doc the projection shows, unavailable
+   * docs' last good bytes included), shared by the guards of one write. Elsewhere: today's fresh parse of DOCS_FILE
+   * ([] when missing; a parse error throws into the guard's own try/catch).
+   */
+  guardDiskDocs(): any[] {
+    const store = this.storeIfOn();
+    if (store) {
+      if (this.writeDepth > 0) return (this.snapshot ??= this.buildSnapshot(store));
+      return this.buildSnapshot(store);
+    }
+    const file = this.docsFile;
+    if (!fs.existsSync(file)) return [];
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  }
+
+  private buildSnapshot(store: DocStore): any[] {
+    const out: any[] = store.readClones();
+    for (const d of store.unavailableLastGoodDocs()) out.push(JSON.parse(JSON.stringify(d)));
+    return out;
+  }
+
+  /** J10: in `on`, not paused and not degraded; elsewhere, today's guard check (never in read-only). */
+  writesAccepted(): boolean {
+    const store = this.storeIfOn();
+    if (store) {
+      this.applyWritesFlag();
+      return !store.writesPaused && !store.degraded;
+    }
+    return !this.readOnlyReason && this.legacyGuard().canWrite();
+  }
+
+  /** J2, J4: in `on`, only the pause refuses up front (degraded is attempted, full disk answers per §3.1). */
+  docsCanWrite(): boolean {
+    const store = this.storeIfOn();
+    if (store) {
+      this.applyWritesFlag();
+      return !store.writesPaused;
+    }
+    return !this.readOnlyReason && this.legacyGuard().canWrite();
+  }
+
+  /** §3.1: a full disk with no ballast left, after the attempt (legacy rows: an ENOSPC on not-saved in the last 60 s). */
+  fullDiskNoBallast(): boolean {
+    const store = this.storeIfOn();
+    if (store) return store.fullDiskNoBallast;
+    return this.lastNotSavedEnospcAt > 0 && this.now() - this.lastNotSavedEnospcAt < MINUTE_MS;
+  }
+
+  legacyWriteRefusal(): { reason: 'store-unreadable' | 'legacy-base-missing' } | null {
+    return this.readOnlyReason ? { reason: this.readOnlyReason } : null;
+  }
+
+  /** §5(c): after a legacy write in `off`/`fallback`, marks meta.json; never throws. */
+  noteLegacyWrite(): void {
+    try {
+      if (this.outcomeValue !== 'off' && this.outcomeValue !== 'fallback') return;
+      if (this.readOnlyReason) return;
+      if (!this.legacyBaseOk) {
+        if (!this.legacyBaseAlerted) {
+          this.legacyBaseAlerted = true;
+          this.ownerAlert('legacy-base-missing', 'el modo antiguo no tiene base registrada: solo lectura');
+        }
+        this.readOnlyReason = 'legacy-base-missing';
+        return;
+      }
+      this.api.markLegacyWrite(this.storeDir, this.now());
+    } catch (err) {
+      this.log(`[DocStore] no se pudo marcar la escritura del modo antiguo: ${errMsg(err)}`);
+    }
+  }
+
+  /** The tracked file and its docs/data mirror are written locally only in the tracked-file rows (§1, R50). */
+  legacyWritesTrackedFiles(): boolean {
+    return LEGACY_FILE_OUTCOMES.has(this.outcomeValue);
+  }
+
+  /** appendNotSaved + the shared ring (a failed append keeps the body in the ring, J2). */
+  recordNotSaved(entry: NotSavedAppend): NotSavedWrite {
+    const w = this.appendNotSavedOnly(entry);
+    const ringEntry: NotSavedRingEntry = {
+      at: this.now(),
+      reason: entry.reason,
+      ...(entry.docId ? { docId: entry.docId } : {}),
+      ...(entry.route ? { route: entry.route } : {}),
+      bytes: w.bytes,
+      file: w.file,
+    };
+    if (!w.ok) {
+      try {
+        ringEntry.body = JSON.stringify(entry.body ?? entry.changed ?? null);
+      } catch {}
+    }
+    try {
+      this.ring.push(ringEntry);
+    } catch {}
+    return w;
+  }
+
+  private appendNotSavedOnly(entry: NotSavedAppend): NotSavedWrite {
+    this.counters.notSaved++;
+    let w: NotSavedWrite;
+    try {
+      w = this.api.appendNotSaved(entry, this.deps.storeRoot) ?? OK_WRITE;
+    } catch (err) {
+      w = { ok: false, file: null, offset: 0, bytes: 0, bodyOmitted: false, error: errMsg(err) };
+    }
+    if (!w.ok && /ENOSPC|EDQUOT|EFBIG|no space/i.test(String(w.error || ''))) this.lastNotSavedEnospcAt = this.now();
+    return w;
+  }
+
+  /** StoreOptions.notSaved: the store pushes its own ring entry with the returned result (J2, J16). */
+  private storeNotSaved(e: NotSavedEntry): NotSavedWrite {
+    const reqCtx = this.deps.currentCtx();
+    const route = e.route ?? e.origin?.route ?? (reqCtx?.route ? `${reqCtx.method || ''} ${reqCtx.route}`.trim() : undefined);
+    const put = reqCtx?.putInfo;
+    const patchKeys = e.patchKeys ?? (put && put.docId === e.docId ? put.patchKeys : undefined);
+    if (e.error) this.log(`[DocStore] no guardado (${e.reason}${e.docId ? `, ${e.docId}` : ''}): ${e.error}`);
+    return this.appendNotSavedOnly({
+      reason: e.reason,
+      ...(route ? { route } : {}),
+      ...(e.docId ? { docId: e.docId } : {}),
+      ...(e.changed ? { changed: e.changed } : e.value !== undefined ? { body: e.value } : {}),
+      ...(patchKeys?.length ? { patchKeys } : {}),
+    });
+  }
+
+  /** The tombstones file as it is on disk (small; checked so a backup never embeds a torn text). */
+  private tombstonesText(): string | null {
+    try {
+      const text = fs.readFileSync(path.join(this.storeDir, 'tombstones.json'), 'utf8');
+      JSON.parse(text);
+      return text;
+    } catch {}
+    try {
+      return this.deps.docTombstones.toPublicJson();
+    } catch {
+      return null;
+    }
+  }
+
+  /** sync.storeWrites → store.setWritesPaused, one stat per call (§12); the unpause journals pending deletes (§9.14). */
+  applyWritesFlag(): void {
+    let flags: SyncFlags;
+    try {
+      flags = this.flagsReader.read();
+    } catch {
+      return;
+    }
+    if (this.booted) {
+      const explicit = flags.explicitDocStore ? flags.docStore : null;
+      if (explicit !== this.bootExplicitDocStore && explicit !== this.lastLoggedDocStoreChange) {
+        this.lastLoggedDocStoreChange = explicit;
+        this.log('[DocStore] sync.docStore cambió: hace falta reiniciar');
+      }
+    }
+    const store = this.storeIfOn();
+    if (!store) return;
+    const paused = flags.storeWrites === 'paused';
+    if (paused === !!store.writesPaused) return;
+    store.setWritesPaused(paused);
+    this.log(paused ? '[DocStore] escrituras en pausa (sync.storeWrites = paused)' : '[DocStore] escrituras reanudadas');
+  }
+
+  syncFlags(): SyncFlags {
+    return this.flagsReader.read();
+  }
+
+  /** sync.githubPush, boot only (§12): absent → the default (main checkout yes, worktree no); test mode needs the fake. */
+  githubPushEnabled(): boolean {
+    const configured = this.bootFlags?.githubPush;
+    if (this.deps.testMode) return this.deps.githubPushDefault && configured !== false;
+    return configured ?? this.deps.githubPushDefault;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // delete, undelete, tombstones (§6)
+  // ---------------------------------------------------------------------------------------------------------------
+
+  /**
+   * DELETE in `on` never refuses (I4, J13): the tombstone hides the doc at once whatever the store state; the journal
+   * line follows when writes are accepted. 500 only when even the tombstone cannot be written.
+   */
+  deleteDoc(id: string, opts: { by?: string; title?: string; ctx?: WriteCtx } = {}): { httpStatus: 200 | 400 | 500; body: Record<string, unknown> } {
+    const store = this.storeIfOn();
+    if (!store) return { httpStatus: 500, body: { error: 'El almacén no está encendido.' } };
+    const tombs = this.deps.docTombstones;
+    const hadTombstone = tombs.has(id);
+    const ctx = opts.ctx ?? this.defaultCtx();
+    const by = opts.by || ctx.origin.kind;
+    try {
+      const r = store.deleteDoc(id, { ...ctx, by, ...(opts.title ? { title: opts.title } : {}) });
+      if (r.status === 'invalid-id') return { httpStatus: 400, body: { error: 'Id de documental inválido.' } };
+      if (r.status === 'not-found' && !tombs.has(id)) {
+        // Not held by the store (a Pages-only id, or an unavailable doc whose last good bytes are kept): today's tombstone.
+        const content = store.unavailableLastGood(id)?.doc;
+        if (!tombs.add({ id, title: opts.title || '', by }, content)) return { httpStatus: 400, body: { error: 'Id de documental inválido.' } };
+      }
+      if (r.status === 'journal-pending') this.log(`[DocStore] ${id}: borrado registrado; el diario lo anota en cuanto se pueda escribir`);
+    } catch (err) {
+      if (!tombs.has(id)) {
+        if (isEnospc(err)) return { httpStatus: 500, body: { error: 'disco lleno' } };
+        return { httpStatus: 500, body: { error: `No se pudo borrar: ${errMsg(err)}` } };
+      }
+      // The tombstone is recorded: the doc is deleted everywhere; its journal line comes later (§9.14).
+      this.log(`[DocStore] ${id}: borrado registrado; el diario lo anota más tarde (${errMsg(err)})`);
+    }
+    if (!hadTombstone && tombs.has(id)) {
+      const title = opts.title || '';
+      this.log(`[DocTombstones] ${id} («${title}») deleted (${by}); its content is kept in deleted/.`);
+      // Publishes doc-tombstones.json, as today's DELETE does through its list write (J9).
+      try {
+        this.deps.scheduleGitHubPush();
+      } catch {}
+    }
+    return { httpStatus: 200, body: { success: true, ...tombs.forAnswers() } };
+  }
+
+  /** Undelete in `on` (§6, J25): the store brings the doc back with a new rev; paused → 503, a full disk → 500. */
+  undeleteDoc(id: string, ctx?: WriteCtx): { httpStatus: 200 | 404 | 500 | 503; body: Record<string, unknown> } {
+    const store = this.storeIfOn();
+    if (!store) return { httpStatus: 503, body: { ok: false, error: 'store-off', mensaje: 'El almacén no está encendido' } };
+    const commitCtx = ctx ?? this.defaultCtx();
+    const notSaved = () =>
+      store.fullDiskNoBallast
+        ? { httpStatus: 500 as const, body: { ok: false, error: 'disco lleno' } }
+        : { httpStatus: 503 as const, body: { ok: false, error: 'No se pudo guardar; el documental sigue borrado y puede recuperarse otra vez.' } };
+    this.applyWritesFlag();
+    if (store.writesPaused) return { httpStatus: 503, body: { ok: false, error: 'escrituras en pausa' } };
+    let result: OpsCommitResult;
+    try {
+      result = store.undeleteDoc(id, commitCtx);
+    } catch (err) {
+      if (store.writesPaused) return { httpStatus: 503, body: { ok: false, error: 'escrituras en pausa' } };
+      this.log(`[DocStore] ${id}: no se pudo recuperar (${errMsg(err)})`);
+      return notSaved();
+    }
+    if (result.status === 'not-saved') return notSaved();
+    if (result.status === 'applied' || result.status === 'noop') {
+      this.afterDirectCommit({ status: 'applied' }, commitCtx);
+      const title = String(store.peek(id)?.title || '');
+      this.log(`[DocTombstones] ${id} («${title}») undeleted.`);
+      return {
+        httpStatus: 200,
+        body: { ok: true, restored: true, title, ...(result.rev ? { rev: result.rev } : {}), ...this.deps.docTombstones.forAnswers() },
+      };
+    }
+    if (result.status === 'unknown' && this.deps.docTombstones.has(id)) {
+      return { httpStatus: 404, body: { ok: false, error: 'No hay contenido guardado de ese documental para recuperarlo.' } };
+    }
+    return { httpStatus: 404, body: { ok: false, error: 'Ese documental no está borrado.' } };
+  }
+
+  /** The content kept in deleted/ for a tombstone ingested from GitHub: read before the tombstone hides the doc. */
+  remoteTombstoneContent(id: string): unknown {
+    const store = this.storeIfOn();
+    if (store) return store.peek(id) ?? store.unavailableLastGood(id)?.doc;
+    return this.peekAll().find((d: any) => d?.id === id);
+  }
+
+  /** Journals the deletes of remote tombstones (pending while refused; journalPendingDeletes picks them up). */
+  recordRemoteTombstones(ids: string[], headCommit: string | null): void {
+    const store = this.storeIfOn();
+    if (!store || !ids?.length) return;
+    const ctx = this.githubTombstoneCtx(headCommit);
+    for (const id of ids) {
+      try {
+        if (!store.writesPaused) store.recordRemoteDelete(id, ctx);
+      } catch (err) {
+        this.log(`[DocStore] ${id}: borrado de GitHub pendiente de anotar en el diario (${errMsg(err)})`);
+      }
+    }
+  }
+
+  /** J9: an applied store-direct commit schedules the GitHub push (never for GitHub ingestions). */
+  afterDirectCommit(result: { status: string } | null | undefined, ctx: WriteCtx): void {
+    if (!result || result.status !== 'applied') return;
+    const kind = ctx?.origin?.kind;
+    if (ctx?.githubMerge || kind === 'github-pages' || kind === 'github-pull') return;
+    try {
+      this.deps.scheduleGitHubPush();
+    } catch (err) {
+      this.log(`[DocStore] no se pudo programar la subida a GitHub: ${errMsg(err)}`);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // GitHub (§7)
+  // ---------------------------------------------------------------------------------------------------------------
+
+  githubPullCtx(headCommit: string): WriteCtx {
+    return { origin: { kind: 'github-pages', actor: 'server:github-pull', commit: headCommit }, githubMerge: true };
+  }
+
+  githubPushMergeCtx(headCommit: string): WriteCtx {
+    return { origin: { kind: 'github-pages', actor: 'server:github-push-merge', commit: headCommit }, githubMerge: true };
+  }
+
+  githubTombstoneCtx(headCommit: string | null): WriteCtx {
+    return { origin: { kind: 'github-pages', actor: 'server:github-pull', ...(headCommit ? { commit: headCommit } : {}) } };
+  }
+
+  /** J14: a head whose data blob is the Mac's own push is never merged back. */
+  isOwnPushBlob(blob: string | null | undefined): boolean {
+    const store = this.storeIfOn();
+    return !!(store && blob && store.ownPushBlobs().has(blob));
+  }
+
+  /** J31: a Contents-API sha the store already knows needs no pull. */
+  isKnownMainBlob(blob: string | null | undefined): boolean {
+    const store = this.storeIfOn();
+    return !!(store && blob && store.knownMainBlobs().has(blob));
+  }
+
+  /** R75: the seq captured when the pushed jsonStr was built. Saved at once (a crash must not lose it). */
+  recordMainPush(commit: string, blob: string, seqAtBuild: number): void {
+    const store = this.storeIfOn();
+    if (!store || !commit || !blob) return;
+    try {
+      store.recordMainPush(commit, blob, seqAtBuild);
+      store.saveMeta();
+    } catch (err) {
+      this.log(`[DocStore] no se pudo anotar la subida a GitHub: ${errMsg(err)}`);
+    }
+  }
+
+  /** R76, J35: every pulled head is recorded, also when its merge changed nothing. */
+  recordMainPull(commit: string, blob: string, seq: number): void {
+    const store = this.storeIfOn();
+    if (!store || !commit || !blob) return;
+    try {
+      store.recordMainPull(commit, blob, seq);
+      store.saveMeta();
+    } catch (err) {
+      this.log(`[DocStore] no se pudo anotar la bajada de GitHub: ${errMsg(err)}`);
+    }
+  }
+
+  addKnownBlob(blob: string): void {
+    const store = this.storeIfOn();
+    if (!store || !blob) return;
+    try {
+      store.addKnownBlob(blob);
+      store.saveMeta();
+    } catch (err) {
+      this.log(`[DocStore] no se pudo anotar el blob de GitHub: ${errMsg(err)}`);
+    }
+  }
+
+  /**
+   * J6, R77, R101: the list to push = the merge write's list plus one entry per unavailable doc: main's copy when it
+   * is not older than the last good bytes, else the last good bytes. The push pauses only for an unavailable doc with
+   * neither (logged once per episode).
+   */
+  pushListFor(list: any[], remoteList: any[] | null): { list: any[]; mustPause: boolean } {
+    const store = this.storeIfOn();
+    if (!store) return { list, mustPause: false };
+    const out = Array.isArray(list) ? [...list] : [];
+    const present = new Set(out.map((d) => d?.id).filter((id) => typeof id === 'string'));
+    const remoteById = new Map<string, any>();
+    for (const d of Array.isArray(remoteList) ? remoteList : []) if (typeof d?.id === 'string') remoteById.set(d.id, d);
+    let mustPause = false;
+    let added = false;
+    const stillMissing = new Set<string>();
+    for (const u of store.unavailableDocs()) {
+      const id = u.docId;
+      if (present.has(id) || this.deps.docTombstones.has(id)) continue;
+      const good = store.unavailableLastGood(id);
+      const remote = remoteById.get(id);
+      if (remote && (!good || msOf(remote.updatedAt) >= msOf(good.updatedAt))) {
+        out.push(remote);
+        added = true;
+      } else if (good) {
+        out.push(JSON.parse(good.pretty));
+        added = true;
+      } else {
+        mustPause = true;
+        stillMissing.add(id);
+        if (!this.pushPauseLogged.has(id)) {
+          this.pushPauseLogged.add(id);
+          this.log(`[DocStore] ${id} no está disponible y no tiene copia buena ni en GitHub: la subida a GitHub espera`);
+        }
+      }
+    }
+    for (const id of [...this.pushPauseLogged]) if (!stillMissing.has(id)) this.pushPauseLogged.delete(id);
+    if (added) {
+      // The projection's order: updatedAt descending, ties by id.
+      out.sort((a, b) => msOf(b?.updatedAt) - msOf(a?.updatedAt) || (String(a?.id) < String(b?.id) ? -1 : String(a?.id) > String(b?.id) ? 1 : 0));
+    }
+    return { list: out, mustPause };
+  }
+
+  noteGitHubPushResult(r: { synced: boolean; error?: string }): void {
+    this.github.notePushResult(r);
+  }
+
+  noteGitHubShaRead(sha: string | null, tokenPresent: boolean, httpStatus?: number): void {
+    this.github.noteShaRead(sha, tokenPresent, httpStatus);
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // timers after listen (§10)
+  // ---------------------------------------------------------------------------------------------------------------
+
+  afterListen(): void {
+    if (this.afterListenDone) return;
+    this.afterListenDone = true;
+    const store = this.storeIfOn();
+    if (store) {
+      this.runAs('pending-deletes', () => {
+        if (this.writesAccepted()) store.journalPendingDeletes();
+      });
+      const startIndex = () =>
+        this.runAs('index', () => {
+          void Promise.resolve(store.buildIndexAsync()).catch(() => {});
+        });
+      if (this.deps.timers === false) startIndex();
+      else setImmediate(startIndex);
+      this.once(5 * MINUTE_MS, 'index-check', () => this.runIndexCheck());
+      this.runAs('ballast', () => {
+        void Promise.resolve(store.ensureBallast()).catch(() => false);
+      });
+      this.trackedWatchers = new TrackedWatchers({
+        files: [
+          { path: this.deps.trackedFile, repoPath: TRACKED_REPO_PATH },
+          { path: this.deps.mirrorFile, repoPath: MIRROR_REPO_PATH },
+        ],
+        store,
+        gitBlobAt: (ref, repoPath) => this.safe(() => this.deps.gitBlobAt(ref, repoPath), null),
+        foreignDir: this.foreignDir,
+        writeForeignCopy: (dir, data, label, o) => this.api.writeForeignCopy(dir, data, label, o),
+        alert: (kind, message) => this.ownerAlert(kind, message),
+        log: (m) => this.log(m),
+        now: () => this.now(),
+      });
+      this.every(2000, 'external', () => this.runTwoSecondChecks());
+      this.scheduleNightlyCompaction(store);
+    }
+    this.every(MINUTE_MS, 'minute', () => this.runMinuteChecks());
+  }
+
+  /** 5 minutes after listen (J28): an index that is still not ready is an owner alert, with its error logged. */
+  runIndexCheck(): void {
+    const store = this.storeIfOn();
+    if (!store || store.index.ready) return;
+    const why = store.indexError;
+    if (why) this.log(`[DocStore] índice del diario: ${why}`);
+    this.ownerAlert('index-unavailable', 'índice del diario no disponible');
+  }
+
+  /** Every 2 s in `on`: edits of data/live (quarantined) and of the two tracked files (§8). */
+  runTwoSecondChecks(): void {
+    const store = this.storeIfOn();
+    if (!store) return;
+    try {
+      store.checkExternalEdits();
+    } catch (err) {
+      this.log(`[DocStore] comprobación de ediciones externas: ${errMsg(err)}`);
+    }
+    try {
+      this.trackedWatchers?.poll();
+    } catch (err) {
+      this.log(`[DocStore] archivos del repositorio: ${errMsg(err)}`);
+    }
+  }
+
+  /** Every 60 s: the pause flag, the disk guard, degraded probes, the read-only retry and (every mode) GitHub health. */
+  runMinuteChecks(): void {
+    try {
+      this.applyWritesFlag();
+    } catch {}
+    const store = this.storeIfOn();
+    if (store) {
+      try {
+        const st = fs.statfsSync(this.storeDir);
+        store.checkDiskGuard({ freeBytes: Number(st.bavail) * Number(st.bsize), storeBytes: this.storeBytes() });
+      } catch (err) {
+        this.log(`[DocStore] control de disco: ${errMsg(err)}`);
+      }
+      try {
+        if (store.degraded) store.probeWrite();
+      } catch (err) {
+        this.log(`[DocStore] prueba de escritura: ${errMsg(err)}`);
+      }
+    }
+    if (this.readOnlyReason === 'store-unreadable') {
+      try {
+        this.retryReadOnly();
+      } catch (err) {
+        this.log(`[DocStore] reintento de exportación: ${errMsg(err)}`);
+      }
+    }
+    if (this.githubPushEnabled()) {
+      try {
+        this.github.check();
+      } catch {}
+    }
+  }
+
+  /** §1 rule 2: exportLive is retried; when it works the process runs the normal legacy row on data/live. */
+  private retryReadOnly() {
+    if (!this.lockHeld && (this.deps.isMainCheckout || this.deps.testMode)) {
+      let r: OwnerLockResult;
+      try {
+        r = this.api.acquireOwnerLock(this.lockOptions());
+      } catch {
+        return;
+      }
+      if (r.ok !== true) return;
+      this.lockHeld = true;
+      this.registerLockRelease();
+    }
+    const out = this.api.exportLive(this.storeOptions());
+    this.readOnlyReason = null;
+    this.legacyBaseOk = true;
+    this.outcomeValue = this.retryOutcome;
+    this.log(`[DocStore] el almacén vuelve a leerse: modo antiguo sobre data/live (seq ${out.seq})`);
+  }
+
+  private storeBytes(): number {
+    const now = this.now();
+    if (this.storeBytesCache.at && now - this.storeBytesCache.at < 10 * MINUTE_MS) return this.storeBytesCache.bytes;
+    const bytes = dirBytes(this.storeDir, new Set([path.join(this.storeDir, 'ballast.bin')]));
+    this.storeBytesCache = { at: now, bytes };
+    return bytes;
+  }
+
+  private scheduleNightlyCompaction(store: DocStore) {
+    const now = new Date(this.now());
+    const next = new Date(now.getTime());
+    next.setHours(3, 30, 0, 0);
+    if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);
+    this.once(next.getTime() - now.getTime(), 'compact', () => {
+      if (this.storeValue !== store) return;
+      void Promise.resolve(store.compactAsync()).catch((err) => this.log(`[DocStore] compactación: ${errMsg(err)}`));
+      this.scheduleNightlyCompaction(store);
+    });
+  }
+
+  private runAs(name: string, fn: () => void) {
+    try {
+      runAsActor(`server:store-${name}`, fn);
+    } catch (err) {
+      this.log(`[DocStore] ${name}: ${errMsg(err)}`);
+    }
+  }
+
+  private every(ms: number, name: string, fn: () => void) {
+    if (this.deps.timers === false) return;
+    const t = setInterval(() => this.runAs(name, fn), ms);
+    (t as any).unref?.();
+  }
+
+  private once(ms: number, name: string, fn: () => void) {
+    if (this.deps.timers === false) return;
+    const t = setTimeout(() => this.runAs(name, fn), Math.max(0, ms));
+    (t as any).unref?.();
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // status and alerts (§13, §14)
+  // ---------------------------------------------------------------------------------------------------------------
+
+  /** /api/status.docStore, in every mode (§14). Ring metadata only, never bodies. */
+  status(): Record<string, unknown> {
+    try {
+      this.applyWritesFlag();
+    } catch {}
+    const store = this.storeIfOn();
+    const entries = this.safe(() => this.ring.entries(), [] as ReadonlyArray<NotSavedRingEntry>);
+    return {
+      mode: this.configuredMode,
+      outcome: this.outcomeValue,
+      ready: store ? store.isReady() : this.booted,
+      readOnly: this.readOnly,
+      ...(this.readOnlyReason ? { readOnlyReason: this.readOnlyReason } : {}),
+      storeEverOn: this.storeEverOn,
+      codePhase: this.api.codePhase,
+      seq: store ? store.seq : null,
+      firstBoot: !!this.report?.firstBoot,
+      bootReport: this.report,
+      ...(this.bootError ? { error: this.bootError } : {}),
+      degraded: !!store?.degraded,
+      degradedReason: store?.degraded || '',
+      paused: !!store?.writesPaused,
+      fullDiskNoBallast: this.fullDiskNoBallast(),
+      unavailable: store ? store.unavailableDocs() : [],
+      storeWarning: store?.storeWarning || '',
+      indexReady: !!store?.index.ready,
+      indexError: store ? this.safe(() => store.indexError, null) : null,
+      alerts: this.alerts(),
+      alertsThrottled: this.ownerAlerts.throttled,
+      // §12: a config.json caught mid-write keeps the last good flags; counted here (the text itself is never shown).
+      flagsReadErrors: this.flagsReader.errors,
+      ...(this.flagsReader.lastError ? { flagsLastError: this.flagsReader.lastError } : {}),
+      notSaved: {
+        count: entries.length,
+        last: entries.slice(-20).map(({ body, ...meta }) => ({ ...meta, ...(body ? { bodyBytes: body.length } : {}) })),
+      },
+      github: this.github.status(),
+      counters: {
+        writes: this.counters.writes,
+        commits: this.counters.commits,
+        changedDocs: this.counters.changedDocs,
+        notSaved: this.counters.notSaved,
+        guardRewrites: { ...this.counters.guardRewrites },
+        agentEchoLogged: this.counters.agentEchoLogged,
+        agentEchoSkipped: this.counters.agentEchoSkipped,
+        revertsDetected: this.revertDetector?.detected ?? 0,
+        revertsSkipped: this.revertDetector?.skipped ?? 0,
+      },
+    };
+  }
+
+  syncStatus(): { protocol: 1; flags: { docStore: DocStoreMode; storeWrites: StoreWritesFlag; githubPush: boolean } } {
+    const flags = this.safe(() => this.flagsReader.read(), null as SyncFlags | null);
+    return {
+      protocol: 1,
+      flags: { docStore: this.configuredMode, storeWrites: flags?.storeWrites ?? 'on', githubPush: this.githubPushEnabled() },
+    };
+  }
+
+  /** /api/status.docsFile: the store's health in `on`, today's DocsFileGuard status elsewhere. */
+  docsHealth(): unknown {
+    const store = this.storeIfOn();
+    if (store) {
+      return {
+        health: store.degraded ? 'degraded' : 'ok',
+        source: 'store',
+        seq: store.seq,
+        ...(store.degraded ? { error: store.degraded } : {}),
+        ...(store.writesPaused ? { paused: store.writesPaused } : {}),
+      };
+    }
+    const g = this.legacyGuard();
+    return {
+      health: g.health,
+      heals: g.heals,
+      ...(this.readOnlyReason ? { readOnly: this.readOnlyReason } : {}),
+      ...(g.health === 'ok' ? {} : { degradedSince: g.degradedSince, error: g.lastError }),
+    };
+  }
+
+  ownerAlert(kind: OwnerAlertKind, message: string): void {
+    try {
+      this.ownerAlerts.alert(kind, message);
+    } catch {}
+  }
+
+  alerts(): ReadonlyArray<{ at: number; kind: OwnerAlertKind; message: string }> {
+    return this.ownerAlerts.list();
+  }
+
+  notSaved(): NotSavedRing {
+    return this.ring;
+  }
+}

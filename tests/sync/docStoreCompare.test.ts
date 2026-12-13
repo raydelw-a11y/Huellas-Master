@@ -235,3 +235,53 @@ test('a throwing store boot still serves GET /api/documentaries; a rejected boot
   }
   assert.deepEqual(codes, [1]);
 });
+
+test('P1.3: compare mode writes codePhase into OWNER.json (R21 signal b2)', () => {
+  const storeDir = path.join(tmp('own-p13-'), 'doc-store');
+  const probes: OwnerProbes = { pidAlive: () => false, procStartTime: () => 'T', bootSessionUuid: () => 'B', commandLine: () => null };
+  const r = startCompareMode({
+    mode: 'compare',
+    isMainCheckout: true,
+    checkoutPath: '/c',
+    storeDir,
+    realTombstones: { has: () => false },
+    readLegacyList: () => docs(),
+    legacyRevision: 0,
+    log: () => {},
+    probes,
+    onExit: () => {},
+  });
+  try {
+    assert.equal(r.ownerLock, 'taken');
+    const owner = JSON.parse(fs.readFileSync(path.join(storeDir, 'OWNER.json'), 'utf8'));
+    assert.equal(owner.codePhase, 'p1.3');
+  } finally {
+    r.shadow?.dispose();
+  }
+});
+
+test('P1.3: a busy owner-lock mutex only logs, like any lock error: no shadow, no alert, the server keeps serving', () => {
+  const storeDir = path.join(tmp('own-busy-'), 'doc-store');
+  fs.mkdirSync(path.join(storeDir, 'OWNER.lock.d'), { recursive: true });
+  const alerts: string[] = [];
+  const logs: string[] = [];
+  const r = startCompareMode({
+    mode: 'compare',
+    isMainCheckout: true,
+    checkoutPath: '/c',
+    storeDir,
+    realTombstones: { has: () => false },
+    readLegacyList: () => docs(),
+    legacyRevision: 0,
+    log: (m) => logs.push(m),
+    alert: (m) => alerts.push(m),
+    probes: { pidAlive: () => false, procStartTime: () => 'T', bootSessionUuid: () => 'B', commandLine: () => null },
+    onExit: () => {},
+  });
+  assert.equal(r.shadow, null);
+  assert.equal(r.mode, 'compare');
+  assert.match(String(r.error), /ocupado/);
+  assert.deepEqual(alerts, []);
+  assert.ok(logs.some((m) => m.includes('no pudo arrancar')));
+  assert.equal(fs.existsSync(path.join(storeDir, 'OWNER.json')), false);
+});

@@ -391,28 +391,218 @@ export class DocsFileGuard {
   }
 }
 
-/** Appends a write that could not be saved, with its full body, to the not-saved log. */
-export function appendNotSaved(
-  entry: { reason: string; route?: string; docId?: string; body?: unknown },
-  root: string = getHuellasStoreRoot()
+/** What one not-saved append did: `ok:false` when the body was kept nowhere on disk (the caller keeps it, §9.6). */
+export interface NotSavedWrite {
+  ok: boolean;
+  /** the day's jsonl file, or null when nothing could be written */
+  file: string | null;
+  /** byte offset of the line in `file` */
+  offset: number;
+  /** bytes of the line (or of the line that could not be written) */
+  bytes: number;
+  /** past the daily cap only the metadata was written */
+  bodyOmitted: boolean;
+  error?: string;
+}
+
+/** One line of not-saved/index-YYYY-MM-DD.jsonl: metadata only, so the conflicts view never parses bodies (J26). */
+export interface NotSavedIndexLine {
+  at: number;
+  reason: string;
+  docId?: string;
+  route?: string;
+  bytes: number;
+  file: string | null;
+  offset: number;
+}
+
+/** Past this many bytes a day, not-saved/<day>.jsonl keeps only metadata (a stuck server must not fill the disk). */
+const NOT_SAVED_DAY_CAP = 200 * 1024 * 1024;
+
+/** A not-saved value of a top-level key that the writer removed. */
+export const NOT_SAVED_REMOVED = Object.freeze({ $removed: true });
+
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** not-saved/latest/<docId>.json: the newest refused value of each top-level key of a doc (merged, atomic; J16). */
+function mergeLatestNotSaved(
+  root: string,
+  entry: { reason: string; route?: string; docId?: string; body?: unknown; patchKeys?: string[]; changed?: Record<string, unknown> },
+  at: string
 ) {
+  const docId = typeof entry.docId === 'string' ? entry.docId : '';
+  if (!docId) return;
+  let values: Record<string, unknown> | null = null;
+  if (isPlainRecord(entry.changed)) {
+    values = entry.changed;
+  } else if (isPlainRecord(entry.body)) {
+    const body = entry.body;
+    const named = entry.patchKeys?.length ? entry.patchKeys : Array.isArray(body._patchKeys) && body._patchKeys.length ? (body._patchKeys as unknown[]) : null;
+    const keys = (named || Object.keys(body)).filter((k): k is string => typeof k === 'string' && k !== 'rev' && !k.startsWith('_'));
+    values = {};
+    for (const k of keys) if (k in body && body[k] !== undefined) values[k] = body[k];
+  }
+  if (!values || !Object.keys(values).length) return;
+  const dir = path.join(root, 'not-saved', 'latest');
+  const file = path.join(dir, `${encodeURIComponent(docId).slice(0, 180)}.json`);
+  let cur: { docId: string; updatedAt?: string; keys: Record<string, unknown> } = { docId, keys: {} };
   try {
-    const dir = path.join(root, 'not-saved');
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (isPlainRecord(parsed) && isPlainRecord(parsed.keys)) cur = { docId, keys: parsed.keys };
+  } catch {}
+  for (const [k, value] of Object.entries(values)) {
+    cur.keys[k] = { at, reason: entry.reason, ...(entry.route ? { route: entry.route } : {}), value };
+  }
+  cur.updatedAt = at;
+  writeAtomicDurable(file, JSON.stringify(cur, null, 2));
+}
+
+/**
+ * Appends a write that could not be saved to the not-saved log (<root>/not-saved/<day>.jsonl, UTC day), plus a
+ * compact index line (not-saved/index-<day>.jsonl) and the newest refused value per (doc, top-level key) in
+ * not-saved/latest/<docId>.json, which is written whatever the daily cap. Never throws: the result says whether
+ * the body is on disk (`ok`), so the caller can keep it in memory when it is not (J2, J16, J26).
+ */
+export function appendNotSaved(
+  entry: { reason: string; route?: string; docId?: string; body?: unknown; patchKeys?: string[]; changed?: Record<string, unknown> },
+  root: string = getHuellasStoreRoot()
+): NotSavedWrite {
+  const atMs = Date.now();
+  const at = new Date(atMs).toISOString();
+  const day = at.slice(0, 10);
+  const dir = path.join(root, 'not-saved');
+  const file = path.join(dir, `${day}.jsonl`);
+  let result: NotSavedWrite;
+  let bytes = 0;
+  let bodyOmitted = false;
+  try {
     fs.mkdirSync(dir, { recursive: true });
-    const day = new Date().toISOString().slice(0, 10);
-    const file = path.join(dir, `${day}.jsonl`);
-    // Bounded: past 200 MB a day only the reason and route are kept (a stuck server must not fill the disk).
-    let size = 0;
+    let offset = 0;
     try {
-      size = fs.statSync(file).size;
+      offset = fs.statSync(file).size;
     } catch {}
-    const line =
-      size > 200 * 1024 * 1024
-        ? JSON.stringify({ at: new Date().toISOString(), reason: entry.reason, route: entry.route, docId: entry.docId, bodyOmitted: true })
-        : JSON.stringify({ at: new Date().toISOString(), ...entry });
-    fs.appendFileSync(file, line + '\n', 'utf8');
+    bodyOmitted = offset > NOT_SAVED_DAY_CAP;
+    const line = bodyOmitted
+      ? JSON.stringify({ at, reason: entry.reason, route: entry.route, docId: entry.docId, bodyOmitted: true })
+      : JSON.stringify({ at, ...entry });
+    const data = `${line}\n`;
+    bytes = Buffer.byteLength(data, 'utf8');
+    fs.appendFileSync(file, data, 'utf8');
+    result = { ok: !bodyOmitted, file, offset, bytes, bodyOmitted };
   } catch (err: any) {
     console.error('[DocsFile] could not write the not-saved log:', err?.message || err);
+    result = { ok: false, file: null, offset: 0, bytes, bodyOmitted, error: String(err?.code ? `${err.code}: ${err.message}` : err?.message || err) };
+  }
+  try {
+    const index: NotSavedIndexLine = {
+      at: atMs,
+      reason: entry.reason,
+      ...(entry.docId ? { docId: entry.docId } : {}),
+      ...(entry.route ? { route: entry.route } : {}),
+      bytes: result.bytes,
+      file: result.file,
+      offset: result.offset,
+    };
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, `index-${day}.jsonl`), `${JSON.stringify(index)}\n`, 'utf8');
+  } catch {}
+  try {
+    mergeLatestNotSaved(root, entry, at);
+  } catch (err: any) {
+    console.error('[DocsFile] could not write not-saved/latest:', err?.message || err);
+  }
+  return result;
+}
+
+/** The not-saved index lines since `sinceMs`, newest first, at most `limit` (reads index files only, never bodies). */
+export function readNotSavedIndex(root: string, opts: { sinceMs: number; limit: number }): NotSavedIndexLine[] {
+  const dir = path.join(root, 'not-saved');
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(dir).filter((f) => /^index-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f));
+  } catch {
+    return [];
+  }
+  names.sort().reverse();
+  const sinceDay = new Date(Number.isFinite(opts.sinceMs) ? opts.sinceMs : 0).toISOString().slice(0, 10);
+  const limit = Math.max(0, Math.floor(opts.limit));
+  const out: NotSavedIndexLine[] = [];
+  for (const name of names) {
+    if (out.length >= limit) break;
+    if (name.slice(6, 16) < sinceDay) break;
+    let rows: string[] = [];
+    try {
+      rows = fs.readFileSync(path.join(dir, name), 'utf8').split('\n');
+    } catch {
+      continue;
+    }
+    for (let i = rows.length - 1; i >= 0 && out.length < limit; i--) {
+      if (!rows[i]) continue;
+      try {
+        const l = JSON.parse(rows[i]);
+        if (isPlainRecord(l) && typeof l.at === 'number' && l.at >= opts.sinceMs) out.push(l as unknown as NotSavedIndexLine);
+      } catch {}
+    }
+  }
+  return out;
+}
+
+/** One refused write as kept in memory: metadata; `body` only when it is on disk nowhere (J2). */
+export interface NotSavedRingEntry {
+  at: number;
+  reason: string;
+  docId?: string;
+  route?: string;
+  bytes: number;
+  file: string | null;
+  body?: string;
+}
+
+/**
+ * The last refused writes in memory (shared by the store and the server; /api/status and the conflicts view). Only
+ * entries whose append failed keep their body, up to `maxBodyBytes` in total: past it the oldest bodies are dropped
+ * first and their metadata kept.
+ */
+export class NotSavedRing {
+  private items: NotSavedRingEntry[] = [];
+  private bodySizes = new Map<NotSavedRingEntry, number>();
+  private bodyTotal = 0;
+  private readonly max: number;
+  private readonly maxBodyBytes: number;
+
+  constructor(opts: { max?: number; maxBodyBytes?: number } = {}) {
+    this.max = Math.max(1, opts.max ?? 200);
+    this.maxBodyBytes = Math.max(0, opts.maxBodyBytes ?? 64 * 1024 * 1024);
+  }
+
+  push(entry: NotSavedRingEntry) {
+    const e: NotSavedRingEntry = { ...entry };
+    if (typeof e.body === 'string') {
+      const size = Buffer.byteLength(e.body, 'utf8');
+      this.bodySizes.set(e, size);
+      this.bodyTotal += size;
+    } else delete e.body;
+    this.items.push(e);
+    while (this.items.length > this.max) this.dropBody(this.items.shift()!);
+    for (let i = 0; i < this.items.length && this.bodyTotal > this.maxBodyBytes; i++) this.dropBody(this.items[i]);
+  }
+
+  private dropBody(e: NotSavedRingEntry) {
+    const size = this.bodySizes.get(e);
+    if (size === undefined) return;
+    this.bodySizes.delete(e);
+    this.bodyTotal -= size;
+    delete e.body;
+  }
+
+  entries(): ReadonlyArray<NotSavedRingEntry> {
+    return this.items.slice();
+  }
+
+  get bodyBytes(): number {
+    return this.bodyTotal;
   }
 }
 

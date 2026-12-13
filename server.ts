@@ -267,9 +267,74 @@ import { DocTombstones } from './server/docTombstones';
 import { currentRequestCtx, originFromCtx, originMiddleware } from './server/docStore/origin';
 import { readDocStoreMode, runBootstrap, startCompareMode } from './server/docStore/wiring';
 import type { ShadowComparer } from './server/docStore/shadow';
+import { setFsFaultInjector } from './server/docStore/fsx';
+// Test mode (sync plan P1.3 §18) and the launcher env (J34)
+import {
+  captureBootEnv,
+  checkTestModeEnv,
+  defaultGuardRoots,
+  dropMainCheckoutStoreDir,
+  faultInjectorFor,
+  installFetchGuard,
+  installFsHardGuard,
+  isLauncherEnvKey,
+  restoreBootEnv,
+  startFaultsPoller,
+  testDataPaths,
+  testDocStoreMode,
+  testGithubApiBase,
+  testModeNumber,
+} from './server/testMode';
 
 // Ensure sufficient libuv I/O worker threads for local + iCloud operations
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '32';
+
+// The launcher's HUELLAS_* and PORT, captured before any .env file is read and put back after them (J34): no file
+// can switch test mode on, move the store or move the port. Test mode (HUELLAS_TEST_MODE=1, §18) runs this server on
+// a copy: it refuses an unsafe setup, then installs the fs and fetch guards before anything below can write or call
+// out (the imports above run first, but none of them writes at load).
+const BOOT_ENV = captureBootEnv(process.env);
+const TEST_MODE = BOOT_ENV.testMode;
+/** Test mode only: the fake GitHub's loopback URL; without it every GitHub path is off. */
+const TEST_GITHUB_API_BASE = testGithubApiBase(process.env);
+if (TEST_MODE) {
+  const check = checkTestModeEnv(process.env, process.cwd());
+  if (!check.ok) {
+    const text = `[TestMode] El modo de prueba no arranca:\n- ${check.problems.join('\n- ')}\n`;
+    try {
+      fs.writeSync(2, text);
+    } catch {
+      console.error(text);
+    }
+    process.exit(1);
+  }
+  installFsHardGuard(defaultGuardRoots(process.cwd(), process.env), (m) => console.error(m));
+  installFetchGuard((m) => console.error(m));
+  const faultsFile = String(process.env.HUELLAS_TEST_FAULTS_FILE || '').trim();
+  if (faultsFile) {
+    startFaultsPoller(faultsFile, (faults) => {
+      setFsFaultInjector(faultInjectorFor(faults));
+      console.log(`[TestMode] fallos de disco: ENOSPC ${faults.enospc.length}, EIO ${faults.eio.length}`);
+    });
+  }
+  console.log(
+    `[TestMode] activo: puerto ${process.env.PORT}, almacén ${process.env.HUELLAS_STORE_DIR}, GitHub ${TEST_GITHUB_API_BASE || 'apagado'}`
+  );
+}
+const testModeSkipped = new Set<string>();
+/** Test mode: every outside effect it turns off logs «[TestMode] omitido <name>» once. */
+function testModeSkip(name: string) {
+  if (testModeSkipped.has(name)) return;
+  testModeSkipped.add(name);
+  console.log(`[TestMode] omitido ${name}`);
+}
+/** Test mode: a route with outside effects answers «modo de prueba» (503 unless told otherwise) and is skipped. */
+function refusedInTestMode(res: express.Response, name: string, status = 503, extra: Record<string, unknown> = {}): boolean {
+  if (!TEST_MODE) return false;
+  testModeSkip(name);
+  res.status(status).json({ ok: false, error: 'modo de prueba', ...extra });
+  return true;
+}
 
 // Load local .env first
 dotenv.config();
@@ -283,6 +348,8 @@ function loadSiblingEnv(envPath: string) {
     if (fs.existsSync(envPath)) {
       const parsed = dotenv.parse(fs.readFileSync(envPath, 'utf8'));
       for (const [k, v] of Object.entries(parsed)) {
+        // HUELLAS_* and PORT come only from the launcher (J34)
+        if (isLauncherEnvKey(k)) continue;
         if (!process.env[k] && v) {
           process.env[k] = v;
         }
@@ -293,8 +360,14 @@ function loadSiblingEnv(envPath: string) {
   }
 }
 
-loadSiblingEnv(path.join(SIBLING_VOXFLOW_DIR, '.env'));
-loadSiblingEnv(path.join(SIBLING_EXTRACTOR_DIR, '.env'));
+// Test mode reads no sibling .env: next to a real checkout they hold real keys.
+if (TEST_MODE) {
+  testModeSkip('.env de VoxFlow y Narration-Timeline-Extractor');
+} else {
+  loadSiblingEnv(path.join(SIBLING_VOXFLOW_DIR, '.env'));
+  loadSiblingEnv(path.join(SIBLING_EXTRACTOR_DIR, '.env'));
+}
+restoreBootEnv(process.env, BOOT_ENV);
 
 process.on('uncaughtException', (err) => {
   console.error('[Huellas Master Server] Uncaught Exception:', err);
@@ -414,8 +487,11 @@ const DATA_DIR = path.join(process.cwd(), 'data');
 const TTS_DIR = path.join(DATA_DIR, 'tts-files');
 const ASSETS_DIR = path.join(DATA_DIR, 'assets');
 const CHUNK_DIR = path.join(os.tmpdir(), 'huellas-master-chunks');
-const DOCS_FILE = path.join(DATA_DIR, 'documentaries.json');
-const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
+// The docs file, its docs/data mirror, the live file, the editor state and the config (sync plan §18): under
+// HUELLAS_TEST_DATA_DIR in test mode when it is set, so a test run never touches the checkout's tracked files.
+const DATA_PATHS = testDataPaths(process.cwd(), process.env);
+const DOCS_FILE = DATA_PATHS.trackedFile;
+const CONFIG_FILE = DATA_PATHS.configFile;
 const CUSTOM_VOICES_FILE = path.join(DATA_DIR, 'custom_voices.json');
 // Safe reads and backups of DOCS_FILE (server/docsFile.ts, server/docBackups.ts). A server started from a
 // worktree keeps its backups apart, so the real server never falls back to another checkout's copy.
@@ -426,7 +502,18 @@ const IS_MAIN_CHECKOUT = (() => {
     return false;
   }
 })();
-const HUELLAS_STORE_ROOT = IS_MAIN_CHECKOUT
+// J34: outside test mode the main checkout always uses the default store root (a stray HUELLAS_STORE_DIR would open a
+// second store); the value is dropped from the env so every reader agrees.
+const IGNORED_STORE_DIR = dropMainCheckoutStoreDir(process.env, {
+  isMainCheckout: IS_MAIN_CHECKOUT,
+  testMode: TEST_MODE,
+  defaultRoot: getHuellasStoreRoot({}),
+});
+if (IGNORED_STORE_DIR) {
+  console.warn(`[DocStore] HUELLAS_STORE_DIR ignorado en el checkout principal (se usa la carpeta de siempre): ${IGNORED_STORE_DIR}`);
+}
+// Test mode: HUELLAS_STORE_DIR is the store root itself, without the worktrees/<name> level (§18).
+const HUELLAS_STORE_ROOT = IS_MAIN_CHECKOUT || TEST_MODE
   ? getHuellasStoreRoot()
   : path.join(getHuellasStoreRoot(), 'worktrees', path.basename(process.cwd()));
 const docBackups = new DocBackups(HUELLAS_STORE_ROOT);
@@ -438,7 +525,8 @@ const docTombstones = new DocTombstones(
 /** The local docs/data copy last written by writeDocumentaries (skips re-reading the 9 MB file when unchanged). */
 let lastWrittenPublicDocsJson = '';
 // sync.docStore in data/config.json, read once at boot: 'off' (default) | 'compare' (P1.2) | 'on' (from P1.3).
-const DOC_STORE_MODE = readDocStoreMode(path.join(process.cwd(), 'data', 'config.json'));
+// Test mode: HUELLAS_DOC_STORE_MODE replaces it (§18).
+const DOC_STORE_MODE = testDocStoreMode(process.env) ?? readDocStoreMode(CONFIG_FILE);
 /** Compare mode: a shadow store fed every legacy write logs any byte difference (doc-store/shadow/). */
 let docShadow: ShadowComparer | null = null;
 let docStoreStartError = '';
@@ -466,10 +554,14 @@ const docsFileGuard = new DocsFileGuard(DOCS_FILE, {
   ),
 });
 
-// One macOS notification for problems the owner must know about (only the real server, never a worktree's).
+// One macOS notification for problems the owner must know about (only the real server: a worktree's or a test-mode
+// server's alerts go to its log only, §13, §18).
 function notifyOwnerOnMac(text: string) {
-  if (!IS_MAIN_CHECKOUT) return;
   const safe = String(text).replace(/["\\\n\r]/g, ' ').slice(0, 220);
+  if (!IS_MAIN_CHECKOUT || TEST_MODE) {
+    console.error(`[OwnerAlert] ${safe}`);
+    return;
+  }
   try {
     execFile('osascript', ['-e', `display notification "${safe}" with title "Huellas Master — Datos" sound name "Basso"`], () => {});
   } catch {}
@@ -482,14 +574,16 @@ for (const dir of [DATA_DIR, TTS_DIR, ASSETS_DIR, CHUNK_DIR]) {
   }
 }
 
-// Seed config.json & custom_voices.json from VoxFlow if not yet created locally
+// Seed config.json & custom_voices.json from VoxFlow if not yet created locally (never in test mode: next to a real
+// checkout the VoxFlow config holds real keys, §18)
+if (TEST_MODE) testModeSkip('config de VoxFlow');
 try {
   const voxConfig = path.join(SIBLING_VOXFLOW_DIR, 'data', 'config.json');
-  if (!fs.existsSync(CONFIG_FILE) && fs.existsSync(voxConfig)) {
+  if (!TEST_MODE && !fs.existsSync(CONFIG_FILE) && fs.existsSync(voxConfig)) {
     fs.copyFileSync(voxConfig, CONFIG_FILE);
   }
   const voxVoices = path.join(SIBLING_VOXFLOW_DIR, 'data', 'custom_voices.json');
-  if (!fs.existsSync(CUSTOM_VOICES_FILE) && fs.existsSync(voxVoices)) {
+  if (!TEST_MODE && !fs.existsSync(CUSTOM_VOICES_FILE) && fs.existsSync(voxVoices)) {
     fs.copyFileSync(voxVoices, CUSTOM_VOICES_FILE);
   }
 } catch (e) {
@@ -949,8 +1043,12 @@ function readDocumentaries(): any[] {
 const GITHUB_OWNER = 'raydelw-a11y';
 const GITHUB_REPO = 'Huellas-Master';
 const GITHUB_BRANCH = 'main';
+/** Every GitHub API call starts here; only test mode with a loopback HUELLAS_GITHUB_API_BASE points elsewhere (§7). */
+const GITHUB_REPO_API = `${TEST_GITHUB_API_BASE || 'https://api.github.com'}/repos/${GITHUB_OWNER}/${GITHUB_REPO}`;
 
 function getLocalGitHubToken(): string {
+  // Test mode never reads the config, the env or the keychain: a dummy token for the fake GitHub, none without it.
+  if (TEST_MODE) return TEST_GITHUB_API_BASE ? 'test-mode-fake-token' : '';
   try {
     if (fs.existsSync(CONFIG_FILE)) {
       const cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
@@ -1154,8 +1252,10 @@ let atomicWriteSeq = 0;
 // Files under data/ (the documentaries and the other app data) get temp file + fsync + rename + directory
 // fsync (server/docsFile.ts), so a crash never leaves half a file. Files elsewhere (iCloud folders, written on
 // many saves) keep the plain temp file + rename: an fsync there can stall on the iCloud file provider.
+// (Test mode: the data/ folder of HUELLAS_TEST_DATA_DIR too, so the docs file is written as in production.)
 function writeFileAtomicUtf8(targetPath: string, content: string) {
-  if (path.resolve(targetPath).startsWith(DATA_DIR + path.sep)) {
+  const resolved = path.resolve(targetPath);
+  if (resolved.startsWith(DATA_DIR + path.sep) || resolved.startsWith(path.dirname(DATA_PATHS.trackedFile) + path.sep)) {
     writeAtomicDurable(targetPath, content);
     return;
   }
@@ -1628,9 +1728,9 @@ function writeDocumentaries(list: any[], skipCloudPush = false): any[] | null {
   try {
     // The GitHub Pages copy is the same bytes GitHub gets (no heavy media, portable URLs): the build no longer
     // rewrites it (scripts/sync-public-docs-json.mjs), so this keeps Gate 5 J4/J5 holding.
-    const docsDataDir = path.join(process.cwd(), 'docs', 'data');
+    const docsDataDir = path.dirname(DATA_PATHS.mirrorFile);
     if (fs.existsSync(docsDataDir) && Array.isArray(sanitizedList)) {
-      const docsTarget = path.join(docsDataDir, 'documentaries.json');
+      const docsTarget = DATA_PATHS.mirrorFile;
       // One pass (the list is already sanitized), with the strip mode taken from the full JSON's size.
       const publicJson = buildPublicDocsJson(sanitizedList, { alreadySanitized: true, fullLength: jsonStr.length });
       if (publicJson !== lastWrittenPublicDocsJson || !fs.existsSync(docsTarget)) {
@@ -1749,7 +1849,8 @@ let githubPushTimer: NodeJS.Timeout | null = null;
 // Automatic pushes are spaced out: every commit starts a GitHub Pages deployment, and deployments that
 // arrive one on top of another cancel each other, so a new version of the page took minutes to go live.
 // The first change after a quiet minute still goes up 2.5 s later; changes made right after it go together.
-const GITHUB_AUTO_PUSH_MIN_GAP_MS = 60000;
+// (Test mode: HUELLAS_TEST_PUSH_GAP_MS may replace the gap, §18.)
+const GITHUB_AUTO_PUSH_MIN_GAP_MS = testModeNumber(process.env, 'HUELLAS_TEST_PUSH_GAP_MS') ?? 60000;
 let githubLastAutoPushAt = 0;
 // «Push pending» marker: a push scheduled before a restart is not lost. The marker is written when a push is
 // scheduled and removed when it succeeds; at boot, an existing marker schedules one push after the first pull.
@@ -1791,7 +1892,7 @@ async function getServerGitHubFileSha(filePath: string, token: string): Promise<
   try {
     const dirPath = filePath.includes('/') ? filePath.split('/').slice(0, -1).join('/') : '';
     const fileName = filePath.split('/').pop() || filePath;
-    const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${dirPath}?ref=${GITHUB_BRANCH}&t=${Date.now()}`;
+    const url = `${GITHUB_REPO_API}/contents/${dirPath}?ref=${GITHUB_BRANCH}&t=${Date.now()}`;
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
       'User-Agent': 'HuellasMaster-Studio',
@@ -2888,7 +2989,7 @@ async function fetchRemoteDocsBlobFromTree(
   remoteUnreadable?: boolean;
 }> {
   const refRes = await fetch(
-    `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/ref/heads/${GITHUB_BRANCH}?t=${Date.now()}`,
+    `${GITHUB_REPO_API}/git/ref/heads/${GITHUB_BRANCH}?t=${Date.now()}`,
     { headers }
   );
   if (refRes.status === 404) {
@@ -2903,7 +3004,7 @@ async function fetchRemoteDocsBlobFromTree(
     throw new Error('Git ref response missing HEAD commit SHA');
   }
   const commitRes = await fetch(
-    `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/commits/${latestCommitSha}?t=${Date.now()}`,
+    `${GITHUB_REPO_API}/git/commits/${latestCommitSha}?t=${Date.now()}`,
     { headers }
   );
   if (!commitRes.ok) {
@@ -2915,7 +3016,7 @@ async function fetchRemoteDocsBlobFromTree(
     throw new Error('Git commit response missing tree SHA');
   }
   const treeRes = await fetch(
-    `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/trees/${baseTreeSha}?recursive=1&t=${Date.now()}`,
+    `${GITHUB_REPO_API}/git/trees/${baseTreeSha}?recursive=1&t=${Date.now()}`,
     { headers }
   );
   if (!treeRes.ok) {
@@ -2942,7 +3043,7 @@ async function fetchRemoteDocsBlobFromTree(
     return { latestCommitSha, baseTreeSha, remoteList: [], remoteRawText: null, remoteTtsFiles };
   }
   const blobRes = await fetch(
-    `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${entry.sha}?t=${Date.now()}`,
+    `${GITHUB_REPO_API}/git/blobs/${entry.sha}?t=${Date.now()}`,
     {
       headers: {
         Accept: 'application/vnd.github.raw+json',
@@ -3011,7 +3112,7 @@ async function fetchRemoteTombstonesFromTree(treeData: any, token: string): Prom
   remoteTombstonesShas = shas;
   const sha = shas['data/doc-tombstones.json'];
   if (!sha || sha === lastIngestedRemoteTombstonesSha) return null;
-  const res = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${sha}`, {
+  const res = await fetch(`${GITHUB_REPO_API}/git/blobs/${sha}`, {
     headers: {
       Accept: 'application/vnd.github.raw+json',
       Authorization: `token ${token}`,
@@ -3065,7 +3166,7 @@ async function buildTombstonesTreeEntries(
   if (TOMBSTONES_PATHS.every((p) => remoteTombstonesShas[p] === sha)) return [];
   // A failed upload never holds back the documentaries: the file differs, so the next push tries it again.
   try {
-    const blobRes = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs`, {
+    const blobRes = await fetch(`${GITHUB_REPO_API}/git/blobs`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ content: json, encoding: 'utf-8' }),
@@ -3156,7 +3257,7 @@ async function uploadVoiceFileBlobToGitHub(
   const cached = voiceSyncBlobShaCache.get(file.cacheKey);
   if (cached) return cached;
   const bytes = await fsp.readFile(file.localPath);
-  const res = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs`, {
+  const res = await fetch(`${GITHUB_REPO_API}/git/blobs`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ content: bytes.toString('base64'), encoding: 'base64' }),
@@ -3301,7 +3402,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         ];
         if (!docsJsonUnchanged) {
           const blobRes = await fetch(
-            `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs`,
+            `${GITHUB_REPO_API}/git/blobs`,
             {
               method: 'POST',
               headers,
@@ -3323,7 +3424,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         }
 
         const treeRes = await fetch(
-          `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/trees`,
+          `${GITHUB_REPO_API}/git/trees`,
           {
             method: 'POST',
             headers,
@@ -3342,7 +3443,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         }
 
         const newCommitRes = await fetch(
-          `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/commits`,
+          `${GITHUB_REPO_API}/git/commits`,
           {
             method: 'POST',
             headers,
@@ -3368,7 +3469,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         }
 
         const patchRes = await fetch(
-          `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/refs/heads/${GITHUB_BRANCH}`,
+          `${GITHUB_REPO_API}/git/refs/heads/${GITHUB_BRANCH}`,
           {
             method: 'PATCH',
             headers,
@@ -3422,6 +3523,8 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
 }
 
 app.get('/api/cloud/setup-link', (req, res) => {
+  // It hands out the GitHub token and the Gemini keys: never in test mode (§18)
+  if (refusedInTestMode(res, 'enlace de configuración (/api/cloud/setup-link)', 404)) return;
   const g = getSavedGeminiKey();
   const h = getLocalGitHubToken();
   // (x: the extra voice keys, so the page opened with this link can also move on when the main one hits its cap)
@@ -3553,6 +3656,10 @@ const DOC_FOLDER_SUBFOLDERS = [
   '07_Viral_Clips',
 ];
 function createNewDocumentaryFolder(rawName: string): { folderName: string; folderPath: string } | null {
+  if (TEST_MODE) {
+    testModeSkip('carpeta nueva del documental en iCloud');
+    return null;
+  }
   const icloudVideosDir =
     '/Users/raydelsantana/Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Videos';
   try {
@@ -6779,6 +6886,8 @@ async function runFaceScan(docId: string, force: boolean, job: FaceScanJob) {
   }
 }
 app.post('/api/clip-faces/scan', (req, res) => {
+  // swiftc builds the detector into the shared ~/Library/Caches: never in test mode (§18)
+  if (refusedInTestMode(res, 'escaneo de caras')) return;
   const docId = String(req.body?.docId || '');
   if (!docId) {
     res.status(400).json({ ok: false, error: 'Falta docId.' });
@@ -6986,6 +7095,7 @@ Return EXCLUSIVELY a valid JSON object:
 // NATIVE FOLDER PICKER & AUTO-DOWNLOAD SAVER FOR APPROVED GOOGLE FLOW VIDEOS
 // ============================================================================
 app.post('/api/system/pick-folder', async (_req, res) => {
+  if (refusedInTestMode(res, 'selector de carpetas (osascript)', 503, { cancelled: true })) return;
   try {
     const { execFile } = await import('child_process');
     const defaultVideosDir =
@@ -7904,6 +8014,7 @@ app.post('/api/flow/save-asset-to-folder', async (req, res) => {
 // ITEM 6: EXPORT ALL PROJECT FILES INTO ORGANIZED SUBFOLDERS INSIDE THE ROOT FOLDER
 // ============================================================================
 app.post('/api/project/export-organized-package', async (req, res) => {
+  if (refusedInTestMode(res, 'exportación del paquete a la carpeta del documental')) return;
   try {
     const {
       folderPath,
@@ -8427,7 +8538,7 @@ function buildFoleyLevelVolumeFilter(
   return `volume='${expr}':eval=frame`;
 }
 
-const EDITOR_CLIENT_STATE_FILE = path.join(process.cwd(), 'data', 'editor-client-state.json');
+const EDITOR_CLIENT_STATE_FILE = DATA_PATHS.editorStateFile;
 
 app.post('/api/editor/sync-client-state', (req, res) => {
   try {
@@ -9022,6 +9133,8 @@ app.post('/api/lang-versions/base', (req, res) => {
 });
 
 app.post('/api/editor/render-ffmpeg', async (req, res) => {
+  // ffmpeg writes into the documentary's iCloud folder or ~/Downloads (a child process the fs guard cannot stop)
+  if (refusedInTestMode(res, 'exportación con FFmpeg')) return;
   const startedAt = Date.now();
   let render8KRequested = false;
   const workDir = path.join(os.tmpdir(), `huellas_ffmpeg_render_${startedAt}${req.body?.viralMasterExport ? '_viral' : ''}`);
@@ -12190,7 +12303,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
       error8K: render8KRequested,
     };
     console.error('Error en renderizado nativo FFmpeg:', err);
-    if (render8KRequested) {
+    if (render8KRequested && !TEST_MODE) {
       // 8K export failed: raise a macOS alert with sound so it is noticed even if the editor tab is hidden.
       const alertText = String(err?.message || 'La exportación 8K falló.').replace(/["\\\n\r]/g, ' ').slice(0, 220);
       execFile(
@@ -13475,6 +13588,7 @@ app.get('/api/flow/cloud-files-status', (req, res) => {
 });
 
 app.post('/api/flow/cloud-files-download', (req, res) => {
+  if (refusedInTestMode(res, 'descarga de iCloud (brctl)')) return;
   try {
     if (process.platform !== 'darwin') {
       res.status(400).json({ ok: false, error: 'La descarga de iCloud solo funciona en la Mac.' });
@@ -14439,6 +14553,11 @@ function listIcloudVideosDirCached(icloudVideosDir: string): string[] {
 let icloudDriveProbePromise: Promise<boolean> | null = null;
 
 function probeIcloudDriveReadyAsync(icloudVideosDir: string): Promise<boolean> {
+  // Test mode never reads iCloud: it is never ready (§18)
+  if (TEST_MODE) {
+    testModeSkip('sondeo de iCloud');
+    return Promise.resolve(false);
+  }
   if (icloudDriveVerifiedReady) return Promise.resolve(true);
   if (icloudDriveProbePromise) return icloudDriveProbePromise;
   const now = Date.now();
@@ -15707,6 +15826,8 @@ async function streamFromCachedFd(
 }
 
 app.get('/api/flow/list-folder-media', async (req, res) => {
+  // It can start the background 4K pipeline (ffmpeg in the documentary's folder): never in test mode (§18)
+  if (refusedInTestMode(res, 'lista de medios de la carpeta (clips 4K)')) return;
   try {
     const reqDocId = String(req.query.docId || '').trim();
     let folderPath = String(req.query.folderPath || '');
@@ -19013,6 +19134,10 @@ function triggerAutonomousClips4kForFolder(
   docTitle = '',
   triggerSource: Clips4kPipelineTriggerSource = 'watcher'
 ) {
+  if (TEST_MODE) {
+    testModeSkip('clips 4K automáticos');
+    return;
+  }
   if (!resolvedRoot || !fs.existsSync(resolvedRoot)) return;
   rememberWatchedStage6Folder(resolvedRoot, docTitle);
   void runClips4kPipelineCore({
@@ -19282,14 +19407,19 @@ async function runAutonomousClipsWatcherTick() {
   }
 }
 
-setInterval(() => {
-  void runAutonomousClipsWatcherTick();
-}, 3500);
-setTimeout(() => {
-  void runAutonomousClipsWatcherTick();
-}, 2000);
+if (TEST_MODE) {
+  testModeSkip('vigilante de clips 4K');
+} else {
+  setInterval(() => {
+    void runAutonomousClipsWatcherTick();
+  }, 3500);
+  setTimeout(() => {
+    void runAutonomousClipsWatcherTick();
+  }, 2000);
+}
 
 app.post('/api/flow/process-clips-pipeline', async (req, res) => {
+  if (refusedInTestMode(res, 'proceso de clips 4K')) return;
   const result = await runClips4kPipelineCore({
     ...(req.body || {}),
     triggerSource: 'manual',
@@ -20628,6 +20758,10 @@ function syncPromptsClipsFlowTxtForBrollClip(
   clipNumber: number,
   updatedImagePrompt: string
 ): void {
+  if (TEST_MODE) {
+    testModeSkip('Prompts_Clips_Flow.txt en la carpeta del documental');
+    return;
+  }
   const candidateDirs = ['01_Guion_y_SEO', '04_Prompts_Flow'];
   for (const dir of candidateDirs) {
     const promptsFile = path.join(resolvedRoot, dir, 'Prompts_Clips_Flow.txt');
@@ -20653,6 +20787,10 @@ function syncFullPromptsClipsFlowTxt(
   resolvedRoot: string,
   rawClipsText: string
 ): void {
+  if (TEST_MODE) {
+    testModeSkip('Prompts_Clips_Flow.txt en la carpeta del documental');
+    return;
+  }
   if (!resolvedRoot || !rawClipsText || !fs.existsSync(resolvedRoot)) return;
   const candidateDirs = ['01_Guion_y_SEO', '04_Prompts_Flow'];
   for (const dir of candidateDirs) {
@@ -24716,14 +24854,19 @@ function saveAnalyzedVideosLibrary(list: AnalyzedVideoLibraryEntry[]): void {
 }
 
 // On start: clean the library (made-up seed comments) and refresh both public copies without @handles
-try {
-  writePublicAnalyzedVideosLibraryCopy(loadAnalyzedVideosLibrary());
-} catch {}
-try {
-  if (fs.existsSync(HUELLAS_CHANNEL_COMMENTS_CACHE_FILE)) {
-    writePublicChannelCommentsCopy(JSON.parse(fs.readFileSync(HUELLAS_CHANNEL_COMMENTS_CACHE_FILE, 'utf8')));
-  }
-} catch {}
+// (not in test mode: they rewrite tracked files of the checkout, §18)
+if (TEST_MODE) {
+  testModeSkip('copias públicas de la biblioteca de videos y comentarios');
+} else {
+  try {
+    writePublicAnalyzedVideosLibraryCopy(loadAnalyzedVideosLibrary());
+  } catch {}
+  try {
+    if (fs.existsSync(HUELLAS_CHANNEL_COMMENTS_CACHE_FILE)) {
+      writePublicChannelCommentsCopy(JSON.parse(fs.readFileSync(HUELLAS_CHANNEL_COMMENTS_CACHE_FILE, 'utf8')));
+    }
+  } catch {}
+}
 
 function classifyQuestionsAndSuggestionsHeuristic(comments: YoutubeExtractedComment[]): {
   questions: string[];
@@ -24956,6 +25099,10 @@ function enqueueVideoAnalysisGeminiOrder(v: {
  * order). Also ends analyses that never came back. Runs on start, on every result and every minute.
  */
 function pumpVideoAnalysisQueue(): void {
+  if (TEST_MODE) {
+    testModeSkip('cola de análisis de videos de YouTube');
+    return;
+  }
   try {
     const library = loadAnalyzedVideosLibrary();
     let changed = false;
@@ -25594,7 +25741,9 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
     process.kill(process.pid, sig);
   });
 }
-(function sweepOpticalFlowLeftovers() {
+// Called from the listen callback, not at module load (sync plan P1.3, J32): a second server that cannot bind exits
+// before it can sweep the pieces of a bake the running server owns. Never in test mode (J22).
+function sweepOpticalFlowLeftovers() {
   try {
     const out = String(execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }));
     for (const line of out.split('\n')) {
@@ -25626,7 +25775,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
       if (name.startsWith(OPTICAL_FLOW_PARTS_PREFIX)) removeOpticalFlowPartsDir(path.join(os.tmpdir(), name));
     }
   } catch {}
-})();
+}
 /** Unfinished files of earlier bakes in a cache folder (a restart cut them): nothing reads them again. */
 function removeStaleOpticalFlowTmpFiles(cacheDir: string) {
   try {
@@ -27796,6 +27945,11 @@ const viralPublicCopyHash = (json: string): string =>
     .update(json.replace(/"savedAt":\d+,/, '').replace(/"selectedClipId":"[^"]*","selectedClipAt":\d+,/, ''))
     .digest('hex');
 async function pushViralPublicCopy(docId: string): Promise<void> {
+  // Test mode: neither the local docs/data copy (a tracked file) nor GitHub (§18)
+  if (TEST_MODE) {
+    testModeSkip('copias de textos de Viral Clips (docs/data y GitHub)');
+    return;
+  }
   try {
     const content = buildViralPublicCopy(docId);
     if (!content) return;
@@ -27814,7 +27968,7 @@ async function pushViralPublicCopy(docId: string): Promise<void> {
       'Content-Type': 'application/json',
       'User-Agent': 'HuellasMaster-Studio',
     };
-    const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${repoPath}`;
+    const apiUrl = `${GITHUB_REPO_API}/contents/${repoPath}`;
     let sha: string | undefined;
     const getRes = await fetch(`${apiUrl}?ref=${GITHUB_BRANCH}&t=${Date.now()}`, { headers });
     if (getRes.ok) {
@@ -27858,19 +28012,23 @@ function scheduleViralPublicCopy(docId: string, delayMs = 120000): void {
   );
 }
 // Lists saved before this copy existed get theirs shortly after the server starts
-setTimeout(() => {
-  try {
-    if (!fs.existsSync(VIRAL_SAVED_DIR)) return;
-    fs.readdirSync(VIRAL_SAVED_DIR)
-      .filter((n) => n.endsWith('.json'))
-      .forEach((n, i) => {
-        try {
-          const docId = String(JSON.parse(fs.readFileSync(path.join(VIRAL_SAVED_DIR, n), 'utf8'))?.docId || '');
-          if (docId) scheduleViralPublicCopy(docId, 5000 + i * 4000);
-        } catch {}
-      });
-  } catch {}
-}, 60000);
+if (TEST_MODE) {
+  testModeSkip('copias de textos de Viral Clips (docs/data y GitHub)');
+} else {
+  setTimeout(() => {
+    try {
+      if (!fs.existsSync(VIRAL_SAVED_DIR)) return;
+      fs.readdirSync(VIRAL_SAVED_DIR)
+        .filter((n) => n.endsWith('.json'))
+        .forEach((n, i) => {
+          try {
+            const docId = String(JSON.parse(fs.readFileSync(path.join(VIRAL_SAVED_DIR, n), 'utf8'))?.docId || '');
+            if (docId) scheduleViralPublicCopy(docId, 5000 + i * 4000);
+          } catch {}
+        });
+    } catch {}
+  }, 60000);
+}
 
 app.get('/api/viral-clips/saved', (req, res) => {
   try {
@@ -29579,6 +29737,7 @@ app.get('/api/viral-clips/lang-transcript', async (req, res) => {
 
 // 3b. Pide a iCloud que descargue en esta Mac el video maestro de un documental (para Viral Clips)
 app.post('/api/viral-clips/download-master', (req, res) => {
+  if (refusedInTestMode(res, 'descarga de iCloud (brctl)')) return;
   try {
     if (process.platform !== 'darwin') {
       return res.status(400).json({ ok: false, error: 'La descarga de iCloud solo funciona en la Mac.' });
@@ -30231,9 +30390,13 @@ const viralFramesCache = new Map<string, { at: number; infos: Array<ViralFrameIn
 // The same question asked again while it is being answered (the page asks on every open) shares the answer
 const viralFramesInFlight = new Map<string, Promise<Array<ViralFrameInfo | null>>>();
 // The detector is compiled once (about half a minute): do it shortly after start, not during the first export
-setTimeout(() => {
-  void ensureViralFaceDetector(VIRAL_FACE_BIN_DIR);
-}, 20000);
+if (TEST_MODE) {
+  testModeSkip('detector de caras de Viral Clips');
+} else {
+  setTimeout(() => {
+    void ensureViralFaceDetector(VIRAL_FACE_BIN_DIR);
+  }, 20000);
+}
 interface ViralClipFrameSource {
   sourceVideoPath: string;
   sourceIsViralMaster: boolean;
@@ -33006,10 +33169,14 @@ function tickViralTramos() {
     return;
   }
 }
-setInterval(() => {
-  if ([...viralRenderJobs.values()].some((j) => j.status === 'waiting_master')) pumpViralRenderQueue();
-  else tickViralTramos();
-}, 4000);
+if (TEST_MODE) {
+  testModeSkip('cola de renderizado de Viral Clips');
+} else {
+  setInterval(() => {
+    if ([...viralRenderJobs.values()].some((j) => j.status === 'waiting_master')) pumpViralRenderQueue();
+    else tickViralTramos();
+  }, 4000);
+}
 
 /** «clip 3» for a stretch of a documentary, from its saved list ('' when it matches none). */
 function viralClipNameForParts(docId: string, parts: RenderTimeRange[]): string {
@@ -34182,6 +34349,11 @@ function viralTrailerPublished(docId: string): { published: boolean; publishedAt
 // their copy buttons, as with every viral clip.
 const viralTrailerPublicCopyTimers = new Map<string, NodeJS.Timeout>();
 async function pushViralTrailerPublicCopy(tid: string): Promise<void> {
+  // Test mode: neither the local docs/data copy (a tracked file) nor GitHub (§18)
+  if (TEST_MODE) {
+    testModeSkip('copias de textos del tráiler (docs/data y GitHub)');
+    return;
+  }
   try {
     const texts = viralTrailerTexts(tid);
     if (!texts.socialCaption && !texts.pinnedComment) return;
@@ -34205,7 +34377,7 @@ async function pushViralTrailerPublicCopy(tid: string): Promise<void> {
       'Content-Type': 'application/json',
       'User-Agent': 'HuellasMaster-Studio',
     };
-    const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/docs/data/${fileName}`;
+    const apiUrl = `${GITHUB_REPO_API}/contents/docs/data/${fileName}`;
     let sha: string | undefined;
     const getRes = await fetch(`${apiUrl}?ref=${GITHUB_BRANCH}&t=${Date.now()}`, { headers });
     if (getRes.ok) {
@@ -36365,19 +36537,23 @@ function failViralTrailerSongOrder(tid: string, why: string) {
   }
   console.warn(`[Tráiler] Canción de ${tid}: ${why}`);
 }
-setInterval(() => {
-  const now = Date.now();
-  for (const o of viralTrailerSongOrders.values()) {
-    if (!o.claimedAt && now - o.createdAt > VIRAL_TRAILER_SONG_CLAIM_MS) {
-      failViralTrailerSongOrder(
-        o.tid,
-        'Ninguna Mac tomó el pedido de la canción: abre Huellas Master en Chrome de la Mac (con la extensión de Huellas) y vuelve a pulsar «Vista previa».'
-      );
-    } else if (o.claimedAt && now - o.claimedAt > VIRAL_TRAILER_SONG_DELIVER_MS) {
-      failViralTrailerSongOrder(o.tid, 'Suno no entregó la canción a tiempo. Vuelve a pulsar «Vista previa».');
+if (TEST_MODE) {
+  testModeSkip('vencimiento de pedidos de canciones del tráiler');
+} else {
+  setInterval(() => {
+    const now = Date.now();
+    for (const o of viralTrailerSongOrders.values()) {
+      if (!o.claimedAt && now - o.createdAt > VIRAL_TRAILER_SONG_CLAIM_MS) {
+        failViralTrailerSongOrder(
+          o.tid,
+          'Ninguna Mac tomó el pedido de la canción: abre Huellas Master en Chrome de la Mac (con la extensión de Huellas) y vuelve a pulsar «Vista previa».'
+        );
+      } else if (o.claimedAt && now - o.claimedAt > VIRAL_TRAILER_SONG_DELIVER_MS) {
+        failViralTrailerSongOrder(o.tid, 'Suno no entregó la canción a tiempo. Vuelve a pulsar «Vista previa».');
+      }
     }
-  }
-}, 15000);
+  }, 15000);
+}
 app.get('/api/viral-clips/trailer/song-orders', (_req, res) => {
   res.json({
     ok: true,
@@ -37873,6 +38049,10 @@ async function checkAndSendInstagramAutoDms(): Promise<{
   sentCount: number;
   details: string[];
 }> {
+  if (TEST_MODE) {
+    testModeSkip('mensajes directos de Instagram');
+    return { checkedCount: 0, sentCount: 0, details: [] };
+  }
   const store = loadViralStore();
   if (!store.igUserId || !store.accessToken || !store.autoDm.enabled) {
     return { checkedCount: 0, sentCount: 0, details: [] };
@@ -38155,13 +38335,17 @@ function ensureIcloudVideoFoldersInitialized() {
     isInitializingIcloudFolders = false;
   });
 }
-ensureIcloudVideoFoldersInitialized();
-setInterval(ensureIcloudVideoFoldersInitialized, 15000);
+// The first call and the 15 s interval run from the listen callback (sync plan P1.3 §1, §10): they read the docs,
+// which must not happen before the boot has chosen the docs file.
 
 // Background interval every 45s to auto-reply to new Reel comments with the clickable link
-setInterval(() => {
-  checkAndSendInstagramAutoDms().catch(() => {});
-}, 45000);
+if (TEST_MODE) {
+  testModeSkip('mensajes directos de Instagram');
+} else {
+  setInterval(() => {
+    checkAndSendInstagramAutoDms().catch(() => {});
+  }, 45000);
+}
 
 const REMOTE_MAC_RELAY_URL = 'https://ntfy.sh/huellas_master_mac_relay_v77_9a8b7c';
 const REMOTE_MAC_ACK_URL = 'https://ntfy.sh/huellas_master_mac_ack_v77_9a8b7c';
@@ -38189,6 +38373,10 @@ const processedRemoteCommandIds = new PersistedIdSet(
 );
 
 function publishRemoteMacAck(payload: Record<string, any>) {
+  if (TEST_MODE) {
+    testModeSkip('aviso de la Mac por ntfy (ACK)');
+    return;
+  }
   fetch(REMOTE_MAC_ACK_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -38204,6 +38392,8 @@ function performMacFolderRenameCore(params: {
   commandId?: string;
   enqueueGeminiRename?: boolean;
 }) {
+  // Test mode never renames folders (§18)
+  if (TEST_MODE) throw new Error('Modo de prueba: no se renombran carpetas.');
   const { docId, newName, oldFolderPath, oldFolderName, commandId, enqueueGeminiRename = true } = params;
   const rawTrimmed = String(newName || '').trim();
   if (!rawTrimmed) {
@@ -38559,6 +38749,11 @@ let lastHuellasAppWindowPollAt = 0;
 
 function runAppleScriptInRunningChromiumBrowsers(buildScriptForBrowser: (browserApp: string) => string) {
   if (process.platform !== 'darwin') return;
+  // Test mode never drives the owner's Chrome (wake, reload, window clean-up, §18)
+  if (TEST_MODE) {
+    testModeSkip('AppleScript en Chrome');
+    return;
+  }
   const candidateBrowsers = [
     'Google Chrome',
     'Brave Browser',
@@ -38663,7 +38858,8 @@ function autoReloadChromeExtensionIfChanged() {
     wakeExtensionInHuellasAppBrowser(true);
   } catch {}
 }
-if (process.platform === 'darwin' && process.env.RENDER !== 'true') {
+if (TEST_MODE) testModeSkip('recarga automática de la extensión');
+else if (process.platform === 'darwin' && process.env.RENDER !== 'true') {
   setTimeout(autoReloadChromeExtensionIfChanged, 15000);
   setInterval(autoReloadChromeExtensionIfChanged, 10000);
 }
@@ -40105,7 +40301,9 @@ async function startRemoteMacRelayStream() {
     await new Promise((r) => setTimeout(r, 8000));
   }
 }
-startRemoteMacRelayStream();
+// Test mode never listens to the public ntfy topic (it carries rename and Gemini orders for the real Mac, §18)
+if (TEST_MODE) testModeSkip('relevo ntfy de la Mac');
+else startRemoteMacRelayStream();
 
 let lastCheckedGitHubDocsSha = '';
 let gitHubDocsPullRetryAfterMs = 0;
@@ -40187,7 +40385,9 @@ async function checkGitHubRemoteRenameCommands() {
     isCheckingGitHubDocsSha = false;
   }
 }
-setInterval(checkGitHubRemoteRenameCommands, 4500);
+// Test mode runs the tick only against the fake GitHub (§18)
+if (TEST_MODE && !TEST_GITHUB_API_BASE) testModeSkip('vigilante de GitHub (sin GitHub de prueba)');
+else setInterval(checkGitHubRemoteRenameCommands, 4500);
 
 app.post('/api/gemini-web/ask-external-claim', (req, res) => {
   const id = String(req.body?.id || '').trim();
@@ -41091,8 +41291,9 @@ app.post('/api/extension/reload', (_req, res) => {
   });
 });
 
-// Setup Flow PC (Agent) isolated desktop container manager + KasmVNC proxy + 5G tunnel
-const flowPcManager = createFlowPcManager(
+// Setup Flow PC (Agent) isolated desktop container manager + KasmVNC proxy + 5G tunnel. Never constructed in test
+// mode: tunnel, envelope push and the scanner of the shared staging folder (§18).
+const flowPcManager = TEST_MODE ? null : createFlowPcManager(
   {
     dataDir: DATA_DIR,
     resolveLocalDocumentaryFolder,
@@ -41116,9 +41317,17 @@ const flowPcManager = createFlowPcManager(
   },
   PORT
 );
-flowCapEarlyHandler = flowPcManager.earlyMiddleware;
-ensureHealthyMediaTunnelRef = flowPcManager.ensureHealthyMediaTunnel;
-flowPcManager.registerRoutes(app);
+if (flowPcManager) {
+  flowCapEarlyHandler = flowPcManager.earlyMiddleware;
+  ensureHealthyMediaTunnelRef = flowPcManager.ensureHealthyMediaTunnel;
+  flowPcManager.registerRoutes(app);
+} else {
+  testModeSkip('flow-pc (túnel, sobre cifrado, carpeta de descargas compartida)');
+  // The manager's own listeners (flowPcManager.ts: once SIGTERM / SIGINT → exit 0), so a stop in test mode takes
+  // production's exit path and the 'exit' listeners run (J8).
+  process.once('SIGTERM', () => process.exit(0));
+  process.once('SIGINT', () => process.exit(0));
+}
 
 // Serve only the AES-256-GCM encrypted media bridge tunnel envelope cleanly (no directory listing)
 app.get('/data/flow_pc_tunnel.enc.json', (_req, res) => {
@@ -41142,7 +41351,8 @@ function startDocStoreCompare() {
   try {
     const started = startCompareMode({
       mode: DOC_STORE_MODE,
-      isMainCheckout: IS_MAIN_CHECKOUT,
+      // Test mode takes the owner lock on its temp store, as the main checkout does on the real one (§1, §18)
+      isMainCheckout: IS_MAIN_CHECKOUT || TEST_MODE,
       checkoutPath: process.cwd(),
       storeDir: path.join(HUELLAS_STORE_ROOT, 'doc-store'),
       realTombstones: docTombstones,
@@ -41201,12 +41411,18 @@ async function bootstrap() {
     console.error('[Huellas Master Server] HTTP server error:', err);
   });
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
+  // Test mode listens on this Mac only (§18)
+  httpServer.listen(PORT, TEST_MODE ? '127.0.0.1' : '0.0.0.0', () => {
     console.log(`Huellas Master running at http://localhost:${PORT}`);
+    // Moved here from module load (sync plan P1.3, J32): a server that cannot bind exits before it can sweep the
+    // pieces of a bake the running server owns. Never in test mode (J22).
+    if (TEST_MODE) testModeSkip('limpieza de restos de cámara lenta');
+    else sweepOpticalFlowLeftovers();
     if (DOC_STORE_MODE !== 'off') setImmediate(startDocStoreCompare);
-    flowPcManager.attachServer(httpServer);
-    officialAssetsManager.init();
-    if (process.platform === 'darwin') {
+    flowPcManager?.attachServer(httpServer);
+    if (TEST_MODE) testModeSkip('officialAssetsManager.init (Intro y Outro de iCloud)');
+    else officialAssetsManager.init();
+    if (process.platform === 'darwin' && !TEST_MODE) {
       const homeDir = process.env.HOME || process.env.USERPROFILE || '';
       if (homeDir) {
         const icloudVideosDir = path.join(
@@ -41220,6 +41436,14 @@ async function bootstrap() {
         );
         void probeIcloudDriveReadyAsync(icloudVideosDir);
       }
+    }
+    // Moved here from module load (§1, §10): it reads the docs, so it waits until the boot has chosen the docs file.
+    // Never in test mode (iCloud folders).
+    if (TEST_MODE) {
+      testModeSkip('carpetas de videos en iCloud');
+    } else {
+      ensureIcloudVideoFoldersInitialized();
+      setInterval(ensureIcloudVideoFoldersInitialized, 15000);
     }
   });
 }

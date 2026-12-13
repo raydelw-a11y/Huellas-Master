@@ -201,6 +201,26 @@ export function referencedBlobs(journal: Journal): Set<string> {
   return refs;
 }
 
+/**
+ * Blob garbage collection alone: deletes every blob no journal file mentions. Synchronous from the scan to the
+ * last delete, so a blob written by a commit (whose journal line names it before the commit returns) is never
+ * collected; compactAsync runs it as its one final step (P1.3 J27).
+ */
+export function gcBlobs(journal: Journal, blobs: BlobStore): { deleted: number } {
+  const all = blobs.list();
+  // No blob on disk: nothing to collect, and no journal scan.
+  if (!all.length) return { deleted: 0 };
+  const keep = referencedBlobs(journal);
+  let deleted = 0;
+  for (const sha of all) {
+    if (!keep.has(sha)) {
+      blobs.delete(sha);
+      deleted++;
+    }
+  }
+  return { deleted };
+}
+
 export function compactAll(journal: Journal, blobs: BlobStore, nowMs: number, opts: CompactOptions = {}) {
   let dropped = 0;
   const filesRewritten: string[] = [];
@@ -208,18 +228,10 @@ export function compactAll(journal: Journal, blobs: BlobStore, nowMs: number, op
   for (const id of journal.docIds()) {
     const r = compactDocJournal(journal, id, nowMs, opts);
     dropped += r.dropped;
-    filesRewritten.push(...r.filesRewritten);
-    filesDeleted.push(...r.filesDeleted);
+    for (const f of r.filesRewritten) filesRewritten.push(f);
+    for (const f of r.filesDeleted) filesDeleted.push(f);
   }
   let blobsDeleted = 0;
-  if (filesRewritten.length || filesDeleted.length) {
-    const keep = referencedBlobs(journal);
-    for (const sha of blobs.list()) {
-      if (!keep.has(sha)) {
-        blobs.delete(sha);
-        blobsDeleted++;
-      }
-    }
-  }
+  if (filesRewritten.length || filesDeleted.length) blobsDeleted = gcBlobs(journal, blobs).deleted;
   return { dropped, filesRewritten, filesDeleted, blobsDeleted };
 }

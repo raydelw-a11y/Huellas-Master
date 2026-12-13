@@ -6,20 +6,33 @@
  * (the pure one in canonical.ts stays for the browser; the parity test checks both agree).
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { canonicalJson, hashText, hashValue, NonFiniteNumberError, setSha256Hex } from '../../src/sync/core/canonical';
 import { diffLeaves, isPlainObject, leafReader, type LeafOp } from '../../src/sync/core/leaves';
 import { alignKeyOrder, applyOps, invertOps, lineOpKind } from '../../src/sync/core/apply';
 import { pathKey, type Path } from '../../src/sync/core/paths';
-import { BlobStore, INLINE_VALUE_LIMIT } from './blobs';
+import { BlobStore, INLINE_VALUE_LIMIT, isBlobRef } from './blobs';
 import { Checkpoints, type CheckpointOptions } from './checkpoint';
-import { Journal, type JournalLine, type JournalMark, type JournalOp, type Origin } from './journal';
-import { LeafIndex } from './index';
-import { buildProjectionText, gitBlobSha, prettyDocJson, sameStamp, sha256Hex, sortForProjection, statStamp, type FileStamp } from './projection';
-import { BURST_GAP_MS, burstKeyOf, compactAll } from './compact';
-import { ensureDir, gzipText, isEnospc, readTextIfExists, writeAtomicDurable } from './fsx';
+import { Journal, monthOf, type JournalLine, type JournalMark, type JournalOp, type Origin } from './journal';
+import { JOURNAL_HORIZON_MS, LeafIndex } from './index';
+import {
+  buildProjectionText,
+  gitBlobSha,
+  prettyDocJson,
+  sameStamp,
+  sha256Hex,
+  sortForProjection,
+  statStamp,
+  writeForeignCopy,
+  type FileStamp,
+} from './projection';
+import { BURST_GAP_MS, burstKeyOf, compactAll, compactDocJournal, gcBlobs } from './compact';
+import { ensureDir, faultCheck, isEnospc, readTextIfExists, writeAllSync, writeAtomicDurable } from './fsx';
+import type { OwnerInfo } from './owner';
 import { DocTombstones } from '../docTombstones';
+import { NotSavedRing, NOT_SAVED_REMOVED, type NotSavedRingEntry, type NotSavedWrite } from '../docsFile';
 
 setSha256Hex((text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex'));
 
@@ -48,14 +61,27 @@ export interface StoreMeta {
   lastIngestedMainCommit?: string;
   /** the projection the legacy writer started from after an `off` boot (three-way re-`on` import) */
   legacyBase?: { hash: string; seq: number };
+  /** git blob shas of tracked data files already quarantined (ring 200): never reported twice (§8, P1.3 §9.21) */
+  quarantinedTrackedShas?: string[];
 }
+
+const RING_QUARANTINED_SHAS = 200;
+/** journal rows parsed per event-loop step by the async index build (J27: < 100 ms a step on the loaded Mac) */
+const INDEX_ROWS_PER_STEP = 4000;
 
 export interface NotSavedEntry {
   reason: string;
   docId?: string;
+  /** the whole doc: only for a doc the store does not hold (unknown, unavailable, deleted) */
   value?: unknown;
   origin?: Origin;
   error?: string;
+  /** route of the refused write (from the origin) */
+  route?: string;
+  /** the request's patch keys (a PUT's putInfo; filled by the caller's notSaved callback when it knows them) */
+  patchKeys?: string[];
+  /** a doc the store holds: only the top-level keys whose canonical value differs from the stored doc (J16) */
+  changed?: Record<string, unknown>;
 }
 
 export interface StoreOptions {
@@ -68,7 +94,10 @@ export interface StoreOptions {
   tombstones?: DocTombstones;
   now?: () => number;
   log?: (msg: string) => void;
-  notSaved?: (entry: NotSavedEntry) => void;
+  /** writes a refused value to not-saved/ (appendNotSaved); a result with `ok:false` makes the ring keep the body */
+  notSaved?: (entry: NotSavedEntry) => NotSavedWrite | void;
+  /** the not-saved ring shared with the server (§9.6); default: a private one */
+  notSavedRing?: NotSavedRing;
   /** named backup (first boot, before risky steps) */
   backup?: (label: string, text: string) => void;
   /**
@@ -89,8 +118,13 @@ export interface StoreOptions {
   checkpointOptions?: CheckpointOptions;
   /** reserved space deleted on the first ENOSPC (§3.3); default 512 MB */
   ballastBytes?: number;
-  /** owner alerts (ntfy, macOS notification, /api/status) */
-  onAlert?: (kind: 'disk-full' | 'disk-guard' | 'degraded' | 'external-edit', message: string) => void;
+  /** owner alerts (macOS notification, /api/status) */
+  onAlert?: (kind: 'disk-full' | 'disk-guard' | 'degraded' | 'external-edit' | 'meta-bak', message: string) => void;
+  /**
+   * After each successful journal append, before the line goes into the leaf index, only for a doc already indexed
+   * (the revert detector, §15). Never allowed to fail a commit.
+   */
+  onJournaled?: (line: JournalLine, index: LeafIndex) => void;
   /**
    * Compare mode's shadow (P1.2): everything in memory. No checkpoint, journal, blob, projection or meta.json is
    * written (only tombstones, if the shadow drops a doc), and no leaf index is kept.
@@ -98,20 +132,35 @@ export interface StoreOptions {
   memoryOnly?: boolean;
 }
 
+/** A tracked data file (git) as found at boot (P1.3 J1). */
+export interface TrackedFileInfo {
+  /** absolute */
+  path: string;
+  repoPath: 'data/documentaries.json' | 'docs/data/documentaries.json';
+  /** null = missing */
+  mtimeMs: number | null;
+  /** git blob sha of the bytes, computed on demand (null when unreadable) */
+  blobSha: () => string | null;
+}
+
 export interface SeedSource {
-  /** text of the tracked data/documentaries.json; used only when the live projection does not exist yet */
+  /** text of the tracked data/documentaries.json: the ONLY seed of a first boot (P1.3 J5) */
   readTrackedText: () => string | null;
   /** the newest automatic backup's list, for the seed checks (null when there is none) */
-  newestBackupList?: () => any[] | null;
+  newestBackupList?: () => unknown[] | null;
   /** today's legacy docsRevision counter */
   legacyRevision?: number;
-  /** git blob shas of HEAD's and origin/main's data files in the checkout */
-  mainBlobShas?: string[];
+  /** git blob shas of HEAD's and origin/main's data/documentaries.json (lazily: git runs only when needed) */
+  mainBlobShas?: string[] | (() => string[]);
   /**
-   * The tracked data/documentaries.json now (normal boots, §3.4 step 4 "belt and braces"): newer than the store's
-   * last write and a blob the store never pushed or saw → reverted code wrote it, so the store refuses to open.
+   * First boot only, seeds meta.knownMainBlobs: HEAD's and origin/main's blobs plus both tracked files' own blobs,
+   * so the old server's last local write is silent when the tracked-file watchers examine the files (§8).
    */
-  trackedFile?: () => { mtimeMs: number; blobSha: string } | null;
+  firstBootKnownBlobs?: () => string[];
+  /** both tracked data files now (trackedFilesLookReverted) */
+  trackedFiles?: () => TrackedFileInfo[];
+  /** true when a compare-shadow 'boot' event newer than `sinceMs` exists (R21 signal b1) */
+  shadowBootAfter?: (sinceMs: number) => boolean;
 }
 
 export class SeedRefusedError extends Error {
@@ -119,6 +168,114 @@ export class SeedRefusedError extends Error {
     super(`El almacén no se activó: ${reasons.join('; ')}`);
     this.name = 'SeedRefusedError';
   }
+}
+
+/**
+ * A first boot that failed before meta.json was written (§9.10): the data/live it created is in foreign/
+ * (`movedLiveTo`), nothing of the store is live, and the tracked file stays the live file (legacy-boot-failed).
+ */
+export class FirstBootFailedError extends Error {
+  constructor(message: string, readonly cause: unknown, readonly movedLiveTo: string | null) {
+    super(message);
+    this.name = 'FirstBootFailedError';
+  }
+}
+
+/** History queries refuse past their budget (restore, import-foreign): «demasiado historial» (J26). */
+export class TooMuchHistoryError extends Error {
+  constructor(detail = '') {
+    super(detail ? `demasiado historial (${detail})` : 'demasiado historial');
+    this.name = 'TooMuchHistoryError';
+  }
+}
+
+export type DeleteStatus = 'deleted' | 'journal-pending' | 'not-found' | 'invalid-id';
+
+export interface HistoryBudget {
+  maxLines: number;
+  maxBlobBytes: number;
+}
+
+export const DEFAULT_HISTORY_BUDGET: HistoryBudget = { maxLines: 20_000, maxBlobBytes: 200 * 2 ** 20 };
+
+interface BudgetTracker extends HistoryBudget {
+  lines: number;
+  blobBytes: number;
+}
+
+function budgetTracker(budget: HistoryBudget): BudgetTracker {
+  return { maxLines: budget.maxLines, maxBlobBytes: budget.maxBlobBytes, lines: 0, blobBytes: 0 };
+}
+
+export interface RevertCheck {
+  reverted: boolean;
+  signals: Array<'tracked-files' | 'shadow-boot' | 'owner-file'>;
+  /** absolute paths: single newer unknown tracked files (an agent edit: the watcher quarantines it once) */
+  loneEdits: string[];
+}
+
+function resolveMainBlobShas(seed: SeedSource): string[] {
+  try {
+    const v = typeof seed.mainBlobShas === 'function' ? seed.mainBlobShas() : seed.mainBlobShas;
+    return (Array.isArray(v) ? v : []).filter((s): s is string => typeof s === 'string' && !!s);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * R21 (§9.13, J1): did code older than P1.3 run this checkout after the store's last write? Pure, writes nothing;
+ * blob shas and git work only for a tracked file newer than meta.lastWriteAt. Signals:
+ * - tracked-files: BOTH tracked files are newer than lastWriteAt and the data/ blob is in none of ownMainPushes,
+ *   knownMainBlobs, quarantinedTrackedShas, HEAD or origin/main (the legacy writer always writes both files);
+ * - shadow-boot: a compare-shadow 'boot' event newer than lastWriteAt (P1.3 never runs the shadow once meta.json
+ *   exists, so only older code boots one);
+ * - owner-file: OWNER.json, as found before this boot took the lock, names a process started after lastWriteAt
+ *   without a codePhase (P1.2 releases it on a clean exit, so this one survives only an unclean exit).
+ * A lone newer, unknown tracked file is an agent's edit (loneEdits): the store opens and the watcher quarantines it.
+ */
+export function trackedFilesLookReverted(meta: Readonly<StoreMeta>, seed: SeedSource, ownerBefore: OwnerInfo | null): RevertCheck {
+  const lastWriteAt = Number(meta?.lastWriteAt) || 0;
+  const signals: RevertCheck['signals'] = [];
+  const loneEdits: string[] = [];
+  let files: TrackedFileInfo[] = [];
+  try {
+    files = seed.trackedFiles?.() ?? [];
+  } catch {
+    files = [];
+  }
+  const newer = files.filter((f) => typeof f?.mtimeMs === 'number' && f.mtimeMs > lastWriteAt);
+  if (newer.length) {
+    const own = new Set((meta.ownMainPushes || []).map((r) => r.blob));
+    const known = new Set(meta.knownMainBlobs || []);
+    const quarantined = new Set(meta.quarantinedTrackedShas || []);
+    let main: Set<string> | null = null;
+    const unknown = newer.filter((f) => {
+      let sha: string | null = null;
+      try {
+        sha = f.blobSha();
+      } catch {
+        sha = null;
+      }
+      // An unreadable file proves nothing: never a signal.
+      if (!sha || own.has(sha) || known.has(sha) || quarantined.has(sha)) return false;
+      if (!main) main = new Set(resolveMainBlobShas(seed));
+      return !main.has(sha);
+    });
+    const data = newer.find((f) => f.repoPath === 'data/documentaries.json');
+    const mirror = newer.find((f) => f.repoPath === 'docs/data/documentaries.json');
+    if (data && mirror && unknown.includes(data)) signals.push('tracked-files');
+    else for (const f of unknown) loneEdits.push(f.path);
+  }
+  let shadowLater = false;
+  try {
+    shadowLater = !!seed.shadowBootAfter?.(lastWriteAt);
+  } catch {
+    shadowLater = false;
+  }
+  if (shadowLater) signals.push('shadow-boot');
+  if (ownerBefore && Number(ownerBefore.startedAt) > lastWriteAt && !ownerBefore.codePhase) signals.push('owner-file');
+  return { reverted: signals.length > 0, signals, loneEdits };
 }
 
 export class StoreUnavailableError extends Error {
@@ -146,7 +303,21 @@ interface Entry {
   canon: string;
   hash: string;
   updatedAt: string;
+  /** JSON.stringify of the stored doc, rev included (listJson, the compact precheck); built on first use */
+  compact?: string;
 }
+
+/** An unavailable doc: why, and its last good bytes when known (kept in the projection and in pushes). */
+interface UnavailableDoc {
+  error: string;
+  lastGoodPretty?: string;
+  updatedAt?: string;
+  lastGoodCompact?: string;
+}
+
+const REMOTE_TOMBSTONE_CTX: CommitCtx = { origin: { kind: 'github-pull', actor: 'store:remote-tombstone' } };
+/** A delete found waiting at boot: its request ctx did not survive the restart (the tombstone names who deleted). */
+const PENDING_AT_RESTART_CTX: CommitCtx = { origin: { kind: 'server', actor: 'store:delete-pending-at-restart' } };
 
 export interface CommitCtx {
   origin: Origin;
@@ -289,21 +460,38 @@ export class DocStore {
 
   private readonly metaPath: string;
   private meta: StoreMeta | null = null;
+  /** meta changed in memory since the last saveMeta (the shutdown flush writes only dirty items) */
+  private metaDirty = false;
   private docs = new Map<string, Entry>();
-  private unavailable = new Map<string, { error: string; lastGoodPretty?: string; updatedAt?: string }>();
+  private unavailable = new Map<string, UnavailableDoc>();
   private seqValue = 0;
   private booted = false;
   private degradedReason = '';
   private pausedReason = '';
   private storeWarningText = '';
-  /** the last 200 bodies that were not saved, in case even not-saved/ cannot be written (§3.3) */
-  private notSavedRing: Array<NotSavedEntry & { at: number }> = [];
+  /** the disk guard alerted for the current episode (crossing into a warning; back to normal resets it) */
+  private diskGuardEpisode = false;
+  /** refused writes in memory: metadata, and the body when not-saved/ could not keep it (§3.3, §9.6) */
+  private readonly notSavedRing: NotSavedRing;
   private dirtyCheckpoints = new Set<string>();
   private projectionDirty = false;
   private lastProjection: { hash: string; stamp: FileStamp | null } | null = null;
   private pendingExternal: { hash: string; since: number } | null = null;
+  /** the hash of data/live found at boot when it was a ring entry */
+  private bootDiskHash: string | null = null;
+  private bootMaxCheckpointRev = 0;
   private readonly checkpointDebouncer: Debouncer;
   private readonly projectionDebouncer: Debouncer;
+  /** +1 on every re-store (commit, key-order re-store, delete, unavailable or last-good change): cache key (J30) */
+  private gen = 0;
+  private projectionCache: { gen: number; tv: number; text: string; hash?: string } | null = null;
+  private listCache: { gen: number; tv: number; text: string } | null = null;
+  private ownPushCache: Set<string> | null = null;
+  /** who asked for a delete that is still waiting for its journal line (in memory only: nothing is lost on restart) */
+  private pendingDeleteCtx = new Map<string, CommitCtx>();
+  private journalingPendingDeletes = false;
+  private indexJob: Promise<void> | null = null;
+  private compactJob: Promise<ReturnType<typeof compactAll>> | null = null;
 
   constructor(private readonly opts: StoreOptions) {
     const dir = opts.storeDir;
@@ -311,6 +499,7 @@ export class DocStore {
     this.journal = new Journal(path.join(dir, 'journal'));
     this.checkpoints = new Checkpoints(path.join(dir, 'docs'), opts.checkpointOptions);
     this.metaPath = path.join(dir, 'meta.json');
+    this.notSavedRing = opts.notSavedRing || new NotSavedRing();
     this.tombstones =
       opts.tombstones || new DocTombstones(path.join(dir, 'tombstones.json'), path.join(dir, 'deleted'), { now: opts.now, log: opts.log });
     const timers = opts.timers !== false;
@@ -356,6 +545,16 @@ export class DocStore {
     return this.degradedReason;
   }
 
+  /** +1 on every re-store: the cache key of projectionText() and listJson() (with the tombstones' version). */
+  get generation(): number {
+    return this.gen;
+  }
+
+  /** Why the leaf index could not be built (null when fine), for /api/status (J28). */
+  get indexError(): string | null {
+    return this.index.error;
+  }
+
   getMeta(): Readonly<StoreMeta> | null {
     return this.meta;
   }
@@ -396,7 +595,49 @@ export class DocStore {
 
   /** An unavailable doc with no good bytes to publish: the Mac's pushes to main must wait (§3.4 step 3). */
   get pushesMustPause(): boolean {
-    return [...this.unavailable.values()].some((u) => !u.lastGoodPretty);
+    for (const [id, u] of this.unavailable) if (!u.lastGoodPretty && !this.tombstones.has(id)) return true;
+    return false;
+  }
+
+  /** An unavailable doc's last good bytes (a fresh parse each call), for pushes and GET one (J6, J31). */
+  unavailableLastGood(id: string): { doc: Doc; pretty: string; updatedAt: string } | null {
+    const u = this.unavailable.get(id);
+    if (!u?.lastGoodPretty || this.tombstones.has(id)) return null;
+    try {
+      return { doc: JSON.parse(u.lastGoodPretty) as Doc, pretty: u.lastGoodPretty, updatedAt: u.updatedAt || '' };
+    } catch {
+      return null;
+    }
+  }
+
+  /** The last good docs of every unavailable doc (fresh clones, projection order): the guards' snapshot (§3 step 2). */
+  unavailableLastGoodDocs(): Doc[] {
+    const out: Doc[] = [];
+    for (const item of this.projectionItems()) {
+      if (!item.unavailable) continue;
+      try {
+        out.push(JSON.parse(item.pretty) as Doc);
+      } catch {}
+    }
+    return out;
+  }
+
+  /** Every doc the projection shows, projection order: {id, title, rev, updatedAt} (GET /api/docs). */
+  docIndex(): Array<{ id: string; title: string; rev: number; updatedAt: string; unavailable?: true }> {
+    return this.projectionItems().map((i) => {
+      if (!i.unavailable) {
+        const e = i.entry!;
+        return { id: i.id, title: String(e.doc.title ?? ''), rev: e.rev, updatedAt: e.updatedAt };
+      }
+      let title = '';
+      let rev = 0;
+      try {
+        const d = JSON.parse(i.pretty);
+        title = String(d?.title ?? '');
+        rev = Number(d?.rev) || 0;
+      } catch {}
+      return { id: i.id, title, rev, updatedAt: i.updatedAt, unavailable: true as const };
+    });
   }
 
   private sortedEntries(): Entry[] {
@@ -405,15 +646,76 @@ export class DocStore {
     ) as any;
   }
 
+  /** What the projection shows, in its order: every live doc plus the last good bytes of unavailable ones. */
+  private projectionItems(): Array<{ id: string; updatedAt: string; pretty: string; entry?: Entry; unavailable?: UnavailableDoc }> {
+    const items: Array<{ id: string; updatedAt: string; pretty: string; entry?: Entry; unavailable?: UnavailableDoc }> = [];
+    for (const [id, e] of this.docs) if (!this.tombstones.has(id)) items.push({ id, updatedAt: e.updatedAt, pretty: e.pretty, entry: e });
+    for (const [id, u] of this.unavailable) {
+      if (u.lastGoodPretty && !this.tombstones.has(id)) items.push({ id, updatedAt: u.updatedAt || '', pretty: u.lastGoodPretty, unavailable: u });
+    }
+    return sortForProjection(items);
+  }
+
+  private tombstonesVersion(): number {
+    const v = (this.tombstones as { version?: unknown }).version;
+    return typeof v === 'number' ? v : -1;
+  }
+
+  /** JSON.stringify of the stored doc (rev included), built once per entry. */
+  private compactOf(e: Entry): string {
+    if (e.compact === undefined) e.compact = JSON.stringify(e.doc);
+    return e.compact;
+  }
+
+  /**
+   * The compact precheck (J30): a writer's doc that stringifies to the stored bytes (rev put back in its place) is
+   * unchanged, with no canonical pass. Any mismatch (a transient `_` key, another key order) proves nothing.
+   */
+  private sameCompact(raw: Record<string, unknown>, e: Entry): boolean {
+    try {
+      return JSON.stringify({ ...raw, rev: e.rev }) === this.compactOf(e);
+    } catch {
+      return false;
+    }
+  }
+
   /** True when a raw doc equals the stored one (nothing of it is lost when it is not written). */
   private sameAsStored(raw: Record<string, unknown>): boolean {
     const known = typeof raw.id === 'string' ? this.docs.get(raw.id) : undefined;
     if (!known) return false;
+    if (this.sameCompact(raw, known)) return true;
     try {
       return canonicalJson(stripForStore(raw)) === known.canon;
     } catch {
       return false;
     }
+  }
+
+  /**
+   * What a refused write of a doc is kept as (J16): for a doc the store holds, only the top-level keys whose
+   * canonical value differs from the stored doc (a removed key as {"$removed": true}); the whole doc otherwise.
+   */
+  private refusedPayload(raw: Record<string, unknown>): { value?: unknown; changed?: Record<string, unknown> } {
+    const id = typeof raw.id === 'string' ? raw.id : '';
+    const cur = id && !this.tombstones.has(id) ? this.docs.get(id) : undefined;
+    if (!cur) return { value: raw };
+    const writer = stripForStore(raw);
+    const stored = cur.doc as Doc;
+    const changed: Record<string, unknown> = {};
+    const keys = new Set<string>(Object.keys(writer));
+    for (const k of Object.keys(stored)) if (k !== 'rev') keys.add(k);
+    for (const k of keys) {
+      const a = writer[k];
+      const b = stored[k];
+      if (a === undefined && b === undefined) continue;
+      if (a !== undefined && b !== undefined) {
+        try {
+          if (JSON.stringify(a) === JSON.stringify(b) || canonicalJson(a) === canonicalJson(b)) continue;
+        } catch {}
+      }
+      changed[k] = a === undefined ? NOT_SAVED_REMOVED : a;
+    }
+    return { changed };
   }
 
   /**
@@ -438,16 +740,46 @@ export class DocStore {
     }
   }
 
+  /**
+   * A refused value goes to not-saved/ through opts.notSaved; the ring keeps its metadata, and its whole body only
+   * when the append failed (or there is no writer), so a full disk never loses it silently (J2).
+   */
   private notSaved(entry: NotSavedEntry) {
-    this.notSavedRing.push({ ...entry, at: this.now() });
-    if (this.notSavedRing.length > 200) this.notSavedRing.splice(0, this.notSavedRing.length - 200);
-    try {
-      this.opts.notSaved?.(entry);
-    } catch {}
+    const full: NotSavedEntry = { ...entry };
+    if (!full.route && entry.origin?.route) full.route = entry.origin.route;
+    let write: NotSavedWrite | null = null;
+    let failed = !this.opts.notSaved;
+    if (this.opts.notSaved) {
+      try {
+        const r = this.opts.notSaved(full);
+        if (r && typeof r === 'object') {
+          write = r;
+          failed = r.ok === false;
+        }
+      } catch {
+        failed = true;
+      }
+    }
+    let body: string | undefined;
+    if (failed) {
+      try {
+        body = JSON.stringify(full);
+      } catch {}
+    }
+    this.notSavedRing.push({
+      at: this.now(),
+      reason: full.reason,
+      ...(full.docId ? { docId: full.docId } : {}),
+      ...(full.route ? { route: full.route } : {}),
+      bytes: write?.bytes || (body ? Buffer.byteLength(body, 'utf8') : 0),
+      file: write?.file ?? null,
+      ...(body !== undefined ? { body } : {}),
+    });
   }
 
-  recentNotSaved(): ReadonlyArray<NotSavedEntry & { at: number }> {
-    return this.notSavedRing;
+  /** The last refused writes (metadata; the body only of those not-saved/ could not keep). */
+  recentNotSaved(): ReadonlyArray<NotSavedRingEntry> {
+    return this.notSavedRing.entries();
   }
 
   private alert(kind: Parameters<NonNullable<StoreOptions['onAlert']>>[0], message: string) {
@@ -461,9 +793,14 @@ export class DocStore {
   // pause flag, disk guard and ballast (§3.3, §3.6)
   // -------------------------------------------------------------------------------------------------------------
 
-  /** `sync.storeWrites: paused`: every write is refused like degraded, at once, without a restart. */
+  /**
+   * `sync.storeWrites: paused`: every write is refused at once, without a restart (deletes keep their tombstone and
+   * wait). The transition back journals the deletes that waited (§9.14).
+   */
   setWritesPaused(paused: boolean, reason = 'pausado por el dueño') {
-    this.pausedReason = paused ? reason : '';
+    const wasPaused = !!this.pausedReason;
+    this.pausedReason = paused ? reason || 'pausado por el dueño' : '';
+    if (wasPaused && !paused) this.journalPendingDeletes();
   }
 
   get writesPaused() {
@@ -549,18 +886,53 @@ export class DocStore {
   }
 
   /**
-   * Disk guard (§3.3): past 3 GB of store or below 10 GB free, warn the owner once per episode; the ballast comes
-   * back when free space is above 10 GB again.
+   * Disk guard (§3.3): past 3 GB of store or below 10 GB free, warn the owner once per episode (crossing into a
+   * warning; back to normal ends the episode), never on every 0.1 GB step (§9.7); the ballast comes back when free
+   * space is above 10 GB again.
    */
   checkDiskGuard(info: { freeBytes: number; storeBytes: number }): string {
     const GB = 1024 * 1024 * 1024;
     let warning = '';
     if (info.storeBytes > 3 * GB) warning = `El almacén ocupa ${(info.storeBytes / GB).toFixed(1)} GB`;
     if (info.freeBytes < 10 * GB) warning = `Quedan ${(info.freeBytes / GB).toFixed(1)} GB libres en el disco`;
-    if (warning && warning !== this.storeWarningText) this.alert('disk-guard', warning);
+    if (warning && !this.diskGuardEpisode) this.alert('disk-guard', warning);
+    this.diskGuardEpisode = !!warning;
     this.storeWarningText = warning;
     if (info.freeBytes > 10 * GB && !this.hasBallast()) void this.ensureBallast();
     return warning;
+  }
+
+  /**
+   * Writes, fsyncs and deletes a 1-byte file in journal/ (J4): true when the journal is writable again, and then a
+   * degraded store is no longer degraded (the 60 s disk guard calls it while degraded; nothing waits for a user
+   * write to find out).
+   */
+  probeWrite(): boolean {
+    if (this.opts.memoryOnly) return true;
+    const dir = path.join(this.opts.storeDir, 'journal');
+    const file = path.join(dir, `.probe-${process.pid}`);
+    try {
+      faultCheck('append', file);
+      fs.mkdirSync(dir, { recursive: true });
+      const fd = fs.openSync(file, 'w');
+      try {
+        writeAllSync(fd, Buffer.from('x'));
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.unlinkSync(file);
+    } catch {
+      try {
+        fs.unlinkSync(file);
+      } catch {}
+      return false;
+    }
+    if (this.degradedReason) {
+      this.log(`el diario vuelve a escribirse (${this.degradedReason} resuelto)`);
+      this.degradedReason = '';
+    }
+    return true;
   }
 
   private makeEntry(stored: Doc, rev: number, canon?: string): Entry {
@@ -605,14 +977,24 @@ export class DocStore {
     return jop;
   }
 
-  private decodeOp(jop: JournalOp): LeafOp & { dropped?: Array<'pv' | 'nv'> } {
+  private decodeOp(jop: JournalOp, tracker?: BudgetTracker | null): LeafOp & { dropped?: Array<'pv' | 'nv'> } {
     const op: LeafOp & { dropped?: Array<'pv' | 'nv'> } = { k: jop.k, p: jop.p };
     if (jop.lk) op.lk = jop.lk;
-    if (jop.pv !== undefined) op.pv = this.blobs.internalize(jop.pv);
-    if (jop.nv !== undefined) op.nv = this.blobs.internalize(jop.nv);
+    if (jop.pv !== undefined) op.pv = this.decodeValue(jop.pv, tracker);
+    if (jop.nv !== undefined) op.nv = this.decodeValue(jop.nv, tracker);
     if (jop.after !== undefined) op.after = jop.after;
     if (jop.dropped?.length) op.dropped = jop.dropped;
     return op;
+  }
+
+  /** A journal value; a blob is read, and counted against the budget when there is one (J26). */
+  private decodeValue(v: unknown, tracker?: BudgetTracker | null): unknown {
+    if (!tracker || !isBlobRef(v)) return this.blobs.internalize(v);
+    if (tracker.blobBytes > tracker.maxBlobBytes) throw new TooMuchHistoryError(`más de ${tracker.maxBlobBytes} bytes de valores guardados`);
+    const text = this.blobs.getJson(v.$blob);
+    tracker.blobBytes += text.length;
+    if (tracker.blobBytes > tracker.maxBlobBytes) throw new TooMuchHistoryError(`más de ${tracker.maxBlobBytes} bytes de valores guardados`);
+    return JSON.parse(text);
   }
 
   /** Each doc's last commit (disk guard), updated after every append. */
@@ -622,94 +1004,168 @@ export class DocStore {
   // boot
   // -------------------------------------------------------------------------------------------------------------
 
-  /** Synchronous boot (§3.4). Throws SeedRefusedError on a refused first boot (the caller keeps the legacy path). */
+  /**
+   * Synchronous boot (§3.4). Without meta.json and meta.json.bak it is a first boot: SeedRefusedError when the seed
+   * is refused (nothing written), FirstBootFailedError when it fails before meta.json (its data/live moved to
+   * foreign/). Otherwise meta comes from readMetaFile (meta.json, else its .bak); both unreadable throws.
+   */
   boot(seed?: SeedSource): BootReport {
     if (this.booted) throw new Error('DocStore.boot ya se llamó');
     ensureDir(this.opts.storeDir);
-    const metaText = readTextIfExists(this.metaPath);
-    const report: BootReport =
-      metaText === null ? this.firstBoot(seed) : this.normalBoot(JSON.parse(metaText) as StoreMeta, seed);
+    let report: BootReport;
+    if (!fs.existsSync(this.metaPath) && !fs.existsSync(`${this.metaPath}.bak`)) {
+      report = this.firstBoot(seed);
+    } else {
+      const meta = DocStore.readMetaFile(this.opts.storeDir, (m) => this.alert('meta-bak', m));
+      if (!meta) throw new Error('meta.json y meta.json.bak no se pueden leer: el almacén no se abre');
+      report = this.normalBoot(meta);
+    }
     this.booted = true;
     report.seq = this.seqValue;
     report.docs = this.docs.size;
     return report;
   }
 
+  /**
+   * First boot (§9.10, J5), in order: (1) a data/live left without meta.json is a leftover: a gzip copy goes to
+   * foreign/ and the file is removed; (2) the seed is ONLY the tracked file; (3) seed checks (a refusal writes
+   * nothing); (4) the named backup; (5) checkpoints, journal (migration:init) and data/live, meta.json last.
+   */
   private firstBoot(seed?: SeedSource): BootReport {
     if (!seed) throw new SeedRefusedError(['primer arranque sin origen de datos']);
-    const liveText = readTextIfExists(this.opts.projectionPath);
-    const seedText = liveText ?? seed.readTrackedText();
-    if (seedText === null) throw new SeedRefusedError(['no hay archivo de datos']);
+    const memoryOnly = !!this.opts.memoryOnly;
+    if (!memoryOnly) {
+      try {
+        this.moveLiveAside('live-sin-meta', true);
+      } catch (err) {
+        throw new FirstBootFailedError(`no se pudo apartar data/live: ${String((err as any)?.message || err)}`, err, null);
+      }
+    }
+    const seedText = seed.readTrackedText();
+    if (seedText === null || seedText === undefined) throw new SeedRefusedError(['no hay archivo de datos']);
     const check = checkSeed(seedText, {
-      backupList: seed.newestBackupList?.() ?? null,
+      backupList: (seed.newestBackupList?.() as any[] | null) ?? null,
       isTombstoned: (id) => this.tombstones.has(id),
     });
     if (!check.ok) throw new SeedRefusedError(check.reasons);
 
-    // Leftovers of an earlier first boot that never wrote meta.json are moved aside, never reused (blobs with
-    // them: only the retired journal names them).
     let retiredDir: string | undefined;
-    const leftovers = this.opts.memoryOnly ? [] : ['docs', 'journal', 'blobs'].filter((d) => fs.existsSync(path.join(this.opts.storeDir, d)));
-    if (leftovers.length) {
-      retiredDir = path.join(this.opts.storeDir, `retired-${this.now()}`);
-      ensureDir(retiredDir);
-      for (const d of leftovers) fs.renameSync(path.join(this.opts.storeDir, d), path.join(retiredDir, d));
-      this.log(`primer arranque: restos de un intento anterior movidos a ${retiredDir}`);
-    }
+    try {
+      // Leftovers of an earlier first boot that never wrote meta.json are moved aside, never reused (blobs with
+      // them: only the retired journal names them).
+      const leftovers = memoryOnly ? [] : ['docs', 'journal', 'blobs'].filter((d) => fs.existsSync(path.join(this.opts.storeDir, d)));
+      if (leftovers.length) {
+        // Never into an earlier attempt's folder (two attempts in the same millisecond).
+        const base = path.join(this.opts.storeDir, `retired-${this.now()}`);
+        retiredDir = base;
+        for (let n = 2; fs.existsSync(retiredDir); n++) retiredDir = `${base}-${n}`;
+        ensureDir(retiredDir);
+        for (const d of leftovers) fs.renameSync(path.join(this.opts.storeDir, d), path.join(retiredDir, d));
+        this.log(`primer arranque: restos de un intento anterior movidos a ${retiredDir}`);
+      }
 
-    if (!this.opts.memoryOnly) this.opts.backup?.('primer-arranque-almacen', seedText);
-    let projection: BootReport['projection'] = 'ok';
-    if (liveText === null && !this.opts.memoryOnly) {
-      writeAtomicDurable(this.opts.projectionPath, seedText);
-      projection = 'created';
-    }
+      if (!memoryOnly) this.opts.backup?.('primer-arranque-almacen', seedText);
 
-    const now = this.now();
-    let seq = Math.max(now, Math.floor(Number(seed.legacyRevision) || 0));
-    const firstBootSeq = seq;
-    const list = check.list.filter((d) => !this.tombstones.has(d.id));
-    list.forEach((raw, i) => {
-      const rev = seq + i;
-      // No data is rewritten at first boot: the doc is stored as it is, plus its rev.
-      const stored: Doc = { ...stripForStore(raw), rev };
-      const entry = this.makeEntry(stored, rev);
-      this.docs.set(String(raw.id), entry);
-    });
-    seq = list.length ? seq + list.length - 1 : seq;
-    this.seqValue = seq;
-
-    for (const [docId, e] of this.opts.memoryOnly ? [] : this.docs) {
-      this.checkpoints.write({ docId, rev: e.rev, docHash: e.hash, savedAt: now, doc: e.doc as Doc });
-    }
-    for (const [docId, e] of this.opts.memoryOnly ? [] : this.docs) {
-      this.journal.append({
-        seq: e.rev,
-        rev: e.rev,
-        docId,
-        at: now,
-        origin: { kind: 'migration', actor: 'store:first-boot' },
-        ops: [],
-        mark: 'migration:init',
+      const now = this.now();
+      let seq = Math.max(now, Math.floor(Number(seed.legacyRevision) || 0));
+      const firstBootSeq = seq;
+      const list = check.list.filter((d) => !this.tombstones.has(d.id));
+      list.forEach((raw, i) => {
+        const rev = seq + i;
+        // No data is rewritten at first boot: the doc is stored as it is, plus its rev.
+        const stored: Doc = { ...stripForStore(raw), rev };
+        this.docs.set(String(raw.id), this.makeEntry(stored, rev));
       });
+      seq = list.length ? seq + list.length - 1 : seq;
+      this.seqValue = seq;
+      this.gen++;
+
+      for (const [docId, e] of memoryOnly ? [] : this.docs) {
+        this.checkpoints.write({ docId, rev: e.rev, docHash: e.hash, savedAt: now, doc: e.doc as Doc });
+      }
+      for (const [docId, e] of memoryOnly ? [] : this.docs) {
+        this.journal.append({
+          seq: e.rev,
+          rev: e.rev,
+          docId,
+          at: now,
+          origin: { kind: 'migration', actor: 'store:first-boot' },
+          ops: [],
+          mark: 'migration:init',
+        });
+      }
+      let known: string[] = [];
+      try {
+        known = seed.firstBootKnownBlobs ? seed.firstBootKnownBlobs() : resolveMainBlobShas(seed);
+      } catch {
+        known = resolveMainBlobShas(seed);
+      }
+      this.meta = {
+        seq,
+        storeVersion: STORE_VERSION,
+        lastWriter: 'store',
+        lastWriteAt: now,
+        firstBootAt: now,
+        firstBootSeq,
+        projectionHashes: [],
+        ownMainPushes: [],
+        pulledMainHeads: [],
+        knownMainBlobs: [...new Set((known || []).filter((s) => typeof s === 'string' && !!s))].slice(0, RING_KNOWN_BLOBS),
+        ingestedMainCommits: {},
+        quarantinedTrackedShas: [],
+      };
+      // data/live in the store's format (each doc carries its rev), then meta.json last: without meta.json nothing
+      // of this attempt is live.
+      this.writeProjectionNow({ metaFirst: false });
+      this.saveMeta();
+    } catch (err) {
+      if (memoryOnly || fs.existsSync(this.metaPath)) throw err;
+      // Not a store yet: a .bak this attempt wrote must not reopen it, and its data/live goes to foreign/.
+      try {
+        fs.unlinkSync(`${this.metaPath}.bak`);
+      } catch {}
+      let movedLiveTo: string | null = null;
+      try {
+        movedLiveTo = this.moveLiveAside('primer-arranque-fallido', false);
+      } catch (moveErr) {
+        this.log(`primer arranque fallido: no se pudo apartar data/live (${String((moveErr as any)?.message || moveErr)})`);
+      }
+      throw new FirstBootFailedError(`falló el primer arranque del almacén: ${String((err as any)?.message || err)}`, err, movedLiveTo);
     }
-    this.meta = {
-      seq,
-      storeVersion: STORE_VERSION,
-      lastWriter: 'store',
-      lastWriteAt: now,
-      firstBootAt: now,
-      firstBootSeq,
-      projectionHashes: [],
-      ownMainPushes: [],
-      pulledMainHeads: [],
-      knownMainBlobs: [...new Set((seed.mainBlobShas || []).filter(Boolean))].slice(0, RING_KNOWN_BLOBS),
-      ingestedMainCommits: {},
+    this.log(`primer arranque: ${this.docs.size} documentales, seq ${this.seqValue}`);
+    return {
+      firstBoot: true,
+      docs: this.docs.size,
+      seq: this.seqValue,
+      unavailable: [],
+      tornTails: 0,
+      projection: memoryOnly ? 'ok' : 'created',
+      retiredDir,
     };
-    // The projection in the store's format (each doc now carries rev), then meta.json last.
-    this.writeProjectionNow();
-    this.saveMeta();
-    this.log(`primer arranque: ${this.docs.size} documentales, seq ${seq}`);
-    return { firstBoot: true, docs: this.docs.size, seq, unavailable: [], tornTails: 0, projection, retiredDir };
+  }
+
+  /**
+   * data/live without meta.json is never live data (J5): a gzip copy goes to foreign/ and the file is removed.
+   * `mustCopy`: refuse to remove it when the copy cannot be written (a leftover may hold something unique); a file
+   * this attempt wrote itself is removed anyway. Returns the copy, or null when there was no file (or no copy).
+   */
+  private moveLiveAside(label: string, mustCopy: boolean): string | null {
+    let bytes: Buffer;
+    try {
+      bytes = fs.readFileSync(this.opts.projectionPath);
+    } catch (err: any) {
+      if (err?.code === 'ENOENT') return null;
+      throw err;
+    }
+    let copy: string | null = null;
+    try {
+      copy = writeForeignCopy(this.opts.foreignDir, bytes, label, { now: () => this.now() });
+    } catch (err) {
+      if (mustCopy) throw err;
+    }
+    fs.unlinkSync(this.opts.projectionPath);
+    this.log(`data/live sin meta.json apartado${copy ? ` (copia en ${copy})` : ''}`);
+    return copy;
   }
 
   private adoptMeta(meta: StoreMeta) {
@@ -720,38 +1176,39 @@ export class DocStore {
       pulledMainHeads: meta.pulledMainHeads || [],
       knownMainBlobs: meta.knownMainBlobs || [],
       ingestedMainCommits: meta.ingestedMainCommits || {},
+      quarantinedTrackedShas: meta.quarantinedTrackedShas || [],
     };
+    this.ownPushCache = null;
   }
 
-  private normalBoot(meta: StoreMeta, seed?: SeedSource): BootReport {
+  /** Normal boot. R21 (a reverted code's writes) is decided by the caller first: trackedFilesLookReverted (J1). */
+  private normalBoot(meta: StoreMeta): BootReport {
     this.adoptMeta(meta);
     const now = this.now();
-    // Belt and braces after a code revert (§3.4 step 4): reverted code wrote the tracked file after the store's last
-    // write, with a blob the store never pushed nor saw. Opening on old checkpoints would set its edits back.
-    const tracked = seed?.trackedFile?.() ?? null;
-    if (tracked && tracked.blobSha && tracked.mtimeMs > (Number(meta.lastWriteAt) || 0)) {
-      const known =
-        (meta.ownMainPushes || []).some((r) => r.blob === tracked.blobSha) ||
-        (meta.knownMainBlobs || []).includes(tracked.blobSha) ||
-        (seed?.mainBlobShas || []).includes(tracked.blobSha);
-      if (!known) {
-        const msg = 'data/documentaries.json cambió después de la última escritura del almacén y no es una versión conocida (¿código revertido?)';
-        this.alert('external-edit', `El almacén no se abrió: ${msg}`);
-        throw new SeedRefusedError([msg]);
-      }
-    }
     const { maxSeq, tornTails } = this.loadDocsFromDisk(meta, { repair: true });
     // seq never goes down, and lands above any legacy counter a rollback may have handed out (§2.1).
     this.seqValue = Math.max(maxSeq, now + 100_000);
     this.meta!.seq = this.seqValue;
+    this.metaDirty = true;
 
     const projection = this.checkProjectionAtBoot();
     if (this.unavailable.size) {
       this.log(`documentales no disponibles: ${this.unavailableDocs().map((u) => `${u.docId} (${u.error})`).join('; ')}`);
     }
     this.flushCheckpoints();
-    this.writeProjectionNow();
-    this.saveMeta();
+    this.gen++;
+    // data/live already holding exactly these bytes (a clean stop, nothing replayed) is not written again; the store
+    // is its writer again all the same, as after a write (an off period whose file never changed has nothing left
+    // to import: lastWriter 'legacy' would read as "not imported yet" to export-live and to the revert runbook).
+    if (projection === 'ok' && this.bootDiskHash && this.projectionHash() === this.bootDiskHash) {
+      this.lastProjection = { hash: this.bootDiskHash, stamp: statStamp(this.opts.projectionPath) };
+      this.projectionDirty = false;
+      this.meta!.lastWriter = 'store';
+      this.meta!.lastWriteAt = this.now();
+      this.saveMeta();
+    } else {
+      this.writeProjectionNow();
+    }
     return { firstBoot: false, docs: this.docs.size, seq: this.seqValue, unavailable: this.unavailableDocs(), tornTails, projection };
   }
 
@@ -762,7 +1219,9 @@ export class DocStore {
   private loadDocsFromDisk(meta: StoreMeta, opts: { repair: boolean }): { maxSeq: number; tornTails: number } {
     let maxSeq = Number(meta.seq) || 0;
     let tornTails = 0;
-    const ids = new Set<string>([...this.checkpoints.docIds(), ...this.journal.docIds()]);
+    this.bootMaxCheckpointRev = 0;
+    const ids = new Set<string>(this.checkpoints.docIds());
+    for (const id of this.journal.docIds()) ids.add(id);
     for (const docId of ids) {
       const jr = this.journal.readDoc(docId);
       // seq never goes below any rev the journal holds, deleted docs included (§2.1).
@@ -775,7 +1234,20 @@ export class DocStore {
       }
       // A whole last line without its newline would have the next append glued onto it.
       if (opts.repair) for (const f of jr.unterminated) this.journal.terminate(f);
-      if (this.tombstones.has(docId)) continue;
+      if (this.tombstones.has(docId)) {
+        // A delete whose journal line was still waiting when the server stopped (paused, a failed append, a Pages
+        // delete ingested while refused): the doc loads hidden by its tombstone, as it was before the restart, so
+        // journalPendingDeletes writes the line after listen (§9.14). A journaled delete loads nothing; a deleted doc
+        // that cannot be rebuilt stays out (hidden anyway, never reported as unavailable; undelete reads deleted/).
+        try {
+          this.loadOneDoc(docId, jr, opts);
+        } catch {
+          /* hidden by its tombstone */
+        }
+        this.unavailable.delete(docId);
+        if (this.docs.has(docId) && !this.pendingDeleteCtx.has(docId)) this.pendingDeleteCtx.set(docId, PENDING_AT_RESTART_CTX);
+        continue;
+      }
       // Per doc: anything that goes wrong (a missing blob, …) makes only this doc unavailable (§3.4).
       try {
         this.loadOneDoc(docId, jr, opts);
@@ -783,7 +1255,8 @@ export class DocStore {
         this.unavailable.set(docId, { error: `no se pudo reconstruir (${String((err as any)?.message || err).slice(0, 200)})` });
       }
     }
-    return { maxSeq, tornTails };
+    // Checkpoint revs count too (a journal pruned below its checkpoint must not let seq fall back, §9.11).
+    return { maxSeq: Math.max(maxSeq, this.bootMaxCheckpointRev), tornTails };
   }
 
   private loadOneDoc(docId: string, jr: ReturnType<Journal['readDoc']>, opts: { repair: boolean }) {
@@ -797,6 +1270,7 @@ export class DocStore {
     if (cpRead.ok) {
       doc = stripForStore(cpRead.cp.doc);
       rev = cpRead.cp.rev;
+      if (Number.isFinite(rev)) this.bootMaxCheckpointRev = Math.max(this.bootMaxCheckpointRev, rev);
       if (cpRead.source === 'bak') this.log(`${docId}: punto de control dañado, se usó la copia .bak (${cpRead.error})`);
     } else if (cpRead.error !== 'no existe') {
       this.unavailable.set(docId, { error: `punto de control ilegible (${cpRead.error})` });
@@ -835,13 +1309,16 @@ export class DocStore {
 
   /** §3.4 step 4: a projection edited while the server was down is quarantined (or imported after a rollback). */
   private checkProjectionAtBoot(): BootReport['projection'] {
+    this.bootDiskHash = null;
     const text = readTextIfExists(this.opts.projectionPath);
     if (text === null) return 'rewritten';
     const hash = sha256Hex(text);
     const ring = this.meta?.projectionHashes || [];
     const known = ring.some((r) => r.hash === hash);
     if (known) {
-      // The last good bytes of docs that are unavailable now stay in the projection and in pushes.
+      // Any ring entry is accepted (a kill between the ring save and the rename leaves an older one, §9.2). The last
+      // good bytes of docs that are unavailable now stay in the projection and in pushes.
+      this.bootDiskHash = hash;
       this.takeLastGoodBytes(text);
       return ring[0]?.hash === hash ? 'ok' : 'rewritten';
     }
@@ -864,7 +1341,9 @@ export class DocStore {
         const u = this.unavailable.get(d?.id);
         if (u) {
           u.lastGoodPretty = prettyDocJson(d);
+          u.lastGoodCompact = undefined;
           u.updatedAt = String(d.updatedAt || '');
+          this.gen++;
         }
       }
     } catch {}
@@ -952,7 +1431,10 @@ export class DocStore {
       this.degradedReason = '';
     }
     this.seqValue = rev;
-    if (this.meta) this.meta.seq = rev;
+    if (this.meta) {
+      this.meta.seq = rev;
+      this.metaDirty = true;
+    }
     if (!this.opts.memoryOnly) {
       this.lastDocCommit.set(docId, {
         burstKey: burstKeyOf(line),
@@ -968,8 +1450,19 @@ export class DocStore {
       this.docs.delete(docId);
       this.dirtyCheckpoints.delete(docId);
     }
-    // Before the index is built (after listen) nothing is kept: buildIndex reads every line from disk.
-    if (this.index.ready && !this.opts.memoryOnly) this.index.addLine(line);
+    this.gen++;
+    // A doc not indexed yet (before the build, or waiting for its turn in it) is read from disk when its turn comes;
+    // one being read over several steps keeps the line for the end of its read (no detector call: its index is partial).
+    if (!this.opts.memoryOnly && this.index.isIndexed(docId)) {
+      try {
+        this.opts.onJournaled?.(line, this.index);
+      } catch (err) {
+        this.log(`onJournaled falló: ${String((err as any)?.message || err)}`);
+      }
+      this.index.addLine(line);
+    } else if (!this.opts.memoryOnly && this.index.isBuilding(docId)) {
+      this.index.addLine(line);
+    }
     this.projectionDirty = true;
     this.checkpointDebouncer.schedule();
     this.projectionDebouncer.schedule();
@@ -993,13 +1486,14 @@ export class DocStore {
       wouldConflict: [],
       skipped: [],
     };
-    // Paused (§3.6): nothing is written; every doc that carries a change is kept in not-saved, like degraded.
+    // Paused (§3.6): nothing is written; every doc that carries a change is kept in not-saved (its changed keys
+    // only, J16), like degraded.
     if (this.pausedReason) {
       const msg = `escrituras en pausa: ${this.pausedReason}`;
       for (const raw of list) {
         if (!isPlainObject(raw) || typeof raw.id !== 'string' || !raw.id || this.sameAsStored(raw)) continue;
         out.failed.push({ docId: raw.id, error: msg });
-        this.notSaved({ reason: 'store-paused', docId: raw.id, value: raw, origin: ctx.origin, error: msg });
+        this.notSaved({ reason: 'store-paused', docId: raw.id, ...this.refusedPayload(raw), origin: ctx.origin, error: msg });
       }
       return out;
     }
@@ -1018,6 +1512,11 @@ export class DocStore {
         continue;
       }
       const cur = this.docs.get(id);
+      // The compact precheck (J30): the stored bytes again (most docs of a whole-list write) cost one stringify.
+      if (cur && this.sameCompact(raw, cur)) {
+        out.unchanged++;
+        continue;
+      }
       try {
         let writer = stripForStore(raw);
         let writerCanon: string;
@@ -1041,6 +1540,7 @@ export class DocStore {
           const curKeys = Object.keys(cur.doc).filter((k) => k !== 'rev').join('\u0000');
           if (Object.keys(writer).join('\u0000') !== curKeys) {
             this.docs.set(id, this.makeEntry({ ...writer, rev: cur.rev }, cur.rev, cur.canon));
+            this.gen++;
             if (!this.opts.memoryOnly) {
               this.dirtyCheckpoints.add(id);
               this.projectionDirty = true;
@@ -1094,20 +1594,21 @@ export class DocStore {
       } catch (err) {
         const msg = String((err as any)?.message || err);
         out.failed.push({ docId: id, error: msg });
-        this.notSaved({ reason: 'store-write-failed', docId: id, value: raw, origin: ctx.origin, error: msg });
+        this.notSaved({ reason: 'store-write-failed', docId: id, ...this.refusedPayload(raw), origin: ctx.origin, error: msg });
         if (err instanceof StoreUnavailableError) {
           // Every remaining doc of this write that carries a change is kept in not-saved too.
           const rest = list.slice(list.indexOf(raw) + 1);
           for (const r2 of rest) {
             if (isPlainObject(r2) && typeof r2.id === 'string' && r2.id && !this.sameAsStored(r2)) {
               out.failed.push({ docId: r2.id, error: msg });
-              this.notSaved({ reason: 'store-write-failed', docId: r2.id, value: r2, origin: ctx.origin, error: msg });
+              this.notSaved({ reason: 'store-write-failed', docId: r2.id, ...this.refusedPayload(r2), origin: ctx.origin, error: msg });
             }
           }
           break;
         }
       }
     }
+    if (out.changed.length || out.created.length) this.journalPendingDeletes();
     return out;
   }
 
@@ -1158,14 +1659,16 @@ export class DocStore {
     const next = { ...res.doc, updatedAt: new Date(this.now()).toISOString() };
     const notes: string[] = [];
     if (res.skipped.length) this.keepNotApplied(docId, res.skipped, read, ctx.origin, notes);
+    let r: { status: 'applied' | 'noop'; rev: number };
     try {
-      const r = this.commitDoc(docId, cur, next, ctx, { mark: opts.mark, notes });
-      return { status: r.status, rev: r.rev, skipped: res.skipped.map((s) => ({ path: s.op.p, reason: s.reason })) };
+      r = this.commitDoc(docId, cur, next, ctx, { mark: opts.mark, notes });
     } catch (err) {
       if (!(err instanceof StoreUnavailableError)) throw err;
       this.notSaved({ reason: 'store-write-failed', docId, value: ops, origin: ctx.origin, error: err.message });
       return { status: 'not-saved' };
     }
+    if (r.status === 'applied') this.journalPendingDeletes();
+    return { status: r.status, rev: r.rev, skipped: res.skipped.map((s) => ({ path: s.op.p, reason: s.reason })) };
   }
 
   /**
@@ -1177,6 +1680,7 @@ export class DocStore {
     const cur = this.docs.get(id);
     if (!cur) return;
     this.docs.set(id, this.makeEntry({ ...stripForStore(raw), rev: cur.rev }, cur.rev));
+    this.gen++;
   }
 
   /** A new doc (create and duplicate routes). Refuses a tombstoned or existing id. */
@@ -1192,36 +1696,59 @@ export class DocStore {
     if (this.docs.has(id) || this.unavailable.has(id)) return { status: 'rejected' };
     const stored = stripForStore(doc);
     if (!validIsoDate(stored.updatedAt)) stored.updatedAt = new Date(this.now()).toISOString();
+    let r: { status: 'applied' | 'noop'; rev: number };
     try {
-      const r = this.commitDoc(id, undefined, stored, ctx, { mark: 'create' });
-      return { status: r.status, rev: r.rev };
+      r = this.commitDoc(id, undefined, stored, ctx, { mark: 'create' });
     } catch (err) {
       if (!(err instanceof StoreUnavailableError)) throw err;
       this.notSaved({ reason: 'store-write-failed', docId: id, value: doc, origin: ctx.origin, error: err.message });
       return { status: 'not-saved' };
     }
+    if (r.status === 'applied') this.journalPendingDeletes();
+    return { status: r.status, rev: r.rev };
   }
 
   /**
-   * Delete = tombstone (§2.9): the last content goes to deleted/, the doc leaves the store. If the journal line
-   * cannot be written the tombstone is taken back, so the doc is never half deleted.
+   * Delete = tombstone (§2.9, J13). The tombstone is recorded first, whatever the store state (paused, degraded),
+   * with the stored content (or an unavailable doc's last good bytes) kept in deleted/, so peek, readClones and the
+   * projection hide the doc at once; then the delete is journaled when writes are accepted. It is never taken back:
+   * a recorded undelete would outweigh a concurrent Pages delete forever. Paused or a failed append: the tombstone
+   * stays and the journal line waits ('journal-pending'): it is written after the next successful append, at the
+   * unpause, or by journalPendingDeletes. An id the store does not hold gets its tombstone too ('not-found'); an
+   * invalid id journals nothing ('invalid-id'). Throws only when the tombstone itself cannot be written (full disk).
+   * `tombstoneAdded`: false when the id was already deleted.
    */
-  deleteDoc(id: string, ctx: CommitCtx & { title?: string; by?: string }): boolean {
+  deleteDoc(
+    id: string,
+    ctx: CommitCtx & { title?: string; by?: string }
+  ): { status: DeleteStatus; rev?: number; tombstoneAdded?: boolean } {
     this.assertBooted();
-    if (this.pausedReason) throw new StoreUnavailableError(`escrituras en pausa: ${this.pausedReason}`);
     const cur = this.docs.get(id);
-    if (!cur || this.tombstones.has(id)) return false;
-    this.tombstones.add({ id, title: String(cur.doc.title || ctx.title || ''), by: ctx.by || ctx.origin.kind }, cur.doc);
-    try {
-      this.commitDoc(id, cur, null, ctx, { mark: 'delete' });
-    } catch (err) {
-      // Taken back as an undelete: tombstones are merged as an on-disk union, so an entry can only be outweighed,
-      // never removed. Publishing "undeleted" for a doc no device deleted is harmless; the deleted/ copy stays.
-      this.tombstones.undelete(id);
-      throw err;
+    let tombstoneAdded = false;
+    if (!this.tombstones.has(id)) {
+      const lastGood = cur ? null : this.unavailableLastGood(id);
+      const content = cur ? cur.doc : lastGood?.doc;
+      const title = String((cur ? cur.doc.title : lastGood?.doc.title) || ctx.title || '');
+      if (!this.tombstones.add({ id, title, by: ctx.by || ctx.origin.kind }, content)) return { status: 'invalid-id' };
+      tombstoneAdded = true;
     }
+    if (!cur) return { status: 'not-found', tombstoneAdded };
+    if (this.pausedReason) {
+      this.pendingDeleteCtx.set(id, ctx);
+      return { status: 'journal-pending', tombstoneAdded };
+    }
+    let rev: number;
+    try {
+      rev = this.commitDoc(id, cur, null, ctx, { mark: 'delete' }).rev;
+    } catch (err) {
+      if (!(err instanceof StoreUnavailableError)) throw err;
+      this.pendingDeleteCtx.set(id, ctx);
+      return { status: 'journal-pending', tombstoneAdded };
+    }
+    this.pendingDeleteCtx.delete(id);
     this.checkpoints.remove(id);
-    return true;
+    this.journalPendingDeletes();
+    return { status: 'deleted', rev, tombstoneAdded };
   }
 
   /**
@@ -1233,6 +1760,7 @@ export class DocStore {
     if (this.pausedReason) throw new StoreUnavailableError(`escrituras en pausa: ${this.pausedReason}`);
     if (this.docs.has(id) && !this.tombstones.has(id)) return { status: 'rejected' };
     if (!this.tombstones.has(id)) return { status: 'unknown' };
+    // A delete still waiting for its journal line is written first (undeleteDoc journals pending deletes lazily).
     this.recordRemoteDelete(id);
     let content: unknown = this.tombstones.newestKeptContent(id);
     if (!isPlainObject(content)) content = this.contentBeforeLastDelete(id);
@@ -1240,26 +1768,69 @@ export class DocStore {
     const stored: Doc = { ...stripForStore(content), updatedAt: new Date(this.now()).toISOString() };
     // From nothing: the undelete line holds every field (replay restarts the doc there).
     const r = this.commitDoc(id, undefined, stored, ctx, { mark: 'undelete' });
+    // An unavailable doc that was deleted comes back as a live doc: its last good bytes are no longer shown beside it.
+    this.unavailable.delete(id);
     this.tombstones.undelete(id);
+    this.pendingDeleteCtx.delete(id);
+    this.journalPendingDeletes();
     return { status: r.status === 'noop' ? 'applied' : r.status, rev: r.rev };
   }
 
   /**
-   * A delete ingested from GitHub (DocTombstones.ingestRemote) hides the doc at once; this journals it (every field
-   * removed) and drops it from memory and checkpoints. P1.3 calls it after each ingest; undelete calls it too.
+   * Journals the delete of a doc the shared tombstones hide while the store still holds it (a delete ingested from
+   * GitHub, or one that waited: paused or a failed append), then drops it from memory and checkpoints. False when
+   * there is nothing to journal, while paused, or when the append fails (the delete stays pending; nothing else is
+   * lost: the tombstone hides the doc). `ctx` defaults to the delete's own, else a GitHub remote tombstone.
    */
-  recordRemoteDelete(id: string, ctx: CommitCtx = { origin: { kind: 'github-pull', actor: 'store:remote-tombstone' } }): boolean {
+  recordRemoteDelete(id: string, ctx?: CommitCtx): boolean {
     const cur = this.docs.get(id);
     if (!cur || !this.tombstones.has(id)) return false;
-    this.commitDoc(id, cur, null, ctx, { mark: 'delete' });
+    const useCtx = ctx ?? this.pendingDeleteCtx.get(id) ?? REMOTE_TOMBSTONE_CTX;
+    if (this.pausedReason) {
+      this.pendingDeleteCtx.set(id, useCtx);
+      return false;
+    }
+    try {
+      this.commitDoc(id, cur, null, useCtx, { mark: 'delete' });
+    } catch (err) {
+      if (!(err instanceof StoreUnavailableError)) throw err;
+      this.pendingDeleteCtx.set(id, useCtx);
+      return false;
+    }
+    this.pendingDeleteCtx.delete(id);
     this.checkpoints.remove(id);
     return true;
+  }
+
+  /**
+   * Journals every delete still waiting (§9.14): ids the tombstones hide while the store holds them. Runs after each
+   * successful commit, at the unpause transition, and on demand (after listen). Returns how many were journaled;
+   * stops at the first failed append.
+   */
+  journalPendingDeletes(ctx?: CommitCtx): number {
+    if (!this.booted || this.opts.memoryOnly || this.pausedReason || this.journalingPendingDeletes) return 0;
+    const pending: string[] = [];
+    for (const id of this.docs.keys()) if (this.tombstones.has(id)) pending.push(id);
+    if (!pending.length) return 0;
+    this.journalingPendingDeletes = true;
+    let n = 0;
+    try {
+      for (const id of pending) {
+        if (this.recordRemoteDelete(id, this.pendingDeleteCtx.get(id) ?? ctx)) n++;
+        else if (this.degradedReason) break;
+      }
+    } finally {
+      this.journalingPendingDeletes = false;
+    }
+    if (n) this.log(`${n} borrado(s) pendiente(s) anotado(s) en el diario`);
+    return n;
   }
 
   /** The doc right before its last journaled delete (the delete line holds every field). */
   private contentBeforeLastDelete(id: string): Doc | null {
     const lines = this.journal.readDoc(id).lines;
-    const del = [...lines].reverse().find((l) => l.mark === 'delete');
+    let del: JournalLine | undefined;
+    for (let i = lines.length - 1; i >= 0 && !del; i--) if (lines[i].mark === 'delete') del = lines[i];
     if (!del) return null;
     return this.docAtRev(id, del.rev - 1).doc;
   }
@@ -1270,46 +1841,80 @@ export class DocStore {
 
   /** Journal lines of a doc, newest first, optionally only those touching a path (or below it). */
   history(id: string, opts: { path?: Path; limit?: number } = {}): JournalLine[] {
-    const lines = this.journal.readDoc(id).lines.slice().reverse();
+    const limit = opts.limit && opts.limit > 0 ? opts.limit : Number.MAX_SAFE_INTEGER;
+    return this.historyScan(id, { path: opts.path, limit, maxScan: Number.MAX_SAFE_INTEGER }).lines;
+  }
+
+  /**
+   * Bounded history (J26): month files newest first, lines newest first, stopping at `limit` matching lines (default
+   * 50) or after `maxScan` lines read (default 50 000). `truncated`: older lines exist that were not looked at. The
+   * path filter keeps lines with an op on the path or below it.
+   */
+  historyScan(id: string, opts: { path?: Path; limit?: number; maxScan?: number } = {}): { lines: JournalLine[]; truncated: boolean } {
+    const limit = opts.limit && opts.limit > 0 ? opts.limit : 50;
+    const maxScan = opts.maxScan && opts.maxScan > 0 ? opts.maxScan : 50_000;
     const prefix = opts.path ? pathKey(opts.path) : '';
+    const files = this.journal.filesNewestFirst(id);
     const out: JournalLine[] = [];
-    for (const l of lines) {
-      if (prefix && !l.ops.some((o) => {
-        const k = pathKey(o.p);
-        return k === prefix || k.startsWith(`${prefix}/`);
-      })) continue;
-      out.push(l);
-      if (opts.limit && out.length >= opts.limit) break;
+    let scanned = 0;
+    for (let fi = 0; fi < files.length; fi++) {
+      const lines = this.journal.readFile(files[fi], fi === 0).lines.sort((a, b) => b.seq - a.seq);
+      for (let i = 0; i < lines.length; i++) {
+        const more = i < lines.length - 1 || fi < files.length - 1;
+        if (scanned >= maxScan) return { lines: out, truncated: true };
+        scanned++;
+        const l = lines[i];
+        if (prefix && !l.ops.some((o) => {
+          const k = pathKey(o.p);
+          return k === prefix || k.startsWith(`${prefix}/`);
+        })) continue;
+        out.push(l);
+        if (out.length >= limit) return { lines: out, truncated: more };
+      }
     }
-    return out;
+    return { lines: out, truncated: false };
   }
 
   /**
    * The doc as it was right after rev `rev` (exact undo of the journal lines above it). Inside a compacted burst
    * a value may be gone: that path keeps the nearest later boundary and is listed in `inexactPaths`. A rev older
    * than the journal kept for the doc is `beyondHorizon` (the oldest known state is returned, never exact).
+   * `paths` (J26): only ops on those paths, their ancestors and their descendants are undone (the others are never
+   * decoded), so the result is exact on those paths only; structural marks always apply. `budget`: refuses with
+   * TooMuchHistoryError past that many lines to undo or blob bytes to decode.
    */
-  docAtRev(id: string, rev: number): DocAtRev {
+  docAtRev(id: string, rev: number, opts: { paths?: Path[]; budget?: HistoryBudget } = {}): DocAtRev {
+    return this.docAtRevTracked(id, rev, opts.paths, opts.budget ? budgetTracker(opts.budget) : null);
+  }
+
+  private docAtRevTracked(id: string, rev: number, paths: Path[] | undefined, tracker: BudgetTracker | null): DocAtRev {
     const cur = this.docs.get(id);
     let doc: Doc | null = cur ? stripForStore(cur.doc) : null;
     const all = this.journal.readDoc(id).lines;
     const lines = all.filter((l) => l.rev > rev).sort((a, b) => b.rev - a.rev);
+    if (tracker) {
+      tracker.lines += lines.length;
+      if (tracker.lines > tracker.maxLines) throw new TooMuchHistoryError(`más de ${tracker.maxLines} líneas del diario`);
+    }
+    const keys = paths?.length ? paths.map((p) => pathKey(p)) : null;
+    const related = (k: string) => !keys || keys.some((p) => k === p || k.startsWith(`${p}/`) || p.startsWith(`${k}/`));
     const inexact = new Map<string, Path>();
     for (const line of lines) {
       // Undoing a delete starts from nothing (its ops removed every field); undoing a create ends with nothing.
       if (line.mark === 'delete') doc = {};
       if (!doc) continue;
       const usable: LeafOp[] = [];
-      for (const op of line.ops.map((j) => this.decodeOp(j))) {
-        const k = pathKey(op.p);
+      for (const jop of line.ops) {
+        const k = pathKey(jop.p);
+        if (!related(k)) continue;
         // Undo sets the op's previous value: missing when compaction dropped it (or when an old line op's kind can no
         // longer be told from its values).
-        if (op.dropped?.includes('pv') || (op.k === 'line' && !op.lk && op.dropped?.length)) {
-          inexact.set(k, op.p);
+        if (jop.dropped?.includes('pv') || (jop.k === 'line' && !jop.lk && jop.dropped?.length)) {
+          inexact.set(k, jop.p);
           continue;
         }
         inexact.delete(k);
-        usable.push(op);
+        usable.push(this.decodeOp(jop, tracker));
       }
       const res = applyOps(doc, invertOps(usable));
       for (const sk of res.skipped) inexact.set(pathKey(sk.op.p), sk.op.p);
@@ -1331,18 +1936,21 @@ export class DocStore {
     };
   }
 
-  /** Restore (§3.9): a journaled commit back to the values of rev `rev` (optionally only some paths). */
+  /**
+   * Restore (§3.9): a journaled commit back to the values of rev `rev` (optionally only some paths). Refuses with
+   * TooMuchHistoryError past DEFAULT_HISTORY_BUDGET (or `opts.budget`).
+   */
   restore(
     id: string,
     rev: number,
-    opts: { paths?: Path[]; dryRun?: boolean },
+    opts: { paths?: Path[]; dryRun?: boolean; budget?: HistoryBudget },
     ctx: CommitCtx
   ): { ops: LeafOp[]; result?: OpsCommitResult; inexactPaths: Path[] } {
     const cur = this.docs.get(id);
     if (!cur || this.tombstones.has(id)) {
       return { ops: [], inexactPaths: [], result: { status: this.tombstones.has(id) ? 'deleted' : 'unknown' } };
     }
-    const target = this.docAtRev(id, rev);
+    const target = this.docAtRev(id, rev, { paths: opts.paths?.length ? opts.paths : undefined, budget: opts.budget ?? DEFAULT_HISTORY_BUDGET });
     if (!target.doc) return { ops: [], inexactPaths: [], result: { status: 'unknown' } };
     // Older than the journal kept: the state at rev is not known, so nothing is set back to a guess.
     if (target.beyondHorizon) return { ops: [], inexactPaths: [], result: { status: 'rejected' } };
@@ -1363,10 +1971,133 @@ export class DocStore {
   // leaf index (built after listen)
   // -------------------------------------------------------------------------------------------------------------
 
+  /**
+   * A doc's journal lines that may lie inside the index horizon: a month file whose month ended before the horizon
+   * holds none (lines go to the file of their own month), so it is not read.
+   */
+  private indexLinesOf(docId: string, nowMs: number): JournalLine[] {
+    const out: JournalLine[] = [];
+    const files = this.indexFilesOf(docId, nowMs);
+    for (let i = 0; i < files.length; i++) {
+      for (const l of this.journal.readFile(files[i], i === files.length - 1).lines) out.push(l);
+    }
+    return out;
+  }
+
+  private indexFilesOf(docId: string, nowMs: number): string[] {
+    return this.journal.files(docId).filter((file) => {
+      const m = /^(\d{4})-(\d{2})$/.exec(path.basename(file, '.jsonl'));
+      return !m || nowMs - Date.UTC(Number(m[1]), Number(m[2]), 1) <= JOURNAL_HORIZON_MS;
+    });
+  }
+
+  /** Builds the leaf index at once (tests, tools): one doc at a time, no spread (J28). A failure sets indexError. */
   buildIndex() {
-    const lines: JournalLine[] = [];
-    for (const id of this.journal.docIds()) lines.push(...this.journal.readDoc(id).lines);
-    this.index.build(lines, this.now());
+    try {
+      const now = this.now();
+      this.index.beginBuild(now);
+      for (const id of this.journal.docIds()) this.index.addDocLines(id, this.indexLinesOf(id, now));
+      this.index.finishBuild();
+    } catch (err) {
+      this.index.error = String((err as any)?.message || err).slice(0, 300);
+      this.log(`no se pudo construir el índice del diario: ${this.index.error}`);
+    }
+  }
+
+  /**
+   * Builds the leaf index after listen, one doc at a time with setImmediate between steps (J27): the event loop never
+   * waits for the whole journal, and a doc with a long journal is parsed INDEX_ROWS_PER_STEP rows per step (its
+   * commits meanwhile wait in the index and are merged when its read ends). Commits to docs already indexed go into
+   * the index as they happen; the others are read from disk when their turn comes (docs created meanwhile too). A
+   * later beginBuild (buildIndex) makes it stop. Never rejects: a failure sets indexError.
+   */
+  buildIndexAsync(): Promise<void> {
+    if (this.indexJob) return this.indexJob;
+    const job: Promise<void> = this.runIndexBuild().finally(() => {
+      if (this.indexJob === job) this.indexJob = null;
+    });
+    this.indexJob = job;
+    return job;
+  }
+
+  private async runIndexBuild(): Promise<void> {
+    const step = () => new Promise<void>((resolve) => setImmediate(resolve));
+    try {
+      const now = this.now();
+      const serial = this.index.beginBuild(now);
+      const current = () => this.index.buildSerial === serial;
+      for (;;) {
+        const pending = this.journal.docIds().filter((id) => !this.index.isIndexed(id));
+        // Checked and finished in one synchronous step: no commit can fall between the two.
+        if (!pending.length) {
+          this.index.finishBuild();
+          return;
+        }
+        for (const id of pending) {
+          await step();
+          if (!current()) return;
+          if (this.index.isIndexed(id)) continue;
+          // A small doc is read and indexed in one step; a long journal takes several, and from here on the doc's
+          // commits wait in the index, so a line appended after a file was read is not lost.
+          this.index.beginDoc(id);
+          let left = INDEX_ROWS_PER_STEP;
+          const pause = async () => {
+            await step();
+            left = INDEX_ROWS_PER_STEP;
+            return current();
+          };
+          const lines: JournalLine[] = [];
+          let maxReadSeq = -Infinity;
+          for (const file of this.indexFilesOf(id, now)) {
+            if (left <= 0 && !(await pause())) return;
+            let rows: string[];
+            try {
+              rows = fs.readFileSync(file, 'utf8').split('\n');
+            } catch (err: any) {
+              if (err?.code === 'ENOENT') continue; // compaction removed a month file past the horizon
+              throw err;
+            }
+            // Reading and splitting a long file is a step's work of its own.
+            left -= rows.length >> 2;
+            for (let i = 0; i < rows.length; ) {
+              if (left <= 0 && !(await pause())) return;
+              const end = Math.min(rows.length, i + left);
+              for (let k = i; k < end; k++) {
+                if (!rows[k]) continue;
+                try {
+                  const l = JSON.parse(rows[k]) as JournalLine;
+                  if (typeof l?.seq === 'number' && typeof l?.docId === 'string' && Array.isArray(l?.ops)) {
+                    lines.push(l);
+                    if (l.seq > maxReadSeq) maxReadSeq = l.seq;
+                  }
+                } catch {} // a torn or damaged row: reported by the boot read, skipped here
+              }
+              left -= end - i;
+              i = end;
+            }
+          }
+          if (lines.length <= left) {
+            // Everything in this one step: nothing can have been committed since beginDoc.
+            if (this.index.isBuilding(id)) this.index.addDocLines(id, lines);
+            continue;
+          }
+          // A long journal: sorted in one step (already in order but for a clock that went back), then added in
+          // chunks while its commits keep waiting; finishDoc adds those the read did not see.
+          if (!(await pause())) return;
+          lines.sort((a, b) => a.seq - b.seq);
+          for (let i = 0; i < lines.length; i += INDEX_ROWS_PER_STEP) {
+            if (i && !(await pause())) return;
+            this.index.addReadLines(id, lines, i, Math.min(lines.length, i + INDEX_ROWS_PER_STEP));
+          }
+          this.index.finishDoc(id, maxReadSeq);
+        }
+      }
+    } catch (err) {
+      // No doc keeps waiting lines for a read that will not end.
+      this.index.cancelDocReads();
+      this.index.error = String((err as any)?.message || err).slice(0, 300);
+      this.log(`no se pudo construir el índice del diario: ${this.index.error}`);
+    }
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -1391,61 +2122,114 @@ export class DocStore {
     }
   }
 
+  /**
+   * The live projection's text: every live doc plus unavailable docs' last good bytes, pretty-printed (today's file
+   * format). One cached string per (generation, tombstones version) serves the flush and the backups (J30).
+   */
   projectionText(): string {
-    const items: Array<{ id: string; updatedAt: string; pretty: string }> = [];
-    for (const [id, e] of this.docs) if (!this.tombstones.has(id)) items.push({ id, updatedAt: e.updatedAt, pretty: e.pretty });
-    for (const [id, u] of this.unavailable) if (u.lastGoodPretty) items.push({ id, updatedAt: u.updatedAt || '', pretty: u.lastGoodPretty });
-    return buildProjectionText(sortForProjection(items).map((i) => i.pretty));
+    const tv = this.tombstonesVersion();
+    const c = this.projectionCache;
+    if (c && tv >= 0 && c.gen === this.gen && c.tv === tv) return c.text;
+    const text = buildProjectionText(this.projectionItems().map((i) => i.pretty));
+    this.projectionCache = { gen: this.gen, tv, text };
+    return text;
   }
 
-  private writeProjectionNow() {
+  /** sha256 of projectionText(), cached with it. */
+  private projectionHash(): string {
+    const text = this.projectionText();
+    const c = this.projectionCache;
+    if (c && c.text === text) {
+      if (!c.hash) c.hash = sha256Hex(text);
+      return c.hash;
+    }
+    return sha256Hex(text);
+  }
+
+  /**
+   * The projection's list as compact JSON (= JSON.stringify of that list), joined from per-doc cached strings and
+   * cached per (generation, tombstones version): byte-stable between unchanged polls (/api/cloud/sync, GET; J33).
+   */
+  listJson(): string {
+    const tv = this.tombstonesVersion();
+    const c = this.listCache;
+    if (c && tv >= 0 && c.gen === this.gen && c.tv === tv) return c.text;
+    const parts: string[] = [];
+    for (const item of this.projectionItems()) {
+      if (item.entry) parts.push(this.compactOf(item.entry));
+      else if (item.unavailable) {
+        const u = item.unavailable;
+        if (u.lastGoodCompact === undefined) {
+          try {
+            u.lastGoodCompact = JSON.stringify(JSON.parse(u.lastGoodPretty || 'null'));
+          } catch {
+            continue;
+          }
+        }
+        parts.push(u.lastGoodCompact);
+      }
+    }
+    const text = `[${parts.join(',')}]`;
+    this.listCache = { gen: this.gen, tv, text };
+    return text;
+  }
+
+  /**
+   * Writes the live projection. The ring entry {hash, seq} and meta are saved BEFORE the rename (§9.2): a kill in
+   * between leaves the old file, whose hash is still in the ring, so the next boot never quarantines it. First boot
+   * passes metaFirst:false (data/live first, meta.json last: without meta.json nothing of it is live).
+   */
+  private writeProjectionNow(opts: { metaFirst?: boolean } = {}) {
     if (this.opts.memoryOnly) return;
     const text = this.projectionText();
-    writeAtomicDurable(this.opts.projectionPath, text);
-    const hash = sha256Hex(text);
-    this.lastProjection = { hash, stamp: statStamp(this.opts.projectionPath) };
-    this.pendingExternal = null;
-    this.projectionDirty = false;
+    const hash = this.projectionHash();
     if (this.meta) {
       this.meta.projectionHashes = [{ hash, seq: this.seqValue }, ...this.meta.projectionHashes.filter((r) => r.hash !== hash)].slice(0, RING_PROJECTIONS);
       this.meta.lastWriter = 'store';
       this.meta.lastWriteAt = this.now();
+      this.metaDirty = true;
+      if (opts.metaFirst !== false) this.saveMeta();
     }
+    writeAtomicDurable(this.opts.projectionPath, text);
+    this.lastProjection = { hash, stamp: statStamp(this.opts.projectionPath) };
+    this.pendingExternal = null;
+    this.projectionDirty = false;
   }
 
   flushProjection() {
     this.projectionDebouncer.cancel();
     if (!this.projectionDirty) return;
-    // An external edit made since the last write is kept before it is overwritten.
-    this.checkExternalEdits({ beforeFlush: true });
     try {
+      // An external edit made since the last write is kept before it is overwritten (§9.22: inside the try).
+      this.checkExternalEdits({ beforeFlush: true });
       this.writeProjectionNow();
-      this.saveMeta();
     } catch (err) {
       this.log(`no se pudo escribir la proyección: ${String((err as any)?.message || err)}`);
+      // Tried again later (the journal already holds every commit).
+      this.projectionDebouncer.schedule();
     }
   }
 
+  /** meta.json.bak first, then meta.json, both atomic and fsynced (§9.12): one of them always parses. */
   saveMeta() {
     if (!this.meta || this.opts.memoryOnly) return;
     this.meta.seq = this.seqValue;
-    writeAtomicDurable(this.metaPath, JSON.stringify(this.meta));
+    const text = JSON.stringify(this.meta);
+    writeAtomicDurable(`${this.metaPath}.bak`, text);
+    writeAtomicDurable(this.metaPath, text);
+    this.metaDirty = false;
   }
 
-  /** Synchronous flush (shutdown, tests, tools): checkpoints, projection, meta. */
+  /** Synchronous flush (shutdown, tests, tools): only what is dirty (checkpoints, projection, meta). */
   flushSync() {
     this.flushCheckpoints();
     if (this.projectionDirty) this.flushProjection();
-    else this.saveMeta();
+    else if (this.metaDirty) this.saveMeta();
   }
 
   /** A gzip copy in foreign/ (never applied). */
   private keepCopy(text: string | Buffer, label: string) {
-    ensureDir(this.opts.foreignDir);
-    const file = path.join(this.opts.foreignDir, `${label}-${this.now()}.json.gz`);
-    const buf = typeof text === 'string' ? text : text.toString('utf8');
-    writeAtomicDurable(file, gzipText(buf));
-    return file;
+    return writeForeignCopy(this.opts.foreignDir, text, label, { now: () => this.now() });
   }
 
   private quarantine(text: string | Buffer, reason: string, label = 'proyeccion') {
@@ -1478,12 +2262,12 @@ export class DocStore {
       }
       if (this.now() - this.pendingExternal.since < settleMs) return 'settling';
     }
-    if (text !== null) this.quarantine(text, 'Edición externa ignorada');
-    this.pendingExternal = null;
-    if (!opts.beforeFlush) {
-      this.writeProjectionNow();
-      this.saveMeta();
+    if (text !== null) {
+      this.quarantine(text, 'Edición externa ignorada');
+      this.alert('external-edit', 'Edición externa de data/live ignorada; copia en foreign/');
     }
+    this.pendingExternal = null;
+    if (!opts.beforeFlush) this.writeProjectionNow();
     return 'quarantined';
   }
 
@@ -1539,6 +2323,7 @@ export class DocStore {
     if (this.meta) {
       this.meta.lastWriter = 'store';
       delete this.meta.legacyBase;
+      this.metaDirty = true;
     }
     this.log(`archivo del modo antiguo importado a tres bandas: ${applied} documentales con cambios (copia en ${copy})`);
   }
@@ -1547,45 +2332,129 @@ export class DocStore {
   // GitHub bookkeeping (legacy pusher and puller record what came from git, so git results stay silent)
   // -------------------------------------------------------------------------------------------------------------
 
-  recordMainPush(commit: string, blob: string) {
-    if (!this.meta) return;
-    this.meta.ownMainPushes = [{ commit, blob, seq: this.seqValue }, ...this.meta.ownMainPushes].slice(0, RING_MAIN);
+  /**
+   * A push of the Mac to main (R75): `seq` is the store's seq when the pushed bytes were built (default: now). The
+   * blob becomes known. Callers persist with saveMeta().
+   */
+  recordMainPush(commit: string, blob: string, seq?: number) {
+    if (!this.meta || !blob) return;
+    const s = typeof seq === 'number' && Number.isFinite(seq) ? seq : this.seqValue;
+    this.meta.ownMainPushes = [{ commit, blob, seq: s }, ...this.meta.ownMainPushes].slice(0, RING_MAIN);
+    this.ownPushCache = null;
+    this.metaDirty = true;
     this.addKnownBlob(blob);
   }
 
-  recordMainPull(commit: string, blob: string) {
-    if (!this.meta) return;
-    this.meta.pulledMainHeads = [{ commit, blob, seq: this.seqValue }, ...this.meta.pulledMainHeads].slice(0, RING_MAIN);
+  /**
+   * A head of main pulled (R76, J35), also when its merge changed nothing: deduped by blob (the first pull of a blob
+   * is its base), and the blob becomes known. Callers persist with saveMeta().
+   */
+  recordMainPull(commit: string, blob: string, seq?: number) {
+    if (!this.meta || !blob) return;
+    if (!this.meta.pulledMainHeads.some((r) => r.blob === blob)) {
+      const s = typeof seq === 'number' && Number.isFinite(seq) ? seq : this.seqValue;
+      this.meta.pulledMainHeads = [{ commit, blob, seq: s }, ...this.meta.pulledMainHeads].slice(0, RING_MAIN);
+      this.metaDirty = true;
+    }
     this.addKnownBlob(blob);
   }
 
   addKnownBlob(blob: string) {
     if (!this.meta || !blob) return;
+    if (this.meta.knownMainBlobs[0] === blob) return;
     this.meta.knownMainBlobs = [blob, ...this.meta.knownMainBlobs.filter((b) => b !== blob)].slice(0, RING_KNOWN_BLOBS);
+    this.metaDirty = true;
   }
 
   knownMainBlobs(): ReadonlySet<string> {
     return new Set(this.meta?.knownMainBlobs || []);
   }
 
+  /** Blobs of the Mac's own pushes to main (I6: a fetched head with one of these is never merged back; J14, J31). */
+  ownPushBlobs(): ReadonlySet<string> {
+    if (!this.ownPushCache) this.ownPushCache = new Set((this.meta?.ownMainPushes || []).map((r) => r.blob));
+    return this.ownPushCache;
+  }
+
+  /** A tracked data file's blob quarantined by the watcher (§8): remembered with meta (ring 200), never reported twice. */
+  noteQuarantinedTrackedSha(sha: string) {
+    if (!this.meta || !sha) return;
+    const list = this.meta.quarantinedTrackedShas || [];
+    if (list.includes(sha)) return;
+    this.meta.quarantinedTrackedShas = [sha, ...list].slice(0, RING_QUARANTINED_SHAS);
+    this.metaDirty = true;
+    try {
+      this.saveMeta();
+    } catch (err) {
+      this.log(`no se pudo guardar meta.json: ${String((err as any)?.message || err)}`);
+    }
+  }
+
+  isQuarantinedTrackedSha(sha: string): boolean {
+    return !!sha && (this.meta?.quarantinedTrackedShas || []).includes(sha);
+  }
+
   // -------------------------------------------------------------------------------------------------------------
   // compaction
   // -------------------------------------------------------------------------------------------------------------
 
+  private protectNvAboveRev(docId: string): number {
+    const revs = this.checkpoints.revs(docId);
+    let min = Infinity;
+    for (const r of revs) if (r < min) min = r;
+    return revs.length ? min : 0;
+  }
+
   /**
    * Burst compaction and 30-day retention of every doc's journal (nightly at 03:30 and when bursts close), then
    * blob GC. Checkpoints are flushed first; no value replay may need (above the older of a doc's checkpoint and
-   * its .bak) is dropped.
+   * its .bak) is dropped. The leaf index is never rebuilt: compaction drops values, never hashes or lines, except
+   * whole month files past the horizon, whose entries prune() drops (§9.16).
    */
   compact() {
     this.flushCheckpoints();
-    const protectNvAboveRev = (docId: string) => {
-      const revs = this.checkpoints.revs(docId);
-      return revs.length ? Math.min(...revs) : 0;
-    };
-    const r = compactAll(this.journal, this.blobs, this.now(), { protectNvAboveRev });
-    if ((r.filesRewritten.length || r.filesDeleted.length) && this.index.ready) this.buildIndex();
+    const now = this.now();
+    const r = compactAll(this.journal, this.blobs, now, { protectNvAboveRev: (docId) => this.protectNvAboveRev(docId) });
+    if (r.filesDeleted.length) this.index.prune(now);
     return r;
+  }
+
+  /**
+   * compact() one doc per setImmediate (J27), then the blob GC in one final synchronous step, so a blob written by a
+   * commit meanwhile is never collected. One run at a time; never rejects (a failing doc is logged and skipped).
+   */
+  compactAsync(): Promise<ReturnType<typeof compactAll>> {
+    if (this.compactJob) return this.compactJob;
+    const job: Promise<ReturnType<typeof compactAll>> = this.runCompaction().finally(() => {
+      if (this.compactJob === job) this.compactJob = null;
+    });
+    this.compactJob = job;
+    return job;
+  }
+
+  private async runCompaction(): Promise<ReturnType<typeof compactAll>> {
+    const out = { dropped: 0, filesRewritten: [] as string[], filesDeleted: [] as string[], blobsDeleted: 0 };
+    try {
+      this.flushCheckpoints();
+      const now = this.now();
+      for (const id of this.journal.docIds()) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        try {
+          const r = compactDocJournal(this.journal, id, now, { protectNvAboveRev: (docId) => this.protectNvAboveRev(docId) });
+          out.dropped += r.dropped;
+          for (const f of r.filesRewritten) out.filesRewritten.push(f);
+          for (const f of r.filesDeleted) out.filesDeleted.push(f);
+        } catch (err) {
+          this.log(`compactación de ${id} omitida: ${String((err as any)?.message || err)}`);
+        }
+      }
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      if (out.filesRewritten.length || out.filesDeleted.length) out.blobsDeleted = gcBlobs(this.journal, this.blobs).deleted;
+      if (out.filesDeleted.length) this.index.prune(now);
+    } catch (err) {
+      this.log(`la compactación falló: ${String((err as any)?.message || err)}`);
+    }
+    return out;
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -1593,18 +2462,94 @@ export class DocStore {
   // -------------------------------------------------------------------------------------------------------------
 
   /**
+   * The one reader of meta.json (§9.12, J3): meta.json, else meta.json.bak (saveMeta writes it first). A .bak that
+   * is used is written back as meta.json and reported through `onBak` («meta.json ilegible: se usó la copia .bak»).
+   * null when neither parses (or neither exists); never throws a raw SyntaxError.
+   */
+  static readMetaFile(storeDir: string, onBak?: (message: string) => void): StoreMeta | null {
+    const metaPath = path.join(storeDir, 'meta.json');
+    const parse = (file: string): { meta: StoreMeta | null; text: string | null } => {
+      let text: string | null = null;
+      try {
+        text = readTextIfExists(file);
+      } catch {
+        return { meta: null, text: null };
+      }
+      if (text === null) return { meta: null, text: null };
+      try {
+        const m = JSON.parse(text);
+        if (m && typeof m === 'object' && !Array.isArray(m) && Number.isFinite(Number(m.seq))) return { meta: m as StoreMeta, text };
+      } catch {}
+      return { meta: null, text };
+    };
+    const main = parse(metaPath);
+    if (main.meta) return main.meta;
+    const bak = parse(`${metaPath}.bak`);
+    if (!bak.meta || bak.text === null) return null;
+    try {
+      writeAtomicDurable(metaPath, bak.text);
+    } catch {}
+    try {
+      onBak?.('meta.json ilegible: se usó la copia .bak');
+    } catch {}
+    return bak.meta;
+  }
+
+  /** meta.json.bak, then meta.json (atomic, fsynced): the order of saveMeta. */
+  private static writeMetaFiles(storeDir: string, meta: StoreMeta) {
+    const metaPath = path.join(storeDir, 'meta.json');
+    const text = JSON.stringify(meta);
+    writeAtomicDurable(`${metaPath}.bak`, text);
+    writeAtomicDurable(metaPath, text);
+  }
+
+  /**
+   * Rule (1) of an exportLive failure (§1, J3): when data/live parses and its sha256 is a ring entry, that entry
+   * becomes meta.legacyBase (lastWriter legacy), so the legacy writer can run on data/live and the next `on` boot
+   * imports its edits three-way. null when data/live is not a known projection or anything fails (never throws).
+   */
+  static adoptLiveAsLegacyBase(opts: StoreOptions): { hash: string; seq: number } | null {
+    try {
+      const meta = DocStore.readMetaFile(opts.storeDir, (m) => {
+        try {
+          opts.onAlert?.('meta-bak', m);
+        } catch {}
+      });
+      if (!meta) return null;
+      const text = readTextIfExists(opts.projectionPath);
+      if (text === null) return null;
+      if (!Array.isArray(JSON.parse(text))) return null;
+      const hash = sha256Hex(text);
+      const entry = (meta.projectionHashes || []).find((r) => r.hash === hash);
+      if (!entry) return null;
+      meta.legacyBase = { hash, seq: entry.seq };
+      meta.lastWriter = 'legacy';
+      meta.lastWriteAt = opts.now ? opts.now() : Date.now();
+      DocStore.writeMetaFiles(opts.storeDir, meta);
+      return { hash, seq: entry.seq };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Rebuilds the projection from checkpoints plus journal with nothing open (no owner lock, no repairs), writes it
    * to `target` (default: the live projection) and records it as the base of the legacy writer, so the next store
-   * boot imports the legacy file three-way. Used by an `off` boot and by `npm run docs -- export-live`.
+   * boot imports the legacy file three-way. Used by an `off` boot and by `npm run docs -- export-live`. A target whose
+   * bytes are not a projection the store wrote is kept in foreign/ first (`keptCopy`, label antes-de-exportar; J3).
    */
   static exportLive(
     opts: StoreOptions,
     target?: string
-  ): { hash: string; seq: number; docs: number; unavailable: number; path: string; kept?: boolean } {
+  ): { hash: string; seq: number; docs: number; unavailable: number; path: string; kept?: boolean; keptCopy?: string } {
     const store = new DocStore({ ...opts, timers: false });
-    const metaText = readTextIfExists(store.metaPath);
-    if (metaText === null) throw new Error('el almacén no tiene meta.json: no hay nada que exportar');
-    const meta = JSON.parse(metaText) as StoreMeta;
+    const meta = DocStore.readMetaFile(opts.storeDir, (m) => store.alert('meta-bak', m));
+    if (!meta) {
+      if (fs.existsSync(store.metaPath) || fs.existsSync(`${store.metaPath}.bak`)) {
+        throw new Error('meta.json y meta.json.bak no se pueden leer: no hay base para exportar');
+      }
+      throw new Error('el almacén no tiene meta.json: no hay nada que exportar');
+    }
     // A second `off` boot in a row: the legacy writer wrote since the last export (the file is not one the store
     // wrote). Rebuilding would throw its edits away, so the file stays as it is, and so does legacyBase.
     const current = readTextIfExists(opts.projectionPath);
@@ -1637,29 +2582,56 @@ export class DocStore {
         }
       } catch {}
     }
+    store.gen++;
     const text = store.projectionText();
-    const out = target || opts.projectionPath;
-    writeAtomicDurable(out, text);
     const hash = sha256Hex(text);
+    const out = target || opts.projectionPath;
+    // J3: bytes the store never wrote (legacy edits, a hand edit) are kept before they are overwritten.
+    let keptCopy: string | undefined;
+    let existing: Buffer | null = null;
+    try {
+      existing = fs.readFileSync(out);
+    } catch (err: any) {
+      if (err?.code !== 'ENOENT') throw err;
+    }
+    if (existing) {
+      const oldHash = sha256Hex(existing);
+      if (oldHash !== hash && !(meta.projectionHashes || []).some((r) => r.hash === oldHash)) {
+        keptCopy = writeForeignCopy(opts.foreignDir, existing, 'antes-de-exportar', { now: () => store.now() });
+      }
+    }
     const m = store.meta!;
     m.seq = store.seqValue;
     m.projectionHashes = [{ hash, seq: store.seqValue }, ...m.projectionHashes.filter((r) => r.hash !== hash)].slice(0, RING_PROJECTIONS);
+    // The ring entry is on disk before the rename (§9.2); the legacy base only once the file is there.
+    DocStore.writeMetaFiles(opts.storeDir, m);
+    writeAtomicDurable(out, text);
     m.legacyBase = { hash, seq: store.seqValue };
     m.lastWriter = 'legacy';
     m.lastWriteAt = store.now();
-    writeAtomicDurable(store.metaPath, JSON.stringify(m));
-    return { hash, seq: store.seqValue, docs: store.docs.size, unavailable: store.unavailable.size, path: out };
+    DocStore.writeMetaFiles(opts.storeDir, m);
+    return {
+      hash,
+      seq: store.seqValue,
+      docs: store.docs.size,
+      unavailable: store.unavailable.size,
+      path: out,
+      ...(keptCopy ? { keptCopy } : {}),
+    };
   }
 
-  /** While running `off`, the legacy writer marks each write (never adds its hash to the ring: §3.4 step 4). */
+  /**
+   * While running `off`, the legacy writer marks each write (never adds its hash to the ring: §3.4 step 4). Reads
+   * meta through readMetaFile, writes .bak then meta.json, and throws when meta cannot be read or written, or when
+   * no legacy base is recorded (no legacy write is accepted without one; the caller switches to read-only, J3).
+   */
   static markLegacyWrite(storeDir: string, nowMs: number = Date.now()) {
-    const metaPath = path.join(storeDir, 'meta.json');
-    const text = readTextIfExists(metaPath);
-    if (text === null) return;
-    const meta = JSON.parse(text) as StoreMeta;
+    const meta = DocStore.readMetaFile(storeDir);
+    if (!meta) throw new Error('meta.json ilegible: no se puede anotar la escritura del modo antiguo');
+    if (!meta.legacyBase) throw new Error('el modo antiguo no tiene base registrada');
     meta.lastWriter = 'legacy';
     meta.lastWriteAt = nowMs;
-    writeAtomicDurable(metaPath, JSON.stringify(meta));
+    DocStore.writeMetaFiles(storeDir, meta);
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -1670,7 +2642,32 @@ export class DocStore {
    * Finds the base of an external file (the store state when it was written) and proposes only the leaves the file
    * changed relative to that base, with the direction of each.
    */
-  proposeForeignImport(text: string, opts: { mtimeMs?: number; docId?: string } = {}): ForeignProposal {
+  /**
+   * The store's seq when a file of time `atMs` was written: the newest line with at ≤ atMs over every doc. Month
+   * files are named by their lines' month, so later months are skipped unread and each doc stops at the first file
+   * (newest first) that holds such a line (J26).
+   */
+  private lastSeqAtOrBefore(atMs: number): number {
+    const month = monthOf(atMs);
+    let best = 0;
+    for (const id of this.journal.docIds()) {
+      const files = this.journal.filesNewestFirst(id);
+      for (let fi = 0; fi < files.length; fi++) {
+        if (path.basename(files[fi], '.jsonl') > month) continue;
+        let found = false;
+        for (const l of this.journal.readFile(files[fi], fi === 0).lines) {
+          if (l.at <= atMs) {
+            found = true;
+            if (l.seq > best) best = l.seq;
+          }
+        }
+        if (found) break;
+      }
+    }
+    return best;
+  }
+
+  proposeForeignImport(text: string, opts: { mtimeMs?: number; docId?: string; budget?: HistoryBudget } = {}): ForeignProposal {
     const list = JSON.parse(text);
     if (!Array.isArray(list)) throw new Error('el archivo no es una lista de documentales');
     const hash = sha256Hex(text);
@@ -1688,13 +2685,10 @@ export class DocStore {
       baseSource = 'main-blob';
     } else {
       if (meta?.knownMainBlobs.includes(blob)) baseSource = 'main-blob';
-      const at = opts.mtimeMs ?? this.now();
-      let best = 0;
-      for (const id of this.journal.docIds()) {
-        for (const l of this.journal.readDoc(id).lines) if (l.at <= at && l.seq > best) best = l.seq;
-      }
-      baseSeq = best || null;
+      baseSeq = this.lastSeqAtOrBefore(opts.mtimeMs ?? this.now()) || null;
     }
+    // One budget for the whole proposal (J26): «demasiado historial» rather than an unbounded synchronous read.
+    const tracker = budgetTracker(opts.budget ?? DEFAULT_HISTORY_BUDGET);
     const items: ForeignProposal['items'] = [];
     for (const raw of list) {
       if (!isPlainObject(raw) || typeof raw.id !== 'string') continue;
@@ -1704,7 +2698,7 @@ export class DocStore {
       const cur = this.docs.get(id);
       const current = cur ? stripForStore(cur.doc) : null;
       // No base found: the oldest state the journal knows (never a two-way diff against current).
-      const base = cur ? this.docAtRev(id, baseSeq ?? 0).doc : null;
+      const base = cur ? this.docAtRevTracked(id, baseSeq ?? 0, undefined, tracker).doc : null;
       const fileDoc = stripForStore(raw);
       const ops = diffLeaves(base ?? {}, fileDoc).filter(
         (o) => !(o.p.length === 1 && (o.p[0] === 'updatedAt' || o.p[0] === 'id'))
@@ -1804,12 +2798,18 @@ function gitBlobShaOf(text: string) {
 }
 
 /**
- * Synchronous flush at shutdown (§3.5): flowPcManager registers `once('SIGTERM', … process.exit(0))` at module load,
- * so a later SIGTERM listener would never run. The store's listener is PREPENDED, and an 'exit' listener (which runs
- * after process.exit) flushes again and then runs `extra` (releasing the owner lock: only once exit is certain).
- * When the store's listener is the only one for a signal, it re-raises the signal after flushing, so the default
- * behaviour (exit) is kept. Installing twice adds the store to the same listeners (never a second set that would
- * keep each other from re-raising).
+ * Synchronous flush at shutdown (§3.5, P1.3 §9.3 and §11). The flush runs in the process 'exit' listener, reached
+ * through flowPcManager's `once('SIGTERM'|'SIGINT', … process.exit(0))` (or test mode's identical listeners), and
+ * then runs `extra` (releasing the owner lock: only once exit is certain). It writes only what is dirty: the
+ * per-commit fsynced journal is the durable record, and the projection's ring entry is saved before its rename, so a
+ * kill that lands mid-flush still leaves a ring projection for the next boot.
+ *
+ * The signal listeners are APPENDED, never prepended: under launchd the server is tsx's child, and tsx's hidden
+ * preflight handler must report the signal to the parent before anything slow runs (a late report gets a SIGKILL
+ * 30 ms later); the optical-flow cleanup and flowPc's exit run first too. A store listener calls
+ * process.exit(128 + n) only when no other listener of that signal remains (SIGHUP: the optical-flow handler re-raises
+ * and is gone, so the store's is alone), so the exit listeners always run. Installing twice adds the store to the
+ * same listeners.
  */
 const SHUTDOWN_REGISTRY = Symbol.for('huellas.docStore.shutdownFlush');
 
@@ -1822,7 +2822,15 @@ export function installShutdownFlush(store: { flushSync: () => void }, proc: Nod
   }
   const registry = { stores: [store], extras: extra ? [extra] : [] };
   (proc as any)[SHUTDOWN_REGISTRY] = registry;
-  const flush = () => {
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+    const onSignal = () => {
+      // Another listener still to run (or a later one) decides how the process ends; alone, the store ends it.
+      if (proc.listenerCount(sig) <= 1) proc.exit(128 + (os.constants.signals[sig] || 0));
+    };
+    proc.on(sig, onSignal);
+  }
+  proc.on('exit', (code) => {
+    const t0 = Date.now();
     for (const st of registry.stores) {
       try {
         st.flushSync();
@@ -1832,19 +2840,9 @@ export function installShutdownFlush(store: { flushSync: () => void }, proc: Nod
         } catch {}
       }
     }
-  };
-  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
-    const onSignal = () => {
-      flush();
-      if (proc.listenerCount(sig) === 1) {
-        proc.removeListener(sig, onSignal);
-        proc.kill(proc.pid, sig);
-      }
-    };
-    proc.prependListener(sig, onSignal);
-  }
-  proc.on('exit', () => {
-    flush();
+    try {
+      console.log(`[DocStore] guardado al apagar (código ${code}, ${Date.now() - t0} ms)`);
+    } catch {}
     for (const fn of registry.extras) {
       try {
         fn();
