@@ -342,8 +342,8 @@ const TICK_RECIPES: Record<'pared' | 'pendulo' | 'seco' | 'metronomo' | 'cronome
 };
 /** Level of the mechanical clock's noise (set by measure, so it is as loud as the others) */
 const MECHANICAL_TICK_LEVEL = 0.36;
-/** The whole clock in the mix, whatever its sound: 3 dB lower (12/12/2026, the user: «bajarle un poquito el volumen a los tictacs») */
-const TRAILER_CLOCK_LEVEL = 0.7;
+/** The whole clock in the mix, whatever its sound: 6 dB lower (12/12/2026, the user: «bajarle un poquito el volumen a los tictacs», and later «bájale 3 dB más al tictac») */
+const TRAILER_CLOCK_LEVEL = 0.5;
 function addTick(out: Stereo, t: number, gain: number, tock: boolean, rnd: () => number, voice: TrailerTickVoice = TRAILER_TICK_VOICE_DEFAULT) {
   const start = Math.round(t * TRAILER_SR);
   // The mechanical clock is made of noise, not of notes (see TICK_RECIPES' note)
