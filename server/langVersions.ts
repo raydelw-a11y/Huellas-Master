@@ -133,7 +133,83 @@ export const LANG_VERSIONS: LangVersionDef[] = [
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Russian with a native, neutral, solemn documentary narrator accent.',
   },
+  // Added on 2026-12-13 (the user's order): languages YouTube does not dub by itself. Urdu is written right to
+  // left in Arabic script; Thai writes no spaces between words (its captions are cut by words, see thaiTokens).
+  {
+    code: 'tr',
+    name: 'Turco',
+    english: 'Turkish',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Turkish (standard Istanbul Turkish) with a native, solemn documentary narrator accent.',
+  },
+  {
+    code: 'vi',
+    name: 'Vietnamita',
+    english: 'Vietnamese',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Vietnamese (standard Hanoi accent) with a native, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'bn',
+    name: 'Bengalí',
+    english: 'Bengali (Bangla, Bengali script)',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Bengali (standard Bangla) with a native, clear, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'ur',
+    name: 'Urdu',
+    english: 'Urdu (Arabic script, Nastaliq)',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    rtl: true,
+    ttsInstruction: 'Speak in Urdu with a native, clear, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'th',
+    name: 'Tailandés',
+    english: 'Thai',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Thai (standard Central Thai) with a native, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'ta',
+    name: 'Tamil',
+    english: 'Tamil (Tamil script)',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Tamil with a native, clear, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'te',
+    name: 'Telugu',
+    english: 'Telugu (Telugu script)',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Telugu with a native, clear, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'uk',
+    name: 'Ucraniano',
+    english: 'Ukrainian',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Ukrainian with a native, neutral, solemn documentary narrator accent.',
+  },
+  {
+    code: 'fil',
+    name: 'Filipino',
+    english: 'Filipino (Tagalog)',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Filipino (Tagalog) with a native, neutral, solemn documentary narrator accent.',
+  },
 ];
+
+/**
+ * Languages YouTube makes by itself when the video's own audio is English (United States): it dubs the audio and
+ * translates the subtitles, the title and the description (seen on the channel on 12/13/2026). On the page they
+ * sit apart («YouTube Auto») and «Crear todo» / «Retomar» leave them out; each piece can still be made by hand
+ * (the Spanish track is the one the Viral Clips and trailers in Spanish use).
+ */
+export const YOUTUBE_AUTO_FROM_ENGLISH = new Set(['es', 'pt', 'hi', 'id', 'fr', 'de', 'it']);
+/** Scripts whose text is far shorter than its Spanish or English line (a cut translation is told apart by it) */
+const COMPACT_SCRIPT_LANGS = new Set(['ar', 'hi', 'ur', 'bn', 'ta', 'te', 'th']);
 
 export const LANG_OUTPUT_FOLDER = '08_Idiomas';
 /** A thumbnail order for another language travels with this mark in its documentary id, so nothing that
@@ -283,6 +359,9 @@ export function langVersionsFor(doc: any): LangVersionDef[] {
     ? [SPANISH_LANG_VERSION, ...LANG_VERSIONS.filter((l) => l.code !== 'en')]
     : LANG_VERSIONS;
 }
+/** YouTube makes this language of this documentary by itself (only documentaries whose own audio is English). */
+export const isYoutubeAutoLang = (doc: any, code: string): boolean =>
+  docPrimaryLanguage(doc) === 'en' && YOUTUBE_AUTO_FROM_ENGLISH.has(code);
 const langByCodeFor = (doc: any, code: string) =>
   langVersionsFor(doc).find((l) => l.code === String(code || '').trim().toLowerCase()) || null;
 /** Code of the documentary's own language (its subtitles are the original ones, not a translation). */
@@ -391,6 +470,41 @@ function splitsCjkToken(chars: string[], at: number): boolean {
   return false;
 }
 
+const THAI_SCRIPT = /[฀-๿]/;
+/**
+ * Thai text in the pieces a caption may be cut between: its words (Node's dictionary), each with the spaces and
+ * the punctuation that follow it, so no piece starts with a mark and nothing is lost when they are joined again.
+ */
+export function thaiTokens(text: string): string[] {
+  const out: string[] = [];
+  try {
+    const seg = new (Intl as any).Segmenter('th', { granularity: 'word' });
+    for (const part of seg.segment(text) as Iterable<{ segment: string; isWordLike?: boolean }>) {
+      if (part.isWordLike || out.length === 0) out.push(part.segment);
+      else out[out.length - 1] += part.segment;
+    }
+  } catch {
+    return text.split(/(?<= )/);
+  }
+  // A closing mark or a space never opens a piece; an opening quote or bracket goes with the word after it
+  const merged: string[] = [];
+  let carry = '';
+  for (const t of out) {
+    const m = /^(.*?)([(\[«“‘]+)$/u.exec(t);
+    if (m && m[1]) {
+      merged.push(carry + m[1]);
+      carry = m[2];
+    } else if (m) {
+      carry += t;
+    } else {
+      merged.push(carry + t);
+      carry = '';
+    }
+  }
+  if (carry) merged.length ? (merged[merged.length - 1] += carry) : merged.push(carry);
+  return merged;
+}
+
 /** A translated sentence cut into `weights.length` pieces of similar share (never an empty piece). */
 function splitByWeights(text: string, weights: number[], cjk: boolean): string[] {
   const n = weights.length;
@@ -441,6 +555,31 @@ function splitByWeights(text: string, weights: number[], cjk: boolean): string[]
     }
     parts.push(chars.slice(from).join('').trim());
     return parts.filter(Boolean);
+  }
+  // Thai writes no spaces between words: it is cut between words found by its dictionary, never inside one
+  if (THAI_SCRIPT.test(clean)) {
+    const tokens = thaiTokens(clean);
+    if (tokens.length < n) return [clean];
+    const all = tokens.reduce((a, t) => a + t.length, 0);
+    const pieces: string[] = [];
+    let ti = 0;
+    let share = 0;
+    let used = 0;
+    for (let k = 0; k < n - 1; k++) {
+      share += weights[k];
+      const target = (share / total) * all;
+      let piece = '';
+      while (ti < tokens.length - (n - 1 - k)) {
+        const after = used + tokens[ti].length;
+        if (piece.trim() && Math.abs(after - target) > Math.abs(used - target)) break;
+        piece += tokens[ti];
+        used = after;
+        ti++;
+      }
+      pieces.push(piece.trim());
+    }
+    pieces.push(tokens.slice(ti).join('').trim());
+    return pieces.filter(Boolean);
   }
   const words = clean.split(' ');
   if (words.length < n) return [clean];
@@ -1659,7 +1798,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         // A translation far shorter than its Spanish line is a cut answer (Korean got "15" for a 250-character
         // sentence, German stopped at "süd"): asked again in the next round; the last round keeps it with a warning
         // (shares measured on Video 33: zh/ja ≥ 0.19, ko ≥ 0.29, ar/hi ≥ 0.55, the rest ≥ 0.65)
-        const minShare = lang.cjk ? 0.1 : lang.code === 'ko' ? 0.15 : lang.code === 'ar' || lang.code === 'hi' ? 0.35 : 0.5;
+        const minShare = lang.cjk ? 0.1 : lang.code === 'ko' ? 0.15 : COMPACT_SCRIPT_LANGS.has(lang.code) ? 0.35 : 0.5;
         cache = patchCache(doc.id, lang.code, (c) => {
           keys.forEach((k, i) => {
             const t = got.get(i + 1);
@@ -3067,6 +3206,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       };
       const steps: BatchStep[] = [];
       for (const lang of langVersionsFor(doc)) {
+        // YouTube makes these by itself from an English video: they are made by hand only, one at a time
+        if (isYoutubeAutoLang(doc, lang.code)) continue;
         for (const kind of BATCH_KIND_ORDER) {
           if (!lang.kinds.includes(kind)) continue;
           // New documentaries: their thumbnail already reads the same in every language
@@ -3171,6 +3312,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           name: lang.name,
           kinds: lang.kinds,
           rtl: Boolean(lang.rtl),
+          // YouTube dubs and translates it by itself (English documentaries): shown apart, left out of «Crear todo»
+          youtubeAuto: isYoutubeAutoLang(doc, lang.code),
           folder: root ? path.join(path.basename(root), LANG_OUTPUT_FOLDER, `${lang.name} (${lang.code})`) : '',
           translated,
           srt: srtFile

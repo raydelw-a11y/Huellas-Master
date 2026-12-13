@@ -42,6 +42,8 @@ interface LangRow {
   name: string;
   kinds: LangKind[];
   rtl: boolean;
+  /** YouTube dubs and translates it by itself (English documentaries); older servers do not send it */
+  youtubeAuto?: boolean;
   folder: string;
   translated: number;
   seo: { title: string; description: string; at: number; edited: boolean; stale: boolean; fileName: string } | null;
@@ -281,6 +283,8 @@ export default function LanguagesStage({
   const [status, setStatus] = useState<LangStatus | null>(null);
   const [loadError, setLoadError] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  // English documentaries: the languages we make («To Do») or the ones YouTube makes by itself («YouTube Auto»)
+  const [group, setGroup] = useState<'todo' | 'auto'>('todo');
   // Each language has its own thumbnail format; all start on 16:9
   const [rowFormat, setRowFormat] = useState<Record<string, Orientation>>({});
   const [thumbDrafts, setThumbDrafts] = useState<Record<string, string>>({});
@@ -483,7 +487,7 @@ export default function LanguagesStage({
    */
   const runAll = async (mode: 'all' | 'resume') => {
     if (mode === 'all') {
-      const made = rows.reduce(
+      const made = todoRows.reduce(
         (n, l) =>
           n +
           (l.seo ? 1 : 0) +
@@ -599,9 +603,13 @@ export default function LanguagesStage({
 
   const base = status?.base || null;
   const rows = status?.languages || [];
+  const autoRows = rows.filter((l) => l.youtubeAuto);
+  const todoRows = rows.filter((l) => !l.youtubeAuto);
+  const hasGroups = autoRows.length > 0;
+  const shownRows = hasGroups ? (group === 'auto' ? autoRows : todoRows) : rows;
   const extensionQuiet = status ? status.extensionSeenAgoMs === null || status.extensionSeenAgoMs > 90000 : false;
   const seoReady = Boolean(status?.seoSource?.title && (status?.seoSource?.descriptionChars || 0) > 0);
-  const allOpen = rows.length > 0 && rows.every((l) => open[l.code]);
+  const allOpen = shownRows.length > 0 && shownRows.every((l) => open[l.code]);
   const batch = status?.batch || null;
   const batchRunning = batch?.status === 'running';
   const langName = (code: string) => rows.find((l) => l.code === code)?.name || code;
@@ -636,7 +644,7 @@ export default function LanguagesStage({
                 className={BTN_MAKE}
                 title="Crea todas las piezas de todos los idiomas, una tras otra: subtítulos, título y descripción, miniatura y audio completo. Lo hace la Mac: puedes cerrar la página (salvo mientras prepara la música y los efectos del audio)."
               >
-                ▶️ Crear todo (todos los idiomas)
+                ▶️ Crear todo ({hasGroups ? 'los idiomas de To Do' : 'todos los idiomas'})
               </button>
               <button
                 type="button"
@@ -651,7 +659,7 @@ export default function LanguagesStage({
           )}
           <button
             type="button"
-            onClick={() => setOpen(allOpen ? {} : Object.fromEntries(rows.map((l) => [l.code, true])))}
+            onClick={() => setOpen(allOpen ? {} : Object.fromEntries(shownRows.map((l) => [l.code, true])))}
             className={BTN_SOFT}
           >
             {allOpen ? '▴ Cerrar todos' : '▾ Abrir todos'}
@@ -830,7 +838,45 @@ export default function LanguagesStage({
 
       <div className="space-y-2">
         {!status && !loadError && <div className="text-xs text-slate-400">Leyendo el estado en la Mac…</div>}
-        {rows.map((lang) => {
+        {hasGroups && (
+          <div className="space-y-1.5">
+            <div className="inline-flex rounded-xl border border-slate-700 overflow-hidden" role="tablist" aria-label="Grupo de idiomas">
+              {(
+                [
+                  { id: 'todo', label: `📝 To Do · ${todoRows.length}`, title: 'Los idiomas que hacemos nosotros: YouTube no los dobla' },
+                  { id: 'auto', label: `🤖 YouTube Auto · ${autoRows.length}`, title: 'Los idiomas que YouTube dobla y traduce solo' },
+                ] as const
+              ).map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={group === g.id}
+                  title={g.title}
+                  onClick={() => setGroup(g.id)}
+                  className={`px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                    group === g.id ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+            <div className="text-[11px] text-slate-400 leading-snug max-w-3xl">
+              {group === 'auto' ? (
+                <>
+                  Con el video subido en <strong className="text-slate-200">English (United States)</strong>, YouTube dobla el audio
+                  y traduce los subtítulos, el título y la descripción de estos idiomas por su cuenta: no hace falta crear
+                  nada y «Crear todo» no los incluye. Cada pieza se puede seguir creando a mano (la pista en español es la
+                  que usan los Viral Clips y tráileres en español).
+                </>
+              ) : (
+                <>Estos idiomas no los hace YouTube: los creamos aquí y se suben a mano. «Crear todo» y «Retomar» trabajan solo con ellos.</>
+              )}
+            </div>
+          </div>
+        )}
+        {shownRows.map((lang) => {
           const has = (k: LangKind) => lang.kinds.includes(k);
           const isOpen = Boolean(open[lang.code]);
           const fmt = THUMB_FORMATS.find((f) => f.o === (rowFormat[lang.code] || 'horizontal')) || THUMB_FORMATS[0];
