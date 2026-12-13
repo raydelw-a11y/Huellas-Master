@@ -3071,7 +3071,10 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const root = docRoot(doc);
     if (!root) return false;
     const cache = readCache(doc.id, lang.code);
-    if (kind === 'seo') return Boolean(cache.seo && cache.seo.source === seoSource(doc).key);
+    // A title or description changed afterwards does not send every language to be translated again (12/13/2026:
+    // picking other title options for YouTube's A/B test did): «Retomar» keeps the translation, and the page
+    // shows its warning on that language; it is translated again by hand there, or with «Crear todo».
+    if (kind === 'seo') return Boolean(cache.seo);
     if (kind === 'thumbnail') return Boolean(statOrNull(outFile(root, lang, 'thumbnail', orientation)));
     if (kind === 'srt') {
       return Boolean(statOrNull(outFile(root, lang, 'srt')) && base && cache.srt && cache.srt.baseMtimeMs === base.mtimeMs);

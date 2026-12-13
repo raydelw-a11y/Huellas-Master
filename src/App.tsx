@@ -321,7 +321,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:06 PM - 12/13/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:24 PM - 12/13/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -30258,6 +30258,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               <strong className="text-amber-400 mr-1.5">Opción {idx + 1}:</strong>
                               {sugTitle}
                             </span>
+                            {/* Copies this option without making it the documentary's title (for YouTube's A/B test) */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                copyText(sugTitle, `copy-title-option-${idx}`);
+                              }}
+                              title="Copia esta opción sin cambiar el título del documental"
+                              className="px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 bg-slate-800 hover:bg-slate-700 text-amber-200 border border-slate-700 cursor-pointer"
+                            >
+                              {copiedId === `copy-title-option-${idx}` ? '✓ Copiado' : '📋 Copiar'}
+                            </button>
                             <span
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
                                 isSelected
