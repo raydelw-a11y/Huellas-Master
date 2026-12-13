@@ -178,7 +178,7 @@ export const CLASSIC_DOC_GRAPHICS_DESIGN: DocGraphicsDesign = {
 };
 
 export const DOC_GRAPHICS_COLOR_FIELDS: Array<{ key: 'accent' | 'paper' | 'tape' | 'mark' | 'highlight'; label: string; hint: string }> = [
-  { key: 'accent', label: 'Destacado', hint: 'Fechas, marco de la tesis y rutas del mapa' },
+  { key: 'accent', label: 'Destacado', hint: 'Fechas, marco de la tesis, rutas del mapa y segunda línea de las etiquetas de nombre' },
   { key: 'paper', label: 'Papel', hint: 'Tarjetas de cita' },
   { key: 'tape', label: 'Cinta', hint: 'Etiquetas de nombre y panel de la tesis (siempre oscura)' },
   { key: 'mark', label: 'Tinta', hint: 'Círculos, tachones, sellos y la línea que señala a la persona' },
@@ -337,7 +337,9 @@ export function docGraphicPalette(d: DocGraphicsDesign | null | undefined): DocG
     stampInk: mix(d.mark, '#000000', 0.08),
     tape: d.tape,
     tapeText,
-    tapeRole: mix(tapeText, d.tape, 0.22),
+    // Second line of the name tags in the design's other colour (user, 2026-12-12: "la segunda línea en el otro
+    // color"): the accent itself, only made paler when it would be too dark to read in small letters on the tape
+    tapeRole: pushUntil(d.accent, '#FFFFFF', (h) => (docGraphicLuminance(h) + 0.05) / (docGraphicLuminance(d.tape) + 0.05) >= 3),
     thesisPanel: mix(d.tape, '#000000', 0.3),
   };
 }
