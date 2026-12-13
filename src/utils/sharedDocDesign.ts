@@ -1,5 +1,12 @@
-import type { DocGraphicsDesign } from './docGraphicsDesign';
-import { VIRAL_TITLE_FONTS, viralLuminance, type ViralDocStyle } from './viralStyle';
+import {
+  CLASSIC_DOC_GRAPHICS_DESIGN,
+  docGraphicsFontById,
+  docGraphicsFontTakesRole,
+  normalizeDocGraphicsDesign,
+  type DocGraphicsDesign,
+  type DocGraphicsFontRole,
+} from './docGraphicsDesign';
+import { VIRAL_PLAIN_STYLE, VIRAL_TITLE_FONTS, viralLuminance, type ViralDocStyle } from './viralStyle';
 
 // One design per documentary (user, 12/06/2026: "un solo diseño por documental", the graphics one as the source).
 // The documentary's graphics design (colours + fonts, Gemini's choice, editable in the editor's Gráficos tab)
@@ -54,4 +61,60 @@ export function hookWordsLook(design: DocGraphicsDesign | null | undefined): { p
     wordHex: (light(design.paper, 0.45) ? design.paper : light(design.highlight, 0.45) ? design.highlight : '#FAF8F4').toUpperCase(),
     yearHex: (light(design.accent, 0.18) ? design.accent : light(design.paper, 0.45) ? design.paper : '#FAF8F4').toUpperCase(),
   };
+}
+
+const hexMix = (a: string, b: string, t: number): string => {
+  const p = (h: string) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '').trim());
+    const n = m ? parseInt(m[1], 16) : 0;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const x = p(a);
+  const y = p(b);
+  return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+};
+
+/**
+ * The other way round (12/12/2026, user: in Video 74's clip the graphics «no tienen el mismo diseño del título y
+ * los captions»): a documentary WITHOUT a graphics design whose Viral Clips have their own design. Only inside
+ * the clips, the graphics then take that design — the title's letters for the poster rows (dates, stamps, the
+ * thesis answer), the captions' letters for the name tags and, where they suit running text, for the text rows;
+ * the title's colour as "Papel", its accent as "Destacado" and a pale tone of it as the highlighter. The tape
+ * and the red ink stay the usual ones. The documentary itself (editor, 16:9 export) keeps its look, and so do
+ * clips with plain white letters (no design at all): null.
+ */
+export function docGraphicsDesignFromViralStyle(style: ViralDocStyle | null | undefined): DocGraphicsDesign | null {
+  if (!style) return null;
+  const P = VIRAL_PLAIN_STYLE;
+  const same = (a: string, b: string) => String(a || '').toUpperCase() === String(b || '').toUpperCase();
+  if (
+    style.titleFont === P.titleFont &&
+    style.captionFont === P.captionFont &&
+    same(style.titleColor, P.titleColor) &&
+    same(style.titleAccentColor, P.titleAccentColor) &&
+    same(style.captionColor, P.captionColor) &&
+    same(style.captionActiveColor, P.captionActiveColor)
+  )
+    return null;
+  const C = CLASSIC_DOC_GRAPHICS_DESIGN;
+  const takes = (id: string, role: DocGraphicsFontRole) => docGraphicsFontTakesRole(docGraphicsFontById(id), role, true);
+  const pick = (role: DocGraphicsFontRole, ids: string[], classic: string) => ids.find((id) => takes(id, role)) || classic;
+  // The colour the eye reads as the design's accent: the title's last line, else the word being said
+  const accent = !same(style.titleAccentColor, style.titleColor) ? style.titleAccentColor : style.captionActiveColor;
+  return normalizeDocGraphicsDesign({
+    posterFont: pick('poster', [style.titleFont], C.posterFont),
+    textFont: pick('text', [style.captionFont, style.titleFont], C.textFont),
+    nameFont: pick('name', [style.captionFont, style.titleFont], C.nameFont),
+    accent,
+    paper: style.titleColor,
+    tape: C.tape,
+    mark: C.mark,
+    highlight: hexMix(accent, '#FFFFFF', 0.5),
+    source: 'clips',
+  });
+}
+
+/** The design the graphics take inside a documentary's Viral Clips: its own graphics design, else the clips' one. */
+export function viralClipsGraphicsDesign(docDesign: DocGraphicsDesign | null | undefined, clipsStyle: ViralDocStyle | null | undefined): DocGraphicsDesign | null {
+  return docDesign || docGraphicsDesignFromViralStyle(clipsStyle);
 }

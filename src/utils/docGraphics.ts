@@ -283,7 +283,14 @@ export const DOC_GRAPHIC_FONT_METRICS: Record<DocGraphicFontName, { heightRatio:
 };
 
 /** Width in stage px of `text` set in `font` at `fontPx` (letter spacing excluded). */
-export type DocGraphicMeasure = (text: string, font: DocGraphicFontName, fontPx: number) => number;
+export type DocGraphicMeasure = ((text: string, font: DocGraphicFontName, fontPx: number) => number) & {
+  /**
+   * Set by a design whose poster letters are a blackletter or a script (only the Viral Clips' own designs have
+   * them): the poster rows are then written with capitals only at the start of the main words, as the clips'
+   * title is — all in capitals those letters can hardly be read.
+   */
+  posterCase?: 'capitalized';
+};
 
 /** Text shadow under every graphic text (stage px), same for SVG and libass. */
 export const DOC_GRAPHIC_TEXT_SHADOW = [
@@ -402,6 +409,25 @@ function wrapWords(text: string, maxW: number, widthOf: (s: string) => number): 
 }
 
 const upperEs = (s: string) => String(s || '').trim().toLocaleUpperCase('es-ES');
+const POSTER_SMALL_WORDS = new Set(
+  'de del la las el los y e o u a al en que un una por con se su sus lo para sin of the and in at to an for on by with from'.split(' ')
+);
+/** A poster row's text: all capitals, or (measure.posterCase) capitals at the start of the main words. */
+const posterEs = (s: string, measure: DocGraphicMeasure): string => {
+  if (measure.posterCase !== 'capitalized') return upperEs(s);
+  let first = true;
+  return String(s || '')
+    .trim()
+    .toLocaleLowerCase('es-ES')
+    .split(/(\s+)/)
+    .map((tok) => {
+      if (!tok || /^\s+$/.test(tok)) return tok;
+      const small = !first && POSTER_SMALL_WORDS.has(tok.replace(/[^a-záéíóúñü]/g, ''));
+      first = false;
+      return small ? tok : tok.replace(/[a-záéíóúñü]/, (c) => c.toLocaleUpperCase('es-ES'));
+    })
+    .join('');
+};
 
 // ---------------------------------------------------------------------------------------------------
 // Date / place card
@@ -439,7 +465,7 @@ export function layoutDateCard(
   const isV = stageW < stageH;
   const lowerLeft = (g.placed?.position || g.position) === 'lower_left';
   const maxW = stageW * (isV ? 0.86 : lowerLeft ? 0.6 : 0.72);
-  const line1 = upperEs(g.line1);
+  const line1 = posterEs(g.line1, measure);
   const line2 = upperEs(g.line2 || '');
   const sp1 = 0.03;
   const sp2 = 0.2;
@@ -1227,7 +1253,7 @@ export function layoutThesisCard(
   const textW = w - 2 * pad;
   const oldRowsTxt = wrapWords(String(g.oldText || '').trim(), textW, (s) => measure(s, 'Georgia', oldPx));
   const sp = 0.03;
-  const newText = upperEs(g.newText);
+  const newText = posterEs(g.newText, measure);
   const newRowsTxt = wrapWords(newText, textW, (s) => measure(s, 'League Gothic', newPx) + s.length * sp * newPx);
   const oldLh = oldPx * 1.4;
   const newLh = newPx * 1.05;
@@ -1361,7 +1387,7 @@ export function stampMarkPolygons(kind: StampMark, size: number, cx: number, cy:
 export function layoutStamp(g: StampGraphic, stageW: number, stageH: number, measure: DocGraphicMeasure): StampLayout {
   const isV = stageW < stageH;
   const split = splitStampMark(g.text);
-  const text = upperEs(split.text);
+  const text = posterEs(split.text, measure);
   let fontPx = isV ? 36 : 46;
   const sp = 0.06;
   const maxW = stageW * (isV ? 0.78 : 0.5);

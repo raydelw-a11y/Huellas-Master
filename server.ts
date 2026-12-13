@@ -102,7 +102,7 @@ import {
 } from './server/docGraphicsAss';
 import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections, type DocGraphic } from './src/utils/docGraphics';
 import { docGraphicsDesignOf, makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
-import { hookWordsLook, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
+import { hookWordsLook, viralClipsGraphicsDesign, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac, archiveCreditGraphics } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
@@ -30695,8 +30695,9 @@ async function renderViralClipMp4Internal(params: {
     // an older page): they are always shown, so the Mac adds them, clear of the other graphics
     const sentGraphicIds = new Set(clipGraphics.map((g) => String(g.id)));
     const missingCredits = freshCredits.filter((g) => !sentGraphicIds.has(String(g.id)));
-    // The documentary's own graphics design (colours + fonts)
-    const viralGraphicsDesign = (readDocumentaries() || []).find((d: any) => d && d.id === docId)?.docGraphicsDesign;
+    // The documentary's own graphics design (colours + fonts); without one, the clips' own design dresses
+    // the graphics too, so they match the title and the captions (the page's preview does the same)
+    const viralGraphicsDesign = viralClipsGraphicsDesign(docGraphicsDesignOf((readDocumentaries() || []).find((d: any) => d && d.id === docId) || null), docStyle);
     if (clipGraphics.length > 0 || missingCredits.length > 0) {
       const fontsDir = path.join(process.cwd(), 'data', 'fonts');
       // The big title's 8 seconds on screen (more of the clip's own timeline when it is sped up)
@@ -35023,7 +35024,8 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
           )
         : [];
     if (credits.length > 0) {
-      const creditEvents = buildDocGraphicsAssEvents({ graphics: credits, outW, outH, aspect: '9:16', fontsDir, design: doc.docGraphicsDesign, prePlaced: true });
+      // The same design as the clips' graphics: the documentary's own, else the clips' design
+      const creditEvents = buildDocGraphicsAssEvents({ graphics: credits, outW, outH, aspect: '9:16', fontsDir, design: viralClipsGraphicsDesign(docGraphicsDesignOf(doc), docStyle), prePlaced: true });
       const creditAss = buildSegmentAss({
         outW,
         outH,

@@ -36,6 +36,13 @@ export interface DocGraphicsFontDef {
   wUp: number;
   wMix: number;
   roles: DocGraphicsFontRole[];
+  /**
+   * Roles it only takes in the graphics of the Viral Clips, when they follow the clips' own design (their title
+   * and caption letters; see docGraphicsDesignFromViralStyle). Never offered to Gemini or in the hand panel.
+   */
+  clipRoles?: DocGraphicsFontRole[];
+  /** Poster rows in this font are written with capitals only at the start of the main words (blackletter, script) */
+  posterCase?: 'capitalized';
   /** What it suits, for Gemini (English) */
   mood: string;
 }
@@ -55,12 +62,12 @@ const D = (
 // they exist, the same libass engine)
 export const DOC_GRAPHICS_FONTS: DocGraphicsFontDef[] = [
   // The three classic fonts (today's look)
-  D('league_gothic', 'League Gothic', 'League Gothic', 'LeagueGothic.ttf', { heightRatio: 1.3015, ascentRatio: 1.0515, capEm: 0.7386, wUp: 0.3137, wMix: 0.26 }, ['poster'], 'tall condensed film-poster capitals; neutral, any era'),
+  D('league_gothic', 'League Gothic', 'League Gothic', 'LeagueGothic.ttf', { heightRatio: 1.3015, ascentRatio: 1.0515, capEm: 0.7386, wUp: 0.3137, wMix: 0.26 }, ['poster'], 'tall condensed film-poster capitals; neutral, any era', { clipRoles: ['name'] }),
   D('georgia', 'Georgia', 'Georgia', 'Georgia-Bold.ttf', { heightRatio: 1.1362, ascentRatio: 0.917, capEm: 0.6929, wUp: 0.6643, wMix: 0.5163 }, ['text'], 'classic bookish serif; neutral, any era', { bold: true, webFile: undefined }),
   D('courier_new', 'Courier New', 'Courier New', '/System/Library/Fonts/Supplemental/Courier New Bold.ttf', { heightRatio: 1.1328, ascentRatio: 0.8325, capEm: 0.5918, wUp: 0.6001, wMix: 0.6001 }, ['name'], 'plain typewriter; archives, files, any era', { bold: true, webFile: undefined }),
   // Poster letters
-  D('bebas_neue', 'Bebas Neue', 'Bebas Neue', 'BebasNeue-Regular.ttf', { heightRatio: 1.3, ascentRatio: 0.95, capEm: 0.702, wUp: 0.344, wMix: 0.344 }, ['poster'], 'clean modern condensed capitals; 20th-21st century, cities, engineering'),
-  D('anton', 'Anton', 'Anton', 'Anton-Regular.ttf', { heightRatio: 1.7334, ascentRatio: 1.4043, capEm: 0.8624, wUp: 0.4182, wMix: 0.3968 }, ['poster'], 'very heavy condensed headline; disasters, wars, breaking news'),
+  D('bebas_neue', 'Bebas Neue', 'Bebas Neue', 'BebasNeue-Regular.ttf', { heightRatio: 1.3, ascentRatio: 0.95, capEm: 0.702, wUp: 0.344, wMix: 0.344 }, ['poster'], 'clean modern condensed capitals; 20th-21st century, cities, engineering', { clipRoles: ['name'] }),
+  D('anton', 'Anton', 'Anton', 'Anton-Regular.ttf', { heightRatio: 1.7334, ascentRatio: 1.4043, capEm: 0.8624, wUp: 0.4182, wMix: 0.3968 }, ['poster'], 'very heavy condensed headline; disasters, wars, breaking news', { clipRoles: ['name'] }),
   D('staatliches', 'Staatliches', 'Staatliches', 'Staatliches-Regular.ttf', { heightRatio: 1.312, ascentRatio: 1.006, capEm: 0.6986, wUp: 0.3844, wMix: 0.3846 }, ['poster', 'name'], 'Bauhaus capitals; modern architecture, design, interwar Europe'),
   D('fjalla_one', 'Fjalla One', 'Fjalla One', 'FjallaOne-Regular.ttf', { heightRatio: 1.6162, ascentRatio: 1.3193, capEm: 0.8364, wUp: 0.4194, wMix: 0.3803 }, ['poster', 'text', 'name'], 'condensed humanist sans; nature, polar and mountain expeditions'),
   D('cinzel_decorative', 'Cinzel Decorative', 'Cinzel Decorative', 'CinzelDecorative-Bold.ttf', { heightRatio: 1.348, ascentRatio: 0.976, capEm: 0.75, wUp: 0.6201, wMix: 0.6247 }, ['poster'], 'Roman inscription capitals; Rome, Greece, ancient empires'),
@@ -76,9 +83,9 @@ export const DOC_GRAPHICS_FONTS: DocGraphicsFontDef[] = [
   D('rye', 'Rye', 'Rye', 'Rye-Regular.ttf', { heightRatio: 1.25, ascentRatio: 0.9863, capEm: 0.7688, wUp: 0.6377, wMix: 0.5302 }, ['poster'], 'Wild West poster; 19th-century America, gold rush, railroads'),
   D('sancreek', 'Sancreek', 'Sancreek', 'Sancreek-Regular.ttf', { heightRatio: 1.3877, ascentRatio: 1.0273, capEm: 0.791, wUp: 0.4941, wMix: 0.4552 }, ['poster'], 'ornate tuscan woodtype; circus, fairs, 19th-century shows'),
   D('ultra', 'Ultra', 'Ultra', 'Ultra-Regular.ttf', { heightRatio: 1.2827, ascentRatio: 1.0088, capEm: 0.7215, wUp: 0.7245, wMix: 0.6305 }, ['poster'], 'fat slab woodtype; old newspapers, frontier towns'),
-  D('alfa_slab', 'Alfa Slab One', 'Alfa Slab One', 'AlfaSlabOne-Regular.ttf', { heightRatio: 1.565, ascentRatio: 1.238, capEm: 0.7825, wUp: 0.6761, wMix: 0.5349 }, ['poster'], 'heavy slab; industry, construction, machines'),
+  D('alfa_slab', 'Alfa Slab One', 'Alfa Slab One', 'AlfaSlabOne-Regular.ttf', { heightRatio: 1.565, ascentRatio: 1.238, capEm: 0.7825, wUp: 0.6761, wMix: 0.5349 }, ['poster'], 'heavy slab; industry, construction, machines', { clipRoles: ['name'] }),
   D('limelight', 'Limelight', 'Limelight', 'Limelight-Regular.ttf', { heightRatio: 1.2173, ascentRatio: 0.9102, capEm: 0.703, wUp: 0.5901, wMix: 0.534 }, ['poster'], 'art deco marquee; 1920s-30s, skyscrapers, jazz age'),
-  D('righteous', 'Righteous', 'Righteous', 'Righteous-Regular.ttf', { heightRatio: 1.2417, ascentRatio: 0.9849, capEm: 0.7047, wUp: 0.5744, wMix: 0.4693 }, ['poster'], 'rounded deco; 1930s-70s design, pop culture'),
+  D('righteous', 'Righteous', 'Righteous', 'Righteous-Regular.ttf', { heightRatio: 1.2417, ascentRatio: 0.9849, capEm: 0.7047, wUp: 0.5744, wMix: 0.4693 }, ['poster'], 'rounded deco; 1930s-70s design, pop culture', { clipRoles: ['name'] }),
   D('kelly_slab', 'Kelly Slab', 'Kelly Slab', 'KellySlab-Regular.ttf', { heightRatio: 1.212, ascentRatio: 0.962, capEm: 0.7514, wUp: 0.5482, wMix: 0.4454 }, ['poster', 'text', 'name'], 'geometric constructivist slab; revolutions, avant-garde 1910s-30s'),
   D('germania_one', 'Germania One', 'Germania One', 'GermaniaOne-Regular.ttf', { heightRatio: 1.161, ascentRatio: 0.911, capEm: 0.714, wUp: 0.4397, wMix: 0.3861 }, ['poster'], 'angular German lettering; Prussia, Germany, central Europe'),
   D('ruslan_display', 'Ruslan Display', 'Ruslan Display', 'RuslanDisplay-Regular.ttf', { heightRatio: 1.101, ascentRatio: 0.704, capEm: 0.501, wUp: 0.6208, wMix: 0.6209 }, ['poster'], 'old Slavic lettering; tsarist Russia, eastern Europe'),
@@ -87,14 +94,26 @@ export const DOC_GRAPHICS_FONTS: DocGraphicsFontDef[] = [
   D('black_ops', 'Black Ops One', 'Black Ops One', 'BlackOpsOne-Regular.ttf', { heightRatio: 1.4263, ascentRatio: 1.0898, capEm: 0.649, wUp: 0.6194, wMix: 0.5452 }, ['poster'], 'military stencil; modern armies, operations, weapons'),
   D('stardos_stencil', 'Stardos Stencil', 'Stardos Stencil', 'StardosStencil-Bold.ttf', { heightRatio: 1.3794, ascentRatio: 0.9736, capEm: 0.6966, wUp: 0.5842, wMix: 0.4675 }, ['poster'], 'serif stencil on crates; world wars, shipping, expeditions', { bold: true }),
   D('graduate', 'Graduate', 'Graduate', 'Graduate-Regular.ttf', { heightRatio: 1.313, ascentRatio: 1.033, capEm: 0.7517, wUp: 0.5922, wMix: 0.5922 }, ['poster'], 'college slab; sports, universities, 20th-century USA'),
-  D('bowlby_sc', 'Bowlby One SC', 'Bowlby One SC', 'BowlbyOneSC-Regular.ttf', { heightRatio: 1.5254, ascentRatio: 1.0977, capEm: 0.7589, wUp: 0.6577, wMix: 0.5978 }, ['poster'], 'thick poster capitals; 1950s-70s, big bold stories'),
-  D('archivo_black', 'Archivo Black', 'Archivo Black', 'ArchivoBlack-Regular.ttf', { heightRatio: 1.347, ascentRatio: 1.035, capEm: 0.6903, wUp: 0.6774, wMix: 0.5466 }, ['poster'], 'heavy grotesque; contemporary topics, science, economy'),
+  D('bowlby_sc', 'Bowlby One SC', 'Bowlby One SC', 'BowlbyOneSC-Regular.ttf', { heightRatio: 1.5254, ascentRatio: 1.0977, capEm: 0.7589, wUp: 0.6577, wMix: 0.5978 }, ['poster'], 'thick poster capitals; 1950s-70s, big bold stories', { clipRoles: ['name'] }),
+  D('archivo_black', 'Archivo Black', 'Archivo Black', 'ArchivoBlack-Regular.ttf', { heightRatio: 1.347, ascentRatio: 1.035, capEm: 0.6903, wUp: 0.6774, wMix: 0.5466 }, ['poster'], 'heavy grotesque; contemporary topics, science, economy', { clipRoles: ['name'] }),
   D('permanent_marker', 'Permanent Marker', 'Permanent Marker', 'PermanentMarker-Regular.ttf', { heightRatio: 1.4268, ascentRatio: 1.1094, capEm: 0.7562, wUp: 0.6154, wMix: 0.5251 }, ['poster'], 'marker pen; crime, unsolved cases, street stories'),
   // Text letters
   D('zilla_slab', 'Zilla Slab', 'Zilla Slab', 'ZillaSlab-Bold.ttf', { heightRatio: 1.2, ascentRatio: 0.944, capEm: 0.651, wUp: 0.5629, wMix: 0.4368 }, ['text', 'name'], 'readable slab serif; reports, industry, 20th century', { bold: true }),
-  D('im_fell', 'IM Fell English', 'IM FELL English SC', 'IMFeENsc28P.ttf', { heightRatio: 1.2686, ascentRatio: 0.9053, capEm: 0.6819, wUp: 0.6286, wMix: 0.4387 }, ['text'], 'worn 17th-century printing type; exploration, pirates, 1500s-1700s'),
-  D('almendra', 'Almendra', 'Almendra', 'Almendra-Bold.ttf', { heightRatio: 1.296, ascentRatio: 0.951, capEm: 0.6707, wUp: 0.5206, wMix: 0.4345 }, ['text'], 'Spanish calligraphic hand; Golden Age, conquest, viceroyalties', { bold: true }),
+  D('im_fell', 'IM Fell English', 'IM FELL English SC', 'IMFeENsc28P.ttf', { heightRatio: 1.2686, ascentRatio: 0.9053, capEm: 0.6819, wUp: 0.6286, wMix: 0.4387 }, ['text'], 'worn 17th-century printing type; exploration, pirates, 1500s-1700s', { clipRoles: ['poster'] }),
+  D('almendra', 'Almendra', 'Almendra', 'Almendra-Bold.ttf', { heightRatio: 1.296, ascentRatio: 0.951, capEm: 0.6707, wUp: 0.5206, wMix: 0.4345 }, ['text'], 'Spanish calligraphic hand; Golden Age, conquest, viceroyalties', { bold: true, clipRoles: ['poster'], posterCase: 'capitalized' }),
   D('barlow_condensed', 'Barlow Condensed', 'Barlow Condensed ExtraBold', 'BarlowCondensed-ExtraBold.ttf', { heightRatio: 1.349, ascentRatio: 1.075, capEm: 0.7015, wUp: 0.4212, wMix: 0.3696 }, ['text', 'name'], 'condensed technical sans; engineering, transport, modern era'),
+  // Letters of the Viral Clips designs that the graphics did not have (measured from their TTF files, 12/12/2026):
+  // only for the clips' graphics when they follow the clips' design (clipRoles), so the documentaries' own
+  // graphics, Gemini's list and the hand panel stay as they were
+  D('pirata_one', 'Pirata One', 'Pirata One', 'PirataOne-Regular.ttf', { heightRatio: 1.285, ascentRatio: 1.006, capEm: 0.8031, wUp: 0.376, wMix: 0.3491 }, [], 'readable blackletter; medieval Europe', { clipRoles: ['poster'], posterCase: 'capitalized' }),
+  D('caesar_dressing', 'Caesar Dressing', 'Caesar Dressing', 'CaesarDressing-Regular.ttf', { heightRatio: 1.2188, ascentRatio: 0.9932, capEm: 0.7435, wUp: 0.4773, wMix: 0.4368 }, [], 'rough hand-cut Greek/Roman letters', { clipRoles: ['poster'] }),
+  D('arial_black', 'Arial Black', 'Arial Black', '/System/Library/Fonts/Supplemental/Arial Black.ttf', { heightRatio: 1.4102, ascentRatio: 1.1006, capEm: 0.7192, wUp: 0.684, wMix: 0.5459 }, [], 'the classic heavy caption letter', { bold: true, webFile: undefined, clipRoles: ['name'] }),
+  D('poppins_black', 'Poppins Black', 'Poppins Black', 'Poppins-Black.ttf', { heightRatio: 1.762, ascentRatio: 1.135, capEm: 0.7092, wUp: 0.5985, wMix: 0.5214 }, [], 'geometric, modern and friendly', { clipRoles: ['name'] }),
+  D('passion_one', 'Passion One', 'Passion One Black', 'PassionOne-Black.ttf', { heightRatio: 1.101, ascentRatio: 0.835, capEm: 0.6248, wUp: 0.5174, wMix: 0.4336 }, [], 'compact and punchy', { clipRoles: ['name'] }),
+  D('lilita_one', 'Lilita One', 'Lilita One', 'LilitaOne-Regular.ttf', { heightRatio: 1.143, ascentRatio: 0.923, capEm: 0.7029, wUp: 0.5305, wMix: 0.42 }, [], 'soft rounded, warm', { clipRoles: ['name'] }),
+  D('titan_one', 'Titan One', 'Titan One', 'TitanOne-Regular.ttf', { heightRatio: 1.145, ascentRatio: 0.97, capEm: 0.7128, wUp: 0.6098, wMix: 0.5351 }, [], 'very round and bold', { clipRoles: ['name'] }),
+  D('paytone_one', 'Paytone One', 'Paytone One', 'PaytoneOne-Regular.ttf', { heightRatio: 1.63, ascentRatio: 1.25, capEm: 0.6887, wUp: 0.5828, wMix: 0.5119 }, [], 'rounded sans, clear', { clipRoles: ['name'] }),
+  D('changa_one', 'Changa One', 'Changa One', 'ChangaOne-Regular.ttf', { heightRatio: 1.062, ascentRatio: 0.882, capEm: 0.6292, wUp: 0.5148, wMix: 0.4466 }, [], 'squared, strong', { clipRoles: ['name'] }),
 ];
 
 export const docGraphicsFontById = (id: string | undefined | null): DocGraphicsFontDef | undefined =>
@@ -103,6 +122,9 @@ export const docGraphicsFontByAss = (ass: string | undefined | null): DocGraphic
   DOC_GRAPHICS_FONTS.find((f) => f.ass === ass);
 export const docGraphicsFontsFor = (role: DocGraphicsFontRole): DocGraphicsFontDef[] =>
   DOC_GRAPHICS_FONTS.filter((f) => f.roles.includes(role));
+/** True when a font can draw a role: in any design, or (`inClips`) only in the Viral Clips' graphics */
+export const docGraphicsFontTakesRole = (f: DocGraphicsFontDef | undefined, role: DocGraphicsFontRole, inClips = false): boolean =>
+  Boolean(f && (f.roles.includes(role) || (inClips && (f.clipRoles || []).includes(role))));
 
 /** The classic font of each role (the role names the layouts use) */
 export const ROLE_OF_CLASSIC_FONT: Record<DocGraphicFontName, DocGraphicsFontRole> = {
@@ -132,7 +154,8 @@ export interface DocGraphicsDesign {
   highlight: string;
   /** Why it fits (Gemini, Spanish) */
   reason?: string;
-  source?: 'gemini' | 'hand';
+  /** 'clips': not a saved design — the Viral Clips' own design dressing their graphics (never saved in a documentary) */
+  source?: 'gemini' | 'hand' | 'clips';
 }
 
 /** What a documentary saves (doc.docGraphicsDesign). `original: true` = today's look chosen on purpose. */
@@ -211,9 +234,11 @@ function pushUntil(hex: string, to: string, ok: (h: string) => boolean): string 
 
 // Compared without spaces, dashes or underscores (the block's cleaning drops underscores: "trade_winds" → "tradewinds")
 const fontKey = (v: unknown) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const pickFont = (raw: unknown, role: DocGraphicsFontRole): string => {
+const pickFont = (raw: unknown, role: DocGraphicsFontRole, inClips = false): string => {
   const k = fontKey(raw);
-  const hit = k ? docGraphicsFontsFor(role).find((f) => fontKey(f.id) === k || fontKey(f.label) === k || fontKey(f.ass) === k) : undefined;
+  const hit = k
+    ? DOC_GRAPHICS_FONTS.filter((f) => docGraphicsFontTakesRole(f, role, inClips)).find((f) => fontKey(f.id) === k || fontKey(f.label) === k || fontKey(f.ass) === k)
+    : undefined;
   return hit ? hit.id : CLASSIC_FONT_ID[role];
 };
 const pickColor = (raw: unknown, fallback: string) => (parseHex(raw) ? toHex(parseHex(raw)!) : fallback.toUpperCase());
@@ -226,23 +251,25 @@ export function normalizeDocGraphicsDesign(raw: any): DocGraphicsDesign | null {
   if (!raw || typeof raw !== 'object' || raw.original) return null;
   if (!raw.posterFont && !raw.textFont && !raw.nameFont && !raw.accent && !raw.paper) return null;
   const C = CLASSIC_DOC_GRAPHICS_DESIGN;
-  const accent = pushUntil(pickColor(raw.accent, C.accent), '#FFFFFF', (h) => docGraphicLuminance(h) >= 0.3);
+  // The clips' own accent is kept as it is (it already stands over moving video in their title): made paler here,
+  // the dates would not be the title's colour
+  const accent = pushUntil(pickColor(raw.accent, C.accent), '#FFFFFF', (h) => docGraphicLuminance(h) >= (raw.source === 'clips' ? 0.1 : 0.3));
   const paper = pushUntil(pickColor(raw.paper, C.paper), '#FFFFFF', (h) => docGraphicLuminance(h) >= 0.6);
   const tape = pushUntil(pickColor(raw.tape, C.tape), '#000000', (h) => docGraphicLuminance(h) <= 0.04);
   const mark = pushUntil(pickColor(raw.mark, C.mark), '#FFFFFF', (h) => docGraphicLuminance(h) >= 0.08);
   const highlight = pushUntil(pickColor(raw.highlight, C.highlight), '#FFFFFF', (h) => docGraphicLuminance(h) >= 0.4);
   const reason = String(raw.reason || '').trim().slice(0, 300);
   return {
-    posterFont: pickFont(raw.posterFont, 'poster'),
-    textFont: pickFont(raw.textFont, 'text'),
-    nameFont: pickFont(raw.nameFont, 'name'),
+    posterFont: pickFont(raw.posterFont, 'poster', raw.source === 'clips'),
+    textFont: pickFont(raw.textFont, 'text', raw.source === 'clips'),
+    nameFont: pickFont(raw.nameFont, 'name', raw.source === 'clips'),
     accent,
     paper,
     tape,
     mark,
     highlight,
     ...(reason ? { reason } : {}),
-    ...(raw.source === 'gemini' || raw.source === 'hand' ? { source: raw.source } : {}),
+    ...(raw.source === 'gemini' || raw.source === 'hand' || raw.source === 'clips' ? { source: raw.source } : {}),
   };
 }
 
@@ -347,6 +374,9 @@ export function docGraphicFontScale(role: DocGraphicsFontRole, f: DocGraphicsFon
   // Name tags never come out smaller than the classic ones: every name font is narrower than Courier New, and
   // matching its cap height shrank them back to their old size (user, 12/06/2026: "se quedaron pequeños")
   if (role === 'name') return Math.max(1, Math.min(1.35, s));
+  // Written mostly in small letters, the row looks smaller than one in capitals: the clips' title grows such
+  // fonts by the same 16 %
+  if (role === 'poster' && f.posterCase === 'capitalized') return Math.max(0.55, Math.min(1.35, s * 1.16));
   return Math.max(0.55, Math.min(1.35, s));
 }
 
@@ -374,10 +404,12 @@ export function withDocGraphicsDesignMeasure(
   d: DocGraphicsDesign | null | undefined
 ): DocGraphicMeasure {
   if (!d) return base as DocGraphicMeasure;
-  return (text, roleFont, px) => {
+  const measure: DocGraphicMeasure = (text, roleFont, px) => {
     const r = resolveDocGraphicFont(roleFont, px, d);
     return base(text, r.font.ass, r.px);
   };
+  if (docGraphicFontForRole('poster', d).posterCase === 'capitalized') measure.posterCase = 'capitalized';
+  return measure;
 }
 
 /**

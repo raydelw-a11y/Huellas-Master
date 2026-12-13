@@ -52,7 +52,7 @@ import { ViralTitleStage } from './ViralTitleStage';
 import { ViralGraphicsStage } from './ViralGraphicsStage';
 import { browserGraphicMeasure, useDocGraphicFontsReady } from './DocGraphicsLayer';
 import { docGraphicsDesignOf, withDocGraphicsDesignMeasure } from '../utils/docGraphicsDesign';
-import { viralStyleWithDocDesign, viralTitleFollowsDocDesign } from '../utils/sharedDocDesign';
+import { viralClipsGraphicsDesign, viralStyleWithDocDesign, viralTitleFollowsDocDesign } from '../utils/sharedDocDesign';
 import { DOC_GRAPHIC_KIND_LABEL, resolveSpokenAnchors, sanitizeDocGraphics, type DocGraphic } from '../utils/docGraphics';
 import {
   VIRAL_GRAPHIC_SKIP_LABEL,
@@ -3843,10 +3843,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   );
   // Which of them this clip shows, at which second of the clip and how far each is moved so that it sits
   // between the title and the captions (src/utils/viralGraphics.ts: the exporter places them the same way)
-  // The documentary's own graphics design (colours + fonts; the editor's Gráficos tab changes it)
+  // The documentary's own graphics design (colours + fonts; the editor's Gráficos tab changes it). A documentary
+  // without one whose clips have their own design: inside the clips the graphics take the clips' design
+  // (12/12/2026: Video 74's graphics did not match its title and captions)
   const viralGraphicsDesign = useMemo(
-    () => docGraphicsDesignOf(documentaries.find((d) => d.id === selectedDocId) || null),
-    [documentaries, selectedDocId]
+    () => viralClipsGraphicsDesign(docGraphicsDesignOf(documentaries.find((d) => d.id === selectedDocId) || null), sourceMode === 'doc' ? lookStyle : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [documentaries, selectedDocId, sourceMode, JSON.stringify(lookStyle)]
   );
   const clipGraphicsPlan = useMemo((): ViralGraphicsPlan => {
     const empty: ViralGraphicsPlan = { placed: [], skipped: [], captionHideSpans: [] };
