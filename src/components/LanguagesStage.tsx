@@ -16,6 +16,36 @@ import {
 
 type LangKind = 'seo' | 'thumbnail' | 'srt' | 'voice';
 type Orientation = 'horizontal' | 'vertical';
+/**
+ * The language as YouTube Studio names it in its language list (12/13/2026), so it is found there at once. Kept on
+ * the page: changing it needs no server restart.
+ */
+const YOUTUBE_LANG_NAME: Record<string, string> = {
+  en: 'English (United States)',
+  es: 'Spanish (United States)',
+  pt: 'Portuguese (Brazil)',
+  ar: 'Arabic',
+  hi: 'Hindi',
+  id: 'Indonesian',
+  ja: 'Japanese',
+  fr: 'French (France)',
+  de: 'German (Germany)',
+  pl: 'Polish',
+  it: 'Italian',
+  zh: 'Chinese (Taiwan)',
+  ko: 'Korean',
+  ru: 'Russian',
+  tr: 'Turkish',
+  vi: 'Vietnamese',
+  bn: 'Bangla',
+  ur: 'Urdu',
+  th: 'Thai',
+  ta: 'Tamil',
+  te: 'Telugu',
+  uk: 'Ukrainian',
+  fil: 'Filipino',
+};
+
 const THUMB_FORMATS: Array<{ o: Orientation; label: string; name: string }> = [
   { o: 'horizontal', label: '16:9', name: 'horizontal' },
   { o: 'vertical', label: '9:16', name: 'vertical' },
@@ -909,7 +939,7 @@ export default function LanguagesStage({
                   <span className="text-slate-400 text-xs w-3">{isOpen ? '▾' : '▸'}</span>
                   <span className="text-sm font-extrabold text-slate-100">
                     {lang.name}
-                    {lang.youtubeName ? ` · ${lang.youtubeName}` : ''}
+                    {(YOUTUBE_LANG_NAME[lang.code] || lang.youtubeName) ? ` · ${YOUTUBE_LANG_NAME[lang.code] || lang.youtubeName}` : ''}
                   </span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">{lang.code}</span>
                 </span>
