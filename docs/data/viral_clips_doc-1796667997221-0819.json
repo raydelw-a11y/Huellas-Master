@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796667997221-0819",
-  "savedAt": 1797184614598,
+  "savedAt": 1797196688058,
   "selectedClipId": "vc-1796680539462-1",
   "selectedClipAt": 1796694063861,
   "youtubeUrl": "https://youtu.be/PPgK7kuznm0",
@@ -120,7 +120,8 @@
           "pinnedComment": "🤔 With the official relic already on display in Constantinople, do you think Peter Bartholomew really found something or planted that iron in the dark?"
         }
       },
-      "lang": "en"
+      "lang": "en",
+      "downloaded": true
     },
     {
       "id": "vc-1796680539462-2",
