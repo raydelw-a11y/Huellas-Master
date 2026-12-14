@@ -2801,6 +2801,75 @@ async function huellasEndSunoTabDrawn(tabId, why) {
 // A Gemini/Suno tab brought to the front for an order remembers the tab that was in view, and that tab is
 // shown again once the order ends (answer captured, song saved or error). A new order to the same tab within
 // a few seconds cancels the return, so a queue of songs or of parts does not flicker between tabs.
+// The Huellas tab that sent each Gemini or Suno order (12/13/2026): what the Gemini tab reports (statuses and the answer)
+// also goes back to that tab when it lives in another Chrome window. The same-window relay used to hand the answer
+// to whichever Huellas tab shared Gemini's window, and the tab that asked stayed on «Creando…» forever.
+const HUELLAS_ORDER_ORIGINS_KEY = 'huellasGeminiOrderOrigins';
+const huellasGeminiOrderOrigins = new Map(); // gemini tabId -> { tabId, windowId, at }
+async function huellasSaveGeminiOrderOrigins() {
+  try {
+    await chrome.storage.session.set({ [HUELLAS_ORDER_ORIGINS_KEY]: Object.fromEntries(huellasGeminiOrderOrigins) });
+  } catch {}
+}
+async function huellasRememberGeminiOrderOrigin(geminiTabId, originTab) {
+  if (!geminiTabId || !originTab || !originTab.id) return;
+  huellasGeminiOrderOrigins.set(String(geminiTabId), { tabId: originTab.id, windowId: originTab.windowId, at: Date.now() });
+  await huellasSaveGeminiOrderOrigins();
+}
+async function huellasForgetGeminiOrderOrigin(geminiTabId) {
+  if (!geminiTabId) return;
+  if (huellasGeminiOrderOrigins.delete(String(geminiTabId))) await huellasSaveGeminiOrderOrigins();
+  else {
+    try {
+      const st = await chrome.storage.session.get(HUELLAS_ORDER_ORIGINS_KEY);
+      const saved = (st && st[HUELLAS_ORDER_ORIGINS_KEY]) || {};
+      if (saved[String(geminiTabId)]) {
+        delete saved[String(geminiTabId)];
+        await chrome.storage.session.set({ [HUELLAS_ORDER_ORIGINS_KEY]: saved });
+      }
+    } catch {}
+  }
+}
+async function huellasGetGeminiOrderOrigin(geminiTabId) {
+  if (!geminiTabId) return null;
+  let rec = huellasGeminiOrderOrigins.get(String(geminiTabId)) || null;
+  if (!rec) {
+    try {
+      const st = await chrome.storage.session.get(HUELLAS_ORDER_ORIGINS_KEY);
+      const saved = (st && st[HUELLAS_ORDER_ORIGINS_KEY]) || {};
+      rec = saved[String(geminiTabId)] || null;
+      if (rec) huellasGeminiOrderOrigins.set(String(geminiTabId), rec);
+    } catch {}
+  }
+  if (!rec || Date.now() - Number(rec.at || 0) > 3 * 60 * 60 * 1000) return null;
+  return rec;
+}
+// Relays what an AI tab reports. When the order's Huellas tab is in ANOTHER window, it gets the message; the answer
+// itself goes only to it (another window's Huellas tab would save it "in the background" from an older copy of the
+// documentary); statuses still reach the Huellas tabs of Gemini's window as before. Same window: unchanged.
+async function huellasRelayFromAiTab(sender, senderWindowId, payload) {
+  const fromTabId = sender?.tab?.id;
+  const origin = fromTabId ? await huellasGetGeminiOrderOrigin(fromTabId) : null;
+  if (origin && origin.windowId !== senderWindowId) {
+    const originTab = await chrome.tabs.get(origin.tabId).catch(() => null);
+    if (originTab && originTab.id && isHuellasUrl(originTab.url, originTab.title)) {
+      chrome.tabs.sendMessage(originTab.id, payload).catch(() => {});
+      if (payload && (payload.type === 'GEMINI_RESPONSE_READY' || (payload.type === 'SUNO_AUDIO_CAPTURED' && !payload.fromPassiveScan))) {
+        huellasDebugLog('bg:result-to-origin-tab', { fromTabId, originTabId: originTab.id, type: payload.type, stage: payload.stageNumber, track: payload.trackNumber });
+        return 1;
+      }
+      try {
+        const sameWindow = typeof senderWindowId === 'number' ? await chrome.tabs.query({ windowId: senderWindowId }) : [];
+        for (const t of sameWindow) {
+          if (t.id && t.id !== originTab.id && isHuellasUrl(t.url)) chrome.tabs.sendMessage(t.id, payload).catch(() => {});
+        }
+      } catch {}
+      return 1;
+    }
+  }
+  return broadcastToHuellasTabsInSameWindow(senderWindowId, payload);
+}
+
 const huellasReturnTabs = new Map(); // order tabId -> { prevTabId, timer }
 const HUELLAS_RETURN_TABS_KEY = 'huellasReturnTabs';
 const HUELLAS_RETURN_TAB_DELAY_MS = 4000;
@@ -3903,6 +3972,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         if (targetService === 'GEMINI' && action === 'SEND_PROMPT' && deliveredToTab) {
           huellasStartGeminiTicks(targetTab.id);
+          if (sender?.tab?.id && isHuellasUrl(sender.tab.url, sender.tab.title)) {
+            await huellasRememberGeminiOrderOrigin(targetTab.id, sender.tab);
+          } else {
+            await huellasForgetGeminiOrderOrigin(targetTab.id);
+          }
+        }
+        // Suno songs too: the queue's page may live in another window than the Suno tab
+        if (targetService === 'SUNO' && action === 'SEND_PROMPT' && deliveredToTab && sender?.tab?.id && isHuellasUrl(sender.tab.url, sender.tab.title)) {
+          await huellasRememberGeminiOrderOrigin(targetTab.id, sender.tab);
         }
         huellasDebugLog('bg:delivered', { targetService, action, stage: finalDispatchPayload?.stageNumber, deliveredToTab, tabId: targetTab.id, tabUrl: targetTab.url });
 
@@ -7012,7 +7090,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         return;
       }
-      broadcastToHuellasTabsInSameWindow(senderWindowId, message);
+      await huellasRelayFromAiTab(sender, senderWindowId, message);
+      if (!message.isPartialContinuation) void huellasForgetGeminiOrderOrigin(sender?.tab?.id);
       // Graphics design of a documentary (stage 966): the Mac saves it itself, so it is kept even when the page that
       // asked cannot reach the Mac at that moment or is in another window (12/06/2026)
       if (Number(message.stageNumber) === 966 && message.docId && String(message.text || '').trim()) {
@@ -7123,7 +7202,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }),
       }).catch(() => {});
     }
-    broadcastToHuellasTabsInSameWindow(senderWindowId, message);
+    huellasRelayFromAiTab(sender, senderWindowId, message);
     sendResponse({ ok: true });
     return true;
   }
@@ -7953,6 +8032,7 @@ async function runPendingGeminiCommandOrder(cmd) {
   // An older order's mark never stays on the tab: its answer could be taken for this one's (12/07/2026)
   if (!finalCmd.remoteStage) await chrome.storage.local.remove(`huellasRemoteStage_${tabId}`).catch(() => {});
   if (finalCmd.remoteStage) {
+    await huellasForgetGeminiOrderOrigin(tabId);
     await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => {});
     await chrome.storage.local
       .set({
