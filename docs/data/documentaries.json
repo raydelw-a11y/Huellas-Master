@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-14T23:52:10.077Z",
-    "updatedAt": "2026-12-14T23:53:58.806Z",
+    "updatedAt": "2026-12-14T23:55:01.801Z",
     "topic": "Video Cubano 1910",
     "typology": "",
     "historicalTime": "Año 1910",
@@ -27,7 +27,8 @@
       "MOSTRAR_OUTRO": false,
       "PRODUCTION_LOCKED": "YES",
       "PRODUCTION_LOCK_AT": "1797292330077",
-      "FIELD_CLEARED_AT_rawYoutubeMetadata": "0"
+      "FIELD_CLEARED_AT_rawYoutubeMetadata": "0",
+      "GEMINI_CHAT_URL": "https://gemini.google.com/app/c9c1b398e75b27d5"
     },
     "clips": [
       {
@@ -5296,7 +5297,9 @@
     "thumbnailPrompt": "",
     "rawYoutubeMetadata": "Este documental reconstruye un día en la vida de un cubano común: el solar, el puerto, la comida, el trabajo, la familia, la noche, la desigualdad, los olores, los sonidos y las pequeñas formas de resistencia cotidiana.\n\nNo es la historia de los grandes nombres, sino de las personas que sostuvieron la ciudad desde lo invisible.\n\nSuscríbete a Huellas de la Humanidad y comparte este video con alguien que ame la historia.\n\n#HistoriaCubana #DocumentalHistorico #HuellasDeLaHumanidad #DocumentalEnEspañol",
     "thumbnailTextOverlay": "LA HABANA\n1910\nASÍ SE VIVÍA",
-    "rawMetadataText": "Este documental reconstruye un día en la vida de un cubano común: el solar, el puerto, la comida, el trabajo, la familia, la noche, la desigualdad, los olores, los sonidos y las pequeñas formas de resistencia cotidiana.\n\nNo es la historia de los grandes nombres, sino de las personas que sostuvieron la ciudad desde lo invisible.\n\nSuscríbete a Huellas de la Humanidad y comparte este video con alguien que ame la historia.\n\n#HistoriaCubana #DocumentalHistorico #HuellasDeLaHumanidad #DocumentalEnEspañol"
+    "rawMetadataText": "Este documental reconstruye un día en la vida de un cubano común: el solar, el puerto, la comida, el trabajo, la familia, la noche, la desigualdad, los olores, los sonidos y las pequeñas formas de resistencia cotidiana.\n\nNo es la historia de los grandes nombres, sino de las personas que sostuvieron la ciudad desde lo invisible.\n\nSuscríbete a Huellas de la Humanidad y comparte este video con alguien que ame la historia.\n\n#HistoriaCubana #DocumentalHistorico #HuellasDeLaHumanidad #DocumentalEnEspañol",
+    "geminiChatUrl": "https://gemini.google.com/app/c9c1b398e75b27d5",
+    "geminiChatTitle": "Video Cubano 1910"
   },
   {
     "id": "doc-1796782682453-vv0i",
