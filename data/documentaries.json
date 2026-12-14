@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-13T19:30:20.439Z",
-    "updatedAt": "2026-12-14T01:05:34.710Z",
+    "updatedAt": "2026-12-14T01:06:20.790Z",
     "topic": "Tsunami 1883",
     "typology": "",
     "historicalTime": "1883",
@@ -1489,7 +1489,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:18 Deep subterranean sub-bass rumble and heavy bowed cellos building unstoppable pressure]\n[00:52 Muffled orchestral timpani heartbeat and dark low trombones mirroring the solid wall of compressed air]\n[01:28 Subtle Emotional Swell with stark, hollow low string harmonics evoking acoustic isolation and magma rebound]\n[01:54 Gentle 3s Fade-Out Outro]\n[End - 1:57]",
         "stylePrompt": "1883 cataclysmic oceanic documentary score, heavy bowed cellos and contrabasses, deep subterranean sub-bass sustain, muffled concert timpani pulse, dark low orchestral trombones, distant low Sundanese gong resonance, 68 BPM, overwhelming geological scale, tense, disorienting acoustic gravity, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por un respiro sin música de 51 segundos (04:05 - 04:56) centrado en la espera insoportable del veintisiete de agosto, esta pista introduce percusión grave y metales oscuros para acompañar la onda de choque sobre Java y Sumatra, la destrucción del oído y el rebote violento en la cámara de magma (Clip 75). Se apaga en 06:53 para crear un silencio dramático de 38 segundos (06:53 - 07:31) donde el estruendo Foley del muro de agua y los barcos arrancados de sus anclas dominan sin música.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_03_The_Shattered_Sound_Barrier.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797209597348-4",
