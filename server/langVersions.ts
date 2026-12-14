@@ -2047,6 +2047,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       return problem;
     }
     const stem = readLangBaseStem(deps.dataDir, doc.id)!;
+    await waitForLoad(job);
     job.step = 'Mezclando la voz con la música y los efectos del video…';
     // 1. How loud the Spanish voice is inside the video's mix (before the export's final gain)
     const esFile = spanishVoiceFile(root, String(stem.info.voiceFile || ''));
@@ -2185,7 +2186,11 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   let voiceSlotsBusy = 0;
   const voiceSlotWaiters: Array<() => void> = [];
   const takeVoiceSlot = async () => {
-    while (voiceSlotsBusy >= VOICE_LANGS_AT_ONCE) await new Promise<void>((r) => voiceSlotWaiters.push(r));
+    for (;;) {
+      while (voiceSlotsBusy >= VOICE_LANGS_AT_ONCE) await new Promise<void>((r) => voiceSlotWaiters.push(r));
+      if (voiceSlotsBusy === 0 || os.loadavg()[0] <= SECOND_VOICE_LOAD) break;
+      await new Promise((r) => setTimeout(r, 15000));
+    }
     voiceSlotsBusy++;
     let freed = false;
     return () => {
@@ -2194,6 +2199,21 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       voiceSlotsBusy--;
       voiceSlotWaiters.shift()?.();
     };
+  };
+  // The Mac's load (tasks wanting its 4 cores) is kept under MAX_LOAD: a voice waits before each heavy step while
+  // the load is above it, and a second language only starts when it is below SECOND_VOICE_LOAD (12/13/2026: at a
+  // load of ~700 the Arabic MP3 ran out of time). Other work on the Mac (exports, imports) is not held back here.
+  const MAX_LOAD = 150;
+  const SECOND_VOICE_LOAD = 100;
+  const loadNow = () => os.loadavg()[0];
+  const waitForLoad = async (job: LangJob, limit = MAX_LOAD) => {
+    let said = '';
+    while (!job.cancel && loadNow() > limit) {
+      if (!said) said = job.step;
+      job.step = `La Mac está muy cargada (carga ${Math.round(loadNow())}, tope ${limit}): espero a que baje…`;
+      await new Promise((r) => setTimeout(r, 15000));
+    }
+    if (said) job.step = said;
   };
 
   /**
@@ -2316,6 +2336,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       }
       for (let bi = 0; bi < blocks.length; bi++) {
         const block = blocks[bi];
+        await waitForLoad(job);
         if (job.cancel) throw new Error('Cancelado.');
         const takeFile = block.takeFile;
         job.step = `Grabando la voz en ${lang.name}: grabación ${bi + 1} de ${blocks.length} (${block.parts.length} párrafo${block.parts.length === 1 ? '' : 's'})…`;
@@ -2637,6 +2658,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       wavBytes.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(master[i] * norm * 32767))), 44 + i * 2);
     }
 
+    await waitForLoad(job);
     job.step = 'Guardando el MP3…';
     let mixProblem = '';
     const tmpWav = path.join(os.tmpdir(), `huellas_lang_voice_${process.pid}_${Date.now()}.wav`);
