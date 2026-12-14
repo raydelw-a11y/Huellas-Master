@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-13T23:46:47.802Z",
-    "updatedAt": "2026-12-14T01:22:44.648Z",
+    "updatedAt": "2026-12-14T01:23:43.221Z",
     "topic": "Ep. 13 La peste",
     "typology": "",
     "historicalTime": "1347-1351",
@@ -1719,7 +1719,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:14 Restless low pizzicato cello and dark muted hurdy-gurdy drone tracing medieval trade routes]\n[00:42 Subtle Emotional Swell]\n[00:50 Tense bowed bass viola da gamba chords and soft muffled medieval tabor marking the collapse of noble chambers and altars]\n[01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, 14th-century European medieval tension score (1347-1351), low pizzicato cello, dark muted hurdy-gurdy drone, bowed bass viola da gamba, subtle low medieval tabor percussion, sparse dark lute ostinato, 76 BPM, creeping urgency, claustrophobic, relentless historical dread.",
         "explanation": "Precedida por un silencio musical de 40 segundos (02:15 - 02:55) dedicado a la llegada espectral de las galeras genovesas y la mención de la bacteria Yersinia pestis (Clips 18 al 22), esta pista entra en 02:55 para impulsar el avance silencioso de la plaga por los fardos de seda y especias de los mercaderes (Clip 26) hasta el colapso simultáneo de nobles y sacerdotes (Clip 30). Sale en 04:25 para abrir una pausa sin música de 50 segundos (04:25 - 05:15) donde solo resuenan el crujido de las carretas de madera y la fractura del pilar moral de la sociedad (Clips 34 al 40).",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_02_The_Invisible_Contagion.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797211324816-3",
