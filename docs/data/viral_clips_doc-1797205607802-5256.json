@@ -1,0 +1,246 @@
+{
+  "docId": "doc-1797205607802-5256",
+  "savedAt": 1797290338148,
+  "selectedClipId": "vc-1797290243722-0",
+  "selectedClipAt": 1797290243771,
+  "youtubeUrl": "https://youtu.be/CF3K2EjrpqY",
+  "clips": [
+    {
+      "id": "vc-1797290243722-0",
+      "rank": 1,
+      "title": "Messina, 1347: The 12 Genoese Ghost Ships That Brought the Plague",
+      "viralityScore": 98,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Abre con una imagen visceral de alto impacto en los primeros 3 segundos y une el gancho inicial con el desembarco en Mesina en octubre de 1347, cerrando con la revelación científica de cómo la bacteria Yersinia pestis bajó por las cuerdas de amarre.",
+      "structureMode": "continuous",
+      "startSec": 1.9,
+      "endSec": 192.87,
+      "durationSec": 78.5,
+      "segments": [
+        {
+          "startSec": 1.9,
+          "endSec": 26.08
+        },
+        {
+          "startSec": 138.54,
+          "endSec": 192.87
+        }
+      ],
+      "hookBannerText": "SICILY, 1347: THE 12 GHOST SHIPS OF THE PLAGUE",
+      "socialCaption": "In October 1347, twelve Genoese galleys from the Black Sea drifted into the port of Messina with nearly their entire crews dead. Harbor officials expelled the ships at once, yet black rats carrying Yersinia pestis had already crept ashore along the mooring ropes. How did a microscopic stowaway bring an entire continent to its knees in just months?",
+      "hashtags": "#BlackDeath #MessinaPort #GhostShips #YersiniaPestis #MedievalSicily",
+      "pinnedComment": "⛵ What would you have ordered if you were the Messina harbor official who first boarded those twelve silent ships?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Mesina, 1347: Los 12 barcos genoveses que trajeron la Peste Negra",
+          "hookBannerText": "SICILIA, 1347: LOS 12 BARCOS FANTASMA DE LA PESTE",
+          "socialCaption": "En octubre de 1347, doce galeras genovesas provenientes del mar Negro atracaron en el puerto de Mesina con casi toda su tripulación muerta. Aunque las autoridades expulsaron las naves de inmediato, las ratas negras cargadas con la bacteria Yersinia pestis ya habían bajado a tierra por las cuerdas de amarre. ¿Cómo logró un enemigo microscópico conquistar todo un continente en cuestión de meses?",
+          "hashtags": "#PesteNegra #Mesina1347 #BarcosFantasma #YersiniaPestis #SiciliaMedieval",
+          "pinnedComment": "⛵ ¿Qué habrías ordenado si hubieras sido el oficial portuario de Mesina al abrir las escotillas de esos doce barcos?"
+        },
+        "en": {
+          "title": "Messina, 1347: The 12 Genoese Ghost Ships That Brought the Plague",
+          "hookBannerText": "SICILY, 1347: THE 12 GHOST SHIPS OF THE PLAGUE",
+          "socialCaption": "In October 1347, twelve Genoese galleys from the Black Sea drifted into the port of Messina with nearly their entire crews dead. Harbor officials expelled the ships at once, yet black rats carrying Yersinia pestis had already crept ashore along the mooring ropes. How did a microscopic stowaway bring an entire continent to its knees in just months?",
+          "hashtags": "#BlackDeath #MessinaPort #GhostShips #YersiniaPestis #MedievalSicily",
+          "pinnedComment": "⛵ What would you have ordered if you were the Messina harbor official who first boarded those twelve silent ships?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini",
+      "coverSec": 28.68,
+      "coverDocSec": 144.258
+    },
+    {
+      "id": "vc-1797290243723-1",
+      "rank": 2,
+      "title": "Europe, 1351: How the Black Death Gave Bargaining Power to Peasants",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Presenta una paradoja histórica contraintuitiva y fascinante: la pérdida de entre el 30% y el 50% de la población invirtió la balanza económica y derrumbó siglos de servidumbre feudal.",
+      "structureMode": "continuous",
+      "startSec": 386.28,
+      "endSec": 494.15,
+      "durationSec": 87.3,
+      "segments": [
+        {
+          "startSec": 386.28,
+          "endSec": 404.87
+        },
+        {
+          "startSec": 425.43,
+          "endSec": 494.15
+        }
+      ],
+      "hookBannerText": "EUROPE, 1351: THE PLAGUE THAT BROKE FEUDALISM",
+      "socialCaption": "By 1351, between thirty and fifty percent of Europe's population had vanished in just four years. That sudden labor shortage handed surviving peasants and artisans something unprecedented: the bargaining power to demand higher wages, lower taxes, and freedom of movement. What cultural revolution grew out of the ruins of that shattered feudal order?",
+      "hashtags": "#EndFeudalism #LaborHistory #Europe1351 #EconomicShift #MedievalPeasants",
+      "pinnedComment": "🌾 Did you know Europe's first major wage surge happened because the Black Death made peasant labor scarce?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Europa, 1351: Cómo la Peste Negra dio poder a los campesinos",
+          "hookBannerText": "EUROPA, 1351: LA PESTE QUE DESTRUYÓ EL FEUDALISMO",
+          "socialCaption": "Para 1351, entre el treinta y el cincuenta por ciento de la población europea había desaparecido en apenas cuatro años. Esa escasez brutal de mano de obra dio a los campesinos y artesanos sobrevivientes algo inédito: poder de negociación para exigir salarios más altos y libertad de movimiento. ¿Qué transformación cultural nació de las cenizas de aquel sistema feudal roto?",
+          "hashtags": "#FinFeudalismo #DerechosLaborales #Europa1351 #HistoriaEconomica #CampesinosMedievales",
+          "pinnedComment": "🌾 ¿Sabías que los primeros grandes aumentos salariales de Europa nacieron por la escasez de trabajadores tras la Peste Negra?"
+        },
+        "en": {
+          "title": "Europe, 1351: How the Black Death Gave Bargaining Power to Peasants",
+          "hookBannerText": "EUROPE, 1351: THE PLAGUE THAT BROKE FEUDALISM",
+          "socialCaption": "By 1351, between thirty and fifty percent of Europe's population had vanished in just four years. That sudden labor shortage handed surviving peasants and artisans something unprecedented: the bargaining power to demand higher wages, lower taxes, and freedom of movement. What cultural revolution grew out of the ruins of that shattered feudal order?",
+          "hashtags": "#EndFeudalism #LaborHistory #Europe1351 #EconomicShift #MedievalPeasants",
+          "pinnedComment": "🌾 Did you know Europe's first major wage surge happened because the Black Death made peasant labor scarce?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797290243723-2",
+      "rank": 3,
+      "title": "Europe, 1349: Empty Altars, Flagellants, and the Hunt for Scapegoats",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Toca una fibra psicológica universal: el colapso de las certezas religiosas, el surgimiento del fanatismo extremo de los flagelantes y la tragedia humana de buscar chivos expiatorios en medio del pánico.",
+      "structureMode": "continuous",
+      "startSec": 291.54,
+      "endSec": 380.25,
+      "durationSec": 88.7,
+      "hookBannerText": "EUROPE, 1349: WHEN PANIC EXTINGUISHED REASON",
+      "socialCaption": "Across Europe in 1348 and 1349, thousands of priests died beside their congregations, shattering the faith that had explained every disaster for centuries. Terrified crowds turned to bloody flagellant processions and brutal persecutions of minorities falsely accused of poisoning wells. How did European civilization rebuild after losing nearly half its people?",
+      "hashtags": "#MedievalFlagellants #CrisisFaith #MassPanic #DarkHistory #FourteenthCentury",
+      "pinnedComment": "🕯️ Why do you think societies in extreme crisis so often turn to scapegoating instead of reason?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Europa, 1349: Altares vacíos, flagelantes y la caza de culpables",
+          "hookBannerText": "EUROPA, 1349: CUANDO EL PÁNICO APAGÓ LA RAZÓN",
+          "socialCaption": "En la Europa de 1348 y 1349, cuando miles de sacerdotes murieron junto a sus feligreses, la fe que había explicado cada desgracia durante siglos se fracturó. Aterrorizadas, las multitudes recurrieron a procesiones de flagelantes y a persecuciones brutales contra minorías acusadas falsamente de envenenar los pozos. ¿Cómo logró sobrevivir la civilización después de perder casi la mitad de su población?",
+          "hashtags": "#FlagelantesMedievales #CrisisFe #PanicoColectivo #HistoriaOscura #SigloCatorce",
+          "pinnedComment": "🕯️ ¿Por qué crees que en las grandes crisis de la historia la humanidad siempre termina buscando chivos expiatorios?"
+        },
+        "en": {
+          "title": "Europe, 1349: Empty Altars, Flagellants, and the Hunt for Scapegoats",
+          "hookBannerText": "EUROPE, 1349: WHEN PANIC EXTINGUISHED REASON",
+          "socialCaption": "Across Europe in 1348 and 1349, thousands of priests died beside their congregations, shattering the faith that had explained every disaster for centuries. Terrified crowds turned to bloody flagellant processions and brutal persecutions of minorities falsely accused of poisoning wells. How did European civilization rebuild after losing nearly half its people?",
+          "hashtags": "#MedievalFlagellants #CrisisFaith #MassPanic #DarkHistory #FourteenthCentury",
+          "pinnedComment": "🕯️ Why do you think societies in extreme crisis so often turn to scapegoating instead of reason?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797290243723-3",
+      "rank": 4,
+      "title": "Europe, 1348: How the Black Death Leveled Nobles, Priests, and Serfs",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Combina la velocidad aterradora de las rutas comerciales con el choque visual y social de ver cómo el oro, las alcobas de seda y los altares perdieron todo poder frente al avance imparable de la epidemia.",
+      "structureMode": "continuous",
+      "startSec": 192.81,
+      "endSec": 274.5,
+      "durationSec": 81.7,
+      "hookBannerText": "EUROPE, 1348: THE PLAGUE GOLD COULD NOT STOP",
+      "socialCaption": "Between 1347 and 1348, the Black Death traveled hidden inside silk bales and spice sacks, bringing the great cities of Italy, France, and England to their knees. Peasants, nobles, and priests fell with the same speed, leaving silent streets broken only by wooden carts rolling toward mass graves. What happened to the collective mind of Europe when gold and titles suddenly meant nothing?",
+      "hashtags": "#TradeRoutes #MedievalEurope #UrbanCollapse #PlagueCarts #MiddleAges",
+      "pinnedComment": "⚖️ Did you know the Black Death spread so fast largely because of Europe's booming silk and spice trade?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Europa, 1348: Cómo la Peste Negra igualó a nobles, clero y siervos",
+          "hookBannerText": "EUROPA, 1348: EL MAL QUE NI EL ORO PUDO DETENER",
+          "socialCaption": "Entre 1347 y 1348, la Peste Negra viajó oculta en fardos de seda y sacos de especias hasta poner de rodillas a las grandes ciudades de Italia, Francia e Inglaterra. Campesinos, nobles y sacerdotes caían con la misma rapidez, dejando calles en silencio donde solo crujían las carretas rumbo a las fosas comunes. ¿Qué ocurrió con la mente colectiva de Europa cuando el dinero y los títulos dejaron de servir?",
+          "hashtags": "#RutasComerciales #Europa1348 #CaidaUrbana #EdadMedia #FosasComunes",
+          "pinnedComment": "⚖️ ¿Sabías que la Peste Negra se propagó tan rápido precisamente gracias al auge del comercio de sedas y especias?"
+        },
+        "en": {
+          "title": "Europe, 1348: How the Black Death Leveled Nobles, Priests, and Serfs",
+          "hookBannerText": "EUROPE, 1348: THE PLAGUE GOLD COULD NOT STOP",
+          "socialCaption": "Between 1347 and 1348, the Black Death traveled hidden inside silk bales and spice sacks, bringing the great cities of Italy, France, and England to their knees. Peasants, nobles, and priests fell with the same speed, leaving silent streets broken only by wooden carts rolling toward mass graves. What happened to the collective mind of Europe when gold and titles suddenly meant nothing?",
+          "hashtags": "#TradeRoutes #MedievalEurope #UrbanCollapse #PlagueCarts #MiddleAges",
+          "pinnedComment": "⚖️ Did you know the Black Death spread so fast largely because of Europe's booming silk and spice trade?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797290243724-4",
+      "rank": 5,
+      "title": "14th-Century Europe: How the Black Death Sparked the Renaissance",
+      "viralityScore": 92,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Conecta la escasez de trabajadores con la innovación mecánica y el cambio de mentalidad hacia el presente, cerrando con una conclusión poderosa sobre el nacimiento del mundo moderno.",
+      "structureMode": "continuous",
+      "startSec": 493.94,
+      "endSec": 567.47,
+      "durationSec": 73.5,
+      "hookBannerText": "14TH-CENTURY EUROPE: HOW PLAGUE SPARKED RENAISSANCE",
+      "socialCaption": "After Europe's demographic collapse of 1351, the shortage of workers pushed inventors to create new machines and labor-saving techniques. At the same time, surviving such a swift catastrophe led people to question old certainties and focus on living in the present. Was the Renaissance born directly from the darkest tragedy of the Middle Ages?",
+      "hashtags": "#RenaissanceOrigins #MedievalInnovation #ModernWorld #CriticalThinking #EuropeanHistory",
+      "pinnedComment": "🎨 Do you think the Renaissance would have happened the same way without the social shock of the Black Death?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Europa, siglo XIV: Cómo la Peste Negra encendió el Renacimiento",
+          "hookBannerText": "EUROPA, SIGLO XIV: CÓMO LA PESTE CREÓ EL RENACIMIENTO",
+          "socialCaption": "Tras la devastación demográfica de 1351 en Europa, la falta de brazos obligó a inventar nuevas máquinas y técnicas para ahorrar esfuerzo físico. Al mismo tiempo, haber sobrevivido a una tragedia tan veloz llevó a la sociedad a cuestionar las viejas certezas y a enfocarse en vivir el presente. ¿Fue el Renacimiento el fruto directo de la peor catástrofe de la Edad Media?",
+          "hashtags": "#OrigenRenacimiento #InnovacionMedieval #MundoModerno #PensamientoCritico #HistoriaEuropea",
+          "pinnedComment": "🎨 ¿Crees que el Renacimiento habría surgido igual sin la sacudida social que provocó la Peste Negra?"
+        },
+        "en": {
+          "title": "14th-Century Europe: How the Black Death Sparked the Renaissance",
+          "hookBannerText": "14TH-CENTURY EUROPE: HOW PLAGUE SPARKED RENAISSANCE",
+          "socialCaption": "After Europe's demographic collapse of 1351, the shortage of workers pushed inventors to create new machines and labor-saving techniques. At the same time, surviving such a swift catastrophe led people to question old certainties and focus on living in the present. Was the Renaissance born directly from the darkest tragedy of the Middle Ages?",
+          "hashtags": "#RenaissanceOrigins #MedievalInnovation #ModernWorld #CriticalThinking #EuropeanHistory",
+          "pinnedComment": "🎨 Do you think the Renaissance would have happened the same way without the social shock of the Black Death?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
