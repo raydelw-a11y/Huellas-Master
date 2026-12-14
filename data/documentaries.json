@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-13T19:30:20.439Z",
-    "updatedAt": "2026-12-14T01:04:41.048Z",
+    "updatedAt": "2026-12-14T01:05:34.710Z",
     "topic": "Tsunami 1883",
     "typology": "",
     "historicalTime": "1883",
@@ -1474,7 +1474,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:20 Low suffocating contrabass drone and sparse, dark felt piano chords]\n[00:55 Distant muted Javanese bronze metallophones and low wooden suling breath]\n[01:25 Subtle Emotional Swell with tense low viola tremolos mirroring green static lightning on the masts]\n[01:49 Gentle 3s Fade-Out Outro]\n[End - 1:52]",
         "stylePrompt": "1883 Indonesian volcanic dusk documentary score, dark low contrabass drone, tense muted violas, warm low-register Javanese bronze metallophone resonance, haunting low bamboo suling breath, sparse dark felt piano, 60 BPM, claustrophobic, eerie, suffocating volcanic tension, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Entra tras una pausa sin música de 38 segundos (01:35 - 02:13) justo cuando el cielo tropical se oscurece a las dos de la tarde (Clip 16). Su textura densa y sofocante acompaña la lluvia de ceniza, la falta de aire y los relámpagos verdes sobre los mástiles (Clip 25), saliendo en 04:05 para dejar 51 segundos de silencio absoluto (04:05 - 04:56) donde solo se escuchan los cronómetros mecánicos de las 9:55 y el agotamiento psicológico previo al cataclismo.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_02_Artificial_Night_of_Ash_and_Static.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797209597348-3",
