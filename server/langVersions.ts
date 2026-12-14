@@ -211,8 +211,9 @@ export const LANG_VERSIONS: LangVersionDef[] = [
  * translates the subtitles, the title and the description (seen on the channel on 12/13/2026). On the page they
  * sit apart («YouTube Auto») and «Crear todo» / «Retomar» leave them out; each piece can still be made by hand
  * (the Spanish track is the one the Viral Clips and trailers in Spanish use).
+ * Spanish left the group on 12/14/2026 (the user: YouTube's Spanish dub is not good): it is made here, in «To Do».
  */
-export const YOUTUBE_AUTO_FROM_ENGLISH = new Set(['es', 'pt', 'hi', 'id', 'fr', 'de', 'it']);
+export const YOUTUBE_AUTO_FROM_ENGLISH = new Set(['pt', 'hi', 'id', 'fr', 'de', 'it']);
 /** Scripts whose text is far shorter than its Spanish or English line (a cut translation is told apart by it) */
 const COMPACT_SCRIPT_LANGS = new Set(['ar', 'hi', 'ur', 'bn', 'ta', 'te', 'th']);
 
