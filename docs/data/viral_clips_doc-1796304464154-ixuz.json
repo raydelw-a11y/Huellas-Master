@@ -6,9 +6,9 @@
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
   "docStyle": {
     "titleFont": "trade_winds",
-    "captionFont": "changa_one",
-    "titleColor": "#EAEFF2",
-    "titleAccentColor": "#F5B82E",
+    "captionFont": "im_fell",
+    "titleColor": "#F2EAD8",
+    "titleAccentColor": "#52B7C8",
     "captionColor": "#F2EAD8",
     "captionActiveColor": "#52B7C8",
     "texture": "hatch",
@@ -20,7 +20,7 @@
     "titleShrink": "slide",
     "captionEdge": "thick",
     "source": "gemini",
-    "reason": "La tipografía de cartas náuticas con textura de grabado y una paleta de plata de Potosí y oro español evoca los mapas marítimos y el tesoro atlántico de la Flota de Indias entre los siglos XVI y XVIII."
+    "reason": "Combina letras de cartas náuticas e imprenta de los siglos XVI y XVII con azul abisal del Atlántico, pergamino de archivo, lacre carmesí imperial y reflejos turquesa y plata que evocan la ruta caribeña del tesoro de Potosí."
   },
   "clips": [
     {
