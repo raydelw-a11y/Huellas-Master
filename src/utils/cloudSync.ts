@@ -5769,9 +5769,10 @@ function pcmChunksToWavBlobUrl(
 const clientTtsRequestTimestamps: number[] = [];
 let clientTtsCooldownUntilMs = 0;
 const CLIENT_TTS_STATE_STORAGE_KEY = 'huellas_tts_rpm_ledger_v2';
-const CLIENT_TTS_WINDOW_MS = 66000;
-const CLIENT_TTS_MAX_PER_WINDOW = 8; // Margen seguro bajo el límite estricto de 10 RPM (Tier 1) incluso midiendo al cierre HTTP
-const CLIENT_TTS_MIN_SPACING_MS = 6800; // Cadencia uniforme (~8.8 RPM máx.) sin ráfagas que disparen el limitador por minuto
+// Since 12/13/2026 the voice keys allow 1,000 calls a minute and 10,000 a day each: 60 a minute keeps a wide margin
+const CLIENT_TTS_WINDOW_MS = 60000;
+const CLIENT_TTS_MAX_PER_WINDOW = 60;
+const CLIENT_TTS_MIN_SPACING_MS = 1000;
 
 function syncClientTtsRateState(now: number = Date.now()): void {
   try {
@@ -5869,7 +5870,7 @@ async function acquireClientTtsRateSlot(
       await sleepWithCountdown(
         cdWait,
         (secLeft) =>
-          `⏳ Pausa activa de cuota Tier 1 (10/min): continuando bloque ${blockNum}/${totalBlocks} en ${secLeft}s...`,
+          `⏳ Pausa por límite de Gemini: continuando bloque ${blockNum}/${totalBlocks} en ${secLeft}s...`,
         onProgress
       );
       continue;
@@ -5882,7 +5883,7 @@ async function acquireClientTtsRateSlot(
         await sleepWithCountdown(
           waitMs,
           (secLeft) =>
-            `⏳ Ritmo seguro Tier 1 (máx. 10/min): continuando bloque ${blockNum}/${totalBlocks} en ${secLeft}s...`,
+            `⏳ Ritmo seguro (máx. 60/min): continuando bloque ${blockNum}/${totalBlocks} en ${secLeft}s...`,
           onProgress
         );
         continue;
@@ -5900,7 +5901,7 @@ async function acquireClientTtsRateSlot(
         await sleepWithCountdown(
           gapWait,
           (secLeft) =>
-            `🎙️ Sincronizando ritmo Tier 1 (10/min) para bloque ${blockNum}/${totalBlocks} (${secLeft}s)...`,
+            `🎙️ Espaciando la grabación del bloque ${blockNum}/${totalBlocks} (${secLeft}s)...`,
           onProgress
         );
       } else {
@@ -6245,7 +6246,7 @@ ${segText}`;
           await sleepWithCountdown(
             waitMs,
             (secLeft) =>
-              `⏳ Cuota Tier 1 (10 llamadas/min): esperando ${secLeft}s para continuar el bloque ${blockNum}/${totalTextBlocks} automáticamente sin perder el progreso...`,
+              `⏳ Límite por minuto de Gemini: esperando ${secLeft}s para continuar el bloque ${blockNum}/${totalTextBlocks} automáticamente sin perder el progreso...`,
             params.onProgress
           );
           continue;

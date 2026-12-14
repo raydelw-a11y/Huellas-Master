@@ -4364,9 +4364,10 @@ function splitServerOversizedTtsBlock(text: string, maxChars: number = 2800): st
 
 const serverTtsRequestTimestamps: number[] = [];
 let serverTtsCooldownUntilMs = 0;
-const SERVER_TTS_WINDOW_MS = 66000;
-const SERVER_TTS_MAX_PER_WINDOW = 8;
-const SERVER_TTS_MIN_SPACING_MS = 6800;
+// Since 12/13/2026 the voice keys allow 1,000 calls a minute and 10,000 a day each: 60 a minute keeps a wide margin
+const SERVER_TTS_WINDOW_MS = 60000;
+const SERVER_TTS_MAX_PER_WINDOW = 60;
+const SERVER_TTS_MIN_SPACING_MS = 1000;
 
 function settleServerTtsRateSlot(previousStamp: number): void {
   const settledAt = Date.now();
@@ -4400,7 +4401,7 @@ async function acquireServerTtsRateSlot(): Promise<number> {
       const waitMs = serverTtsRequestTimestamps[0] + SERVER_TTS_WINDOW_MS - now + 1200;
       if (waitMs > 0) {
         console.log(
-          `[VoxFlow Tier-1 Pacer] Esperando ${(waitMs / 1000).toFixed(1)}s para respetar el límite de 10 RPM...`
+          `[VoxFlow Tier-1 Pacer] Esperando ${(waitMs / 1000).toFixed(1)}s para respetar el ritmo de 60 por minuto...`
         );
         await new Promise((r) => setTimeout(r, waitMs));
         continue;
