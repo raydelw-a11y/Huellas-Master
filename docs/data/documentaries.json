@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-13T19:44:42.463Z",
-    "updatedAt": "2026-12-14T01:14:53.728Z",
+    "updatedAt": "2026-12-14T01:15:42.308Z",
     "topic": "Ep. 14 Homo Sapiens : Neandertales",
     "typology": "",
     "historicalTime": "Hace 40.000 años",
@@ -1551,7 +1551,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:16 Intimate solo cello theme over warm hearth-like low chamber strings and soft felt piano]\n[00:48 Subtle Emotional Swell with distant breathy Paleolithic bone flute and glowing low contrabass harmony honoring an enduring union]\n[01:12 Serene, timeless orchestral warmth resolving peacefully over the final channel slogan]\n[01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]",
         "stylePrompt": "40,000 BCE prehistoric legacy documentary finale, intimate warm solo cello, lush low-mid chamber strings, gentle felt piano chords, soft distant low-register Paleolithic bone flute, warm bowed contrabass sustain, 56 BPM, moving, luminous, timeless ancestral warmth and unity, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por un silencio musical de 40 segundos (06:37 - 07:17) que potencia la revelación genética en la intimidad del pasado, esta pista final obligatoria de 1:30 entra en 07:17 para arropar con calidez de hogar el cierre del último neandertal (Clip 75), la fortaleza inmunológica heredada (Clip 63), la unión imperecedera de ambas manos (Clip 64) y el lema oficial de cierre hasta 08:47.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_04_Memory_in_the_Blood.mp3",
+        "musicEngine": "SUNO"
       }
     ],
     "references": [],
