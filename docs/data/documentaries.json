@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-14T23:52:10.077Z",
-    "updatedAt": "2026-12-14T23:57:07.124Z",
+    "updatedAt": "2026-12-14T23:58:06.836Z",
     "topic": "Video Cubano 1910",
     "typology": "",
     "historicalTime": "Año 1910",
@@ -5307,7 +5307,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:22 Restrained Cuban tres guitar harmonics and muted warm viola pulse reflecting shared courtyard life] [01:12 Subtle rhythmic movement with soft hand-tapped wooden percussion and warm upright bass] [02:05 Subtle Emotional Swell with rich low-mid chamber strings honoring humble daily resilience] [02:42 Gentle 3s Fade-Out Outro]\n[End - 2:45]",
         "stylePrompt": "1910 Cuban acoustic chamber and trova-inspired documentary underscore, warm Cuban tres guitar, mellow acoustic guitar, muted low viola and cello, upright double bass, very soft muted wooden claves and gentle hand-tapped percussion, intimate, earthy, dignified human resilience, 74 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por un respiro sin música de 45 segundos (02:30 - 03:15) que deja en crudo la transición ambiental tras Clip 111, esta pista cruza el umbral hacia el interior del solar habanero (Clip 60), acompañando con cuerdas cercanas y tres cubano el movimiento cotidiano de cubos, escobas y latas reutilizadas (Clip 78).",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_02_Behind_the_Courtyard_Threshold.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797292542011-3",
