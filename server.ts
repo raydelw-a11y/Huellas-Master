@@ -253,7 +253,6 @@ import {
 } from './src/utils/archiveImages';
 import type { ArchiveImageCredit } from './src/types';
 import {
-  appendNotSaved,
   getHuellasStoreRoot,
   replyWithClientLocalAudio,
   writeAtomicDurable,
@@ -1984,6 +1983,42 @@ function logRefusedDocumentariesWrite(list: any[], route: string, readOnlyReason
         : `[DocsFile] Write refused (${route}): documentaries.json cannot be read. ${changedDocs.length} doc(s) kept in not-saved/.`
     );
   } catch {}
+}
+
+/**
+ * `_reason` of a write that writeDocumentaries refused (null), in the PUT, create and duplicate replies (§3, J15): in
+ * `on` the store's own reason for that doc (writes paused, an unavailable doc, a failed journal append); in a read-only
+ * fallback its reason (`store-unreadable`, `legacy-base-missing`); elsewhere today's `docs-file-unreadable`.
+ */
+function refusedWriteReason(docId: string): string {
+  const store = liveDocs.store;
+  if (store) return store.writesPaused ? 'store-paused' : store.isUnavailable(docId) ? 'unavailable' : 'store-write-failed';
+  return liveDocs.legacyWriteRefusal()?.reason || 'docs-file-unreadable';
+}
+
+/**
+ * §3.1 (J2): a refused write on a full disk with no ballast left answers HTTP 500 «disco lleno» on purpose, never
+ * 200 `_notSaved`, so old tabs keep their whole-list GitHub fallback (PUT, create, duplicate, undelete). The rows where
+ * the tracked file is live keep today's answers (§0).
+ */
+function refusedOnFullDisk(): boolean {
+  return !liveDocs.legacyWritesTrackedFiles() && liveDocs.fullDiskNoBallast();
+}
+
+/**
+ * J10 (§3.2): whether the documentaries can be saved now (`on`: not paused and not degraded; elsewhere: not read-only
+ * and the docs file readable). The callers that ignored a refused write check it before their side effects. A docs file
+ * whose last read failed is read again first (no parse while it is unchanged), so a check never waits on a stale failure.
+ */
+function docsWritesAccepted(): boolean {
+  if (!liveDocs.storeOn && !docsFileGuard.canWrite()) docsFileGuard.read();
+  return liveDocs.writesAccepted();
+}
+
+/** §16: an agent PUT whose values look like stale copies gets them listed in `_warning` (log mode: saved anyway). */
+function withStaleEchoWarning(body: any): any {
+  const warning = currentRequestCtx()?.staleEchoWarning;
+  return warning && body && typeof body === 'object' ? { ...body, _warning: warning } : body;
 }
 
 let githubPushTimer: NodeJS.Timeout | null = null;
@@ -3752,6 +3787,8 @@ registerDocRoutes(app, {
     if (!writeDocumentaries(list)) {
       // Not saved: the doc stays deleted (its content is still in deleted/), so the undelete can be retried.
       docTombstones.add({ id, title: restored?.title || '', by: 'undelete-failed' });
+      // §3.1: a full disk with no ballast answers 500 on purpose (off / fallback; the tracked-file rows keep 503)
+      if (refusedOnFullDisk()) return { httpStatus: 500, body: { ok: false, error: 'disco lleno' } };
       return { httpStatus: 503, body: { ok: false, error: 'No se pudo guardar; el documental sigue borrado y puede recuperarse otra vez.' } };
     }
     console.log(`[DocTombstones] ${id} («${restored?.title || ''}») undeleted.`);
@@ -4018,8 +4055,19 @@ app.post('/api/documentaries', (req, res) => {
   }
 
   list.unshift(newDoc);
-  writeDocumentaries(list);
-  res.json(newDoc);
+  const storedList = writeDocumentaries(list);
+  if (!storedList) {
+    // Not saved (J15): the tab keeps the server's id and its later PUTs upsert the doc once writes are accepted again;
+    // a full disk with no ballast answers 500 on purpose (§3.1). Never an empty body.
+    if (refusedOnFullDisk()) {
+      res.status(500).json({ error: 'disco lleno' });
+      return;
+    }
+    res.json({ ...newDoc, _notSaved: true, _reason: refusedWriteReason(newDoc.id) });
+    return;
+  }
+  // `on` (§6): the doc as stored, with its rev; the other rows answer the local object, as before P1.3
+  res.json(liveDocs.storeOn ? storedList.find((d: any) => d?.id === newDoc.id) || newDoc : newDoc);
 });
 
 app.put('/api/documentaries/:id', (req, res) => {
@@ -4030,6 +4078,17 @@ app.put('/api/documentaries/:id', (req, res) => {
   const patchKeys: string[] | undefined = Array.isArray(incomingBody._patchKeys)
     ? incomingBody._patchKeys
     : undefined;
+  // §16 (J35): the body's rev, updatedAt and patch keys as sent, before the `_` keys go and updatedAt is stamped (the
+  // store's agent-echo log and its not-saved entries read them from the request context)
+  const putCtx = currentRequestCtx();
+  if (putCtx) {
+    putCtx.putInfo = {
+      docId: String(req.params.id),
+      bodyRev: typeof incomingBody.rev === 'number' ? incomingBody.rev : undefined,
+      bodyUpdatedAt: typeof incomingBody.updatedAt === 'string' ? incomingBody.updatedAt : undefined,
+      patchKeys,
+    };
+  }
   const clientDocsVersion = Number(incomingBody._clientDocsVersion || 0);
   const clientCodeVersion = Number(incomingBody._clientCodeVersion || 0);
   const isBackgroundCacheSync = Boolean(incomingBody._isBackgroundCacheSync);
@@ -4053,15 +4112,12 @@ app.put('/api/documentaries/:id', (req, res) => {
     const seenAt = notSavedDeletedSeen.get(seenKey) || 0;
     if (Date.now() - seenAt > 24 * 3600 * 1000) {
       notSavedDeletedSeen.set(seenKey, Date.now());
-      appendNotSaved(
-        {
-          reason: 'the documentary was deleted',
-          route: 'PUT /api/documentaries/:id',
-          docId: req.params.id,
-          body: { ...incomingBody, _patchKeys: patchKeys },
-        },
-        HUELLAS_STORE_ROOT
-      );
+      liveDocs.recordNotSaved({
+        reason: 'the documentary was deleted',
+        route: 'PUT /api/documentaries/:id',
+        docId: req.params.id,
+        body: { ...incomingBody, _patchKeys: patchKeys },
+      });
     }
     res.json({ deleted: true, _notSaved: true });
     return;
@@ -4069,18 +4125,21 @@ app.put('/api/documentaries/:id', (req, res) => {
 
   // DOCS FILE UNREADABLE (git half-way through, conflict markers): nothing is written, the body is kept in
   // not-saved/, and the tab gets a 200 echo of its own copy, so it never falls back to pushing the whole
-  // list to GitHub (A:6060-6070). (P1.3, §5: also a read-only fallback, and writes paused in `on`.)
-  if (!liveDocs.docsCanWrite()) {
-    appendNotSaved(
-      {
-        reason: `documentaries.json unreadable (${docsFileGuard.lastError || 'unknown'})`,
-        route: 'PUT /api/documentaries/:id',
-        docId: req.params.id,
-        body: { ...incomingBody, _patchKeys: patchKeys },
-      },
-      HUELLAS_STORE_ROOT
-    );
-    res.json({ ...incomingBody, id: req.params.id, _notSaved: true, _reason: 'docs-file-unreadable' });
+  // list to GitHub (A:6060-6070). (P1.3, §1/§5: also a read-only fallback, `_reason` store-unreadable, 500 «disco
+  // lleno» under §3.1. In `on` a pause is refused by the store's write below, which keeps only the changed keys, §3.3.)
+  if (!liveDocs.storeOn && !liveDocs.docsCanWrite()) {
+    const readOnlyReason = liveDocs.legacyWriteRefusal()?.reason;
+    liveDocs.recordNotSaved({
+      reason: readOnlyReason || `documentaries.json unreadable (${docsFileGuard.lastError || 'unknown'})`,
+      route: 'PUT /api/documentaries/:id',
+      docId: req.params.id,
+      body: { ...incomingBody, _patchKeys: patchKeys },
+    });
+    if (refusedOnFullDisk()) {
+      res.status(500).json({ error: 'disco lleno' });
+      return;
+    }
+    res.json({ ...incomingBody, id: req.params.id, _notSaved: true, _reason: readOnlyReason || 'docs-file-unreadable' });
     return;
   }
 
@@ -4096,13 +4155,20 @@ app.put('/api/documentaries/:id', (req, res) => {
     list.unshift(upserted);
     const storedList = writeDocumentaries(list);
     const storedUpsert = storedList?.find((d: any) => d?.id === upserted.id);
+    // §3.1: refused on a full disk with no ballast → 500 on purpose
+    if (!storedList && refusedOnFullDisk()) {
+      res.status(500).json({ error: 'disco lleno' });
+      return;
+    }
     const vAfter = getServerVersionInfo();
     res.setHeader('X-Server-Code-Version', String(vAfter.codeMtimeMs));
     res.setHeader('X-Server-Docs-Version', String(vAfter.docsRevision));
     res.json(
-      storedUpsert
-        ? replyWithClientLocalAudio(upserted, storedUpsert, sanitizeServerDocAudioUrls)
-        : { ...upserted, _notSaved: true, _reason: 'docs-file-unreadable' }
+      withStaleEchoWarning(
+        storedUpsert
+          ? replyWithClientLocalAudio(upserted, storedUpsert, sanitizeServerDocAudioUrls)
+          : { ...upserted, _notSaved: true, _reason: refusedWriteReason(upserted.id) }
+      )
     );
     return;
   }
@@ -4361,7 +4427,12 @@ app.put('/api/documentaries/:id', (req, res) => {
   // The reply is the doc as stored (after the guards), so the tab catches up with what was really saved;
   // tab-local audio that only the portability sanitizer removed is echoed back (server/docsFile.ts).
   const storedDoc = storedList?.find((d: any) => d?.id === updated?.id);
-  // (A refused write is already in not-saved/, logged by writeDocumentaries.)
+  // (A refused write is already in not-saved/, logged by writeDocumentaries. §3.1: refused on a full disk with no
+  // ballast → 500 on purpose.)
+  if (!storedList && refusedOnFullDisk()) {
+    res.status(500).json({ error: 'disco lleno' });
+    return;
+  }
   if (storedDoc && Array.isArray(patchKeys)) {
     // A guard kept the disk's value for a field this tab changed: the tab now adopts the stored doc, so the
     // tab's value is kept in not-saved/ instead of vanishing everywhere.
@@ -4384,15 +4455,12 @@ app.put('/api/documentaries/:id', (req, res) => {
       }
     }
     if (Object.keys(keptByGuards).length > 0) {
-      appendNotSaved(
-        {
-          reason: 'a guard kept the stored value',
-          route: 'PUT /api/documentaries/:id',
-          docId: req.params.id,
-          body: keptByGuards,
-        },
-        HUELLAS_STORE_ROOT
-      );
+      liveDocs.recordNotSaved({
+        reason: 'a guard kept the stored value',
+        route: 'PUT /api/documentaries/:id',
+        docId: req.params.id,
+        body: keptByGuards,
+      });
     }
   }
   // Prompts_Clips_Flow.txt mirrors the stored text (a guard may have kept the disk's), never the unsaved one.
@@ -4410,9 +4478,11 @@ app.put('/api/documentaries/:id', (req, res) => {
   res.setHeader('X-Server-Code-Version', String(vAfter.codeMtimeMs));
   res.setHeader('X-Server-Docs-Version', String(vAfter.docsRevision));
   res.json(
-    storedDoc
-      ? replyWithClientLocalAudio(updated, storedDoc, sanitizeServerDocAudioUrls)
-      : { ...updated, _notSaved: true, _reason: 'docs-file-unreadable' }
+    withStaleEchoWarning(
+      storedDoc
+        ? replyWithClientLocalAudio(updated, storedDoc, sanitizeServerDocAudioUrls)
+        : { ...updated, _notSaved: true, _reason: refusedWriteReason(updated.id) }
+    )
   );
 });
 
@@ -4420,6 +4490,15 @@ app.put('/api/documentaries/:id', (req, res) => {
 // or GitHub merge can bring it back. Undo it on the Mac with POST /api/documentaries/:id/undelete.
 app.delete('/api/documentaries/:id', (req, res) => {
   const id = String(req.params.id || '');
+  if (liveDocs.storeOn) {
+    // `on` (§6, J13): never refused. The tombstone comes first (the doc is hidden everywhere at once, its content kept
+    // in deleted/), then the journal's delete line once writes are accepted (paused or degraded: it waits); the push is
+    // scheduled. 500 «disco lleno» only when the tombstone itself cannot be written; an invalid id → 400.
+    const by = isDirectLocalRequest(req) ? 'mac' : 'tunnel';
+    const r = liveDocs.deleteDoc(id, { by, title: String(liveDocs.getDoc(id)?.doc?.title || '') });
+    res.status(r.httpStatus).json(r.body);
+    return;
+  }
   const list = readDocumentaries();
   const doc = list.find((d) => d?.id === id);
   if (!docTombstones.has(id)) {
@@ -4465,8 +4544,20 @@ app.post('/api/documentaries/:id/duplicate', (req, res) => {
     updatedAt: now,
   };
   list.unshift(copy);
-  writeDocumentaries(list);
-  res.json(copy);
+  const storedList = writeDocumentaries(list);
+  if (!storedList) {
+    // Not saved (J15): the copy with the server's id, so the tab's later PUTs upsert it once writes are accepted again;
+    // a full disk with no ballast answers 500 on purpose (§3.1).
+    if (refusedOnFullDisk()) {
+      res.status(500).json({ error: 'disco lleno' });
+      return;
+    }
+    res.json({ ...copy, _notSaved: true, _reason: refusedWriteReason(copy.id) });
+    return;
+  }
+  // `on` (§6): the copy as stored, with its own new rev (the JSON round trip above copied the original's); the other
+  // rows answer the local object, as before P1.3
+  res.json(liveDocs.storeOn ? storedList.find((d: any) => d?.id === copy.id) || copy : copy);
 });
 
 // ============================================================================
@@ -15222,15 +15313,12 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
         keptFile = path.join(dir, `thumbnail-${Date.now()}-${opt}.${ext}`);
         fs.writeFileSync(keptFile, Buffer.from(imageDataUrl.replace(/^data:[^;]+;base64,/, ''), 'base64'));
       } catch {}
-      appendNotSaved(
-        {
-          reason: 'thumbnail for an unknown documentary',
-          route: 'POST /api/gemini-web/save-captured-thumbnail',
-          docId,
-          body: { option: opt, orientation: req.body?.orientation || '', keptFile },
-        },
-        HUELLAS_STORE_ROOT
-      );
+      liveDocs.recordNotSaved({
+        reason: 'thumbnail for an unknown documentary',
+        route: 'POST /api/gemini-web/save-captured-thumbnail',
+        docId,
+        body: { option: opt, orientation: req.body?.orientation || '', keptFile },
+      });
       res.status(404).json({ ok: false, error: 'Documental no encontrado para esta miniatura.' });
       return;
     }
@@ -15358,7 +15446,11 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
           : {}),
         updatedAt: new Date().toISOString(),
       };
-      writeDocumentaries(list);
+      // J10 (§3.2): the push, the «completed» ACK and ok:true only once the documentary says so
+      if (!writeDocumentaries(list)) {
+        res.json({ ok: false, notSaved: true });
+        return;
+      }
       syncDocumentariesWithGitHubServer(false).catch(() => null);
       publishRemoteMacAck({
         commandId: String(list[idx].promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID || ''),
@@ -15501,7 +15593,11 @@ app.post('/api/gemini-web/fail-captured-thumbnail', async (req, res) => {
         },
         updatedAt: new Date().toISOString(),
       };
-      writeDocumentaries(list);
+      // J10 (§3.2): the push, the «failed» ACK and ok:true only once the documentary says so
+      if (!writeDocumentaries(list)) {
+        res.json({ ok: false, notSaved: true });
+        return;
+      }
       syncDocumentariesWithGitHubServer(false).catch(() => null);
       publishRemoteMacAck({
         commandId: resolvedCmdId,
@@ -17278,6 +17374,9 @@ function syncUpscaledClipsToDocumentariesJson(
   opts: { docId?: string; docTitle?: string; skipCloudPush?: boolean } = {}
 ) {
   if (!resolvedRoot || !Array.isArray(updates) || updates.length === 0) return;
+  // J10 (§3.2 d): nothing while the documentaries cannot be saved (no purge of discarded files for a record that would
+  // not be written); the next pipeline run syncs every 4K clip again
+  if (!docsWritesAccepted()) return;
   try {
     const docs = readDocumentaries();
     const idx = findMatchingDocForPipeline(docs, resolvedRoot, opts.docId, opts.docTitle);
@@ -18297,6 +18396,15 @@ function capcutImportDocById(docId: string): any | null {
 }
 
 async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<any> {
+  // J10 (§3.2 d): no run while the documentaries cannot be saved (writes paused, a degraded store, an unreadable docs
+  // file): its results could not be recorded
+  if (!docsWritesAccepted()) {
+    return {
+      ok: false,
+      statusCode: 503,
+      error: 'Ahora no se pueden guardar los documentales: los clips no se preparan todavía.',
+    };
+  }
   const triggerSource: Clips4kPipelineTriggerSource = params.triggerSource || 'manual';
   const requestedFolderPath = String(params.folderPath || '');
   const requestedFolderName = String(params.folderName || '');
@@ -19546,6 +19654,8 @@ async function runAutonomousClipsWatcherTick() {
   ) {
     return;
   }
+  // J10 (§3.2 d): no automatic 4K run while the documentaries cannot be saved
+  if (!docsWritesAccepted()) return;
   autonomousWatcherTickInFlight = true;
   try {
     const candidateRoots = new Map<string, string>();
@@ -22215,15 +22325,12 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
                     // The clip existed when this render started and is gone now: it was deleted meanwhile.
                     // It is not re-created; what this render would have written is kept in not-saved/.
                     clipDeletedDuringRender = true;
-                    appendNotSaved(
-                      {
-                        reason: 'B-roll accepted for a clip deleted during the render',
-                        route: 'POST /api/flow/accept-initial-image-as-broll',
-                        docId: targetDoc.id,
-                        body: { clipNumber, motion, imagePrompt: effImagePrompt, fileName: finalBrollName },
-                      },
-                      HUELLAS_STORE_ROOT
-                    );
+                    liveDocs.recordNotSaved({
+                      reason: 'B-roll accepted for a clip deleted during the render',
+                      route: 'POST /api/flow/accept-initial-image-as-broll',
+                      docId: targetDoc.id,
+                      body: { clipNumber, motion, imagePrompt: effImagePrompt, fileName: finalBrollName },
+                    });
                   } else if (!clipEntry) {
                     // A sparse slot (the doc has no clip with this number yet): created, with an id.
                     clipEntry = {
@@ -31894,6 +32001,9 @@ function saveViralMasterRecipe(docId: string, rawBody: any, source: 'editor' | '
   // An imported CapCut documentary keeps the montage rebuilt from its final video: the editor's default layout
   // (10 s slots, Intro, Outro) is not that edit
   if (source !== 'capcut' && capcutImportDocById(docId)) return { changed: false, fingerprint: '' };
+  // J10 (§3.2): nor while the documentaries cannot be saved (writes paused, a degraded store, an unreadable docs file):
+  // the recipe may come from edits that were refused, and the CapCut check above may be reading an unreadable file
+  if (source !== 'capcut' && !docsWritesAccepted()) return { changed: false, fingerprint: '' };
   const body = toViralMasterBody(rawBody);
   const fingerprint = viralMasterFingerprint(body);
   const files = viralMasterFiles(docId);
@@ -38580,6 +38690,11 @@ function performMacFolderRenameCore(params: {
   commandId?: string;
   enqueueGeminiRename?: boolean;
 }) {
+  // J10 (§3.2 b): while the documentaries cannot be saved (writes paused, a degraded store, an unreadable docs file)
+  // no folder is touched: the answer says so and an order stays unprocessed for a later tick
+  if (!docsWritesAccepted()) {
+    return { ok: false as const, notSaved: true as const, error: 'Ahora no se pueden guardar los documentales: la carpeta no se renombró.' };
+  }
   // Test mode never renames folders (§18)
   if (TEST_MODE) throw new Error('Modo de prueba: no se renombran carpetas.');
   const { docId, newName, oldFolderPath, oldFolderName, commandId, enqueueGeminiRename = true } = params;
@@ -38771,12 +38886,10 @@ function performMacFolderRenameCore(params: {
 
   const effectiveCmdId =
     commandId || `cmd_rename_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  if (commandId) {
-    processedRemoteCommandIds.add(commandId);
-  }
 
   // Update documentary record on disk
   let updatedDocRecord: any = storedDoc;
+  let recordNotSaved = false;
   try {
     const list = docsList.length > 0 ? docsList : readDocumentaries();
     let idx = docId ? list.findIndex((d) => d && d.id === docId) : -1;
@@ -38806,10 +38919,26 @@ function performMacFolderRenameCore(params: {
         updatedAt: new Date().toISOString(),
       };
       list[idx] = updatedDocRecord;
-      writeDocumentaries(list);
+      recordNotSaved = writeDocumentaries(list) === null;
     }
   } catch (e) {
     console.warn('[RenameDocFolder] Warning updating documentaries.json:', e);
+  }
+  if (recordNotSaved) {
+    // J10 (§3.2 b): the record was refused (writes stopped meanwhile): the folder goes back to its old name (best
+    // effort), no Gemini rename, no ACK, and an order stays unprocessed
+    if (wasRenamed && existingFolderPath && !fs.existsSync(existingFolderPath)) {
+      try {
+        fs.renameSync(newFolderPath, existingFolderPath);
+      } catch (e) {
+        console.warn('[RenameDocFolder] No se pudo devolver la carpeta a su nombre anterior:', e);
+      }
+    }
+    console.warn(`[RenameDocFolder] ${docId || '?'}: el documental no se guardó; la carpeta no queda renombrada`);
+    return { ok: false as const, notSaved: true as const, error: 'No se pudo guardar el documental: la carpeta no se renombró.' };
+  }
+  if (commandId) {
+    processedRemoteCommandIds.add(commandId);
   }
 
   if (enqueueGeminiRename) {
@@ -39458,6 +39587,7 @@ app.post('/api/system/confirm-remote-rename', (req, res) => {
       pendingGeminiCommands.delete(k);
     }
   }
+  let ackNotSaved = false;
   if (docId) {
     try {
       const list = readDocumentaries();
@@ -39475,9 +39605,14 @@ app.post('/api/system/confirm-remote-rename', (req, res) => {
           },
           updatedAt: new Date().toISOString(),
         };
-        writeDocumentaries(list);
+        ackNotSaved = writeDocumentaries(list) === null;
       }
     } catch {}
+  }
+  // J10 (§3.2): the «all_completed» ACK and ok:true only once the documentary says so
+  if (ackNotSaved) {
+    res.json({ ok: false, notSaved: true });
+    return;
   }
   publishRemoteMacAck({
     commandId,
@@ -39501,6 +39636,9 @@ function expireStaleRunningStage3JobsServer(): void {
     // Every 4.5 s: scanned through the cached read-only list (§4, J31); today's full list only on the rare tick where a
     // job is running (the only case that can write).
     if (!liveDocs.peekAll().some((d: any) => d?.promptConfig?.REMOTE_GEMINI_STAGE_STATUS === 'running')) return;
+    // J10: not while the documentaries cannot be saved (the «failed» ACK and the push would repeat on every tick for a
+    // status that is never saved); a stale job is expired once writes are accepted again
+    if (!docsWritesAccepted()) return;
     const list = readDocumentaries();
     let mutated = false;
     const now = Date.now();
@@ -39549,6 +39687,10 @@ function expireStaleRunningStage3JobsServer(): void {
 // ===== Remote Gemini Stage (Paso 1 / Paso 2 Deep Research & Stage 3 Thumbnail launched from mobile) =====
 function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
   try {
+    // J10 (§3.2 a): orders run only while the documentaries can be saved (writes paused, a degraded store or an
+    // unreadable docs file: the order waits in the documentary). A command counts as processed only once the
+    // documentary carries its status (or, for a burst duplicate, its ACK id).
+    if (!docsWritesAccepted()) return false;
     const raw = doc?.promptConfig?.REMOTE_GEMINI_STAGE_COMMAND_JSON;
     if (!raw) return false;
     const cmd = JSON.parse(raw);
@@ -39556,7 +39698,6 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
     if (processedRemoteCommandIds.has(cmd.commandId)) return false;
     if (doc.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID === cmd.commandId) return false;
     if (Date.now() - Number(cmd.requestedAt || 0) > 2 * 60 * 60 * 1000) return false;
-    processedRemoteCommandIds.add(cmd.commandId);
     const resolvedDocId = String(doc.id || cmd.docId || '');
     const isThumbImageCmd =
       Number(cmd.stageNumber) === 505 || Boolean(cmd.enableCreateImage) || cmd.mediaType === 'THUMBNAILS';
@@ -39569,6 +39710,7 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
       (resolvedStageNum === 5 || resolvedStageNum === 101 || resolvedStageNum === 505) &&
       Date.now() - prevBurstTs < 15000
     ) {
+      let ackSaved = true;
       try {
         const list = readDocumentaries();
         const idx = list.findIndex((d) => d && d.id === doc.id);
@@ -39580,9 +39722,11 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
               REMOTE_GEMINI_STAGE_ACK_ID: cmd.commandId,
             },
           };
-          writeDocumentaries(list);
+          ackSaved = writeDocumentaries(list) !== null;
         }
       } catch {}
+      // (a refused ACK write leaves the duplicate for a later tick)
+      if (ackSaved) processedRemoteCommandIds.add(cmd.commandId);
       console.log(`[RemoteGeminiStage] Ignorado duplicado en ráfaga ${cmd.commandId} (${burstKey})`);
       return false;
     }
@@ -39596,6 +39740,7 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
     }
 
     // Persist idempotency (survives server restarts) + status for the phone
+    let statusSaved = true;
     try {
       const list = readDocumentaries();
       const idx = list.findIndex((d) => d && d.id === doc.id);
@@ -39610,9 +39755,18 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
           },
           updatedAt: new Date().toISOString(),
         };
-        writeDocumentaries(list);
+        statusSaved = writeDocumentaries(list) !== null;
       }
     } catch {}
+    if (!statusSaved) {
+      // Not saved (J10): no ACK, not enqueued, not processed; the burst guard goes back to what it was, so the retry on
+      // a later tick is not taken for a duplicate of itself
+      if (prevBurstTs) recentRemoteStageBurstGuard.set(burstKey, prevBurstTs);
+      else recentRemoteStageBurstGuard.delete(burstKey);
+      console.warn(`[RemoteGeminiStage] ${cmd.commandId}: el estado no se guardó; la orden espera en el documental`);
+      return false;
+    }
+    processedRemoteCommandIds.add(cmd.commandId);
     console.log(`[RemoteGeminiStage] Encolado ${cmd.commandId} (etapa ${resolvedStageNum}) para ${resolvedDocId}`);
     publishRemoteMacAck({ commandId: cmd.commandId, docId: resolvedDocId, status: 'gemini_stage_running' });
 
@@ -40445,16 +40599,21 @@ async function handleRemoteRenameTrigger(trigger: any) {
         if (processedRemoteCommandIds.has(commandId)) return;
         if (local.promptConfig?.REMOTE_RENAME_ACK_ID === commandId) return;
         if (Date.now() - Number(verified.requestedAt || 0) > 24 * 60 * 60 * 1000) return;
-        processedRemoteCommandIds.add(commandId);
         console.log(`[RemoteRelay] Rename ${commandId} verificado en GitHub -> "${verified.newName}"`);
-        performMacFolderRenameCore({
-          docId: local.id,
-          newName: verified.newName,
-          oldFolderName: verified.oldFolderName,
-          oldFolderPath: verified.oldFolderPath,
-          commandId,
-          enqueueGeminiRename: true,
-        });
+        let renamed: { notSaved?: boolean } | null = null;
+        try {
+          renamed = performMacFolderRenameCore({
+            docId: local.id,
+            newName: verified.newName,
+            oldFolderName: verified.oldFolderName,
+            oldFolderPath: verified.oldFolderPath,
+            commandId,
+            enqueueGeminiRename: true,
+          });
+        } finally {
+          // J10 (§3.2 b): a refused record leaves the order unprocessed (the 4.5 s tick takes it once writes are accepted)
+          if (!renamed?.notSaved) processedRemoteCommandIds.add(commandId);
+        }
         return;
       }
     } catch {}
@@ -40542,8 +40701,10 @@ async function checkGitHubRemoteRenameCommands() {
         }
       }
     }
-    // Read only (§4): the cached list; the orders below write through their own fresh readDocumentaries()
-    const docs = liveDocs.peekAll();
+    // Read only (§4): the cached list; the orders below write through their own fresh readDocumentaries().
+    // J10 (§3.2 a): the orders run only while the documentaries can be saved (writes paused, a degraded store or an
+    // unreadable docs file: they wait in the documentaries).
+    const docs = docsWritesAccepted() ? liveDocs.peekAll() : [];
     for (const d of docs) {
       if (d?.promptConfig?.REMOTE_GEMINI_STAGE_COMMAND_JSON) {
         enqueueRemoteGeminiStageFromDoc(d);
@@ -40559,16 +40720,22 @@ async function checkGitHubRemoteRenameCommands() {
           cmd.commandId !== ackId &&
           !processedRemoteCommandIds.has(cmd.commandId)
         ) {
-          processedRemoteCommandIds.add(cmd.commandId);
           console.log(`[GitHubRelay] Executing remote rename command ${cmd.commandId} -> "${cmd.newName}"`);
-          performMacFolderRenameCore({
-            docId: d.id,
-            newName: cmd.newName,
-            oldFolderName: cmd.oldFolderName,
-            oldFolderPath: cmd.oldFolderPath,
-            commandId: cmd.commandId,
-            enqueueGeminiRename: true,
-          });
+          let renamed: { notSaved?: boolean } | null = null;
+          try {
+            renamed = performMacFolderRenameCore({
+              docId: d.id,
+              newName: cmd.newName,
+              oldFolderName: cmd.oldFolderName,
+              oldFolderPath: cmd.oldFolderPath,
+              commandId: cmd.commandId,
+              enqueueGeminiRename: true,
+            });
+          } finally {
+            // J10 (§3.2 b): an order whose record could not be saved stays unprocessed (its folder went back, no ACK);
+            // one that threw counts as processed, as before
+            if (!renamed?.notSaved) processedRemoteCommandIds.add(cmd.commandId);
+          }
         }
       } catch {}
     }
