@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-14T23:52:10.077Z",
-    "updatedAt": "2026-12-14T23:55:44.902Z",
+    "updatedAt": "2026-12-14T23:57:07.124Z",
     "topic": "Video Cubano 1910",
     "typology": "",
     "historicalTime": "Año 1910",
@@ -5292,7 +5292,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:18 Gentle nylon-string Cuban guitar arpeggios and warm low contrabass sustain evoking humid June dawn] [01:05 Subtle melancholic chamber cello entering beneath Havana's quiet urban contrast] [01:50 Subtle Emotional Swell with soft danzón upright piano chords as morning street life stirs] [02:27 Gentle 3s Fade-Out Outro]\n[End - 2:30]",
         "stylePrompt": "1910 Havana early-morning historical documentary score, intimate nylon-string Spanish guitar, warm bowed chamber cello, mellow upright double bass, soft parlor upright piano with subtle habanera rhythm, humid Caribbean dawn atmosphere, nostalgic and observant, 66 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Abre el documental a las 5:37 de la mañana de junio de 1910 (Clip 169) con una guitarra cubana cálida y contrabajo grave que retratan el contraste entre el progreso comercial y la pobreza urbana (Clip 65), retirándose suavemente en 02:30 justo tras el pregón del pan (Clip 59) para dar paso a un silencio musical de 45 segundos.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_01_First_Light_on_Calle_Obispo_(5_37_AM).mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797292542011-2",
