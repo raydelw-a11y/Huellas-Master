@@ -32436,6 +32436,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     resolution: _res,
     bitrateMbps: _br,
     otherLangMusicTracks: _otherMusic,
+    otherLangSceneSound: _otherScene,
     ...rest
   } = body;
   // (the Spanish key is written as before: the stretches already made keep serving; the other language's own songs
@@ -32446,6 +32447,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
       ...(lang !== viralDocLang(docId) && Array.isArray(_otherMusic) && _otherMusic.length > 0
         ? { otherLangMusicTracks: _otherMusic.map(({ audioDataUrl, ...track }: any) => track) }
         : {}),
+      ...(lang !== viralDocLang(docId) && Number(_otherScene) > 0 ? { otherLangSceneSound: Number(_otherScene) } : {}),
       musicTracks: (Array.isArray(body.musicTracks) ? body.musicTracks : []).map((m: any) => {
         const { audioDataUrl, ...track } = m || {};
         return track;
@@ -32887,6 +32889,16 @@ async function buildViralTramo(req: ViralTramoRequest) {
       // (the other language's own songs, when the documentary has them: its sound as published keeps the original)
       ...(spanishVoice && Array.isArray(info.recipe.body.otherLangMusicTracks) && info.recipe.body.otherLangMusicTracks.length > 0
         ? { musicTracks: info.recipe.body.otherLangMusicTracks, sunoMasterVolume: 0.12589 }
+        : {}),
+      // (and each scene's own sound, when the published sound cannot be used for that language: a CapCut import
+      // whose music only exists mixed with the original voice — Ep. 13, Ep. 14, Video 15, 12/13/2026, the user's
+      // choice "música nueva de Suno y los efectos de los clips sueltos"; level 0.2 as in the app)
+      ...(spanishVoice && Number(info.recipe.body.otherLangSceneSound) > 0
+        ? {
+            clips: (Array.isArray(info.recipe.body.clips) ? info.recipe.body.clips : []).map((c: any) =>
+              c && !c.isIntro ? { ...c, audioMuted: false, foleyVolume: Number(info.recipe.body.otherLangSceneSound), customVolumeSet: false } : c
+            ),
+          }
         : {}),
       resolution: quality.resolution,
       bitrateMbps: quality.bitrateMbps,
