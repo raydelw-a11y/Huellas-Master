@@ -132,11 +132,11 @@ async function getConnectedAiTabsInWindow(windowId) {
       });
 
     let geminiTabs = windowTabs
-      .filter((t) => t.url && t.url.startsWith('https://gemini.google.com/'))
+      .filter((t) => t.url && t.url.startsWith('https://gemini.google.com/') && !isGroupedForeignGeminiTab(t))
       .map(mapGemini);
     if (geminiTabs.length === 0) {
       geminiTabs = allTabs
-        .filter((t) => t.url && t.url.startsWith('https://gemini.google.com/'))
+        .filter((t) => t.url && t.url.startsWith('https://gemini.google.com/') && !isGroupedForeignGeminiTab(t))
         .map(mapGemini);
     }
 
@@ -9836,8 +9836,10 @@ async function ensureResidentGeminiAndChatGptTabs(presence) {
   try {
     const winOpt = typeof presence.anchorWindowId === 'number' ? { windowId: presence.anchorWindowId } : {};
 
-    // 1. Always keep at least 1 Gemini tab open and alive (autoDiscardable: false)
-    const geminiTabs = await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => []);
+    // 1. Always keep at least 1 Gemini tab open and alive (autoDiscardable: false); grouped tabs are not Huellas'
+    const geminiTabs = (await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => [])).filter(
+      (t) => !isGroupedForeignGeminiTab(t)
+    );
     if (geminiTabs.length === 0) {
       const createdGem = await chrome.tabs
         .create({
@@ -13236,8 +13238,17 @@ function normalizeDocTitleKeyBg(text = '') {
     .toLowerCase();
 }
 
+// Gemini tabs inside a Chrome tab group belong to someone else (12/14/2026): Claude in Chrome always works in its
+// own group (Oscar Tells History opens several Gemini tabs there for character sheets). Huellas never sends its
+// orders to them, never counts them and its tab cleaner never closes them. Huellas' own Gemini tabs are never grouped.
+function isGroupedForeignGeminiTab(t) {
+  return Boolean(t && typeof t.groupId === 'number' && t.groupId !== -1);
+}
+
 async function filterOutExternalAskTabs(tabs) {
   if (!Array.isArray(tabs) || tabs.length === 0) return [];
+  tabs = tabs.filter((t) => !isGroupedForeignGeminiTab(t));
+  if (tabs.length === 0) return [];
   const excludedTabIds = new Set();
   const excludedWinIds = new Set();
   if (activeExternalAskTabId) excludedTabIds.add(activeExternalAskTabId);
@@ -13655,7 +13666,9 @@ async function closeExtraIdleGeminiTabs(reason = 'interval') {
   if (huellasGeminiTabCleanerRunning) return;
   huellasGeminiTabCleanerRunning = true;
   try {
-    const tabs = (await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => [])).filter((t) => t && t.id);
+    const tabs = (await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => [])).filter(
+      (t) => t && t.id && !isGroupedForeignGeminiTab(t)
+    );
     if (tabs.length <= 1) return;
     const focusedWin = await chrome.windows.getLastFocused().catch(() => null);
     const userIsLooking = (t) => Boolean(t.active && focusedWin && focusedWin.focused && t.windowId === focusedWin.id);
