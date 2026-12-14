@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-13T19:30:20.439Z",
-    "updatedAt": "2026-12-14T01:06:20.790Z",
+    "updatedAt": "2026-12-14T01:07:18.086Z",
     "topic": "Tsunami 1883",
     "typology": "",
     "historicalTime": "1883",
@@ -1504,7 +1504,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:15 Solitary melancholic cello melody over warm, sustained low chamber strings]\n[00:45 Subtle Emotional Swell with soft felt piano and a single distant Sundanese bronze gong decay]\n[01:12 Reflective, solemn resolution honoring human fragility before the ocean]\n[01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]",
         "stylePrompt": "1883 historical documentary elegy, solitary warm melancholic cello solo, deep sustained Victorian chamber strings, soft felt piano chords, subtle distant Sundanese bronze gong decay, 54 BPM, solemn, humbling, reflective historical aftermath, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por un silencio sin música de 38 segundos (06:53 - 07:31) durante el impacto del muro de agua y la ironía sobre los navíos de vapor, esta pieza de cierre de exactamente 1:30 entra cuando la ceniza se dispersa bajo una luz color plomo (Clip 58), ofreciendo un réquiem sobrio y humano sobre el orgullo de la ingeniería victoriana y la pregunta final frente a la fuerza del océano hasta el cierre del metraje en 09:01.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_04_Lead-Colored_Dawn_Over_the_Strait.mp3",
+        "musicEngine": "SUNO"
       }
     ],
     "references": [],
