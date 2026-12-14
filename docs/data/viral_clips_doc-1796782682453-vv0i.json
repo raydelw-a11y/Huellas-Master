@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796782682453-vv0i",
-  "savedAt": 1797206921009,
+  "savedAt": 1797210229535,
   "selectedClipId": "vc-1797206840549-0",
   "selectedClipAt": 1797206840603,
   "youtubeUrl": "https://youtu.be/0Q_8zFdgZfk",
@@ -11,7 +11,7 @@
     "titleAccentColor": "#F59E0B",
     "captionColor": "#F0F4F8",
     "captionActiveColor": "#F59E0B",
-    "texture": "hatch",
+    "texture": "ink",
     "textureAmount": 22,
     "outline": "thin",
     "shadow": "drop",
@@ -19,8 +19,8 @@
     "captionAnimation": "highlight",
     "titleShrink": "snap",
     "captionEdge": "classic",
-    "source": "gemini",
-    "reason": "Las mayúsculas arquitectónicas con trama sutil de planos técnicos y el contraste entre blanco fluorescente y ámbar dorado evocan la ingeniería subterránea, la señalética del metro y las bóvedas ocultas del Nueva York de 1999."
+    "source": "manual",
+    "reason": ""
   },
   "clipSpeed": 1.1,
   "clips": [
