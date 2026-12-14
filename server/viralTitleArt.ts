@@ -731,6 +731,10 @@ export function buildViralTitleWordFilters(opts: {
   shrink?: ViralTitleShrink;
   /** Frame width, for the animations that move the words */
   frameW?: number;
+  /** The words start coming in this many seconds into the video (a trailer's end card); absent, at its start */
+  startAtSec?: number;
+  /** The words leave at this second (a trailer's cover frame has its own title); absent, they stay to the end */
+  untilSec?: number;
 }): { inputArgs: string[]; chain: string; outLabel: string } {
   const { art, firstInputIdx, titleTopY, totalDurSec, morph } = opts;
   const anim: ViralTitleAnim = opts.anim || 'fade';
@@ -751,7 +755,9 @@ export function buildViralTitleWordFilters(opts: {
     inputArgs.push('-loop', '1', '-framerate', '30', '-t', f(totalDurSec + 0.5), '-i', w.path);
     const x0 = w.bigX;
     const y0 = (opts.bigTopY ?? titleTopY) + w.bigY;
-    const { startSec: inAt, durSec: inDur } = viralTitleEntrance(anim, k, count);
+    const entrance = viralTitleEntrance(anim, k, count);
+    const inAt = entrance.startSec + (Number(opts.startAtSec) || 0);
+    const inDur = entrance.durSec;
     // 0 → 1 while the word comes in
     const pin = `clip((t-${f(inAt)})/${f(inDur)},0,1)`;
     const out3 = `pow(1-${pin},3)`;
@@ -920,7 +926,8 @@ export function buildViralTitleWordFilters(opts: {
       chain += `;[${last}][twblur${k}]overlay=x='${f(x0)}':y='${f(y0)}':eof_action=pass:format=auto[vtwb${k}]`;
       last = `vtwb${k}`;
     }
-    chain += `;${mainIn}${pre}${trimMain}${scaleFilter}[tword${k}];[${last}][tword${k}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass:format=auto[vtw${k}]`;
+    const untilTrim = !trimMain && opts.untilSec !== undefined ? `,trim=duration=${f(opts.untilSec)}` : '';
+    chain += `;${mainIn}${pre}${trimMain}${untilTrim}${scaleFilter}[tword${k}];[${last}][tword${k}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass:format=auto[vtw${k}]`;
     last = `vtw${k}`;
     if (smallChain && smallOverlay) {
       chain += `;[tws${k}]${smallChain}[tsmall${k}];[${last}][tsmall${k}]overlay=x='${smallOverlay.x}':y='${smallOverlay.y}':eof_action=pass:format=auto[vts${k}]`;

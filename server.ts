@@ -104,7 +104,8 @@ import {
 } from './server/docGraphicsAss';
 import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections, type DocGraphic } from './src/utils/docGraphics';
 import { docGraphicsDesignOf, makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
-import { hookWordsLook, viralClipsGraphicsDesign, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
+import { docGraphicsDesignFromViralStyle, hookWordsLook, viralClipsGraphicsDesign, viralStyleFromDocDesign, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
+import { trailerTextLookFor } from './src/utils/trailerLook';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac, archiveCreditGraphics } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
@@ -27770,7 +27771,8 @@ function buildViralPublicCopy(docId: string): string | null {
       return renderedReelUrl ? { ...rest, downloaded: true } : rest;
     });
     if (clips.length === 0) return null;
-    const docStyle = normalizeViralStyle(data?.docStyle);
+    // (the look comes from the documentary's design; older pages on the phone still read it here)
+    const docStyle = viralSavedDocStyle(docId);
     const clipSpeed = normalizeViralClipSpeed(data?.clipSpeed);
     return JSON.stringify({
       docId,
@@ -27889,10 +27891,9 @@ app.get('/api/viral-clips/saved', (req, res) => {
       savedAt: Number(data?.savedAt || 0),
       // Link to the full documentary on YouTube (goes in the pinned comment of Facebook posts)
       youtubeUrl: String(data?.youtubeUrl || ''),
-      // The documentary's design for its clips' title and captions (absent: the classic look)
-      docStyle: normalizeViralStyle(data?.docStyle),
-      // Fixed: Gemini never changes it when clips are asked for again
-      docStyleLocked: Boolean(data?.docStyleLocked),
+      // The clips' look: the documentary's design (Etapa 12; older pages still read it here), and its padlock
+      docStyle: viralSavedDocStyle(docId),
+      docStyleLocked: Boolean(docDesignForDoc(docId)?.locked),
       // Speed of all the documentary's clips (1 = as recorded; see normalizeViralClipSpeed)
       clipSpeed: normalizeViralClipSpeed(data?.clipSpeed),
       ...(data?.pendingGeminiAnswer?.text ? { pendingGeminiAnswer: data.pendingGeminiAnswer } : {}),
@@ -27902,23 +27903,96 @@ app.get('/api/viral-clips/saved', (req, res) => {
   }
 });
 
-/** The design saved for a documentary's clips (null when it has none). */
-/**
- * One design per documentary: a documentary with a graphics design dresses its clips' title with it (letters
- * and colours), unless its Viral Clips design is fixed with the padlock. Without that design: `style` as is.
- */
-function viralStyleForDoc<T extends ViralDocStyle | null>(style: T, docId: string): T | ViralDocStyle {
+/** The documentary's ONE design (Etapa 12), or null while it has none. */
+function docDesignForDoc(docId: string) {
   try {
-    if (!docId) return style;
-    const design = docGraphicsDesignOf((readDocumentaries() || []).find((d: any) => d && d.id === docId) || null);
-    if (!design) return style;
-    const f = viralSavedFileFor(docId);
-    const locked = fs.existsSync(f) ? Boolean(JSON.parse(fs.readFileSync(f, 'utf8'))?.docStyleLocked) : false;
-    return viralStyleWithDocDesign(style || VIRAL_PLAIN_STYLE, design, locked);
+    if (!docId) return null;
+    return docGraphicsDesignOf((readDocumentaries() || []).find((d: any) => d && d.id === docId) || null);
   } catch {
-    return style;
+    return null;
   }
 }
+/**
+ * One design per documentary (Etapa 12, 12/13/2026): the clips and trailers of a documentary with a design are drawn
+ * with it, exactly (whatever the page sends). Without a design: `style` as is (plain white letters).
+ */
+function viralStyleForDoc<T extends ViralDocStyle | null>(style: T, docId: string): T | ViralDocStyle {
+  const design = docDesignForDoc(docId);
+  return design ? viralStyleWithDocDesign(style || VIRAL_PLAIN_STYLE, design) : style;
+}
+
+// ETAPA 12 «Diseño» — migration, ONCE (user, 12/13/2026): one design per documentary.
+//  - A documentary with a Viral Clips design and no graphics design: its clips' design becomes its ONE design (the
+//    clips stay as they were; its 16:9 graphics take it).
+//  - One with both (Videos 33 and 34): the graphics design wins; the clips' title and captions look comes along.
+//  - The clips' separate design (docStyle / docStyleLocked in data/viral-clips/saved/<doc>.json) is removed.
+// First a named backup of the documentaries and a copy of the saved clip files. The mark file says it ran.
+const ETAPA12_MIGRATION_MARK = path.join(HUELLAS_STORE_ROOT, 'etapa12-design-migration.json');
+function migrateDocDesignsEtapa12(): void {
+  try {
+    if (fs.existsSync(ETAPA12_MIGRATION_MARK) || !docsFileGuard.canWrite()) return;
+    const list = readDocumentaries();
+    if (!Array.isArray(list) || list.length === 0) return;
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('.', '');
+    const backupFile = docBackups.create(namedBackupLabel('etapa12-diseno'), fs.existsSync(DOCS_FILE) ? fs.readFileSync(DOCS_FILE, 'utf8') : JSON.stringify(list, null, 2));
+    const savedCopyDir = path.join(HUELLAS_STORE_ROOT, 'doc-backups', `${stamp}-etapa12-viral-saved`);
+    if (fs.existsSync(VIRAL_SAVED_DIR)) {
+      fs.mkdirSync(savedCopyDir, { recursive: true });
+      for (const n of fs.readdirSync(VIRAL_SAVED_DIR).filter((x) => x.endsWith('.json'))) fs.copyFileSync(path.join(VIRAL_SAVED_DIR, n), path.join(savedCopyDir, n));
+    }
+    const report: Array<{ docId: string; title: string; action: string }> = [];
+    const stripped: string[] = [];
+    const now = Date.now();
+    const next = list.map((d: any) => {
+      if (!d || !d.id) return d;
+      const f = viralSavedFileFor(String(d.id));
+      let saved: any = null;
+      try {
+        saved = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+      } catch {
+        saved = null;
+      }
+      const clipStyle = normalizeViralStyle(saved?.docStyle);
+      const clipLocked = Boolean(saved?.docStyleLocked);
+      const gfx = docGraphicsDesignOf(d);
+      let design: ReturnType<typeof docGraphicsDesignOf> = null;
+      let action = '';
+      if (gfx && clipStyle) {
+        const fromClips = docGraphicsDesignFromViralStyle(clipStyle);
+        design = normalizeDocGraphicsDesign({ ...gfx, ...(fromClips ? { look: fromClips.look } : {}), locked: Boolean(gfx.locked || clipLocked) });
+        action = 'gana el diseño de gráficos (con el aspecto del título de sus clips)';
+      } else if (!gfx && clipStyle && !d.docGraphicsDesign?.original) {
+        const fromClips = docGraphicsDesignFromViralStyle(clipStyle);
+        design = fromClips ? normalizeDocGraphicsDesign({ ...fromClips, locked: clipLocked }) : null;
+        action = design ? `el diseño de sus clips pasa a ser su diseño único${clipLocked ? ' (con candado)' : ''}` : '';
+      }
+      if (saved && ('docStyle' in saved || 'docStyleLocked' in saved)) stripped.push(String(d.id));
+      if (!design) return d;
+      report.push({ docId: String(d.id), title: String(d.title || ''), action });
+      return { ...d, docGraphicsDesign: { ...design, editedAt: now }, updatedAt: new Date(now).toISOString() };
+    });
+    if (report.length > 0) writeDocumentaries(next);
+    // The clips' separate design leaves their saved files (its copy is in the backup above)
+    for (const docId of stripped) {
+      try {
+        const f = viralSavedFileFor(docId);
+        const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+        delete data.docStyle;
+        delete data.docStyleLocked;
+        writeFileAtomicUtf8(f, JSON.stringify(data));
+        scheduleViralPublicCopy(docId, 20000);
+      } catch (e) {
+        console.warn('[Etapa 12] No se pudo quitar el diseño aparte de los clips de', docId, e);
+      }
+    }
+    fs.mkdirSync(path.dirname(ETAPA12_MIGRATION_MARK), { recursive: true });
+    fs.writeFileSync(ETAPA12_MIGRATION_MARK, JSON.stringify({ at: new Date(now).toISOString(), backupFile, savedCopyDir, report, stripped }, null, 2));
+    console.log(`[Etapa 12] Diseños migrados: ${report.length} (${report.map((r) => r.title).join('; ')}); copia: ${backupFile}`);
+  } catch (e) {
+    console.warn('[Etapa 12] La migración de los diseños no se pudo hacer (se intentará al próximo arranque):', e);
+  }
+}
+setTimeout(migrateDocDesignsEtapa12, 12000);
 
 /** The speed saved for a documentary's clips (1 when none). */
 function viralSavedClipSpeed(docId: string): number {
@@ -27931,14 +28005,10 @@ function viralSavedClipSpeed(docId: string): number {
   }
 }
 
+/** The clips' look of a documentary: its design's (the separate Viral Clips design is gone since the Etapa 12), or null. */
 function viralSavedDocStyle(docId: string): ViralDocStyle | null {
-  try {
-    if (!docId) return null;
-    const f = viralSavedFileFor(docId);
-    return fs.existsSync(f) ? normalizeViralStyle(JSON.parse(fs.readFileSync(f, 'utf8'))?.docStyle) : null;
-  } catch {
-    return null;
-  }
+  const design = docDesignForDoc(docId);
+  return design ? viralStyleFromDocDesign(design) : null;
 }
 
 // Designs the other documentaries already have, so a new one never repeats a whole combination
@@ -28087,16 +28157,11 @@ app.get('/api/viral-clips/styles', (req, res) => {
     try {
       for (const d of readDocumentaries() || []) if (d?.id) titles.set(String(d.id), String(d.title || ''));
     } catch {}
+    // (the documentaries' designs, Etapa 12: the clips' look of each one)
     const styles: Array<{ docId: string; title: string; style: ViralDocStyle }> = [];
-    if (fs.existsSync(VIRAL_SAVED_DIR)) {
-      for (const n of fs.readdirSync(VIRAL_SAVED_DIR).filter((x) => x.endsWith('.json'))) {
-        try {
-          const data = JSON.parse(fs.readFileSync(path.join(VIRAL_SAVED_DIR, n), 'utf8'));
-          const docId = String(data?.docId || '');
-          const style = normalizeViralStyle(data?.docStyle);
-          if (docId && docId !== except && style) styles.push({ docId, title: titles.get(docId) || docId, style });
-        } catch {}
-      }
+    for (const docId of titles.keys()) {
+      const style = docId !== except ? viralSavedDocStyle(docId) : null;
+      if (style) styles.push({ docId, title: titles.get(docId) || docId, style });
     }
     res.json({ ok: true, styles });
   } catch (err: any) {
@@ -28140,8 +28205,6 @@ app.post('/api/viral-clips/saved', (req, res) => {
     const f = viralSavedFileFor(docId);
     let prevPending: any = null;
     let prevYoutubeUrl = '';
-    let prevDocStyle: any = null;
-    let prevDocStyleLocked = false;
     let prevSelectedId = '';
     let prevSelectedAt = 0;
     let prevClipSpeed = 1;
@@ -28179,12 +28242,8 @@ app.post('/api/viral-clips/saved', (req, res) => {
       }
       prevPending = prev?.pendingGeminiAnswer || null;
       prevYoutubeUrl = String(prev?.youtubeUrl || '');
-      prevDocStyle = prev?.docStyle || null;
-      prevDocStyleLocked = Boolean(prev?.docStyleLocked);
     } catch {}
-    // The design: an older page does not send it (keep the saved one); null goes back to the classic look
-    const docStyle = normalizeViralStyle(req.body && 'docStyle' in req.body ? req.body.docStyle : prevDocStyle);
-    const docStyleLocked = req.body && 'docStyleLocked' in req.body ? Boolean(req.body.docStyleLocked) : prevDocStyleLocked;
+    // (the clips' design is no longer kept here: it is the documentary's one design, Etapa 12, 12/13/2026)
     // An older page does not send the link: keep the saved one
     const youtubeUrl =
       typeof req.body?.youtubeUrl === 'string' ? req.body.youtubeUrl.trim().slice(0, 300) : prevYoutubeUrl;
@@ -28208,8 +28267,6 @@ app.post('/api/viral-clips/saved', (req, res) => {
         ...(selectedClipAt > 0 ? { selectedClipAt } : {}),
         savedAt: Date.now(),
         ...(youtubeUrl ? { youtubeUrl } : {}),
-        ...(docStyle ? { docStyle } : {}),
-        ...(docStyleLocked ? { docStyleLocked: true } : {}),
         ...(prevClipSpeed !== 1 ? { clipSpeed: prevClipSpeed } : {}),
         ...(keepPending ? { pendingGeminiAnswer: prevPending } : {}),
       })
@@ -30547,7 +30604,7 @@ async function renderViralClipMp4Internal(params: {
     focusX = 50,
     captionStyle = 'yellow_white',
     wordsPerLine = 3,
-    fontSizeScale = 1.0,
+    fontSizeScale: fontSizeScaleAsked = 1.0,
     captionYPercent = 75,
     words = [],
     tightenPauses = false,
@@ -30569,6 +30626,8 @@ async function renderViralClipMp4Internal(params: {
   // The design sent by the page; an older page does not send it, so the documentary's saved one is used;
   // a documentary with no design gets plain white letters
   const docStyle: ViralDocStyle = viralStyleForDoc(normalizeViralStyle(params.docStyle) || viralSavedDocStyle(docId) || VIRAL_PLAIN_STYLE, docId);
+  // The captions' size is the design's (Etapa 12, Viral Clips part); the page's value only without a design
+  const fontSizeScale = docDesignForDoc(docId)?.formats.clips.captionScale ?? fontSizeScaleAsked;
   const titleDrawLook = docStyle ? viralTitleDrawLookFor(docStyle) : undefined;
   const titleFontDef = docStyle ? viralFontById(docStyle.titleFont) : null;
   const titleWidthFactor = titleFontDef ? titleFontDef.widthFactor : 1;
@@ -34933,6 +34992,10 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const outH = 2560;
   const look916 = getViral916Look(docId);
   const docStyle = viralStyleForDoc(viralSavedDocStyle(docId), docId);
+  // The documentary's one design (Etapa 12): the black cards in its poster letters and «Papel», the years in
+  // «Destacado», the captions and the end title as its clips'; without a design, the classic trailer
+  const trailerDesign = docDesignForDoc(docId);
+  const trailerTextLook = trailerTextLookFor(trailerDesign);
 
   // 3. Where each shot is taken from its scene's file
   const editorClips = new Map<number, any>();
@@ -35095,6 +35158,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     outW,
     outH,
     cards: timeline.segments.filter((s) => s.type === 'black').map((s: any) => ({ startSec: s.startSec, durSec: s.durSec, text: s.text })),
+    look: trailerTextLook,
   });
   // «Línea del tiempo»: the years, big in the middle and then small in the top right corner, level with the
   // logo (its right edge mirrors the logo's left margin)
@@ -35117,6 +35181,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
             rightX: outW - Math.round((outW * look916.logoXPct) / 100),
             centerY: Math.round((outH * (look916.logoYPct + look916.logoBottomPct)) / 200),
           },
+          look: trailerTextLook,
         })
       : { style: '', events: [] as string[] };
   const assFile = path.join(workDir, 'textos.ass');
@@ -35130,9 +35195,10 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
         // Captions switched off for this trailer: the black cards, years and credits stay
         words: readViralTrailerSettings(tid).captionsOff ? [] : words,
         captionStyle: 'yellow_white',
-        // Trailers show one word at a time, at the viral size of the other clips
-        wordsPerLine: 1,
-        fontSizeScale: 1.3,
+        // Trailers show one word at a time, at the viral size of the other clips (the design's trailer part can
+        // ask for two words and another size)
+        wordsPerLine: trailerDesign && !trailerDesign.formats.trailer.oneWord ? 2 : 1,
+        fontSizeScale: trailerDesign ? trailerDesign.formats.trailer.captionScale : 1.3,
         captionYPercent,
         captionEmOfHeight: look916.captionEmOfHeight,
         showHookBanner: false,
@@ -35212,16 +35278,37 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
       outH * L.bigFontHFrac
     )) || titleArt;
   const noticeArt = await drawArt('aviso', [recipe.notice || 'DOCUMENTAL COMPLETO|EN YOUTUBE'], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
+  // With a design, the end title comes in word by word with its title animation, as the clips' title does
+  // (Etapa 12, 12/13/2026); it falls back to the still image when the words cannot be drawn
+  let endTitleWords: Awaited<ReturnType<typeof renderViralTitleWords>> = null;
+  if (trailerDesign && titleArt) {
+    const lines = trailerTitleLines(recipe.title, (text) => splitViralTitleLines(text, titleFontDef ? titleFontDef.widthFactor : 1));
+    endTitleWords = await renderViralTitleWords({
+      ffmpegBin,
+      fontsDir,
+      bigLines: lines,
+      smallLines: lines,
+      frameW: outW,
+      bigMaxTextWidthPx: outW * L.bigTextWFrac,
+      bigMaxFontSize: outH * L.bigFontHFrac,
+      smallMaxTextWidthPx: outW * L.bigTextWFrac,
+      smallMaxFontSize: outH * L.bigFontHFrac,
+      outPrefix: path.join(workDir, 'titulo_palabra'),
+      look: titleLook,
+    });
+  }
+  let endTitleTopY = 0;
   const endArt: TrailerGraphInput['endArt'] = [];
   {
-    const titleH = titleArt ? titleArt.height - 2 * titleArt.padTop : 0;
+    const titleH = endTitleWords ? endTitleWords.bigTextHeight : titleArt ? titleArt.height - 2 * titleArt.padTop : 0;
     const noticeH = noticeArt ? noticeArt.height - 2 * noticeArt.padTop : 0;
     const gap = titleArt && noticeArt ? Math.round(outH * 0.022) : 0;
     // In the last scene the title and the notice sit in the middle of the picture; on the cover (the last
     // frame) the title goes where the big title of every other viral clip goes, under the logo
     let y = Math.round(outH * 0.5 - (titleH + gap + noticeH) / 2);
     if (titleArt) {
-      endArt.push({ file: titleArt.path, x: titleArt.x, y: y - titleArt.padTop, atSec: timeline.endCard.titleAtSec, hideOnCover: true });
+      if (endTitleWords) endTitleTopY = y;
+      else endArt.push({ file: titleArt.path, x: titleArt.x, y: y - titleArt.padTop, atSec: timeline.endCard.titleAtSec, hideOnCover: true });
       endArt.push({
         file: coverTitleArt!.path,
         x: coverTitleArt!.x,
@@ -35254,6 +35341,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     fontsDir,
     logo,
     endArt,
+    titleWords: endTitleWords ? { art: endTitleWords, topY: endTitleTopY, atSec: timeline.endCard.titleAtSec, anim: (docStyle as ViralDocStyle).titleAnimation } : null,
     voiceFile,
     sfxFile,
     ...(fs.existsSync(accentFile) ? { accentFile } : {}),
@@ -39935,13 +40023,21 @@ app.post('/api/extension/debug-log', (req, res) => {
 app.post('/api/doc-graphics/design-answer', (req, res) => {
   try {
     const docId = String(req.body?.docId || '').trim();
-    const proposed = normalizeDocGraphicsDesign(parseDocGraphicsDesignAnswer(String(req.body?.text || '')));
+    const list = readDocumentaries();
+    const idx = list.findIndex((d: any) => d && d.id === docId);
+    const prevDesign = idx === -1 ? null : docGraphicsDesignOf(list[idx]);
+    // The padlock fixes the whole design (Etapa 12): Gemini never changes it
+    if (prevDesign?.locked) {
+      res.json({ ok: false, skipped: 'locked' });
+      return;
+    }
+    // (the sizes of each format are the user's, kept from the previous design)
+    const parsed = parseDocGraphicsDesignAnswer(String(req.body?.text || ''));
+    const proposed = parsed ? normalizeDocGraphicsDesign({ ...parsed, ...(prevDesign ? { formats: prevDesign.formats } : {}) }) : null;
     if (!docId || !proposed) {
       res.json({ ok: false, skipped: true });
       return;
     }
-    const list = readDocumentaries();
-    const idx = list.findIndex((d: any) => d && d.id === docId);
     if (idx === -1) {
       res.json({ ok: false, error: 'doc_not_found' });
       return;

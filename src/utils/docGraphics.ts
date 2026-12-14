@@ -7,6 +7,8 @@
  * painters agree on where every letter, highlight and dash is and on the moment it appears.
  */
 
+import type { DocGraphicsMotion } from './docGraphicsDesign';
+
 export const DOC_GRAPHICS_STAGE_HEIGHT = 520;
 
 export type DocGraphicKind =
@@ -285,11 +287,15 @@ export const DOC_GRAPHIC_FONT_METRICS: Record<DocGraphicFontName, { heightRatio:
 /** Width in stage px of `text` set in `font` at `fontPx` (letter spacing excluded). */
 export type DocGraphicMeasure = ((text: string, font: DocGraphicFontName, fontPx: number) => number) & {
   /**
-   * Set by a design whose poster letters are a blackletter or a script (only the Viral Clips' own designs have
-   * them): the poster rows are then written with capitals only at the start of the main words, as the clips'
-   * title is — all in capitals those letters can hardly be read.
+   * Set by a design whose poster letters are a blackletter or a script: the poster rows are then written with
+   * capitals only at the start of the main words, as the clips' title is — all in capitals those letters can
+   * hardly be read.
    */
   posterCase?: 'capitalized';
+  /** The design's animations (Etapa 12); absent = the classic ones */
+  motion?: DocGraphicsMotion;
+  /** The design's name-tag size (Etapa 12, 16:9 part); absent = 1 */
+  nameTagScale?: number;
 };
 
 /** Text shadow under every graphic text (stage px), same for SVG and libass. */
@@ -335,13 +341,16 @@ export function graphicEndSec(g: DocGraphic): number {
   return g.startSec + Math.max(0.5, Number(g.durationSec) || 0);
 }
 
-/** Overall opacity (0..1) of a graphic at timeline second `t` (fade in / hold / fade out). */
-export function graphicAlpha(g: DocGraphic, t: number): number {
+/**
+ * Overall opacity (0..1) of a graphic at timeline second `t` (fade in / hold / fade out). `fade`: the design's
+ * fade (docGraphicFadeSec); absent, the classic one.
+ */
+export function graphicAlpha(g: DocGraphic, t: number, fade?: { inSec: number; outSec: number }): number {
   const s = g.startSec;
   const e = graphicEndSec(g);
   if (t < s || t > e) return 0;
-  const fin = Math.min(DOC_GRAPHIC_FADE_IN_SEC, (e - s) / 3);
-  const fout = Math.min(DOC_GRAPHIC_FADE_OUT_SEC, (e - s) / 3);
+  const fin = Math.min(fade ? fade.inSec : DOC_GRAPHIC_FADE_IN_SEC, (e - s) / 3);
+  const fout = Math.min(fade ? fade.outSec : DOC_GRAPHIC_FADE_OUT_SEC, (e - s) / 3);
   if (t < s + fin) return clamp((t - s) / fin, 0, 1);
   if (t > e - fout) return clamp((e - t) / fout, 0, 1);
   return 1;
@@ -389,6 +398,56 @@ export function typewriterSteps(text: string, t0: number, maxStep: number, maxTo
     if (!/\s/.test(ch)) k += 1;
     return Number(at.toFixed(3));
   });
+}
+
+// --- The design's animations (Etapa 12, 12/13/2026); without a design every time is exactly the classic one ---
+
+/** How long the pen strokes take next to the classic ones */
+export function markSpeedOf(motion: DocGraphicsMotion | undefined): number {
+  return motion?.marks === 'quick' ? 0.55 : motion?.marks === 'slow' ? 1.8 : 1;
+}
+/** How long the map's journey takes next to the classic one */
+function routeSpeedOf(motion: DocGraphicsMotion | undefined): number {
+  return motion?.route === 'quick' ? 0.6 : motion?.route === 'slow' ? 1.6 : 1;
+}
+/**
+ * The typed rows of one graphic as the design's text animation wants them: typed (as always), typed twice as fast,
+ * word by word, or the whole text at once. `endShift` is how much earlier (negative) or later the typing ends, so
+ * what comes after it (the second line, the rule, the role) moves with it.
+ */
+function applyTextMotion(rows: GraphicTextRow[], motion: DocGraphicsMotion | undefined): number {
+  const mode = motion?.text || 'type';
+  const typed = rows.filter((r) => r.charAppear && r.charAppear.length);
+  if (mode === 'type' || typed.length === 0) return 0;
+  const all = typed.flatMap((r) => r.charAppear!);
+  const t0 = Math.min(...all);
+  const tEnd = Math.max(...all);
+  const fix = (n: number) => Number(n.toFixed(3));
+  if (mode === 'fast_type') {
+    for (const r of typed) r.charAppear = r.charAppear!.map((t) => fix(t0 + (t - t0) * 0.5));
+    return fix(t0 + (tEnd - t0) * 0.5 - tEnd);
+  }
+  if (mode === 'words') {
+    let last = t0;
+    for (const r of typed) {
+      const chars = Array.from(r.text);
+      let wordStart = r.charAppear![0];
+      r.charAppear = r.charAppear!.map((t, i) => {
+        if (/\s/.test(chars[i])) return t;
+        if (i === 0 || /\s/.test(chars[i - 1])) wordStart = t;
+        last = Math.max(last, wordStart);
+        return wordStart;
+      });
+    }
+    return fix(last - tEnd);
+  }
+  // 'fade': the whole text at once, fading in
+  for (const r of typed) {
+    delete r.charAppear;
+    r.appearSec = fix(t0);
+    r.appearFadeSec = 0.5;
+  }
+  return fix(t0 + 0.5 - tEnd);
 }
 
 /** Greedy word wrap with a measure function. */
@@ -517,7 +576,8 @@ export function layoutDateCard(
       charAppear: appear,
     });
   });
-  const typeEnd = t0 + visibleChars * step;
+  const typeEnd = t0 + visibleChars * step + applyTextMotion(rows, measure.motion);
+  const markK = markSpeedOf(measure.motion);
   rows2.forEach((r, i) => {
     rows.push({
       text: r,
@@ -543,7 +603,7 @@ export function layoutDateCard(
       h: 2,
       anchor,
       t0: Number((typeEnd + 0.05).toFixed(3)),
-      t1: Number((typeEnd + 0.5).toFixed(3)),
+      t1: Number((typeEnd + 0.05 + 0.45 * markK).toFixed(3)),
     };
   }
   return { rows, rule };
@@ -660,7 +720,7 @@ export function layoutQuoteCard(
   });
   const totalW = pieces.reduce((s, p) => s + p.w, 0) || 1;
   const h0 = g.startSec + 0.8;
-  const hDur = 1.2 * clamp(totalW / 260, 0.6, 2.2);
+  const hDur = 1.2 * clamp(totalW / 260, 0.6, 2.2) * markSpeedOf(measure.motion);
   let acc = 0;
   const highlights = pieces.map((p) => {
     const t0 = h0 + (acc / totalW) * hDur;
@@ -698,7 +758,7 @@ export interface RouteLayout {
 const easeInOut = (p: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(p, 0, 1));
 const easeInOutInv = (y: number) => Math.acos(1 - 2 * clamp(y, 0, 1)) / Math.PI;
 
-export function layoutRoute(g: RouteMapGraphic, stageW: number, stageH: number): RouteLayout | null {
+export function layoutRoute(g: RouteMapGraphic, stageW: number, stageH: number, motion?: DocGraphicsMotion): RouteLayout | null {
   const pts = (Array.isArray(g.points) ? g.points : [])
     .filter((p) => Number.isFinite(Number(p?.xPct)) && Number.isFinite(Number(p?.yPct)))
     .map((p) => ({ x: (clamp(Number(p.xPct), 0, 100) / 100) * stageW, y: (clamp(Number(p.yPct), 0, 100) / 100) * stageH }));
@@ -712,7 +772,7 @@ export function layoutRoute(g: RouteMapGraphic, stageW: number, stageH: number):
   const end = graphicEndSec(g);
   const drawStart = g.startSec + 0.4;
   const maxDraw = Math.max(0.8, end - drawStart - 1.2);
-  const drawSec = clamp(Number(g.drawSec) > 0 ? Number(g.drawSec) : length / 170, 1.4, 4.5);
+  const drawSec = clamp(Number(g.drawSec) > 0 ? Number(g.drawSec) : length / 170, 1.4, 4.5) * routeSpeedOf(motion);
   const drawDur = Math.min(drawSec, maxDraw);
   const drawEnd = drawStart + drawDur;
   const pointAtDist = (d: number) => {
@@ -876,7 +936,7 @@ export interface CircleLayout {
   t1: number;
 }
 
-export function layoutCircleMark(g: CircleMarkGraphic, stageW: number, stageH: number): CircleLayout {
+export function layoutCircleMark(g: CircleMarkGraphic, stageW: number, stageH: number, motion?: DocGraphicsMotion): CircleLayout {
   const cx = (clamp(Number(g.xPct), 0, 100) / 100) * stageW;
   const cy = (clamp(Number(g.yPct), 0, 100) / 100) * stageH;
   const r = (clamp(Number(g.rPct) || 9, 2, 45) / 100) * stageH;
@@ -891,7 +951,7 @@ export function layoutCircleMark(g: CircleMarkGraphic, stageW: number, stageH: n
     pts.push({ x: cx + Math.cos(th) * r * 1.25 * wob, y: cy + Math.sin(th) * r * 0.9 * wob });
   }
   const t0 = g.startSec + 0.05;
-  return { pts, width: 3.6, t0, t1: t0 + 0.45 };
+  return { pts, width: 3.6, t0, t1: t0 + 0.45 * markSpeedOf(motion) };
 }
 
 /** How much of the circle is drawn at `t` (0..1, quick ease-out like a pen stroke). */
@@ -921,10 +981,12 @@ export function layoutNameTag(
 ): NameTagLayout {
   const isV = stageW < stageH;
   // ~20% larger since 2026-12-05 (user: "un poquito más grandes"; was 12.5/14.5 name, 9/10 role, pad 10/7)
-  const namePx = isV ? 15 : 17.5;
-  const rolePx = isV ? 11 : 12;
-  const padX = 12;
-  const padY = 8;
+  // The design's name-tag size (Etapa 12, 16:9 part; 1 without a design)
+  const tagK = Number(measure.nameTagScale) > 0 ? Number(measure.nameTagScale) : 1;
+  const namePx = (isV ? 15 : 17.5) * tagK;
+  const rolePx = (isV ? 11 : 12) * tagK;
+  const padX = 12 * tagK;
+  const padY = 8 * tagK;
   const name = upperEs(g.name);
   const role = String(g.role || '').trim();
   const maxTextW = stageW * (isV ? 0.8 : 0.5);
@@ -988,7 +1050,7 @@ export function layoutNameTag(
       charAppear: appear,
     });
   });
-  const typedEnd = nameAppear.length ? nameAppear[nameAppear.length - 1] : t0;
+  const typedEnd = (nameAppear.length ? nameAppear[nameAppear.length - 1] : t0) + applyTextMotion(rows, measure.motion);
   roleRows.forEach((r, i) => {
     rows.push({
       text: r,
@@ -1008,7 +1070,7 @@ export function layoutNameTag(
     const fromRight = tx > x + w;
     const lx = fromRight ? x + w : tx < x ? x : x + w / 2;
     const ly = fromRight || tx < x ? y + h / 2 : y + h;
-    line = { x1: lx, y1: ly, x2: tx, y2: ty, t0: Number((t0 + 0.1).toFixed(3)), t1: Number((t0 + 0.45).toFixed(3)) };
+    line = { x1: lx, y1: ly, x2: tx, y2: ty, t0: Number((t0 + 0.1).toFixed(3)), t1: Number((t0 + 0.1 + 0.35 * markSpeedOf(measure.motion)).toFixed(3)) };
   }
   const icon = tradeIcon
     ? {
@@ -1274,7 +1336,7 @@ export function layoutThesisCard(
   const s0 = g.startSec + 0.9;
   const widths = oldRowsTxt.map((r) => measure(r, 'Georgia', oldPx) + 8);
   const totalW = widths.reduce((a, b) => a + b, 0) || 1;
-  const sDur = 0.45 * clamp(totalW / 300, 0.7, 2);
+  const sDur = 0.45 * clamp(totalW / 300, 0.7, 2) * markSpeedOf(measure.motion);
   let acc = 0;
   const strikes = oldRowsTxt.map((_r, i) => {
     const t0 = s0 + (acc / totalW) * sDur;
@@ -1300,6 +1362,7 @@ export function layoutThesisCard(
       charAppear: appear,
     };
   });
+  applyTextMotion(newRows, measure.motion);
   return { panel: { x, y, w, h }, oldRows, newRows, strikes };
 }
 
@@ -1327,6 +1390,8 @@ export interface StampLayout {
   mark?: { kind: StampMark; size: number; dx: number };
   /** How far the text's centre is from the stamp's centre (unscaled; 0 without a mark) */
   textDx?: number;
+  /** How it comes in (the design's; absent = it drops and shakes) */
+  motion?: 'drop' | 'press' | 'fade';
 }
 
 const STAMP_CHECK_RE = /[✓✔☑]/u;
@@ -1400,6 +1465,7 @@ export function layoutStamp(g: StampGraphic, stageW: number, stageH: number, mea
   const cx = (clamp(Number(g.placed?.xPct ?? g.xPct ?? (isV ? 50 : 64)), 0, 100) / 100) * stageW;
   const cy = (clamp(Number(g.placed?.yPct ?? g.yPct ?? (isV ? 40 : 38)), 0, 100) / 100) * stageH;
   const out: StampLayout = { cx, cy, w, h, fontPx, text, angle: -9, impactSec: g.startSec + 0.22 };
+  if (measure.motion && measure.motion.stamp !== 'drop') out.motion = measure.motion.stamp;
   if (split.mark) {
     const size = fontPx * 0.95;
     const inner = textW(fontPx);
@@ -1413,6 +1479,13 @@ export function layoutStamp(g: StampGraphic, stageW: number, stageH: number, mea
 /** Scale, offset and opacity of the stamp at `t`: it drops from 1.9x, lands, shakes and settles. */
 export function stampPose(s: StampLayout, t: number): { scale: number; dx: number; dy: number; alpha: number } {
   const start = s.impactSec - 0.22;
+  if (s.motion === 'press' || s.motion === 'fade') {
+    // Pressed down softly (a little bigger, settling) or simply appearing, with no shake
+    if (t < start) return { scale: s.motion === 'press' ? 1.25 : 1, dx: 0, dy: 0, alpha: 0 };
+    const p = clamp((t - start) / (s.motion === 'press' ? 0.3 : 0.4), 0, 1);
+    const e = 1 - (1 - p) * (1 - p);
+    return { scale: s.motion === 'press' ? 1.25 - 0.25 * e : 1, dx: 0, dy: 0, alpha: 0.88 * e };
+  }
   if (t < start) return { scale: 1.9, dx: 0, dy: 0, alpha: 0 };
   if (t < s.impactSec) {
     const p = (t - start) / 0.22;
@@ -1433,6 +1506,11 @@ export function stampPose(s: StampLayout, t: number): { scale: number; dx: numbe
 export function stampPoseTimes(s: StampLayout): number[] {
   const start = s.impactSec - 0.22;
   const out: number[] = [];
+  if (s.motion === 'press' || s.motion === 'fade') {
+    const dur = s.motion === 'press' ? 0.3 : 0.4;
+    for (let i = 0; i <= 10; i++) out.push(start + (dur * i) / 10);
+    return out.map((n) => Number(n.toFixed(3)));
+  }
   for (let i = 0; i < 7; i++) out.push(start + (0.22 * i) / 7);
   for (let k = 0; k <= 4; k++) out.push(s.impactSec + k * 0.045);
   return out.map((n) => Number(n.toFixed(3)));
@@ -2519,9 +2597,13 @@ export function docGraphicSfxEvents(
     let n = 0;
     for (const r of rows) {
       if (!r.charAppear) continue;
+      let prev = -1;
       Array.from(r.text).forEach((ch, i) => {
         const at = r.charAppear![i];
         if (/\s/.test(ch) || !(at < end)) return;
+        // Word by word (the design's animation): one key per word
+        if (Math.abs(at - prev) < 0.002) return;
+        prev = at;
         out.push({ t: at, kind: 'type', variant: n++ % 3, gain: 0.9 });
       });
     }
@@ -2538,10 +2620,10 @@ export function docGraphicSfxEvents(
       const hl = layoutQuoteCard(g, stageW, stageH, measure).highlights;
       if (hl.length && hl[0].t0 < end) out.push({ t: hl[0].t0, kind: 'scribble', variant: 0, gain: 0.45 });
     } else if (g.kind === 'route_map') {
-      const r = layoutRoute(g, stageW, stageH);
+      const r = layoutRoute(g, stageW, stageH, measure.motion);
       if (r) out.push({ t: Math.max(g.startSec, r.drawStart - 0.1), kind: 'whoosh', variant: 0, gain: 0.8 });
     } else if (g.kind === 'circle_mark') {
-      out.push({ t: layoutCircleMark(g, stageW, stageH).t0, kind: 'scribble', variant: 1, gain: 0.7 });
+      out.push({ t: layoutCircleMark(g, stageW, stageH, measure.motion).t0, kind: 'scribble', variant: 1, gain: 0.7 });
     } else if (g.kind === 'name_tag') {
       out.push({ t: g.startSec + 0.02, kind: 'thud', variant: 1, gain: 0.55 });
       ticks(layoutNameTag(g, stageW, stageH, measure, aspect).rows, end);
@@ -2551,7 +2633,8 @@ export function docGraphicSfxEvents(
       if (L.strikes.length && L.strikes[0].t0 < end) out.push({ t: L.strikes[0].t0, kind: 'scribble', variant: 2, gain: 0.65 });
       ticks(L.newRows, end);
     } else if (g.kind === 'stamp') {
-      out.push({ t: layoutStamp(g, stageW, stageH, measure).impactSec, kind: 'stamp', variant: 0, gain: 1 });
+      // (a stamp that simply appears makes no thump)
+      if (measure.motion?.stamp !== 'fade') out.push({ t: layoutStamp(g, stageW, stageH, measure).impactSec, kind: 'stamp', variant: 0, gain: measure.motion?.stamp === 'press' ? 0.6 : 1 });
     }
   }
   return out.filter((e) => Number.isFinite(e.t) && e.t >= 0).sort((a, b) => a.t - b.t);

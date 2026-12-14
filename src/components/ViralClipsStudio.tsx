@@ -53,6 +53,7 @@ import { ViralGraphicsStage } from './ViralGraphicsStage';
 import { browserGraphicMeasure, useDocGraphicFontsReady } from './DocGraphicsLayer';
 import { docGraphicsDesignOf, withDocGraphicsDesignMeasure } from '../utils/docGraphicsDesign';
 import { viralClipsGraphicsDesign, viralStyleWithDocDesign, viralTitleFollowsDocDesign } from '../utils/sharedDocDesign';
+import { ViralCaptionLine } from './ViralCaptionLine';
 import { DOC_GRAPHIC_KIND_LABEL, resolveSpokenAnchors, sanitizeDocGraphics, type DocGraphic } from '../utils/docGraphics';
 import {
   VIRAL_GRAPHIC_SKIP_LABEL,
@@ -945,7 +946,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // 4. Global Caption & Overlay Customization
   // Viral Clips: como máximo 2 palabras por línea de caption
   const [wordsPerLine, setWordsPerLine] = useState<number>(3);
-  const [fontSizeScale, setFontSizeScale] = useState<number>(1.3); // XL Viral by default
+  const [fontSizeScaleOwn, setFontSizeScale] = useState<number>(1.3); // XL Viral by default
   // Seconds of the editor's timeline where the picture changes scene (documentaries only)
   const [sceneCuts, setSceneCuts] = useState<number[]>([]);
   const [captionYPercent, setCaptionYPercent] = useState<number>(75);
@@ -1000,6 +1001,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     [sourceMode, documentaries, selectedDocId]
   );
   const titleFollowsDocDesign = viralTitleFollowsDocDesign(sharedDocDesign, docStyleLocked);
+  // The captions' size is the design's (Etapa 12, Viral Clips part); the selector here only without a design
+  const fontSizeScale = sharedDocDesign ? sharedDocDesign.formats.clips.captionScale : fontSizeScaleOwn;
   // What is drawn: the documentary's design, or plain white letters while it has none
   const lookStyle: ViralDocStyle = viralStyleWithDocDesign(docStyle || VIRAL_PLAIN_STYLE, sharedDocDesign, docStyleLocked);
   const docStyleLockedRef = useRef<boolean>(false);
@@ -2319,7 +2322,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     }
     // The documentary's design, when Gemini sends one and it is not fixed: never the whole combination of
     // another documentary (its animations change if it comes out identical)
-    if (parsedStyle && sourceMode === 'doc' && !docStyleLockedRef.current) {
+    // (an older answer's design is ignored: the look comes from the documentary's one design, Etapa 12)
+    const takesClipsStyle = false as boolean;
+    if (takesClipsStyle && parsedStyle && sourceMode === 'doc' && !docStyleLockedRef.current) {
       const unique = makeViralStyleUnique(
         parsedStyle,
         otherDocStylesRef.current.map((o) => viralStyleSignature(o.style))
@@ -4676,7 +4681,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     return;
                   }
                   // The documentary's design is asked for in the same order (unless it is fixed)
-                  const wantsStyle = sourceMode === 'doc' && Boolean(selectedDocId) && !docStyleLocked;
+                  // (no longer: the design is the documentary's one, asked in the Etapa 12, 12/13/2026)
+                  const wantsStyle = false as boolean;
                   const styleRequest = wantsStyle
                     ? buildViralStyleRequest((await fetchOtherDocStyles()).map((o) => ({ title: o.title, style: o.style })))
                     : '';
@@ -5165,227 +5171,15 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   style={{ top: `${captionYPercent}%`, transform: 'translateY(-100%)' }}
                 >
                   {captionsHiddenByGraphic || selectedClip?.captionsOff ? null : activeCaptionChunk && lookStyle && captionFontDef ? (
-                    (() => {
-                      // The design's captions, as the exported clip draws them (buildOpusClipAssSubtitles): its
-                      // font (capitals as tall as the classic ones), colours, edge and the animation of the word
-                      // being said
-                      const anim = lookStyle.captionAnimation;
-                      const baseEmPx = (look916 ? look916.captionEmOfHeight * previewFrameH : 17) * fontSizeScale;
-                      // A single word too long for the line is drawn smaller, as in the exported clip
-                      const emPx = baseEmPx * viralCaptionLineShrink(activeCaptionChunk.chunk, fontSizeScale);
-                      const grow = viralCaptionSizeFactor(captionFontDef, anim);
-                      const capPx = emPx * VIRAL_CAPTION_REF_CAP_EM * grow;
-                      const capMetrics = viralFontMetrics(captionFontDef);
-                      const fontPx = capPx / Math.max(0.2, capMetrics.capEm);
-                      // The edge, its blur and the shadow follow the letters' usual size (not the shrunk line's)
-                      const refAss = baseEmPx * 1.41 * grow;
-                      const edgeSpec = viralCaptionEdgeSpec(lookStyle.captionEdge);
-                      const edge = Math.max(0.3, refAss * edgeSpec.bord);
-                      const edgeBlur = refAss * edgeSpec.blur;
-                      const drop = refAss * edgeSpec.shadow;
-                      const edgeHex = viralCaptionEdgeHex(lookStyle.captionEdge, lookStyle.captionColor);
-                      const baseColor = lookStyle.captionColor;
-                      const activeColor = lookStyle.captionActiveColor;
-                      const dimColor = viralCaptionDimHex(baseColor);
-                      const A = VIRAL_CAPTION_ANIM;
-                      const px = (v: number) => `${v.toFixed(2)}px`;
-                      // Where the letters stand inside a word's box (lines are 1.25 font sizes tall): the render
-                      // leans and stretches a word from there
-                      const lineEm = 1.25;
-                      const baselinePct =
-                        (((lineEm - (capMetrics.ascentEm + capMetrics.descentEm)) / 2 + capMetrics.ascentEm) / lineEm) * 100;
-                      const fromBaseline = `50% ${Math.max(40, Math.min(100, baselinePct)).toFixed(1)}%`;
-                      const activeIdx = activeCaptionChunk.activeIdx;
-                      return (
-                        <div
-                          className="px-3 py-1.5 text-center leading-tight flex flex-wrap items-center justify-center gap-y-0.5"
-                          style={{
-                            fontSize: `${fontPx.toFixed(1)}px`,
-                            fontFamily: viralFontCssFamily(captionFontDef),
-                            fontWeight: viralFontCssWeight(captionFontDef),
-                            fontSynthesis: 'none',
-                            columnGap: '0.3em',
-                          }}
-                        >
-                          <style>{`@keyframes viralCapPop{0%{transform:scale(1)}43%{transform:scale(1.26)}100%{transform:scale(1.14)}}@keyframes viralCapSingleMove{0%{transform:scale(1.16)}37%{transform:scale(1)}100%{transform:scale(1)}}@keyframes viralCapSingleInk{0%{color:var(--vc-active)}37%{color:var(--vc-active)}100%{color:var(--vc-base)}}@keyframes viralCapReveal{0%{transform:scale(${A.revealFrom})}100%{transform:scale(1)}}`}</style>
-                          {activeCaptionChunk.chunk.map((w, idx) => {
-                            const isActive = idx === activeIdx;
-                            let color = baseColor;
-                            let strokeHex = edgeHex;
-                            let strokeW = edge;
-                            let withEdge = true;
-                            let glow = false;
-                            let underlined = false;
-                            // How the word moves (its letters and what lies under them alike)
-                            let motion: React.CSSProperties = {};
-                            // Only for the letters themselves
-                            let ink: React.CSSProperties = {};
-                            if (anim === 'fill' && idx < activeIdx) color = activeColor;
-                            if (anim === 'dim' && !isActive) color = dimColor;
-                            // "reveal": the words not said yet keep their place but are not shown
-                            const hidden = anim === 'reveal' && idx > activeIdx;
-                            if (isActive) {
-                              if (anim === 'box') {
-                                const pad = capPx * VIRAL_CAPTION_BOX_PAD_CAPS;
-                                withEdge = false;
-                                color = viralInkOn(activeColor);
-                                ink = {
-                                  background: activeColor,
-                                  borderRadius: px(pad * 0.9),
-                                  boxShadow: `0 0 0 ${px(pad * 0.55)} ${activeColor}`,
-                                };
-                              } else if (anim === 'underline') {
-                                color = activeColor;
-                                underlined = true;
-                              } else if (anim === 'pop') {
-                                color = activeColor;
-                                motion = { animation: 'viralCapPop 0.21s ease-out forwards' };
-                              } else if (anim === 'single') {
-                                motion = { animation: 'viralCapSingleMove 0.3s linear forwards' };
-                                ink = {
-                                  ['--vc-active' as any]: activeColor,
-                                  ['--vc-base' as any]: baseColor,
-                                  animation: 'viralCapSingleMove 0.3s linear forwards, viralCapSingleInk 0.3s linear forwards',
-                                };
-                              } else if (anim === 'reveal') {
-                                color = activeColor;
-                                motion = { animation: 'viralCapReveal 0.12s linear forwards' };
-                              } else if (anim === 'dim') {
-                                color = activeColor;
-                              } else if (anim === 'outline') {
-                                // The word keeps its colour; its edge grows and takes the active colour
-                                strokeHex = activeColor;
-                                strokeW = Math.max(edge * A.outlineGrow, refAss * 0.11);
-                              } else if (anim === 'glow') {
-                                color = activeColor;
-                                glow = true;
-                              } else if (anim === 'slant') {
-                                color = activeColor;
-                                motion = {
-                                  transform: `skewX(-${((Math.atan(A.slant) * 180) / Math.PI).toFixed(2)}deg)`,
-                                  transformOrigin: fromBaseline,
-                                };
-                              } else if (anim === 'stretch') {
-                                color = activeColor;
-                                motion = { transform: `scaleY(${A.stretchY})`, transformOrigin: fromBaseline };
-                              } else {
-                                // "highlight" and "fill"
-                                color = activeColor;
-                                motion = { transform: 'scale(1.08)' };
-                              }
-                            }
-                            // A blurred edge cannot be a text stroke: it is the word again underneath, with a
-                            // thick edge, blurred as a whole (the render blurs only the edge, never the letters)
-                            const softEdge = withEdge && edgeBlur > 0;
-                            const under = (hex: string, width: number, blur: number, opacity: number): React.CSSProperties => ({
-                              position: 'absolute',
-                              left: 0,
-                              top: 0,
-                              zIndex: 0,
-                              display: 'inline-block',
-                              whiteSpace: 'nowrap',
-                              pointerEvents: 'none',
-                              color: hex,
-                              WebkitTextStroke: `${px(width * 2)} ${hex}`,
-                              opacity,
-                              ...(blur > 0 ? { filter: `blur(${px(blur)})` } : {}),
-                              ...motion,
-                            });
-                            // "underline": the render draws the font's own line as one more piece of the word, in
-                            // its colour and with its edge. A line set on the letters themselves would lie hidden
-                            // under their edge, so it is drawn apart: its edge below the letters, the line above.
-                            const line: React.CSSProperties = {
-                              position: 'absolute',
-                              left: 0,
-                              top: 0,
-                              display: 'inline-block',
-                              whiteSpace: 'nowrap',
-                              pointerEvents: 'none',
-                              color: 'transparent',
-                              WebkitTextStroke: '0px transparent',
-                              textDecorationLine: 'underline',
-                              textDecorationThickness: 'from-font',
-                              textUnderlinePosition: 'from-font',
-                              textDecorationSkipInk: 'none',
-                              ...motion,
-                            };
-                            const ring = (r: number, hex: string) =>
-                              [
-                                [1, 0],
-                                [-1, 0],
-                                [0, 1],
-                                [0, -1],
-                                [0.71, 0.71],
-                                [-0.71, 0.71],
-                                [0.71, -0.71],
-                                [-0.71, -0.71],
-                              ]
-                                .map(([x, y]) => `${px(x * r)} ${px(y * r)} 0 ${hex}`)
-                                .join(', ');
-                            const letters: React.CSSProperties = {
-                              position: 'relative',
-                              zIndex: 1,
-                              display: 'inline-block',
-                              color,
-                              ...(withEdge && !softEdge
-                                ? { WebkitTextStroke: `${px(strokeW * 2)} ${strokeHex}`, paintOrder: 'stroke fill' }
-                                : { WebkitTextStroke: '0px transparent' }),
-                              textShadow:
-                                withEdge && drop > 0
-                                  ? `${px(drop)} ${px(drop)} 0 rgba(0,0,0,${edgeSpec.shadowOpacity})`
-                                  : 'none',
-                              ...motion,
-                              ...ink,
-                            };
-                            return (
-                              <span
-                                key={`${w.start}-${idx}`}
-                                className="uppercase"
-                                style={{
-                                  position: 'relative',
-                                  display: 'inline-block',
-                                  visibility: hidden ? 'hidden' : 'visible',
-                                }}
-                              >
-                                {glow && (
-                                  <span
-                                    aria-hidden
-                                    style={under(activeColor, edge + refAss * A.glowBord, refAss * A.glowBlur, 0.78)}
-                                  >
-                                    {w.word}
-                                  </span>
-                                )}
-                                {softEdge && (
-                                  <span aria-hidden style={under(strokeHex, strokeW, edgeBlur, 1)}>
-                                    {w.word}
-                                  </span>
-                                )}
-                                {underlined && (
-                                  <span
-                                    aria-hidden
-                                    style={{
-                                      ...line,
-                                      zIndex: 0,
-                                      textDecorationColor: strokeHex,
-                                      textShadow: ring(strokeW, strokeHex),
-                                      ...(edgeBlur > 0 ? { filter: `blur(${px(edgeBlur)})` } : {}),
-                                    }}
-                                  >
-                                    {w.word}
-                                  </span>
-                                )}
-                                <span style={letters}>{w.word}</span>
-                                {underlined && (
-                                  <span aria-hidden style={{ ...line, zIndex: 2, textDecorationColor: activeColor }}>
-                                    {w.word}
-                                  </span>
-                                )}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      );
-                    })()
+                    // The design's captions, as the exported clip draws them (ViralCaptionLine)
+                    <ViralCaptionLine
+                      chunk={activeCaptionChunk.chunk}
+                      activeIdx={activeCaptionChunk.activeIdx}
+                      style={lookStyle}
+                      font={captionFontDef}
+                      emBasePx={look916 ? look916.captionEmOfHeight * previewFrameH : 17}
+                      fontSizeScale={fontSizeScale}
+                    />
                   ) : activeCaptionChunk ? (
                     <div
                       className="px-3 py-1.5 text-center leading-tight flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5"
@@ -5596,9 +5390,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       </select>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-slate-400">Tamaño Letra</span>
+                      <span className="block text-[10px] text-slate-400">Tamaño Letra{sharedDocDesign ? ' (Etapa 12)' : ''}</span>
                       <select
                         value={fontSizeScale}
+                        disabled={Boolean(sharedDocDesign)}
+                        title={sharedDocDesign ? 'El tamaño de los subtítulos es parte del diseño del documental: cámbialo en la Etapa 12 «Diseño», parte Viral Clips' : undefined}
                         onChange={(e) => setFontSizeScale(Number(e.target.value))}
                         className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px]"
                       >
@@ -5947,237 +5743,35 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 </div>
               </div>
 
-              {/* The documentary's design for the title and captions of all its clips */}
+              {/* The documentary's design (Etapa 12, 12/13/2026): shown here, chosen in the Etapa 12 «Diseño» */}
               {sourceMode === 'doc' && (
                 <div className="bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-amber-300">🎨 Diseño de este documental</span>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 shrink-0">
-                      {docStyle ? (docStyle.source === 'gemini' ? 'Elegido por Gemini' : 'Ajustado a mano') : 'Básico'}
+                      {sharedDocDesign ? `${sharedDocDesign.source === 'gemini' ? 'Elegido por Gemini' : 'Ajustado a mano'}${sharedDocDesign.locked ? ' · 🔒' : ''}` : 'Sin diseño'}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400">
-                    {docStyle
-                      ? `Título en ${viralFontById(docStyle.titleFont).label}, captions en ${viralFontById(docStyle.captionFont).label}. ${
-                          VIRAL_TEXTURES.find((x) => x.id === docStyle.texture)?.label || ''
-                        } · ${VIRAL_TITLE_ANIMS.find((x) => x.id === docStyle.titleAnimation)?.label || ''} · ${
-                          VIRAL_CAPTION_ANIMS.find((x) => x.id === docStyle.captionAnimation)?.label || ''
+                    {sharedDocDesign
+                      ? `Título en ${viralFontById(lookStyle.titleFont).label}, subtítulos en ${viralFontById(lookStyle.captionFont).label}. ${
+                          VIRAL_TEXTURES.find((x) => x.id === lookStyle.texture)?.label || ''
+                        } · ${VIRAL_TITLE_ANIMS.find((x) => x.id === lookStyle.titleAnimation)?.label || ''} · ${
+                          VIRAL_CAPTION_ANIMS.find((x) => x.id === lookStyle.captionAnimation)?.label || ''
                         }.`
-                      : 'Sin diseño propio todavía: texto blanco básico, sin textura ni colores. Pídeselo a Gemini o ajústalo a mano.'}
+                      : 'Este documental todavía no tiene diseño: sus clips salen con texto blanco básico.'}
                   </p>
-                  {docStyle?.reason && <p className="text-[11px] text-amber-100/80 italic">“{docStyle.reason}”</p>}
-                  {docStyleTwin && (
-                    <p className="text-[11px] text-rose-300">
-                      ⚠️ Esta combinación completa ya la usa «{docStyleTwin.title}». Cambia algún elemento para que no se
-                      repita.
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void requestDocStyleFromGemini()}
-                      disabled={docStyleLocked || isWaitingGeminiClips || viralOffline}
-                      title={
-                        docStyleLocked
-                          ? 'El diseño está fijado: quita el candado para que Gemini lo elija'
-                          : 'Gemini elige fuentes, colores, textura y animaciones según la época, el lugar y la historia del documental'
-                      }
-                      className="px-2.5 py-1 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-300 font-bold text-[11px] cursor-pointer disabled:opacity-50"
-                    >
-                      ✨ Pedir diseño a Gemini
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowDesignEditor((v) => !v)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-100 font-bold text-[11px] cursor-pointer"
-                    >
-                      {showDesignEditor ? 'Ocultar ajustes' : 'Cambiar a mano'}
-                    </button>
-                    {docStyle && (
-                      <button
-                        type="button"
-                        onClick={() => setDocStyle(null)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-bold text-[11px] cursor-pointer"
-                      >
-                        Quitar el diseño (texto blanco)
-                      </button>
-                    )}
-                  </div>
-                  <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={docStyleLocked}
-                      onChange={(e) => setDocStyleLocked(e.target.checked)}
-                      className="accent-amber-400"
-                    />
-                    🔒 Fijar este diseño (Gemini no lo cambia al pedir clips)
-                  </label>
-                  {showDesignEditor &&
-                    (() => {
-                      const st = lookStyle;
-                      const sharedKeys = titleFollowsDocDesign ? ['titleFont', 'titleColor', 'titleAccentColor', 'captionColor', 'captionActiveColor'] : [];
-                      const sharedTip = 'Viene del diseño del documental: cámbialo en el editor, pestaña Gráficos («🎨 Diseño de este documental»)';
-                      const pick = (
-                        label: string,
-                        key:
-                          | 'titleFont'
-                          | 'captionFont'
-                          | 'texture'
-                          | 'outline'
-                          | 'shadow'
-                          | 'titleAnimation'
-                          | 'titleShrink'
-                          | 'captionAnimation'
-                          | 'captionEdge',
-                        options: Array<{ id: string; label: string }>
-                      ) => (
-                        <label className="block min-w-0">
-                          <span className="block text-[10px] text-slate-400 mb-0.5">{label}</span>
-                          <select
-                            value={st[key]}
-                            disabled={sharedKeys.includes(key)}
-                            title={sharedKeys.includes(key) ? sharedTip : undefined}
-                            onChange={(e) => changeDocStyle({ [key]: e.target.value } as Partial<ViralDocStyle>)}
-                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-amber-100 disabled:opacity-50"
-                          >
-                            {options.map((o) => (
-                              <option key={o.id} value={o.id}>
-                                {o.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      );
-                      // One square per colour (12/10/2026: the classic-colour buttons beside them read as four more colours;
-                      // the classic colours are still one choice away in «Paleta de colores»)
-                      const colour = (label: string, key: 'titleColor' | 'titleAccentColor' | 'captionColor' | 'captionActiveColor') => (
-                        <label className="flex items-center gap-2 min-w-0 cursor-pointer">
-                          <input
-                            type="color"
-                            value={String(st[key]).toLowerCase()}
-                            disabled={sharedKeys.includes(key)}
-                            title={sharedKeys.includes(key) ? sharedTip : undefined}
-                            onChange={(e) => changeDocStyle({ [key]: e.target.value })}
-                            className="w-8 h-7 shrink-0 bg-transparent border border-slate-700 rounded cursor-pointer disabled:opacity-50"
-                          />
-                          <span className="text-[10px] text-slate-300 leading-tight">{label}</span>
-                        </label>
-                      );
-                      return (
-                        <div className="space-y-2 pt-2 border-t border-slate-800">
-                          {titleFollowsDocDesign && (
-                            <p className="text-[10px] text-sky-200/90 leading-snug">
-                              🎨 Un solo diseño por documental: la letra y los colores del título y los colores de los captions
-                              vienen del diseño de este documental (los mismos de sus gráficos, del gancho y de los tráileres). Se
-                              cambian en el editor, pestaña Gráficos; lo demás (letra de los captions, textura, animaciones) se
-                              elige aquí.
-                            </p>
-                          )}
-                          <div className="grid grid-cols-2 gap-2">
-                            {pick('Fuente del título', 'titleFont', VIRAL_TITLE_FONTS)}
-                            {pick('Fuente de los captions', 'captionFont', VIRAL_CAPTION_FONTS)}
-                          </div>
-                          <label className="block min-w-0">
-                            <span className="block text-[10px] text-slate-400 mb-0.5">
-                              Paleta de colores (pone los cuatro colores de una vez)
-                            </span>
-                            <select
-                              disabled={titleFollowsDocDesign}
-                              title={titleFollowsDocDesign ? sharedTip : undefined}
-                              value={
-                                VIRAL_PALETTES.find(
-                                  (pal) =>
-                                    pal.titleColor === String(st.titleColor).toUpperCase() &&
-                                    pal.titleAccentColor === String(st.titleAccentColor).toUpperCase() &&
-                                    pal.captionColor === String(st.captionColor).toUpperCase() &&
-                                    pal.captionActiveColor === String(st.captionActiveColor).toUpperCase()
-                                )?.id || ''
-                              }
-                              onChange={(e) => {
-                                const pal = VIRAL_PALETTES.find((x) => x.id === e.target.value);
-                                if (!pal) return;
-                                changeDocStyle({
-                                  titleColor: pal.titleColor,
-                                  titleAccentColor: pal.titleAccentColor,
-                                  captionColor: pal.captionColor,
-                                  captionActiveColor: pal.captionActiveColor,
-                                });
-                              }}
-                              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-amber-100"
-                            >
-                              <option value="">Colores propios (elegidos a mano)</option>
-                              {VIRAL_PALETTES.map((pal) => (
-                                <option key={pal.id} value={pal.id}>
-                                  {pal.label}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          {/* The four colours in two groups, with a sample of where each one goes */}
-                          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2 space-y-2">
-                            <p className="text-[10px] text-slate-400 leading-snug">
-                              Toca un cuadro de color para cambiarlo.
-                            </p>
-                            <div>
-                              <span className="block text-[10px] font-bold text-amber-200 mb-1">Colores del título</span>
-                              <div className="grid grid-cols-2 gap-2">
-                                {colour('Título (todas las líneas menos la última)', 'titleColor')}
-                                {colour('Última línea del título', 'titleAccentColor')}
-                              </div>
-                            </div>
-                            <div>
-                              <span className="block text-[10px] font-bold text-amber-200 mb-1">Colores de los subtítulos</span>
-                              <div className="grid grid-cols-2 gap-2">
-                                {colour('Palabras del subtítulo', 'captionColor')}
-                                {colour('Palabra que se está diciendo', 'captionActiveColor')}
-                              </div>
-                            </div>
-                            <div className="rounded-md bg-black/80 px-2 py-1.5 text-center leading-tight">
-                              <span className="block text-[9px] text-slate-500 mb-0.5">Así se ven:</span>
-                              <span className="block font-black text-[12px]" style={{ color: st.titleColor }}>
-                                LA HABANA, 1900:
-                              </span>
-                              <span className="block font-black text-[12px]" style={{ color: st.titleAccentColor }}>
-                                ÚLTIMA LÍNEA DEL TÍTULO
-                              </span>
-                              <span className="block font-bold text-[12px] mt-1">
-                                <span style={{ color: st.captionColor }}>los médicos </span>
-                                <span style={{ color: st.captionActiveColor }}>revisaban</span>
-                                <span style={{ color: st.captionColor }}> sus ojos</span>
-                              </span>
-                            </div>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            {pick('Textura del título', 'texture', VIRAL_TEXTURES)}
-                            <label className="block min-w-0">
-                              <span className="block text-[10px] text-slate-400 mb-0.5">Cantidad de textura ({st.textureAmount}%)</span>
-                              <input
-                                type="range"
-                                min={0}
-                                max={100}
-                                step={5}
-                                value={st.textureAmount}
-                                disabled={st.texture === 'none'}
-                                onChange={(e) => changeDocStyle({ textureAmount: Number(e.target.value) })}
-                                className="w-full accent-amber-400 disabled:opacity-40"
-                              />
-                            </label>
-                            {pick('Contorno del título', 'outline', VIRAL_OUTLINES)}
-                            {pick('Sombra del título', 'shadow', VIRAL_SHADOWS)}
-                            {pick('Entrada del título', 'titleAnimation', VIRAL_TITLE_ANIMS)}
-                            {pick('Paso del título grande al pequeño', 'titleShrink', VIRAL_TITLE_SHRINKS)}
-                            {pick('Animación de los captions', 'captionAnimation', VIRAL_CAPTION_ANIMS)}
-                            {pick('Borde de los captions', 'captionEdge', VIRAL_CAPTION_EDGES)}
-                          </div>
-                          <p className="text-[10px] text-slate-500 italic">
-                            Los cambios se ven en la vista previa y valen para todos los clips de este documental. Un color
-                            muy oscuro se aclara solo para que se lea sobre el video. Vuelve al inicio del clip y pulsa
-                            Reproducir para ver la entrada del título; el paso al título pequeño se ve hacia el
-                            segundo 8.
-                          </p>
-                        </div>
-                      );
-                    })()}
+                  {sharedDocDesign?.reason && <p className="text-[11px] text-amber-100/80 italic">“{sharedDocDesign.reason}”</p>}
+                  <p className="text-[11px] text-sky-200/80">
+                    Es el mismo diseño del video 16:9 y de los tráileres: letras, colores y animaciones se eligen en la Etapa 12 «Diseño».
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent('huellas-open-design-stage', { detail: { docId: selectedDocId } }))}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 border border-amber-300 text-slate-950 font-bold text-[11px] cursor-pointer"
+                  >
+                    🎨 Abrir la Etapa 12 · Diseño
+                  </button>
                 </div>
               )}
 

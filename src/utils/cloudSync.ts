@@ -1,5 +1,7 @@
 import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START, maxScreenNames, mergeClipFaces, mergeDocGraphicsAuto, mergeDocGraphicsLists } from './docGraphics';
-import { docGraphicsDesignRequestLines, mergeDocGraphicsDesign } from './docGraphicsDesign';
+// (the graphics' design is no longer asked in Etapa 8: the whole documentary's design is asked after the script is
+// approved, Etapa 12, 12/13/2026)
+import { mergeDocGraphicsDesign } from './docGraphicsDesign';
 import { buildShotDirectionClause } from './shotCatalogue';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
@@ -5075,15 +5077,13 @@ Clip 01 (${c1RangeLabel}): Create a cinematic ${c1Dur}-second video showing [smo
 ON-SCREEN GRAPHICS BLOCK (WRITE IT ONCE, AFTER THE VERY LAST CLIP OF THE DOCUMENTARY; NEVER INSIDE ANY Image N OR Clip N):
 The page removes this block before anything goes to Google Flow, so it is the ONLY place in your answer where Spanish words and real person names are allowed. It tells the video editor which on-screen graphics to animate and on which exact words of the narration. Use exactly this format, one item per line, with " | " between fields:
 ${SCREEN_GRAPHICS_BLOCK_START}
-${docGraphicsDesignRequestLines().format}
 NAME | <4 to 8 consecutive Spanish words copied exactly from the narration table, where the person is named for the first time> | <the person's name as it should appear on screen> | <who they were as a short index-card label of at most 5 Spanish words: role first, then place or team after a comma, with NO prepositions, articles or pronouns (write "Médico, Enfermería Radcliffe", "Ingeniero químico, Pfizer", "Quinto gobernante, Tenochtitlan"; never "Médico de la Enfermería Radcliffe"); it must say who the person really was, never a vague word alone such as "Médico" or "Químico"; add the age only when the narration states it and it matters>
 THESIS | <4 to 8 consecutive Spanish words copied exactly from the narration, where the narration overturns a common belief> | <the old belief, at most 8 Spanish words> | <what really happened, at most 8 Spanish words>
 STAMP | <4 to 8 consecutive Spanish words copied exactly from the narration, at a verdict or turning point> | <1 or 2 Spanish words in capitals, e.g. DENEGADO, FRACASÓ, CONDENADO>
 ${SCREEN_GRAPHICS_BLOCK_END}
 Rules: a NAME line only for real historical people the narration names (at most ${maxScreenNames(
       Number(doc.audioTracks?.[0]?.duration) || Number(doc.targetDurationSeconds) || 0
-    )}, the first mention of each); at most 2 THESIS lines, only where the narration truly corrects a belief; at most 2 STAMP lines, only at a real verdict, refusal, failure or decision. Every narration excerpt must be copied word for word from the Spanish narration table above, so the editor can find the second it is spoken. If no NAME, THESIS or STAMP qualifies, still write the two marker lines with the DESIGN line between them.
-${docGraphicsDesignRequestLines().rules}`;
+    )}, the first mention of each); at most 2 THESIS lines, only where the narration truly corrects a belief; at most 2 STAMP lines, only at a real verdict, refusal, failure or decision. Every narration excerpt must be copied word for word from the Spanish narration table above, so the editor can find the second it is spoken. If no NAME, THESIS or STAMP qualifies, still write the two marker lines.`;
   } else if (stageNumber === 80) {
     // Compute exact documentary duration from last clip, voiceover audio, or confirmed duration
     const parseMmSsToSec = (str?: string): number => {

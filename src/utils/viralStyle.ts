@@ -189,6 +189,10 @@ export const VIRAL_FONTS: ViralFontDef[] = [
   F('paytone_one', 'Paytone One', 'Paytone One', 'PaytoneOne-Regular.ttf', 0.4225, 0.883, 'caption', 'rounded sans, clear'),
   F('changa_one', 'Changa One', 'Changa One', 'ChangaOne-Regular.ttf', 0.5925, 0.888, 'caption', 'squared, strong'),
   F('zilla_slab', 'Zilla Slab', 'Zilla Slab', 'ZillaSlab-Bold.ttf', 0.5425, 0.929, 'caption', 'readable slab serif, bookish', { bold: true }),
+  // The 16:9 graphics' classic text letter, now also a caption letter (Etapa 12: the text letters are the captions';
+  // capitals and width from its TTF metrics, the way the others were measured). A system font, like Arial Black:
+  // the page asks for it by name (a file registered as "Georgia" would replace it everywhere on the page)
+  F('georgia', 'Georgia', 'Georgia', undefined, 0.6098, 1.016, 'caption', 'classic bookish serif; neutral, any era', { bold: true }),
 ];
 
 export const VIRAL_TITLE_FONTS = VIRAL_FONTS.filter((f) => f.use !== 'caption');
@@ -478,7 +482,8 @@ export function normalizeViralStyle(raw: any): ViralDocStyle | null {
   const amountRaw = Number(raw.textureAmount);
   const style: ViralDocStyle = {
     titleFont: fontId(raw.titleFont, VIRAL_TITLE_FONTS, C.titleFont),
-    captionFont: fontId(raw.captionFont, VIRAL_CAPTION_FONTS, C.captionFont),
+    // (any letter: the documentary's text letters dress the captions since the Etapa 12)
+    captionFont: fontId(raw.captionFont, VIRAL_FONTS, C.captionFont),
     // Strong reds and blues are kept (they read with the dark edge); only really dark tones are lightened
     titleColor: readableOverVideo(parseViralHex(raw.titleColor) ? raw.titleColor : C.titleColor, 0.12),
     titleAccentColor: readableOverVideo(parseViralHex(raw.titleAccentColor) ? raw.titleAccentColor : C.titleAccentColor, 0.12),
