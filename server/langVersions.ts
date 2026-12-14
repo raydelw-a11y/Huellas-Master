@@ -1973,7 +1973,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const out = await execFileBuffer(
         deps.ffmpegPath(),
         ['-loglevel', 'error', '-i', tmpIn, '-filter:a', `atempo=${tempo.toFixed(4)}`, '-ar', String(SR), '-ac', '1', '-f', 's16le', '-'],
-        { maxBuffer: 512 * 1024 * 1024, timeout: 120000 }
+        { maxBuffer: 512 * 1024 * 1024, timeout: 600000 }
       );
       const n = out.length >> 1;
       const res = new Int16Array(n);
@@ -1988,7 +1988,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
 
   // -- the full mix ----------------------------------------------------------------------------------------
 
-  const runFfmpegText = (args: string[], timeoutMs = 600000) =>
+  // (12/13/2026: longer limits so a Mac under heavy load finishes instead of cutting the work)
+  const runFfmpegText = (args: string[], timeoutMs = 1800000) =>
     new Promise<{ ok: boolean; stderr: string }>((resolve) => {
       execFile(deps.ffmpegPath(), args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 }, (err, _so, se) =>
         resolve({ ok: !err, stderr: String(se || err?.message || '') })
@@ -2646,7 +2647,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         execFile(
           deps.ffmpegPath(),
           ['-loglevel', 'error', '-y', '-i', tmpWav, '-ar', '44100', '-ac', '2', '-codec:a', 'libmp3lame', '-b:a', '192k', tmpMp3],
-          { timeout: 300000 },
+          { timeout: 1200000 },
           (err) => (err ? reject(new Error(`No se pudo crear el MP3: ${err.message}`)) : resolve())
         );
       });
