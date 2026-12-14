@@ -1,0 +1,362 @@
+{
+  "docId": "doc-1796782682453-vv0i",
+  "savedAt": 1797206921009,
+  "selectedClipId": "vc-1797206840549-0",
+  "selectedClipAt": 1797206840603,
+  "youtubeUrl": "https://youtu.be/0Q_8zFdgZfk",
+  "docStyle": {
+    "titleFont": "staatliches",
+    "captionFont": "barlow_condensed",
+    "titleColor": "#F0F4F8",
+    "titleAccentColor": "#F59E0B",
+    "captionColor": "#F0F4F8",
+    "captionActiveColor": "#F59E0B",
+    "texture": "hatch",
+    "textureAmount": 22,
+    "outline": "thin",
+    "shadow": "drop",
+    "titleAnimation": "wipe",
+    "captionAnimation": "highlight",
+    "titleShrink": "snap",
+    "captionEdge": "classic",
+    "source": "gemini",
+    "reason": "Las mayúsculas arquitectónicas con trama sutil de planos técnicos y el contraste entre blanco fluorescente y ámbar dorado evocan la ingeniería subterránea, la señalética del metro y las bóvedas ocultas del Nueva York de 1999."
+  },
+  "clips": [
+    {
+      "id": "vc-1797206840549-0",
+      "rank": 1,
+      "title": "The Secret Silver and Gold Vault Under the World Trade Center in 1999",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Combina el misterio de una bóveda subterránea secreta en Nueva York con el giro inesperado de que había 80 veces más plata que oro justo debajo de un centro comercial.",
+      "structureMode": "continuous",
+      "startSec": 1119.59,
+      "endSec": 1208.84,
+      "durationSec": 89.3,
+      "hookBannerText": "NYC 1999: THE SECRET VAULT UNDER THE WTC",
+      "socialCaption": "In 1999, four floors beneath 4 World Trade Center in Lower Manhattan sat a heavily guarded ScotiaMocatta precious-metals depository. While it held over $230 million in bullion, the real shock wasn't the gold—it was more than 935 tons of silver stacked right below unknowing shoppers. What else was hidden across the six underground levels beneath the Twin Towers?",
+      "hashtags": "#TwinTowers #NewYork #SecretVault #UrbanHistory #HiddenHistory",
+      "pinnedComment": "🪙 Did you know nearly 1,000 tons of silver sat right beneath the World Trade Center shops?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "La bóveda secreta de plata y oro bajo el World Trade Center en 1999",
+          "hookBannerText": "NUEVA YORK 1999: LA BÓVEDA SECRETA BAJO EL WTC",
+          "socialCaption": "En 1999, cuatro pisos debajo del edificio 4 World Trade Center en Lower Manhattan, se escondía un depósito de metales preciosos fuertemente custodiado por ScotiaMocatta. Aunque guardaba más de 230 millones de dólares en lingotes, la mayor sorpresa no era el oro, sino más de 935 toneladas de plata apiladas en secreto. ¿Qué otras estructuras ocultas operaban cada noche en los seis niveles subterráneos bajo las Torres Gemelas?",
+          "hashtags": "#TorresGemelas #NuevaYork #BovedaSecreta #HistoriaUrbana #DatosHistoricos",
+          "pinnedComment": "🪙 ¿Te imaginabas que había casi mil toneladas de plata escondidas debajo de las tiendas del World Trade Center?"
+        },
+        "en": {
+          "title": "The Secret Silver and Gold Vault Under the World Trade Center in 1999",
+          "hookBannerText": "NYC 1999: THE SECRET VAULT UNDER THE WTC",
+          "socialCaption": "In 1999, four floors beneath 4 World Trade Center in Lower Manhattan sat a heavily guarded ScotiaMocatta precious-metals depository. While it held over $230 million in bullion, the real shock wasn't the gold—it was more than 935 tons of silver stacked right below unknowing shoppers. What else was hidden across the six underground levels beneath the Twin Towers?",
+          "hashtags": "#TwinTowers #NewYork #SecretVault #UrbanHistory #HiddenHistory",
+          "pinnedComment": "🪙 Did you know nearly 1,000 tons of silver sat right beneath the World Trade Center shops?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797206840550-1",
+      "rank": 2,
+      "title": "Pouring Concrete Around Active 60-Year-Old Trains Under the WTC",
+      "viralityScore": 96,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Tiene una tensión narrativa inmediata: construir un muro impermeable alrededor de túneles de hierro de 60 años sin detener ni un solo tren de pasajeros.",
+      "structureMode": "continuous",
+      "startSec": 637.96,
+      "endSec": 716.65,
+      "durationSec": 78.7,
+      "hookBannerText": "WTC 1968: SEALING CONCRETE AROUND MOVING TRAINS",
+      "socialCaption": "During the late-1960s World Trade Center excavation in Lower Manhattan, two active 60-year-old cast-iron PATH rail tunnels cut straight through the pit. With shutting down the line out of the question, crews poured concrete directly against the curved tunnel tops while commuters rode to work. How did this feat become Lower Manhattan's hidden front door for 67,000 daily riders in 1999?",
+      "hashtags": "#SubwayHistory #MasterEngineering #NewYork #ImpossibleBuilds #TransitHistory",
+      "pinnedComment": "🚇 Would you have felt comfortable riding that train while crews poured wet concrete right onto the tunnel roof?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Cómo sellaron con hormigón trenes en marcha bajo el World Trade Center",
+          "hookBannerText": "WTC 1968: HORMIGÓN ALREDEDOR DE TRENES EN MARCHA",
+          "socialCaption": "Durante la excavación del World Trade Center en Lower Manhattan a finales de los años 60, dos túneles activos de hierro fundido del tren PATH atravesaban justo el medio del pozo. Como cerrar esa conexión interestatal estaba descartado, los obreros vertieron hormigón directamente sobre los túneles mientras los pasajeros iban a trabajar. ¿Cómo se transformó esa obra en la puerta oculta de 67,000 viajeros diarios en 1999?",
+          "hashtags": "#TrenesSubterraneos #IngenieriaMaestra #NuevaYork #ObrasImposibles #HistoriaTecnica",
+          "pinnedComment": "🚇 ¿Te habrías sentido tranquilo viajando en ese tren mientras vertían hormigón justo encima de tu cabeza?"
+        },
+        "en": {
+          "title": "Pouring Concrete Around Active 60-Year-Old Trains Under the WTC",
+          "hookBannerText": "WTC 1968: SEALING CONCRETE AROUND MOVING TRAINS",
+          "socialCaption": "During the late-1960s World Trade Center excavation in Lower Manhattan, two active 60-year-old cast-iron PATH rail tunnels cut straight through the pit. With shutting down the line out of the question, crews poured concrete directly against the curved tunnel tops while commuters rode to work. How did this feat become Lower Manhattan's hidden front door for 67,000 daily riders in 1999?",
+          "hashtags": "#SubwayHistory #MasterEngineering #NewYork #ImpossibleBuilds #TransitHistory",
+          "pinnedComment": "🚇 Would you have felt comfortable riding that train while crews poured wet concrete right onto the tunnel roof?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797206840550-2",
+      "rank": 3,
+      "title": "The WTC Bathtub: How Liquid Clay Held Back the Hudson River",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Explica de forma visual y fascinante una proeza de ingeniería contraintuitiva: usar lodo líquido para sostener la tierra y crear un muro impermeable gigante.",
+      "structureMode": "continuous",
+      "startSec": 454.67,
+      "endSec": 592.06,
+      "durationSec": 83.5,
+      "segments": [
+        {
+          "startSec": 454.67,
+          "endSec": 487.07
+        },
+        {
+          "startSec": 505.67,
+          "endSec": 540.22
+        },
+        {
+          "startSec": 575.5,
+          "endSec": 592.06
+        }
+      ],
+      "hookBannerText": "WTC 1967: THE LIQUID CLAY THAT STOPPED THE HUDSON",
+      "socialCaption": "Between 1967 and 1968, World Trade Center engineers in New York built a massive underground concrete basin nicknamed the Bathtub to keep the Hudson River out. They dug 158 narrow panels filled with dense bentonite slurry that held the soft earth upright without wooden shoring, then displaced it from below with wet concrete. How did they seal that wall around active commuter trains?",
+      "hashtags": "#ExtremeEngineering #HudsonRiver #UndergroundWall #HistoricArchitecture #BuildingScience",
+      "pinnedComment": "🧱 What blows your mind more: that the Bathtub enclosed 70% of the site, or that liquid clay held up the earth?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "La Bañera del World Trade Center: el muro de barro que frenó al Hudson",
+          "hookBannerText": "WTC 1967: EL MURO DE BARRO QUE FRENÓ AL RÍO HUDSON",
+          "socialCaption": "Entre 1967 y 1968, los ingenieros del World Trade Center en Nueva York construyeron un gigantesco recinto subterráneo apodado la Bañera para mantener afuera al río Hudson. Cavaron 158 zanjas estrechas llenándolas de lodo denso de bentonita que sostenía la tierra sin madera, antes de desplazarlo con hormigón líquido desde el fondo. ¿Cómo lograron después sellar ese muro gigante alrededor de trenes que seguían en movimiento?",
+          "hashtags": "#IngenieriaExtrema #RioHudson #MuroSubterraneo #ArquitecturaHistorica #CienciaAplicada",
+          "pinnedComment": "🧱 ¿Qué te parece más increíble: que la Bañera rodeara el 70% del complejo o que usaran lodo líquido para sostener la tierra?"
+        },
+        "en": {
+          "title": "The WTC Bathtub: How Liquid Clay Held Back the Hudson River",
+          "hookBannerText": "WTC 1967: THE LIQUID CLAY THAT STOPPED THE HUDSON",
+          "socialCaption": "Between 1967 and 1968, World Trade Center engineers in New York built a massive underground concrete basin nicknamed the Bathtub to keep the Hudson River out. They dug 158 narrow panels filled with dense bentonite slurry that held the soft earth upright without wooden shoring, then displaced it from below with wet concrete. How did they seal that wall around active commuter trains?",
+          "hashtags": "#ExtremeEngineering #HudsonRiver #UndergroundWall #HistoricArchitecture #BuildingScience",
+          "pinnedComment": "🧱 What blows your mind more: that the Bathtub enclosed 70% of the site, or that liquid clay held up the earth?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797206840550-3",
+      "rank": 4,
+      "title": "The Empty Floodgate Pockets Hidden Under the World Trade Center",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Mezcla ingeniería nocturna colosal (enfriar rascacielos con agua del Hudson) con un detalle inquietante y poco conocido: huecos para compuertas de inundación que quedaron vacíos.",
+      "structureMode": "continuous",
+      "startSec": 1298.29,
+      "endSec": 1390.64,
+      "durationSec": 82.6,
+      "segments": [
+        {
+          "startSec": 1298.29,
+          "endSec": 1324.53
+        },
+        {
+          "startSec": 1334.31,
+          "endSec": 1390.64
+        }
+      ],
+      "hookBannerText": "WTC AT MIDNIGHT: THE FLOODGATES NEVER INSTALLED",
+      "socialCaption": "At midnight in 1999 on Level B-6 beneath the World Trade Center, the Central Refrigeration Plant drew Hudson River water through a 17,800-pound valve to cool the towers. Yet inspection records revealed an eerie detail: concrete pockets for flood-control doors were cast into the wall, but no doors were ever installed because they endangered PATH trains. How did crews keep the six-level basin dry every night?",
+      "hashtags": "#MidnightEngineering #HiddenSecrets #HudsonRiver #HistoryFacts #UrbanInfrastructure",
+      "pinnedComment": "🌊 Did you know the Twin Towers pumped water straight from the Hudson River to cool the buildings?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Las compuertas contra inundaciones que nunca se instalaron en el WTC",
+          "hookBannerText": "WTC A MEDIANOCHE: LAS COMPUERTAS QUE NUNCA SE PUSIERON",
+          "socialCaption": "A medianoche en 1999, en el nivel B-6 bajo el World Trade Center, la Central Refrigeration Plant bombeaba agua del río Hudson a través de una válvula de 17,800 libras para enfriar las torres. Sin embargo, los registros de inspección revelaban una curiosidad: el muro tenía huecos de hormigón para compuertas contra inundaciones que jamás se instalaron por riesgo para los trenes PATH. ¿Cómo lograban mantener secos esos seis niveles noche tras noche?",
+          "hashtags": "#IngenieriaNocturna #SecretosOcultos #RioHudson #CuriosidadesHistoricas #InfraestructuraUrbana",
+          "pinnedComment": "🌊 ¿Sabías que las Torres Gemelas usaban agua del propio río Hudson para su sistema de aire acondicionado?"
+        },
+        "en": {
+          "title": "The Empty Floodgate Pockets Hidden Under the World Trade Center",
+          "hookBannerText": "WTC AT MIDNIGHT: THE FLOODGATES NEVER INSTALLED",
+          "socialCaption": "At midnight in 1999 on Level B-6 beneath the World Trade Center, the Central Refrigeration Plant drew Hudson River water through a 17,800-pound valve to cool the towers. Yet inspection records revealed an eerie detail: concrete pockets for flood-control doors were cast into the wall, but no doors were ever installed because they endangered PATH trains. How did crews keep the six-level basin dry every night?",
+          "hashtags": "#MidnightEngineering #HiddenSecrets #HudsonRiver #HistoryFacts #UrbanInfrastructure",
+          "pinnedComment": "🌊 Did you know the Twin Towers pumped water straight from the Hudson River to cool the buildings?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797206840550-4",
+      "rank": 5,
+      "title": "Why the World Trade Center Was Built on Sunken Ships and Mud",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Revela un dato geológico impactante sobre Manhattan: el terreno era basura y barcos hundidos, y excavarlo normalmente habría derrumbado los edificios vecinos.",
+      "structureMode": "continuous",
+      "startSec": 327.13,
+      "endSec": 409.3,
+      "durationSec": 82.2,
+      "hookBannerText": "MANHATTAN 1965: DIGGING HERE COULD SINK THE CITY",
+      "socialCaption": "In 1965, engineers planning the World Trade Center in Lower Manhattan discovered that the ground under West Street wasn't solid rock, but waterlogged 1790–1850 landfill packed with old ship hulls. Pumping out the groundwater the usual way would have cracked and tilted surrounding historic blocks. How did they carve six dry stories out of river mud without collapsing the neighborhood?",
+      "hashtags": "#CivilEngineering #ModernHistory #LowerManhattan #MegaProjects #UrbanLegends",
+      "pinnedComment": "🏗️ Did you know much of western Lower Manhattan sits on 19th-century landfill and abandoned ship hulls?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Por qué el World Trade Center se construyó sobre barcos hundidos",
+          "hookBannerText": "MANHATTAN 1965: EXCAVAR AQUÍ HABRÍA HUNDIDO LA CIUDAD",
+          "socialCaption": "En 1965, los ingenieros que planificaban el World Trade Center en Lower Manhattan descubrieron que el terreno bajo West Street no era roca sólida, sino relleno artificial de 1790 a 1850 lleno de barcos abandonados y agua a solo dos metros. Bombear esa agua habría secado el suelo bajo los bloques históricos vecinos, provocando grietas y derrumbes en toda la zona. ¿Cómo lograron cavar seis pisos subterráneos sin hundir Manhattan?",
+          "hashtags": "#IngenieriaCivil #HistoriaModerna #LowerManhattan #ConstruccionEpica #RascacielosFamosos",
+          "pinnedComment": "🏗️ ¿Sabías que gran parte del oeste de Lower Manhattan está construida sobre barcos abandonados y relleno del siglo XIX?"
+        },
+        "en": {
+          "title": "Why the World Trade Center Was Built on Sunken Ships and Mud",
+          "hookBannerText": "MANHATTAN 1965: DIGGING HERE COULD SINK THE CITY",
+          "socialCaption": "In 1965, engineers planning the World Trade Center in Lower Manhattan discovered that the ground under West Street wasn't solid rock, but waterlogged 1790–1850 landfill packed with old ship hulls. Pumping out the groundwater the usual way would have cracked and tilted surrounding historic blocks. How did they carve six dry stories out of river mud without collapsing the neighborhood?",
+          "hashtags": "#CivilEngineering #ModernHistory #LowerManhattan #MegaProjects #UrbanLegends",
+          "pinnedComment": "🏗️ Did you know much of western Lower Manhattan sits on 19th-century landfill and abandoned ship hulls?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797206840550-5",
+      "rank": 6,
+      "title": "The $900-a-Square-Foot Underground Mall Beneath the Twin Towers",
+      "viralityScore": 92,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Despierta nostalgia de los años 90 y asombro económico al mostrar una calle comercial subterránea con 80 tiendas que era una de las más rentables de Estados Unidos.",
+      "structureMode": "continuous",
+      "startSec": 954.27,
+      "endSec": 1038.13,
+      "durationSec": 83.9,
+      "hookBannerText": "WTC 1999: AMERICA'S MOST LUCRATIVE INDOOR STREET",
+      "socialCaption": "In 1999, directly beneath New York's Austin J. Tobin Plaza ran The Mall at the World Trade Center, a 427,000-square-foot indoor street lined with roughly 80 shops. With tens of thousands of salaried commuters passing through twice a day, it achieved around $900 in sales per square foot. What multimillion-dollar secret was hidden just a few floors below those display windows?",
+      "hashtags": "#NinetiesNostalgia #ShoppingMall #UrbanLife #RetailHistory #HiddenManhattan",
+      "pinnedComment": "🛍️ Which classic 1990s store from this underground mall do you miss the most?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "El centro comercial subterráneo de 900 dólares por pie bajo el WTC",
+          "hookBannerText": "WTC 1999: EL MALL SUBTERRÁNEO MÁS RENTABLE DE EE. UU.",
+          "socialCaption": "En 1999, justo debajo de la Austin J. Tobin Plaza en Nueva York, operaba The Mall at the World Trade Center, una calle interior de 427,000 pies cuadrados con unas 80 tiendas. Gracias a decenas de miles de oficinistas que pasaban dos veces al día, facturaba unos 900 dólares por pie cuadrado, entre los más exitosos del país. ¿Qué secreto financiero multimillonario se ocultaba apenas unos pisos debajo de esas vitrinas?",
+          "hashtags": "#AñosNoventa #CentroComercial #VidaUrbana #HistoriaEconomica #ManhattanOculto",
+          "pinnedComment": "🛍️ ¿Recuerdas alguna de estas tiendas clásicas de los años 90 como Borders o la tienda de Warner Bros.?"
+        },
+        "en": {
+          "title": "The $900-a-Square-Foot Underground Mall Beneath the Twin Towers",
+          "hookBannerText": "WTC 1999: AMERICA'S MOST LUCRATIVE INDOOR STREET",
+          "socialCaption": "In 1999, directly beneath New York's Austin J. Tobin Plaza ran The Mall at the World Trade Center, a 427,000-square-foot indoor street lined with roughly 80 shops. With tens of thousands of salaried commuters passing through twice a day, it achieved around $900 in sales per square foot. What multimillion-dollar secret was hidden just a few floors below those display windows?",
+          "hashtags": "#NinetiesNostalgia #ShoppingMall #UrbanLife #RetailHistory #HiddenManhattan",
+          "pinnedComment": "🛍️ Which classic 1990s store from this underground mall do you miss the most?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797206840550-6",
+      "rank": 7,
+      "title": "250,000 People a Day Walking Over 6 Hidden Floors at the 1999 WTC",
+      "viralityScore": 91,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Captura la escala humana y el ritmo hipnótico de la hora pico en 1999, contrastando el bullicio cotidiano con la infraestructura invisible bajo los pies.",
+      "structureMode": "continuous",
+      "startSec": 762.89,
+      "endSec": 867.86,
+      "durationSec": 72.2,
+      "segments": [
+        {
+          "startSec": 762.89,
+          "endSec": 792.29
+        },
+        {
+          "startSec": 825.1,
+          "endSec": 867.86
+        }
+      ],
+      "hookBannerText": "RUSH HOUR 1999: 250,000 PEOPLE NEVER SEEING THE SKY",
+      "socialCaption": "Every weekday morning in 1999 beneath New York's World Trade Center, 11 subway and PATH rail routes converged into a single subterranean crossroads. An estimated 50,000 workers and up to 200,000 daily visitors flowed through its climate-controlled corridors without ever opening an umbrella or noticing the six levels humming below. What happened down there when the crowds vanished at midnight?",
+      "hashtags": "#RushHour #UndergroundCity #NewYorkSubway #DailyLife #LivingHistory",
+      "pinnedComment": "☕ Would you enjoy commuting through an underground climate-controlled city where you never need an umbrella?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "250,000 personas al día sobre 6 pisos ocultos en el WTC de 1999",
+          "hookBannerText": "HORA PICO 1999: 250,000 PERSONAS SIN VER EL CIELO",
+          "socialCaption": "Cada mañana laboral de 1999 en el World Trade Center de Nueva York, 11 rutas de metro y trenes PATH convergían en un solo cruce subterráneo. De allí emergían unos 50,000 trabajadores y hasta 200,000 visitantes diarios que cruzaban sus pasillos climatizados sin sacar jamás un paraguas ni notar los seis niveles bajo sus zapatos. ¿Cómo era el turno nocturno cuando esas 250,000 personas desaparecían?",
+          "hashtags": "#HoraPico #CiudadSubterranea #MetroNuevaYork #VidaCotidiana #HistoriaViva",
+          "pinnedComment": "☕ ¿Te gustaría trabajar en una ciudad subterránea climatizada donde nunca necesitas paraguas para llegar a la oficina?"
+        },
+        "en": {
+          "title": "250,000 People a Day Walking Over 6 Hidden Floors at the 1999 WTC",
+          "hookBannerText": "RUSH HOUR 1999: 250,000 PEOPLE NEVER SEEING THE SKY",
+          "socialCaption": "Every weekday morning in 1999 beneath New York's World Trade Center, 11 subway and PATH rail routes converged into a single subterranean crossroads. An estimated 50,000 workers and up to 200,000 daily visitors flowed through its climate-controlled corridors without ever opening an umbrella or noticing the six levels humming below. What happened down there when the crowds vanished at midnight?",
+          "hashtags": "#RushHour #UndergroundCity #NewYorkSubway #DailyLife #LivingHistory",
+          "pinnedComment": "☕ Would you enjoy commuting through an underground climate-controlled city where you never need an umbrella?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
