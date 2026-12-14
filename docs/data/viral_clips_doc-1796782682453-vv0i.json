@@ -5,12 +5,12 @@
   "selectedClipAt": 1797206840603,
   "youtubeUrl": "https://youtu.be/0Q_8zFdgZfk",
   "docStyle": {
-    "titleFont": "staatliches",
+    "titleFont": "bebas_neue",
     "captionFont": "barlow_condensed",
-    "titleColor": "#F0F4F8",
-    "titleAccentColor": "#F59E0B",
-    "captionColor": "#F0F4F8",
-    "captionActiveColor": "#F59E0B",
+    "titleColor": "#F2EFE9",
+    "titleAccentColor": "#E0A83B",
+    "captionColor": "#F2EFE9",
+    "captionActiveColor": "#E0A83B",
     "texture": "ink",
     "textureAmount": 22,
     "outline": "thin",
@@ -19,8 +19,8 @@
     "captionAnimation": "highlight",
     "titleShrink": "snap",
     "captionEdge": "classic",
-    "source": "manual",
-    "reason": ""
+    "source": "gemini",
+    "reason": "Tipografía moderna y técnica de ingeniería urbana del siglo XX con tonos acero oscuro, concreto claro y oro de bóveda que reflejan el contraste entre el subsuelo industrial y la ciudad oculta bajo las Torres Gemelas en 1999."
   },
   "clipSpeed": 1.1,
   "clips": [
