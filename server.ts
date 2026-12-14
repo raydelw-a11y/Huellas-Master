@@ -31388,8 +31388,9 @@ async function renderViralClipMp4Internal(params: {
       });
     });
     fs.renameSync(encodingFilePath, outputFilePath);
-    // The clip's cover as an image of its own beside the video (12/12/2026): upright 8K, same name as the clip
-    if (coverPngPath && fs.existsSync(coverPngPath)) {
+    // The clip's cover as an image of its own beside the video (12/12/2026): upright 8K, same name as the clip.
+    // Not wanted any more (user, 12/13/2026: "ya no necesitamos que se guarde la portada en un archivo aparte")
+    if (VIRAL_SEPARATE_THUMB_8K && coverPngPath && fs.existsSync(coverPngPath)) {
       const thumb = viralThumb8kPathFor(outputFilePath);
       if (await writeViralThumb8k(coverPngPath, thumb)) thumb8kPath = thumb;
     }
@@ -31446,6 +31447,8 @@ async function renderViralClipMp4Internal(params: {
   };
 }
 
+/** The cover saved as an image of its own beside each clip and trailer: off since 12/13/2026 (the user's choice) */
+const VIRAL_SEPARATE_THUMB_8K = false;
 /** Where a saved clip's (or trailer's) cover goes as an image of its own: beside the video, with its name. */
 function viralThumb8kPathFor(videoPath: string): string {
   return `${videoPath.replace(/\.[a-z0-9]+$/i, '')}_Miniatura_8K.jpg`;
@@ -33990,7 +33993,9 @@ async function saveViralTrailerToFolder(tid: string): Promise<{ savedInDocFolder
     const native = path.join(coverDir, 'elegida_8k.jpg');
     const coverName = path.basename(String(state.coverUrl || '').split('?')[0] || 'auto.png');
     const coverPng = [path.join(coverDir, coverName), path.join(coverDir, 'auto.png')].find((f) => fs.existsSync(f)) || '';
-    if (state.cover && fs.existsSync(native)) {
+    if (!VIRAL_SEPARATE_THUMB_8K) {
+      // (no image of its own any more: see VIRAL_SEPARATE_THUMB_8K)
+    } else if (state.cover && fs.existsSync(native)) {
       fs.copyFileSync(native, target);
       thumb8k = target;
     } else if (coverPng && (await writeViralThumb8k(coverPng, target))) {
