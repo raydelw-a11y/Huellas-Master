@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-14T23:52:10.077Z",
-    "updatedAt": "2026-12-14T23:58:06.836Z",
+    "updatedAt": "2026-12-14T23:58:50.543Z",
     "topic": "Video Cubano 1910",
     "typology": "",
     "historicalTime": "Año 1910",
@@ -5322,7 +5322,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Delicate felt parlor piano and warm solo cello tracing the quiet comfort of brewing coffee] [01:15 Soft classical guitar countermelody and gentle wooden flute resonance in the lower register] [02:00 Subtle Emotional Swell with tender sustained low strings accompanying the brief morning prayer] [02:32 Gentle 3s Fade-Out Outro]\n[End - 2:35]",
         "stylePrompt": "1910 Havana domestic chamber score, intimate felt upright piano, warm expressive solo cello, delicate nylon-string classical guitar, breathy low-register wooden concert flute, deep mellow upright bass, tender, devotional, unhurried morning ritual, 62 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por un silencio musical de 45 segundos (06:00 - 06:45) colocado estratégicamente sobre la repisa con la vela gastada y la estampa de la Virgen de la Caridad (Clip 25), la música entra con intimidad devota para envolver el ritual del café (Clip 34) y la oración breve antes de salir a la calle (Clip 24).",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_03_The_Ritual_of_Morning_Coffee.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797292542011-4",
