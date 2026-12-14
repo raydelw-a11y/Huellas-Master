@@ -4991,7 +4991,7 @@ ${cleanText}`;
         /per\s+minute|Please\s+retry\s+in\s+[0-9]+(?:\.[0-9]+)?\s*s|limit:\s*10\b/i.test(errMsg);
       const isDailyHardCap =
         !isPerMinuteQuota &&
-        /per_day|RequestsPerDay|GenerateRequestsPerDay/i.test(errMsg);
+        /per_day|RequestsPerDay|GenerateRequestsPerDay|spend(?:ing)?\s+cap/i.test(errMsg);
 
       if (isDailyHardCap) {
         // This key is done for today: the next one (another Google project, its own cap) takes over
@@ -5000,7 +5000,7 @@ ${cleanText}`;
         const nextAi = nextKey ? geminiClientForKey(nextKey.key) : null;
         if (nextKey && nextAi) {
           console.warn(
-            `[Gemini TTS] La clave ${ttsKey?.position || 1} de ${nextKey.total} llegó a su límite diario; sigue la clave ${nextKey.position}.`
+            `[Gemini TTS] La clave ${ttsKey?.position || 1} de ${nextKey.total} llegó a su límite (diario o de gasto mensual); sigue la clave ${nextKey.position}.`
           );
           ttsKey = nextKey;
           ai = nextAi;

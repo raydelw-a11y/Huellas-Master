@@ -6212,14 +6212,14 @@ ${segText}`;
           /per\s+minute|Please\s+retry\s+in\s+[0-9]+(?:\.[0-9]+)?\s*s|limit:\s*10\b/i.test(errMsg);
         const isDailyHardCap =
           !isPerMinuteQuota &&
-          /per_day|RequestsPerDay|GenerateRequestsPerDay/i.test(errMsg);
+          /per_day|RequestsPerDay|GenerateRequestsPerDay|spend(?:ing)?\s+cap/i.test(errMsg);
 
         if (isDailyHardCap) {
           // This key is done for today: the next one takes over and the same block is asked again
           markBrowserTtsKeyCapped(ttsKey.key);
           const nextKey = pickBrowserTtsKey();
           if (nextKey) {
-            console.warn(`[VoxFlow Client] La clave ${ttsKey.position} de ${ttsKey.total} llegó a su límite diario; sigue la clave ${nextKey.position}.`);
+            console.warn(`[VoxFlow Client] La clave ${ttsKey.position} de ${ttsKey.total} llegó a su límite (diario o de gasto mensual); sigue la clave ${nextKey.position}.`);
             if (params.onProgress) {
               params.onProgress(
                 `🔑 La clave ${ttsKey.position} llegó a su límite diario: el bloque ${blockNum}/${totalTextBlocks} sigue con la clave ${nextKey.position} de ${nextKey.total}...`
