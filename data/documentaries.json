@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-13T19:44:42.463Z",
-    "updatedAt": "2026-12-14T01:14:01.633Z",
+    "updatedAt": "2026-12-14T01:14:53.728Z",
     "topic": "Ep. 14 Homo Sapiens : Neandertales",
     "typology": "",
     "historicalTime": "Hace 40.000 años",
@@ -1536,7 +1536,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:20 Agile low pizzicato cello and soft wooden percussion shifting gradually into warm bowed strings]\n[00:52 Tender, deeply human solo cello melody with gentle low-register Paleolithic bone flute]\n[01:24 Subtle Emotional Swell with lush low-mid chamber strings and soft resonant stone chimes honoring mammoth ivory rings and red ochre]\n[01:47 Gentle 3s Fade-Out Outro]\n[End - 1:50]",
         "stylePrompt": "40,000 BCE Paleolithic humanity and discovery documentary score, warm expressive solo cello, subtle low pizzicato strings transitioning into lush low-mid chamber strings, soft breathy Paleolithic bone flute, delicate muted limestone lithophones, warm felt piano undertones, 68 BPM, empathetic, wondrous, deeply human revelation, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por el silencio de 48 segundos (03:59 - 04:47) de la asfixia acústica y la caza con lanzas, esta pista arranca con la agilidad de los arcos de madera (Clip 37) y evoluciona hacia una melodía cálida y profundamente humana que desarma prejuicios al mostrar el cuidado del anciano de La Chapelle-aux-Saints (Clip 43), el encuentro entre ambas especies y el arte en marfil y ocre rojo (Clip 49). Sale en 06:37 para abrir 40 segundos de silencio íntimo (06:37 - 07:17) donde se desmonta la hipótesis del conflicto excluyente y se revela el hallazgo de ADN intacto en los huesos pioneros (Clips 72 y 73).",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_03_Red_Ochre_and_the_Elder_of_La_Chapelle.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797210752966-4",
