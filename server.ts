@@ -92,6 +92,8 @@ import {
   paragraphCutsFromWords,
   silencesOfPcm16,
   slicePcm16AtCuts,
+  sentenceGapPointsFromWords,
+  insertSilencePcm16,
 } from './src/utils/ttsParagraphCuts';
 import { buildSegmentAss, resolveExportFont, type ExportHookConfig } from './server/exportOverlayAss';
 import {
@@ -5086,16 +5088,14 @@ function convertWavToMp3(wavPath: string, mp3Path: string): Promise<boolean> {
 }
 
 /**
- * A take of several paragraphs cut back into its paragraphs (src/utils/ttsParagraphCuts.ts): the word aligner says
- * where each paragraph ends and the cut goes on the silence found there. Spanish only (the aligner's language).
+ * The words of a take as the word aligner hears them against its script text ([text, start, end, breakFlag], see
+ * src/utils/ttsParagraphCuts.ts). Spanish or English (the aligner's two models).
  */
-async function cutTtsTakeAtParagraphsOnServer(
+async function alignTtsTakeWordsOnServer(
   pcm: Buffer,
-  paragraphs: string[],
-  /** Narration language: English takes are cut with the English model. */
-  language: 'es' | 'en' = 'es'
-): Promise<{ pieces: Buffer[]; cuts: Array<{ start: number; end: number }>; anchorHitRate: number } | { error: string }> {
-  if (paragraphs.length <= 1) return { pieces: [pcm], cuts: [], anchorHitRate: 1 };
+  scriptText: string,
+  language: 'es' | 'en'
+): Promise<{ words: any[]; anchorHitRate: number } | { error: string }> {
   const tmpBase = path.join(os.tmpdir(), `huellas_tts_cut_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
   const tmpWav = `${tmpBase}.wav`;
   const tmpTxt = `${tmpBase}.txt`;
@@ -5109,7 +5109,7 @@ async function cutTtsTakeAtParagraphsOnServer(
     if (language === 'en' && !useEnglish) return { error: 'falta el modelo inglés del alineador' };
     const modelDir = useEnglish ? englishModelDir : spanishModelDir;
     fs.writeFileSync(tmpWav, pcmToWav(pcm, 24000));
-    fs.writeFileSync(tmpTxt, joinParagraphsForTake(paragraphs), 'utf8');
+    fs.writeFileSync(tmpTxt, scriptText, 'utf8');
     await runExecFileAsync(
       pythonBin,
       [
@@ -5129,12 +5129,7 @@ async function cutTtsTakeAtParagraphsOnServer(
     const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf8'));
     const hit = Number(parsed?.anchorHitRate) || 0;
     if (!Array.isArray(parsed?.words) || parsed.words.length === 0) return { error: 'el alineador no devolvió palabras' };
-    if (hit < 0.8) return { error: `el alineador solo reconoció el ${Math.round(hit * 100)} % de las palabras` };
-    const found = paragraphCutsFromWords(parsed.words, paragraphs.length, silencesOfPcm16(pcm, 24000));
-    if ('error' in found) return found;
-    const pieces = slicePcm16AtCuts(pcm, 24000, found.cuts).map((u) => Buffer.from(u.buffer, u.byteOffset, u.byteLength));
-    if (pieces.some((b) => b.length < 24000)) return { error: 'un párrafo quedó con menos de medio segundo de voz' };
-    return { pieces, cuts: found.cuts, anchorHitRate: hit };
+    return { words: parsed.words, anchorHitRate: hit };
   } catch (e: any) {
     return { error: String(e?.message || e || 'no se pudo alinear').slice(0, 240) };
   } finally {
@@ -5145,6 +5140,64 @@ async function cutTtsTakeAtParagraphsOnServer(
     }
   }
 }
+
+/**
+ * A take of several paragraphs cut back into its paragraphs (src/utils/ttsParagraphCuts.ts): the word aligner says
+ * where each paragraph ends and the cut goes on the silence found there.
+ */
+async function cutTtsTakeAtParagraphsOnServer(
+  pcm: Buffer,
+  paragraphs: string[],
+  /** Narration language: English takes are cut with the English model. */
+  language: 'es' | 'en' = 'es'
+): Promise<{ pieces: Buffer[]; cuts: Array<{ start: number; end: number }>; anchorHitRate: number } | { error: string }> {
+  if (paragraphs.length <= 1) return { pieces: [pcm], cuts: [], anchorHitRate: 1 };
+  const aligned = await alignTtsTakeWordsOnServer(pcm, joinParagraphsForTake(paragraphs), language);
+  if ('error' in aligned) return aligned;
+  const hit = aligned.anchorHitRate;
+  if (hit < 0.8) return { error: `el alineador solo reconoció el ${Math.round(hit * 100)} % de las palabras` };
+  const found = paragraphCutsFromWords(aligned.words, paragraphs.length, silencesOfPcm16(pcm, 24000));
+  if ('error' in found) return found;
+  const pieces = slicePcm16AtCuts(pcm, 24000, found.cuts).map((u) => Buffer.from(u.buffer, u.byteOffset, u.byteLength));
+  if (pieces.some((b) => b.length < 24000)) return { error: 'un párrafo quedó con menos de medio segundo de voz' };
+  return { pieces, cuts: found.cuts, anchorHitRate: hit };
+}
+
+/**
+ * Where one paragraph's audio gets the extra silence after each of its sentences (ENGLISH_SENTENCE_GAP_SEC): an
+ * empty list when it has one sentence or the aligner cannot tell (the paragraph then stays as recorded).
+ */
+async function sentenceGapPointsOnServer(pcm: Buffer, paragraph: string, language: 'es' | 'en'): Promise<number[]> {
+  // (one sentence: nothing to widen, and no aligner run)
+  if (!/[.!?…:]["'”’)\]]*\s+\S/.test(String(paragraph || '').trim())) return [];
+  const aligned = await alignTtsTakeWordsOnServer(pcm, joinParagraphsForTake([paragraph]), language);
+  if ('error' in aligned) {
+    console.warn(`[TTS Frases] Sin silencio extra en un párrafo (${aligned.error}).`);
+    return [];
+  }
+  if (aligned.anchorHitRate < 0.8) {
+    console.warn(`[TTS Frases] Sin silencio extra en un párrafo (el alineador reconoció el ${Math.round(aligned.anchorHitRate * 100)} %).`);
+    return [];
+  }
+  return sentenceGapPointsFromWords(aligned.words, silencesOfPcm16(pcm, 24000));
+}
+
+// The page records the voice itself when it runs from GitHub Pages: for an English narration it sends each
+// paragraph's audio here to know where its sentences end (seconds; the page inserts the silence itself).
+app.post('/api/tts/sentence-gaps', async (req, res) => {
+  try {
+    const paragraph = String(req.body?.paragraph || '');
+    const b64 = String(req.body?.pcmBase64 || '');
+    if (!paragraph.trim() || b64.length < 1000) {
+      res.status(400).json({ ok: false, error: 'Faltan el audio o el párrafo.' });
+      return;
+    }
+    const points = await sentenceGapPointsOnServer(Buffer.from(b64, 'base64'), paragraph, req.body?.language === 'en' ? 'en' : 'es');
+    res.json({ ok: true, points });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudieron calcular las frases.' });
+  }
+});
 
 // The page records the voice itself when it runs from GitHub Pages; it sends each take of several paragraphs
 // here to know where to cut it (24 kHz 16-bit mono PCM in base64).
@@ -5256,6 +5309,8 @@ app.post('/api/tts', async (req, res) => {
       targetDurationSeconds,
       docContext,
     } = req.body;
+    // English narration of a documentary: extra silence after each sentence (src/utils/ttsParagraphCuts.ts)
+    const sentenceGapSec = Math.max(0, Math.min(1.5, Number(req.body?.sentenceGapSec) || 0));
 
     if (!text || typeof text !== 'string' || !text.trim()) {
       res.status(400).json({ error: 'El texto del guion es requerido para generar la locución.' });
@@ -5395,6 +5450,7 @@ app.post('/api/tts', async (req, res) => {
       }
       const pcmBuffers: Buffer[] = [];
       let runningSec = 0;
+      let sentenceGapsAdded = 0;
       // The pause after the opening slogan reaches the next clip, so the story never starts over the slogan's scene
       const sloganPause = openingSloganPausePlan(docContext, segments);
       for (let segIdx = 0; segIdx < segments.length; segIdx++) {
@@ -5423,6 +5479,14 @@ app.post('/api/tts', async (req, res) => {
             rawPcm = extractPcmFromWav(result.buffer);
             markDone(1, result.reused);
           }
+          if (sentenceGapSec > 0) {
+            const points = await sentenceGapPointsOnServer(rawPcm, seg.text, /^en/i.test(String(language || '')) ? 'en' : 'es');
+            if (points.length) {
+              const widened = insertSilencePcm16(rawPcm, 24000, points, sentenceGapSec);
+              rawPcm = Buffer.from(widened.buffer, widened.byteOffset, widened.byteLength);
+              sentenceGapsAdded += points.length;
+            }
+          }
           const pcm = applyMicroFade(rawPcm, 288);
           pcmBuffers.push(pcm);
           const dSec = Number((pcm.length / 48000).toFixed(3));
@@ -5438,6 +5502,9 @@ app.post('/api/tts', async (req, res) => {
       }
       buffer = pcmToWav(Buffer.concat(pcmBuffers), 24000);
       providerUsed = `${providerUsed} (${pauseCount} Pausas · ${totalPauseSec.toFixed(1)}s)`;
+      if (sentenceGapSec > 0) {
+        console.log(`[TTS Frases] ${sentenceGapsAdded} silencios de ${sentenceGapSec}s entre frases (${(sentenceGapsAdded * sentenceGapSec).toFixed(1)}s más de voz).`);
+      }
     }
 
     const wordCount = cleanedScriptForTts

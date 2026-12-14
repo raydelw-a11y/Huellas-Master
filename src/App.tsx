@@ -227,6 +227,7 @@ import {
   usesNeutralGraphics,
 } from './utils/docLanguage';
 import { withMemberFooter } from './utils/memberFooter';
+import { ENGLISH_SENTENCE_GAP_SEC } from './utils/ttsParagraphCuts';
 import PrimaryLanguageSelector from './components/PrimaryLanguageSelector';
 
 // The brand-safety rewording rules are Spanish ("mortal" -> "letal"...): English documentaries get their own rule
@@ -323,7 +324,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:33 PM - 12/13/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:42 PM - 12/13/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -17195,6 +17196,32 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
    * Where the Mac says a recording of several paragraphs must be cut (one silence per paragraph break). null = it
    * could not tell with certainty; it throws when the Mac does not answer.
    */
+  /** Where the sentences of one paragraph's audio end, from the Mac's word aligner (seconds; [] = it cannot tell) */
+  const sentenceGapPointsOnMac = async (base: string, pcm: Uint8Array, paragraph: string): Promise<number[]> => {
+    let binary = '';
+    for (let i = 0; i < pcm.byteLength; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, Array.from(pcm.subarray(i, i + 0x8000)));
+    }
+    const ctl = new AbortController();
+    const timer = window.setTimeout(() => ctl.abort(), 90000);
+    try {
+      const res = await fetch(`${base}/api/tts/sentence-gaps`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pcmBase64: btoa(binary), paragraph, language: 'en' }),
+        signal: ctl.signal,
+      });
+      if (!(res.headers.get('content-type') || '').includes('application/json')) {
+        throw new Error('La Mac no respondió a las frases.');
+      }
+      const j = await res.json();
+      if (res.status === 401 || res.status >= 500) throw new Error(j?.error || 'La Mac no pudo calcular las frases.');
+      return Array.isArray(j?.points) ? j.points.map(Number).filter((n: number) => Number.isFinite(n)) : [];
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
   const cutTtsTakeOnMac = async (
     base: string,
     pcm: Uint8Array,
@@ -18419,6 +18446,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       alert('Escribe o pega primero el texto del guion para generar la voz.');
       return;
     }
+    // English documentary narration: extra silence after each sentence, so the dubbed languages have room (12/14/2026)
+    const englishSentenceGapSec = isFullDocScript && isDocEnglish(activeDoc) ? ENGLISH_SENTENCE_GAP_SEC : 0;
 
     if (isFullDocScript && sanitizedScript !== (activeDoc.voiceoverScript || '').trim()) {
       updateActiveDoc({ voiceoverScript: sanitizedScript });
@@ -18484,6 +18513,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               language: activeDoc.selectedLanguage || 'es-la',
               consistencyMode: true,
               label: labelTitle || getVoiceoverAudioName(activeDoc.title),
+              ...(englishSentenceGapSec ? { sentenceGapSec: englishSentenceGapSec } : {}),
               ...(isFullDocScript
                 ? {
                     targetDurationSeconds: activeDoc.targetDurationSeconds,
@@ -18551,6 +18581,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           onProgress: (msg) => setTtsProgressMsg(msg),
           // With the Mac on, several paragraphs go in one recording and the Mac says where to cut them
           ...(macCutBase ? { cutTakeAtParagraphs: (pcm, paragraphs) => cutTtsTakeOnMac(macCutBase, pcm, paragraphs) } : {}),
+          // (English narration: the Mac also says where each sentence ends, for the extra silence)
+          ...(macCutBase && englishSentenceGapSec
+            ? {
+                sentenceGapSec: englishSentenceGapSec,
+                sentenceGapPoints: (pcm: Uint8Array, paragraph: string) => sentenceGapPointsOnMac(macCutBase, pcm, paragraph),
+              }
+            : {}),
         });
       }
 

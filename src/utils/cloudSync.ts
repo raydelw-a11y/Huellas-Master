@@ -72,7 +72,7 @@ import {
   cleanMasterWavEmbeddedC2paInPlace,
   trimDuplicatedTakeInPcm,
 } from './geminiTtsAudioClean';
-import { groupTtsSegments, joinParagraphsForTake, slicePcm16AtCuts, type TtsSegmentGroup } from './ttsParagraphCuts';
+import { groupTtsSegments, joinParagraphsForTake, slicePcm16AtCuts, insertSilencePcm16, type TtsSegmentGroup } from './ttsParagraphCuts';
 import { HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './hdBadge';
 import { isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from './docLanguage';
 import {
@@ -6010,6 +6010,13 @@ export async function synthesizeTtsClientSide(params: {
    * it (Mac off) every paragraph is its own request, as before.
    */
   cutTakeAtParagraphs?: (pcm: Uint8Array, paragraphs: string[]) => Promise<Array<{ start: number; end: number }> | null>;
+  /**
+   * English narration of a documentary (src/utils/ttsParagraphCuts.ts): seconds of extra silence after each sentence,
+   * and the Mac's answer to where a paragraph's sentences end (it throws when the Mac cannot be reached; the voice
+   * then goes on without the extra silence).
+   */
+  sentenceGapSec?: number;
+  sentenceGapPoints?: (pcm: Uint8Array, paragraph: string) => Promise<number[]>;
 }): Promise<TTSRecord & { audioBlob?: Blob }> {
   if (getBrowserTtsKeys().length === 0) {
     throw new Error('Configura primero tu Gemini API Key para generar audio TTS.');
@@ -6317,6 +6324,7 @@ ${segText}`;
   const cutPieces = new Map<number, Uint8Array>();
   // The pause after the opening slogan reaches the next clip, so the story never starts over the slogan's scene
   const sloganPause = openingSloganPausePlan(params.docContext, segments);
+  let sentenceGapsOn = Number(params.sentenceGapSec) > 0;
   for (let idx = 0; idx < segments.length; idx++) {
     const seg = segments[idx];
     if (seg.type === 'pause' && seg.duration) {
@@ -6363,6 +6371,15 @@ ${segText}`;
       } else {
         currentTextBlock++;
         pcmResults[idx] = await synthOneSegment(seg.text, currentTextBlock);
+      }
+      if (sentenceGapsOn && params.sentenceGapPoints) {
+        try {
+          const points = await params.sentenceGapPoints(pcmResults[idx], seg.text);
+          if (points.length) pcmResults[idx] = insertSilencePcm16(pcmResults[idx], 24000, points, Number(params.sentenceGapSec));
+        } catch {
+          // The Mac stopped answering: the rest of the voice keeps the narrator's own pauses
+          sentenceGapsOn = false;
+        }
       }
     } else {
       pcmResults[idx] = new Uint8Array(0);
