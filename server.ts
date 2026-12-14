@@ -68,6 +68,8 @@ import {
   viralSourceSecToClipSec,
   computeViralPieceHolds,
   computeViralPictureRuns,
+  isViralNoPictureScene,
+  viralRunStretchFilter,
   buildViralLocalWords,
   buildViralCaptionChunks,
   viralCaptionMaxChars,
@@ -31203,16 +31205,17 @@ async function renderViralClipMp4Internal(params: {
     // said) or a moment after it starts: that scene then flashed by for under a second. The voice is left as
     // it is and the picture of the neighbouring scene is held over that moment instead.
     let pieceSceneCuts: number[] = [];
+    let pieceNoPicture: Array<{ start: number; end: number }> = [];
     try {
-      pieceSceneCuts = docId
-        ? (viralRecipeInfoFor(docId)?.slots || []).filter((sl) => sl.dur > 0).map((sl) => Number(sl.start))
-        : [];
+      const recipeInfo = docId ? viralRecipeInfoFor(docId) : null;
+      pieceSceneCuts = (recipeInfo?.slots || []).filter((sl) => sl.dur > 0).map((sl) => Number(sl.start));
+      pieceNoPicture = viralNoPictureRanges(recipeInfo);
     } catch {}
     // Since 12/09/2026, a stretch with its sound in parts (see the exporter's viralStemsPath): the picture cuts
     // once per change of scene and never inside one (computeViralPictureRuns), the voice is cut at the pieces,
     // the music plays on without a jump and each scene's own sound goes with its picture (viralStemsSoundFilters)
     const stems = sourceIsViralMaster && sourceHasAudio ? viralStemsForRender(params.viralStems) : null;
-    const pictureRuns = stems ? computeViralPictureRuns(cuts.parts, pieceSceneCuts) : [];
+    const pictureRuns = stems ? computeViralPictureRuns(cuts.parts, pieceSceneCuts, pieceNoPicture) : [];
     const n = stems ? pictureRuns.length : cuts.parts.length;
     if (stems) {
       const runMaster = pictureRuns.map((r) => ({
@@ -31222,11 +31225,10 @@ async function renderViralClipMp4Internal(params: {
       }));
       runMaster.forEach((r, i) => {
         inputArgs.push('-ss', r.masterStart.toFixed(3), '-t', r.playable.toFixed(3), '-i', sourceVideoPath);
-        const hold = r.dur - r.playable;
         chains.push(
-          `[${i}:v]setpts=PTS-STARTPTS${
-            hold > 0.001 ? `,tpad=stop_mode=clone:stop_duration=${hold.toFixed(3)}` : ''
-          },trim=duration=${r.dur.toFixed(3)},setpts=PTS-STARTPTS[v${i}]`
+          `[${i}:v]setpts=PTS-STARTPTS${viralRunStretchFilter(r.dur, r.playable)},trim=duration=${r.dur.toFixed(
+            3
+          )},setpts=PTS-STARTPTS[v${i}]`
         );
         concatIn += `[v${i}]`;
       });
@@ -32445,6 +32447,21 @@ function applyViralNarrationSync(docId: string, body: any): ViralSceneSyncReport
 }
 
 /** The documentary's recipe with what a stretch is checked against (worked out once per saved recipe). */
+/**
+ * Stretches of the documentary's timeline whose picture never goes into a viral clip or its preview: the 16:9
+ * title cards (isViralNoPictureScene). The voice over them stays; the neighbouring scenes cover the picture.
+ */
+function viralNoPictureRanges(info: ViralRecipeInfo | null | undefined): Array<{ start: number; end: number }> {
+  if (!info) return [];
+  const clips: any[] = Array.isArray(info.recipe?.body?.clips) ? info.recipe.body.clips : [];
+  const out: Array<{ start: number; end: number }> = [];
+  info.slots.forEach((sl, i) => {
+    if (sl.dur > 0 && !sl.isIntro && !sl.isOutro && isViralNoPictureScene(clips[i])) {
+      out.push({ start: Number(sl.start), end: Number(sl.start) + Number(sl.dur) });
+    }
+  });
+  return out;
+}
 function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   if (!docId) return null;
   const file = viralMasterFiles(docId).recipe;
@@ -33236,10 +33253,19 @@ function viralPreviewCutPlan(t: ViralTramoMeta, parts: RenderTimeRange[]) {
     });
 }
 function viralPreviewCutFor(t: ViralTramoMeta, parts: RenderTimeRange[]): ViralPreviewCut | null {
-  if (parts.length < 2) return null;
+  // A title card inside the clip (see viralNoPictureRanges) needs its own file too, even for a single piece
+  let noPicture: Array<{ start: number; end: number }> = [];
+  try {
+    noPicture = t.sound === 'stems' ? viralNoPictureRanges(viralRecipeInfoFor(t.docId)) : [];
+  } catch {}
+  const coversNoPicture = parts.some((p) => noPicture.some((r) => r.start < p.end && r.end > p.start));
+  if (parts.length < 2 && !coversNoPicture) return null;
   const hash = crypto
     .createHash('sha1')
-    .update(parts.map((p) => `${p.start.toFixed(3)}-${p.end.toFixed(3)}`).join(','))
+    .update(
+      parts.map((p) => `${p.start.toFixed(3)}-${p.end.toFixed(3)}`).join(',') +
+        (coversNoPicture ? `|sin-rotulos:${noPicture.map((r) => r.start.toFixed(2)).join(',')}` : '')
+    )
     .digest('hex')
     .slice(0, 12);
   const key = `${t.id}__cut_${hash}`;
@@ -33272,7 +33298,7 @@ function viralPreviewCutFor(t: ViralTramoMeta, parts: RenderTimeRange[]): ViralP
     try {
       sceneCuts = (viralRecipeInfoFor(t.docId)?.slots || []).filter((sl) => sl.dur > 0).map((sl) => Number(sl.start));
     } catch {}
-    const runs = computeViralPictureRuns(clipParts, sceneCuts);
+    const runs = computeViralPictureRuns(clipParts, sceneCuts, noPicture);
     // (on whole frames, so the picture lasts exactly what the sound does)
     const runsOnFrames = runs.map((r, i) => {
       const a = Math.round(r.clipStart * fps) / fps;
@@ -33283,11 +33309,10 @@ function viralPreviewCutFor(t: ViralTramoMeta, parts: RenderTimeRange[]): ViralP
       return { dur, playable, masterStart: timelineToMasterTime(srcStart, skip) };
     });
     runsOnFrames.forEach((r, i) => {
-      const hold = r.dur - r.playable;
       filters.push(
-        `[0:v]trim=start=${r.masterStart.toFixed(4)}:end=${(r.masterStart + r.playable).toFixed(4)},setpts=PTS-STARTPTS${
-          hold > 0.001 ? `,tpad=stop_mode=clone:stop_duration=${hold.toFixed(4)}` : ''
-        },trim=duration=${r.dur.toFixed(4)},setpts=PTS-STARTPTS[v${i}]`
+        `[0:v]trim=start=${r.masterStart.toFixed(4)}:end=${(r.masterStart + r.playable).toFixed(
+          4
+        )},setpts=PTS-STARTPTS${viralRunStretchFilter(r.dur, r.playable)},trim=duration=${r.dur.toFixed(4)},setpts=PTS-STARTPTS[v${i}]`
       );
     });
     filters.push(`${runsOnFrames.map((_, i) => `[v${i}]`).join('')}concat=n=${runsOnFrames.length}:v=1:a=0[v]`);
@@ -33380,7 +33405,19 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], as
   // scene), and on an iPhone in any case (its jumps froze the video)
   const wantCut = !!t && (t.sound === 'stems' || tight);
   const cut = wantCut && t ? viralPreviewCutFor(t, normalizeViralParts(parts)) : null;
-  const cutPending = wantCut && !cut && normalizeViralParts(parts).length >= 2;
+  const cutPending =
+    wantCut &&
+    !cut &&
+    (normalizeViralParts(parts).length >= 2 ||
+      (t?.sound === 'stems' &&
+        (() => {
+          try {
+            const np = viralNoPictureRanges(viralRecipeInfoFor(docId));
+            return normalizeViralParts(parts).some((p) => np.some((r) => r.start < p.end && r.end > p.start));
+          } catch {
+            return false;
+          }
+        })()));
   const idle = !ask && !requested && !t && st.state !== 'no_recipe' && st.state !== 'error';
   return {
     state: idle
@@ -34013,6 +34050,8 @@ function viralTrailerSceneFiles(doc: any): { here: Map<number, string>; away: Ma
     const n = Number(c?.clipNumber);
     const name = String(c?.videoSavedFileName || '');
     if (!(n > 0) || !name) continue;
+    // A 16:9 title card (a phrase across the whole width) never goes into a 9:16 trailer (12/14/2026)
+    if (isViralNoPictureScene(c)) continue;
     const f = path.join(clipsDir, name);
     if (viralTrailerFileHere(f)) here.set(n, f);
     else if (fs.existsSync(f) || fs.existsSync(path.join(clipsDir, `.${name}.icloud`))) away.set(n, f);

@@ -217,9 +217,23 @@ export interface ViralPictureRun {
   hold: number;
 }
 export const VIRAL_MIN_SHOT_SEC = 1.05;
+/**
+ * Scenes of the documentary whose picture does not serve a 9:16 clip (12/14/2026, the user's rule): a 16:9 title
+ * card with a phrase across the whole width (the CapCut imports cut them from the final video as
+ * «NN_Escena_del_video_final_(…)_titulo_<Frase>.mp4»), or a scene marked by hand with `viralNoPicture`. The voice
+ * over them is kept; the neighbouring scenes' picture covers that moment (computeViralPictureRuns).
+ */
+export const VIRAL_NO_PICTURE_FILE_RE = /(?:^|[_\s-])(?:titulo|r[oó]tulo|title[_\s-]?card)(?:[_\s.-]|$)/i;
+export function isViralNoPictureScene(c: { fileName?: unknown; videoSavedFileName?: unknown; viralNoPicture?: unknown } | null | undefined): boolean {
+  if (!c) return false;
+  if (c.viralNoPicture === true) return true;
+  return VIRAL_NO_PICTURE_FILE_RE.test(String(c.fileName || c.videoSavedFileName || ''));
+}
 export function computeViralPictureRuns(
   parts: Array<{ srcStart: number; dur: number; clipStart: number }>,
-  sceneCuts: number[]
+  sceneCuts: number[],
+  /** Stretches of the documentary's timeline (whole scenes) whose picture is never shown in a viral clip */
+  noPictureRanges: Array<{ start: number; end: number }> = []
 ): ViralPictureRun[] {
   if (parts.length === 0) return [];
   const cuts = sceneCuts.filter((c) => Number.isFinite(c)).sort((a, b) => a - b);
@@ -250,6 +264,66 @@ export function computeViralPictureRuns(
   }
   runs[0].a = 0;
   const srcStartOf = (r: Run) => Math.max(0, sceneStart(r.scene), r.anchorSrc - (r.anchorT - r.a));
+  // A title card (see isViralNoPictureScene) is never shown: the scene before plays on as long as it has picture,
+  // and the scene after starts that much earlier (from its own beginning) for the rest; the voice is not touched.
+  // Only when it has no usable neighbour at all is it left on screen.
+  const isNoPicture = (k: number) => {
+    const a = sceneStart(k);
+    return noPictureRanges.some((r) => a >= r.start - 0.05 && a < r.end - 0.05);
+  };
+  if (noPictureRanges.length > 0) {
+    for (;;) {
+      const idx = runs.findIndex((r) => isNoPicture(r.scene));
+      if (idx < 0) break;
+      const r = runs[idx];
+      const prev = runs[idx - 1] && !isNoPicture(runs[idx - 1].scene) ? runs[idx - 1] : null;
+      const next = runs[idx + 1] && !isNoPicture(runs[idx + 1].scene) ? runs[idx + 1] : null;
+      if (!prev && !next) {
+        // its neighbour is another title card: that one is covered first, then this one is looked at again
+        const otherIdx = runs.findIndex((x, i) => i !== idx && isNoPicture(x.scene) && ((runs[i - 1] && !isNoPicture(runs[i - 1].scene)) || (runs[i + 1] && !isNoPicture(runs[i + 1].scene))));
+        if (otherIdx < 0) break;
+        const o = runs[otherIdx];
+        runs.splice(otherIdx, 1);
+        const p2 = runs[otherIdx - 1];
+        const n2 = runs[otherIdx];
+        if (p2 && !isNoPicture(p2.scene)) {
+          p2.b = o.b;
+          p2.anchorSrc = Math.max(sceneStart(p2.scene), Math.min(srcStartOf(p2), sceneEnd(p2.scene) - (p2.b - p2.a)));
+          p2.anchorT = p2.a;
+        } else if (n2) n2.a = o.a;
+        continue;
+      }
+      const d = r.b - r.a;
+      const lenOf = (k: number) => Math.max(0, sceneEnd(k) - sceneStart(k));
+      // The scene before may show its picture from earlier in its own shot (it then runs a little ahead of the
+      // voice, as inside any scene); the scene after starts from its own beginning
+      const reanchorPrev = (p: Run) => {
+        const want = Math.max(sceneStart(p.scene), Math.min(srcStartOf(p), sceneEnd(p.scene) - (p.b - p.a)));
+        p.anchorT = p.a;
+        p.anchorSrc = want;
+      };
+      if (prev && next) {
+        const needPrev = r.a - prev.a;
+        const needNext = next.b - next.a;
+        const lenPrev = Number.isFinite(lenOf(prev.scene)) ? lenOf(prev.scene) : needPrev + d;
+        const lenNext = Number.isFinite(lenOf(next.scene)) ? lenOf(next.scene) : needNext + d;
+        const roomPrev = lenPrev - needPrev;
+        const roomNext = lenNext - needNext;
+        let x: number;
+        if (roomPrev + roomNext >= d) x = Math.max(d - Math.max(0, roomNext), Math.min(Math.max(0, roomPrev), d));
+        // not enough picture on either side: both stretch alike (the consumers slow such a run down)
+        else x = ((needNext + d) * lenPrev - needPrev * lenNext) / Math.max(0.001, lenPrev + lenNext);
+        x = Math.max(0, Math.min(d, x));
+        prev.b = r.a + x;
+        next.a = r.a + x;
+        reanchorPrev(prev);
+      } else if (prev) {
+        prev.b = r.b;
+        reanchorPrev(prev);
+      } else if (next) next.a = r.a;
+      runs.splice(idx, 1);
+    }
+  }
   // A scene on screen for under a second is not cut to: a neighbour takes its moment
   while (runs.length > 1) {
     let idx = -1;
@@ -282,6 +356,21 @@ export function computeViralPictureRuns(
       hold: Number(Math.max(0, dur - playable).toFixed(4)),
     };
   });
+}
+
+/**
+ * Filter for a picture run that has less picture than time (`playable` < `dur`): up to 1.6 times slower (a calm
+ * camera instead of a frozen frame, 12/14/2026), and only what is still missing then waits on its last frame.
+ * A tiny gap (under a quarter of a second) is held as before. Goes right after the input's own setpts.
+ */
+export const VIRAL_RUN_MAX_SLOWDOWN = 1.6;
+export function viralRunStretchFilter(dur: number, playable: number): string {
+  const hold = dur - playable;
+  if (!(hold > 0.001)) return '';
+  if (hold < 0.25 || !(playable > 0.04)) return `,tpad=stop_mode=clone:stop_duration=${hold.toFixed(4)}`;
+  const factor = Math.min(VIRAL_RUN_MAX_SLOWDOWN, dur / playable);
+  const rest = dur - playable * factor;
+  return `,setpts=${factor.toFixed(5)}*PTS${rest > 0.001 ? `,tpad=stop_mode=clone:stop_duration=${rest.toFixed(4)}` : ''}`;
 }
 
 /**
