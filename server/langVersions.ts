@@ -2177,8 +2177,23 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   };
 
-  // One voice at a time (the daily quota and the 10-per-minute limit are shared with the Spanish voice)
-  let voiceChain: Promise<any> = Promise.resolve();
+  // Voices recorded at once (12/13/2026: the voice keys allow 1,000 calls a minute, so two languages record side
+  // by side, each one asking for up to TAKES_AT_ONCE takes in parallel; the cutting and mixing stays on this Mac)
+  const VOICE_LANGS_AT_ONCE = 2;
+  const TAKES_AT_ONCE = 4;
+  let voiceSlotsBusy = 0;
+  const voiceSlotWaiters: Array<() => void> = [];
+  const takeVoiceSlot = async () => {
+    while (voiceSlotsBusy >= VOICE_LANGS_AT_ONCE) await new Promise<void>((r) => voiceSlotWaiters.push(r));
+    voiceSlotsBusy++;
+    let freed = false;
+    return () => {
+      if (freed) return;
+      freed = true;
+      voiceSlotsBusy--;
+      voiceSlotWaiters.shift()?.();
+    };
+  };
 
   /**
    * Paragraphs that do not fit their room in the video even at the fastest tempo (spoken Japanese runs longer than
@@ -2259,12 +2274,45 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     let cutsMade = 0;
     let cutsMissed = 0;
     let cutsByWords = 0;
-    const wait = voiceChain;
-    let release: () => void = () => {};
-    voiceChain = new Promise<void>((r) => (release = r));
     job.step = 'Esperando a que termine otra voz…';
-    await wait.catch(() => null);
+    const release = await takeVoiceSlot();
     try {
+      // The missing takes are asked for first, TAKES_AT_ONCE at a time; the loop below then finds them kept and
+      // cuts and places them one after another, as before
+      const missing = preview ? [] : blocks.filter((b) => !takeIsKept(b.takeFile));
+      if (missing.length) {
+        let next = 0;
+        let recorded = 0;
+        let firstError: any = null;
+        job.step = `Grabando la voz en ${lang.name}: ${missing.length} grabaciones, ${Math.min(TAKES_AT_ONCE, missing.length)} a la vez…`;
+        const worker = async () => {
+          while (!job.cancel && !firstError && next < missing.length) {
+            const block = missing[next++];
+            try {
+              const esWords = block.parts.reduce((n, p) => n + p.seg.sentences.reduce((k, s) => k + wordCount(s.text), 0), 0);
+              const result = await deps.synthesize({
+                text: block.text,
+                voice,
+                style,
+                speed,
+                language: lang.code,
+                languageInstruction: lang.ttsInstruction,
+                paceWordCount: Math.round(esWords * (block.parts.length > 1 ? 1.15 : 1)),
+              });
+              const tmp = `${block.takeFile}.${process.pid}.${next}.tmp`;
+              fs.writeFileSync(tmp, result.buffer);
+              fs.renameSync(tmp, block.takeFile);
+              recorded++;
+              job.step = `Grabando la voz en ${lang.name}: ${recorded} de ${missing.length} grabaciones listas (${TAKES_AT_ONCE} a la vez)…`;
+            } catch (e) {
+              firstError = firstError || e;
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(TAKES_AT_ONCE, missing.length) }, worker));
+        if (job.cancel) throw new Error('Cancelado.');
+        if (firstError) throw firstError;
+      }
       for (let bi = 0; bi < blocks.length; bi++) {
         const block = blocks[bi];
         if (job.cancel) throw new Error('Cancelado.');
@@ -3249,8 +3297,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const geminiLine = (async () => {
       for (const step of b.steps.filter((s) => s.kind !== 'voice')) await doStep(step, 'gemini');
     })();
-    const voiceLine = (async () => {
-      for (const step of b.steps.filter((s) => s.kind === 'voice')) {
+    const voiceQueue = b.steps.filter((s) => s.kind === 'voice');
+    const voiceWorker = async () => {
+      for (let step = voiceQueue.shift(); step; step = voiceQueue.shift()) {
         if (b.cancel || stopped.voice) break;
         // Its translation first (the subtitles of the same language ask Gemini for it), then the music and effects
         const srt = b.steps.find((s) => s.lang === step.lang && s.kind === 'srt');
@@ -3263,7 +3312,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         }
         await doStep(step, 'voice');
       }
-    })();
+    };
+    const voiceLine = Promise.all(Array.from({ length: VOICE_LANGS_AT_ONCE }, voiceWorker));
     await Promise.all([geminiLine, voiceLine]);
     b.finishedAt = Date.now();
     const failed = b.steps.find((s) => s.status === 'error');
