@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-13T19:44:42.463Z",
-    "updatedAt": "2026-12-14T01:13:15.080Z",
+    "updatedAt": "2026-12-14T01:14:01.633Z",
     "topic": "Ep. 14 Homo Sapiens : Neandertales",
     "typology": "",
     "historicalTime": "Hace 40.000 años",
@@ -1521,7 +1521,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:18 Steady, heavy low cello ostinato and muffled mammoth-hide percussion mirroring relentless metabolic effort]\n[00:50 Sparse resonant cave lithophones and low wooden hum beneath sustained dark violas]\n[01:14 Subtle Emotional Swell with warm low-mid strings contrasting thick furs against tailored hooded garments]\n[01:33 Gentle 3s Fade-Out Outro]\n[End - 1:36]",
         "stylePrompt": "40,000 BCE Upper Paleolithic survival documentary score, heavy rhythmic low cello ostinato, deep contrabass sustain, muffled mammoth-hide frame drum pulse, resonant cave stone lithophones, subtle low wooden drone, 74 BPM, rugged, relentless, earthy survival tension, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Entra tras una pausa sin música de 40 segundos (01:43 - 02:23) justo cuando el relato revela el costo energético de 5.500 calorías diarias de la musculatura neandertal (Clips 19 y 22) y el contraste entre pieles gruesas y prendas a medida (Clips 70 y 28). Se apaga exactamente en 03:59 para ceder paso a un silencio musical de 48 segundos (03:59 - 04:47) que subraya literalmente la \"asfixia acústica\" del hielo (Clip 31) y el enfrentamiento cuerpo a cuerpo con la megafauna (Clip 34) usando solo Foley natural.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_02_Five_Thousand_Five_Hundred_Calories_of_Frost.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797210752966-3",
