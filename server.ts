@@ -264,7 +264,7 @@ import { newClipId } from './src/sync/core/clipNumbers';
 import { DocTombstones } from './server/docTombstones';
 // Document store (sync plan P1): compare mode (P1.2) and the store itself (P1.3, server/docStore/liveDocs.ts decides at
 // boot which file is live and whether the store is authoritative; design p1.3-design.md §1-§5).
-import { currentRequestCtx, originFromCtx, originMiddleware } from './server/docStore/origin';
+import { currentRequestCtx, originFromCtx, originMiddleware, runAsActor } from './server/docStore/origin';
 import { runBootstrap, startCompareMode } from './server/docStore/wiring';
 import { LiveDocs, type GuardStep, type WriteCtx } from './server/docStore/liveDocs';
 import { registerDocRoutes } from './server/docRoutes';
@@ -2051,6 +2051,9 @@ function clearGitHubPushPending() {
   } catch {}
 }
 function scheduleGitHubPush() {
+  // §12: a server without the GitHub sync (sync.githubPush; a worktree by default, test mode without the fake GitHub)
+  // neither pushes nor leaves a pending marker
+  if (!liveDocs.githubPushEnabled()) return;
   if (githubPushTimer) clearTimeout(githubPushTimer);
   markGitHubPushPending();
   const waitMs = Math.max(2500, githubLastAutoPushAt + GITHUB_AUTO_PUSH_MIN_GAP_MS - Date.now());
@@ -2058,13 +2061,30 @@ function scheduleGitHubPush() {
     githubLastAutoPushAt = Date.now();
     syncDocumentariesWithGitHubServer(false)
       .then((r) => {
+        // J20: failed pushes are counted (github-push-failing after 3 in a row or a marker older than 15 min)
+        liveDocs.noteGitHubPushResult({ synced: Boolean(r?.synced), error: r?.error });
         if (r?.synced) clearGitHubPushPending();
       })
-      .catch((e) => console.warn('[CloudSync] Auto push warning:', e?.message || e));
+      .catch((e) => {
+        liveDocs.noteGitHubPushResult({ synced: false, error: String(e?.message || e) });
+        console.warn('[CloudSync] Auto push warning:', e?.message || e);
+      });
   }, waitMs);
 }
 
+/** J20: the HTTP status of the last Contents-API read (undefined: no answer), for the github-unreadable alert. */
+let lastGitHubShaReadStatus: number | undefined;
+const loggedGitHubShaReadFailures = new Set<string>();
+/** A failed Contents-API read is logged once per HTTP status (or once for «no answer»), never on every tick. */
+function logGitHubShaReadFailureOnce(status: number | undefined, detail = '') {
+  const key = status === undefined ? 'sin respuesta' : `HTTP ${status}`;
+  if (loggedGitHubShaReadFailures.has(key)) return;
+  loggedGitHubShaReadFailures.add(key);
+  console.warn(`[CloudSync] No se pudo leer la versión de data/documentaries.json en GitHub: ${key}${detail ? ` (${detail})` : ''}`);
+}
+
 async function getServerGitHubFileSha(filePath: string, token: string): Promise<string | null> {
+  lastGitHubShaReadStatus = undefined;
   try {
     const dirPath = filePath.includes('/') ? filePath.split('/').slice(0, -1).join('/') : '';
     const fileName = filePath.split('/').pop() || filePath;
@@ -2075,13 +2095,19 @@ async function getServerGitHubFileSha(filePath: string, token: string): Promise<
     };
     if (token) headers['Authorization'] = `token ${token}`;
     const res = await fetch(url, { headers });
-    if (!res.ok) return null;
+    lastGitHubShaReadStatus = res.status;
+    if (!res.ok) {
+      logGitHubShaReadFailureOnce(res.status);
+      return null;
+    }
     const items: any = await res.json();
     if (Array.isArray(items)) {
       const found = items.find((it: any) => it && it.name === fileName);
       return found?.sha || null;
     }
-  } catch {}
+  } catch (e: any) {
+    if (lastGitHubShaReadStatus === undefined) logGitHubShaReadFailureOnce(undefined, String(e?.message || e));
+  }
   return null;
 }
 
@@ -3163,6 +3189,8 @@ async function fetchRemoteDocsBlobFromTree(
   remoteTtsFiles: Set<string> | null;
   /** The data blob on GitHub is broken: it was kept in foreign/ and must be replaced by a push. */
   remoteUnreadable?: boolean;
+  /** The blob sha of the data/documentaries.json read (its tree entry), when a list was read (I6, R76, §7). */
+  dataBlobSha?: string;
 }> {
   const refRes = await fetch(
     `${GITHUB_REPO_API}/git/ref/heads/${GITHUB_BRANCH}?t=${Date.now()}`,
@@ -3203,8 +3231,8 @@ async function fetchRemoteDocsBlobFromTree(
     ? treeData.tree.find((t: any) => t?.path === 'data/documentaries.json' && t?.sha)
     : null;
   // Deleted documentaries published on GitHub (a delete made on GitHub Pages adds itself there): ingested here, so
-  // every pull and push sees them before merging.
-  ingestRemoteTombstones(await fetchRemoteTombstonesFromTree(treeData, token));
+  // every pull and push sees them before merging. (`on`: each delete is journaled with this head as its origin.)
+  ingestRemoteTombstones(await fetchRemoteTombstonesFromTree(treeData, token), latestCommitSha);
   let remoteTtsFiles: Set<string> | null = null;
   if (Array.isArray(treeData?.tree) && !treeData?.truncated) {
     remoteTtsFiles = new Set<string>();
@@ -3256,7 +3284,7 @@ async function fetchRemoteDocsBlobFromTree(
     console.error(`[CloudSync] GitHub data blob ${entry.sha} is unreadable (${parseError}); kept in foreign/, it will be replaced.`);
     return { latestCommitSha, baseTreeSha, remoteList: null, remoteRawText: null, remoteTtsFiles, remoteUnreadable: true };
   }
-  return { latestCommitSha, baseTreeSha, remoteList: parsed, remoteRawText, remoteTtsFiles };
+  return { latestCommitSha, baseTreeSha, remoteList: parsed, remoteRawText, remoteTtsFiles, dataBlobSha: String(entry.sha) };
 }
 /** Blob shas of data/documentaries.json on GitHub that did not parse, with the number of failed reads. */
 const unparseableRemoteBlobs = new Map<string, number>();
@@ -3315,15 +3343,27 @@ async function fetchRemoteTombstonesFromTree(treeData: any, token: string): Prom
   }
 }
 
-function ingestRemoteTombstones(remote: unknown | null) {
+function ingestRemoteTombstones(remote: unknown | null, headCommit: string | null = null) {
   if (!remote) return;
+  if (liveDocs.storeOn) {
+    // `on` (§6): deleted/ keeps the stored doc (read before its tombstone hides it), and each delete is journaled with
+    // GitHub's head as its origin (pending while writes are refused). No whole-list write.
+    const ingested = docTombstones.ingestRemote(remote, (id) => liveDocs.remoteTombstoneContent(id));
+    if (ingested.length > 0) {
+      liveDocs.recordRemoteTombstones(ingested, headCommit);
+      // Publishes the merged tombstones file with the next push, as before
+      if (liveDocs.docsCanWrite()) scheduleGitHubPush();
+    }
+    return;
+  }
   // The doc's content is read from the file directly (readDocumentaries already hides deleted ids).
   let current: any[] = [];
   try {
     current = docsFileGuard.read().list;
   } catch {}
   const added = docTombstones.ingestRemote(remote, (id) => current.find((d: any) => d?.id === id));
-  if (added.length > 0 && docsFileGuard.canWrite()) {
+  // (liveDocs.docsCanWrite(): the guard's own check, and false in a read-only fallback, §5)
+  if (added.length > 0 && liveDocs.docsCanWrite()) {
     // Drops them from documentaries.json now (readDocumentaries leaves them out); pushed with the next push.
     writeDocumentaries(readDocumentaries(), true);
     scheduleGitHubPush();
@@ -3457,14 +3497,25 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
   error?: string;
 }> {
   const runCore = async (): Promise<{ synced: boolean; total: number; error?: string }> => {
+    // §12: without the GitHub sync (sync.githubPush; a worktree by default) no token is read, nothing pulled or pushed
+    if (!liveDocs.githubPushEnabled()) {
+      return { synced: false, total: liveDocs.peekAll().length, error: 'sync.githubPush apagado' };
+    }
     const token = getLocalGitHubToken();
-    const initialLocalList = readDocumentaries();
+    // Read only (§4; never mutated): `on` counts the store's cached list; the legacy rows keep their full read, which
+    // also refreshes the docs file's health that the gate below checks
+    const initialLocalList = liveDocs.storeOn ? (liveDocs.peekAll() as any[]) : readDocumentaries();
     if (!token) {
       return { synced: false, total: initialLocalList.length, error: 'No GitHub token found' };
     }
-    // While documentaries.json cannot be read, GitHub is neither merged in nor sent the last good copy.
-    if (!docsFileGuard.canWrite()) {
-      return { synced: false, total: initialLocalList.length, error: 'documentaries.json unreadable' };
+    // While documentaries.json cannot be read, GitHub is neither merged in nor sent the last good copy (`on`: while
+    // writes are paused; liveDocs.docsCanWrite() is the guard's own check in the legacy rows, §5).
+    if (!liveDocs.docsCanWrite()) {
+      return {
+        synced: false,
+        total: initialLocalList.length,
+        error: liveDocs.storeOn ? 'escrituras en pausa' : 'documentaries.json unreadable',
+      };
     }
 
     const headers: Record<string, string> = {
@@ -3477,14 +3528,16 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
     if (pullFirst) {
       let mergedList = initialLocalList;
       try {
-        const { remoteList, remoteUnreadable } = await fetchRemoteDocsBlobFromTree(token, headers);
+        const { latestCommitSha, remoteList, remoteUnreadable, dataBlobSha } = await fetchRemoteDocsBlobFromTree(token, headers);
         if (remoteUnreadable) {
           // A broken data file on GitHub is replaced by this Mac's list (its bytes are in foreign/), even when
           // this Mac's list did not change since its last push.
           lastPushedGitHubJson = '';
           scheduleGitHubPush();
         }
-        if (Array.isArray(remoteList) && remoteList.length > 0) {
+        // I6 (J14, `on`): a head whose data is this Mac's own push is never merged back (a field cleared since then
+        // stays cleared) and is not recorded again
+        if (Array.isArray(remoteList) && remoteList.length > 0 && !liveDocs.isOwnPushBlob(dataBlobSha)) {
           if (remoteList.some((d: any) => docTombstones.has(d?.id))) {
             // GitHub still lists a deleted documentary (an old page pushed it): a push replaces that list.
             scheduleGitHubPush();
@@ -3492,10 +3545,13 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           const latestLocalList = readDocumentaries();
           mergedList = mergeServerDocumentariesLists(latestLocalList, remoteList);
           if (JSON.stringify(mergedList) !== JSON.stringify(latestLocalList)) {
-            if (!writeDocumentaries(mergedList, true)) {
+            // J23, J6: committed with GitHub's head as its origin; an unavailable doc is left out of the commit
+            if (!writeDocumentaries(mergedList, true, { ctx: liveDocs.githubPullCtx(latestCommitSha || '') })) {
               return { synced: false, total: latestLocalList.length, error: 'documentaries.json unreadable' };
             }
           }
+          // R76, J35 (`on`): every pulled head is recorded (its blob becomes known), also when the merge changed nothing
+          if (latestCommitSha && dataBlobSha) liveDocs.recordMainPull(latestCommitSha, dataBlobSha, liveDocs.seq());
           // Auto-heal GitHub if remote lost authored prompts that local disk still preserves
           const remoteById = new Map<string, any>();
           for (const rd of remoteList) {
@@ -3522,28 +3578,49 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
     // PULL-MERGE-PUSH CAS LOOP (max 3 attempts; fail-closed if remote cannot be read)
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const { latestCommitSha, baseTreeSha, remoteList, remoteRawText, remoteTtsFiles, remoteUnreadable } =
+        const { latestCommitSha, baseTreeSha, remoteList, remoteRawText, remoteTtsFiles, remoteUnreadable, dataBlobSha } =
           await fetchRemoteDocsBlobFromTree(token, headers);
         const latestLocalList = readDocumentaries();
         if (remoteUnreadable && latestLocalList.length === 0) {
           // Never replace a broken GitHub file with an empty list.
           return { synced: false, total: 0, error: 'GitHub data unreadable and the local list is empty' };
         }
+        // I6 (J14, `on`): GitHub's head is this Mac's own last push, so nothing is merged back; the PATCH below still
+        // takes that head as its parent (a concurrent Pages push makes it fail, and the next attempt merges that head).
+        const ownHead = liveDocs.isOwnPushBlob(dataBlobSha);
         let mergedList =
-          Array.isArray(remoteList) && remoteList.length > 0
+          !ownHead && Array.isArray(remoteList) && remoteList.length > 0
             ? mergeServerDocumentariesLists(latestLocalList, remoteList)
             : latestLocalList;
 
         if (JSON.stringify(mergedList) !== JSON.stringify(latestLocalList)) {
-          // GitHub gets the list as stored (after the guards), never values the guards refused.
-          const storedMerged = writeDocumentaries(mergedList, true);
+          // GitHub gets the list as stored (after the guards), never values the guards refused. J23, J6: committed with
+          // GitHub's head as its origin; an unavailable doc is left out of the commit.
+          const storedMerged = writeDocumentaries(mergedList, true, { ctx: liveDocs.githubPushMergeCtx(latestCommitSha || '') });
           if (!storedMerged) {
             return { synced: false, total: latestLocalList.length, error: 'documentaries.json unreadable' };
           }
           mergedList = storedMerged;
         }
+        // R76, J35 (`on`): the head this push merged is recorded before the first await, also when nothing changed
+        if (!ownHead && Array.isArray(remoteList) && remoteList.length > 0 && latestCommitSha && dataBlobSha) {
+          liveDocs.recordMainPull(latestCommitSha, dataBlobSha, liveDocs.seq());
+        }
+        // J6 (R77, R101, `on`): an unavailable doc goes up as main's copy (when not older) or as its last good bytes; with
+        // neither, the push waits (its pending marker then ages into github-push-failing, §13). Legacy: the same list.
+        const pushPlan = liveDocs.pushListFor(mergedList, Array.isArray(remoteList) ? remoteList : null);
+        if (pushPlan.mustPause) {
+          return {
+            synced: false,
+            total: mergedList.length,
+            error: 'un documental no disponible no tiene copia buena: la subida a GitHub espera',
+          };
+        }
+        mergedList = pushPlan.list;
 
         const jsonStr = buildPublicDocsJson(mergedList);
+        // R75: the store's seq when the pushed bytes were built
+        const seqAtBuild = liveDocs.seq();
         const tombstoneTreeEntries = await buildTombstonesTreeEntries(headers);
 
         // Voice files the documentaries point to that GitHub does not have yet (see above). A failed audio
@@ -3560,11 +3637,14 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           console.warn('[CloudSync] Voice audio upload warning:', voiceErr?.message || voiceErr);
         }
 
+        const remoteHasTheseDocs = Boolean(remoteRawText && remoteRawText.trim() === jsonStr.trim());
         const docsJsonUnchanged =
-          Boolean(remoteRawText && remoteRawText.trim() === jsonStr.trim()) ||
+          remoteHasTheseDocs ||
           (jsonStr === lastPushedGitHubJson && attempt === 1 && !remoteList?.length && !remoteUnreadable);
         if (docsJsonUnchanged && voiceTreeEntries.length === 0 && tombstoneTreeEntries.length === 0) {
           lastPushedGitHubJson = jsonStr;
+          // R75 (`on`): GitHub already holds these bytes (e.g. a PATCH whose answer was lost): its blob becomes known
+          if (remoteHasTheseDocs && dataBlobSha && !liveDocs.isKnownMainBlob(dataBlobSha)) liveDocs.addKnownBlob(dataBlobSha);
           return { synced: true, total: mergedList.length };
         }
 
@@ -3576,6 +3656,8 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           ...voiceTreeEntries,
           ...tombstoneTreeEntries,
         ];
+        /** The data blob this commit creates (R75), when the documentaries changed */
+        let pushedDocsBlobSha = '';
         if (!docsJsonUnchanged) {
           const blobRes = await fetch(
             `${GITHUB_REPO_API}/git/blobs`,
@@ -3593,6 +3675,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           if (!newBlobSha) {
             return { synced: false, total: mergedList.length, error: 'Blob create missing SHA' };
           }
+          pushedDocsBlobSha = String(newBlobSha);
           treeEntries.push(
             { path: 'data/documentaries.json', mode: '100644', type: 'blob', sha: newBlobSha },
             { path: 'docs/data/documentaries.json', mode: '100644', type: 'blob', sha: newBlobSha }
@@ -3654,6 +3737,10 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         );
         if (patchRes.ok) {
           lastPushedGitHubJson = jsonStr;
+          // R75 (`on`): the Mac's own push (never merged back, I6; never pulled, J31). A voice- or tombstones-only commit
+          // keeps GitHub's data blob, which holds these same bytes.
+          const ownDataBlob = pushedDocsBlobSha || (remoteHasTheseDocs ? dataBlobSha : '');
+          if (ownDataBlob) liveDocs.recordMainPush(String(newCommitData.sha), ownDataBlob, seqAtBuild);
           for (const e of tombstoneTreeEntries) remoteTombstonesShas[e.path] = e.sha;
           if (tombstoneTreeEntries.length > 0) lastIngestedRemoteTombstonesSha = tombstoneTreeEntries[0].sha;
           if (voiceTreeEntries.length > 0) {
@@ -3678,16 +3765,23 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         }
         return {
           synced: false,
-          total: readDocumentaries().length,
+          // (read only, §4: `on` counts the cached list; the legacy rows keep their read)
+          total: (liveDocs.storeOn ? liveDocs.peekAll() : readDocumentaries()).length,
           error: e?.message || 'Fail-closed error pushing to GitHub',
         };
       }
     }
-    return { synced: false, total: readDocumentaries().length, error: 'CAS retry limit exceeded' };
+    return {
+      synced: false,
+      total: (liveDocs.storeOn ? liveDocs.peekAll() : readDocumentaries()).length,
+      error: 'CAS retry limit exceeded',
+    };
   };
 
   const prev = githubSyncMutexPromise || Promise.resolve();
-  const current = prev.catch(() => null).then(() => runCore());
+  // J23: the whole sync runs as the server's GitHub job, never as the request or timer that awaited it (the two merge
+  // writes carry their own explicit GitHub origin)
+  const current = prev.catch(() => null).then(() => runAsActor('server:github', runCore));
   githubSyncMutexPromise = current;
   try {
     return await current;
@@ -19708,11 +19802,12 @@ async function runAutonomousClipsWatcherTick() {
 if (TEST_MODE) {
   testModeSkip('vigilante de clips 4K');
 } else {
+  // J23: the 4K runs the watcher starts write the docs as its own job
   setInterval(() => {
-    void runAutonomousClipsWatcherTick();
+    runAsActor('server:autonomous-watcher', () => void runAutonomousClipsWatcherTick());
   }, 3500);
   setTimeout(() => {
-    void runAutonomousClipsWatcherTick();
+    runAsActor('server:autonomous-watcher', () => void runAutonomousClipsWatcherTick());
   }, 2000);
 }
 
@@ -40643,7 +40738,8 @@ async function startRemoteMacRelayStream() {
           const lines = buffer.split(/\r?\n/);
           buffer = lines.pop() || '';
           for (const line of lines) {
-            handleIncomingRemoteRelayLine(line);
+            // J23: what an order writes is attributed to the relay
+            runAsActor('server:relay', () => handleIncomingRemoteRelayLine(line));
           }
         }
       }
@@ -40661,13 +40757,32 @@ let gitHubDocsPullFailures = 0;
 let gitHubDocsPullFailedSha = '';
 let isCheckingGitHubDocsSha = false;
 async function checkGitHubRemoteRenameCommands() {
-  if (isCheckingGitHubDocsSha) return;
+  // §12: the tick belongs to the GitHub sync (sync.githubPush: on in the main checkout, off in a worktree by default)
+  if (isCheckingGitHubDocsSha || !liveDocs.githubPushEnabled()) return;
   isCheckingGitHubDocsSha = true;
   try {
-    expireStaleRunningStage3JobsServer();
+    // J23: the stale-job expiry writes as its own job
+    runAsActor('server:stage3-expiry', expireStaleRunningStage3JobsServer);
     const token = getLocalGitHubToken();
-    if (!token) return;
+    if (!token) {
+      liveDocs.noteGitHubShaRead(null, false);
+      return;
+    }
     const sha = await getServerGitHubFileSha('data/documentaries.json', token);
+    // J20: a Contents API that answers nothing for 10 min while a token exists raises github-unreadable
+    liveDocs.noteGitHubShaRead(sha, true, lastGitHubShaReadStatus);
+    // J31 (`on`): a version the store already knows (its own push, or a head it pulled) counts as seen without a pull
+    if (sha && sha !== lastCheckedGitHubDocsSha && (liveDocs.isOwnPushBlob(sha) || liveDocs.isKnownMainBlob(sha))) {
+      lastCheckedGitHubDocsSha = sha;
+      gitHubDocsPullRetryAfterMs = 0;
+      gitHubDocsPullFailures = 0;
+      gitHubDocsPullFailedSha = '';
+      if (githubPushPendingAtBoot) {
+        // A push was still pending when the server stopped: GitHub has nothing new to merge in, so send it now.
+        githubPushPendingAtBoot = false;
+        scheduleGitHubPush();
+      }
+    }
     // The GitHub version counts as seen only after a pull that worked; a failed one is retried (at most
     // every 30 s), so a change from the iPhone or Pages is never skipped.
     // A new GitHub version is tried at once; only the version that failed waits for its backoff.
@@ -40744,9 +40859,9 @@ async function checkGitHubRemoteRenameCommands() {
     isCheckingGitHubDocsSha = false;
   }
 }
-// Test mode runs the tick only against the fake GitHub (§18)
+// Test mode runs the tick only against the fake GitHub (§18). J23: what it writes is attributed to the tick.
 if (TEST_MODE && !TEST_GITHUB_API_BASE) testModeSkip('vigilante de GitHub (sin GitHub de prueba)');
-else setInterval(checkGitHubRemoteRenameCommands, 4500);
+else setInterval(() => runAsActor('server:tick', checkGitHubRemoteRenameCommands), 4500);
 
 app.post('/api/gemini-web/ask-external-claim', (req, res) => {
   const id = String(req.body?.id || '').trim();
@@ -41667,10 +41782,11 @@ const flowPcManager = TEST_MODE ? null : createFlowPcManager(
       const key = path.resolve(rootDocFolder);
       const prevTimer = flowPcPipelineDebounceByFolder.get(key);
       if (prevTimer) clearTimeout(prevTimer);
-      const timer = setTimeout(() => {
+      // J23: the 4K run it starts writes the docs as flowPc's job, never as whatever called onAssetRouted
+      const timer = setTimeout(() => runAsActor('server:flowpc', () => {
         flowPcPipelineDebounceByFolder.delete(key);
         triggerAutonomousClips4kForFolder(rootDocFolder, docTitle, 'flow_pc');
-      }, 1500);
+      }), 1500);
       flowPcPipelineDebounceByFolder.set(key, timer);
     },
   },
