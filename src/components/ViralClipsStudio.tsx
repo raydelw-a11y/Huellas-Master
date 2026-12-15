@@ -907,6 +907,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     pictureRuns?: boolean;
     /** The joined file is being made; the stretch plays meanwhile */
     cutPending?: boolean;
+    /** The stretch alone would show a 16:9 title card: nothing plays until the joined file is ready */
+    titleCardWait?: boolean;
     builtAt: number;
     /** The clip pieces this answer was asked for */
     forKey?: string;
@@ -2781,7 +2783,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       if (timer) window.clearTimeout(timer);
     };
   }, [previewSourcePath, useMasterSource, cloudOnlyMaster]);
-  const playerVideoUrl = useMasterSource ? String(activeStretch?.url || '') : previewProxyUrl || sourceVideoUrl;
+  // (a clip over a 16:9 title card waits for its joined file: neither the stretch nor the 16:9 video hides the card)
+  const titleCardWait = !!(viralMaster && viralMaster.forKey === clipPartsKey && viralMaster.titleCardWait);
+  const playerVideoUrl = titleCardWait
+    ? ''
+    : useMasterSource
+    ? String(activeStretch?.url || '')
+    : previewProxyUrl || sourceVideoUrl;
 
   // Ask the Mac for the 9:16 stretch of the clip on screen, and keep asking while it is being made (that is what
   // keeps it wanted: a clip nobody looks at any more is not rendered). Once ready, a slow check notices when the
@@ -2868,7 +2876,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             prev.besideExport === next.besideExport &&
             prev.lastError === next.lastError &&
             prev.joined === next.joined &&
-            prev.cutPending === next.cutPending
+            prev.cutPending === next.cutPending &&
+            prev.titleCardWait === next.titleCardWait
               ? prev
               : next
           );
@@ -4533,7 +4542,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       <span className="flex flex-wrap items-center justify-between gap-2">
                         <span>
                           🎞 Vista previa 9:16 de este clip lista: sale directo del editor, con su encuadre escena por escena.
-                          {mine?.cutPending
+                          {mine?.titleCardWait
+                            ? ' ⏳ Quitando los rótulos 16:9 que caen dentro del clip: se verá en cuanto esté (alrededor de un minuto).'
+                            : mine?.cutPending
                             ? ' ⏳ Uniendo sus trozos como quedará el clip (un corte por escena, música seguida): unos segundos; cambia sola cuando pares el clip.'
                             : ''}
                         </span>
@@ -4552,7 +4563,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <span className="flex flex-wrap items-center justify-between gap-2">
                       <span>
                         🎞 La vista previa 9:16 de este clip aún no está hecha
-                        {sourceVideoUrl ? ' (mientras tanto se ve el video 16:9 recortado)' : ''}.
+                        {sourceVideoUrl && !titleCardWait ? ' (mientras tanto se ve el video 16:9 recortado)' : ''}.
                       </span>
                       <button
                         type="button"
@@ -4585,7 +4596,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   ) : state === 'no_recipe' ? (
                     <>
                       ⏳ Falta que el editor mande sus ajustes: abre este documental en el Editor de Video en la Mac y espera
-                      unos segundos.{sourceVideoUrl ? ' Mientras tanto se ve el video 16:9 recortado.' : ''}
+                      unos segundos.{sourceVideoUrl && !titleCardWait ? ' Mientras tanto se ve el video 16:9 recortado.' : ''}
                     </>
                   ) : state === 'error' ? (
                     <>⚠️ No se pudo preparar el 9:16 de este clip: {lastErrorLine || 'error del exportador'}</>
@@ -4593,17 +4604,17 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <>
                       ☁️ Bajando de iCloud a la Mac {mine.downloading} archivo{mine.downloading === 1 ? '' : 's'} que usa este
                       clip (sus escenas, la voz o la música estaban solo en iCloud). Al terminar se prepara su 9:16 solo
-                      {sourceVideoUrl ? '; mientras tanto se ve el video 16:9 recortado, con sus subtítulos y título propios' : ''}.
+                      {sourceVideoUrl && !titleCardWait ? '; mientras tanto se ve el video 16:9 recortado, con sus subtítulos y título propios' : ''}.
                     </>
                   ) : (
                     <>
-                      ⚙️ Preparando el 9:16 de este clip desde el editor
+                      ⚙️ Preparando el 9:16 de este clip desde el editor{titleCardWait ? ', sin los rótulos 16:9 que caen dentro del clip' : ''}
                       {mine?.progressPct ? ` (${mine.progressPct}%)` : ''}
                       {mine?.waiting ? ` — en cola: ${mine.waitingFor || 'el exportador de la Mac está ocupado'}` : ''}. Solo se hace el tramo del clip
                       {mine?.besideExport
                         ? ' (la Mac también está exportando un video: este tramo se hace a la par, más despacio de lo normal, sin esperar a que termine)'
                         : ' (alrededor de un minuto)'}
-                      {sourceVideoUrl ? '; mientras tanto se ve el video 16:9 recortado' : ''}.
+                      {sourceVideoUrl && !titleCardWait ? '; mientras tanto se ve el video 16:9 recortado' : ''}.
                     </>
                   )}
                 </div>

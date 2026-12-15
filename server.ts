@@ -33411,19 +33411,22 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], as
   // scene), and on an iPhone in any case (its jumps froze the video)
   const wantCut = !!t && (t.sound === 'stems' || tight);
   const cut = wantCut && t ? viralPreviewCutFor(t, normalizeViralParts(parts)) : null;
-  const cutPending =
-    wantCut &&
-    !cut &&
-    (normalizeViralParts(parts).length >= 2 ||
-      (t?.sound === 'stems' &&
-        (() => {
-          try {
-            const np = viralNoPictureRanges(viralRecipeInfoFor(docId));
-            return normalizeViralParts(parts).some((p) => np.some((r) => r.start < p.end && r.end > p.start));
-          } catch {
-            return false;
-          }
-        })()));
+  // The clip goes over a 16:9 title card (viralNoPictureRanges): only its joined file hides it, so until that file
+  // is ready the page shows nothing rather than the stretch with the card in it (12/14/2026)
+  // (also while the stretch itself is still being made: the 16:9 video shown meanwhile has the card too; never for an
+  // old stretch whose sound is not in parts, which never gets a joined file)
+  const coversTitleCard =
+    (!t || t.sound === 'stems') &&
+    (() => {
+      try {
+        const np = viralNoPictureRanges(viralRecipeInfoFor(docId));
+        return normalizeViralParts(parts).some((p) => np.some((r) => r.start < p.end && r.end > p.start));
+      } catch {
+        return false;
+      }
+    })();
+  const cutPending = wantCut && !cut && (normalizeViralParts(parts).length >= 2 || coversTitleCard);
+  const titleCardWait = !!coversTitleCard && !cut && st.state !== 'error' && st.state !== 'no_recipe';
   const idle = !ask && !requested && !t && st.state !== 'no_recipe' && st.state !== 'error';
   return {
     state: idle
@@ -33465,6 +33468,8 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], as
     pictureRuns: !!cut && t?.sound === 'stems',
     // That file is being made (the page asks again sooner, and says so)
     cutPending,
+    // ...and the stretch alone would show a title card: the page waits for that file instead of playing it
+    titleCardWait,
   };
 }
 /** A stretch of these pieces made before the sound was kept in parts (it no longer serves; see viralTramoSoundOk). */
