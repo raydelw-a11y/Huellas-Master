@@ -2868,8 +2868,16 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
    * through a soft-edged mask: the logo and the badge end up identical to the Spanish one, with no second outline.
    * Returns null when it could not be done.
    */
-  const composeWithOfficialCorners = async (raw: Buffer, officialFile: string, orientation: 'horizontal' | 'vertical'): Promise<Buffer | null> => {
-    const rects = deps.thumbMarkRects ? deps.thumbMarkRects(orientation) : [];
+  const composeWithOfficialCorners = async (
+    raw: Buffer,
+    officialFile: string,
+    orientation: 'horizontal' | 'vertical',
+    logoOnly = false
+  ): Promise<Buffer | null> => {
+    const allRects = deps.thumbMarkRects ? deps.thumbMarkRects(orientation) : [];
+    // Thumbnails made outside the app can have no badge and their headline where the badge would go: copying that
+    // corner back would bring pieces of the Spanish headline over the translated one. Those keep only the logo.
+    const rects = logoOnly ? allRects.slice(0, 1) : allRects;
     if (!rects.length) return null;
     const [outW, outH] = orientation === 'vertical' ? [4320, 7680] : [7680, 4320];
     const tmpBase = path.join(os.tmpdir(), `huellas_lang_corner_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
@@ -2954,7 +2962,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const lines = text.split('\n').map((l) => normText(l)).filter(Boolean);
     const prompt = oneLine([
       `Edit the attached image and return the edited image. It is a YouTube thumbnail.`,
-      `Keep the picture exactly as it is: the same scene, composition, framing, people, objects, colours and lighting, and also the small channel logo in the top-left corner and the gold badge in the top-right corner, untouched.`,
+      doc?.langThumbNoBadge === true
+        ? `Keep the picture exactly as it is: the same scene, composition, framing, people, objects, colours and lighting, and also the small channel logo in the top-left corner, untouched.`
+        : `Keep the picture exactly as it is: the same scene, composition, framing, people, objects, colours and lighting, and also the small channel logo in the top-left corner and the gold badge in the top-right corner, untouched.`,
       `Change ONLY the large headline text: replace it with this text in ${lang.english}, written exactly as given in ${lines.length} line(s), with the same lettering style, colour, size, effects and position as the original headline: ${lines.map((l) => `"${l}"`).join(' / ')}.`,
       lang.rtl ? `It is Arabic script: written right to left with correctly joined letters.` : `Spell every character exactly as given.`,
       `Do not add any other text, subtitles, watermarks or borders. Same aspect ratio (${orientation === 'vertical' ? '9:16' : '16:9'}), 8k resolution, sharp focus.`,
@@ -3088,7 +3098,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const officialFile = officialThumbFile(root, parsed.orientation);
       let stamped: Buffer | null = null;
       if (fs.existsSync(officialFile)) {
-        stamped = await composeWithOfficialCorners(raw, officialFile, parsed.orientation);
+        stamped = await composeWithOfficialCorners(raw, officialFile, parsed.orientation, doc?.langThumbNoBadge === true);
         if (!stamped) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello de la miniatura oficial.');
       } else {
         stamped = await deps.stampThumbnail(raw, parsed.orientation);
