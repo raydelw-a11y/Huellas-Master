@@ -1388,8 +1388,9 @@ test('G03 + F28: exportLive with a mirror: its bytes come from the projection; b
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.mkdirSync(path.dirname(mirror), { recursive: true });
   fs.writeFileSync(mirror, '["espejo viejo"]');
-  // The CLI's mirror (scripts/docs.ts): the public copy the legacy writer makes of the same list.
-  const publicCopy = (text: string) => buildPublicDocsJson(JSON.parse(text), { alreadySanitized: true, fullLength: text.length });
+  // The CLI's mirror (scripts/docs.ts): the public copy of the same list, through the audio-URL sanitizer (export-1:
+  // a doc the store holds without the guard chain never reaches docs/data with a local audio URL).
+  const publicCopy = (text: string) => buildPublicDocsJson(JSON.parse(text), { fullLength: text.length });
   const metaPath = path.join(env.storeDir, 'meta.json');
   const watched = [`${metaPath}.bak`, metaPath, target, mirror];
   const writes: string[] = [];

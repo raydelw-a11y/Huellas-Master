@@ -1882,13 +1882,13 @@ function deadPid() {
 let publicDocsModule = null;
 
 /**
- * The docs/data copy of a data/documentaries.json text, as the legacy writer makes it next to those bytes
- * (writeDocumentaries: buildPublicDocsJson of the same list, no heavy media): what a pre-P1.3 server and
- * export-live --mirror write there (F28).
+ * The docs/data copy of a data/documentaries.json text: buildPublicDocsJson of the same list, through the audio-URL
+ * sanitizer and without heavy media, as export-live --mirror writes it (F28, export-1) and as a pre-P1.3 server
+ * writes it next to a list its guard chain already sanitized.
  */
 async function publicCopyOf(text) {
   publicDocsModule ??= await import('../server/publicDocs.ts');
-  return publicDocsModule.buildPublicDocsJson(JSON.parse(text), { alreadySanitized: true, fullLength: text.length });
+  return publicDocsModule.buildPublicDocsJson(JSON.parse(text), { fullLength: text.length });
 }
 
 /** Gate 5 J4 on a docs/data list (scripts/verify-no-regressions.mjs): data URIs over 60 KB and non-empty videoFrames. */
