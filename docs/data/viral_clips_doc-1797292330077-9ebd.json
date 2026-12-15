@@ -1,0 +1,334 @@
+{
+  "docId": "doc-1797292330077-9ebd",
+  "savedAt": 1797315114415,
+  "selectedClipId": "vc-1797315113002-0",
+  "selectedClipAt": 1797315113048,
+  "youtubeUrl": "https://youtu.be/HTqDUWWZE7s",
+  "clips": [
+    {
+      "id": "vc-1797315113002-0",
+      "rank": 1,
+      "title": "What Ordinary Cubans Ate in 1910 (And Who Ate First)",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "La gastronomía histórica siempre tiene un rendimiento viral enorme, y el giro sobre la jerarquía familiar al repartir la comida añade un gancho emocional inesperado.",
+      "structureMode": "continuous",
+      "startSec": 711.09,
+      "endSec": 783.8,
+      "durationSec": 72.7,
+      "hookBannerText": "CUBA, 1910: WHAT THEY ATE AND WHO ATE FIRST",
+      "socialCaption": "At midday in 1910 Havana, modest households lit the stove for slow-cooked rice, black beans, and root vegetables like yuca or boniato. Meat was rare, and strict rules governed the table: the breadwinner ate first while women often ate standing up between chores. How did the rest of their afternoon unfold?",
+      "hashtags": "#CubanFood #BlackBeans #FoodHistory #HomeCooking #PastTraditions",
+      "pinnedComment": "🍲 Which of these 1910 Cuban staples is still a must-have on your dinner table today?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Qué comía un cubano común en 1910 y quién comía primero",
+          "hookBannerText": "CUBA, 1910: QUÉ COMÍAN Y QUIÉN COMÍA PRIMERO",
+          "socialCaption": "Al mediodía en La Habana de 1910, las familias humildes encendían el fogón para cocinar arroz, frijoles negros y viandas como yuca, malanga o boniato. La carne no llegaba todos los días y el reparto seguía reglas estrictas: el que traía el jornal comía primero y la mujer solía comer de pie entre tareas. ¿Qué otras labores invisibles sostenían el hogar por la tarde?",
+          "hashtags": "#ComidaCubana #FrijolesNegros #GastronomiaHistorica #MujeresCubanas #TradicionCubana",
+          "pinnedComment": "🍲 ¿Cuál de estos platos de 1910 sigue siendo infaltable en tu mesa hoy en día?"
+        },
+        "en": {
+          "title": "What Ordinary Cubans Ate in 1910 (And Who Ate First)",
+          "hookBannerText": "CUBA, 1910: WHAT THEY ATE AND WHO ATE FIRST",
+          "socialCaption": "At midday in 1910 Havana, modest households lit the stove for slow-cooked rice, black beans, and root vegetables like yuca or boniato. Meat was rare, and strict rules governed the table: the breadwinner ate first while women often ate standing up between chores. How did the rest of their afternoon unfold?",
+          "hashtags": "#CubanFood #BlackBeans #FoodHistory #HomeCooking #PastTraditions",
+          "pinnedComment": "🍲 Which of these 1910 Cuban staples is still a must-have on your dinner table today?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797315113003-1",
+      "rank": 2,
+      "title": "Inside a 1910 Havana Solar in Jesús María",
+      "viralityScore": 96,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Muestra por dentro un solar habanero real con detalles arquitectónicos y humanos que generan nostalgia, asombro y conversación inmediata en comentarios.",
+      "structureMode": "continuous",
+      "startSec": 225.8,
+      "endSec": 337.1,
+      "durationSec": 86.4,
+      "segments": [
+        {
+          "startSec": 225.8,
+          "endSec": 282.46
+        },
+        {
+          "startSec": 290.56,
+          "endSec": 310.9
+        },
+        {
+          "startSec": 327.69,
+          "endSec": 337.1
+        }
+      ],
+      "hookBannerText": "JESÚS MARÍA, 1910: INSIDE A HAVANA TENEMENT",
+      "socialCaption": "In 1910, Havana's Jesús María neighborhood turned old colonial mansions into solares where dozens of families shared a single courtyard. Behind the tall wooden gate, every sound carried and every repaired object served a strict purpose. How did families protect their dignity with almost no privacy?",
+      "hashtags": "#JesusMaria #HavanaHomes #ColonialCuba #UrbanHistory #PastLives",
+      "pinnedComment": "🚪 Could you have lived in a shared courtyard where every neighbor heard almost everything?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Así era vivir en un solar de Jesús María en 1910",
+          "hookBannerText": "JESÚS MARÍA, 1910: ASÍ ERA UN SOLAR POR DENTRO",
+          "socialCaption": "En 1910, el barrio habanero de Jesús María transformó antiguas casas coloniales en solares donde decenas de familias compartían un mismo patio. Tras el portón de madera casi todo se escuchaba y cada objeto, desde las sillas reparadas hasta la ropa remendada, cumplía una función vital. ¿Cómo lograban mantener la dignidad cuando la privacidad apenas existía?",
+          "hashtags": "#JesusMaria #SolaresCubanos #Habana1910 #ArquitecturaColonial #MemoriaCubana",
+          "pinnedComment": "🚪 ¿Conocías cómo funcionaban los solares en La Habana antigua o alguien de tu familia vivió en uno?"
+        },
+        "en": {
+          "title": "Inside a 1910 Havana Solar in Jesús María",
+          "hookBannerText": "JESÚS MARÍA, 1910: INSIDE A HAVANA TENEMENT",
+          "socialCaption": "In 1910, Havana's Jesús María neighborhood turned old colonial mansions into solares where dozens of families shared a single courtyard. Behind the tall wooden gate, every sound carried and every repaired object served a strict purpose. How did families protect their dignity with almost no privacy?",
+          "hashtags": "#JesusMaria #HavanaHomes #ColonialCuba #UrbanHistory #PastLives",
+          "pinnedComment": "🚪 Could you have lived in a shared courtyard where every neighbor heard almost everything?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797315113003-2",
+      "rank": 3,
+      "title": "Charcoal Coffee and Bucket Baths in 1910 Havana",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Los detalles prácticos sobre la higiene sin baño privado y el ritual del café al carbón generan altísima retención porque el espectador compara su rutina actual con la de 1910.",
+      "structureMode": "continuous",
+      "startSec": 429.44,
+      "endSec": 502.63,
+      "durationSec": 73.2,
+      "hookBannerText": "HAVANA, 1910: NO BATHROOMS AND CHARCOAL COFFEE",
+      "socialCaption": "In 1910 Havana's working-class tenements, mornings began by fanning charcoal in smoky shared kitchens to brew coffee. With no private bathrooms, people washed with basins, pitchers, and buckets of water before heading out. What did they eat afterward to survive a grueling workday?",
+      "hashtags": "#CubanCoffee #VintageHygiene #HavanaLife #EarlyTwentieth #HistoryFacts",
+      "pinnedComment": "☕ Which would be harder to handle in 1910: cooking over smoky charcoal or taking bucket baths?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Café al carbón y baños de cubo en La Habana de 1910",
+          "hookBannerText": "LA HABANA, 1910: SIN BAÑO PRIVADO Y CAFÉ AL CARBÓN",
+          "socialCaption": "En los cuartos populares de La Habana de 1910, la mañana arrancaba soplando carbón vegetal en cocinas compartidas llenas de humo. Sin baños privados, la higiene se resolvía con palanganas, jarras y cubos de agua antes de salir a trabajar. ¿Qué desayunaban después de ese ritual para aguantar la jornada?",
+          "hashtags": "#CafeCubano #HigieneAntigua #CostumbresCubanas #SigloVeinte #HistoriaViva",
+          "pinnedComment": "☕ ¿Qué te costaría más soportar de una mañana en 1910: el humo del carbón o bañarte con cubos de agua?"
+        },
+        "en": {
+          "title": "Charcoal Coffee and Bucket Baths in 1910 Havana",
+          "hookBannerText": "HAVANA, 1910: NO BATHROOMS AND CHARCOAL COFFEE",
+          "socialCaption": "In 1910 Havana's working-class tenements, mornings began by fanning charcoal in smoky shared kitchens to brew coffee. With no private bathrooms, people washed with basins, pitchers, and buckets of water before heading out. What did they eat afterward to survive a grueling workday?",
+          "hashtags": "#CubanCoffee #VintageHygiene #HavanaLife #EarlyTwentieth #HistoryFacts",
+          "pinnedComment": "☕ Which would be harder to handle in 1910: cooking over smoky charcoal or taking bucket baths?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797315113003-3",
+      "rank": 4,
+      "title": "Cigar Factory Readers in 1910 Havana",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "La tradición de los lectores en voz alta dentro de las fábricas de tabaco es un dato histórico fascinante y poco conocido fuera de Cuba, ideal para compartir.",
+      "structureMode": "continuous",
+      "startSec": 815.7,
+      "endSec": 888.13,
+      "durationSec": 72.4,
+      "hookBannerText": "HAVANA, 1910: READING ALOUD IN CIGAR WORKSHOPS",
+      "socialCaption": "In 1910 Havana's cafes and cigar workshops, being able to read turned one person into a bridge for everyone else. As cigarmakers rolled leaves with precision, a reader shared news, literature, and speeches aloud, building a proud working-class culture. Why did electricity and modern machines still fail to close the city's divide?",
+      "hashtags": "#CubanCigars #CigarReaders #LaborHistory #HavanaCulture #VintageCrafts",
+      "pinnedComment": "📖 Did you know Cuban cigar factories hired readers to read literature and news aloud while workers rolled cigars?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Los lectores de tabaquería en La Habana de 1910",
+          "hookBannerText": "LA HABANA, 1910: LEER EN VOZ ALTA EN TABAQUERÍAS",
+          "socialCaption": "En los cafés, bodegas y talleres de tabaco de La Habana de 1910, saber leer convertía a una persona en puente para toda la comunidad. Mientras los tabaqueros enrollaban hojas con precisión, una voz les leía noticias, literatura y discursos que forjaron una fuerte conciencia obrera. ¿Por qué ni siquiera la llegada de la electricidad logró borrar las diferencias de esa ciudad?",
+          "hashtags": "#TabacoCubano #LectoresTabaqueria #CulturaObrera #HabanaHistorica #OficiosAntiguos",
+          "pinnedComment": "📖 ¿Sabías que en los talleres de tabaco cubanos se contrataba a alguien para leer libros y noticias en voz alta?"
+        },
+        "en": {
+          "title": "Cigar Factory Readers in 1910 Havana",
+          "hookBannerText": "HAVANA, 1910: READING ALOUD IN CIGAR WORKSHOPS",
+          "socialCaption": "In 1910 Havana's cafes and cigar workshops, being able to read turned one person into a bridge for everyone else. As cigarmakers rolled leaves with precision, a reader shared news, literature, and speeches aloud, building a proud working-class culture. Why did electricity and modern machines still fail to close the city's divide?",
+          "hashtags": "#CubanCigars #CigarReaders #LaborHistory #HavanaCulture #VintageCrafts",
+          "pinnedComment": "📖 Did you know Cuban cigar factories hired readers to read literature and news aloud while workers rolled cigars?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797315113004-4",
+      "rank": 5,
+      "title": "Havana 1910: The Port of Wealth and Daily Hunger",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Abre con una imagen sensorial muy vívida del amanecer habanero y remata con un contraste social potente sobre los cargadores del puerto que nunca prueban la riqueza que mueven.",
+      "structureMode": "continuous",
+      "startSec": 133.34,
+      "endSec": 226.07,
+      "durationSec": 86.1,
+      "segments": [
+        {
+          "startSec": 133.34,
+          "endSec": 155.25
+        },
+        {
+          "startSec": 161.84,
+          "endSec": 226.07
+        }
+      ],
+      "hookBannerText": "HAVANA, 1910: WEALTH AT THE PORT, HUNGER AT HOME",
+      "socialCaption": "In 1910 Havana, dawn broke with carts on cobblestones, bread vendors, and a bustling harbor. Sugar and tobacco shipped out to the world, yet the dockworkers loading those ships could barely afford their next meal. What awaited these workers when they finally walked back home?",
+      "hashtags": "#OldHavana #CubanHistory #HavanaPort #Year1910 #DailyLife",
+      "pinnedComment": "⚓ Can you imagine loading luxury goods all day in 1910 without even knowing if you would eat that night?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "La Habana 1910: el puerto lleno de riquezas y hambre",
+          "hookBannerText": "LA HABANA, 1910: RIQUEZA EN EL PUERTO, HAMBRE EN CASA",
+          "socialCaption": "En La Habana de 1910, el amanecer comenzaba con carretas, pregones de pan y el movimiento incesante del puerto. Desde allí salían azúcar y tabaco hacia todo el mundo, pero los jornaleros que cargaban los barcos apenas tenían asegurada la comida del día. ¿Cómo sobrevivían esas familias al regresar a sus barrios cada noche?",
+          "hashtags": "#HabanaAntigua #HistoriaCubana #PuertoHabana #Cuba1910 #VidaCotidiana",
+          "pinnedComment": "⚓ ¿Te imaginas trabajar todo el día descargando lujos en el puerto de 1910 sin poder comprarlos?"
+        },
+        "en": {
+          "title": "Havana 1910: The Port of Wealth and Daily Hunger",
+          "hookBannerText": "HAVANA, 1910: WEALTH AT THE PORT, HUNGER AT HOME",
+          "socialCaption": "In 1910 Havana, dawn broke with carts on cobblestones, bread vendors, and a bustling harbor. Sugar and tobacco shipped out to the world, yet the dockworkers loading those ships could barely afford their next meal. What awaited these workers when they finally walked back home?",
+          "hashtags": "#OldHavana #CubanHistory #HavanaPort #Year1910 #DailyLife",
+          "pinnedComment": "⚓ Can you imagine loading luxury goods all day in 1910 without even knowing if you would eat that night?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797315113004-5",
+      "rank": 6,
+      "title": "Race, Class, and Nightfall in 1910 Havana",
+      "viralityScore": 93,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Aborda con sensibilidad y contundencia la realidad racial tras la independencia cubana y el contraste nocturno entre clases, generando reflexión y comentarios profundos.",
+      "structureMode": "continuous",
+      "startSec": 939.53,
+      "endSec": 1018.57,
+      "durationSec": 79,
+      "hookBannerText": "CUBA, 1910: THE UNFINISHED PROMISE OF EQUALITY",
+      "socialCaption": "At nightfall in 1910 Havana, kerosene lamps lit simple dinners in crowded tenements as the young republic wrestled with its past. Although many Black and mixed-race Cubans had fought for independence, true equality did not arrive simply because the flag changed. What worries kept parents awake as the city finally quieted down?",
+      "hashtags": "#CubanRepublic #RaceHistory #HavanaNights #SocialDivide #IslandRoots",
+      "pinnedComment": "🕯️ What stands out most to you about the challenges Cuba faced in its earliest years as a republic?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Raza, desigualdad y noche en La Habana de 1910",
+          "hookBannerText": "CUBA, 1910: LA PROMESA INCOMPLETA DE LA REPÚBLICA",
+          "socialCaption": "Al caer la noche en La Habana de 1910, las lámparas de queroseno iluminaban cenas sencillas en los solares mientras la ciudad lidiaba con las heridas de su pasado. Aunque muchos cubanos negros y mulatos habían combatido por la independencia, la igualdad real no llegó simplemente con el cambio de bandera. ¿Con qué preocupaciones se dormían los padres al terminar un día así?",
+          "hashtags": "#RepublicaCubana #IndependenciaCuba #HistoriaSocial #NocheHabana #RaicesCubanas",
+          "pinnedComment": "🕯️ ¿Qué te parece lo más duro de la transición que vivió Cuba en sus primeros años como república?"
+        },
+        "en": {
+          "title": "Race, Class, and Nightfall in 1910 Havana",
+          "hookBannerText": "CUBA, 1910: THE UNFINISHED PROMISE OF EQUALITY",
+          "socialCaption": "At nightfall in 1910 Havana, kerosene lamps lit simple dinners in crowded tenements as the young republic wrestled with its past. Although many Black and mixed-race Cubans had fought for independence, true equality did not arrive simply because the flag changed. What worries kept parents awake as the city finally quieted down?",
+          "hashtags": "#CubanRepublic #RaceHistory #HavanaNights #SocialDivide #IslandRoots",
+          "pinnedComment": "🕯️ What stands out most to you about the challenges Cuba faced in its earliest years as a republic?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797315113004-6",
+      "rank": 7,
+      "title": "Two Havanas in 1910: Mansions vs. Shared Rooms",
+      "viralityScore": 92,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Contrasta el progreso de los tranvías y las residencias lujosas con los cuartos compartidos a pocas cuadras, un tema visual y social que despierta fuerte debate.",
+      "structureMode": "continuous",
+      "startSec": 556.19,
+      "endSec": 638.13,
+      "durationSec": 81.9,
+      "hookBannerText": "HAVANA, 1910: TWO WORLDS JUST BLOCKS APART",
+      "socialCaption": "On the streets of 1910 Havana, modern streetcars rolled past cargo carts, shoeshine boys, and barefoot children. Just blocks from mansions with European furniture and servants, thousands survived on street vending and daily wages. What awaited the worker once he reached the docks?",
+      "hashtags": "#HavanaStreets #WealthGap #StreetVendors #OldStreetcars #CubaHistory",
+      "pinnedComment": "🚋 Does it surprise you how sharply wealth and poverty sat side by side in 1910 Havana?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Dos Habanas en 1910: mansiones europeas y pobreza",
+          "hookBannerText": "LA HABANA, 1910: DOS MUNDOS A POCAS CUADRAS",
+          "socialCaption": "En las calles de La Habana de 1910, los tranvías modernos convivían con carretas de carga, limpiabotas y niños descalzos. A solo unas cuadras de mansiones con muebles europeos y criados, miles vivían al día gracias a la economía callejera de los pregones. ¿Qué pasaba cuando el trabajador llegaba finalmente al puerto?",
+          "hashtags": "#TranviasHabana #DesigualdadSocial #PregonesCubanos #CallesHabana #HistoriaUrbana",
+          "pinnedComment": "🚋 ¿Te sorprende lo rápido que cambiaba el paisaje de una cuadra a otra en La Habana de 1910?"
+        },
+        "en": {
+          "title": "Two Havanas in 1910: Mansions vs. Shared Rooms",
+          "hookBannerText": "HAVANA, 1910: TWO WORLDS JUST BLOCKS APART",
+          "socialCaption": "On the streets of 1910 Havana, modern streetcars rolled past cargo carts, shoeshine boys, and barefoot children. Just blocks from mansions with European furniture and servants, thousands survived on street vending and daily wages. What awaited the worker once he reached the docks?",
+          "hashtags": "#HavanaStreets #WealthGap #StreetVendors #OldStreetcars #CubaHistory",
+          "pinnedComment": "🚋 Does it surprise you how sharply wealth and poverty sat side by side in 1910 Havana?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
