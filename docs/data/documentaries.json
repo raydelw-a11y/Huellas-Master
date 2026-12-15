@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-15T20:41:49.870Z",
+    "updatedAt": "2026-12-15T20:42:03.625Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -80,8 +80,944 @@
     "selectedLanguage": "en",
     "audioTracks": [],
     "masterAudioUrl": "",
-    "timelineSentences": [],
-    "timelineFormattedText": "",
+    "timelineSentences": [
+      {
+        "text": "[SIN VOZ NARRATIVA — Intro Oficial de Marca (8s)]",
+        "start": 0,
+        "end": 8
+      },
+      {
+        "text": "[SIN VOZ NARRATIVA — Clip 1: Escena de apertura del Gancho (6s, va delante del Intro y fuera del reloj del documental)]",
+        "start": 8,
+        "end": 8
+      },
+      {
+        "text": "1715, Havana, Cuba. Inside a sweltering wooden hull anchored in the harbor, an elite passenger pours wine from a squat green-glass onion",
+        "start": 8,
+        "end": 16
+      },
+      {
+        "text": "bottle beside tax-stamped silver plates, while decks below, common sailors eat from wooden bowls squeezed between gun carriages, penned",
+        "start": 16,
+        "end": 24
+      },
+      {
+        "text": "livestock, and fouled water casks. In the next few minutes you will step aboard the 1715 Spanish Treasure Fleet to witness daily life inside",
+        "start": 24,
+        "end": 32
+      },
+      {
+        "text": "eleven overloaded floating cities, the hurricane that shattered them off Florida, the peacetime raid that sparked pirate Nassau, and",
+        "start": 32,
+        "end": 40
+      },
+      {
+        "text": "why those coins still wash ashore today. If you want to keep crossing the threshold of time to live history from within, like this video, share",
+        "start": 40,
+        "end": 48
+      },
+      {
+        "text": "it and subscribe. Every story leaves a trace. Here, we follow its trail. [pausa: 1.5s] On paper, Spain's transatlantic",
+        "start": 48,
+        "end": 56
+      },
+      {
+        "text": "convoy system was the most reliable maritime shield of the early modern world. Between 1540 and 1650, more than 96 percent of roughly 11,000",
+        "start": 56,
+        "end": 64
+      },
+      {
+        "text": "registered Spanish vessels crossed the Atlantic safely. Yet on July 24, 1715, according to standard archival chronologies, though one",
+        "start": 64,
+        "end": 72
+      },
+      {
+        "text": "secondary meteorological summary cites July 27, roughly 2,500 sailors, soldiers, civilian passengers, and enslaved domestic servants",
+        "start": 72,
+        "end": 80
+      },
+      {
+        "text": "sailed out of Havana aboard eleven deeply laden Spanish ships—accompanied by one detained French frigate—straight into peak Atlantic hurricane",
+        "start": 80,
+        "end": 88
+      },
+      {
+        "text": "season. [pausa: 1.5s] To understand why veteran mariners accepted that gamble, you have to look back across the ocean to",
+        "start": 88,
+        "end": 96
+      },
+      {
+        "text": "Madrid. When Habsburg King Charles II passed away childless in 1700 and left his throne to Bourbon prince Philip V, the War of the Spanish",
+        "start": 96,
+        "end": 104
+      },
+      {
+        "text": "Succession erupted across Europe and the Americas. For over a decade, naval blockades and warfare nearly paralyzed Spain's regular treasure",
+        "start": 104,
+        "end": 112
+      },
+      {
+        "text": "fleets. By the time the Treaties of Utrecht restored peace between 1713 and 1714, Philip V's royal treasury stood near bankruptcy.",
+        "start": 112,
+        "end": 120
+      },
+      {
+        "text": "Madrid sent urgent orders to gather years of accumulated American silver, gold, Colombian emeralds, and Chinese Qing porcelain brought",
+        "start": 120,
+        "end": 128
+      },
+      {
+        "text": "across the Pacific to Acapulco and ship the entire backlog home to Cádiz. Two squadrons were dispatched to collect that wealth, and both became",
+        "start": 128,
+        "end": 136
+      },
+      {
+        "text": "trapped by tropical delays. Captain-General Juan Esteban de Ubilla sailed from Spain in September 1712 with eight ships for Veracruz,",
+        "start": 136,
+        "end": 144
+      },
+      {
+        "text": "Mexico. Commercial disputes, overland loading bottlenecks, wartime alarms, and repeated storms pinned him in Veracruz for more than",
+        "start": 144,
+        "end": 152
+      },
+      {
+        "text": "two years. Four of his eight ships were destroyed at anchor before he finally sailed for Havana on May 4, 1715, with his four surviving vessels:",
+        "start": 152,
+        "end": 160
+      },
+      {
+        "text": "his flagship, Nuestra Señora de la Regla; his vice-flagship, Santo Cristo de San Román; the Dutch-style store-hulk Urca de Lima; and the",
+        "start": 160,
+        "end": 168
+      },
+      {
+        "text": "light dispatch tender Nuestra Señora de las Nieves. [pausa: 1.5s] Waiting for him in Havana was the Tierra Firme Squadron under",
+        "start": 168,
+        "end": 176
+      },
+      {
+        "text": "Captain-General Antonio de Echeverz y Zubiza. Having loaded South American bullion and gems at Portobelo and Cartagena, Echeverz's six",
+        "start": 176,
+        "end": 184
+      },
+      {
+        "text": "vessels had arrived in Havana in September 1714, according to secondary chronologies, and sat sweltering in the harbor for nearly ten months",
+        "start": 184,
+        "end": 192
+      },
+      {
+        "text": "waiting for Ubilla. In Havana, Ubilla added a fifth vessel to his New Spain squadron by purchasing a small Cuban frigate, Santa Rita y",
+        "start": 192,
+        "end": 200
+      },
+      {
+        "text": "Las Ánimas, bringing the Spanish armada to eleven ships. Meanwhile, local merchants lobbied colonial officials to cram still more bullion",
+        "start": 200,
+        "end": 208
+      },
+      {
+        "text": "and merchandise into the holds, pushing departure weeks past the safer spring sailing window. Those endless months in warm Caribbean",
+        "start": 208,
+        "end": 216
+      },
+      {
+        "text": "water took a silent structural toll. Wooden hulls suffered relentless wear from tropical rot and shipworms, known to Spanish mariners",
+        "start": 216,
+        "end": 224
+      },
+      {
+        "text": "as broma, forcing repeated careening and patch repairs. Worse still, the ships were weighed down by systematic tax evasion. Because",
+        "start": 224,
+        "end": 232
+      },
+      {
+        "text": "the Spanish Crown levied the royal fifth on precious metals alongside convoy defense taxes, smuggling spanned every rank, from fleet commanders",
+        "start": 232,
+        "end": 240
+      },
+      {
+        "text": "to common seamen. Economic historian Michel Morineau's comparison of Seville registers with Dutch commercial dispatches showed",
+        "start": 240,
+        "end": 248
+      },
+      {
+        "text": "that during the second half of the 17th century, undeclared American bullion reached 553.7 million pesos against just 158.9 million officially",
+        "start": 248,
+        "end": 256
+      },
+      {
+        "text": "registered, roughly three and a half times the declared sum. [pausa: 1.5s] For the 1715 fleet itself, official cargo registers",
+        "start": 256,
+        "end": 264
+      },
+      {
+        "text": "accounted for millions of pesos, cited between roughly 6 million and 14 to 15 million pesos across historical accounts, while rampant",
+        "start": 264,
+        "end": 272
+      },
+      {
+        "text": "smuggling pushed the true value and weight significantly higher. Archaeological collections curated by the Florida Division of Historical",
+        "start": 272,
+        "end": 280
+      },
+      {
+        "text": "Resources preserve tangible evidence of that hidden trade: alongside tax-stamped gold disks, divers recovered a broken, high-copper",
+        "start": 280,
+        "end": 288
+      },
+      {
+        "text": "gold ingot apparently formed by heating and pressing ornaments together outside official mints. At the same time, archival records",
+        "start": 288,
+        "end": 296
+      },
+      {
+        "text": "strip away one of the fleet's most famous modern legends. Popular salvage lore claims Philip V rushed the convoy to deliver a bridal dowry",
+        "start": 296,
+        "end": 304
+      },
+      {
+        "text": "chest called the Queen's Jewels for his new consort, Elisabeth Farnese. Yet no verified manifest in Seville's Archivo General de Indias confirms",
+        "start": 304,
+        "end": 312
+      },
+      {
+        "text": "any dedicated royal dowry chest aboard the 1715 ships, and a separate documented royal gift, the Farnese Blue diamond, traveled from",
+        "start": 312,
+        "end": 320
+      },
+      {
+        "text": "the Philippines and reached Spain safely by another route. What did haunt Spanish commanders in Havana was foreign espionage. As early as",
+        "start": 320,
+        "end": 328
+      },
+      {
+        "text": "April 26, 1715, Jamaica's British Governor Lord Archibald Hamilton sent a dispatch marked MOST SECRET warning that Spanish ships were",
+        "start": 328,
+        "end": 336
+      },
+      {
+        "text": "gathering immense treasure for Spain. To stop foreign crews from leaking their departure date to privateers, Spanish authorities detained",
+        "start": 336,
+        "end": 344
+      },
+      {
+        "text": "a sleek French Royal Navy frigate anchored in Havana, Le Grifón, commanded by Captain Antoine d'Aire, and ordered it to sail with the convoy.",
+        "start": 344,
+        "end": 352
+      },
+      {
+        "text": "On July 24, 1715, twelve ships cleared Havana harbor. Once past the fortress walls, roughly 2,500 people sealed inside eleven overloaded",
+        "start": 352,
+        "end": 360
+      },
+      {
+        "text": "Spanish hulls faced the grueling daily reality of life at sea. [pausa: 2s] Each vessel in the 1715 armada was not",
+        "start": 360,
+        "end": 368
+      },
+      {
+        "text": "merely a cargo carrier. It was a tense, stratified floating city governed by rigid social boundaries carved directly into the timber.",
+        "start": 368,
+        "end": 376
+      },
+      {
+        "text": "Typical Spanish galleons of the era rose from a projecting beakhead and low forecastle to an open central waist called the combés, then",
+        "start": 376,
+        "end": 384
+      },
+      {
+        "text": "climbed into tiered stern superstructures: the half-deck, the quarterdeck, and the elevated poop deck, or tolda. Where you stood, ate,",
+        "start": 384,
+        "end": 392
+      },
+      {
+        "text": "and slept depended entirely on rank and money. Archival inspections and early 18th-century fleet studies confirm a strict division among",
+        "start": 392,
+        "end": 400
+      },
+      {
+        "text": "the working company. The gente de mar—pilots, boatswains, carpenters, caulkers, coopers, able seamen, apprentice seamen known as",
+        "start": 400,
+        "end": 408
+      },
+      {
+        "text": "grumetes, and young ship's boys called pajes—kept the rigging, pumps, and timbers alive. Alongside them worked the artilleros, who tended the",
+        "start": 408,
+        "end": 416
+      },
+      {
+        "text": "iron and bronze ordnance, and the gente de guerra, infantry and marines stationed for deck defense. Packed around this maritime workforce",
+        "start": 416,
+        "end": 424
+      },
+      {
+        "text": "were paying civilian passengers: colonial officials, returning aristocrats, merchants, Catholic priests, women, children, and",
+        "start": 424,
+        "end": 432
+      },
+      {
+        "text": "enslaved domestic servants—and possibly shipboard laborers—who were never listed as independent travelers in Seville's registers, but",
+        "start": 432,
+        "end": 440
+      },
+      {
+        "text": "entered as property attached to their enslaver's passage contract alongside luggage and horses. Because no complete scholarly audit of the",
+        "start": 440,
+        "end": 448
+      },
+      {
+        "text": "1715 passenger rolls has established a headcount, the exact number of enslaved people aboard the eleven Spanish ships remains unknown.",
+        "start": 448,
+        "end": 456
+      },
+      {
+        "text": "[pausa: 1.5s] Even a single mealtime laid bare the vertical divide inside these hulls. Artifacts recovered from the 1715 wrecks",
+        "start": 456,
+        "end": 464
+      },
+      {
+        "text": "and curated by the Florida Division of Historical Resources reveal three distinct worlds dining feet apart. Common sailors ate from",
+        "start": 464,
+        "end": 472
+      },
+      {
+        "text": "personal wooden platters and bowls with wooden spoons and passed quiet hours smoking clay pipes. Ship's officers dined from earthenware and",
+        "start": 472,
+        "end": 480
+      },
+      {
+        "text": "pewter plates. Aft, inside private wooden stern cabins called cámaras with small windows catching the breeze, captains and wealthy",
+        "start": 480,
+        "end": 488
+      },
+      {
+        "text": "passengers ate off maker-marked, tax-stamped silver plates with silver forks and spoons, drank sweetened spiced cocoa or wine from crystal",
+        "start": 488,
+        "end": 496
+      },
+      {
+        "text": "goblets, and poured liquor from squat, crudely blown green-glass onion bottles designed with wide bases to resist tipping in rolling seas.",
+        "start": 496,
+        "end": 504
+      },
+      {
+        "text": "While surviving 1715 galley ledgers do not preserve exact daily menus or watch schedules, historians document strong continuity from earlier",
+        "start": 504,
+        "end": 512
+      },
+      {
+        "text": "Spanish treatises and provisioning contracts of the 16th and 17th centuries. Beneath the stern cabins, ordinary seamen, soldiers,",
+        "start": 512,
+        "end": 520
+      },
+      {
+        "text": "and modest passengers endured what historian Pablo Pérez-Mallaína called a floating prison, overcrowded and without privacy, stretching",
+        "start": 520,
+        "end": 528
+      },
+      {
+        "text": "out on bare planks between gun carriages, cargo bales, and sea chests. Whether hammocks were yet standard issue for common sailors aboard",
+        "start": 528,
+        "end": 536
+      },
+      {
+        "text": "1715 Spanish merchantmen remains uncertain. [pausa: 1.5s] Even in calm summer weather, the sensory strain was relentless.",
+        "start": 536,
+        "end": 544
+      },
+      {
+        "text": "Writing of an earlier Atlantic crossing in 1573, Madrid magistrate Eugenio de Salazar described enclosed shipboard quarters as airless",
+        "start": 544,
+        "end": 552
+      },
+      {
+        "text": "and stinking like the devil. In the 16th century, bishop and writer Antonio de Guevara summed up maritime existence in his treatise The",
+        "start": 552,
+        "end": 560
+      },
+      {
+        "text": "Art of Navigation with a warning that still echoed two centuries later: \"Dampness is harmful, and sailing is dangerous.\" In the sweltering July",
+        "start": 560,
+        "end": 568
+      },
+      {
+        "text": "humidity of the Florida Strait, damp pantries quickly turned provisions moldy. Wooden casks of drinking water fouled within weeks,",
+        "start": 568,
+        "end": 576
+      },
+      {
+        "text": "sometimes contaminated by drowned rats, forcing thirsty men to hold their noses just to swallow. Cattle, horses, and poultry penned aboard",
+        "start": 576,
+        "end": 584
+      },
+      {
+        "text": "to supply fresh meat for elite cabins compounded the stench across the lower decks. Standard provisioning traditions centered on hard",
+        "start": 584,
+        "end": 592
+      },
+      {
+        "text": "ship's biscuit, often spoiled and boiled into a coarse gruel called mazamorra, paired with salted beef, salted pork, or salted cod and rice on",
+        "start": 592,
+        "end": 600
+      },
+      {
+        "text": "Catholic fast days, plus small measures of wine, vinegar, and olive oil. With no fresh citrus in regular rations, extended voyages invited",
+        "start": 600,
+        "end": 608
+      },
+      {
+        "text": "scurvy, dysentery, and tropical fevers. Among the 2,500 souls enduring that cramped northward climb up the Gulf Stream were real figures",
+        "start": 608,
+        "end": 616
+      },
+      {
+        "text": "whose choices in Havana sealed their fates. Aboard his own high-capacity Dutch-style store-hulk, Santísima Trinidad—known to history",
+        "start": 616,
+        "end": 624
+      },
+      {
+        "text": "as the Urca de Lima—sailed wealthy shipowner Miguel de Lima y Melo. Elsewhere in the Spanish convoy traveled Don Pedro de Colarte y Douvers,",
+        "start": 624,
+        "end": 632
+      },
+      {
+        "text": "Marquis of Pedroso, a Flemish-born merchant nobleman and celebrated art collector who owned Murillo's painting The Heavenly and Earthly",
+        "start": 632,
+        "end": 640
+      },
+      {
+        "text": "Trinities. Yet another prominent colonial veteran, Don José de Zúñiga y la Cerda, former governor of both Spanish Florida and Cartagena,",
+        "start": 640,
+        "end": 648
+      },
+      {
+        "text": "made a different choice: he booked his cabin aboard the detained French frigate Grifón. [pausa: 1.5s] As the convoy threaded",
+        "start": 648,
+        "end": 656
+      },
+      {
+        "text": "the 90-mile-wide Florida Strait, internal friction and heavy cargo slowed the entire formation. Echeverz's deeply laden Tierra Firme",
+        "start": 656,
+        "end": 664
+      },
+      {
+        "text": "vessels lagged behind, forcing Ubilla's New Spain squadron to shorten sail again and again to wait. That delay cost the armada at least an extra",
+        "start": 664,
+        "end": 672
+      },
+      {
+        "text": "day along a reef-lined shoreline Spanish pilots already dreaded as the Terror Coast. Then, five days out of Havana, on July 29, 1715,",
+        "start": 672,
+        "end": 680
+      },
+      {
+        "text": "veteran seamen recognized the unmistakable harbingers of a hurricane: long, oily swells rolling from the southeast, clammy stagnant heat,",
+        "start": 680,
+        "end": 688
+      },
+      {
+        "text": "and erratic gusts from a cyclone curving westward across their path. Only one captain read those swells and refused to stay in formation.",
+        "start": 688,
+        "end": 696
+      },
+      {
+        "text": "[pausa: 2s] Aboard the faster, unburdened French frigate Grifón, Captain Antoine d'Aire broke away from Ubilla's",
+        "start": 696,
+        "end": 704
+      },
+      {
+        "text": "sluggish convoy. He tacked hard northeast into deeper open water, clearing Florida's shallow reefs and carrying former Governor José de",
+        "start": 704,
+        "end": 712
+      },
+      {
+        "text": "Zúñiga safely across the Atlantic. Grifón reached Brest, France, intact on August 31, 1715, its commander completely unaware that every",
+        "start": 712,
+        "end": 720
+      },
+      {
+        "text": "Spanish vessel behind him had been lost. Back inside the Florida Strait, Ubilla fired signal cannons and hoisted flags ordering his",
+        "start": 720,
+        "end": 728
+      },
+      {
+        "text": "captains to turn into the wind and fight for deep water. It was already too late. By midday on July 30, 1715, storm clouds turned noon into",
+        "start": 728,
+        "end": 736
+      },
+      {
+        "text": "night, forcing officers to light stern lanterns as cyclonic winds drove blinding sheets of rain across the decks. Inside the violently pitching",
+        "start": 736,
+        "end": 744
+      },
+      {
+        "text": "hulls, heavy chests, livestock, and cannons tore loose and slammed across the planking. Towering waves that a survivor described",
+        "start": 744,
+        "end": 752
+      },
+      {
+        "text": "as striking like arrows swept across open central waists, while Catholic priests shouted last rites and heard confessions in the darkness.",
+        "start": 752,
+        "end": 760
+      },
+      {
+        "text": "[pausa: 1.5s] In a sworn deposition preserved by the Florida Bureau of Archaeological Research, the surviving captain of",
+        "start": 760,
+        "end": 768
+      },
+      {
+        "text": "the Urca de Lima described how the sky closed in: \"The sun disappeared and the wind increased in velocity coming from the east and east northeast.\"",
+        "start": 768,
+        "end": 776
+      },
+      {
+        "text": "Between 2:00 a.m. and 4:00 a.m. on July 31, 1715, trapped between the Bahama Bank and Florida's lee shore south of Cape Canaveral, all eleven",
+        "start": 776,
+        "end": 784
+      },
+      {
+        "text": "overloaded Spanish ships were hurled onto jagged coastal reefs and shoals along a 30-to-50-mile corridor stretching from present-day Sebastian",
+        "start": 784,
+        "end": 792
+      },
+      {
+        "text": "Inlet to Fort Pierce. The same captain recorded the outcome in stark, unforgettable words: \"Having then lost all of our masts, all of the",
+        "start": 792,
+        "end": 800
+      },
+      {
+        "text": "ships were wrecked on the shore, and with the exception of mine, broke to pieces.\" Ubilla's flagship, Nuestra Señora de la Regla—documented at",
+        "start": 800,
+        "end": 808
+      },
+      {
+        "text": "471 tons in most archival reconstructions, though some popular salvage accounts exaggerate her size to over 1,000 tons—had its lower hull torn",
+        "start": 808,
+        "end": 816
+      },
+      {
+        "text": "open in roughly 30 feet of water. Ballast stones, cannons, more than 1,300 chests of silver, Captain-General Ubilla, and over 200 people",
+        "start": 816,
+        "end": 824
+      },
+      {
+        "text": "went to the seafloor. Around 100 perished aboard the Santo Cristo de San Román, while secondary accounts record 135 lost on the Concepción",
+        "start": 824,
+        "end": 832
+      },
+      {
+        "text": "and 124 on the Rosario. While Captain-General Ubilla unquestionably perished aboard his flagship, historical sources disagree on whether",
+        "start": 832,
+        "end": 840
+      },
+      {
+        "text": "General Antonio de Echeverz y Zubiza drowned with 124 of his crew or survived when his flagship, Nuestra Señora del Carmen, grounded in",
+        "start": 840,
+        "end": 848
+      },
+      {
+        "text": "shallow water. The Marquis of Pedroso was lost with the fleet. [pausa: 1.5s] Only Miguel de Lima's shallow-draft Urca de Lima",
+        "start": 848,
+        "end": 856
+      },
+      {
+        "text": "cleared the outer reefs and drove largely intact into a river inlet near Fort Pierce, having lost 30 seamen and marines swept from its open waist.",
+        "start": 856,
+        "end": 864
+      },
+      {
+        "text": "Across the entire convoy, more than 1,000 people perished in the hurricane and its immediate aftermath, with contemporary and modern",
+        "start": 864,
+        "end": 872
+      },
+      {
+        "text": "estimates ranging from roughly 700 to 1,500. When gray dawn broke on July 31, roughly 1,500 exhausted castaways had struggled ashore across",
+        "start": 872,
+        "end": 880
+      },
+      {
+        "text": "more than 40 miles of uninhabited dunes. Escaping the surf was only the beginning. [pausa: 2s] Morning exposed a",
+        "start": 880,
+        "end": 888
+      },
+      {
+        "text": "shoreline carpeted with splintered oak planks, tangled rigging, shattered casks, and fallen companions. Stripped of fresh water, food,",
+        "start": 888,
+        "end": 896
+      },
+      {
+        "text": "and medicine, survivors dragged themselves into palmetto thickets behind the dunes, dug shallow wells for brackish water, and built",
+        "start": 896,
+        "end": 904
+      },
+      {
+        "text": "crude shelters from driftwood and torn canvas. Dehydration, hunger, rattlesnakes, and swarming insects claimed additional lives.",
+        "start": 904,
+        "end": 912
+      },
+      {
+        "text": "Writing from Havana on October 19, 1715, shipowner Miguel de Lima captured the misery of those beaches: \"The heat of the sun was insufferable,",
+        "start": 912,
+        "end": 920
+      },
+      {
+        "text": "and the number of mosquitoes was probably greater than the plague of Egypt.\" In that same report, the ruined merchant admitted: \"I have suffered",
+        "start": 920,
+        "end": 928
+      },
+      {
+        "text": "such great losses from this disaster that I lack the funds to get back to my home or even to maintain myself in Havana.\" Discipline briefly",
+        "start": 928,
+        "end": 936
+      },
+      {
+        "text": "cracked when opportunistic castaways pocketed washed-up silver coins and trekked roughly 120 miles north to St. Augustine, where Spanish",
+        "start": 936,
+        "end": 944
+      },
+      {
+        "text": "authorities arrested them. Command fell to surviving Admiral Francisco Salmón, who had reached shore clinging to broken bow or stern",
+        "start": 944,
+        "end": 952
+      },
+      {
+        "text": "timbers. Establishing his coastal headquarters at Palmar de Ays near present-day Sebastian Inlet, Salmón moved swiftly. On August 4, 1715,",
+        "start": 952,
+        "end": 960
+      },
+      {
+        "text": "he sent a boat 137 miles north to St. Augustine to alert Florida Governor Francisco de Córcoles y Martínez. Two days later, on August",
+        "start": 960,
+        "end": 968
+      },
+      {
+        "text": "6, he dispatched Ubilla's pilot and 18 men in a small open launch 360 miles south across open ocean to Havana—an eleven-day survival run that",
+        "start": 968,
+        "end": 976
+      },
+      {
+        "text": "brought relief sloops, armed troops, and salvage gear to the dunes roughly 31 days after the storm. [pausa: 1.5s] Spain immediately",
+        "start": 976,
+        "end": 984
+      },
+      {
+        "text": "launched a massive coastal recovery operation. While soldiers guarded canvas storehouses stacked with salvaged chests, roughly",
+        "start": 984,
+        "end": 992
+      },
+      {
+        "text": "300 breath-hold divers—many of them Indigenous and enslaved Afro-Caribbean laborers brought from colonial ports—performed the most grueling",
+        "start": 992,
+        "end": 1000
+      },
+      {
+        "text": "work of the disaster. Without diving suits or breathing gear, each diver gripped a heavy stone, drew one breath, and dropped 20 to 50 feet",
+        "start": 1000,
+        "end": 1008
+      },
+      {
+        "text": "into churning reef water to scoop loose hammered coins and tie marker lines to submerged chests and cannons. According to secondary",
+        "start": 1008,
+        "end": 1016
+      },
+      {
+        "text": "histories, the human cost was severe, with up to one-third of those 300 divers perishing from drowning, exhaustion, and illness. By the end of",
+        "start": 1016,
+        "end": 1024
+      },
+      {
+        "text": "1715, Spanish officials claimed to have salvaged roughly 5 million pesos, recovering the bulk of accessible Crown bullion, and deliberately",
+        "start": 1024,
+        "end": 1032
+      },
+      {
+        "text": "burned exposed hulls like the Urca de Lima down to the waterline to conceal them from English freebooters. Yet word of millions in silver",
+        "start": 1032,
+        "end": 1040
+      },
+      {
+        "text": "resting in shallow Florida water had already crossed the Caribbean. In November 1715, the news reached Port Royal, Jamaica. Great",
+        "start": 1040,
+        "end": 1048
+      },
+      {
+        "text": "Britain and Spain stood formally at peace under the Treaties of Utrecht, but Jamaican merchants and unemployed post-war privateers simmered",
+        "start": 1048,
+        "end": 1056
+      },
+      {
+        "text": "with resentment over Spanish coastal patrols that had seized 37 Jamaican vessels after the war. On November 21, 1715, Jamaica's Governor",
+        "start": 1056,
+        "end": 1064
+      },
+      {
+        "text": "Lord Archibald Hamilton issued ten privateering commissions, ostensibly to suppress piracy, including commissions to Bermudian shipowner",
+        "start": 1064,
+        "end": 1072
+      },
+      {
+        "text": "Captain Henry Jennings and Captain John Wills. Privately, Hamilton told a merchant that the wrecks were free for everybody.",
+        "start": 1072,
+        "end": 1080
+      },
+      {
+        "text": "[pausa: 1.5s] Stationed in Port Royal aboard the warship HMS Diamond, Royal Navy Captain John Balchen watched discipline collapse",
+        "start": 1080,
+        "end": 1088
+      },
+      {
+        "text": "as at least 20 to 22 sloops fitted out for Florida and ten of his own sailors deserted in just two days. Writing to Admiralty Secretary Josiah",
+        "start": 1088,
+        "end": 1096
+      },
+      {
+        "text": "Burchet on May 13, 1716, Balchen reported that Jamaicans were all mad to go a wrecking, adding: \"For the generality of the Island think they",
+        "start": 1096,
+        "end": 1104
+      },
+      {
+        "text": "have right to fish upon the wrecks, although the Spaniards have not quitted them.\" In late December 1715—on December 27 in the Old Style English",
+        "start": 1104,
+        "end": 1112
+      },
+      {
+        "text": "calendar, and reported in Jamaica and London in early 1716—Henry Jennings and John Wills raided the Spanish salvage camp at Palmar de Ays at",
+        "start": 1112,
+        "end": 1120
+      },
+      {
+        "text": "sunrise. Having intercepted a Spanish mailboat to pinpoint the depot, they landed a heavily armed force of roughly 150 to 300 men, including",
+        "start": 1120,
+        "end": 1128
+      },
+      {
+        "text": "a young Charles Vane, against about 65 lightly armed Spanish guards. Outgunned, the Spanish commander offered 25,000 pieces of eight to",
+        "start": 1128,
+        "end": 1136
+      },
+      {
+        "text": "persuade them to leave. Jennings refused, promising to spare their lives while taking everything on the beach. Spain's official",
+        "start": 1136,
+        "end": 1144
+      },
+      {
+        "text": "diplomatic complaint, filed in Jamaica on March 18, 1716, stated that the raiders carried off 120,000 pieces of eight along with four small cannons,",
+        "start": 1144,
+        "end": 1152
+      },
+      {
+        "text": "two of them brass—a figure later pirate chronicles by Captain Charles Johnson in 1724 inflated to 350,000 pieces of eight, or roughly 87,500",
+        "start": 1152,
+        "end": 1160
+      },
+      {
+        "text": "pounds sterling. [pausa: 1.5s] The peacetime raid triggered a diplomatic firestorm. London issued a royal warrant in",
+        "start": 1160,
+        "end": 1168
+      },
+      {
+        "text": "July 1716 removing Lord Archibald Hamilton and appointing Jamaican merchant Peter Heywood as Commander-in-Chief. Heywood's inquiry protected",
+        "start": 1168,
+        "end": 1176
+      },
+      {
+        "text": "the wealthy planters and merchants who had financed the sloops and blamed the crews instead, issuing arrest warrants that declared roughly",
+        "start": 1176,
+        "end": 1184
+      },
+      {
+        "text": "300 Jamaican captains and sailors to be pirates. Shut out of Port Royal, Jennings, Vane, and hundreds of newly outlawed wreckers sailed",
+        "start": 1184,
+        "end": 1192
+      },
+      {
+        "text": "straight to Nassau on New Providence in the Bahamas. Lacking any functioning colonial government and offering a deepwater harbor",
+        "start": 1192,
+        "end": 1200
+      },
+      {
+        "text": "straddling the Florida Strait, Nassau quickly transformed. In July 1716, Virginia Lieutenant Governor Alexander Spotswood warned London",
+        "start": 1200,
+        "end": 1208
+      },
+      {
+        "text": "that a nest of pirates was forming at New Providence. Injected with 1715 Spanish silver, ships, and veteran crews, Nassau swelled from",
+        "start": 1208,
+        "end": 1216
+      },
+      {
+        "text": "360 men in July 1717 to roughly 500 by February 1718 and nearly 1,000 by July 1718, propelling the peak careers of Edward Thatch—known as",
+        "start": 1216,
+        "end": 1224
+      },
+      {
+        "text": "Blackbeard—Sam Bellamy, and Charles Vane until Royal Governor Woodes Rogers arrived with King George I's pardon on July 24, 1718. Spain closed its",
+        "start": 1224,
+        "end": 1232
+      },
+      {
+        "text": "own Florida salvage camp in 1719, yet the Atlantic refused to keep the 1715 fleet buried. [pausa: 2s] Popular",
+        "start": 1232,
+        "end": 1240
+      },
+      {
+        "text": "retellings often claim the eleven wrecks vanished into total oblivion until 1961, but the coast never truly let go of its secret. Roughly half a",
+        "start": 1240,
+        "end": 1248
+      },
+      {
+        "text": "century after Spain abandoned the dunes, British marine surveyor Bernard Romans spotted the Urca de Lima wreckage while charting Florida",
+        "start": 1248,
+        "end": 1256
+      },
+      {
+        "text": "and collected Spanish coins. In 1928, salvor William J. Beach rediscovered the Urca de Lima off Fort Pierce and raised 16 cannons and",
+        "start": 1256,
+        "end": 1264
+      },
+      {
+        "text": "four anchors, prompting Florida to issue its first official shipwreck salvage permit in 1932. In the 1940s, local historian Charles Higgs",
+        "start": 1264,
+        "end": 1272
+      },
+      {
+        "text": "and assistant state archaeologist Hale Smith tied dune artifacts south of Sebastian Inlet directly to the 1715 survivors' camp. Then came",
+        "start": 1272,
+        "end": 1280
+      },
+      {
+        "text": "a local building contractor named Kip Wagner. Walking beaches near Wabasso after World War II, Wagner kept finding wave-worn silver cobs",
+        "start": 1280,
+        "end": 1288
+      },
+      {
+        "text": "resembling darkened seashells, none dated later than 1715. Pairing an 18th-century map and Seville archival research conducted with",
+        "start": 1288,
+        "end": 1296
+      },
+      {
+        "text": "historian Dr. Eugene Lyon with a 15-dollar war-surplus mine detector, Wagner secured a Florida salvage lease in 1959 and formed the Real Eight",
+        "start": 1296,
+        "end": 1304
+      },
+      {
+        "text": "Company. On January 8, 1961, his team raised more than 2,000 pieces of eight in a single day. Between 1963 and 1964, Real Eight partnered",
+        "start": 1304,
+        "end": 1312
+      },
+      {
+        "text": "fifty-fifty with Mel Fisher's Treasure Salvors to uncover the famed Carpet of Gold, a seabed trench carpeted with thousands of gold coins.",
+        "start": 1312,
+        "end": 1320
+      },
+      {
+        "text": "Those discoveries gave this stretch of coastline its modern name—Florida's Treasure Coast—and led to the opening of the McLarty Treasure",
+        "start": 1320,
+        "end": 1328
+      },
+      {
+        "text": "Museum on the old camp ground in Sebastian Inlet State Park. [pausa: 1.5s] Today, Florida governs the 1715 corridor through a",
+        "start": 1328,
+        "end": 1336
+      },
+      {
+        "text": "strict balance of public preservation and court-supervised salvage under Florida Statutes Chapters 267 and 161. In 1987, Florida halted",
+        "start": 1336,
+        "end": 1344
+      },
+      {
+        "text": "salvage on the Urca de Lima and dedicated it as the state's first Underwater Archaeological Preserve, 200 yards offshore in 10 to 15 feet of",
+        "start": 1344,
+        "end": 1352
+      },
+      {
+        "text": "water, later listing it on the National Register of Historic Places on May 31, 2001. Florida owns all submerged historic resources within",
+        "start": 1352,
+        "end": 1360
+      },
+      {
+        "text": "three nautical miles of shore, protects coastal dunes from unauthorized digging, and selects up to 20 percent of artifacts recovered by",
+        "start": 1360,
+        "end": 1368
+      },
+      {
+        "text": "federally permitted salvors for public museum collections and research. Even after six decades of modern diving, profound mysteries remain.",
+        "start": 1368,
+        "end": 1376
+      },
+      {
+        "text": "Exact ship-to-wreck identifications are still debated: in 2021, researcher Jorge Proctor challenged long-standing attributions by",
+        "start": 1376,
+        "end": 1384
+      },
+      {
+        "text": "arguing that the Douglass Beach site was likely Santa Rita y Las Ánimas, the small frigate Ubilla bought in Havana, rather than Nuestra Señora",
+        "start": 1384,
+        "end": 1392
+      },
+      {
+        "text": "de las Nieves. Complete cross-audits of Seville's archival ledgers remain unfinished, leaving the true scale of unrecorded contraband",
+        "start": 1392,
+        "end": 1400
+      },
+      {
+        "text": "unknown. And because most of the eleven wrecks lie in shallow, high-energy surf zones just 10 to 30 feet deep, major storms still scour away",
+        "start": 1400,
+        "end": 1408
+      },
+      {
+        "text": "centuries of sand. During the 2015 tercentenary, permitted divers recovered 350 gold coins valued at 4.5 million dollars, and in the summer",
+        "start": 1408,
+        "end": 1416
+      },
+      {
+        "text": "of 2025, divers working the sites recovered more than 1,000 silver and gold coins valued at roughly 1 million dollars. [pausa: 1.5s]",
+        "start": 1416,
+        "end": 1424
+      },
+      {
+        "text": "Strip away Hollywood piracy and modern treasure folklore, and the true lesson of 1715 stands in sharp relief. Spain's convoy system",
+        "start": 1424,
+        "end": 1432
+      },
+      {
+        "text": "did not fail because lone bandits outfought its cannons. It broke because royal bankruptcy, tropical hull decay, pervasive smuggling,",
+        "start": 1432,
+        "end": 1440
+      },
+      {
+        "text": "and rigid shipboard hierarchy turned eleven floating cities into a coastal trap. Today, when Atlantic swells roll over the protected",
+        "start": 1440,
+        "end": 1448
+      },
+      {
+        "text": "timbers of the Urca de Lima and wash another hammered silver cob or gold escudo toward the dunes, it is more than sunken bullion. Every coin,",
+        "start": 1448,
+        "end": 1456
+      },
+      {
+        "text": "wooden bowl, and tax-stamped silver plate is a surviving human trace of the 2,500 people whose final week at sea reshaped the Atlantic world.",
+        "start": 1456,
+        "end": 1464
+      },
+      {
+        "text": "Let us know in the comments which part of the 1715 Treasure Fleet's story surprised you most—life inside those crowded floating cities, the raid",
+        "start": 1464,
+        "end": 1472
+      },
+      {
+        "text": "that sparked pirate Nassau, or the coins still washing ashore today. Every story leaves a trace. Here, we follow its trail.",
+        "start": 1472,
+        "end": 1480
+      },
+      {
+        "text": "[SIN VOZ NARRATIVA — Outro Oficial de Marca (8s)]",
+        "start": 1480,
+        "end": 1488
+      }
+    ],
+    "timelineFormattedText": "===================================\nCANTIDAD DE PALABRAS: 3823\nPALABRAS POR MINUTO (WPM): 155.8\nDURACIÓN VOZ NARRATIVA: 24:32\nBLOQUES SIN VOZ (Intro + Hook + Outro): +16s\nDURACIÓN VIDEO TOTAL: 24:48\n===================================\n\n1 00:00 - 00:08 [SIN VOZ NARRATIVA — Intro Oficial de Marca (8s)]\n2 00:08 - 00:08 [SIN VOZ NARRATIVA — Clip 1: Escena de apertura del Gancho (6s, va delante del Intro y fuera del reloj del documental)]\n3 00:08 - 00:16 1715, Havana, Cuba. Inside a sweltering wooden hull anchored in the harbor, an elite passenger pours wine from a squat green-glass onion\n4 00:16 - 00:24 bottle beside tax-stamped silver plates, while decks below, common sailors eat from wooden bowls squeezed between gun carriages, penned\n5 00:24 - 00:32 livestock, and fouled water casks. In the next few minutes you will step aboard the 1715 Spanish Treasure Fleet to witness daily life inside\n6 00:32 - 00:40 eleven overloaded floating cities, the hurricane that shattered them off Florida, the peacetime raid that sparked pirate Nassau, and\n7 00:40 - 00:48 why those coins still wash ashore today. If you want to keep crossing the threshold of time to live history from within, like this video, share\n8 00:48 - 00:56 it and subscribe. Every story leaves a trace. Here, we follow its trail. [pausa: 1.5s] On paper, Spain's transatlantic\n9 00:56 - 01:04 convoy system was the most reliable maritime shield of the early modern world. Between 1540 and 1650, more than 96 percent of roughly 11,000\n10 01:04 - 01:12 registered Spanish vessels crossed the Atlantic safely. Yet on July 24, 1715, according to standard archival chronologies, though one\n11 01:12 - 01:20 secondary meteorological summary cites July 27, roughly 2,500 sailors, soldiers, civilian passengers, and enslaved domestic servants\n12 01:20 - 01:28 sailed out of Havana aboard eleven deeply laden Spanish ships—accompanied by one detained French frigate—straight into peak Atlantic hurricane\n13 01:28 - 01:36 season. [pausa: 1.5s] To understand why veteran mariners accepted that gamble, you have to look back across the ocean to\n14 01:36 - 01:44 Madrid. When Habsburg King Charles II passed away childless in 1700 and left his throne to Bourbon prince Philip V, the War of the Spanish\n15 01:44 - 01:52 Succession erupted across Europe and the Americas. For over a decade, naval blockades and warfare nearly paralyzed Spain's regular treasure\n16 01:52 - 02:00 fleets. By the time the Treaties of Utrecht restored peace between 1713 and 1714, Philip V's royal treasury stood near bankruptcy.\n17 02:00 - 02:08 Madrid sent urgent orders to gather years of accumulated American silver, gold, Colombian emeralds, and Chinese Qing porcelain brought\n18 02:08 - 02:16 across the Pacific to Acapulco and ship the entire backlog home to Cádiz. Two squadrons were dispatched to collect that wealth, and both became\n19 02:16 - 02:24 trapped by tropical delays. Captain-General Juan Esteban de Ubilla sailed from Spain in September 1712 with eight ships for Veracruz,\n20 02:24 - 02:32 Mexico. Commercial disputes, overland loading bottlenecks, wartime alarms, and repeated storms pinned him in Veracruz for more than\n21 02:32 - 02:40 two years. Four of his eight ships were destroyed at anchor before he finally sailed for Havana on May 4, 1715, with his four surviving vessels:\n22 02:40 - 02:48 his flagship, Nuestra Señora de la Regla; his vice-flagship, Santo Cristo de San Román; the Dutch-style store-hulk Urca de Lima; and the\n23 02:48 - 02:56 light dispatch tender Nuestra Señora de las Nieves. [pausa: 1.5s] Waiting for him in Havana was the Tierra Firme Squadron under\n24 02:56 - 03:04 Captain-General Antonio de Echeverz y Zubiza. Having loaded South American bullion and gems at Portobelo and Cartagena, Echeverz's six\n25 03:04 - 03:12 vessels had arrived in Havana in September 1714, according to secondary chronologies, and sat sweltering in the harbor for nearly ten months\n26 03:12 - 03:20 waiting for Ubilla. In Havana, Ubilla added a fifth vessel to his New Spain squadron by purchasing a small Cuban frigate, Santa Rita y\n27 03:20 - 03:28 Las Ánimas, bringing the Spanish armada to eleven ships. Meanwhile, local merchants lobbied colonial officials to cram still more bullion\n28 03:28 - 03:36 and merchandise into the holds, pushing departure weeks past the safer spring sailing window. Those endless months in warm Caribbean\n29 03:36 - 03:44 water took a silent structural toll. Wooden hulls suffered relentless wear from tropical rot and shipworms, known to Spanish mariners\n30 03:44 - 03:52 as broma, forcing repeated careening and patch repairs. Worse still, the ships were weighed down by systematic tax evasion. Because\n31 03:52 - 04:00 the Spanish Crown levied the royal fifth on precious metals alongside convoy defense taxes, smuggling spanned every rank, from fleet commanders\n32 04:00 - 04:08 to common seamen. Economic historian Michel Morineau's comparison of Seville registers with Dutch commercial dispatches showed\n33 04:08 - 04:16 that during the second half of the 17th century, undeclared American bullion reached 553.7 million pesos against just 158.9 million officially\n34 04:16 - 04:24 registered, roughly three and a half times the declared sum. [pausa: 1.5s] For the 1715 fleet itself, official cargo registers\n35 04:24 - 04:32 accounted for millions of pesos, cited between roughly 6 million and 14 to 15 million pesos across historical accounts, while rampant\n36 04:32 - 04:40 smuggling pushed the true value and weight significantly higher. Archaeological collections curated by the Florida Division of Historical\n37 04:40 - 04:48 Resources preserve tangible evidence of that hidden trade: alongside tax-stamped gold disks, divers recovered a broken, high-copper\n38 04:48 - 04:56 gold ingot apparently formed by heating and pressing ornaments together outside official mints. At the same time, archival records\n39 04:56 - 05:04 strip away one of the fleet's most famous modern legends. Popular salvage lore claims Philip V rushed the convoy to deliver a bridal dowry\n40 05:04 - 05:12 chest called the Queen's Jewels for his new consort, Elisabeth Farnese. Yet no verified manifest in Seville's Archivo General de Indias confirms\n41 05:12 - 05:20 any dedicated royal dowry chest aboard the 1715 ships, and a separate documented royal gift, the Farnese Blue diamond, traveled from\n42 05:20 - 05:28 the Philippines and reached Spain safely by another route. What did haunt Spanish commanders in Havana was foreign espionage. As early as\n43 05:28 - 05:36 April 26, 1715, Jamaica's British Governor Lord Archibald Hamilton sent a dispatch marked MOST SECRET warning that Spanish ships were\n44 05:36 - 05:44 gathering immense treasure for Spain. To stop foreign crews from leaking their departure date to privateers, Spanish authorities detained\n45 05:44 - 05:52 a sleek French Royal Navy frigate anchored in Havana, Le Grifón, commanded by Captain Antoine d'Aire, and ordered it to sail with the convoy.\n46 05:52 - 06:00 On July 24, 1715, twelve ships cleared Havana harbor. Once past the fortress walls, roughly 2,500 people sealed inside eleven overloaded\n47 06:00 - 06:08 Spanish hulls faced the grueling daily reality of life at sea. [pausa: 2s] Each vessel in the 1715 armada was not\n48 06:08 - 06:16 merely a cargo carrier. It was a tense, stratified floating city governed by rigid social boundaries carved directly into the timber.\n49 06:16 - 06:24 Typical Spanish galleons of the era rose from a projecting beakhead and low forecastle to an open central waist called the combés, then\n50 06:24 - 06:32 climbed into tiered stern superstructures: the half-deck, the quarterdeck, and the elevated poop deck, or tolda. Where you stood, ate,\n51 06:32 - 06:40 and slept depended entirely on rank and money. Archival inspections and early 18th-century fleet studies confirm a strict division among\n52 06:40 - 06:48 the working company. The gente de mar—pilots, boatswains, carpenters, caulkers, coopers, able seamen, apprentice seamen known as\n53 06:48 - 06:56 grumetes, and young ship's boys called pajes—kept the rigging, pumps, and timbers alive. Alongside them worked the artilleros, who tended the\n54 06:56 - 07:04 iron and bronze ordnance, and the gente de guerra, infantry and marines stationed for deck defense. Packed around this maritime workforce\n55 07:04 - 07:12 were paying civilian passengers: colonial officials, returning aristocrats, merchants, Catholic priests, women, children, and\n56 07:12 - 07:20 enslaved domestic servants—and possibly shipboard laborers—who were never listed as independent travelers in Seville's registers, but\n57 07:20 - 07:28 entered as property attached to their enslaver's passage contract alongside luggage and horses. Because no complete scholarly audit of the\n58 07:28 - 07:36 1715 passenger rolls has established a headcount, the exact number of enslaved people aboard the eleven Spanish ships remains unknown.\n59 07:36 - 07:44 [pausa: 1.5s] Even a single mealtime laid bare the vertical divide inside these hulls. Artifacts recovered from the 1715 wrecks\n60 07:44 - 07:52 and curated by the Florida Division of Historical Resources reveal three distinct worlds dining feet apart. Common sailors ate from\n61 07:52 - 08:00 personal wooden platters and bowls with wooden spoons and passed quiet hours smoking clay pipes. Ship's officers dined from earthenware and\n62 08:00 - 08:08 pewter plates. Aft, inside private wooden stern cabins called cámaras with small windows catching the breeze, captains and wealthy\n63 08:08 - 08:16 passengers ate off maker-marked, tax-stamped silver plates with silver forks and spoons, drank sweetened spiced cocoa or wine from crystal\n64 08:16 - 08:24 goblets, and poured liquor from squat, crudely blown green-glass onion bottles designed with wide bases to resist tipping in rolling seas.\n65 08:24 - 08:32 While surviving 1715 galley ledgers do not preserve exact daily menus or watch schedules, historians document strong continuity from earlier\n66 08:32 - 08:40 Spanish treatises and provisioning contracts of the 16th and 17th centuries. Beneath the stern cabins, ordinary seamen, soldiers,\n67 08:40 - 08:48 and modest passengers endured what historian Pablo Pérez-Mallaína called a floating prison, overcrowded and without privacy, stretching\n68 08:48 - 08:56 out on bare planks between gun carriages, cargo bales, and sea chests. Whether hammocks were yet standard issue for common sailors aboard\n69 08:56 - 09:04 1715 Spanish merchantmen remains uncertain. [pausa: 1.5s] Even in calm summer weather, the sensory strain was relentless.\n70 09:04 - 09:12 Writing of an earlier Atlantic crossing in 1573, Madrid magistrate Eugenio de Salazar described enclosed shipboard quarters as airless\n71 09:12 - 09:20 and stinking like the devil. In the 16th century, bishop and writer Antonio de Guevara summed up maritime existence in his treatise The\n72 09:20 - 09:28 Art of Navigation with a warning that still echoed two centuries later: \"Dampness is harmful, and sailing is dangerous.\" In the sweltering July\n73 09:28 - 09:36 humidity of the Florida Strait, damp pantries quickly turned provisions moldy. Wooden casks of drinking water fouled within weeks,\n74 09:36 - 09:44 sometimes contaminated by drowned rats, forcing thirsty men to hold their noses just to swallow. Cattle, horses, and poultry penned aboard\n75 09:44 - 09:52 to supply fresh meat for elite cabins compounded the stench across the lower decks. Standard provisioning traditions centered on hard\n76 09:52 - 10:00 ship's biscuit, often spoiled and boiled into a coarse gruel called mazamorra, paired with salted beef, salted pork, or salted cod and rice on\n77 10:00 - 10:08 Catholic fast days, plus small measures of wine, vinegar, and olive oil. With no fresh citrus in regular rations, extended voyages invited\n78 10:08 - 10:16 scurvy, dysentery, and tropical fevers. Among the 2,500 souls enduring that cramped northward climb up the Gulf Stream were real figures\n79 10:16 - 10:24 whose choices in Havana sealed their fates. Aboard his own high-capacity Dutch-style store-hulk, Santísima Trinidad—known to history\n80 10:24 - 10:32 as the Urca de Lima—sailed wealthy shipowner Miguel de Lima y Melo. Elsewhere in the Spanish convoy traveled Don Pedro de Colarte y Douvers,\n81 10:32 - 10:40 Marquis of Pedroso, a Flemish-born merchant nobleman and celebrated art collector who owned Murillo's painting The Heavenly and Earthly\n82 10:40 - 10:48 Trinities. Yet another prominent colonial veteran, Don José de Zúñiga y la Cerda, former governor of both Spanish Florida and Cartagena,\n83 10:48 - 10:56 made a different choice: he booked his cabin aboard the detained French frigate Grifón. [pausa: 1.5s] As the convoy threaded\n84 10:56 - 11:04 the 90-mile-wide Florida Strait, internal friction and heavy cargo slowed the entire formation. Echeverz's deeply laden Tierra Firme\n85 11:04 - 11:12 vessels lagged behind, forcing Ubilla's New Spain squadron to shorten sail again and again to wait. That delay cost the armada at least an extra\n86 11:12 - 11:20 day along a reef-lined shoreline Spanish pilots already dreaded as the Terror Coast. Then, five days out of Havana, on July 29, 1715,\n87 11:20 - 11:28 veteran seamen recognized the unmistakable harbingers of a hurricane: long, oily swells rolling from the southeast, clammy stagnant heat,\n88 11:28 - 11:36 and erratic gusts from a cyclone curving westward across their path. Only one captain read those swells and refused to stay in formation.\n89 11:36 - 11:44 [pausa: 2s] Aboard the faster, unburdened French frigate Grifón, Captain Antoine d'Aire broke away from Ubilla's\n90 11:44 - 11:52 sluggish convoy. He tacked hard northeast into deeper open water, clearing Florida's shallow reefs and carrying former Governor José de\n91 11:52 - 12:00 Zúñiga safely across the Atlantic. Grifón reached Brest, France, intact on August 31, 1715, its commander completely unaware that every\n92 12:00 - 12:08 Spanish vessel behind him had been lost. Back inside the Florida Strait, Ubilla fired signal cannons and hoisted flags ordering his\n93 12:08 - 12:16 captains to turn into the wind and fight for deep water. It was already too late. By midday on July 30, 1715, storm clouds turned noon into\n94 12:16 - 12:24 night, forcing officers to light stern lanterns as cyclonic winds drove blinding sheets of rain across the decks. Inside the violently pitching\n95 12:24 - 12:32 hulls, heavy chests, livestock, and cannons tore loose and slammed across the planking. Towering waves that a survivor described\n96 12:32 - 12:40 as striking like arrows swept across open central waists, while Catholic priests shouted last rites and heard confessions in the darkness.\n97 12:40 - 12:48 [pausa: 1.5s] In a sworn deposition preserved by the Florida Bureau of Archaeological Research, the surviving captain of\n98 12:48 - 12:56 the Urca de Lima described how the sky closed in: \"The sun disappeared and the wind increased in velocity coming from the east and east northeast.\"\n99 12:56 - 13:04 Between 2:00 a.m. and 4:00 a.m. on July 31, 1715, trapped between the Bahama Bank and Florida's lee shore south of Cape Canaveral, all eleven\n100 13:04 - 13:12 overloaded Spanish ships were hurled onto jagged coastal reefs and shoals along a 30-to-50-mile corridor stretching from present-day Sebastian\n101 13:12 - 13:20 Inlet to Fort Pierce. The same captain recorded the outcome in stark, unforgettable words: \"Having then lost all of our masts, all of the\n102 13:20 - 13:28 ships were wrecked on the shore, and with the exception of mine, broke to pieces.\" Ubilla's flagship, Nuestra Señora de la Regla—documented at\n103 13:28 - 13:36 471 tons in most archival reconstructions, though some popular salvage accounts exaggerate her size to over 1,000 tons—had its lower hull torn\n104 13:36 - 13:44 open in roughly 30 feet of water. Ballast stones, cannons, more than 1,300 chests of silver, Captain-General Ubilla, and over 200 people\n105 13:44 - 13:52 went to the seafloor. Around 100 perished aboard the Santo Cristo de San Román, while secondary accounts record 135 lost on the Concepción\n106 13:52 - 14:00 and 124 on the Rosario. While Captain-General Ubilla unquestionably perished aboard his flagship, historical sources disagree on whether\n107 14:00 - 14:08 General Antonio de Echeverz y Zubiza drowned with 124 of his crew or survived when his flagship, Nuestra Señora del Carmen, grounded in\n108 14:08 - 14:16 shallow water. The Marquis of Pedroso was lost with the fleet. [pausa: 1.5s] Only Miguel de Lima's shallow-draft Urca de Lima\n109 14:16 - 14:24 cleared the outer reefs and drove largely intact into a river inlet near Fort Pierce, having lost 30 seamen and marines swept from its open waist.\n110 14:24 - 14:32 Across the entire convoy, more than 1,000 people perished in the hurricane and its immediate aftermath, with contemporary and modern\n111 14:32 - 14:40 estimates ranging from roughly 700 to 1,500. When gray dawn broke on July 31, roughly 1,500 exhausted castaways had struggled ashore across\n112 14:40 - 14:48 more than 40 miles of uninhabited dunes. Escaping the surf was only the beginning. [pausa: 2s] Morning exposed a\n113 14:48 - 14:56 shoreline carpeted with splintered oak planks, tangled rigging, shattered casks, and fallen companions. Stripped of fresh water, food,\n114 14:56 - 15:04 and medicine, survivors dragged themselves into palmetto thickets behind the dunes, dug shallow wells for brackish water, and built\n115 15:04 - 15:12 crude shelters from driftwood and torn canvas. Dehydration, hunger, rattlesnakes, and swarming insects claimed additional lives.\n116 15:12 - 15:20 Writing from Havana on October 19, 1715, shipowner Miguel de Lima captured the misery of those beaches: \"The heat of the sun was insufferable,\n117 15:20 - 15:28 and the number of mosquitoes was probably greater than the plague of Egypt.\" In that same report, the ruined merchant admitted: \"I have suffered\n118 15:28 - 15:36 such great losses from this disaster that I lack the funds to get back to my home or even to maintain myself in Havana.\" Discipline briefly\n119 15:36 - 15:44 cracked when opportunistic castaways pocketed washed-up silver coins and trekked roughly 120 miles north to St. Augustine, where Spanish\n120 15:44 - 15:52 authorities arrested them. Command fell to surviving Admiral Francisco Salmón, who had reached shore clinging to broken bow or stern\n121 15:52 - 16:00 timbers. Establishing his coastal headquarters at Palmar de Ays near present-day Sebastian Inlet, Salmón moved swiftly. On August 4, 1715,\n122 16:00 - 16:08 he sent a boat 137 miles north to St. Augustine to alert Florida Governor Francisco de Córcoles y Martínez. Two days later, on August\n123 16:08 - 16:16 6, he dispatched Ubilla's pilot and 18 men in a small open launch 360 miles south across open ocean to Havana—an eleven-day survival run that\n124 16:16 - 16:24 brought relief sloops, armed troops, and salvage gear to the dunes roughly 31 days after the storm. [pausa: 1.5s] Spain immediately\n125 16:24 - 16:32 launched a massive coastal recovery operation. While soldiers guarded canvas storehouses stacked with salvaged chests, roughly\n126 16:32 - 16:40 300 breath-hold divers—many of them Indigenous and enslaved Afro-Caribbean laborers brought from colonial ports—performed the most grueling\n127 16:40 - 16:48 work of the disaster. Without diving suits or breathing gear, each diver gripped a heavy stone, drew one breath, and dropped 20 to 50 feet\n128 16:48 - 16:56 into churning reef water to scoop loose hammered coins and tie marker lines to submerged chests and cannons. According to secondary\n129 16:56 - 17:04 histories, the human cost was severe, with up to one-third of those 300 divers perishing from drowning, exhaustion, and illness. By the end of\n130 17:04 - 17:12 1715, Spanish officials claimed to have salvaged roughly 5 million pesos, recovering the bulk of accessible Crown bullion, and deliberately\n131 17:12 - 17:20 burned exposed hulls like the Urca de Lima down to the waterline to conceal them from English freebooters. Yet word of millions in silver\n132 17:20 - 17:28 resting in shallow Florida water had already crossed the Caribbean. In November 1715, the news reached Port Royal, Jamaica. Great\n133 17:28 - 17:36 Britain and Spain stood formally at peace under the Treaties of Utrecht, but Jamaican merchants and unemployed post-war privateers simmered\n134 17:36 - 17:44 with resentment over Spanish coastal patrols that had seized 37 Jamaican vessels after the war. On November 21, 1715, Jamaica's Governor\n135 17:44 - 17:52 Lord Archibald Hamilton issued ten privateering commissions, ostensibly to suppress piracy, including commissions to Bermudian shipowner\n136 17:52 - 18:00 Captain Henry Jennings and Captain John Wills. Privately, Hamilton told a merchant that the wrecks were free for everybody.\n137 18:00 - 18:08 [pausa: 1.5s] Stationed in Port Royal aboard the warship HMS Diamond, Royal Navy Captain John Balchen watched discipline collapse\n138 18:08 - 18:16 as at least 20 to 22 sloops fitted out for Florida and ten of his own sailors deserted in just two days. Writing to Admiralty Secretary Josiah\n139 18:16 - 18:24 Burchet on May 13, 1716, Balchen reported that Jamaicans were all mad to go a wrecking, adding: \"For the generality of the Island think they\n140 18:24 - 18:32 have right to fish upon the wrecks, although the Spaniards have not quitted them.\" In late December 1715—on December 27 in the Old Style English\n141 18:32 - 18:40 calendar, and reported in Jamaica and London in early 1716—Henry Jennings and John Wills raided the Spanish salvage camp at Palmar de Ays at\n142 18:40 - 18:48 sunrise. Having intercepted a Spanish mailboat to pinpoint the depot, they landed a heavily armed force of roughly 150 to 300 men, including\n143 18:48 - 18:56 a young Charles Vane, against about 65 lightly armed Spanish guards. Outgunned, the Spanish commander offered 25,000 pieces of eight to\n144 18:56 - 19:04 persuade them to leave. Jennings refused, promising to spare their lives while taking everything on the beach. Spain's official\n145 19:04 - 19:12 diplomatic complaint, filed in Jamaica on March 18, 1716, stated that the raiders carried off 120,000 pieces of eight along with four small cannons,\n146 19:12 - 19:20 two of them brass—a figure later pirate chronicles by Captain Charles Johnson in 1724 inflated to 350,000 pieces of eight, or roughly 87,500\n147 19:20 - 19:28 pounds sterling. [pausa: 1.5s] The peacetime raid triggered a diplomatic firestorm. London issued a royal warrant in\n148 19:28 - 19:36 July 1716 removing Lord Archibald Hamilton and appointing Jamaican merchant Peter Heywood as Commander-in-Chief. Heywood's inquiry protected\n149 19:36 - 19:44 the wealthy planters and merchants who had financed the sloops and blamed the crews instead, issuing arrest warrants that declared roughly\n150 19:44 - 19:52 300 Jamaican captains and sailors to be pirates. Shut out of Port Royal, Jennings, Vane, and hundreds of newly outlawed wreckers sailed\n151 19:52 - 20:00 straight to Nassau on New Providence in the Bahamas. Lacking any functioning colonial government and offering a deepwater harbor\n152 20:00 - 20:08 straddling the Florida Strait, Nassau quickly transformed. In July 1716, Virginia Lieutenant Governor Alexander Spotswood warned London\n153 20:08 - 20:16 that a nest of pirates was forming at New Providence. Injected with 1715 Spanish silver, ships, and veteran crews, Nassau swelled from\n154 20:16 - 20:24 360 men in July 1717 to roughly 500 by February 1718 and nearly 1,000 by July 1718, propelling the peak careers of Edward Thatch—known as\n155 20:24 - 20:32 Blackbeard—Sam Bellamy, and Charles Vane until Royal Governor Woodes Rogers arrived with King George I's pardon on July 24, 1718. Spain closed its\n156 20:32 - 20:40 own Florida salvage camp in 1719, yet the Atlantic refused to keep the 1715 fleet buried. [pausa: 2s] Popular\n157 20:40 - 20:48 retellings often claim the eleven wrecks vanished into total oblivion until 1961, but the coast never truly let go of its secret. Roughly half a\n158 20:48 - 20:56 century after Spain abandoned the dunes, British marine surveyor Bernard Romans spotted the Urca de Lima wreckage while charting Florida\n159 20:56 - 21:04 and collected Spanish coins. In 1928, salvor William J. Beach rediscovered the Urca de Lima off Fort Pierce and raised 16 cannons and\n160 21:04 - 21:12 four anchors, prompting Florida to issue its first official shipwreck salvage permit in 1932. In the 1940s, local historian Charles Higgs\n161 21:12 - 21:20 and assistant state archaeologist Hale Smith tied dune artifacts south of Sebastian Inlet directly to the 1715 survivors' camp. Then came\n162 21:20 - 21:28 a local building contractor named Kip Wagner. Walking beaches near Wabasso after World War II, Wagner kept finding wave-worn silver cobs\n163 21:28 - 21:36 resembling darkened seashells, none dated later than 1715. Pairing an 18th-century map and Seville archival research conducted with\n164 21:36 - 21:44 historian Dr. Eugene Lyon with a 15-dollar war-surplus mine detector, Wagner secured a Florida salvage lease in 1959 and formed the Real Eight\n165 21:44 - 21:52 Company. On January 8, 1961, his team raised more than 2,000 pieces of eight in a single day. Between 1963 and 1964, Real Eight partnered\n166 21:52 - 22:00 fifty-fifty with Mel Fisher's Treasure Salvors to uncover the famed Carpet of Gold, a seabed trench carpeted with thousands of gold coins.\n167 22:00 - 22:08 Those discoveries gave this stretch of coastline its modern name—Florida's Treasure Coast—and led to the opening of the McLarty Treasure\n168 22:08 - 22:16 Museum on the old camp ground in Sebastian Inlet State Park. [pausa: 1.5s] Today, Florida governs the 1715 corridor through a\n169 22:16 - 22:24 strict balance of public preservation and court-supervised salvage under Florida Statutes Chapters 267 and 161. In 1987, Florida halted\n170 22:24 - 22:32 salvage on the Urca de Lima and dedicated it as the state's first Underwater Archaeological Preserve, 200 yards offshore in 10 to 15 feet of\n171 22:32 - 22:40 water, later listing it on the National Register of Historic Places on May 31, 2001. Florida owns all submerged historic resources within\n172 22:40 - 22:48 three nautical miles of shore, protects coastal dunes from unauthorized digging, and selects up to 20 percent of artifacts recovered by\n173 22:48 - 22:56 federally permitted salvors for public museum collections and research. Even after six decades of modern diving, profound mysteries remain.\n174 22:56 - 23:04 Exact ship-to-wreck identifications are still debated: in 2021, researcher Jorge Proctor challenged long-standing attributions by\n175 23:04 - 23:12 arguing that the Douglass Beach site was likely Santa Rita y Las Ánimas, the small frigate Ubilla bought in Havana, rather than Nuestra Señora\n176 23:12 - 23:20 de las Nieves. Complete cross-audits of Seville's archival ledgers remain unfinished, leaving the true scale of unrecorded contraband\n177 23:20 - 23:28 unknown. And because most of the eleven wrecks lie in shallow, high-energy surf zones just 10 to 30 feet deep, major storms still scour away\n178 23:28 - 23:36 centuries of sand. During the 2015 tercentenary, permitted divers recovered 350 gold coins valued at 4.5 million dollars, and in the summer\n179 23:36 - 23:44 of 2025, divers working the sites recovered more than 1,000 silver and gold coins valued at roughly 1 million dollars. [pausa: 1.5s]\n180 23:44 - 23:52 Strip away Hollywood piracy and modern treasure folklore, and the true lesson of 1715 stands in sharp relief. Spain's convoy system\n181 23:52 - 24:00 did not fail because lone bandits outfought its cannons. It broke because royal bankruptcy, tropical hull decay, pervasive smuggling,\n182 24:00 - 24:08 and rigid shipboard hierarchy turned eleven floating cities into a coastal trap. Today, when Atlantic swells roll over the protected\n183 24:08 - 24:16 timbers of the Urca de Lima and wash another hammered silver cob or gold escudo toward the dunes, it is more than sunken bullion. Every coin,\n184 24:16 - 24:24 wooden bowl, and tax-stamped silver plate is a surviving human trace of the 2,500 people whose final week at sea reshaped the Atlantic world.\n185 24:24 - 24:32 Let us know in the comments which part of the 1715 Treasure Fleet's story surprised you most—life inside those crowded floating cities, the raid\n186 24:32 - 24:40 that sparked pirate Nassau, or the coins still washing ashore today. Every story leaves a trace. Here, we follow its trail.\n187 24:40 - 24:48 [SIN VOZ NARRATIVA — Outro Oficial de Marca (8s)]",
     "timelineSettings": {
       "language": "en",
       "customLanguage": "",
@@ -6760,7 +7696,7 @@
     "timelineSentences": [],
     "timelineFormattedText": "",
     "rawClipsText": "",
-    "operationalHeader": "",
+    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 3), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 3 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nWork in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 3 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 3 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Run every batch back-to-back in ONE continuous run: right after the pre-generation report and right after each batch, start the next step immediately. NEVER pause, stop, ask \"shall I continue?\" or wait for my confirmation, approval, \"go\" or any other reply at any point until every image and clip of the list is done: you already have my approval for the whole list.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
     "masterAudioUrl": "",
     "audioTracks": [],
     "sunoTracks": [
@@ -6878,7 +7814,10 @@
     "geminiChatTitle": "Ep. 03 La Habana antes de 1959",
     "rawSunoText": "Track 1\nTrack Title: Salt Air and Dawn Over 1958 Havana\nDuration: 2:40\nVideo Time Range: 00:00 - 02:40 (Clip 123 through Clip 14 to Clip 18)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Intimate nylon-string Cuban guitar arpeggios and deep bowed contrabass sustain evoking humid late-1958 dawn] [01:10 Subtle melancholic solo cello entering as the city stands before a historical rupture] [01:55 Subtle Emotional Swell with warm felt parlor piano chords and distant muted flugelhorn breath] [02:37 Gentle 3s Fade-Out Outro]\n[End - 2:40]\nStyle Prompt: 1958 Havana historical documentary opening score, warm nylon-string Cuban guitar, resonant upright double bass, expressive low chamber cello, soft felt parlor piano with subtle filin and bolero harmonies, distant muted flugelhorn sustain, humid Caribbean dawn atmosphere, nostalgic and observant, 64 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Abre el documental en el amanecer habanero de finales de 1958 (Clip 123) con guitarra cubana y contrabajo grave que envuelven la reflexión sobre la ruptura histórica (Clip 14) y el olor a sal, gasolina, pan tostado y tabaco seco (Clip 18), retirándose en 02:40 para dejar un silencio musical de 40 segundos.\nTrack 2\nTrack Title: Dark Coffee and Morning Steel\nDuration: 2:40\nVideo Time Range: 03:20 - 06:00 (Post-Clip 60 through Clip 142 and Clip 80)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:22 Gentle acoustic Cuban tres harmonics and warm felt upright piano tracing quiet domestic routine] [01:15 Soft low viola and mellow upright bass sustaining the aroma of brewing coffee] [02:00 Subtle Emotional Swell with delicate classical guitar countermelody during the unhurried morning shave] [02:37 Gentle 3s Fade-Out Outro]\n[End - 2:40]\nStyle Prompt: 1958 Havana intimate domestic chamber score, warm Cuban tres guitar, delicate nylon-string classical guitar, soft felt upright piano, mellow plucked upright double bass, restrained low viola sustain, quiet morning ritual, earthy, warm, and human, 68 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio musical de 40 segundos (02:40 - 03:20) centrado en la presentación sobria de José y su vestimenta limpia pero gastada (Clip 60), esta pieza íntima acompaña el vapor del café en la cocina (Clip 142) y el ritual silencioso del afeitado frente al espejo (Clip 80).\nTrack 3\nTrack Title: Engines, Portals, and the Radio Pause\nDuration: 2:50\nVideo Time Range: 06:50 - 09:40 (Clip 88 through Clip 27 to Clip 31)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Brisk upright double bass pulse and subtle muted Cuban danzón piano syncopation mirroring busy Havana traffic] [01:15 Layered low-mid chamber strings and soft brushed percussion highlighting the city's sharp social contrasts] [02:10 Subtle Emotional Swell shifting into a darker, suspended low cello tone as the radio announcer speaks] [02:47 Gentle 3s Fade-Out Outro]\n[End - 2:50]\nStyle Prompt: 1958 Havana urban movement documentary score, rhythmic plucked upright double bass, muted vintage parlor piano with subtle Cuban son and danzón pulse, warm bowed low strings, very soft brushed snare and muted wooden claves, transitioning from lively street energy to understated political tension, 88 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por una pausa sin música de 50 segundos (06:00 - 06:50) diseñada para que el Foley ambiental de la escoba en el portal y el pregón callejero del Clip 41 respiren sin interferencia, la partitura acelera el pulso con motores y guaguas (Clip 88), subraya el contraste urbano (Clip 27) y oscurece suavemente cuando la voz del locutor de radio detiene la cuchara en la mesa (Clip 31).\nTrack 4\nTrack Title: Chrome, Hardware, and Midday Dreams\nDuration: 2:50\nVideo Time Range: 10:25 - 13:15 (Clip 32 through Clip 56 to Clip 113)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:22 Steady muted acoustic guitar and warm walking upright bass evoking the smell of metal, wood, and paint in the hardware store] [01:15 Warm mid-century jazz-inflected vibraphone and soft felt piano as José boards the crowded midday bus] [02:05 Subtle Emotional Swell with lush warm low strings and subtle muted trumpet reflecting dreams of modern comfort] [02:47 Gentle 3s Fade-Out Outro]\n[End - 2:50]\nStyle Prompt: 1958 Havana mid-century modern and jazz-bolero documentary underscore, warm walking upright double bass, subtle vintage vibraphone, mellow nylon-string guitar, soft felt piano, warm low-mid chamber strings, distant muted jazz trumpet, industrious workday rhythm blended with aspirational 1950s nostalgia, 82 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un respiro sin música de 45 segundos (09:40 - 10:25) que asienta la tensión de la radio y marca la entrada a la jornada laboral, esta pista fusiona el ritmo cotidiano de la ferretería (Clip 32) y la guagua de media mañana (Clip 56) con un matiz cálido de vibráfono y jazz habanero de los años cincuenta para los sueños de cine, electrodomésticos y automóviles (Clip 113).\nTrack 5\nTrack Title: Tobacco Leaves and the Weight of Afternoon\nDuration: 3:55\nVideo Time Range: 14:00 - 17:55 (Post-Clip 143 through Clip 1, Clip 148, and Clip 57)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:25 Precise, unhurried nylon-string Cuban guitar fingerpicking and warm cello sustain accompanying the cigar rollers' hands] [01:35 Contemplative filin-inspired felt piano and soft low viola as afternoon light softens beside María's window] [02:50 Subtle Emotional Swell darkening with deep bowed contrabass and somber low brass reflecting the heavy economic weight on the island] [03:52 Gentle 3s Fade-Out Outro]\n[End - 3:55]\nStyle Prompt: 1958 Havana late-afternoon reflective chamber documentary score, intricate nylon-string Spanish guitar, deep resonant solo cello, melancholic Cuban filin felt piano, warm low violas, bowed contrabass, subtle dark muted trombone sustain, shifting from artisanal precision to twilight contemplation and quiet historical gravity, 66 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio musical de 45 segundos (13:15 - 14:00) que respeta la sobriedad sin dramatismo de María sirviendo la comida en casa (Clip 143), esta composición acompaña primero la precisión artesanal de los torcedores de tabaco y el lector de tabaquería (Clip 1), desciende hacia la luz de la tarde junto a la ventana (Clip 148) y adquiere gravedad histórica sobre el peso económico extranjero (Clip 57).\nTrack 6\nTrack Title: Traces Before the Turning Tide\nDuration: 1:30\nVideo Time Range: 18:45 - 20:15 (Post-Clip 64 through Clip 152 to Clip 154)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:15 Poignant solo cello and tender nylon-string Cuban guitar honoring a city poised on the edge of irreversible change] [00:48 Subtle Emotional Swell with lush warm low-mid chamber strings and sustained felt piano chords carrying timeless historical memory] [01:15 Serene, bittersweet harmonic resolution lingering softly beneath the closing farewell] [01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]\nStyle Prompt: 1958 Havana cinematic documentary finale, expressive solo cello, intimate nylon-string Cuban classical guitar, soft felt upright piano, lush warm low-mid chamber strings, deep resonant upright contrabass, deeply human, bittersweet, dignified nostalgia and timeless historical reflection, 58 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio dramático de 50 segundos (17:55 - 18:45) que deja en primer plano el retrato vivo de las bodegas abiertas, los automóviles brillando bajo el sol y los portales llenos de conversación (Clip 64), este tema final obligatorio de 1:30 envuelve la tensión social y el cansancio de una época hacia el cambio irreversible (Clip 152) hasta la despedida oficial de cierre (Clip 154).",
     "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "langThumbNoCorners": true
+    "langThumbNoCorners": true,
+    "clip1Line1LocationTime": "",
+    "clip1Line2Hook": "",
+    "clip1OptionsRaw": ""
   },
   {
     "id": "doc-1797016208134-26af",
@@ -18864,7 +19803,7 @@
     "timelineSentences": [],
     "timelineFormattedText": "",
     "rawClipsText": "",
-    "operationalHeader": "",
+    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 3), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 3 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nWork in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 3 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 3 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Run every batch back-to-back in ONE continuous run: right after the pre-generation report and right after each batch, start the next step immediately. NEVER pause, stop, ask \"shall I continue?\" or wait for my confirmation, approval, \"go\" or any other reply at any point until every image and clip of the list is done: you already have my approval for the whole list.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
     "masterAudioUrl": "",
     "audioTracks": [],
     "sunoTracks": [
