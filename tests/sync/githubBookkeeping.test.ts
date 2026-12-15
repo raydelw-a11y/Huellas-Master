@@ -97,7 +97,7 @@ test('G02 (option 2): a push carrying main\'s newer copy of an unavailable doc i
   const remote = [...live.readClones(), mainC];
   const plan = live.pushListFor(live.readClones(), remote);
   assert.deepEqual(plan.fromMain, ['doc-c']);
-  assert.deepEqual(live.recordMainCopies(remote, 'C2', 'blob-C2'), ['doc-c'], 'main\'s copy is kept apart, from the head it was read from');
+  assert.deepEqual(live.recordMainCopies(remote, 'C2', 'blob-C2').written, ['doc-c'], 'main\'s copy is kept apart, from the head it was read from');
   live.recordPushedHead('C3', 'blob-C3', live.seq());
   assert.equal(live.isOwnPushBlob('blob-C3'), true, 'the Mac\'s own: I6 holds for the whole episode (github-2)');
   assert.equal(live.isKnownMainBlob('blob-C3'), true);

@@ -1406,7 +1406,7 @@ export class LiveDocs {
     const ctx: WriteCtx = opts.ctx ?? this.defaultCtx();
 
     // 1. Pause (J2, J4, J10): the store keeps each changed doc in not-saved. Degraded never short-circuits.
-    this.applyWritesFlag();
+    this.applyWritesFlag({ mainCopies: 'write' });
     if (store.writesPaused) {
       store.commitLegacyList(
         list.filter((d) => !this.deps.docTombstones.has(d?.id)),
@@ -1711,9 +1711,12 @@ export class LiveDocs {
 
   /**
    * sync.storeWrites → store.setWritesPaused, one stat per call (§12); the unpause journals pending deletes (§9.14).
-   * While writes are accepted, a kept copy of main still to merge is merged first (G02, retryMainCopies).
+   * While writes are accepted, a kept copy of main still to merge is merged first (G02, retryMainCopies): `mainCopies`
+   * 'write' from a write about to commit (also while degraded, which that write attempts too, so it never lands before
+   * main's copy), 'idle' (default: the gates, the minute checks) only while the store is not degraded (a degraded retry
+   * would add one not-saved entry per call), 'never' from a read (status: no write inside a GET).
    */
-  applyWritesFlag(): void {
+  applyWritesFlag(opts: { mainCopies?: 'write' | 'idle' | 'never' } = {}): void {
     let flags: SyncFlags;
     try {
       flags = this.flagsReader.read();
@@ -1736,7 +1739,10 @@ export class LiveDocs {
     }
     // G02: main's kept copy of a doc that is back but could not be merged yet (paused at its boot, a refused write) goes
     // in before the write, push or route that read the flag: the first write after an unpause starts from it
-    if (this.mainCopiesDue && !store.writesPaused) this.retryMainCopies();
+    const retry = opts.mainCopies ?? 'idle';
+    if (this.mainCopiesDue && !store.writesPaused && retry !== 'never' && (retry === 'write' || !store.degraded)) {
+      this.retryMainCopies();
+    }
   }
 
   syncFlags(): SyncFlags {
@@ -1802,7 +1808,7 @@ export class LiveDocs {
       store.fullDiskNoBallast
         ? { httpStatus: 500 as const, body: { ok: false, error: 'disco lleno' } }
         : { httpStatus: 503 as const, body: { ok: false, error: 'No se pudo guardar; el documental sigue borrado y puede recuperarse otra vez.' } };
-    this.applyWritesFlag();
+    this.applyWritesFlag({ mainCopies: 'write' });
     if (store.writesPaused) return { httpStatus: 503, body: { ok: false, error: 'escrituras en pausa' } };
     let result: OpsCommitResult;
     try {
@@ -1976,20 +1982,23 @@ export class LiveDocs {
    * attempt (its CAS merge drops the same copies that pushListFor then carries as fromMain: same list, same rule), before
    * the head is recorded. Only a copy strictly newer than the last good bytes (or any copy when there are none) counts,
    * as for fromMain; an equal or older copy never replaces a newer kept one. Only in `on`; never throws. Returns the ids
-   * whose copy was written.
+   * whose copy was written and those whose copy could not be (a full or failing disk): with any `failed`, server.ts
+   * leaves that head unrecorded (the next tick pulls it again) and a push attempt stops before its PATCH, so main's
+   * copy is never lost behind a known or own head.
    */
   recordMainCopies(
     copies: ReadonlyArray<any> | null | undefined,
     commit: string | null | undefined,
     blob: string | null | undefined
-  ): string[] {
+  ): { written: string[]; failed: string[] } {
+    const written: string[] = [];
+    const failed: string[] = [];
     const store = this.storeIfOn();
-    if (!store || !commit || !blob || !Array.isArray(copies) || !copies.length) return [];
+    if (!store || !commit || !blob || !Array.isArray(copies) || !copies.length) return { written, failed };
     const unavailable = store.unavailableDocs();
-    if (!unavailable.length) return [];
+    if (!unavailable.length) return { written, failed };
     const byId = new Map<string, any>();
     for (const d of copies) if (isPlainObject(d) && typeof d.id === 'string') byId.set(d.id, d);
-    const written: string[] = [];
     for (const u of unavailable) {
       const id = u.docId;
       const copy = byId.get(id);
@@ -2003,10 +2012,11 @@ export class LiveDocs {
           `[DocStore] ${id} no está disponible: su copia más nueva de main (commit ${commit.slice(0, 7)}) se guarda aparte y se fusionará en el primer arranque en que vuelva a estar disponible`
         );
       } catch (err) {
+        failed.push(id);
         this.log(`[DocStore] ${id}: no se pudo guardar aparte su copia más nueva de main: ${errMsg(err)}`);
       }
     }
-    return written;
+    return { written, failed };
   }
 
   /**
@@ -2463,7 +2473,7 @@ export class LiveDocs {
   /** /api/status.docStore, in every mode (§14). Ring metadata only, never bodies. */
   status(): Record<string, unknown> {
     try {
-      this.applyWritesFlag();
+      this.applyWritesFlag({ mainCopies: 'never' });
     } catch {}
     const store = this.storeIfOn();
     const entries = this.safe(() => this.ring.entries(), [] as ReadonlyArray<NotSavedRingEntry>);

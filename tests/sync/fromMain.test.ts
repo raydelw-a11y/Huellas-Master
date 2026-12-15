@@ -65,7 +65,7 @@ function macPush(live: LiveDocs, main: Head, n: number): Head {
     assert.ok(stored, 'the push branch merge write');
     merged = stored!;
   }
-  live.recordMainCopies(main.list, main.commit, main.blob);
+  assert.deepEqual(live.recordMainCopies(main.list, main.commit, main.blob).failed, [], 'server.ts stops before the PATCH otherwise');
   if (!ownHead) live.recordMainPull(main.commit, main.blob, live.seq());
   const plan = live.pushListFor(merged, main.list);
   assert.equal(plan.mustPause, false);
@@ -79,8 +79,8 @@ function macPull(live: LiveDocs, main: Head): boolean {
   if (live.isOwnPushBlob(main.blob)) return false;
   const local = live.readClones();
   assert.ok(live.write(mergeLists(local, main.list), { skipCloudPush: true, ctx: live.githubPullCtx(main.commit) }), 'the pull merge write');
-  live.recordMainCopies(main.list, main.commit, main.blob);
-  live.recordMainPull(main.commit, main.blob, live.seq());
+  // A copy that could not be kept leaves the head unrecorded: the next tick pulls it again (server.ts)
+  if (!live.recordMainCopies(main.list, main.commit, main.blob).failed.length) live.recordMainPull(main.commit, main.blob, live.seq());
   return true;
 }
 
@@ -282,28 +282,28 @@ test('G02: which copies are kept: only an unavailable doc\'s copy newer than its
   const good = live.store!.unavailableLastGood('doc-c')!;
   const copy = (over: Record<string, unknown>) => ({ ...sampleDocs()[2], ...over });
   // Equal to the last good bytes (the version the store has) or older: not kept. Available docs never are.
-  assert.deepEqual(live.recordMainCopies([copy({ topic: 'igual', updatedAt: good.updatedAt })], 'H1', 'b1'), []);
-  assert.deepEqual(live.recordMainCopies([copy({ topic: 'vieja', updatedAt: '2026-12-01T00:00:00.000Z' })], 'H1', 'b1'), []);
-  assert.deepEqual(live.recordMainCopies([{ ...sampleDocs()[0], topic: 'Roma desde Pages', updatedAt: PAGES_AT }], 'H1', 'b1'), []);
+  assert.deepEqual(live.recordMainCopies([copy({ topic: 'igual', updatedAt: good.updatedAt })], 'H1', 'b1').written, []);
+  assert.deepEqual(live.recordMainCopies([copy({ topic: 'vieja', updatedAt: '2026-12-01T00:00:00.000Z' })], 'H1', 'b1').written, []);
+  assert.deepEqual(live.recordMainCopies([{ ...sampleDocs()[0], topic: 'Roma desde Pages', updatedAt: PAGES_AT }], 'H1', 'b1').written, []);
   assert.equal(fs.existsSync(path.join(f.storeDir, MAIN_COPIES_DIR)), false);
   // Newer: kept.
-  assert.deepEqual(live.recordMainCopies([copy({ topic: 'primera', updatedAt: '2026-12-13T00:00:00.000Z' })], 'H2', 'b2'), ['doc-c']);
+  assert.deepEqual(live.recordMainCopies([copy({ topic: 'primera', updatedAt: '2026-12-13T00:00:00.000Z' })], 'H2', 'b2').written, ['doc-c']);
   // A newer copy replaces it; an equally new or older one does not.
   f.advance(MIN);
-  assert.deepEqual(live.recordMainCopies([copy({ topic: 'segunda', updatedAt: PAGES_AT })], 'H3', 'b3'), ['doc-c']);
-  assert.deepEqual(live.recordMainCopies([copy({ topic: 'otra con la misma fecha', updatedAt: PAGES_AT })], 'H4', 'b4'), []);
-  assert.deepEqual(live.recordMainCopies([copy({ topic: 'primera', updatedAt: '2026-12-13T00:00:00.000Z' })], 'H5', 'b5'), []);
+  assert.deepEqual(live.recordMainCopies([copy({ topic: 'segunda', updatedAt: PAGES_AT })], 'H3', 'b3').written, ['doc-c']);
+  assert.deepEqual(live.recordMainCopies([copy({ topic: 'otra con la misma fecha', updatedAt: PAGES_AT })], 'H4', 'b4').written, []);
+  assert.deepEqual(live.recordMainCopies([copy({ topic: 'primera', updatedAt: '2026-12-13T00:00:00.000Z' })], 'H5', 'b5').written, []);
   const rec = readRecord(f);
   assert.equal(rec.doc.topic, 'segunda');
   assert.equal(rec.commit, 'H3');
   assert.equal(rec.blob, 'b3');
   // No head, no copy.
-  assert.deepEqual(live.recordMainCopies([copy({ topic: 'tercera', updatedAt: '2026-12-15T00:00:00.000Z' })], '', 'b6'), []);
+  assert.deepEqual(live.recordMainCopies([copy({ topic: 'tercera', updatedAt: '2026-12-15T00:00:00.000Z' })], '', 'b6').written, []);
   // A deleted doc's copy is not kept.
   f.tombstones().add({ id: 'doc-c', by: 'GitHub Pages' });
   const withTomb = f.make();
   withTomb.bootSync();
-  assert.deepEqual(withTomb.recordMainCopies([copy({ topic: 'tras el borrado', updatedAt: '2026-12-15T01:00:00.000Z' })], 'H7', 'b7'), []);
+  assert.deepEqual(withTomb.recordMainCopies([copy({ topic: 'tras el borrado', updatedAt: '2026-12-15T01:00:00.000Z' })], 'H7', 'b7').written, []);
 
   // Legacy and compare rows: nothing is kept, nothing is applied.
   for (const mode of ['off', 'compare'] as const) {
@@ -311,7 +311,7 @@ test('G02: which copies are kept: only an unavailable doc\'s copy newer than its
     g.setConfig({ docStore: mode });
     const legacy = g.make();
     legacy.bootSync();
-    assert.deepEqual(legacy.recordMainCopies([copy({ topic: 'x', updatedAt: PAGES_AT })], 'H8', 'b8'), []);
+    assert.deepEqual(legacy.recordMainCopies([copy({ topic: 'x', updatedAt: PAGES_AT })], 'H8', 'b8').written, []);
     assert.deepEqual(legacy.applyMainCopies(pullMerge), { applied: [], kept: [], dropped: [], failed: [] });
     assert.equal(fs.existsSync(path.join(g.storeDir, MAIN_COPIES_DIR)), false);
     assert.equal(legacy.status().mainCopies, undefined);
@@ -326,13 +326,20 @@ test('G02: a copy is written atomically (a failed write leaves nothing); an unre
     if (op === 'write' && p.startsWith(dir)) throw enospcError(p);
   });
   try {
-    assert.deepEqual(live.recordMainCopies(p1.list, p1.commit, p1.blob), []);
+    // The failure is reported (github-1, review of the final fix): server.ts then leaves P1 unrecorded and stops a push
+    assert.deepEqual(live.recordMainCopies(p1.list, p1.commit, p1.blob), { written: [], failed: ['doc-c'] });
+    assert.equal(macPull(live, p1), true);
+    assert.equal(live.isKnownMainBlob(p1.blob), false, 'the pull of P1 is not recorded: the next tick pulls it again');
   } finally {
     setFsFaultInjector(null);
   }
   assert.deepEqual(fs.existsSync(dir) ? fs.readdirSync(dir) : [], [], 'no copy and no temp left behind');
   assert.ok(f.logs.some((m) => m.includes('doc-c: no se pudo guardar aparte su copia más nueva de main')));
-  assert.deepEqual(live.recordMainCopies(p1.list, p1.commit, p1.blob), ['doc-c']);
+  // The disk is back: the next tick pulls P1 again, keeps the copy and only then records the head
+  assert.equal(macPull(live, p1), true);
+  assert.equal(fs.existsSync(recordFile(f)), true);
+  assert.equal(live.isKnownMainBlob(p1.blob), true);
+  assert.deepEqual(live.recordMainCopies(p1.list, p1.commit, p1.blob), { written: [], failed: [] }, 'an equal copy is already kept');
 
   // Writes paused at the repair boot: the copy is not applied (nothing goes to not-saved) and stays for the next boot.
   repair();
@@ -405,6 +412,51 @@ test('G02 (review 3): after a paused repair boot, the first write once writes re
   const pushedC = macPush(live, c1, 2).list.find((d) => d.id === 'doc-c');
   assert.equal(pushedC.topic, 'Lima EDITADA EN PAGES');
   assert.equal(pushedC.title, 'Primera escritura tras reanudar');
+});
+
+test('G02 (review of the final fix): a read never merges a kept copy; while degraded only a write retries it, so polls and gates add nothing to not-saved', () => {
+  const { f, live } = pausedRepairBoot();
+  f.setConfig({ docStore: 'on' });
+  f.advance(MIN);
+  const seq0 = live.seq();
+  live.status(); // GET /api/status
+  assert.equal(live.store!.peek('doc-c')?.topic, 'Lima', 'a read merges nothing');
+  assert.equal(live.seq(), seq0);
+  assert.ok(fs.existsSync(recordFile(f)));
+  const journal = `${path.sep}journal${path.sep}`;
+  setFsFaultInjector((op, p) => {
+    if (op === 'append' && p.includes(journal)) throw eio(p);
+  });
+  try {
+    // A write retries the copy first (its own commit is attempted the same way): both fail and the store degrades.
+    const list = live.readClones();
+    list.find((d) => d.id === 'doc-a').title = 'Escritura con el disco fallando';
+    assert.equal(live.write(list), null);
+    assert.ok(live.store!.degraded, 'the store is degraded');
+    const ring0 = live.notSaved().entries().length;
+    // Polls and gates while degraded: no retry, so nothing more in not-saved and no merge.
+    for (let i = 0; i < 3; i++) {
+      live.status();
+      live.writesAccepted();
+      live.docsCanWrite();
+    }
+    assert.equal(live.notSaved().entries().length, ring0, 'no not-saved entry per poll or gate');
+    assert.equal(live.store!.peek('doc-c')?.topic, 'Lima');
+    // A restore (docRoutes) or any write still retries first while degraded, so it never lands before main's copy.
+    const before = f.logs.filter((m) => m.includes('doc-c: no se pudo guardar su copia de main guardada')).length;
+    live.applyWritesFlag({ mainCopies: 'write' });
+    assert.ok(before >= 1);
+    assert.ok(fs.existsSync(recordFile(f)), 'the copy stays while it cannot be saved');
+  } finally {
+    setFsFaultInjector(null);
+  }
+  // The disk is back: the next write merges main's copy first.
+  f.advance(MIN);
+  macWrite(f, live, 'doc-c', { title: 'Primera escritura con el disco bien' });
+  const c = live.store!.peek('doc-c')!;
+  assert.equal(c.topic, 'Lima EDITADA EN PAGES', 'the Pages topic survives the first write after the disk is back');
+  assert.equal(c.title, 'Primera escritura con el disco bien');
+  assert.equal(fs.existsSync(recordFile(f)), false);
 });
 
 test('G02 (review 3): a copy whose merge write the repair boot could not save is merged by the next push attempt; until then the pushes carry main\'s copy, never the store\'s', () => {
