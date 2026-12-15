@@ -2433,6 +2433,38 @@ async function scConfigTorn(ctx) {
   await ctx.stop();
 }
 
+/**
+ * Integration with main (M-server-1): a captured thumbnail waits on FFmpeg (8K stamp), its versions and sips before it
+ * saves its documentary. A tab's save to another documentary during that wait stays: the capture used to write back
+ * the whole list it had read before the wait, undoing it.
+ */
+async function scThumbnailRace(ctx, mode) {
+  const { ids } = ctx;
+  await ctx.start({ mode });
+  await ctx.waitTickSettled();
+  const t0 = Date.now();
+  let captureDoneAt = 0;
+  const capture = ctx
+    .http('POST', '/api/gemini-web/save-captured-thumbnail', { body: { docId: ids.a, option: 'B', imageDataUrl: TINY_PNG } })
+    .finally(() => {
+      captureDoneAt = Date.now();
+    });
+  // The capture reads the documentaries as soon as its body is parsed; the stamp takes seconds
+  await sleep(ctx.T(400));
+  const title = 'Guardado en otra pestaña durante la miniatura';
+  await ctx.putOk(ids.b, { title });
+  const putDoneAt = Date.now();
+  const thumb = await capture;
+  ctx.expect(thumb.status === 200 && thumb.json?.ok === true, `save-captured-thumbnail: ${thumb.status} ${truncate(thumb.text)}`);
+  ctx.note(`miniatura guardada a los ${captureDoneAt - t0} ms; PUT de la otra pestaña a los ${putDoneAt - t0} ms`);
+  if (captureDoneAt <= putDoneAt) ctx.note('la miniatura terminó antes que el PUT: esta vez la carrera no se ejerció');
+  ctx.expectEq((await ctx.getDoc(ids.b)).json?.title, title, 'título del otro documental tras la miniatura (su guardado durante la espera)');
+  const a = (await ctx.getDoc(ids.a)).json;
+  ctx.expect(a?.thumbnailReady === true && a?.thumbnailPsychVariant === 'B', `la miniatura no quedó en su documental (thumbnailReady ${a?.thumbnailReady}, variante ${a?.thumbnailPsychVariant})`);
+  await ctx.waitPushIdle();
+  await ctx.stop();
+}
+
 const SCENARIOS = [
   { n: 1, name: 'smoke-legacy', mode: 'legacy', baseline: true, title: 'humo en legacy', run: (c) => scSmoke(c, 'off') },
   { n: 1, name: 'smoke-compare', mode: 'compare', baseline: true, title: 'humo en compare', run: (c) => scSmoke(c, 'compare') },
@@ -2460,6 +2492,8 @@ const SCENARIOS = [
   { n: 18, name: 'legacy-routes', mode: 'legacy', title: 'F36: copia y recuperación en legacy', run: (c) => scLegacyRoutes(c, 'off') },
   { n: 18, name: 'legacy-routes-compare', mode: 'compare', title: 'F36: copia y recuperación en compare', run: (c) => scLegacyRoutes(c, 'compare') },
   { n: 19, name: 'config-torn', mode: 'compare', title: 'F37: config.json ilegible (J17)', run: scConfigTorn },
+  // Integration with main: a thumbnail capture that waits on FFmpeg no longer undoes other tabs' saves (M-server-1)
+  { n: 21, name: 'thumbnail-race', mode: 'legacy', title: 'M-server-1: miniatura y otra pestaña a la vez', run: (c) => scThumbnailRace(c, 'off') },
   // §20 step 6: meaningful on a real copy only, so it runs by default only with --data
   { n: 20, name: 'r140', mode: 'on', title: 'R140: 50 PUT, mediana y p95', run: scR140, withDataOnly: true },
 ];

@@ -15220,29 +15220,41 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
       return;
     }
 
-    const list = readDocumentaries();
-    const idx = docId ? list.findIndex((d) => d && d.id === docId) : -1;
-    // A thumbnail whose documentary is unknown is refused: it used to land on the first documentary of the list.
-    if (idx < 0) {
-      // Nothing is lost: the image is kept as a file under not-saved/, with the fields it came with.
-      let keptFile = '';
+    // Nothing is lost when the documentary is not there: the image is kept as a file under not-saved/.
+    const keepCapturedImage = (): string => {
       try {
         const dir = path.join(HUELLAS_STORE_ROOT, 'not-saved');
         fs.mkdirSync(dir, { recursive: true });
         const ext = /^data:image\/(png|jpe?g|webp)/i.exec(imageDataUrl)?.[1]?.toLowerCase().replace('jpeg', 'jpg') || 'png';
-        keptFile = path.join(dir, `thumbnail-${Date.now()}-${opt}.${ext}`);
+        const keptFile = path.join(dir, `thumbnail-${Date.now()}-${opt}.${ext}`);
         fs.writeFileSync(keptFile, Buffer.from(imageDataUrl.replace(/^data:[^;]+;base64,/, ''), 'base64'));
-      } catch {}
+        return keptFile;
+      } catch {
+        return '';
+      }
+    };
+
+    const list = readDocumentaries();
+    const idx = docId ? list.findIndex((d) => d && d.id === docId) : -1;
+    // A thumbnail whose documentary is unknown is refused: it used to land on the first documentary of the list.
+    if (idx < 0) {
       liveDocs.recordNotSaved({
         reason: 'thumbnail for an unknown documentary',
         route: 'POST /api/gemini-web/save-captured-thumbnail',
         docId,
-        body: { option: opt, orientation: req.body?.orientation || '', keptFile },
+        body: { option: opt, orientation: req.body?.orientation || '', keptFile: keepCapturedImage() },
       });
       res.status(404).json({ ok: false, error: 'Documental no encontrado para esta miniatura.' });
       return;
     }
     const doc = list[idx];
+    // This list is only looked up, never written back: the steps below wait on FFmpeg and sips (seconds, minutes on a
+    // loaded Mac), and other tabs and jobs save meanwhile. What the capture started from is kept here; the documentary
+    // is read again just before it is saved.
+    const captureStartedAt = Date.now();
+    const ackIdAtCapture = String(doc?.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID || '');
+    const folderPathAtCapture = String(doc?.downloadFolderPath || '');
+    const folderNameAtCapture = String(doc?.downloadFolderName || '');
     const docTitleHint = `${doc?.title || ''} ${doc?.topic || ''}`.trim();
     const resolvedRoot = resolveLocalDocumentaryFolder(
       doc?.downloadFolderPath || '',
@@ -15286,8 +15298,10 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
       }
     }
 
-    // Clear any in-flight stage 505 / thumbnail commands for this documentary
+    // Clear any in-flight stage 505 / thumbnail commands for this documentary that were there when the capture arrived
+    // (one queued while it was being stamped is a new order and stays)
     for (const [k, v] of pendingGeminiCommands.entries()) {
+      if (Number(v.createdAt) > captureStartedAt) continue;
       if (
         (docId && v.docId === docId && (v.stageNumber === 505 || (v as any).mediaType === 'THUMBNAILS')) ||
         (!docId && v.stageNumber === 505)
@@ -15329,54 +15343,72 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
       }
     }
 
-    if (idx >= 0) {
-      let prevMap: Record<string, string> = {};
-      try {
-        const rawMap = list[idx].promptConfig?.THUMBNAIL_PREVIEWS_MAP_JSON;
-        if (rawMap) {
-          const parsed = JSON.parse(rawMap);
-          if (parsed && typeof parsed === 'object') prevMap = parsed;
-        }
-      } catch {}
-      if (previewDataUrl.length <= 58000) {
-        prevMap[opt] = previewDataUrl;
-      }
-      list[idx] = {
-        ...list[idx],
-        thumbnailImageUrl: isVerticalCapture
-          ? list[idx].thumbnailHorizontalImageUrl || previewDataUrl
-          : previewDataUrl,
-        ...(isVerticalCapture
-          ? { thumbnailVerticalImageUrl: previewDataUrl }
-          : { thumbnailHorizontalImageUrl: previewDataUrl }),
-        thumbnailPsychVariant: opt,
-        thumbnailReady: true,
-        promptConfig: {
-          ...(list[idx].promptConfig || {}),
-          THUMBNAIL_PREVIEWS_MAP_JSON: JSON.stringify(prevMap),
-          REMOTE_GEMINI_STAGE_STATUS: 'completed',
-          REMOTE_GEMINI_STAGE_ERROR: '',
-        },
-        ...(resolvedRoot
-          ? {
-              downloadFolderPath: resolvedRoot,
-              downloadFolderName: path.basename(resolvedRoot),
-            }
-          : {}),
-        updatedAt: new Date().toISOString(),
-      };
-      // J10 (§3.2): the push, the «completed» ACK and ok:true only once the documentary says so
-      if (!writeDocumentaries(list)) {
-        res.json({ ok: false, notSaved: true });
-        return;
-      }
-      syncDocumentariesWithGitHubServer(false).catch(() => null);
-      publishRemoteMacAck({
-        commandId: String(list[idx].promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID || ''),
-        docId: list[idx].id,
-        status: 'gemini_stage_completed',
+    // The documentary as it is now: read after the last await and saved with none in between, so what other tabs and
+    // jobs saved while the image was being prepared stays (a whole list read before the awaits would undo it)
+    const fresh = readDocumentaries();
+    const fidx = fresh.findIndex((d) => d && d.id === docId);
+    if (fidx < 0) {
+      // Deleted meanwhile: nothing is lost (a finished image is already in 03_Miniaturas; otherwise it is kept here)
+      liveDocs.recordNotSaved({
+        reason: 'thumbnail for a documentary deleted while it was being saved',
+        route: 'POST /api/gemini-web/save-captured-thumbnail',
+        docId,
+        body: { option: opt, orientation: req.body?.orientation || '', savedPaths, keptFile: savedPaths.length ? '' : keepCapturedImage() },
       });
+      res.status(404).json({ ok: false, error: 'Documental no encontrado para esta miniatura.' });
+      return;
     }
+    const cur = fresh[fidx];
+    let prevMap: Record<string, string> = {};
+    try {
+      const rawMap = cur.promptConfig?.THUMBNAIL_PREVIEWS_MAP_JSON;
+      if (rawMap) {
+        const parsed = JSON.parse(rawMap);
+        if (parsed && typeof parsed === 'object') prevMap = parsed;
+      }
+    } catch {}
+    if (previewDataUrl.length <= 58000) {
+      prevMap[opt] = previewDataUrl;
+    }
+    // The order this capture answers is completed only while it is still the documentary's order (a newer one queued
+    // meanwhile keeps its own status); the folder found for it is saved unless the folder was changed meanwhile
+    const sameOrder = String(cur.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID || '') === ackIdAtCapture;
+    const sameFolder =
+      String(cur.downloadFolderPath || '') === folderPathAtCapture && String(cur.downloadFolderName || '') === folderNameAtCapture;
+    fresh[fidx] = {
+      ...cur,
+      thumbnailImageUrl: isVerticalCapture
+        ? cur.thumbnailHorizontalImageUrl || previewDataUrl
+        : previewDataUrl,
+      ...(isVerticalCapture
+        ? { thumbnailVerticalImageUrl: previewDataUrl }
+        : { thumbnailHorizontalImageUrl: previewDataUrl }),
+      thumbnailPsychVariant: opt,
+      thumbnailReady: true,
+      promptConfig: {
+        ...(cur.promptConfig || {}),
+        THUMBNAIL_PREVIEWS_MAP_JSON: JSON.stringify(prevMap),
+        ...(sameOrder ? { REMOTE_GEMINI_STAGE_STATUS: 'completed', REMOTE_GEMINI_STAGE_ERROR: '' } : {}),
+      },
+      ...(resolvedRoot && sameFolder
+        ? {
+            downloadFolderPath: resolvedRoot,
+            downloadFolderName: path.basename(resolvedRoot),
+          }
+        : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    // J10 (§3.2): the push, the «completed» ACK and ok:true only once the documentary says so
+    if (!writeDocumentaries(fresh)) {
+      res.json({ ok: false, notSaved: true });
+      return;
+    }
+    syncDocumentariesWithGitHubServer(false).catch(() => null);
+    publishRemoteMacAck({
+      commandId: ackIdAtCapture,
+      docId: cur.id,
+      status: 'gemini_stage_completed',
+    });
 
     res.json({
       ok: true,
@@ -28285,11 +28317,17 @@ function viralStyleForDoc<T extends ViralDocStyle | null>(style: T, docId: strin
 const ETAPA12_MIGRATION_MARK = path.join(HUELLAS_STORE_ROOT, 'etapa12-design-migration.json');
 function migrateDocDesignsEtapa12(): void {
   try {
-    if (fs.existsSync(ETAPA12_MIGRATION_MARK) || !docsFileGuard.canWrite()) return;
+    // J10 (§3.2): only while the documentaries can be saved (in `on` too: paused or degraded store, read-only rows)
+    if (fs.existsSync(ETAPA12_MIGRATION_MARK) || !docsWritesAccepted()) return;
     const list = readDocumentaries();
     if (!Array.isArray(list) || list.length === 0) return;
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('.', '');
-    const backupFile = docBackups.create(namedBackupLabel('etapa12-diseno'), fs.existsSync(DOCS_FILE) ? fs.readFileSync(DOCS_FILE, 'utf8') : JSON.stringify(list, null, 2));
+    // The backup is of the documentaries as they are: the store's text and tombstones in `on` (data/live trails it by a
+    // flush), today's file elsewhere
+    const store = liveDocs.store;
+    const backupFile = store
+      ? docBackups.create(namedBackupLabel('etapa12-diseno'), store.projectionText(), { tombstonesText: docTombstones.toPublicJson() })
+      : docBackups.create(namedBackupLabel('etapa12-diseno'), fs.existsSync(DOCS_FILE) ? fs.readFileSync(DOCS_FILE, 'utf8') : JSON.stringify(list, null, 2));
     const savedCopyDir = path.join(HUELLAS_STORE_ROOT, 'doc-backups', `${stamp}-etapa12-viral-saved`);
     if (fs.existsSync(VIRAL_SAVED_DIR)) {
       fs.mkdirSync(savedCopyDir, { recursive: true });
@@ -28326,7 +28364,11 @@ function migrateDocDesignsEtapa12(): void {
       report.push({ docId: String(d.id), title: String(d.title || ''), action });
       return { ...d, docGraphicsDesign: { ...design, editedAt: now }, updatedAt: new Date(now).toISOString() };
     });
-    if (report.length > 0) writeDocumentaries(next);
+    // A refused save (J10) leaves the clips' saved files as they are and no mark: the migration runs again at the next boot
+    if (report.length > 0 && !writeDocumentaries(next)) {
+      console.warn('[Etapa 12] La migración de los diseños no se guardó (escrituras rechazadas); se reintenta al próximo arranque.');
+      return;
+    }
     // The clips' separate design leaves their saved files (its copy is in the backup above)
     for (const docId of stripped) {
       try {
@@ -28347,7 +28389,9 @@ function migrateDocDesignsEtapa12(): void {
     console.warn('[Etapa 12] La migración de los diseños no se pudo hacer (se intentará al próximo arranque):', e);
   }
 }
-setTimeout(migrateDocDesignsEtapa12, 12000);
+// §18: never in test mode (its temp store has no mark, so every test server would run it 12 s after starting)
+if (TEST_MODE) testModeSkip('migración de diseños de la Etapa 12');
+else setTimeout(() => runAsActor('server:etapa12-migration', migrateDocDesignsEtapa12), 12000);
 
 /** The speed saved for a documentary's clips (1 when none). */
 function viralSavedClipSpeed(docId: string): number {
