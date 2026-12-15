@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-15T15:35:36.325Z",
-    "updatedAt": "2026-12-15T15:41:00.971Z",
+    "updatedAt": "2026-12-15T15:41:53.664Z",
     "topic": "Video La Habana antes 1959",
     "typology": "",
     "historicalTime": "Año 1958",
@@ -3379,7 +3379,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:22 Steady muted acoustic guitar and warm walking upright bass evoking the smell of metal, wood, and paint in the hardware store] [01:15 Warm mid-century jazz-inflected vibraphone and soft felt piano as José boards the crowded midday bus] [02:05 Subtle Emotional Swell with lush warm low strings and subtle muted trumpet reflecting dreams of modern comfort] [02:47 Gentle 3s Fade-Out Outro]\n[End - 2:50]",
         "stylePrompt": "1958 Havana mid-century modern and jazz-bolero documentary underscore, warm walking upright double bass, subtle vintage vibraphone, mellow nylon-string guitar, soft felt piano, warm low-mid chamber strings, distant muted jazz trumpet, industrious workday rhythm blended with aspirational 1950s nostalgia, 82 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por un respiro sin música de 45 segundos (09:40 - 10:25) que asienta la tensión de la radio y marca la entrada a la jornada laboral, esta pista fusiona el ritmo cotidiano de la ferretería (Clip 32) y la guagua de media mañana (Clip 56) con un matiz cálido de vibráfono y jazz habanero de los años cincuenta para los sueños de cine, electrodomésticos y automóviles (Clip 113).",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_04_Chrome,_Hardware,_and_Midday_Dreams.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797349084770-5",
