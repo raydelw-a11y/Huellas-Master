@@ -1736,6 +1736,9 @@ export class LiveDocs {
     if (paused !== !!store.writesPaused) {
       store.setWritesPaused(paused);
       this.log(paused ? '[DocStore] escrituras en pausa (sync.storeWrites = paused)' : '[DocStore] escrituras reanudadas');
+      // A push that ran while paused was refused (its merge write could not be stored) and left its marker: it goes up
+      // now, not at the next write or boot (a timer, never a write inside this call)
+      if (!paused && this.github.pendingSince() !== null) this.deps.scheduleGitHubPush();
     }
     // G02: main's kept copy of a doc that is back but could not be merged yet (paused at its boot, a refused write) goes
     // in before the write, push or route that read the flag: the first write after an unpause starts from it

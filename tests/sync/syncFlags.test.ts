@@ -92,6 +92,23 @@ test('applyWritesFlag: pause and unpause without a restart; the unpause journals
   assert.equal(live.store!.writesPaused, '');
   assert.ok(live.store!.history('doc-b').some((l) => l.mark === 'delete'), 'journaled at the unpause');
   assert.ok(f.logs.includes('[DocStore] escrituras reanudadas'));
+  // A push refused while paused left its marker: the unpause schedules it again (no marker, no push).
+  const pending = path.join(f.storeDir, 'github-push-pending.json');
+  const n0 = f.pushes.n;
+  f.setConfig({ docStore: 'on', storeWrites: 'paused' });
+  live.applyWritesFlag();
+  fs.writeFileSync(pending, JSON.stringify({ since: new Date(f.clock.t).toISOString() }));
+  f.setConfig({ docStore: 'on', storeWrites: 'on' });
+  live.applyWritesFlag();
+  assert.equal(f.pushes.n, n0 + 1, 'the pending push is scheduled at the unpause');
+  live.applyWritesFlag();
+  assert.equal(f.pushes.n, n0 + 1, 'once, at the transition');
+  fs.rmSync(pending);
+  f.setConfig({ docStore: 'on', storeWrites: 'paused' });
+  live.applyWritesFlag();
+  f.setConfig({ docStore: 'on', storeWrites: 'on' });
+  live.applyWritesFlag();
+  assert.equal(f.pushes.n, n0 + 1, 'no pending marker: nothing scheduled');
   // A runtime change of sync.docStore only says a restart is needed (once per value).
   f.setConfig({ docStore: 'off', storeWrites: 'on' });
   live.applyWritesFlag();
