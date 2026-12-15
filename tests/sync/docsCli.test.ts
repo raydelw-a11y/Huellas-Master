@@ -2,9 +2,9 @@
  * scripts/docs.ts (npm run docs) against a mini Express app with registerDocRoutes on an ephemeral port
  * (HUELLAS_URL), a real temp store behind a LiveDocs-shaped stub (P1.3 design §17, §19 Set 3, §23.5): every command,
  * backup and undelete included (J25), each exit code; export-live's refusals and a real export with --mirror (J8),
- * whose mirror is the public docs/data copy (F28) and whose two blobs the store keeps as its own, so an `on` boot
- * without the retire step stays on (G03); backup with the server down copies data/live only once the store has been
- * on, plus a newer tracked file (J5).
+ * whose mirror is the public docs/data copy (F28, export-1) and whose two blobs the store keeps as its own, so an `on`
+ * boot without the retire step stays on (G03), and which first sweeps the stale temps next to both files (export-3);
+ * backup with the server down copies data/live only once the store has been on, plus a newer tracked file (J5).
  * Nothing here talks to :4200 or touches the real store: every run has HUELLAS_URL and HUELLAS_STORE_DIR set,
  * export-live runs on test copies (HUELLAS_TEST_MODE=1 from a fake worktree, with --port), and the runs outside test
  * mode that name a copy are refused before any store is read.
@@ -18,7 +18,8 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { setSha256Hex } from '../../src/sync/core/canonical.ts';
@@ -250,8 +251,11 @@ function testCopy(name: string) {
 const sha256Of = (bytes: Buffer | string) => crypto.createHash('sha256').update(bytes).digest('hex');
 const exists = (p: string) => fs.existsSync(p);
 
-/** The docs/data copy the legacy writer makes of a data/documentaries.json text (writeDocumentaries, F28). */
-const publicCopyOf = (text: string) => buildPublicDocsJson(JSON.parse(text), { alreadySanitized: true, fullLength: text.length });
+/**
+ * The public docs/data copy of a data/documentaries.json text, as export-live --mirror and the GitHub push build it
+ * (F28, with the audio-URL sanitizer: export-1); on guard-chain output, what the legacy writer puts in docs/data.
+ */
+const publicCopyOf = (text: string) => buildPublicDocsJson(JSON.parse(text), { fullLength: text.length });
 
 /** Gate 5 (scripts/verify-no-regressions.mjs) J1, J4 and J5's header parity on a data/ list and its docs/data copy. */
 function gate5Errors(data: any[], pub: any[]): string[] {
@@ -585,6 +589,9 @@ test('export-live on a test copy: --target required (3); the port answering (1);
     d.clips[0].videoFrames = ['frame-1', 'frame-2', 'frame-3'];
     d.clips[0].imagePreviewUrl = `data:image/png;base64,${'A'.repeat(70_000)}`;
     d.references = [{ id: 'ref-1', tag: '@Ref1', imageUrl: `data:image/png;base64,${'B'.repeat(65_000)}` }];
+    // export-1: values only the guard chain cleans, committed without it (as restore or import-foreign --apply do)
+    d.masterAudioUrl = 'http://127.0.0.1:4200/tts-files/a.mp3';
+    d.productionType = 'REELS_9X16';
   });
   s.store.flushSync();
   const free = String(await closedPort());
@@ -619,7 +626,7 @@ test('export-live on a test copy: --target required (3); the port answering (1);
   assert.equal(exportedA.topic, 'Roma exportada');
   assert.deepEqual(exportedA.clips[0].videoFrames, ['frame-1', 'frame-2', 'frame-3'], 'the target holds the store\'s full data');
   assert.equal(answer.hash, sha256Of(bytes));
-  // F28: the mirror is what the legacy writer puts in docs/data next to these bytes, never the same bytes.
+  // F28: the mirror is the public copy of these bytes (publicCopyOf), never the same bytes.
   assert.equal(mirrorBytes.toString('utf8'), publicCopyOf(bytes.toString('utf8')), 'the mirror is the public copy of the target');
   assert.ok(!mirrorBytes.equals(bytes));
   assert.equal(answer.mirrorHash, sha256Of(mirrorBytes));
@@ -628,6 +635,11 @@ test('export-live on a test copy: --target required (3); the port answering (1);
   assert.equal(mirrorA.clips[0].videoFrames, undefined);
   assert.equal(mirrorA.clips[0].imagePreviewUrl, '');
   assert.equal(mirrorA.references[0].imageUrl, '');
+  // export-1: the target keeps the store's bytes; the mirror runs the audio-URL sanitizer, as the GitHub push does.
+  assert.equal(exportedA.masterAudioUrl, 'http://127.0.0.1:4200/tts-files/a.mp3');
+  assert.equal(exportedA.productionType, 'REELS_9X16');
+  assert.equal(mirrorA.masterAudioUrl, '', 'a loopback audio URL never reaches docs/data');
+  assert.equal(mirrorA.productionType, 'REEL_9X16');
   assert.deepEqual(gate5Errors(exported, JSON.parse(mirrorBytes.toString('utf8'))), [], 'Gate 5 J1/J4/J5 hold on the exported pair');
   assert.equal(gate5Errors(exported, exported).filter((e) => e.startsWith('J4')).length, 3, 'the target\'s own bytes as the mirror fail J4');
   // G03: both written blobs are the store's own (R21 and the tracked-file watchers stay quiet about them).
@@ -665,6 +677,52 @@ test('export-live on a test copy: --target required (3); the port answering (1);
   assert.equal(fs.readFileSync(path.join(c.root, 'docs', 'data', 'documentaries.json'), 'utf8'), publicCopyOf(relTarget));
   assert.equal(JSON.parse(relTarget).find((d: any) => d.id === 'doc-a').topic, 'Roma exportada');
   assert.equal(exists(path.join(c.main, 'data')), false, 'nothing in the main checkout');
+});
+
+test('export-3: export-live sweeps the temps killed writes left next to --target and --mirror (a gone writer\'s, older than the CLI); never a live writer\'s or another name; a refused export sweeps nothing', async () => {
+  const c = testCopy('temporales');
+  bootStore(c.root, { t: T0 }).store.flushSync();
+  const free = String(await closedPort());
+  const targetDir = path.join(c.base, 'salida', 'data');
+  const mirrorDir = path.join(c.base, 'salida', 'docs', 'data');
+  const exportArgs = ['export-live', '--target', path.join(targetDir, 'documentaries.json'), '--mirror', path.join(mirrorDir, 'documentaries.json')];
+  const run = (port: string) => docs([...exportArgs, '--port', port], { url: `http://127.0.0.1:${free}`, cwd: c.worktree, env: c.env });
+  // The CLI asks about the writers for real (kill(pid, 0)): a pid that has just exited, and this test process (alive,
+  // never the CLI's own pid). Planted before this process started: older than the CLI, newer than the system's boot.
+  const gone = spawnSync('/usr/bin/true').pid;
+  assert.ok(gone && gone > 0);
+  const before = Math.floor(performance.timeOrigin) - 1000;
+  const plant = (file: string, bytes = 64) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, Buffer.alloc(bytes, 120));
+    fs.utimesSync(file, new Date(before), new Date(before));
+    return file;
+  };
+  const stale = [
+    plant(path.join(targetDir, `documentaries.json.tmp.${gone}.${before}.4`), 4096),
+    plant(path.join(mirrorDir, `documentaries.json.tmp.${gone}.${before}.5`)),
+  ];
+  const kept = [
+    plant(path.join(targetDir, `documentaries.json.tmp.${process.pid}.${before}.6`)), // a live writer
+    plant(path.join(mirrorDir, `documentaries.json.tmp.${process.pid}.${before}.7`)), // a live writer
+    plant(path.join(targetDir, `otro.json.tmp.${gone}.${before}.8`)), // not the target's name
+    plant(path.join(mirrorDir, `documentaries.json.tmp-${gone}-${before}`)), // not a temp of writeAtomicDurable
+  ];
+
+  // Refused (the port answers): nothing is swept.
+  const busy = net.createServer();
+  const busyPort = await listen(busy);
+  const up = await run(String(busyPort));
+  await new Promise<void>((resolve) => busy.close(() => resolve()));
+  assert.equal(up.code, 1, up.stderr);
+  for (const f of [...stale, ...kept]) assert.equal(exists(f), true, `${path.basename(f)} untouched by a refused export`);
+
+  const ok = await run(free);
+  assert.equal(ok.code, 0, ok.stderr);
+  for (const f of stale) assert.equal(exists(f), false, `${path.basename(f)} swept`);
+  for (const f of kept) assert.equal(exists(f), true, `${path.basename(f)} kept`);
+  assert.match(ok.stderr, /temporales de escrituras interrumpidas borrados: 2 \(0\.0 MB\)/);
+  assert.ok(exists(path.join(targetDir, 'documentaries.json')) && exists(path.join(mirrorDir, 'documentaries.json')), 'the export ran');
 });
 
 test('export-live J8 (F07): refused only while data/live holds legacy edits the store never wrote (or is missing)', async () => {

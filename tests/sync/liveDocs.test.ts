@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { performance } from 'node:perf_hooks';
 import { setFsFaultInjector, enospcError } from '../../server/docStore/fsx.ts';
 import { DocStore, installShutdownFlush, trackedFilesLookReverted } from '../../server/docStore/store.ts';
 import type { OwnerProbes } from '../../server/docStore/owner.ts';
@@ -1042,7 +1043,10 @@ test('F33: the shutdown flush LiveDocs installs in `on` writes data/live, the ch
 test('G11: a boot that takes the store sweeps the temps that killed writes of earlier processes left; never a live writer’s, this process’s, a newer one or another name', () => {
   const DEAD = 999_011;
   const LIVE = 999_012;
-  const old = Date.now() - 3600_000; // before this test process started, after the system's boot
+  // Just before this test process started, so after the system's boot whatever the uptime: only the pid decides (a fixed
+  // hour back would predate a boot less than an hour old, and fsx's boot rule would then sweep the live writer's temp).
+  // Whole ms: the temp names carry it.
+  const old = Math.floor(performance.timeOrigin) - 1000;
   const plant = (file: string, bytes = 16, mtimeMs = old) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, Buffer.alloc(bytes, 120));

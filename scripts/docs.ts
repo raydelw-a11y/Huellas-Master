@@ -711,6 +711,24 @@ async function cmdExportLive(args: Args, guardRoots: GuardRoots | null): Promise
   const { DocStore, ExportMirrorError } = await import('../server/docStore/store');
   const { DocTombstones } = await import('../server/docTombstones');
   const { buildPublicDocsJson } = await import('../server/publicDocs');
+  const { atomicTempTarget, sweepStaleTemps } = await import('../server/docStore/fsx');
+  // export-3: a write of the target or the mirror killed before its rename (this command's, or the legacy writer's)
+  // leaves `<name>.tmp.<pid>.<ms>.<n>` next to the file, up to its size, and no boot sweeps data/ or docs/data/. Only
+  // after every refusal above, only the target's and the mirror's own names, and only a gone writer's temp older than
+  // this process (fsx.sweepStaleTemps: never a live pid's).
+  try {
+    const swept = sweepStaleTemps(
+      [targetPath, mirrorPath].filter((p): p is string => !!p).map((p) => atomicTempTarget(path.dirname(p), (b) => b === path.basename(p)))
+    );
+    if (swept.removed.length) {
+      const shown = swept.removed.slice(0, 5);
+      eprint(
+        `temporales de escrituras interrumpidas borrados: ${swept.removed.length} (${(swept.bytes / 1048576).toFixed(1)} MB): ${shown.join(', ')}${swept.removed.length > shown.length ? ', …' : ''}`
+      );
+    }
+  } catch (err) {
+    eprint(`no se pudieron revisar los archivos temporales: ${(err as Error)?.message || err}`);
+  }
   let r: ReturnType<typeof DocStore.exportLive>;
   try {
     r = DocStore.exportLive(
@@ -723,13 +741,16 @@ async function cmdExportLive(args: Args, guardRoots: GuardRoots | null): Promise
         log: (m: string) => process.stderr.write(`${m}\n`),
       },
       targetPath,
-      // F28: the mirror gets what the legacy writer puts in docs/data next to these bytes (writeDocumentaries: the
-      // public copy of the same list, without heavy media; Gate 5 J4), never the target's own bytes. The store writes
-      // both and records both blobs as its own (G03).
+      // F28: the mirror is the public copy of the exported list (no heavy media; Gate 5 J4), never the target's own
+      // bytes, built as the GitHub push builds it: the audio-URL sanitizer runs too (export-1), so a doc the store
+      // committed without the guard chain (restore, import-foreign --apply, undelete, the seed) reaches docs/data with
+      // its URLs, productionType and publish metadata cleaned, as on GitHub. Guard-chain output normally passes that
+      // sanitizer unchanged, and then these are the bytes writeDocumentaries puts in docs/data (the real data, 12/15:
+      // identical). The store writes both and records both blobs as its own (G03).
       mirrorPath
         ? {
             path: mirrorPath,
-            text: (exported: string) => buildPublicDocsJson(JSON.parse(exported), { alreadySanitized: true, fullLength: exported.length }),
+            text: (exported: string) => buildPublicDocsJson(JSON.parse(exported), { fullLength: exported.length }),
           }
         : undefined
     );

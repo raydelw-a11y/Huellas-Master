@@ -11,7 +11,8 @@
  * that SIGTERM the parent share one policy (runRelayed): a run that ends in tsx's relay timeout, told apart exactly
  * from the failures they catch (relayTimedOut), is rerun in a fresh dir; when every run ends that way, the last one
  * must recover on the next boot and a diagnostic names the load. An observer loaded into the tsx parent only
- * (OBSERVER) records tsx's own kills of the child and how the child ended.
+ * (OBSERVER) records tsx's own kills of the child and how the child ended. Each run's dir under $TMPDIR is deleted
+ * once its test has passed; a failing test keeps its runs' dirs and names them (runDirs).
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -195,13 +196,47 @@ interface RunResult {
   reportAt: number | null;
 }
 
-/** Starts `node tsx/dist/cli.mjs child.mts`, waits for READY, sends the signal, waits for the parent to end. */
+/** What runDirs needs of node:test's TestContext. */
+interface RunDirsContext {
+  after(fn: () => void): void;
+  diagnostic(message: string): void;
+  /** node:test's verdict, set before the after hooks run (node 22 and 26; @types/node 22 does not declare it) */
+  readonly passed?: boolean;
+}
+
+/**
+ * The dirs of one test's runs (runChild adds each one it makes): deleted once the test has passed; a failing test
+ * keeps them for diagnosis (events.log, tsx.log, the store's files) and names them in a diagnostic. Without node:test's
+ * verdict they are kept.
+ */
+function runDirs(t: RunDirsContext): string[] {
+  const dirs: string[] = [];
+  t.after(() => {
+    if (!dirs.length) return;
+    if (t.passed !== true) {
+      t.diagnostic(`run dirs kept for diagnosis: ${dirs.join(', ')}`);
+      return;
+    }
+    for (const dir of dirs) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {}
+    }
+  });
+  return dirs;
+}
+
+/**
+ * Starts `node tsx/dist/cli.mjs child.mts`, waits for READY, sends the signal, waits for the parent to end. Its dir
+ * goes into `opts.dirs` (runDirs) as soon as it exists.
+ */
 function runChild(
   mode: Mode,
   send: (parentPid: number, childPid: number) => void,
-  opts: { group?: boolean } = {}
+  opts: { group?: boolean; dirs?: string[] } = {}
 ): Promise<RunResult> {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'shutdown-flush-')));
+  opts.dirs?.push(dir);
   fs.writeFileSync(path.join(dir, 'seed.json'), JSON.stringify(seedDocs(), null, 2));
   const childFile = path.join(dir, 'child.mts');
   fs.writeFileSync(childFile, CHILD);
@@ -372,7 +407,7 @@ async function runRelayed(
   t: { diagnostic(message: string): void },
   mode: Mode,
   send: (parentPid: number, childPid: number) => void,
-  opts: { group?: boolean } = {}
+  opts: { group?: boolean; dirs?: string[] } = {}
 ): Promise<RunResult | null> {
   const label = opts.group ? `${mode}, process group` : mode;
   const timedOut: RunResult[] = [];
@@ -408,7 +443,7 @@ async function runRelayed(
 }
 
 test('SIGTERM to the tsx parent: flowPc’s exit(0) runs, the exit listener flushes projection and checkpoint, the lock is released, the next boot is ok', async (t) => {
-  const r = await runRelayed(t, 'normal', (parentPid) => process.kill(parentPid, 'SIGTERM'));
+  const r = await runRelayed(t, 'normal', (parentPid) => process.kill(parentPid, 'SIGTERM'), { dirs: runDirs(t) });
   if (!r) return; // tsx's relay timed out in every run: recovery checked instead (runRelayed)
   assert.equal(r.code, 0, `${describeRun(r)}\n${r.stderr}`);
   assert.equal(r.childExit, '0');
@@ -429,12 +464,13 @@ test('SIGTERM to the tsx parent: flowPc’s exit(0) runs, the exit listener flus
 });
 
 test('a flush far slower than tsx’s 30 ms windows is never cut short: the signal is reported before it starts (parent alone, and the whole group)', async (t) => {
+  const dirs = runDirs(t);
   for (const group of [false, true]) {
     const r = await runRelayed(
       t,
       'slow-flush',
       (parentPid) => process.kill(group ? -parentPid : parentPid, 'SIGTERM'),
-      { group }
+      { group, dirs }
     );
     if (!r) continue; // tsx's relay timed out in every run: recovery checked instead (runRelayed)
     const label = group ? 'process group' : 'parent alone';
@@ -450,8 +486,8 @@ test('a flush far slower than tsx’s 30 ms windows is never cut short: the sign
   }
 });
 
-test('SIGHUP (not relayed by tsx) to the child: the optical-flow listener re-raises, the store’s listener is then alone and exits 129 after the flush', async () => {
-  const r = await runChild('normal', (_parentPid, childPid) => process.kill(childPid, 'SIGHUP'));
+test('SIGHUP (not relayed by tsx) to the child: the optical-flow listener re-raises, the store’s listener is then alone and exits 129 after the flush', async (t) => {
+  const r = await runChild('normal', (_parentPid, childPid) => process.kill(childPid, 'SIGHUP'), { dirs: runDirs(t) });
   assert.equal(r.childExit, '129');
   assert.equal(r.code, 129, 'tsx exits with its child’s code');
   assert.deepEqual(r.events, ['hidden 1', 'optical SIGHUP']);
@@ -463,7 +499,7 @@ test('SIGHUP (not relayed by tsx) to the child: the optical-flow listener re-rai
 });
 
 test('a kill between the ring save and the rename (§9.2): the next boot rewrites data/live from the journal, never quarantines', async (t) => {
-  const r = await runRelayed(t, 'kill-mid-flush', (parentPid) => process.kill(parentPid, 'SIGTERM'));
+  const r = await runRelayed(t, 'kill-mid-flush', (parentPid) => process.kill(parentPid, 'SIGTERM'), { dirs: runDirs(t) });
   if (!r) return; // tsx's relay timed out in every run: recovery checked instead (runRelayed)
   assert.equal(r.code, 128 + os.constants.signals.SIGKILL, `tsx reports its child’s SIGKILL; ${describeRun(r)}`);
   assert.ok(r.events.includes('killed before the rename'));
@@ -484,7 +520,7 @@ test('a kill between the ring save and the rename (§9.2): the next boot rewrite
 });
 
 test('G11: a kill between the projection temp’s fsync and its rename leaves the whole temp; the next process’s boot sweep deletes it', async (t) => {
-  const r = await runRelayed(t, 'kill-in-rename', (parentPid) => process.kill(parentPid, 'SIGTERM'));
+  const r = await runRelayed(t, 'kill-in-rename', (parentPid) => process.kill(parentPid, 'SIGTERM'), { dirs: runDirs(t) });
   if (!r) return; // tsx's relay timed out in every run: recovery checked instead (runRelayed)
   assert.equal(r.code, 128 + os.constants.signals.SIGKILL, `tsx reports its child’s SIGKILL; ${describeRun(r)}\n${r.stderr}`);
   assert.ok(r.events.includes('killed in the rename'), r.events.join(', '));
