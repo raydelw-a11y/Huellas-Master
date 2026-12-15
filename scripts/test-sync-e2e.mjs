@@ -1366,6 +1366,32 @@ function makeCtx(run) {
         },
         { timeoutMs: 20000, intervalMs: 300, what: 'que GitHub (fake) quede en calma' }
       );
+      // A big list (the rehearsal's real copy) keeps the first tick merging and writing after GitHub went quiet: wait
+      // until the docs files stop changing too.
+      const stamp = () =>
+        [paths.tracked, paths.live]
+          .map((p) => {
+            try {
+              const st = fs.statSync(p);
+              return `${st.mtimeMs}:${st.size}`;
+            } catch {
+              return '-';
+            }
+          })
+          .join('|');
+      let seen = stamp();
+      let since = Date.now();
+      await ctx.waitFor(
+        () => {
+          const now = stamp();
+          if (now !== seen) {
+            seen = now;
+            since = Date.now();
+          }
+          return Date.now() - since > T(3000);
+        },
+        { timeoutMs: 60000, intervalMs: 300, what: 'que el archivo de documentales quede en calma' }
+      );
     },
     /** No push pending (the marker file gone) and GitHub quiet for 2 s. */
     async waitPushIdle() {
