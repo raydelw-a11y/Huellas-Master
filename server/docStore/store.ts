@@ -28,9 +28,10 @@ import {
   writeForeignCopy,
   type FileStamp,
 } from './projection';
-import { BURST_GAP_MS, burstKeyOf, compactAll, compactDocJournal, gcBlobs } from './compact';
+import { BURST_GAP_MS, burstKeyOf, compactAll, compactDocJournal, gcBlobs, type CompactResult } from './compact';
 import { ensureDir, faultCheck, isEnospc, readTextIfExists, writeAllSync, writeAtomicDurable } from './fsx';
 import type { OwnerInfo } from './owner';
+import { runAsActor } from './origin';
 import { DocTombstones } from '../docTombstones';
 import { NotSavedRing, NOT_SAVED_REMOVED, type NotSavedRingEntry, type NotSavedWrite } from '../docsFile';
 
@@ -189,6 +190,17 @@ export class TooMuchHistoryError extends Error {
   }
 }
 
+/**
+ * markLegacyWrite found meta.json without a legacy base (J3): no legacy write may be accepted any more, so the caller
+ * switches the process to read-only (LiveDocs.noteLegacyWrite, F01).
+ */
+export class LegacyBaseMissingError extends Error {
+  constructor() {
+    super('el modo antiguo no tiene base registrada');
+    this.name = 'LegacyBaseMissingError';
+  }
+}
+
 export type DeleteStatus = 'deleted' | 'journal-pending' | 'not-found' | 'invalid-id';
 
 export interface HistoryBudget {
@@ -313,6 +325,8 @@ interface UnavailableDoc {
   lastGoodPretty?: string;
   updatedAt?: string;
   lastGoodCompact?: string;
+  /** the last good bytes parsed and deep-frozen once (peekProjection); null when they do not parse */
+  lastGoodFrozen?: Readonly<Doc> | null;
 }
 
 const REMOTE_TOMBSTONE_CTX: CommitCtx = { origin: { kind: 'github-pull', actor: 'store:remote-tombstone' } };
@@ -381,6 +395,7 @@ function validIsoDate(v: unknown): boolean {
 class Debouncer {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private firstAt = 0;
+  private disposed = false;
   constructor(
     private readonly fn: () => void,
     private readonly debounceMs: number,
@@ -389,7 +404,7 @@ class Debouncer {
     private readonly enabled: boolean
   ) {}
   schedule() {
-    if (!this.enabled) return;
+    if (!this.enabled || this.disposed) return;
     const t = this.now();
     if (!this.timer) this.firstAt = t;
     else clearTimeout(this.timer);
@@ -403,6 +418,11 @@ class Debouncer {
   cancel() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+  }
+  /** Cancelled for good: later schedule() calls arm nothing (a discarded store, F01). */
+  dispose() {
+    this.disposed = true;
+    this.cancel();
   }
 }
 
@@ -477,8 +497,12 @@ export class DocStore {
   private projectionDirty = false;
   private lastProjection: { hash: string; stamp: FileStamp | null } | null = null;
   private pendingExternal: { hash: string; since: number } | null = null;
-  /** the hash of data/live found at boot when it was a ring entry */
+  /** the hash of data/live found at boot when it was a ring entry (or the legacy file the boot imported, F19) */
   private bootDiskHash: string | null = null;
+  /** the ring entry of a projection write that has not landed yet (F21: a retry replaces it, never piles up) */
+  private unlandedProjectionHash: string | null = null;
+  /** dispose() was called: nothing is written any more (a store discarded after a failed boot, F01) */
+  private closed = false;
   private bootMaxCheckpointRev = 0;
   private readonly checkpointDebouncer: Debouncer;
   private readonly projectionDebouncer: Debouncer;
@@ -504,20 +528,34 @@ export class DocStore {
       opts.tombstones || new DocTombstones(path.join(dir, 'tombstones.json'), path.join(dir, 'deleted'), { now: opts.now, log: opts.log });
     const timers = opts.timers !== false;
     const now = () => this.now();
+    // The debounced flushes run as the store's own job (F25): their timer is armed inside whichever request committed
+    // last, and an external-edit quarantine found by the flush must never be recorded under that request's route.
     this.checkpointDebouncer = new Debouncer(
-      () => this.flushCheckpoints(),
+      () => runAsActor('server:store-checkpoint', () => this.flushCheckpoints()),
       opts.checkpointDebounceMs ?? 2000,
       opts.checkpointMaxMs ?? 10_000,
       now,
       timers
     );
     this.projectionDebouncer = new Debouncer(
-      () => this.flushProjection(),
+      () => runAsActor('server:store-flush', () => this.flushProjection()),
       opts.projectionDebounceMs ?? 1000,
       opts.projectionMaxMs ?? 5000,
       now,
       timers
     );
+  }
+
+  /**
+   * Stops a store that will not be used (F01): a boot that failed after commits had armed the debouncers (a three-way
+   * import that threw half way, a data/live write that failed), or any store LiveDocs discards. Its timers are
+   * cancelled and every later flush, projection write and meta save is a no-op, so it never writes data/live or
+   * meta.json behind the legacy writer that took over (nor erases the legacy base that writer relies on).
+   */
+  dispose() {
+    this.closed = true;
+    this.checkpointDebouncer.dispose();
+    this.projectionDebouncer.dispose();
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -568,6 +606,34 @@ export class DocStore {
   /** Every available frozen doc, projection order. */
   peekAll(): ReadonlyArray<Readonly<Doc>> {
     return this.sortedEntries().map((e) => e.doc);
+  }
+
+  /**
+   * Every doc the projection shows, frozen, projection order: the available docs plus the last good bytes of the
+   * unavailable ones (parsed once per change of those bytes). The read-only callers of `on` see the docs the tabs see
+   * (F04): the CapCut never-move lock and the folder lookups must not lose an unavailable doc. Writers still read
+   * readClones(), which never holds an unavailable doc (a write of one is refused).
+   */
+  peekProjection(): ReadonlyArray<Readonly<Doc>> {
+    const out: Array<Readonly<Doc>> = [];
+    for (const item of this.projectionItems()) {
+      if (item.entry) {
+        out.push(item.entry.doc);
+        continue;
+      }
+      const u = item.unavailable;
+      if (!u) continue;
+      if (u.lastGoodFrozen === undefined) {
+        try {
+          const d = JSON.parse(u.lastGoodPretty || 'null');
+          u.lastGoodFrozen = isPlainObject(d) ? deepFreeze(d as Doc) : null;
+        } catch {
+          u.lastGoodFrozen = null;
+        }
+      }
+      if (u.lastGoodFrozen) out.push(u.lastGoodFrozen);
+    }
+    return out;
   }
 
   /** Deep clones for legacy callers; each carries BASE → the frozen doc it came from. */
@@ -838,11 +904,17 @@ export class DocStore {
   private async writeBallast(): Promise<boolean> {
     const size = this.opts.ballastBytes ?? 512 * 1024 * 1024;
     ensureDir(this.opts.storeDir);
+    const tmp = `${this.ballastPath}.tmp`;
+    // A temp file left by a write cut short (a kill in an earlier process) holds up to the ballast's size and never
+    // counts as ballast: it goes first, before the free space is measured (F22). Never a write in progress: one at a
+    // time here (ensureBallast) and one server per store (the owner lock).
+    try {
+      fs.unlinkSync(tmp);
+    } catch {}
     try {
       const st = fs.statfsSync(this.opts.storeDir);
       if (Number(st.bavail) * Number(st.bsize) < size * 4) return false;
     } catch {}
-    const tmp = `${this.ballastPath}.tmp`;
     let fh: fs.promises.FileHandle | null = null;
     try {
       fh = await fs.promises.open(tmp, 'w');
@@ -868,12 +940,19 @@ export class DocStore {
   }
 
   private releaseBallast(): boolean {
+    let freed = false;
     try {
       fs.unlinkSync(this.ballastPath);
-      return true;
-    } catch {
-      return false;
+      freed = true;
+    } catch {}
+    // A temp file left by a killed ballast write holds space too (F22); never the one this process is writing now.
+    if (!this.ballastJob) {
+      try {
+        fs.unlinkSync(`${this.ballastPath}.tmp`);
+        freed = true;
+      } catch {}
     }
+    return freed;
   }
 
   /** True when a full disk has no ballast left: legacy routes then answer 500 on purpose (I4). */
@@ -1342,6 +1421,7 @@ export class DocStore {
         if (u) {
           u.lastGoodPretty = prettyDocJson(d);
           u.lastGoodCompact = undefined;
+          u.lastGoodFrozen = undefined;
           u.updatedAt = String(d.updatedAt || '');
           this.gen++;
         }
@@ -1752,8 +1832,10 @@ export class DocStore {
   }
 
   /**
-   * Undelete (owner action): the kept content (deleted/, else the journal's record of the delete) comes back with a
-   * new rev above the tombstone. The tombstone is cleared only after the journal line is written.
+   * Undelete (owner action): the content of the delete the current tombstone records (its own copy in deleted/, else
+   * the journal's record of that delete) comes back with a new rev above the tombstone. Never an older delete's copy
+   * (F06): when the newest copy was lost, the journal holds the exact content. The tombstone is cleared only after
+   * the journal line is written.
    */
   undeleteDoc(id: string, ctx: CommitCtx): OpsCommitResult {
     this.assertBooted();
@@ -1762,7 +1844,7 @@ export class DocStore {
     if (!this.tombstones.has(id)) return { status: 'unknown' };
     // A delete still waiting for its journal line is written first (undeleteDoc journals pending deletes lazily).
     this.recordRemoteDelete(id);
-    let content: unknown = this.tombstones.newestKeptContent(id);
+    let content: unknown = this.tombstones.keptContentOfCurrentDelete(id);
     if (!isPlainObject(content)) content = this.contentBeforeLastDelete(id);
     if (!isPlainObject(content)) return { status: 'unknown' };
     const stored: Doc = { ...stripForStore(content), updatedAt: new Date(this.now()).toISOString() };
@@ -1826,11 +1908,19 @@ export class DocStore {
     return n;
   }
 
-  /** The doc right before its last journaled delete (the delete line holds every field). */
+  /**
+   * The doc right before its last journaled delete (the delete line holds every field), only while that delete is the
+   * doc's last structural line: a create or undelete after it means the current delete was never journaled (the doc
+   * was unavailable then), and this record would be an older delete's content (F06).
+   */
   private contentBeforeLastDelete(id: string): Doc | null {
     const lines = this.journal.readDoc(id).lines;
     let del: JournalLine | undefined;
-    for (let i = lines.length - 1; i >= 0 && !del; i--) if (lines[i].mark === 'delete') del = lines[i];
+    for (let i = lines.length - 1; i >= 0 && !del; i--) {
+      const mark = lines[i].mark;
+      if (mark === 'create' || mark === 'undelete') return null;
+      if (mark === 'delete') del = lines[i];
+    }
     if (!del) return null;
     return this.docAtRev(id, del.rev - 1).doc;
   }
@@ -2106,7 +2196,7 @@ export class DocStore {
 
   flushCheckpoints() {
     this.checkpointDebouncer.cancel();
-    if (this.opts.memoryOnly) return;
+    if (this.opts.memoryOnly || this.closed) return;
     for (const docId of [...this.dirtyCheckpoints]) {
       const e = this.docs.get(docId);
       if (!e) {
@@ -2178,19 +2268,31 @@ export class DocStore {
    * Writes the live projection. The ring entry {hash, seq} and meta are saved BEFORE the rename (§9.2): a kill in
    * between leaves the old file, whose hash is still in the ring, so the next boot never quarantines it. First boot
    * passes metaFirst:false (data/live first, meta.json last: without meta.json nothing of it is live).
+   * Failing writes never push the file on disk out of the ring (F21): the entry of an attempt that did not land is
+   * replaced by the next attempt's, and the on-disk hash is kept even when the ring is full.
    */
   private writeProjectionNow(opts: { metaFirst?: boolean } = {}) {
-    if (this.opts.memoryOnly) return;
+    if (this.opts.memoryOnly || this.closed) return;
     const text = this.projectionText();
     const hash = this.projectionHash();
     if (this.meta) {
-      this.meta.projectionHashes = [{ hash, seq: this.seqValue }, ...this.meta.projectionHashes.filter((r) => r.hash !== hash)].slice(0, RING_PROJECTIONS);
+      const onDisk = this.lastProjection?.hash ?? this.bootDiskHash;
+      const unlanded = this.unlandedProjectionHash;
+      const rest = this.meta.projectionHashes.filter((r) => r.hash !== hash && (r.hash !== unlanded || r.hash === onDisk));
+      const ring = [{ hash, seq: this.seqValue }, ...rest].slice(0, RING_PROJECTIONS);
+      if (onDisk && !ring.some((r) => r.hash === onDisk)) {
+        const pinned = rest.find((r) => r.hash === onDisk);
+        if (pinned) ring[ring.length - 1] = pinned;
+      }
+      this.meta.projectionHashes = ring;
       this.meta.lastWriter = 'store';
       this.meta.lastWriteAt = this.now();
       this.metaDirty = true;
+      this.unlandedProjectionHash = hash;
       if (opts.metaFirst !== false) this.saveMeta();
     }
     writeAtomicDurable(this.opts.projectionPath, text);
+    this.unlandedProjectionHash = null;
     this.lastProjection = { hash, stamp: statStamp(this.opts.projectionPath) };
     this.pendingExternal = null;
     this.projectionDirty = false;
@@ -2198,7 +2300,7 @@ export class DocStore {
 
   flushProjection() {
     this.projectionDebouncer.cancel();
-    if (!this.projectionDirty) return;
+    if (this.closed || !this.projectionDirty) return;
     try {
       // An external edit made since the last write is kept before it is overwritten (§9.22: inside the try).
       this.checkExternalEdits({ beforeFlush: true });
@@ -2212,7 +2314,7 @@ export class DocStore {
 
   /** meta.json.bak first, then meta.json, both atomic and fsynced (§9.12): one of them always parses. */
   saveMeta() {
-    if (!this.meta || this.opts.memoryOnly) return;
+    if (!this.meta || this.opts.memoryOnly || this.closed) return;
     this.meta.seq = this.seqValue;
     const text = JSON.stringify(this.meta);
     writeAtomicDurable(`${this.metaPath}.bak`, text);
@@ -2244,7 +2346,7 @@ export class DocStore {
    * projection is rewritten after a settle time (at once before a flush). Nothing external is ever applied.
    */
   checkExternalEdits(opts: { beforeFlush?: boolean } = {}): 'ok' | 'settling' | 'quarantined' {
-    if (!this.lastProjection) return 'ok';
+    if (this.closed || !this.lastProjection) return 'ok';
     const stamp = statStamp(this.opts.projectionPath);
     if (sameStamp(stamp, this.lastProjection.stamp) && !this.pendingExternal) return 'ok';
     const text = readTextIfExists(this.opts.projectionPath);
@@ -2321,6 +2423,15 @@ export class DocStore {
       if (r.status === 'applied') applied++;
     }
     if (this.meta) {
+      // The imported legacy file becomes a ring entry (its seq: the base it was written from), saved with the same
+      // meta that drops the legacy base, before the rewritten projection is renamed over it: a kill in between leaves
+      // this file, whose edits are all journaled, and the next boot rewrites it instead of quarantining it (F19, §9.2).
+      const legacyHash = sha256Hex(text);
+      this.meta.projectionHashes = [
+        { hash: legacyHash, seq: legacyBase.seq },
+        ...this.meta.projectionHashes.filter((r) => r.hash !== legacyHash),
+      ].slice(0, RING_PROJECTIONS);
+      this.bootDiskHash = legacyHash;
       this.meta.lastWriter = 'store';
       delete this.meta.legacyBase;
       this.metaDirty = true;
@@ -2415,6 +2526,7 @@ export class DocStore {
     this.flushCheckpoints();
     const now = this.now();
     const r = compactAll(this.journal, this.blobs, now, { protectNvAboveRev: (docId) => this.protectNvAboveRev(docId) });
+    if (r.gcSkipped) this.log(`recogida de blobs omitida: no se pudo leer todo el diario (${r.gcSkipped})`);
     if (r.filesDeleted.length) this.index.prune(now);
     return r;
   }
@@ -2433,7 +2545,7 @@ export class DocStore {
   }
 
   private async runCompaction(): Promise<ReturnType<typeof compactAll>> {
-    const out = { dropped: 0, filesRewritten: [] as string[], filesDeleted: [] as string[], blobsDeleted: 0 };
+    const out: CompactResult = { dropped: 0, filesRewritten: [], filesDeleted: [], blobsDeleted: 0 };
     try {
       this.flushCheckpoints();
       const now = this.now();
@@ -2449,7 +2561,15 @@ export class DocStore {
         }
       }
       await new Promise<void>((resolve) => setImmediate(resolve));
-      if (out.filesRewritten.length || out.filesDeleted.length) out.blobsDeleted = gcBlobs(this.journal, this.blobs).deleted;
+      if (out.filesRewritten.length || out.filesDeleted.length) {
+        // Fails closed (F05): when any journal file or folder cannot be read (a doc skipped above, say), no blob goes.
+        const gc = gcBlobs(this.journal, this.blobs);
+        out.blobsDeleted = gc.deleted;
+        if (gc.skipped) {
+          out.gcSkipped = gc.skipped;
+          this.log(`recogida de blobs omitida: no se pudo leer todo el diario (${gc.skipped})`);
+        }
+      }
       if (out.filesDeleted.length) this.index.prune(now);
     } catch (err) {
       this.log(`la compactación falló: ${String((err as any)?.message || err)}`);
@@ -2463,10 +2583,11 @@ export class DocStore {
 
   /**
    * The one reader of meta.json (§9.12, J3): meta.json, else meta.json.bak (saveMeta writes it first). A .bak that
-   * is used is written back as meta.json and reported through `onBak` («meta.json ilegible: se usó la copia .bak»).
-   * null when neither parses (or neither exists); never throws a raw SyntaxError.
+   * is used is written back as meta.json and reported through `onBak` («meta.json ilegible: se usó la copia .bak»);
+   * `repair: false` writes nothing (a reader that does not hold the owner lock, F20). null when neither parses (or
+   * neither exists); never throws a raw SyntaxError.
    */
-  static readMetaFile(storeDir: string, onBak?: (message: string) => void): StoreMeta | null {
+  static readMetaFile(storeDir: string, onBak?: (message: string) => void, opts: { repair?: boolean } = {}): StoreMeta | null {
     const metaPath = path.join(storeDir, 'meta.json');
     const parse = (file: string): { meta: StoreMeta | null; text: string | null } => {
       let text: string | null = null;
@@ -2486,6 +2607,7 @@ export class DocStore {
     if (main.meta) return main.meta;
     const bak = parse(`${metaPath}.bak`);
     if (!bak.meta || bak.text === null) return null;
+    if (opts.repair === false) return bak.meta;
     try {
       writeAtomicDurable(metaPath, bak.text);
     } catch {}
@@ -2533,10 +2655,13 @@ export class DocStore {
   }
 
   /**
-   * Rebuilds the projection from checkpoints plus journal with nothing open (no owner lock, no repairs), writes it
-   * to `target` (default: the live projection) and records it as the base of the legacy writer, so the next store
-   * boot imports the legacy file three-way. Used by an `off` boot and by `npm run docs -- export-live`. A target whose
-   * bytes are not a projection the store wrote is kept in foreign/ first (`keptCopy`, label antes-de-exportar; J3).
+   * Rebuilds the projection from checkpoints plus journal with nothing open (no owner lock, no repairs) and writes it
+   * to `target` (default: the live projection). Written to data/live, it becomes the base of the legacy writer, so
+   * the next store boot imports the legacy file three-way; written to another file (`npm run docs -- export-live`,
+   * the tracked files), only its hash joins the ring: the writer, the legacy base and lastWriteAt stay as they were
+   * (F07: no legacy writer runs on that file). Used by an `off` boot and by export-live. A target whose bytes are not
+   * a projection the store wrote is kept in foreign/ first (`keptCopy`, label antes-de-exportar; J3), once per
+   * content (a failing retry every minute adds no copy, F08).
    */
   static exportLive(
     opts: StoreOptions,
@@ -2586,7 +2711,9 @@ export class DocStore {
     const text = store.projectionText();
     const hash = sha256Hex(text);
     const out = target || opts.projectionPath;
-    // J3: bytes the store never wrote (legacy edits, a hand edit) are kept before they are overwritten.
+    const toLive = path.resolve(out) === path.resolve(opts.projectionPath);
+    // J3: bytes the store never wrote (legacy edits, a hand edit) are kept before they are overwritten; deduped by
+    // sha (F08): the read-only retry every minute keeps the same file once, not once per failed attempt.
     let keptCopy: string | undefined;
     let existing: Buffer | null = null;
     try {
@@ -2597,7 +2724,7 @@ export class DocStore {
     if (existing) {
       const oldHash = sha256Hex(existing);
       if (oldHash !== hash && !(meta.projectionHashes || []).some((r) => r.hash === oldHash)) {
-        keptCopy = writeForeignCopy(opts.foreignDir, existing, 'antes-de-exportar', { now: () => store.now() });
+        keptCopy = writeForeignCopy(opts.foreignDir, existing, 'antes-de-exportar', { now: () => store.now(), dedupe: true });
       }
     }
     const m = store.meta!;
@@ -2606,10 +2733,14 @@ export class DocStore {
     // The ring entry is on disk before the rename (§9.2); the legacy base only once the file is there.
     DocStore.writeMetaFiles(opts.storeDir, m);
     writeAtomicDurable(out, text);
-    m.legacyBase = { hash, seq: store.seqValue };
-    m.lastWriter = 'legacy';
-    m.lastWriteAt = store.now();
-    DocStore.writeMetaFiles(opts.storeDir, m);
+    // Another file than data/live (F07): no legacy writer runs on it, so nothing reads as an off period afterwards
+    // (a second export-live is not refused, a hand edit of data/live is still quarantined at the next `on` boot).
+    if (toLive) {
+      m.legacyBase = { hash, seq: store.seqValue };
+      m.lastWriter = 'legacy';
+      m.lastWriteAt = store.now();
+      DocStore.writeMetaFiles(opts.storeDir, m);
+    }
     return {
       hash,
       seq: store.seqValue,
@@ -2623,12 +2754,13 @@ export class DocStore {
   /**
    * While running `off`, the legacy writer marks each write (never adds its hash to the ring: §3.4 step 4). Reads
    * meta through readMetaFile, writes .bak then meta.json, and throws when meta cannot be read or written, or when
-   * no legacy base is recorded (no legacy write is accepted without one; the caller switches to read-only, J3).
+   * no legacy base is recorded (LegacyBaseMissingError: no legacy write is accepted without one; the caller switches
+   * to read-only, J3).
    */
   static markLegacyWrite(storeDir: string, nowMs: number = Date.now()) {
     const meta = DocStore.readMetaFile(storeDir);
     if (!meta) throw new Error('meta.json ilegible: no se puede anotar la escritura del modo antiguo');
-    if (!meta.legacyBase) throw new Error('el modo antiguo no tiene base registrada');
+    if (!meta.legacyBase) throw new LegacyBaseMissingError();
     meta.lastWriter = 'legacy';
     meta.lastWriteAt = nowMs;
     DocStore.writeMetaFiles(storeDir, meta);
@@ -2638,10 +2770,6 @@ export class DocStore {
   // import-foreign (§3.5): three-way, never two-way; nothing is applied without explicit paths
   // -------------------------------------------------------------------------------------------------------------
 
-  /**
-   * Finds the base of an external file (the store state when it was written) and proposes only the leaves the file
-   * changed relative to that base, with the direction of each.
-   */
   /**
    * The store's seq when a file of time `atMs` was written: the newest line with at ≤ atMs over every doc. Month
    * files are named by their lines' month, so later months are skipped unread and each doc stops at the first file
@@ -2667,6 +2795,12 @@ export class DocStore {
     return best;
   }
 
+  /**
+   * Finds the base of an external file (the store state when it was written) and proposes only the leaves the file
+   * changed relative to that base, with the direction of each. Without a known base (a file older than every journal
+   * line, or a base older than the journal kept for that doc) nothing is compared two-way (F11): each leaf the file
+   * differs on is 'file-older', refused without --force, and fileOlderThanLive is true.
+   */
   proposeForeignImport(text: string, opts: { mtimeMs?: number; docId?: string; budget?: HistoryBudget } = {}): ForeignProposal {
     const list = JSON.parse(text);
     if (!Array.isArray(list)) throw new Error('el archivo no es una lista de documentales');
@@ -2697,8 +2831,11 @@ export class DocStore {
       if (this.tombstones.has(id)) continue;
       const cur = this.docs.get(id);
       const current = cur ? stripForStore(cur.doc) : null;
-      // No base found: the oldest state the journal knows (never a two-way diff against current).
-      const base = cur ? this.docAtRevTracked(id, baseSeq ?? 0, undefined, tracker).doc : null;
+      // No base found: the oldest state the journal knows (never a two-way diff against current). That state is newer
+      // than the file, so a value the file holds there is an older one, never a change of the file (F11).
+      const at = cur ? this.docAtRevTracked(id, baseSeq ?? 0, undefined, tracker) : null;
+      const base = at ? at.doc : null;
+      const noBase = !!cur && (baseSeq === null || !!at?.beyondHorizon);
       const fileDoc = stripForStore(raw);
       const ops = diffLeaves(base ?? {}, fileDoc).filter(
         (o) => !(o.p.length === 1 && (o.p[0] === 'updatedAt' || o.p[0] === 'id'))
@@ -2715,12 +2852,18 @@ export class DocStore {
           path: op.p,
           op,
           current: nowVal,
-          direction: !cur ? 'new-doc' : currentMoved ? 'file-older' : 'file-change',
-          note: !cur ? 'documental que no existe ahora' : currentMoved ? 'el archivo es más viejo que lo actual' : 'cambio del archivo',
+          direction: !cur ? 'new-doc' : noBase || currentMoved ? 'file-older' : 'file-change',
+          note: !cur
+            ? 'documental que no existe ahora'
+            : noBase
+              ? 'sin base conocida: el archivo es más viejo que el diario'
+              : currentMoved
+                ? 'el archivo es más viejo que lo actual'
+                : 'cambio del archivo',
         });
       }
     }
-    return { baseSeq, baseSource, fileOlderThanLive: baseSeq !== null && baseSeq < this.seqValue, items };
+    return { baseSeq, baseSource, fileOlderThanLive: baseSeq === null || baseSeq < this.seqValue, items };
   }
 
   /**

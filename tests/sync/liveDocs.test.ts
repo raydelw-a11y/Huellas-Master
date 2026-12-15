@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setFsFaultInjector, enospcError } from '../../server/docStore/fsx.ts';
-import { DocStore } from '../../server/docStore/store.ts';
+import { DocStore, trackedFilesLookReverted } from '../../server/docStore/store.ts';
 import type { OwnerProbes } from '../../server/docStore/owner.ts';
 import { shadowBootAfter } from '../../server/docStore/liveDocs.ts';
 import { fixture, sampleDocs, until } from './liveDocsKit.ts';
@@ -741,4 +741,221 @@ test('githubPush flag: absent → the deps default; explicit false wins; test mo
   const tm = f.make({ testMode: true, githubPushDefault: false });
   tm.bootSync();
   assert.equal(tm.githubPushEnabled(), false, 'test mode without the fake GitHub never pushes');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Review 1 (P1.3a): F01, F08, F20, F34
+// ---------------------------------------------------------------------------------------------------------------
+
+/** An off period after onPeriod: legacy edits of doc-b and doc-c on data/live, marked. Returns the legacy text. */
+function offPeriodWithEdits(f: ReturnType<typeof fixture>): string {
+  f.setConfig({ docStore: 'off' });
+  const off = f.make();
+  assert.equal(off.bootSync().outcome, 'off');
+  const list = readJson(f.liveFile);
+  list.find((d: any) => d.id === 'doc-b').topic = 'Paris (modo antiguo)';
+  list.find((d: any) => d.id === 'doc-c').topic = 'Lima (modo antiguo)';
+  fs.writeFileSync(f.liveFile, JSON.stringify(list, null, 2));
+  f.advance(1000);
+  off.noteLegacyWrite();
+  return fs.readFileSync(f.liveFile, 'utf8');
+}
+
+test('F01: a store discarded after a failed boot is stopped: its armed flush never rewrites data/live or meta.json behind the fallback', async () => {
+  const f = fixture();
+  onPeriod(f);
+  f.advance(60_000);
+  const legacyText = offPeriodWithEdits(f);
+  // The recovery boot in on: the three-way import commits one doc, then the next journal append fails (EIO).
+  f.advance(60_000);
+  f.setConfig({ docStore: 'on' });
+  const made: DocStore[] = [];
+  const live = f.make({
+    storeFactory: (o) => {
+      const s = new DocStore({ ...o, timers: true, projectionDebounceMs: 5, checkpointDebounceMs: 5, checkpointOptions: { sleep: () => {}, retryDelayMs: 0 } });
+      made.push(s);
+      return s;
+    },
+  });
+  let appends = 0;
+  setFsFaultInjector((op, p) => {
+    if (op === 'append' && p.includes(`${path.sep}journal${path.sep}`) && ++appends === 2) {
+      throw Object.assign(new Error(`EIO: i/o error, write '${p}'`), { code: 'EIO' });
+    }
+  });
+  let boot;
+  try {
+    boot = live.bootSync();
+  } finally {
+    setFsFaultInjector(null);
+  }
+  assert.equal(appends, 2, 'one doc imported, the second append failed');
+  assert.equal(boot.outcome, 'fallback');
+  assert.equal(live.readOnly, false, 'the legacy base is still recorded: the off-period file stays live');
+  assert.equal(made.length, 1);
+  // The import's commit armed the discarded store's timers: they never fire, and a direct flush is a no-op too.
+  await new Promise((r) => setTimeout(r, 50));
+  made[0].flushSync();
+  assert.equal(fs.readFileSync(f.liveFile, 'utf8'), legacyText, 'data/live is still the legacy writer’s file');
+  let meta = f.readMeta();
+  assert.equal(meta.lastWriter, 'legacy');
+  assert.ok(meta.legacyBase, 'the legacy base survives');
+  // The fallback's legacy writes are accepted and marked as before.
+  f.advance(1000);
+  live.noteLegacyWrite();
+  assert.equal(live.readOnly, false);
+  meta = f.readMeta();
+  assert.equal(meta.lastWriteAt, f.clock.t);
+  assert.ok(meta.legacyBase);
+  // The next on boot imports both off-period edits.
+  f.advance(60_000);
+  const next = f.make();
+  assert.equal(next.bootSync().outcome, 'on');
+  const docs = next.readClones();
+  assert.equal(docs.find((d) => d.id === 'doc-b').topic, 'Paris (modo antiguo)');
+  assert.equal(docs.find((d) => d.id === 'doc-c').topic, 'Lima (modo antiguo)');
+});
+
+test('F01: a legacy write whose meta.json lost its legacy base turns the process read-only (J3), once alerted', () => {
+  const f = fixture();
+  onPeriod(f);
+  f.advance(60_000);
+  f.setConfig({ docStore: 'off' });
+  const live = f.make();
+  assert.equal(live.bootSync().outcome, 'off');
+  assert.equal(live.legacyWriteRefusal(), null);
+  // Something rewrote meta.json without the legacy base (what a discarded store's flush did before F01).
+  const meta = f.readMeta();
+  delete meta.legacyBase;
+  meta.lastWriter = 'store';
+  for (const name of ['meta.json.bak', 'meta.json']) fs.writeFileSync(path.join(f.storeDir, name), JSON.stringify(meta));
+  f.advance(1000);
+  live.noteLegacyWrite();
+  assert.deepEqual(live.legacyWriteRefusal(), { reason: 'legacy-base-missing' });
+  assert.equal(live.readOnly, true);
+  assert.equal(f.readMeta().lastWriter, 'store', 'nothing marked');
+  live.noteLegacyWrite();
+  assert.equal(alertKinds(live).filter((k) => k === 'legacy-base-missing').length, 1);
+});
+
+test('F08: the read-only retry keeps an unknown data/live once in foreign/, not once per failed minute', () => {
+  const f = fixture();
+  onPeriod(f);
+  f.advance(60_000);
+  fs.writeFileSync(f.liveFile, JSON.stringify(sampleDocs(), null, 2)); // not a ring projection
+  f.setConfig({ docStore: 'off' });
+  setFsFaultInjector((op, p) => {
+    if (op === 'write' && p === f.liveFile) throw enospcError(p);
+  });
+  let live;
+  try {
+    live = f.make();
+    assert.equal(live.bootSync().outcome, 'fallback');
+    assert.equal(live.readOnly, true);
+    for (let i = 0; i < 3; i++) {
+      f.advance(60_000);
+      live.runMinuteChecks();
+    }
+    assert.equal(live.readOnly, true);
+  } finally {
+    setFsFaultInjector(null);
+  }
+  assert.equal(foreignFiles(f).filter((n) => n.startsWith('antes-de-exportar')).length, 1, foreignFiles(f).join(','));
+  // Room again: the retry exports, and the copy is still the only one.
+  f.advance(60_000);
+  live.runMinuteChecks();
+  assert.equal(live.readOnly, false);
+  assert.equal(foreignFiles(f).filter((n) => n.startsWith('antes-de-exportar')).length, 1);
+});
+
+test('F20: a read-only boot that never ran R21 runs it before the minute retry exports; a reverted code is never exported over', () => {
+  const lockError = {
+    acquireOwnerLock: () => {
+      throw enospcError('OWNER.json');
+    },
+  };
+  {
+    const f = fixture();
+    const { meta } = onPeriod(f);
+    // Reverted pre-P1.3 code wrote both tracked files after the store's last write (R21 signal a).
+    const docs = sampleDocs();
+    docs[0].topic = 'escrito por el código revertido';
+    f.writeTracked(docs, { mtimeMs: meta.lastWriteAt + 120_000 });
+    f.advance(300_000);
+    // The owner lock throws at boot: read-only before R21 ever ran.
+    const live = f.make({ api: lockError as any });
+    assert.equal(live.bootSync().outcome, 'fallback');
+    assert.equal(live.readOnly, true);
+    const before = f.readMeta();
+    live.runMinuteChecks();
+    assert.equal(live.readOnly, true, 'nothing exported over the reverted period');
+    assert.deepEqual(f.readMeta(), before, 'lastWriteAt (the R21 evidence) untouched');
+    assert.ok(alertKinds(live).includes('code-reverted'));
+    assert.ok(f.logs.some((m) => m.includes('código revertido sin retirar el almacén') && m.includes('no se exporta')));
+    f.advance(60_000);
+    live.runMinuteChecks();
+    assert.deepEqual(f.readMeta(), before);
+    assert.equal(alertKinds(live).filter((k) => k === 'code-reverted').length, 1);
+    // The next boot (the lock works again) takes the legacy-reverted row: the evidence survived.
+    f.advance(60_000);
+    assert.equal(f.make().bootSync().outcome, 'legacy-reverted');
+  }
+  {
+    // No revert: R21 runs once, at the first retry; the export goes ahead as before and later retries skip R21.
+    const f = fixture();
+    onPeriod(f);
+    f.advance(60_000);
+    let checks = 0;
+    const live = f.make({
+      api: {
+        ...lockError,
+        trackedFilesLookReverted: (m: any, s: any, o: any) => {
+          checks++;
+          return trackedFilesLookReverted(m, s, o);
+        },
+      } as any,
+    });
+    assert.equal(live.bootSync().outcome, 'fallback');
+    assert.equal(checks, 0, 'the boot never got to R21');
+    setFsFaultInjector((op, p) => {
+      if (op === 'write' && p === f.liveFile) throw enospcError(p);
+    });
+    try {
+      live.runMinuteChecks();
+      f.advance(60_000);
+      live.runMinuteChecks();
+    } finally {
+      setFsFaultInjector(null);
+    }
+    assert.equal(live.readOnly, true);
+    assert.equal(checks, 1, 'R21 once, not every minute');
+    f.advance(60_000);
+    live.runMinuteChecks();
+    assert.equal(live.readOnly, false);
+    assert.equal(checks, 1);
+    assert.equal(f.readMeta().lastWriter, 'legacy');
+  }
+});
+
+test('F34 (J5): three first boots failing after the backup write one primer-arranque-almacen backup (the real DocBackups)', () => {
+  const f = fixture({ config: { docStore: 'on' } });
+  for (let i = 0; i < 3; i++) {
+    f.advance(1000);
+    setFsFaultInjector((op, p) => {
+      if (op === 'write' && p === path.join(f.storeDir, 'meta.json.bak')) throw enospcError(p);
+    });
+    let boot;
+    try {
+      boot = f.make().bootSync();
+    } finally {
+      setFsFaultInjector(null);
+    }
+    assert.equal(boot.outcome, 'legacy-boot-failed', `attempt ${i}`);
+  }
+  const named = fs.readdirSync(path.join(f.storeRoot, 'doc-backups')).filter((n) => n.endsWith('-primer-arranque-almacen.json.gz'));
+  assert.equal(named.length, 1, named.join(','));
+  // Without the fault: the first boot goes through, and its identical backup is not written again either.
+  f.advance(1000);
+  assert.equal(f.make().bootSync().outcome, 'on');
+  assert.equal(fs.readdirSync(path.join(f.storeRoot, 'doc-backups')).filter((n) => n.endsWith('-primer-arranque-almacen.json.gz')).length, 1);
 });

@@ -190,3 +190,34 @@ test('P1.3: bootBackupAsync marks the boot backup taken at once; createAsync; cr
   assert.ok(b.createUnlessSame('primer-arranque-almacen', JSON.stringify([{ id: 'doc-2' }])));
   assert.equal(b.list().filter((x) => x.label === 'primer-arranque-almacen').length, 2);
 });
+
+test('F26: prune removes the temp files of backup writes cut short over 10 minutes ago, never a write in progress', async () => {
+  let now = Date.UTC(2026, 11, 14, 15, 0, 0);
+  const root = tmpRoot();
+  const b = new DocBackups(root, { now: () => now, log: () => {} });
+  const named = b.create('antes de F26', TEXT);
+  const dir = path.dirname(named);
+  // A kill during the async writer (boot/auto/daily) and during writeAtomicDurable (named backups), and a write
+  // still running in this process right now.
+  const cutAsync = path.join(dir, '20261214T140000000Z-boot.json.gz.tmp.4242.3');
+  const cutDurable = path.join(dir, `${path.basename(named)}.tmp.4242.1765700000000.7`);
+  const inProgress = path.join(dir, '20261214T150000000Z-auto.json.gz.tmp.4243.1');
+  for (const p of [cutAsync, cutDurable, inProgress]) fs.writeFileSync(p, Buffer.alloc(2048));
+  const old = new Date(Date.now() - 11 * 60 * 1000);
+  fs.utimesSync(cutAsync, old, old);
+  fs.utimesSync(cutDurable, old, old);
+  assert.deepEqual(b.list().map((x) => x.file), [named], 'list() never sees them');
+  b.prune();
+  assert.equal(fs.existsSync(cutAsync), false);
+  assert.equal(fs.existsSync(cutDurable), false);
+  assert.equal(fs.existsSync(inProgress), true, 'a write in progress is never swept');
+  assert.equal(fs.existsSync(named), true, 'named backups are kept');
+  // The sweep goes by real time (file mtimes), not by the injected clock: a clock far ahead sweeps nothing fresh.
+  now += 400 * DAY;
+  b.prune();
+  assert.equal(fs.existsSync(inProgress), true);
+  // The prune after an automatic backup sweeps too.
+  fs.utimesSync(inProgress, old, old);
+  assert.ok(await b.beforeWriteLazy(() => TEXT), 'the boot backup was written');
+  assert.equal(fs.existsSync(inProgress), false);
+});

@@ -19,6 +19,10 @@ import { writeAtomicDurable } from './docsFile';
 const AUTO_LABELS = new Set(['boot', 'auto', 'daily']);
 const HOUR_MS = 3600 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+/** A backup write cut short (a kill, a crash) leaves `<name>.json.gz.tmp.<pid>.<…>` (async writer, writeAtomicDurable). */
+const TEMP_NAME_RE = /\.json\.gz\.tmp\.\d+(?:\.\d+)*$/;
+/** Far longer than any write takes (≈ 25 ms), so a write in progress is never swept. */
+const TEMP_SWEEP_AGE_MS = 10 * 60 * 1000;
 let asyncWriteSeq = 0;
 
 /**
@@ -325,8 +329,29 @@ export class DocBackups {
     return this.list().some((b) => b.label === 'daily' && new Date(b.at).toISOString().slice(0, 10) === day);
   }
 
-  /** Deletes automatic backups outside the retention windows. Named backups are kept. */
+  /** Real time, never the injected clock: it is compared with file mtimes, which are real time too. */
+  private sweepTempFiles(nowMs = Date.now()) {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(this.dir);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (!TEMP_NAME_RE.test(name)) continue;
+      const file = path.join(this.dir, name);
+      try {
+        if (nowMs - fs.statSync(file).mtimeMs > TEMP_SWEEP_AGE_MS) fs.unlinkSync(file);
+      } catch {}
+    }
+  }
+
+  /**
+   * Deletes automatic backups outside the retention windows, and the temp files of backup writes cut short more than
+   * 10 minutes ago (F26: list() never sees them, so nothing else would ever delete them). Named backups are kept.
+   */
   prune() {
+    this.sweepTempFiles();
     const nowMs = this.now();
     const auto = this.list().filter((b) => AUTO_LABELS.has(b.label));
     const keep = new Set<string>();

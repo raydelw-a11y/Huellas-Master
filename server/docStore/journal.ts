@@ -144,6 +144,21 @@ export class Journal {
     return this.files(docId).reverse();
   }
 
+  /**
+   * Every month file of every doc, for the blob GC (F05). Unlike docIds() and files(), a folder that cannot be listed
+   * (the journal folder itself included) throws instead of reading as empty: "unreadable" must never pass for "no
+   * references", or the GC would delete blobs that a file it could not see still names.
+   */
+  monthFilesStrict(): string[] {
+    const out: string[] = [];
+    for (const e of fs.readdirSync(this.dir, { withFileTypes: true })) {
+      if (!e.isDirectory()) continue;
+      const docDir = path.join(this.dir, e.name);
+      for (const f of fs.readdirSync(docDir)) if (/^\d{4}-\d{2}\.jsonl$/.test(f)) out.push(path.join(docDir, f));
+    }
+    return out;
+  }
+
   /** One month file parsed (`isLastFile`: the doc's newest file, the only one whose last row can be torn). */
   readFile(file: string, isLastFile: boolean): DocJournalRead {
     const out: DocJournalRead = { lines: [], torn: [], corrupt: [], unterminated: [] };

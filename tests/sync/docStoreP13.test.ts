@@ -24,6 +24,8 @@ import {
 import { setFsFaultInjector, enospcError, setNoSyncRoot } from '../../server/docStore/fsx.ts';
 import { acquireOwnerLock, readOwnerFile, ownerFile, CODE_PHASE, type OwnerInfo, type OwnerProbes } from '../../server/docStore/owner.ts';
 import { writeForeignCopy, gitBlobSha } from '../../server/docStore/projection.ts';
+import { gcBlobs } from '../../server/docStore/compact.ts';
+import { currentRequestCtx, runWithCtx } from '../../server/docStore/origin.ts';
 import { LeafIndex } from '../../server/docStore/index.ts';
 import { DocTombstones } from '../../server/docTombstones.ts';
 import { NotSavedRing } from '../../server/docsFile.ts';
@@ -1149,4 +1151,362 @@ test('DocTombstones.version moves with every change of the lists (the store’s 
   t.add({ id: 'doc-4' });
   assert.ok(t.has('doc-3'));
   assert.ok(t.version >= v3 + 2);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Review 1 (P1.3a), store side: F01, F05, F06, F07, F11, F19, F21, F22, F25
+// ---------------------------------------------------------------------------------------------------------------
+
+const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('F01: dispose() stops a store for good: armed debounce timers never fire, flushes and meta saves are no-ops', async () => {
+  const env = setup();
+  const store = env.make({ timers: true, projectionDebounceMs: 5, checkpointDebounceMs: 5 });
+  store.boot(env.seedSource);
+  store.flushSync();
+  const liveBefore = fs.readFileSync(env.projectionPath, 'utf8');
+  const metaBefore = fs.readFileSync(path.join(env.storeDir, 'meta.json'), 'utf8');
+  const cpDir = path.join(env.storeDir, 'docs');
+  const cpBefore = fs.readdirSync(cpDir).map((n) => `${n}:${fs.statSync(path.join(cpDir, n)).mtimeMs}`);
+  edit(store, 'doc-a', (d) => (d.topic = 'commit that arms both timers'));
+  store.dispose();
+  await sleepMs(40);
+  store.flushSync();
+  store.flushProjection();
+  store.saveMeta();
+  assert.equal(store.checkExternalEdits({ beforeFlush: true }), 'ok');
+  edit(store, 'doc-a', (d) => (d.topic = 'a later commit arms nothing'));
+  await sleepMs(40);
+  assert.equal(fs.readFileSync(env.projectionPath, 'utf8'), liveBefore, 'data/live never rewritten');
+  assert.equal(fs.readFileSync(path.join(env.storeDir, 'meta.json'), 'utf8'), metaBefore, 'meta.json never rewritten');
+  assert.deepEqual(fs.readdirSync(cpDir).map((n) => `${n}:${fs.statSync(path.join(cpDir, n)).mtimeMs}`), cpBefore, 'no checkpoint written');
+  // The control: the same commit on a live store is flushed by its timers.
+  const env2 = setup();
+  const live = env2.make({ timers: true, projectionDebounceMs: 5, checkpointDebounceMs: 5 });
+  live.boot(env2.seedSource);
+  edit(live, 'doc-a', (d) => (d.topic = 'flushed by the timer'));
+  await sleepMs(40);
+  assert.match(fs.readFileSync(env2.projectionPath, 'utf8'), /flushed by the timer/);
+  live.dispose();
+});
+
+test('F25: the store’s debounced flush never runs in the context of the request that armed it', async () => {
+  const env = setup();
+  const seen: Array<{ reason: string; ctx: any }> = [];
+  const store = env.make({
+    timers: true,
+    projectionDebounceMs: 5,
+    checkpointDebounceMs: 5,
+    notSaved: (e: any) => {
+      seen.push({ reason: e.reason, ctx: currentRequestCtx() });
+    },
+  });
+  store.boot(env.seedSource);
+  store.flushSync();
+  // A tab PUT commits inside its request context: the commit arms the debounced flush.
+  runWithCtx({ method: 'PUT', route: '/api/documentaries/doc-a', actor: 'tab' }, () => edit(store, 'doc-a', (d) => (d.topic = 'PUT')));
+  // An agent overwrites data/live before the flush runs: the flush quarantines it at once.
+  fs.writeFileSync(env.projectionPath, '[]\n');
+  await sleepMs(40);
+  const q = seen.find((e) => e.reason === 'external-edit');
+  assert.ok(q, `the flush quarantined the agent's edit (${JSON.stringify(seen.map((e) => e.reason))})`);
+  assert.equal(q!.ctx?.route, undefined, 'never the PUT’s route');
+  assert.equal(q!.ctx?.actor, 'server:store-flush');
+  assert.match(fs.readFileSync(env.projectionPath, 'utf8'), /"topic": "PUT"/, 'the projection was rewritten');
+  store.dispose();
+});
+
+function sha256Text(text: string) {
+  return crypto.createHash('sha256').update(text).digest('hex');
+}
+
+/** fs reads and listings of `target` throw EACCES while `body` runs (a file or folder unreadable at that moment). */
+async function withUnreadable<T>(target: string, body: () => T | Promise<T>): Promise<T> {
+  const realRead = fs.readFileSync;
+  const realList = fs.readdirSync;
+  const deny = (p: unknown) => {
+    if (String(p) === target) throw Object.assign(new Error(`EACCES: permission denied, open '${target}'`), { code: 'EACCES' });
+  };
+  (fs as any).readFileSync = (p: any, ...rest: any[]) => {
+    deny(p);
+    return (realRead as any)(p, ...rest);
+  };
+  (fs as any).readdirSync = (p: any, ...rest: any[]) => {
+    deny(p);
+    return (realList as any)(p, ...rest);
+  };
+  try {
+    return await body();
+  } finally {
+    (fs as any).readFileSync = realRead;
+    (fs as any).readdirSync = realList;
+  }
+}
+
+test('F05: the blob GC fails closed: a journal file or folder it cannot read keeps every blob (nightly compactAsync, gcBlobs)', async () => {
+  const env = setup();
+  const store = env.make();
+  store.boot(env.seedSource);
+  // doc-b: blob values that only its own journal file names.
+  edit(store, 'doc-b', (d) => (d.topic = BIG('b1')));
+  const revB1 = store.peek('doc-b')!.rev as number;
+  edit(store, 'doc-b', (d) => (d.topic = BIG('b2')));
+  // doc-a: a closed burst, so the compaction rewrites its file and the GC runs.
+  for (let i = 1; i <= 3; i++) {
+    env.clock.t += 60_000;
+    edit(store, 'doc-a', (d) => (d.topic = BIG(`a${i}`)));
+  }
+  env.clock.t += 11 * 60_000;
+  store.flushCheckpoints();
+  edit(store, 'doc-a', (d) => (d.title = 'A2'), ctxB);
+  store.flushCheckpoints();
+  const bFile = store.journal.files('doc-b').at(-1)!;
+  const bBlobs = [...fs.readFileSync(bFile, 'utf8').matchAll(/"\$blob":"([0-9a-f]{64})"/g)].map((m) => m[1]);
+  assert.ok(bBlobs.length >= 2);
+  // doc-b's month file cannot be read during the nightly run: doc-b is skipped, doc-a is rewritten, and the GC keeps all.
+  const r = await withUnreadable(bFile, () => store.compactAsync());
+  assert.ok(r.filesRewritten.length > 0, 'doc-a was compacted');
+  assert.equal(r.blobsDeleted, 0);
+  assert.match(String(r.gcSkipped), /EACCES/);
+  assert.ok(env.logs.some((m) => m.includes('recogida de blobs omitida')));
+  for (const sha of bBlobs) assert.ok(store.blobs.has(sha), 'doc-b’s blobs are kept');
+  assert.equal(store.docAtRev('doc-b', revB1).doc!.topic, BIG('b1'), 'doc-b’s history still decodes');
+  // A doc folder that cannot be listed, or the journal folder itself: nothing collected either.
+  for (const dir of [path.dirname(bFile), path.join(env.storeDir, 'journal')]) {
+    const g = await withUnreadable(dir, () => gcBlobs(store.journal, store.blobs));
+    assert.equal(g.deleted, 0, dir);
+    assert.match(String(g.skipped), /EACCES/);
+  }
+  for (const sha of bBlobs) assert.ok(store.blobs.has(sha));
+  // Readable again: only the blobs no journal file names go (the burst's dropped intermediate values).
+  const g = gcBlobs(store.journal, store.blobs);
+  assert.ok(g.deleted > 0);
+  assert.equal(g.skipped, undefined);
+  for (const sha of bBlobs) assert.ok(store.blobs.has(sha));
+});
+
+test('F06: undelete brings back the content of the last delete when its copy was lost, never an older delete’s copy', () => {
+  const env = setup();
+  const store = env.make();
+  store.boot(env.seedSource);
+  edit(store, 'doc-b', (d) => (d.topic = 'v1'));
+  env.clock.t += 1000;
+  assert.equal(store.deleteDoc('doc-b', ctxA).status, 'deleted');
+  env.clock.t += 1000;
+  assert.equal(store.undeleteDoc('doc-b', ctxA).status, 'applied');
+  env.clock.t += 1000;
+  edit(store, 'doc-b', (d) => (d.topic = 'v2'));
+  env.clock.t += 1000;
+  assert.equal(store.deleteDoc('doc-b', ctxA).status, 'deleted');
+  const deletedDir = path.join(env.storeDir, 'deleted');
+  const copies = fs.readdirSync(deletedDir).filter((n) => n.startsWith('doc-b-')).sort();
+  assert.equal(copies.length, 2, copies.join(','));
+  assert.ok(!fs.readdirSync(deletedDir).some((n) => n.includes('.tmp.')), 'written atomically: no temp file left');
+  // The newest copy did not survive (a failed write, a crash before the write-back): an empty file.
+  fs.writeFileSync(path.join(deletedDir, copies[1]), '');
+  env.clock.t += 1000;
+  assert.equal(store.undeleteDoc('doc-b', ctxA).status, 'applied');
+  assert.equal(store.peek('doc-b')!.topic, 'v2', 'the journal’s record of the last delete, not the first delete’s copy');
+  // An unavailable doc deleted (its last good bytes kept, nothing journaled) whose copy is lost: the journal only
+  // knows an older delete, followed by an undelete, so nothing is restored rather than that older content.
+  edit(store, 'doc-c', (d) => (d.topic = 'Lima 1'));
+  env.clock.t += 1000;
+  assert.equal(store.deleteDoc('doc-c', ctxA).status, 'deleted');
+  env.clock.t += 1000;
+  assert.equal(store.undeleteDoc('doc-c', ctxA).status, 'applied');
+  edit(store, 'doc-c', (d) => (d.topic = 'Lima 2'));
+  store.flushSync();
+  const cDir = path.join(env.storeDir, 'journal', 'doc-c');
+  const cFile = path.join(cDir, fs.readdirSync(cDir).filter((n) => n.endsWith('.jsonl')).sort()[0]);
+  fs.writeFileSync(cFile, `not json at all\n${fs.readFileSync(cFile, 'utf8')}`);
+  env.clock.t += 60_000;
+  const s2 = env.make();
+  s2.boot(env.seedSource);
+  assert.ok(s2.isUnavailable('doc-c'));
+  assert.equal(s2.deleteDoc('doc-c', ctxA).status, 'not-found');
+  const cNewest = fs.readdirSync(deletedDir).filter((n) => n.startsWith('doc-c-')).sort().at(-1)!;
+  assert.equal(JSON.parse(gunzipFile(path.join(deletedDir, cNewest))).topic, 'Lima 2', 'its last good bytes were kept');
+  fs.unlinkSync(path.join(deletedDir, cNewest));
+  assert.equal(s2.undeleteDoc('doc-c', ctxA).status, 'unknown');
+  assert.ok(s2.tombstones.has('doc-c'), 'still deleted: nothing older was brought back');
+});
+
+test('F07: export-live to another file keeps the store as the writer; a second export works; a hand edit of data/live is still quarantined', () => {
+  const env = setup();
+  const s1 = env.make();
+  s1.boot(env.seedSource);
+  edit(s1, 'doc-a', (d) => (d.topic = 'Roma exportada'));
+  s1.flushSync();
+  const before = readMeta(env.storeDir);
+  env.clock.t += 60_000;
+  const target = path.join(env.root, 'export', 'documentaries.json');
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const r = DocStore.exportLive(env.baseOpts() as any, target);
+  assert.equal(fs.readFileSync(target, 'utf8'), fs.readFileSync(env.projectionPath, 'utf8'));
+  const after = readMeta(env.storeDir);
+  assert.equal(after.lastWriter, 'store', 'no legacy writer runs on that file');
+  assert.equal(after.legacyBase, undefined);
+  assert.equal(after.lastWriteAt, before.lastWriteAt, 'lastWriteAt (the R21 reference) is not stamped');
+  assert.equal(after.projectionHashes[0].hash, r.hash, 'the exported bytes join the ring');
+  assert.deepEqual(readMeta(env.storeDir, true), after, '.bak written too');
+  // A retry (a mirror write that failed, a second run of the runbook step) is not taken for an off period.
+  env.clock.t += 60_000;
+  const r2 = DocStore.exportLive(env.baseOpts() as any, target);
+  assert.equal(r2.hash, r.hash);
+  assert.equal(r2.kept, undefined);
+  assert.equal(readMeta(env.storeDir).lastWriter, 'store');
+  // A hand edit of data/live while the server is down: quarantined at the next on boot, never imported.
+  const liveText = fs.readFileSync(env.projectionPath, 'utf8');
+  const edited = liveText.replace('"topic": "Lima"', '"topic": "EDITADO A MANO"');
+  assert.notEqual(edited, liveText);
+  fs.writeFileSync(env.projectionPath, edited);
+  const s2 = env.make();
+  assert.equal(s2.boot(env.seedSource).projection, 'quarantined');
+  assert.equal(s2.peek('doc-c')!.topic, 'Lima');
+  // An export to data/live itself (an off boot) still records the legacy base.
+  s2.flushSync();
+  DocStore.exportLive(env.baseOpts() as any);
+  assert.equal(readMeta(env.storeDir).lastWriter, 'legacy');
+  assert.ok(readMeta(env.storeDir).legacyBase);
+});
+
+test('F11: import-foreign of a file older than the journal is never a file-change: every leaf is file-older, --apply needs --force', () => {
+  const env = setup();
+  const store = env.make();
+  store.boot(env.seedSource);
+  const file = JSON.parse(store.projectionText());
+  file.find((d: any) => d.id === 'doc-a').topic = 'Roma vieja';
+  const text = JSON.stringify(file, null, 2);
+  // Written three days before the store's first boot: no journal line at or before it.
+  const p = store.proposeForeignImport(text, { mtimeMs: T0 - 3 * 86_400_000 });
+  assert.equal(p.baseSeq, null);
+  assert.equal(p.fileOlderThanLive, true);
+  assert.deepEqual(p.items.map((i) => `${i.docId}:${i.path.join('/')}:${i.direction}`), ['doc-a:topic:file-older']);
+  assert.match(p.items[0].note, /sin base conocida/);
+  assert.throws(() => store.applyForeignImport(p, { paths: [['topic']] }, ctxA), /--force/);
+  assert.equal(store.peek('doc-a')!.topic, 'Roma');
+  assert.equal(store.applyForeignImport(p, { paths: [['topic']], force: true }, ctxA)['doc-a'].status, 'applied');
+  assert.equal(store.peek('doc-a')!.topic, 'Roma vieja');
+
+  // A base older than the journal kept for that doc (its first month file gone, as the 30-day retention does): its
+  // oldest known state is a guess, so its leaves are file-older too, even with a base from the other docs.
+  const env2 = setup({ t0: Date.parse('2026-10-05T10:00:00.000Z') });
+  const s2 = env2.make();
+  s2.boot(env2.seedSource);
+  const october = JSON.parse(s2.projectionText());
+  env2.clock.t = T0;
+  edit(s2, 'doc-a', (d) => (d.title = 'A diciembre'));
+  fs.unlinkSync(path.join(env2.storeDir, 'journal', 'doc-a', '2026-10.jsonl'));
+  const old = october.map((d: any) => (d.id === 'doc-a' ? { ...d, topic: 'Roma vieja' } : d));
+  const novMs = Date.parse('2026-11-15T10:00:00.000Z');
+  const p2 = s2.proposeForeignImport(JSON.stringify(old, null, 2), { mtimeMs: novMs });
+  assert.ok(p2.baseSeq !== null, 'a base from the other docs');
+  assert.deepEqual(p2.items.map((i) => `${i.docId}:${i.path.join('/')}:${i.direction}`), ['doc-a:topic:file-older']);
+  assert.throws(() => s2.applyForeignImport(p2, { paths: [['topic']] }, ctxA), /--force/);
+  // A doc whose base is in the journal still proposes a file-change.
+  const changedB = october.map((d: any) => (d.id === 'doc-b' ? { ...d, topic: 'Paris file' } : d));
+  const p3 = s2.proposeForeignImport(JSON.stringify(changedB, null, 2), { mtimeMs: novMs, docId: 'doc-b' });
+  assert.deepEqual(p3.items.map((i) => `${i.docId}:${i.path.join('/')}:${i.direction}`), ['doc-b:topic:file-change']);
+});
+
+test('F19: a kill between the meta save and the rename right after a boot-time three-way import is never a quarantine', () => {
+  const env = setup();
+  const s1 = env.make();
+  s1.boot(env.seedSource);
+  s1.flushSync();
+  // An off period: the export records the base, the legacy writer edits data/live and marks it.
+  DocStore.exportLive(env.baseOpts() as any);
+  const legacy = JSON.parse(fs.readFileSync(env.projectionPath, 'utf8'));
+  legacy.find((d: any) => d.id === 'doc-b').topic = 'Paris (modo antiguo)';
+  const legacyText = JSON.stringify(legacy, null, 2);
+  fs.writeFileSync(env.projectionPath, legacyText);
+  DocStore.markLegacyWrite(env.storeDir, env.clock.t);
+  // The on boot imports three-way, saves meta (lastWriter store, no legacy base), and dies before the rename.
+  env.clock.t += 60_000;
+  const s2 = env.make();
+  assert.throws(
+    () =>
+      withFaults(
+        (op, p) => {
+          if (op === 'write' && p === env.projectionPath) throw new Error('killed before the rename');
+        },
+        () => s2.boot(env.seedSource)
+      ),
+    /killed before the rename/
+  );
+  const meta = readMeta(env.storeDir);
+  assert.equal(meta.lastWriter, 'store');
+  assert.equal(meta.legacyBase, undefined);
+  assert.equal(fs.readFileSync(env.projectionPath, 'utf8'), legacyText, 'the legacy file is still data/live');
+  assert.ok(meta.projectionHashes.some((r) => r.hash === sha256Text(legacyText)), 'the imported legacy file is a ring entry');
+  // The next boot rewrites it from the journal: no quarantine, no alert, the off-period edit is there.
+  env.clock.t += 60_000;
+  const copiesBefore = foreignFiles(env.foreignDir);
+  const s3 = env.make();
+  const rep = s3.boot(env.seedSource);
+  assert.equal(rep.projection, 'rewritten');
+  assert.deepEqual(foreignFiles(env.foreignDir), copiesBefore, 'no quarantine copy');
+  assert.ok(!env.notSaved.some((e) => e.reason === 'external-edit'));
+  assert.equal(s3.peek('doc-b')!.topic, 'Paris (modo antiguo)');
+  const rewritten = fs.readFileSync(env.projectionPath, 'utf8');
+  assert.notEqual(rewritten, legacyText);
+  assert.equal(JSON.parse(rewritten).find((d: any) => d.id === 'doc-b').topic, 'Paris (modo antiguo)');
+});
+
+test('F21: failing projection writes never push the file on disk out of the ring; the next boot rewrites it', () => {
+  const env = setup();
+  setNoSyncRoot(env.root); // 205 commits: no fsync needed for this logic test
+  const s1 = env.make();
+  s1.boot(env.seedSource);
+  s1.flushSync();
+  const onDiskText = fs.readFileSync(env.projectionPath, 'utf8');
+  const onDisk = sha256Text(onDiskText);
+  const ringBefore = readMeta(env.storeDir).projectionHashes.length;
+  withFaults(
+    (op, p) => {
+      if (op === 'write' && p === env.projectionPath) throw enospcError(p);
+    },
+    () => {
+      for (let i = 0; i < 205; i++) {
+        edit(s1, 'doc-a', (d) => (d.topic = `edit ${i}`));
+        s1.flushProjection();
+      }
+    }
+  );
+  assert.equal(fs.readFileSync(env.projectionPath, 'utf8'), onDiskText, 'nothing landed');
+  const ring = readMeta(env.storeDir).projectionHashes;
+  assert.ok(ring.some((r) => r.hash === onDisk), 'the file on disk is still a ring entry');
+  assert.ok(ring.length <= ringBefore + 1, `failed attempts do not pile up in the ring (${ringBefore} → ${ring.length} entries)`);
+  // A restart before the disk has room again: rewritten from the journal, never quarantined.
+  const copiesBefore = foreignFiles(env.foreignDir);
+  const s2 = env.make();
+  const rep = s2.boot(env.seedSource);
+  assert.equal(rep.projection, 'rewritten');
+  assert.deepEqual(foreignFiles(env.foreignDir), copiesBefore);
+  assert.ok(!env.notSaved.some((e) => e.reason === 'external-edit'));
+  assert.equal(s2.peek('doc-a')!.topic, 'edit 204');
+});
+
+test('F22: an orphan ballast.bin.tmp (a killed ballast write) is removed before the free-space check and freed on a full disk', async () => {
+  const env = setup();
+  const store = env.make({ ballastBytes: 1e15 }); // never room for it: the early return
+  store.boot(env.seedSource);
+  const tmp = `${store.ballastPath}.tmp`;
+  fs.writeFileSync(tmp, Buffer.alloc(32 * 1024));
+  assert.equal(await store.ensureBallast(), false);
+  assert.ok(!fs.existsSync(tmp), 'the orphan is gone even when no ballast fits');
+  // A full disk with no ballast.bin but an orphan: releasing it frees the space, and the retried append lands.
+  fs.writeFileSync(tmp, Buffer.alloc(32 * 1024));
+  let enospcs = 0;
+  const r = withFaults(
+    (op, p) => {
+      if (op === 'append' && p.includes(`${path.sep}journal${path.sep}`) && enospcs++ === 0) throw enospcError(p);
+    },
+    () => edit(store, 'doc-a', (d) => (d.topic = 'with the disk full'))
+  );
+  assert.deepEqual(r.failed, []);
+  assert.equal(store.peek('doc-a')!.topic, 'with the disk full');
+  assert.ok(!fs.existsSync(tmp));
+  assert.equal(store.degraded, '');
+  assert.ok(env.alerts.some((a) => a.kind === 'disk-full'));
 });

@@ -27,6 +27,7 @@ import { pathLabel } from '../../src/sync/core/paths';
 import {
   BASE,
   DocStore,
+  LegacyBaseMissingError,
   STORE_VERSION,
   SeedRefusedError,
   installShutdownFlush,
@@ -103,7 +104,7 @@ type NotSavedAppend = Parameters<typeof appendNotSaved>[0];
  * members (the store package and this module are written in parallel, D1).
  */
 export interface LiveDocsApi {
-  readMetaFile: (storeDir: string, onBak?: (message: string) => void) => StoreMeta | null;
+  readMetaFile: (storeDir: string, onBak?: (message: string) => void, opts?: { repair?: boolean }) => StoreMeta | null;
   exportLive: (opts: StoreOptions, target?: string) => ReturnType<typeof DocStore.exportLive>;
   adoptLiveAsLegacyBase: (opts: StoreOptions) => { hash: string; seq: number } | null;
   markLegacyWrite: (storeDir: string, nowMs?: number) => void;
@@ -122,7 +123,7 @@ export interface LiveDocsApi {
 
 function defaultApi(): LiveDocsApi {
   return {
-    readMetaFile: (storeDir, onBak) => DocStore.readMetaFile(storeDir, onBak),
+    readMetaFile: (storeDir, onBak, opts) => DocStore.readMetaFile(storeDir, onBak, opts),
     exportLive: (opts, target) => DocStore.exportLive(opts, target),
     adoptLiveAsLegacyBase: (opts) => DocStore.adoptLiveAsLegacyBase(opts),
     markLegacyWrite: (storeDir, nowMs) => DocStore.markLegacyWrite(storeDir, nowMs),
@@ -623,6 +624,12 @@ export class LiveDocs {
   /** this process recorded (or verified) meta.legacyBase: only then are legacy writes marked and accepted */
   private legacyBaseOk = false;
   private legacyBaseAlerted = false;
+  /** OWNER.json as found before this boot took the lock (R21 signal b2), kept for the read-only retry (F20) */
+  private ownerBeforeBoot: OwnerInfo | null = null;
+  /** R21 (trackedFilesLookReverted) ran in this process and found no revert */
+  private revertChecked = false;
+  /** the read-only retry found a reverted code (F20): no export in this process; the next boot is legacy-reverted */
+  private revertedAtRetry = false;
   private lockHeld = false;
   private lockReleaseRegistered = false;
   private lastNotSavedEnospcAt = 0;
@@ -801,6 +808,7 @@ export class LiveDocs {
 
     // Every other row touches the store: OWNER.json as found before this boot (R21 signal b2), then the lock (J32).
     const ownerBefore = this.safe(() => this.api.readOwnerFile(this.storeDir), null);
+    this.ownerBeforeBoot = ownerBefore;
     const lock = this.takeOwnerLock();
     if (lock.exit) return { outcome: everOn ? 'fallback' : 'legacy', docsFile: this.initialDocsFile(), guard: this.legacyGuard(), exit: lock.exit };
     if (lock.error !== undefined) {
@@ -935,9 +943,21 @@ export class LiveDocs {
     return store;
   }
 
+  /**
+   * A store that will not be used is stopped before it is dropped (F01): a boot that threw after a commit (a three-way
+   * import half done, a failed data/live write) left its debouncers armed, and their flush would otherwise rewrite
+   * data/live and meta.json behind the legacy writer that takes over (erasing its legacy base).
+   */
   private discardStore() {
+    const s = this.storeValue;
     this.storeValue = null;
     this.report = null;
+    if (!s) return;
+    try {
+      s.dispose();
+    } catch (err) {
+      this.log(`[DocStore] no se pudo detener el almacén descartado: ${errMsg(err)}`);
+    }
   }
 
   /** legacy, compare, legacy-seed-refused, legacy-boot-failed: the tracked file stays the live file, as before P1.3. */
@@ -986,6 +1006,7 @@ export class LiveDocs {
     let revert: RevertCheck | null = null;
     try {
       revert = this.api.trackedFilesLookReverted(meta, this.seed(), ownerBefore);
+      this.revertChecked = !revert?.reverted;
     } catch (err) {
       // Unknown: the store opens, and the tracked-file watcher still quarantines an unknown edit (§8).
       this.log(`[DocStore] no se pudo comprobar los archivos del repositorio: ${errMsg(err)}`);
@@ -1190,13 +1211,14 @@ export class LiveDocs {
   }
 
   /**
-   * Read-only callers (J21, R42). In `on`: the frozen store docs. Elsewhere: a raw parse of DOCS_FILE cached by its
-   * mtime and size (no header repair), tombstone-filtered; a file that does not parse keeps the previous list.
-   * Never mutate what it returns.
+   * Read-only callers (J21, R42). In `on`: every doc the projection shows, frozen: the store's docs plus the last good
+   * bytes of unavailable ones (F04: an unavailable CapCut import keeps its never-move lock, and lookups by id still
+   * find the doc the tabs see). Elsewhere: a raw parse of DOCS_FILE cached by its mtime and size (no header repair),
+   * tombstone-filtered; a file that does not parse keeps the previous list. Never mutate what it returns.
    */
   peekAll(): ReadonlyArray<any> {
     const store = this.storeIfOn();
-    if (store) return store.peekAll();
+    if (store) return store.peekProjection();
     const file = this.docsFile;
     let stamp = `${file}:missing`;
     try {
@@ -1496,23 +1518,35 @@ export class LiveDocs {
     return this.readOnlyReason ? { reason: this.readOnlyReason } : null;
   }
 
-  /** §5(c): after a legacy write in `off`/`fallback`, marks meta.json; never throws. */
+  /**
+   * §5(c): after a legacy write in `off`/`fallback`, marks meta.json; never throws. A meta.json that lost its legacy
+   * base since this process recorded it (F01) switches the process to read-only like a base never recorded (J3).
+   */
   noteLegacyWrite(): void {
     try {
       if (this.outcomeValue !== 'off' && this.outcomeValue !== 'fallback') return;
       if (this.readOnlyReason) return;
       if (!this.legacyBaseOk) {
-        if (!this.legacyBaseAlerted) {
-          this.legacyBaseAlerted = true;
-          this.ownerAlert('legacy-base-missing', 'el modo antiguo no tiene base registrada: solo lectura');
-        }
-        this.readOnlyReason = 'legacy-base-missing';
+        this.legacyBaseMissing();
         return;
       }
       this.api.markLegacyWrite(this.storeDir, this.now());
     } catch (err) {
       this.log(`[DocStore] no se pudo marcar la escritura del modo antiguo: ${errMsg(err)}`);
+      if (err instanceof LegacyBaseMissingError || (err as any)?.name === 'LegacyBaseMissingError') {
+        this.legacyBaseOk = false;
+        this.legacyBaseMissing();
+      }
     }
+  }
+
+  /** No legacy write is accepted without a recorded legacy base (J3): alert once, then read-only. */
+  private legacyBaseMissing() {
+    if (!this.legacyBaseAlerted) {
+      this.legacyBaseAlerted = true;
+      this.ownerAlert('legacy-base-missing', 'el modo antiguo no tiene base registrada: solo lectura');
+    }
+    this.readOnlyReason = 'legacy-base-missing';
   }
 
   /** The tracked file and its docs/data mirror are written locally only in the tracked-file rows (§1, R50). */
@@ -1703,14 +1737,18 @@ export class LiveDocs {
     return this.peekAll().find((d: any) => d?.id === id);
   }
 
-  /** Journals the deletes of remote tombstones (pending while refused; journalPendingDeletes picks them up). */
+  /**
+   * Journals the deletes of remote tombstones (pending while refused; journalPendingDeletes picks them up). Called
+   * while paused too: the store then keeps each delete pending WITH its GitHub origin and commit (J23, F18), which
+   * the unpause journals; skipping the call would leave the delete to the generic remote-tombstone origin.
+   */
   recordRemoteTombstones(ids: string[], headCommit: string | null): void {
     const store = this.storeIfOn();
     if (!store || !ids?.length) return;
     const ctx = this.githubTombstoneCtx(headCommit);
     for (const id of ids) {
       try {
-        if (!store.writesPaused) store.recordRemoteDelete(id, ctx);
+        store.recordRemoteDelete(id, ctx);
       } catch (err) {
         this.log(`[DocStore] ${id}: borrado de GitHub pendiente de anotar en el diario (${errMsg(err)})`);
       }
@@ -1942,8 +1980,36 @@ export class LiveDocs {
     }
   }
 
-  /** §1 rule 2: exportLive is retried; when it works the process runs the normal legacy row on data/live. */
+  /**
+   * §1 rule 2: exportLive is retried; when it works the process runs the normal legacy row on data/live. R21 runs
+   * first when this boot never ran it (an owner-lock error, an unexpected boot error; F20, J1): exportLive stamps
+   * lastWriteAt and would erase the evidence of a reverted code for good. A revert found here exports nothing and
+   * keeps the process read-only (DOCS_FILE cannot move to the tracked file after boot); the owner is told, and the
+   * next boot takes the legacy-reverted row.
+   */
   private retryReadOnly() {
+    if (this.revertedAtRetry) return;
+    if (!this.revertChecked) {
+      // Before the owner lock, so nothing is written yet (OWNER.json keeps its own R21 evidence for the next boot).
+      const meta = this.safe(() => this.api.readMetaFile(this.storeDir, undefined, { repair: false }), null as StoreMeta | null);
+      if (meta) {
+        let revert: RevertCheck | null = null;
+        try {
+          revert = this.api.trackedFilesLookReverted(meta, this.seed(), this.ownerBeforeBoot);
+          this.revertChecked = !revert?.reverted;
+        } catch (err) {
+          this.log(`[DocStore] no se pudo comprobar los archivos del repositorio: ${errMsg(err)}`);
+        }
+        if (revert?.reverted) {
+          this.revertedAtRetry = true;
+          this.log(
+            `[DocStore] código revertido sin retirar el almacén (${(revert.signals || []).join(', ')}): no se exporta; sigue en solo lectura hasta reiniciar (el próximo arranque sigue con ${TRACKED_REPO_PATH})`
+          );
+          this.ownerAlert('code-reverted', 'código revertido sin retirar el almacén');
+          return;
+        }
+      }
+    }
     if (!this.lockHeld && (this.deps.isMainCheckout || this.deps.testMode)) {
       let r: OwnerLockResult;
       try {

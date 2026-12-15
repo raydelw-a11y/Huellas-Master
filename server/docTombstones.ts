@@ -206,9 +206,8 @@ export class DocTombstones {
     const atMs = Math.max(this.now(), ms(this.undels.get(id)?.undeletedAt) + 1, ms(entry.deletedAt));
     if (content !== undefined && content !== null) {
       try {
-        fs.mkdirSync(this.deletedDir, { recursive: true });
-        const file = path.join(this.deletedDir, `${id}-${atMs}.json.gz`);
-        fs.writeFileSync(file, zlib.gzipSync(Buffer.from(JSON.stringify(content), 'utf8')));
+        // Atomic and fsynced like the tombstone itself: a crash never leaves a torn or empty copy (F06).
+        writeAtomicDurable(this.keptFile(id, atMs), zlib.gzipSync(Buffer.from(JSON.stringify(content), 'utf8')));
       } catch (err: any) {
         this.log(`[DocTombstones] Could not keep the content of ${id}: ${err?.message || err}`);
       }
@@ -231,6 +230,28 @@ export class DocTombstones {
     const atMs = Math.max(this.now(), ms(t.deletedAt) + 1);
     this.setAndSave(this.undels, id, { id, undeletedAt: new Date(atMs).toISOString() });
     return { content: this.newestKeptContent(id) };
+  }
+
+  /** deleted/<id>-<ms>.json.gz: the copy a delete at `atMs` keeps (its tombstone's deletedAt is the same ms). */
+  private keptFile(id: string, atMs: number): string {
+    return path.join(this.deletedDir, `${id}-${atMs}.json.gz`);
+  }
+
+  /**
+   * The content kept by the delete that the id's current tombstone records (the copy named by its deletedAt), or null
+   * when that copy is missing or unreadable: never an older delete's copy (the store then takes the journal's exact
+   * record of the delete, F06).
+   */
+  keptContentOfCurrentDelete(rawId: string): any | null {
+    const id = cleanId(rawId);
+    if (!id || !this.has(id)) return null;
+    const atMs = ms(this.tombs.get(id)!.deletedAt);
+    if (!atMs) return null;
+    try {
+      return JSON.parse(zlib.gunzipSync(fs.readFileSync(this.keptFile(id, atMs))).toString('utf8'));
+    } catch {
+      return null;
+    }
   }
 
   /** The newest content kept for a deleted id (deleted/<id>-<ms>.json.gz), or null. */

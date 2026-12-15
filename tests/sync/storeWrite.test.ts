@@ -507,3 +507,55 @@ test('GitHub bookkeeping: explicit origins differ per head (J23); own pushes and
   legacy.recordMainPush('c', 'b', 1);
   assert.equal(legacy.isOwnPushBlob('b'), false);
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Review 1 (P1.3a): F04, F18
+// ---------------------------------------------------------------------------------------------------------------
+
+test('F04: in on, peekAll shows every doc the projection shows: an unavailable doc keeps its last good bytes, frozen, in order', () => {
+  const docs = sampleDocs();
+  docs[2].capcutImport = { projectName: 'Video C (CapCut)' }; // doc-c: a CapCut import (its never-move lock reads peekAll)
+  const f = fixture({ docs });
+  const first = onLive(f);
+  first.store!.flushSync();
+  corruptDocC(f);
+  f.advance(60_000);
+  const live = f.make();
+  assert.equal(live.bootSync().outcome, 'on');
+  assert.ok(live.store!.isUnavailable('doc-c'));
+  const peek = live.peekAll();
+  const projection = JSON.parse(fs.readFileSync(f.liveFile, 'utf8')).map((d: any) => d.id);
+  assert.deepEqual(peek.map((d: any) => d.id), projection, 'the projection’s docs, in its order');
+  const c = peek.find((d: any) => d.id === 'doc-c');
+  assert.equal(c.topic, 'Lima');
+  assert.deepEqual(c.capcutImport, { projectName: 'Video C (CapCut)' });
+  assert.ok(Object.isFrozen(c) && Object.isFrozen(c.capcutImport), 'frozen like the store docs');
+  assert.equal(live.peekAll().find((d: any) => d.id === 'doc-c'), c, 'parsed once, not on every call');
+  // Lookups by id find it; writers never get it.
+  assert.equal(live.peekAll().filter((d: any) => d.capcutImport).length, 1);
+  assert.equal(live.readClones().some((d) => d.id === 'doc-c'), false);
+  // A delete hides it from both.
+  live.deleteDoc('doc-c', { by: 'mac' });
+  assert.equal(live.peekAll().some((d: any) => d.id === 'doc-c'), false);
+});
+
+test('F18: remote tombstones ingested while writes are paused are journaled at the unpause with their GitHub origin and commit (J23)', () => {
+  const f = fixture();
+  const live = onLive(f);
+  f.setConfig({ docStore: 'on', storeWrites: 'paused' });
+  live.applyWritesFlag();
+  assert.ok(live.store!.writesPaused);
+  const tombs = live.store!.tombstones;
+  const added = tombs.ingestRemote({ tombstones: [{ id: 'doc-b', deletedAt: new Date(f.clock.t).toISOString(), title: 'Video B' }] }, (id) =>
+    live.remoteTombstoneContent(id)
+  );
+  assert.deepEqual(added, ['doc-b']);
+  live.recordRemoteTombstones(added, 'abc123');
+  assert.equal(live.store!.history('doc-b').some((l) => l.mark === 'delete'), false, 'nothing journaled while paused');
+  f.setConfig({ docStore: 'on' });
+  live.applyWritesFlag();
+  const del = live.store!.history('doc-b').find((l) => l.mark === 'delete');
+  assert.ok(del, 'journaled at the unpause');
+  assert.equal(del!.origin.kind, 'github-pages');
+  assert.equal(del!.origin.commit, 'abc123');
+});
