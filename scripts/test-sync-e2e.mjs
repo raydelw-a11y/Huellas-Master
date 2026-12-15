@@ -2449,6 +2449,9 @@ async function scThumbnailRace(ctx, mode) {
     .finally(() => {
       captureDoneAt = Date.now();
     });
+  // Handled at once: a failure below (the PUT) must end this scenario, not leave a rejection that ends the whole run;
+  // the await further down still throws when the capture itself failed
+  capture.catch(() => {});
   // The capture reads the documentaries as soon as its body is parsed; the stamp takes seconds
   await sleep(ctx.T(400));
   const title = 'Guardado en otra pestaña durante la miniatura';
