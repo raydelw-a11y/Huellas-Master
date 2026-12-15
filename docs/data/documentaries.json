@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-15T23:56:18.235Z",
+    "updatedAt": "2026-12-15T23:56:21.941Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797378978235",
+      "PROMPTS_RESTORED_AT": "1797378981941",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Tomas de apoyo: se pidieron 5 y llegaron 4 (clips 22, 37, 65, 83).",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":22,\"places\":[\"Veracruz\",\"Havana\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[]"
