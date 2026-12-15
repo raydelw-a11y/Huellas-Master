@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-15T15:35:36.325Z",
-    "updatedAt": "2026-12-15T15:38:08.196Z",
+    "updatedAt": "2026-12-15T15:39:04.227Z",
     "topic": "Video La Habana antes 1959",
     "typology": "",
     "historicalTime": "Año 1958",
@@ -3334,7 +3334,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Intimate nylon-string Cuban guitar arpeggios and deep bowed contrabass sustain evoking humid late-1958 dawn] [01:10 Subtle melancholic solo cello entering as the city stands before a historical rupture] [01:55 Subtle Emotional Swell with warm felt parlor piano chords and distant muted flugelhorn breath] [02:37 Gentle 3s Fade-Out Outro]\n[End - 2:40]",
         "stylePrompt": "1958 Havana historical documentary opening score, warm nylon-string Cuban guitar, resonant upright double bass, expressive low chamber cello, soft felt parlor piano with subtle filin and bolero harmonies, distant muted flugelhorn sustain, humid Caribbean dawn atmosphere, nostalgic and observant, 64 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Abre el documental en el amanecer habanero de finales de 1958 (Clip 123) con guitarra cubana y contrabajo grave que envuelven la reflexión sobre la ruptura histórica (Clip 14) y el olor a sal, gasolina, pan tostado y tabaco seco (Clip 18), retirándose en 02:40 para dejar un silencio musical de 40 segundos.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_01_Salt_Air_and_Dawn_Over_1958_Havana.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797349084770-2",
