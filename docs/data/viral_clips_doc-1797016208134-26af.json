@@ -4,6 +4,24 @@
   "selectedClipId": "vc-1797017941269-1",
   "selectedClipAt": 1797017941401,
   "youtubeUrl": "https://youtu.be/8I2sy6C4l10",
+  "docStyle": {
+    "titleFont": "staatliches",
+    "captionFont": "barlow_condensed",
+    "titleColor": "#EEF2F5",
+    "titleAccentColor": "#F59E0B",
+    "captionColor": "#EEF2F5",
+    "captionActiveColor": "#F59E0B",
+    "texture": "hatch",
+    "textureAmount": 18,
+    "outline": "thin",
+    "shadow": "drop",
+    "titleAnimation": "rise",
+    "captionAnimation": "underline",
+    "titleShrink": "glide",
+    "captionEdge": "shadow",
+    "source": "gemini",
+    "reason": "La tipografía arquitectónica y técnica con textura de planos, paleta de aluminio plateado, acero oscuro y ámbar industrial, junto con animaciones ascendentes y precisas, captura la escala vertical y la ingeniería oculta del World Trade Center."
+  },
   "clipSpeed": 1.1,
   "clips": [
     {
