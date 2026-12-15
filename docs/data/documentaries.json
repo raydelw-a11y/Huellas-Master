@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-15T23:50:59.383Z",
+    "updatedAt": "2026-12-15T23:51:25.412Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -65,7 +65,7 @@
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Tomas de apoyo: se pidieron 5 y llegaron 2 (clips 22, 37).",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":22,\"places\":[\"Veracruz\",\"Havana\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[]",
-      "PROMPTS_RESTORED_AT": "1797378659383"
+      "PROMPTS_RESTORED_AT": "1797378685412"
     },
     "compiledMasterPrompt": "",
     "topic": "Life aboard the 1715 Spanish Treasure Fleet—from the long, sweltering wait and treasure loading in Havana, through the crowded voyage north up the Florida Strait, to the late July 1715 hurricane off Florida, the 1716 pirate raid on the Spanish salvage camp, and the coins the sea still returns on Florida's Treasure Coast—explored through the daily spatial, social, and physical reality of the sailors, soldiers, passengers, and enslaved workers packed inside eleven overloaded Spanish ships and the detained French vessel Grifón. The central thesis argues that these vessels operated as tense, multi-class floating cities whose cramped routines, port delays, and heavy contraband left everyone aboard dangerously exposed when the storm struck.",
