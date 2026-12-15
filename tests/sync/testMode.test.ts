@@ -83,6 +83,49 @@ test('a test-mode start is refused on the real port, the main checkout or a real
   assert.equal(checkTestModeEnv({ ...env, TMPDIR: '/nonexistent-huellas' } as any, worktree, tmp).ok, true);
 });
 
+test('PORT is checked as the number the server listens on: 04200 is the real server, other spellings are refused', () => {
+  const { worktree } = fakeCheckout();
+  const tmp = runTmp();
+  const env = { TMPDIR: tmp, HUELLAS_STORE_DIR: path.join(tmp, 'store') };
+  const check = (port: string) => checkTestModeEnv({ ...env, PORT: port } as any, worktree);
+  // server.ts listens on parseInt(PORT, 10): every spelling of 4200 is the live server's port.
+  for (const port of ['4200', ' 4200 ', '04200', '004200']) {
+    const r = check(port);
+    assert.equal(r.ok, false, port);
+    assert.match(r.problems.join('\n'), /4200|no es un puerto válido/, port);
+  }
+  assert.match(check('04200').problems.join('\n'), /servidor real/);
+  // Only the plain decimal form is accepted, so the gate and parseInt always agree on the number.
+  for (const port of ['04300', '+4300', '4300.0', '4300e0', '0x10cc', '0', '65536', '43 00']) assert.equal(check(port).ok, false, port);
+  for (const port of ['4300', ' 4300', '1', '65535']) assert.deepEqual(check(port), { ok: true, problems: [] }, port);
+});
+
+test('the CLI form of the gate: the same conditions without PORT (npm run docs never listens)', () => {
+  const { main, worktree } = fakeCheckout();
+  const tmp = runTmp();
+  const env = { TMPDIR: tmp, HUELLAS_STORE_DIR: path.join(tmp, 'store'), HUELLAS_TEST_DATA_DIR: path.join(tmp, 'datos') };
+  const cli = (e: Record<string, string | undefined>, cwd = worktree) => checkTestModeEnv({ ...env, ...e } as any, cwd, undefined, { requirePort: false });
+  assert.deepEqual(cli({}), { ok: true, problems: [] });
+  assert.equal(checkTestModeEnv(env as any, worktree).ok, false, 'the server form still needs PORT');
+  // The main checkout (or any folder that is not a worktree), a TMPDIR without the marker, dirs outside TMPDIR.
+  assert.match(cli({}, main).problems.join('\n'), /no es un worktree/);
+  assert.match(cli({}, path.join(worktree, 'scripts')).problems.join('\n'), /no es un worktree/);
+  const unmarked = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'huellas-unmarked-')));
+  assert.equal(cli({ TMPDIR: unmarked }).ok, false);
+  assert.match(cli({ HUELLAS_STORE_DIR: undefined }).problems.join('\n'), /falta HUELLAS_STORE_DIR/);
+  assert.match(cli({ HUELLAS_TEST_DATA_DIR: main }).problems.join('\n'), /HUELLAS_TEST_DATA_DIR debe estar dentro de TMPDIR/);
+});
+
+test('a worktree whose .git file does not name its main checkout is refused: the guard could not protect it', () => {
+  const tmp = runTmp();
+  const odd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'huellas-odd-worktree-')));
+  fs.writeFileSync(path.join(odd, '.git'), 'gitdir: ../somewhere/else\n');
+  assert.equal(mainCheckoutOf(odd), null);
+  const r = checkTestModeEnv({ PORT: '4300', TMPDIR: tmp, HUELLAS_STORE_DIR: path.join(tmp, 'store') } as any, odd);
+  assert.equal(r.ok, false);
+  assert.match(r.problems.join('\n'), /carpeta principal/);
+});
+
 test('test mode refuses a TMPDIR that was not made for the run, or paths and values outside the contract', () => {
   const { worktree } = fakeCheckout();
   const tmp = runTmp();
@@ -304,22 +347,47 @@ test('the fetch guard refuses every host but this Mac, and the live server\'s po
   const server = http.createServer((_req, res) => res.end('local'));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
   const port = (server.address() as { port: number }).port;
-  const original = globalThis.fetch;
+  // The guard wraps a recorder, never the network: a broken guard hands a refused call to the recorder, which keeps
+  // it and rejects with a plain Error (the assertions below then fail), so the test itself never contacts another
+  // host. The refused targets are .invalid names (RFC 2606) as a second safety: they cannot resolve either.
+  const realFetch = globalThis.fetch;
+  const leaked: string[] = [];
+  const recorder = (async (input: unknown, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : String((input as Request)?.url);
+    // Only this test's own server and data: URLs go through (never :4200, the live server).
+    if (url.startsWith(`http://127.0.0.1:${port}/`) || url.startsWith('data:')) return realFetch(input as any, init);
+    leaked.push(url);
+    throw new Error(`la llamada salió del guard: ${url}`);
+  }) as typeof fetch;
+  globalThis.fetch = recorder;
   const lines: string[] = [];
-  const restore = installFetchGuard((m) => lines.push(m));
+  let restore: () => void = () => {};
   try {
-    assert.notEqual(globalThis.fetch, original);
-    await assert.rejects(fetch('https://api.github.com/repos/x/y'), TestGuardError);
-    await assert.rejects(fetch(new Request('https://ntfy.sh/x', { method: 'POST', body: 'x' })), TestGuardError);
-    assert.equal(lines.length, 2);
-    assert.match(lines[0], /^TestGuardError: \[TestMode\] red bloqueada \(fetch\): https:\/\/api\.github\.com/);
+    restore = installFetchGuard((m) => lines.push(m));
+    assert.notEqual(globalThis.fetch, recorder);
+    await assert.rejects(fetch('https://api.github.invalid/repos/x/y'), TestGuardError);
+    await assert.rejects(fetch(new URL('https://ntfy.invalid/topic')), TestGuardError);
+    await assert.rejects(fetch(new Request('https://ntfy.invalid/x', { method: 'POST', body: 'x' })), TestGuardError);
+    await assert.rejects(fetch('http://127.0.0.1:4200/api/status'), TestGuardError);
+    assert.deepEqual(leaked, [], 'nothing the guard refuses reaches the fetch underneath');
+    assert.equal(lines.length, 4);
+    assert.match(lines[0], /^TestGuardError: \[TestMode\] red bloqueada \(fetch\): https:\/\/api\.github\.invalid/);
     const res = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(await res.text(), 'local');
     assert.equal(await (await fetch('data:text/plain,hola')).text(), 'hola');
   } finally {
     restore();
+    globalThis.fetch = realFetch;
     server.close();
   }
+  assert.deepEqual(leaked, []);
+});
+
+test('the fetch guard restores the fetch it wrapped', () => {
+  const original = globalThis.fetch;
+  const restore = installFetchGuard(() => {});
+  assert.notEqual(globalThis.fetch, original);
+  restore();
   assert.equal(globalThis.fetch, original);
 });
 

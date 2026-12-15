@@ -54,12 +54,29 @@ export function dataRootOf(env = process.env, cwd = process.cwd()) {
   return mainCheckoutDir(cwd);
 }
 
+/** The real store root, the one the main checkout's server always uses (J34). */
+export function defaultStoreRoot() {
+  return path.join(os.homedir(), 'Library', 'Application Support', 'HuellasMaster');
+}
+
 /** The store root of the main checkout (docsFile.ts getHuellasStoreRoot); test mode only ever uses HUELLAS_STORE_DIR. */
 export function storeRootOf(env = process.env) {
   const fromEnv = String(env.HUELLAS_STORE_DIR || '').trim();
   if (fromEnv) return fromEnv;
   if (isTestRun(env)) throw new Error('modo de prueba sin HUELLAS_STORE_DIR: nunca se usa el almacén real');
-  return path.join(os.homedir(), 'Library', 'Application Support', 'HuellasMaster');
+  return defaultStoreRoot();
+}
+
+/** The same folder, symlinks and a trailing slash aside (either may not exist). */
+export function sameDir(a, b) {
+  const real = (p) => {
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  return real(a) === real(b);
 }
 
 /** A label given by hand, as docBackups.ts namedBackupLabel cleans it (automatic labels are pruned). */
@@ -110,6 +127,11 @@ export function directBackupCopy(label = 'manual', opts = {}) {
   const where = { dir: path.join(root, 'doc-backups'), main, nowMs };
   const copies = [];
   const warnings = [];
+  if (!isTestRun(env) && !sameDir(root, defaultStoreRoot())) {
+    // The main checkout's server never uses another root (J34): this copy lands elsewhere, and that root's meta.json
+    // decides which file is live.
+    warnings.push(`HUELLAS_STORE_DIR=${root} fuera del modo de prueba: la copia va a esa carpeta, no al almacén de siempre (${defaultStoreRoot()})`);
+  }
   if (!storeEverOn) {
     // Before the store has ever been on, data/live is never live data (a leftover at most): the tracked file is.
     copies.push(copyOne(tracked, safe, { ...where, kind: 'tracked' }));

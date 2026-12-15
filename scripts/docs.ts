@@ -4,23 +4,34 @@
  * Talks to the running server at HUELLAS_URL (default http://127.0.0.1:4200). Its requests carry no browser
  * User-Agent, so the server records them as an agent (a restore commits as `restore`). Two commands touch files:
  * `backup` when the server is unreachable (the direct copy of scripts/docs-backup.mjs) and `export-live`, which runs
- * only while nothing answers on --port and rebuilds the store's projection over --target (and --mirror).
- * In test mode (HUELLAS_TEST_MODE=1, the E2E harness and the rehearsal) it needs HUELLAS_URL on the copy's port and
- * HUELLAS_STORE_DIR, reads the copy's data files (HUELLAS_TEST_DATA_DIR or the working directory) and runs under
- * server/testMode.ts's fs hard guard, so it can never write the main checkout or the real store.
+ * only while nothing answers on --port and rebuilds the store's projection over --target (and --mirror). Outside test
+ * mode export-live only acts on the live installation (the §21 code revert): the default store root and port 4200.
+ * In test mode (HUELLAS_TEST_MODE=1, the E2E harness and the rehearsal) it passes the server's own gate first
+ * (server/testMode.ts checkTestModeEnv without PORT: run from a worktree, never the main checkout; a TMPDIR made for
+ * the run holding HUELLAS_STORE_DIR and HUELLAS_TEST_DATA_DIR), needs HUELLAS_URL on the copy's port, reads the
+ * copy's data files (HUELLAS_TEST_DATA_DIR or the working directory) and runs under the fs hard guard, so it can
+ * never write the main checkout or the real store. Any other HUELLAS_TEST_MODE value than 1 or 0 is refused.
  *
  * Exit codes: 0 ok or no-op · 1 other errors (500, 503, 403, an unreadable answer, export-live with the server up)
  * · 2 conflict (409, a rejected restore or apply, export-live after legacy writes) · 3 validation (400, 404, 422)
  * · 4 deleted (410) · 5 unreachable (connection refused or timeout).
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { formatPathArg, parsePathArg, PathSyntaxError } from '../src/sync/core/pathParse';
 import { getLeafValue } from '../src/sync/core/leaves';
 import { pathKey, type Path } from '../src/sync/core/paths';
-import { defaultGuardRoots, installFsHardGuard, isLoopbackHost } from '../server/testMode';
-import { dataRootOf, directBackupCopy, isTestRun, storeRootOf } from './docs-backup.mjs';
+import {
+  checkTestModeEnv,
+  defaultGuardRoots,
+  installFsHardGuard,
+  isBlocked,
+  isLoopbackHost,
+  type GuardRoots,
+} from '../server/testMode';
+import { dataRootOf, defaultStoreRoot, directBackupCopy, isTestRun, sameDir, storeRootOf } from './docs-backup.mjs';
 
 const EXIT = { OK: 0, ERROR: 1, CONFLICT: 2, VALIDATION: 3, DELETED: 4, UNREACHABLE: 5 } as const;
 
@@ -45,12 +56,16 @@ const USAGE = `Uso: npm run docs -- <orden> [opciones]
   import-foreign <archivo> [--doc id] [--apply] [--force] [--paths ruta…]
                                            guarda una copia en foreign/ y propone los cambios del archivo (a tres bandas)
   export-live --target f [--mirror f] [--store-dir d] [--port n] [--live f]
-                                           con el servidor apagado: reconstruye los datos del almacén en f (y en el espejo)
+                                           con el servidor apagado: reconstruye los datos del almacén en f (y en el espejo);
+                                           --store-dir y --port (una copia) solo en modo de prueba (HUELLAS_TEST_MODE=1)
 
 Rutas: promptConfig.TEMA_VIDEO · clips#12.videoPrompt · clips#34@2.timeRange · references[id=ref-1].imageUrl
-       clipFaces["a.mp4"] · rawClipsText["Image 7"] · o la lista JSON ["clips",{"n":12},"videoPrompt"]
+       clipFaces["a.mp4"] · rawClipsText["Image 7"] · el orden: clips.@order, rawClipsText.@order
+       · o la lista JSON ["clips",{"n":12},"videoPrompt"]
 --paths toma todos los argumentos que siguen hasta la próxima opción --.
---json en cualquier orden imprime la respuesta tal cual.
+--json (en cualquier orden) imprime una línea de JSON: la respuesta del servidor tal cual,
+       salvo get, que imprime {rev, docHash, path, value, absent} (value: el documental o el valor de la ruta;
+       path solo con ruta; absent solo si esa ruta no tiene valor), y export-live, que imprime lo que escribió.
 Servidor: HUELLAS_URL (por defecto ${DEFAULT_URL}).
 Salida: 0 bien o sin cambios · 1 otro error · 2 conflicto · 3 datos no válidos · 4 borrado · 5 el servidor no responde`;
 
@@ -379,6 +394,25 @@ function printOps(ops: any[]) {
   if (ops.length > PRINT_ITEMS_MAX) print(`  … y ${ops.length - PRINT_ITEMS_MAX} más (usa --json)`);
 }
 
+const NOT_APPLIED: Record<string, string> = {
+  rejected: 'no se aplicó (conflicto o ruta que no se puede aplicar)',
+  'not-saved': 'no se aplicó (no se pudo guardar)',
+  unavailable: 'no se aplicó (no disponible)',
+  noop: 'sin cambios',
+  deleted: 'no se aplicó (borrado)',
+  unknown: 'no se aplicó (no existe)',
+};
+
+/** import-foreign --apply, per doc: applied with its new rev, or why not (conflicts and skipped paths). */
+function printApplied(applied: Record<string, any>) {
+  for (const [doc, r] of Object.entries(applied)) {
+    const status = String(r?.status);
+    print(`${doc}: ${status === 'applied' ? `aplicado (rev ${r.rev})` : NOT_APPLIED[status] || status}`);
+    for (const c of Array.isArray(r?.conflicts) ? r.conflicts : []) print(`  conflicto en ${c?.path}: ahora ${short(c?.current)}`);
+    for (const s of Array.isArray(r?.skipped) ? r.skipped : []) print(`  omitida ${s?.path}: ${s?.reason}`);
+  }
+}
+
 async function cmdRestore(base: URL, args: Args): Promise<number> {
   const json = args.bools.has('json');
   const [id, ...rest] = args.positional;
@@ -488,8 +522,10 @@ async function cmdImportForeign(base: URL, args: Args): Promise<number> {
     },
     timeoutMs: TIMEOUT_WRITE_MS,
   });
-  if (a.kind === 'answer' && typeof a.body.copy === 'string' && !json && !(a.status >= 200 && a.status < 300)) {
-    print(`Copia guardada: ${a.body.copy}`);
+  if (a.kind === 'answer' && !json && !(a.status >= 200 && a.status < 300)) {
+    if (typeof a.body.copy === 'string') print(`Copia guardada: ${a.body.copy}`);
+    // Each doc commits on its own: a refused or unsaved apply may still have changed (and pushed) other docs.
+    if (a.body.applied && typeof a.body.applied === 'object') printApplied(a.body.applied);
   }
   const bad = failed(a, json);
   if (bad !== null || a.kind !== 'answer') return bad ?? EXIT.ERROR;
@@ -518,13 +554,8 @@ async function cmdImportForeign(base: URL, args: Args): Promise<number> {
   }
   if ((pr.itemsTotal ?? items.length) > PRINT_ITEMS_MAX) print(`  … y ${(pr.itemsTotal ?? items.length) - PRINT_ITEMS_MAX} más (usa --json)`);
   if (b.applied) {
-    const entries = Object.entries(applied);
-    if (!entries.length) print(b.mensaje || 'Nada se aplicó.');
-    for (const [doc, r] of entries) {
-      const what = r?.status === 'applied' ? `aplicado (rev ${r.rev})` : r?.status;
-      print(`${doc}: ${what}`);
-      for (const c of Array.isArray(r?.conflicts) ? r.conflicts : []) print(`  conflicto en ${c?.path}: ahora ${short(c?.current)}`);
-    }
+    if (!Object.keys(applied).length) print(b.mensaje || 'Nada se aplicó.');
+    printApplied(applied);
   } else if (items.length) {
     print('Para aplicar: --apply --paths <rutas> (nada se aplicó).');
   }
@@ -581,7 +612,8 @@ async function keepForeignCopy(foreignDir: string, data: Buffer, label: string):
   return writeForeignCopy(foreignDir, data, label);
 }
 
-async function cmdExportLive(args: Args): Promise<number> {
+/** `guardRoots`: the fs guard's roots in test mode (a copy), null outside it (the live installation). */
+async function cmdExportLive(args: Args, guardRoots: GuardRoots | null): Promise<number> {
   const json = args.bools.has('json');
   if (args.positional.length) throw new UsageError('export-live no lleva argumentos sueltos');
   const targetArg = args.values.get('target');
@@ -621,19 +653,62 @@ async function cmdExportLive(args: Args): Promise<number> {
     eprint(`export-live escribe los archivos del repositorio, nunca data/live (${liveFile})`);
     return EXIT.VALIDATION;
   }
+  const storeDir = path.join(storeRoot, 'doc-store');
+  if (!guardRoots) {
+    // Outside test mode export-live acts on the live installation only (the §21 code revert): the default store root
+    // (J34: the main checkout's server never uses another) and the live server's port, so the check below is the
+    // server that reads the main checkout's files. A copy's store or port (the rehearsal) needs test mode, where the
+    // relative targets are the copy's and the fs guard keeps the main checkout out of reach.
+    const defaultRoot = defaultStoreRoot();
+    const envRoot = String(process.env.HUELLAS_STORE_DIR || '').trim();
+    const copyOnly: string[] = [];
+    if (port !== DEFAULT_PORT) copyOnly.push(`--port ${port}`);
+    if (args.values.has('store-dir') && !sameDir(storeRoot, defaultRoot)) copyOnly.push(`--store-dir ${storeRoot}`);
+    else if (!args.values.has('store-dir') && envRoot && !sameDir(envRoot, defaultRoot)) copyOnly.push(`HUELLAS_STORE_DIR=${envRoot}`);
+    if (copyOnly.length) {
+      eprint(
+        `${copyOnly.join(' y ')}: fuera del modo de prueba export-live solo usa el almacén de siempre y el puerto ${DEFAULT_PORT}; ` +
+          'para exportar una copia usa el modo de prueba (HUELLAS_TEST_MODE=1 desde el worktree de la copia)'
+      );
+      return EXIT.VALIDATION;
+    }
+  } else {
+    // Test mode: a write outside the copy would throw half-way through the export (after the store's meta.json);
+    // refused before the store is opened.
+    for (const p of [targetPath, mirrorPath, path.join(storeDir, 'meta.json')]) {
+      if (p && isBlocked(p, guardRoots)) {
+        eprint(`modo de prueba: escritura bloqueada: ${p} está fuera de la copia de prueba`);
+        return EXIT.ERROR;
+      }
+    }
+  }
   if (await portAnswers(port)) {
     eprint('el servidor está encendido: apágalo antes de exportar');
     return EXIT.ERROR;
   }
-  const storeDir = path.join(storeRoot, 'doc-store');
   const meta = readMetaReadOnly(storeDir);
   if (!meta) {
     eprint(`el almacén no tiene meta.json (${storeDir}): no hay nada que exportar`);
     return EXIT.ERROR;
   }
   if (meta.lastWriter === 'legacy') {
-    eprint('usa data/live: el modo antiguo guardó cambios');
-    return EXIT.CONFLICT;
+    // J8, DocStore.exportLive's own rule: the legacy writer saved edits that only data/live holds when data/live is not
+    // a projection the store wrote (its sha256 is not in the ring); exporting the store would lose them. lastWriter
+    // 'legacy' with data/live still in the ring (an earlier export, an `off` boot that wrote nothing) loses nothing.
+    let liveText: string | null = null;
+    try {
+      liveText = fs.readFileSync(liveFile, 'utf8');
+    } catch {}
+    if (liveText === null) {
+      eprint(`el modo antiguo guardó cambios en data/live, pero no se encuentra ${liveFile}: búscalo (o indica --live) antes de exportar`);
+      return EXIT.CONFLICT;
+    }
+    const liveHash = crypto.createHash('sha256').update(liveText, 'utf8').digest('hex');
+    const ring = Array.isArray(meta.projectionHashes) ? (meta.projectionHashes as Array<{ hash?: unknown }>) : [];
+    if (!ring.some((r) => r?.hash === liveHash)) {
+      eprint(`usa data/live: el modo antiguo guardó cambios (${liveFile} no es una proyección del almacén; un arranque en on los importa)`);
+      return EXIT.CONFLICT;
+    }
   }
   const foreignDir = path.join(storeRoot, 'foreign');
   const { DocStore } = await import('../server/docStore/store');
@@ -738,18 +813,29 @@ async function main(argv: string[]): Promise<number> {
     eprint(`HUELLAS_URL no es una dirección válida: ${process.env.HUELLAS_URL}`);
     return EXIT.VALIDATION;
   }
+  // 1 is a test copy and absent (or 0) the live installation; any other value would silently act on the real data.
+  const testFlag = process.env.HUELLAS_TEST_MODE;
+  if (testFlag !== undefined && testFlag !== '' && testFlag !== '0' && testFlag !== '1') {
+    eprint(`HUELLAS_TEST_MODE=${testFlag}: debe ser 1 (una copia de prueba) o no estar`);
+    return EXIT.VALIDATION;
+  }
+  let guardRoots: GuardRoots | null = null;
   if (isTestRun(process.env)) {
-    // A test copy (server/testMode.ts): never the real server, the real store or the main checkout.
+    // A test copy: first the server's own gate (server/testMode.ts, without PORT): a worktree, never the main
+    // checkout, and a TMPDIR made for this run holding the store and data dirs. Then never the real server, the real
+    // store or the main checkout.
+    const gate = checkTestModeEnv(process.env, process.cwd(), undefined, { requirePort: false });
+    if (!gate.ok) {
+      for (const problem of gate.problems) eprint(`modo de prueba: ${problem}`);
+      return EXIT.VALIDATION;
+    }
     const port = base.port || (base.protocol === 'https:' ? '443' : '80');
     if (!process.env.HUELLAS_URL || port === String(DEFAULT_PORT) || !isLoopbackHost(base.hostname)) {
       eprint('modo de prueba: HUELLAS_URL debe apuntar a la copia en esta Mac (nunca al puerto 4200)');
       return EXIT.VALIDATION;
     }
-    if (!String(process.env.HUELLAS_STORE_DIR || '').trim()) {
-      eprint('modo de prueba: falta HUELLAS_STORE_DIR (la raíz del almacén de la copia)');
-      return EXIT.VALIDATION;
-    }
-    installFsHardGuard(defaultGuardRoots(process.cwd(), process.env));
+    guardRoots = defaultGuardRoots(process.cwd(), process.env);
+    installFsHardGuard(guardRoots);
   }
   try {
     switch (args.command) {
@@ -768,7 +854,7 @@ async function main(argv: string[]): Promise<number> {
       case 'import-foreign':
         return await cmdImportForeign(base, args);
       case 'export-live':
-        return await cmdExportLive(args);
+        return await cmdExportLive(args, guardRoots);
       default:
         return EXIT.VALIDATION;
     }

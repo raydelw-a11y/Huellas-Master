@@ -3,8 +3,9 @@
  * a copy of the data, without touching anything real:
  *
  * - `HUELLAS_TEST_MODE=1` refuses to start unless PORT is set and is not 4200, the cwd is a git worktree (`.git` is a
- *   file), TMPDIR is a folder made for this run (it holds `.huellas-test-tmp`, never the shared per-user temp dir) and
- *   `HUELLAS_STORE_DIR` (plus the optional data dir and faults file) are inside it.
+ *   file naming its main checkout), TMPDIR is a folder made for this run (it holds `.huellas-test-tmp`, never the
+ *   shared per-user temp dir) and `HUELLAS_STORE_DIR` (plus the optional data dir and faults file) are inside it. The
+ *   CLI (scripts/docs.ts) runs the same gate, without PORT.
  * - server.ts turns off every outside effect while it is on (GitHub unless a loopback fake is given, tunnel, ntfy,
  *   iCloud, Chrome, AppleScript…).
  * - The fs hard guard below is the safety net for anything missed: in test mode every write, rename, delete or
@@ -168,19 +169,35 @@ function darwinUserTempRoot(p: string): string | null {
   return m ? m[0] : null;
 }
 
-/** The conditions a test-mode start must meet (§18, J22). `tmpDir` (this run's temp dir) defaults to env.TMPDIR. */
-export function checkTestModeEnv(env: NodeJS.ProcessEnv, cwd: string, tmpDir?: string): TestModeCheck {
+export interface TestModeCheckOptions {
+  /** false for the CLI (scripts/docs.ts): it never listens, and checks its own HUELLAS_URL. Default true. */
+  requirePort?: boolean;
+}
+
+/**
+ * The conditions a test-mode start must meet (§18, J22). `tmpDir` (this run's temp dir) defaults to env.TMPDIR. The
+ * CLI runs the same gate without PORT (`requirePort: false`): it must never act from the main checkout either.
+ */
+export function checkTestModeEnv(env: NodeJS.ProcessEnv, cwd: string, tmpDir?: string, opts: TestModeCheckOptions = {}): TestModeCheck {
   const problems: string[] = [];
-  const port = String(env.PORT || '').trim();
-  if (!port) problems.push('falta PORT (el modo de prueba nunca usa el puerto por defecto)');
-  else if (port === REAL_SERVER_PORT) problems.push('PORT=4200 es el servidor real');
-  else if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535)
-    problems.push(`PORT=${port} no es un puerto válido`);
+  if (opts.requirePort !== false) {
+    // server.ts listens on parseInt(PORT, 10): the port is compared as that number (04200 is 4200), and only its
+    // plain decimal spelling is accepted, so this check and the listener always agree.
+    const port = String(env.PORT || '').trim();
+    const portNumber = /^\d{1,5}$/.test(port) ? Number(port) : NaN;
+    if (!port) problems.push('falta PORT (el modo de prueba nunca usa el puerto por defecto)');
+    else if (portNumber === Number(REAL_SERVER_PORT)) problems.push(`PORT=${port} es el servidor real (puerto ${REAL_SERVER_PORT})`);
+    else if (!(portNumber >= 1 && portNumber <= 65535) || String(portNumber) !== port) problems.push(`PORT=${port} no es un puerto válido`);
+  }
   let gitIsFile = false;
   try {
     gitIsFile = fs.statSync(path.join(cwd, '.git')).isFile();
   } catch {}
   if (!gitIsFile) problems.push('la carpeta no es un worktree (.git debe ser un archivo, nunca la carpeta principal)');
+  // The fs guard protects the main checkout it finds through the worktree's .git file: one it cannot find, it could
+  // not protect.
+  else if (!mainCheckoutOf(cwd))
+    problems.push('no se encontró la carpeta principal de este worktree (su archivo .git no dice gitdir: <principal>/.git/worktrees/<nombre>)');
   // TMPDIR: a folder made for this run, with the marker file, never the live server's per-user temp dir (J22: a
   // load-time sweep there would destroy a running bake)
   const tmpRaw = String(tmpDir ?? env.TMPDIR ?? '').trim();

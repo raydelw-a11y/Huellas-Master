@@ -72,7 +72,34 @@ function isDirectLocal(req: express.Request): boolean {
 
 const TUNNEL = { 'x-forwarded-for': '203.0.113.9' };
 
-async function makeEnv() {
+/**
+ * The files read through node:fs while `fn` runs (the routes run in this process): J26's bounded reads are checked by
+ * what is read, not only by what is answered.
+ */
+async function filesRead<T>(fn: () => Promise<T>): Promise<{ value: T; files: string[] }> {
+  const files: string[] = [];
+  const asPath = (p: unknown) => (typeof p === 'string' ? p : Buffer.isBuffer(p) ? p.toString('utf8') : p instanceof URL ? p.pathname : '');
+  const restores: Array<() => void> = [];
+  const patch = (obj: any, name: string) => {
+    const orig = obj[name];
+    obj[name] = function (this: unknown, p: unknown, ...rest: unknown[]) {
+      files.push(asPath(p));
+      return orig.call(this, p, ...rest);
+    };
+    restores.push(() => {
+      obj[name] = orig;
+    });
+  };
+  for (const name of ['readFileSync', 'openSync', 'readFile', 'open', 'createReadStream']) patch(fs, name);
+  for (const name of ['readFile', 'open']) patch(fs.promises, name);
+  try {
+    return { value: await fn(), files };
+  } finally {
+    for (const r of restores.reverse()) r();
+  }
+}
+
+async function makeEnv(opts: { startAt?: number } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'doc-routes-'));
   setNoSyncRoot(root);
   const storeDir = path.join(root, 'doc-store');
@@ -80,7 +107,7 @@ async function makeEnv() {
   const trackedPath = path.join(root, 'data', 'documentaries.json');
   fs.mkdirSync(path.dirname(trackedPath), { recursive: true });
   fs.writeFileSync(trackedPath, JSON.stringify(seedDocs(), null, 2));
-  const clock = { t: T0 };
+  const clock = { t: opts.startAt ?? T0 };
   const tombstones = new DocTombstones(path.join(storeDir, 'tombstones.json'), path.join(root, 'deleted'), {
     now: () => clock.t,
     log: () => {},
@@ -96,7 +123,7 @@ async function makeEnv() {
     checkpointOptions: { sleep: () => {}, retryDelayMs: 0 },
     ballastBytes: 64 * 1024,
   } as any);
-  store.boot({ readTrackedText: () => fs.readFileSync(trackedPath, 'utf8'), legacyRevision: T0 - 5000 } as any);
+  store.boot({ readTrackedText: () => fs.readFileSync(trackedPath, 'utf8'), legacyRevision: clock.t - 5000 } as any);
 
   const state = {
     storeOn: true,
@@ -446,6 +473,44 @@ test('history: newest first, default 50, limit clamped to 500, CLI path syntax, 
   assert.deepEqual(much.body, { ok: false, error: 'too-much-history', mensaje: 'demasiado historial (50 000 líneas)' });
 });
 
+test('history over 500 journal lines (J26): the store is asked for 500 at most, and 500 come back (F38)', async (t) => {
+  const env = await makeEnv();
+  t.after(env.close);
+  for (let i = 1; i <= 505; i++) env.edit('doc-a', (d) => (d.topic = `Roma ${i}`));
+  const asked: unknown[] = [];
+  const realScan = (env.store as any).historyScan.bind(env.store);
+  env.state.storeOverrides.historyScan = (id: string, opts: { limit?: number }) => {
+    asked.push(opts.limit);
+    return realScan(id, opts);
+  };
+  const all = await env.req('GET', '/api/docs/doc-a/history?limit=99999');
+  assert.equal(all.status, 200);
+  assert.equal(all.body.lines.length, 500);
+  assert.equal(all.body.truncated, true);
+  assert.equal(all.body.lines[0].ops[0].nv, 'Roma 505');
+  assert.deepEqual(asked, [500]);
+});
+
+test('history reads only the month files it needs, newest first (J26, F38)', async (t) => {
+  const env = await makeEnv({ startAt: Date.parse('2026-11-20T10:00:00.000Z') });
+  t.after(env.close);
+  for (let i = 1; i <= 3; i++) env.edit('doc-a', (d) => (d.topic = `noviembre ${i}`));
+  env.clock.t = Date.parse('2026-12-05T10:00:00.000Z');
+  for (let i = 1; i <= 3; i++) env.edit('doc-a', (d) => (d.topic = `diciembre ${i}`));
+  const journalDir = path.join(env.storeDir, 'journal', 'doc-a');
+  assert.deepEqual(fs.readdirSync(journalDir).filter((f) => f.endsWith('.jsonl')).sort(), ['2026-11.jsonl', '2026-12.jsonl']);
+  const monthsRead = (files: string[]) => [...new Set(files.filter((f) => path.dirname(f) === journalDir).map((f) => path.basename(f)))].sort();
+
+  const recent = await filesRead(() => env.req('GET', '/api/docs/doc-a/history?limit=2'));
+  assert.equal(recent.value.status, 200);
+  assert.deepEqual(recent.value.body.lines.map((l: any) => l.ops[0].nv), ['diciembre 3', 'diciembre 2']);
+  assert.deepEqual(monthsRead(recent.files), ['2026-12.jsonl'], 'the older month is never read for the newest lines');
+  // The spy sees the reads: asking for everything reads both months.
+  const everything = await filesRead(() => env.req('GET', '/api/docs/doc-a/history?limit=500'));
+  assert.equal(everything.value.body.lines.length, 7); // 3 + 3 edits and the first-boot line
+  assert.deepEqual(monthsRead(everything.files), ['2026-11.jsonl', '2026-12.jsonl']);
+});
+
 test('restore: dry run schedules nothing; an applied restore journals kind restore and schedules the push (J9); a no-op does not', async (t) => {
   const env = await makeEnv();
   t.after(env.close);
@@ -693,6 +758,55 @@ test('import-foreign in on: a copy first, a proposal with directions; --apply ne
   assert.equal(env.calls.after.length, 3);
 });
 
+test('import-foreign --apply that changes one doc and not another: 409 or 503 names both, and only the applied doc is pushed (F30)', async (t) => {
+  const env = await makeEnv();
+  t.after(env.close);
+  const fromFile = env.store.readClones().map((d: any) => ({ ...d }));
+  fromFile.find((d: any) => d.id === 'doc-a').topic = 'DEL ARCHIVO';
+  fromFile.find((d: any) => d.id === 'doc-b').clips = [{ id: 'x5', clipNumber: 5, videoPrompt: 'del archivo' }];
+  const file = path.join(env.root, 'external', 'parcial.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(fromFile, null, 2));
+  const at = (env.clock.t + 500) / 1000;
+  fs.utimesSync(file, at, at);
+  // After the file was written the Mac gave doc-b its own clip 5: the file's clip cannot replace it; doc-a applies.
+  env.clock.t += 60_000;
+  env.edit('doc-b', (d) => (d.clips = [{ id: 'x5', clipNumber: 5, videoPrompt: 'en la Mac' }]));
+  const r = await env.req('POST', '/api/docs/import-foreign', { file, apply: true, force: true, paths: ['topic', 'clips'] });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, 'conflict');
+  assert.equal(r.body.applied['doc-a'].status, 'applied');
+  assert.equal(r.body.applied['doc-b'].status, 'rejected');
+  assert.deepEqual(r.body.applied['doc-b'].skipped, [{ path: 'clips#5', reason: 'element-replace-unsupported' }]);
+  assert.match(r.body.mensaje, /^Conflicto en doc-b: /);
+  assert.match(r.body.mensaje, /Sí se aplicó \(y se subirá a GitHub\) en: doc-a\.$/);
+  assert.equal(env.store.peek('doc-a')!.topic, 'DEL ARCHIVO');
+  assert.equal((env.store.peek('doc-b') as any).clips[0].videoPrompt, 'en la Mac');
+  assert.deepEqual(env.calls.after.map((c) => c.result.status), ['applied']);
+
+  // 503: doc-b's journal cannot be written while doc-a commits: never «nada cambió» for the whole answer.
+  const second = env.store.readClones().map((d: any) => ({ ...d }));
+  second.find((d: any) => d.id === 'doc-a').topic = 'OTRA VEZ';
+  second.find((d: any) => d.id === 'doc-b').topic = 'B DEL ARCHIVO';
+  const file2 = path.join(env.root, 'external', 'parcial-2.json');
+  fs.writeFileSync(file2, JSON.stringify(second, null, 2));
+  const at2 = (env.clock.t + 500) / 1000;
+  fs.utimesSync(file2, at2, at2);
+  setFsFaultInjector((op, f) => {
+    if (op === 'append' && f.includes(`${path.sep}journal${path.sep}doc-b${path.sep}`)) throw Object.assign(new Error('EIO: i/o error, write'), { code: 'EIO' });
+  });
+  const r2 = await env.req('POST', '/api/docs/import-foreign', { file: file2, apply: true, paths: ['topic'] });
+  setFsFaultInjector(null);
+  assert.equal(r2.status, 503);
+  assert.equal(r2.body.error, 'not-saved');
+  assert.equal(r2.body.applied['doc-a'].status, 'applied');
+  assert.equal(r2.body.applied['doc-b'].status, 'not-saved');
+  assert.match(r2.body.mensaje, /^No se pudo guardar en doc-b: .*ahí nada cambió\. Sí se aplicó \(y se subirá a GitHub\) en: doc-a\.$/);
+  assert.equal(env.store.peek('doc-a')!.topic, 'OTRA VEZ');
+  assert.equal(env.store.peek('doc-b')!.topic, 'Paris');
+  assert.deepEqual(env.calls.after.map((c) => c.result.status), ['applied', 'applied']);
+});
+
 test('conflicts view: alerts, GitHub, not-saved index lines (never bodies), latest/, ring sizes, foreign/ newest first, last 50 revert lines', async (t) => {
   const env = await makeEnv();
   t.after(env.close);
@@ -735,7 +849,12 @@ test('conflicts view: alerts, GitHub, not-saved index lines (never bodies), late
     ).join('\n') + '\n'
   );
 
-  const view = await env.req('GET', '/api/docs/conflicts/view');
+  // A day file of bodies can reach 200 MB (J26): the view reads index lines and listings, never a body, even one it
+  // would not show.
+  const { value: view, files } = await filesRead(() => env.req('GET', '/api/docs/conflicts/view'));
+  const bodies = files.filter((f) => path.dirname(f) === ns ? /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(path.basename(f)) : path.dirname(f) === path.join(ns, 'latest'));
+  assert.deepEqual(bodies, [], 'no not-saved day file or latest/ body is read');
+  assert.ok(files.some((f) => /index-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)), 'the index lines are read (the spy sees reads)');
   assert.equal(view.status, 200);
   assert.match(String(view.headers.get('content-type')), /text\/html; charset=utf-8/);
   assert.equal(view.headers.get('cache-control'), 'no-store');

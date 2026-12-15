@@ -336,6 +336,8 @@ class ServerProc {
     });
     LIVE_SERVERS.add(this);
     this.child.once('close', () => out.end());
+    // 'close' comes after 'exit' once stdout and stderr are drained: what the exit listeners printed is in this.log.
+    this.closed = new Promise((resolve) => this.child.once('close', resolve));
     const onData = (chunk) => {
       const s = chunk.toString('utf8');
       out.write(s);
@@ -1403,18 +1405,39 @@ async function scExternalEdit(ctx) {
   await ctx.stop();
 }
 
-/** §19.10 SIGTERM to the tsx parent: flush, OWNER.json released, restart → projection ok, revs kept. */
+/**
+ * §19.10 SIGTERM to the tsx parent: the shutdown flush writes what the debounced writes had not (data/live and the
+ * doc's checkpoint) and logs it, OWNER.json is released; restart → projection ok, revs kept. What the restart shows
+ * holds with or without the flush (the boot replays the journal and accepts the old data/live as a ring entry), so
+ * the flush is checked on disk before the restart.
+ */
 async function scSigterm(ctx) {
   const { ids, paths } = ctx;
   await ctx.start({ mode: 'on' });
   await ctx.putOk(ids.a, { title: 'Antes de apagar' });
-  const revs = {};
-  for (const id of [ids.a, ids.b, ids.c]) revs[id] = await ctx.revOf(id);
-  ctx.expect(typeof revs[ids.a] === 'number', 'no se pudo leer el rev del documental');
+  // Stopped at once (no request in between): the projection (1 s) and checkpoint (2 s) debounces have not run, so
+  // only the shutdown flush can put the change into data/live and the doc's checkpoint.
+  const checkpointFile = path.join(paths.docStore, 'docs', `${enc(ids.a)}.json`);
+  const liveHasEdit = () => (readText(paths.live) || '').includes('Antes de apagar');
+  const liveBefore = liveHasEdit();
+  const checkpointBefore = readJson(checkpointFile)?.rev;
   const logBefore = ctx.server.log.length;
+  const s = ctx.server;
   await ctx.stop();
-  const shutdownLog = ctx.server.log.slice(logBefore);
-  if (!/\[DocStore\][^\n]*(apag|flush|vuelc|cierre|guardad)/i.test(shutdownLog)) ctx.note('no se vio la línea de guardado al apagar en el registro (revisar el texto esperado)');
+  await Promise.race([s.closed, sleep(5000)]);
+  // The revs the store had at the stop: each doc's newest journal line (the journal is written before every answer;
+  // post-boot commits such as a GitHub merge can move other docs' revs while the server runs).
+  const revs = {};
+  for (const id of [ids.a, ids.b, ids.c]) revs[id] = Math.max(0, ...ctx.journalLines(id).map((l) => Number(l?.rev) || 0));
+  ctx.expect(revs[ids.a] > 0, 'el diario no tiene la línea del PUT');
+  ctx.say(`antes de SIGTERM: data/live ${liveBefore ? 'ya tenía' : 'sin'} el cambio, checkpoint rev ${checkpointBefore} (rev del PUT ${revs[ids.a]})`);
+  const shutdownLog = s.log.slice(logBefore);
+  ctx.expect(/\[DocStore\] guardado al apagar \(código/.test(shutdownLog), 'falta la línea «[DocStore] guardado al apagar» en el registro');
+  ctx.expect(!/guardado al apagar falló/.test(shutdownLog), `el guardado al apagar falló:\n${truncate(shutdownLog.slice(-600), 600)}`);
+  if (liveBefore) ctx.note('data/live ya tenía el cambio antes de SIGTERM (el guardado diferido ganó): no se distingue del guardado al apagar');
+  else ctx.expect(liveHasEdit(), 'el guardado al apagar no escribió data/live (sigue sin el cambio)');
+  if (checkpointBefore === revs[ids.a]) ctx.note('el checkpoint ya tenía el rev nuevo antes de SIGTERM: no se distingue del guardado al apagar');
+  else ctx.expectEq(readJson(checkpointFile)?.rev, revs[ids.a], 'rev del checkpoint del documental tras el guardado al apagar');
   ctx.expect(!exists(path.join(paths.docStore, 'OWNER.json')), 'OWNER.json no se liberó al apagar');
   const st = await ctx.start({ mode: 'on' });
   ctx.expectEq(st.docStore?.bootReport?.projection, 'ok', 'bootReport.projection tras SIGTERM');
@@ -1512,14 +1535,30 @@ async function scBootReadOnly(ctx) {
   await ctx.stop();
 }
 
-/** §19.12b a first boot failing before meta.json → legacy-boot-failed; the next boot is a real first boot (J5). */
+/**
+ * §19.12b a first boot failing before meta.json → legacy-boot-failed, the data/live this attempt wrote moved to
+ * foreign/; the next boot is a real first boot from the newer tracked file (J5). The fault is on meta.json.bak, the
+ * attempt's first write after data/live (design deviation: §19.12b's fault on the data/live write itself fails before
+ * data/live exists, so the move could never be seen).
+ */
 async function scBootFailed(ctx) {
   const { ids, paths } = ctx;
-  ctx.setFaults({ enospc: [path.dirname(paths.live)] });
+  ctx.setFaults({ enospc: [path.join(paths.docStore, 'meta.json.bak')] });
   const st = await ctx.start({ mode: 'on' });
-  ctx.expectEq(st.docStore?.outcome, 'legacy-boot-failed', 'outcome con la escritura de data/live fallando');
+  ctx.expectEq(st.docStore?.outcome, 'legacy-boot-failed', 'outcome con la escritura de meta.json.bak fallando');
+  ctx.expect(!exists(path.join(paths.docStore, 'meta.json')) && !exists(path.join(paths.docStore, 'meta.json.bak')), 'el intento fallido dejó meta.json');
   ctx.expect(!exists(paths.live), 'data/live/documentaries.json sigue ahí (debía ir a foreign/)');
-  if (!ctx.foreignFiles().length) ctx.note('foreign/ está vacío (¿el intento no llegó a crear data/live?)');
+  const moved = ctx.foreignFiles().filter((f) => path.basename(f).startsWith('primer-arranque-fallido-'));
+  ctx.expect(moved.length === 1, `foreign/ no tiene el data/live del intento (primer-arranque-fallido-*): ${ctx.foreignFiles().join(', ') || 'vacío'}`);
+  const movedPath = moved[0].startsWith('doc-store/')
+    ? path.join(paths.docStore, 'foreign', moved[0].slice('doc-store/'.length))
+    : path.join(paths.foreign, moved[0]);
+  let movedText = '';
+  try {
+    movedText = zlib.gunzipSync(fs.readFileSync(movedPath)).toString('utf8');
+  } catch {}
+  ctx.expect(movedText.includes(ids.a), `la copia ${moved[0]} no es la proyección del intento`);
+  ctx.expect(/el data\/live de este intento se movió a/.test(ctx.server.log), 'el registro no dice adónde se movió data/live');
   ctx.expectEq((await ctx.getDoc(ids.a)).json?.title, 'E2E Documental A', 'se sirve el archivo del repositorio');
   await ctx.putOk(ids.a, { title: 'Escrito por el modo antiguo' });
   ctx.expect((readText(paths.tracked) || '').includes('Escrito por el modo antiguo'), 'el modo antiguo no escribió el archivo del repositorio');
@@ -2069,7 +2108,8 @@ async function serveMain(h) {
       `  almacén:       ${run.paths.store}`,
       `  datos:         ${run.paths.dataRoot}`,
       `  registro:      ${s.logFile}`,
-      `  CLI:           HUELLAS_TEST_MODE=1 TMPDIR='${run.tmp}' HUELLAS_URL=${url} HUELLAS_STORE_DIR='${run.paths.store}' HUELLAS_TEST_DATA_DIR='${run.paths.dataRoot}' npm run docs -- list`,
+      // The CLI's test mode passes the server's gate: run from this worktree (never the main checkout), with this TMPDIR.
+      `  CLI:           cd '${ROOT}' && HUELLAS_TEST_MODE=1 TMPDIR='${run.tmp}' HUELLAS_URL=${url} HUELLAS_STORE_DIR='${run.paths.store}' HUELLAS_TEST_DATA_DIR='${run.paths.dataRoot}' npm run docs -- list`,
       '  Solo peticiones con scripts: nunca abras esta dirección en un navegador real (§18).',
       '',
     ].join('\n')

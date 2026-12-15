@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePathArg, formatPathArg, PathSyntaxError } from '../../src/sync/core/pathParse';
+import { diffField, diffLeaves } from '../../src/sync/core/leaves';
 import { pathKey, pathLabel } from '../../src/sync/core/paths';
 
 test('plan syntax (§6.4): every documented example', () => {
@@ -55,6 +56,65 @@ test('formatPathArg round-trips through parsePathArg', () => {
   }
 });
 
+test('the order paths (@order) parse in every printed form, rawClipsText included', () => {
+  for (const field of ['clips', 'references', 'rawClipsText']) {
+    const want = pathKey([field, '@order']);
+    for (const arg of [`${field}.@order`, `${field}/@order`, formatPathArg([field, '@order']), pathLabel([field, '@order'])]) {
+      assert.equal(pathKey(parsePathArg(arg)), want, arg);
+    }
+  }
+  // A line whose label is «@order» stays a line (the bracket form), never the order path.
+  assert.deepEqual(parsePathArg('rawClipsText["@order"]'), ['rawClipsText', { line: '@order' }]);
+});
+
+test('every path a diff journals prints in a form that parses back to the same path (history, restore, import)', () => {
+  const a = {
+    title: 'A',
+    promptConfig: { TEMA_VIDEO: 'x', 'clave con espacio': 'y' },
+    clipFaces: { 'a.mp4': ['f1'] },
+    clips: [
+      { id: 'c1', clipNumber: 1, videoPrompt: 'v1' },
+      { id: 'c2', clipNumber: 2, videoPrompt: 'v2' },
+      { id: 'c3', clipNumber: 3, videoPrompt: 'v3' },
+    ],
+    references: [
+      { id: 'ref-1', imageUrl: 'u1' },
+      { id: 'ref-2', imageUrl: 'u2' },
+    ],
+    rawClipsText: 'Cabecera\nImage 1: uno\nClip 1: uno\nImage 2: dos\nClip 2: dos\n',
+  };
+  const b = {
+    title: 'B',
+    promptConfig: { TEMA_VIDEO: 'z', 'clave con espacio': 'w' },
+    clipFaces: { 'a.mp4': ['f2'] },
+    clips: [
+      { id: 'c3', clipNumber: 3, videoPrompt: 'v3' },
+      { id: 'c2', clipNumber: 2, videoPrompt: 'v2' },
+      { id: 'c1', clipNumber: 1, videoPrompt: 'v1-b' },
+    ],
+    references: [
+      { id: 'ref-2', imageUrl: 'u2' },
+      { id: 'ref-1', imageUrl: 'u1-b' },
+    ],
+    // Two entries change places: the journal gets rawClipsText's own order path.
+    rawClipsText: 'Cabecera\nImage 2: dos\nClip 2: dos\nImage 1: uno cambiado\nClip 1: uno\n',
+  };
+  // A locked CapCut doc: two clips share a number (the second one is clips#34@2).
+  const dupA = { clips: [{ id: 'd1', clipNumber: 34, videoPrompt: 'x' }, { id: 'd2', clipNumber: 34, videoPrompt: 'y' }] };
+  const dupB = { clips: [{ id: 'd1', clipNumber: 34, videoPrompt: 'x' }, { id: 'd2', clipNumber: 34, videoPrompt: 'y2' }] };
+  const ops = [...diffLeaves(a, b), ...diffField('rawClipsText', a.rawClipsText, b.rawClipsText), ...diffLeaves(dupA, dupB)];
+  const keys = new Set(ops.map((op) => pathKey(op.p)));
+  for (const p of [['rawClipsText', '@order'], ['clips', '@order'], ['references', '@order'], ['clips', { n: 34, occ: 1 }, 'videoPrompt']]) {
+    assert.ok(keys.has(pathKey(p as any)), `the diff journals ${pathKey(p as any)}`);
+  }
+  for (const op of ops) {
+    const printed = formatPathArg(op.p);
+    assert.equal(pathKey(parsePathArg(printed)), pathKey(op.p), `formatPathArg: ${printed}`);
+    const label = pathLabel(op.p);
+    assert.equal(pathKey(parsePathArg(label)), pathKey(op.p), `pathLabel: ${label}`);
+  }
+});
+
 test('mistakes give a Spanish PathSyntaxError, never a wrong path', () => {
   for (const bad of [
     '',
@@ -63,6 +123,9 @@ test('mistakes give a Spanish PathSyntaxError, never a wrong path', () => {
     'topic.sub',
     'references.imageUrl',
     'rawClipsText.Image7',
+    'rawClipsText.@orderx',
+    'rawClipsText/@order/x',
+    'rawClipsText.',
     '[1,2]',
     '["clips",{"n":"12"}]',
     'clipFaces["a.mp4"',

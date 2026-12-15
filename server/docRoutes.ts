@@ -799,17 +799,27 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       throw err;
     }
     const applied: Record<string, Record<string, unknown>> = {};
-    const statuses = new Set<string>();
+    const docsBy = new Map<string, string[]>();
     for (const [doc, r] of Object.entries(results)) {
       applied[doc] = compactResult(r);
-      statuses.add(r.status);
+      docsBy.set(r.status, [...(docsBy.get(r.status) || []), doc]);
       if (r.status === 'applied') afterDirectCommit(r, ctx);
     }
     const extra = { copy, outcome, proposal: proposalAnswer, applied };
-    if (statuses.has('not-saved')) return fail(res, 503, 'not-saved', MSG_NOT_SAVED, extra);
-    if (statuses.has('unavailable')) return fail(res, 503, 'unavailable', MSG_UNAVAILABLE, extra);
-    if (statuses.has('rejected')) {
-      return fail(res, 409, 'conflict', 'Conflicto: algún valor cambió desde la propuesta; ese documental no se tocó.', extra);
+    // Each doc commits on its own, so a refusal can come with docs that did change (and go to GitHub): every answer
+    // names both sides.
+    const ids = (status: string) => (docsBy.get(status) || []).join(', ');
+    const appliedNote = docsBy.has('applied') ? ` Sí se aplicó (y se subirá a GitHub) en: ${ids('applied')}.` : ' Nada se aplicó.';
+    if (docsBy.has('not-saved')) {
+      const why = 'el diario no se pudo escribir (o las escrituras se pausaron); ahí nada cambió.';
+      return fail(res, 503, 'not-saved', `No se pudo guardar en ${ids('not-saved')}: ${why}${appliedNote}`, extra);
+    }
+    if (docsBy.has('unavailable')) {
+      return fail(res, 503, 'unavailable', `No disponible: ${ids('unavailable')} (su diario no se pudo leer); ahí nada cambió.${appliedNote}`, extra);
+    }
+    if (docsBy.has('rejected')) {
+      const why = 'alguna ruta no se pudo aplicar (sus conflictos y rutas omitidas van en applied); ese documental no se tocó.';
+      return fail(res, 409, 'conflict', `Conflicto en ${ids('rejected')}: ${why}${appliedNote}`, extra);
     }
     res.json({
       ok: true,

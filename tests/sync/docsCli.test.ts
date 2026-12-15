@@ -3,7 +3,9 @@
  * (HUELLAS_URL), a real temp store behind a LiveDocs-shaped stub (P1.3 design §17, §19 Set 3, §23.5): every command,
  * backup and undelete included (J25), each exit code; export-live's refusals and a real export with --mirror (J8);
  * backup with the server down copies data/live only once the store has been on, plus a newer tracked file (J5).
- * Nothing here talks to :4200 or touches the real store: every run has HUELLAS_URL, HUELLAS_STORE_DIR and --port set.
+ * Nothing here talks to :4200 or touches the real store: every run has HUELLAS_URL and HUELLAS_STORE_DIR set,
+ * export-live runs on test copies (HUELLAS_TEST_MODE=1 from a fake worktree, with --port), and the runs outside test
+ * mode that name a copy are refused before any store is read.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,6 +27,7 @@ import { DocTombstones } from '../../server/docTombstones.ts';
 import { DocBackups, namedBackupLabel } from '../../server/docBackups.ts';
 import { originMiddleware } from '../../server/docStore/origin.ts';
 import { registerDocRoutes, type DocRoutesLive } from '../../server/docRoutes.ts';
+import { TEST_TMP_MARKER } from '../../server/testMode.ts';
 
 setSha256Hex((t) => crypto.createHash('sha256').update(t, 'utf8').digest('hex'));
 
@@ -216,6 +219,32 @@ function gitRepo(): string {
   return dir;
 }
 
+/** One TMPDIR made for the test-mode runs of this file (with the marker), so tsx keeps one cache for all of them. */
+const markedTmp = path.join(scratch, 'tmp-marcado');
+fs.mkdirSync(markedTmp, { recursive: true });
+fs.writeFileSync(path.join(markedTmp, TEST_TMP_MARKER), '');
+
+/**
+ * A test copy as the E2E and the rehearsal lay it out (server/testMode.ts gate): the copy's store root and data files
+ * in one folder under the marked TMPDIR, and a fake worktree (its .git file names a fake main checkout, whose .git is
+ * a folder) as the working directory.
+ */
+function testCopy(name: string) {
+  const base = path.join(markedTmp, `${name}-${++dirSeq}`);
+  const root = path.join(base, 'copia');
+  const main = path.join(base, 'principal');
+  const worktree = path.join(main, '.claude', 'worktrees', name);
+  fs.mkdirSync(root, { recursive: true });
+  fs.mkdirSync(path.join(main, '.git', 'worktrees', name), { recursive: true });
+  fs.mkdirSync(worktree, { recursive: true });
+  fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${path.join(main, '.git', 'worktrees', name)}\n`);
+  const env = { HUELLAS_TEST_MODE: '1', TMPDIR: markedTmp, HUELLAS_TEST_DATA_DIR: root, HUELLAS_STORE_DIR: root };
+  return { base, root, main, worktree, env };
+}
+
+const sha256Of = (bytes: Buffer | string) => crypto.createHash('sha256').update(bytes).digest('hex');
+const exists = (p: string) => fs.existsSync(p);
+
 // ---------------------------------------------------------------------------------------------------------------
 
 test('list, get, history: output, --json and exit codes 0 / 1 / 3 / 4 / 5', async (t) => {
@@ -377,6 +406,8 @@ test('backup: through the route; with the server down the direct copy follows J5
   const a = await docs(['backup', 'antes-x'], { url: down, cwd: repo, env: { HUELLAS_STORE_DIR: storeRoot } });
   assert.equal(a.code, 0, a.stderr);
   assert.match(a.stderr, /copia directa/);
+  // F27: outside test mode the main checkout's server never uses another store root (J34); the copy says where it went.
+  assert.match(a.stderr, /aviso: HUELLAS_STORE_DIR=.* fuera del modo de prueba: la copia va a esa carpeta, no al almacén de siempre/);
   let files = backupsIn();
   assert.equal(files.length, 1);
   assert.match(files[0].name, /^\d{8}T\d{9}Z-antes-x\.json\.gz$/);
@@ -413,6 +444,7 @@ test('backup: through the route; with the server down the direct copy follows J5
   });
   assert.equal(legacyScript.code, 0, legacyScript.stderr);
   assert.match(legacyScript.stdout, /\[docs:backup\] 2 documentales -> .*-viejo\.json\.gz/);
+  assert.match(legacyScript.stderr, /\[docs:backup\] Aviso: HUELLAS_STORE_DIR=.* fuera del modo de prueba/);
   assert.equal(backupsIn().length, 2);
 });
 
@@ -464,112 +496,246 @@ test('import-foreign: store off → copy only (0); a proposal (0); --apply witho
   assert.equal(srv.store.peek('doc-b')!.topic, 'Paris');
 });
 
-test('export-live: --target required (3); the port answering (1); a real export with --mirror (0); after it lastWriter is legacy (2); relative paths', async (t) => {
+test('import-foreign --apply that changes one doc and not the other: exit 2, and the CLI says which doc changed (F30)', async (t) => {
   const srv = await makeServer();
   t.after(srv.close);
-  const root = freshDir('export-store');
+  const work = freshDir('parcial');
+  const fromFile = srv.store.readClones().map((d: any) => ({ ...d }));
+  fromFile.find((d: any) => d.id === 'doc-a').topic = 'DEL ARCHIVO';
+  fromFile.find((d: any) => d.id === 'doc-b').clips = [{ id: 'x5', clipNumber: 5, videoPrompt: 'del archivo' }];
+  const file = path.join(work, 'parcial.json');
+  fs.writeFileSync(file, JSON.stringify(fromFile, null, 2));
+  const at = (srv.clock.t + 500) / 1000;
+  fs.utimesSync(file, at, at);
+  // After the file was written the Mac gave doc-b its own clip 5: the file's clip cannot replace it, doc-a applies.
+  srv.clock.t += 60_000;
+  srv.edit('doc-b', (d) => (d.clips = [{ id: 'x5', clipNumber: 5, videoPrompt: 'en la Mac' }]));
+  const r = await docs(['import-foreign', file, '--apply', '--force', '--paths', 'topic', 'clips'], { url: srv.url });
+  assert.equal(r.code, 2, r.stderr);
+  assert.match(r.stdout, /Copia guardada: /);
+  assert.match(r.stdout, /^doc-a: aplicado \(rev \d+\)$/m);
+  assert.match(r.stdout, /^doc-b: no se aplicó/m);
+  assert.match(r.stdout, /omitida clips#5: element-replace-unsupported/);
+  assert.match(r.stderr, /doc-b/);
+  assert.match(r.stderr, /aplicó .*doc-a/);
+  assert.equal(srv.store.peek('doc-a')!.topic, 'DEL ARCHIVO');
+  assert.equal((srv.store.peek('doc-b') as any).clips[0].videoPrompt, 'en la Mac');
+  assert.equal(srv.calls.after.length, 1, "doc-a's push is scheduled");
+});
+
+test('get --json prints the shape the usage text documents (F31)', async (t) => {
+  const srv = await makeServer();
+  t.after(srv.close);
+  const help = await docs(['--help']);
+  assert.equal(help.code, 0);
+  const documented = /salvo get, que imprime \{([^}]+)\}/.exec(help.stdout);
+  assert.ok(documented, `the usage text documents get --json:\n${help.stdout}`);
+  const keys = documented[1].split(',').map((k) => k.trim());
+  const seen = new Set<string>();
+  for (const args of [['get', 'doc-a'], ['get', 'doc-a', 'topic'], ['get', 'doc-a', 'promptConfig.NO_EXISTE']]) {
+    const r = await docs([...args, '--json'], { url: srv.url });
+    assert.equal(r.code, 0, r.stderr);
+    const out = JSON.parse(r.stdout);
+    for (const k of Object.keys(out)) {
+      assert.ok(keys.includes(k), `${args.join(' ')} --json prints «${k}», which the usage text does not list`);
+      seen.add(k);
+    }
+  }
+  assert.deepEqual([...seen].sort(), [...keys].sort());
+});
+
+test('export-live on a test copy: --target required (3); the port answering (1); a real export with --mirror (0); a retry after a failed mirror (0); relative paths', async (t) => {
+  const srv = await makeServer();
+  t.after(srv.close);
+  const c = testCopy('export');
   const clock = { t: T0 };
-  const s = bootStore(root, clock);
+  const s = bootStore(c.root, clock);
   s.edit('doc-a', (d) => (d.topic = 'Roma exportada'));
   s.store.flushSync();
   const free = String(await closedPort());
-  const out = freshDir('export-out');
+  const run = (args: string[]) => docs(args, { url: `http://127.0.0.1:${free}`, cwd: c.worktree, env: c.env });
+  const out = path.join(c.base, 'salida');
   const target = path.join(out, 'data', 'documentaries.json');
   const mirror = path.join(out, 'docs', 'data', 'documentaries.json');
   fs.mkdirSync(path.dirname(mirror), { recursive: true });
   fs.writeFileSync(mirror, '["viejo espejo"]');
-  const common = ['--store-dir', root, '--live', s.projectionPath];
 
-  assert.equal((await docs(['export-live', '--store-dir', root, '--port', free])).code, 3);
-  const up = await docs(['export-live', '--target', target, '--port', String(srv.port), ...common]);
+  assert.equal((await run(['export-live', '--port', free])).code, 3);
+  const up = await run(['export-live', '--target', target, '--port', String(srv.port)]);
   assert.equal(up.code, 1);
   assert.match(up.stderr, /el servidor está encendido: apágalo antes de exportar/);
-  assert.equal(fs.existsSync(target), false);
-  assert.equal((await docs(['export-live', '--target', target, '--mirror', target, '--port', free, ...common])).code, 3);
+  assert.equal(exists(target), false);
+  assert.equal((await run(['export-live', '--target', target, '--mirror', target, '--port', free])).code, 3);
 
-  const ok = await docs(['export-live', '--target', target, '--mirror', mirror, '--port', free, '--json', ...common]);
+  const ok = await run(['export-live', '--target', target, '--mirror', mirror, '--port', free, '--json']);
   assert.equal(ok.code, 0, ok.stderr);
   const answer = JSON.parse(ok.stdout);
   assert.equal(answer.target, target);
   assert.equal(answer.mirror, mirror);
+  assert.equal(answer.live, s.projectionPath);
   assert.equal(answer.docs, 3);
-  assert.ok(answer.mirrorKeptCopy && fs.existsSync(answer.mirrorKeptCopy), 'the old mirror is kept in foreign/');
+  assert.ok(answer.mirrorKeptCopy && exists(answer.mirrorKeptCopy), 'the old mirror is kept in foreign/');
   assert.equal(zlib.gunzipSync(fs.readFileSync(answer.mirrorKeptCopy)).toString('utf8'), '["viejo espejo"]');
   const bytes = fs.readFileSync(target);
   assert.ok(bytes.equals(fs.readFileSync(mirror)), 'the mirror gets the same bytes');
   const exported = JSON.parse(bytes.toString('utf8'));
   assert.deepEqual(exported.map((d: any) => d.id).sort(), ['doc-a', 'doc-b', 'doc-c']);
   assert.equal(exported.find((d: any) => d.id === 'doc-a').topic, 'Roma exportada');
-  assert.equal(answer.hash, crypto.createHash('sha256').update(bytes).digest('hex'));
+  assert.equal(answer.hash, sha256Of(bytes));
 
-  // exportLive records the export as the legacy writer's base: a second run is refused like after an off period.
-  const again = await docs(['export-live', '--target', target, '--port', free, ...common]);
-  assert.equal(again.code, 2);
-  assert.match(again.stderr, /usa data\/live: el modo antiguo guardó cambios/);
-  assert.equal((await docs(['export-live', '--target', target, '--port', free, '--store-dir', freshDir('empty')])).code, 1, 'no meta.json');
+  // F07: an export wrote no legacy edits, so it can be run again (the runbook's step 6 re-checked, or retried).
+  const again = await run(['export-live', '--target', target, '--mirror', mirror, '--port', free]);
+  assert.equal(again.code, 0, again.stderr);
+  assert.ok(fs.readFileSync(target).equals(bytes));
+  // A mirror that cannot be written (its folder is a file): exit 1 after the target was written; the retry with a
+  // good mirror is not refused.
+  const blocked = path.join(out, 'no-es-carpeta');
+  fs.writeFileSync(blocked, 'x');
+  const badMirror = await run(['export-live', '--target', target, '--mirror', path.join(blocked, 'documentaries.json'), '--port', free]);
+  assert.equal(badMirror.code, 1);
+  assert.match(badMirror.stderr, /no se pudo escribir el espejo/);
+  const retry = await run(['export-live', '--target', target, '--mirror', mirror, '--port', free]);
+  assert.equal(retry.code, 0, retry.stderr);
+  assert.equal((await run(['export-live', '--target', target, '--port', free, '--store-dir', path.join(c.base, 'vacio')])).code, 1, 'no meta.json');
 
-  // Relative paths resolve against the main checkout (git), whatever the working directory inside it.
-  const repo = gitRepo();
-  const root2 = freshDir('export-store-2');
-  bootStore(root2, { t: T0 }).store.flushSync();
-  fs.mkdirSync(path.join(repo, 'sub'), { recursive: true });
-  const rel = await docs(
-    ['export-live', '--target', 'data/documentaries.json', '--mirror', 'docs/data/documentaries.json', '--port', free, '--store-dir', root2],
-    { cwd: path.join(repo, 'sub') }
-  );
+  // Relative paths resolve against the copy's data root (HUELLAS_TEST_DATA_DIR), never the main checkout.
+  const rel = await run(['export-live', '--target', 'data/documentaries.json', '--mirror', 'docs/data/documentaries.json', '--port', free]);
   assert.equal(rel.code, 0, rel.stderr);
-  assert.match(rel.stdout, /Exportado: .*data\/documentaries\.json/);
-  const relTarget = fs.readFileSync(path.join(repo, 'data', 'documentaries.json'));
-  assert.ok(relTarget.equals(fs.readFileSync(path.join(repo, 'docs', 'data', 'documentaries.json'))));
-  assert.equal(JSON.parse(relTarget.toString('utf8')).length, 3);
+  const relTarget = fs.readFileSync(path.join(c.root, 'data', 'documentaries.json'));
+  assert.ok(relTarget.equals(fs.readFileSync(path.join(c.root, 'docs', 'data', 'documentaries.json'))));
+  assert.equal(JSON.parse(relTarget.toString('utf8')).find((d: any) => d.id === 'doc-a').topic, 'Roma exportada');
+  assert.equal(exists(path.join(c.main, 'data')), false, 'nothing in the main checkout');
 });
 
-test('test mode (E2E, rehearsal): refuses without the copy\'s URL or store root; backup and export-live use the copy\'s data files', async () => {
-  // Same layout as a test-mode server: the copy's data files and its store root in one temp folder.
-  const root = freshDir('test-mode');
-  const s = bootStore(root, { t: T0 });
+test('export-live J8 (F07): refused only while data/live holds legacy edits the store never wrote (or is missing)', async () => {
+  const c = testCopy('j8');
+  const s = bootStore(c.root, { t: T0 });
+  s.edit('doc-b', (d) => (d.topic = 'Paris 2'));
+  s.store.flushSync();
+  const free = String(await closedPort());
+  const run = (args: string[]) => docs(args, { url: `http://127.0.0.1:${free}`, cwd: c.worktree, env: c.env });
+  const target = path.join(c.base, 'salida', 'documentaries.json');
+  const metaOf = () => JSON.parse(fs.readFileSync(path.join(s.storeDir, 'meta.json'), 'utf8'));
+  const storeOpts = { storeDir: s.storeDir, projectionPath: s.projectionPath, now: () => T0 + 60_000 } as any;
+
+  // An `off` boot that wrote nothing (or an earlier export): lastWriter is legacy, data/live is still a projection the
+  // store wrote. Exporting loses nothing.
+  assert.ok(DocStore.adoptLiveAsLegacyBase(storeOpts), 'data/live is in the ring');
+  assert.equal(metaOf().lastWriter, 'legacy');
+  const known = await run(['export-live', '--target', target, '--port', free]);
+  assert.equal(known.code, 0, known.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(target, 'utf8')).find((d: any) => d.id === 'doc-b').topic, 'Paris 2');
+
+  // The legacy writer then saved an edit in data/live: its sha256 is not in the ring, so the export would lose it.
+  const list = JSON.parse(fs.readFileSync(s.projectionPath, 'utf8'));
+  list.find((d: any) => d.id === 'doc-a').topic = 'Escrito por el modo antiguo';
+  fs.writeFileSync(s.projectionPath, JSON.stringify(list, null, 2));
+  if (!metaOf().legacyBase) DocStore.adoptLiveAsLegacyBase(storeOpts);
+  DocStore.markLegacyWrite(s.storeDir, T0 + 120_000);
+  assert.ok(!metaOf().projectionHashes.some((r: any) => r.hash === sha256Of(fs.readFileSync(s.projectionPath))));
+  const before = fs.readFileSync(target);
+  const legacy = await run(['export-live', '--target', target, '--port', free]);
+  assert.equal(legacy.code, 2);
+  assert.match(legacy.stderr, /usa data\/live: el modo antiguo guardó cambios/);
+  assert.ok(fs.readFileSync(target).equals(before), 'the target is not touched');
+
+  // lastWriter legacy and no data/live at all (moved away, or a wrong --live): refused too.
+  fs.renameSync(s.projectionPath, `${s.projectionPath}.apartado`);
+  const missing = await run(['export-live', '--target', target, '--port', free]);
+  assert.equal(missing.code, 2);
+  assert.match(missing.stderr, /no se encuentra/);
+});
+
+test('export-live outside test mode only works on the live installation: a copy\'s --store-dir, --port or HUELLAS_STORE_DIR is refused before anything is read (F12, F27)', async () => {
+  // A booted copy store that WOULD export, and a git repo standing in for the main checkout.
+  const copy = freshDir('copia-ensayo');
+  bootStore(copy, { t: T0 }).store.flushSync();
+  const repo = gitRepo();
+  const free = String(await closedPort());
+  const relTargets = ['--target', 'data/documentaries.json', '--mirror', 'docs/data/documentaries.json'];
+  const untouched = () => assert.equal(exists(path.join(repo, 'data')) || exists(path.join(repo, 'docs')), false, 'the main checkout is untouched');
+
+  // F12: the rehearsal's --store-dir and --port typed without test mode (relative targets resolve to the main checkout).
+  const viaFlags = await docs(['export-live', ...relTargets, '--store-dir', copy, '--port', free], { cwd: repo });
+  assert.equal(viaFlags.code, 3);
+  assert.match(viaFlags.stderr, /modo de prueba/);
+  untouched();
+  // F27: the copy's HUELLAS_STORE_DIR left in the environment without HUELLAS_TEST_MODE=1.
+  const viaEnv = await docs(['export-live', ...relTargets, '--port', free], { cwd: repo, env: { HUELLAS_STORE_DIR: copy } });
+  assert.equal(viaEnv.code, 3);
+  assert.match(viaEnv.stderr, /HUELLAS_STORE_DIR/);
+  untouched();
+  // ... or HUELLAS_TEST_MODE written with another value: never silently a run on the real data.
+  const fuzzy = await docs(['export-live', ...relTargets, '--port', free], { cwd: repo, env: { HUELLAS_TEST_MODE: 'true', HUELLAS_STORE_DIR: copy } });
+  assert.equal(fuzzy.code, 3);
+  assert.match(fuzzy.stderr, /HUELLAS_TEST_MODE=true/);
+  untouched();
+});
+
+test('test mode (E2E, rehearsal): the server\'s gate (a worktree, a marked TMPDIR holding the store and data dirs); backup and export-live use the copy\'s data files; the main checkout is never written (F10)', async () => {
+  const c = testCopy('ensayo');
+  const s = bootStore(c.root, { t: T0 });
   s.edit('doc-b', (d) => (d.topic = 'Paris copia'));
   s.store.flushSync();
   const free = String(await closedPort());
-  const copyEnv = { HUELLAS_TEST_MODE: '1', HUELLAS_TEST_DATA_DIR: root, HUELLAS_STORE_DIR: root };
+  const url = `http://127.0.0.1:${free}`;
+  const inCopy = (args: string[], env: Record<string, string> = c.env) => docs(args, { url, cwd: c.worktree, env });
 
-  // `get` without an id never reaches the network: the test-mode check answers first.
-  const noUrl = await docs(['get'], { env: copyEnv });
+  // `get` without an id never reaches the network: the test-mode checks answer first.
+  const noUrl = await docs(['get'], { cwd: c.worktree, env: c.env });
   assert.equal(noUrl.code, 3);
   assert.match(noUrl.stderr, /modo de prueba: HUELLAS_URL debe apuntar a la copia/);
-  const noStore = await docs(['get'], { url: `http://127.0.0.1:${free}`, env: { ...copyEnv, HUELLAS_STORE_DIR: '' } });
+  const noStore = await inCopy(['get'], { ...c.env, HUELLAS_STORE_DIR: '' });
   assert.equal(noStore.code, 3);
   assert.match(noStore.stderr, /falta HUELLAS_STORE_DIR/);
+  const badTmp = await inCopy(['get'], { ...c.env, TMPDIR: freshDir('sin-marca') });
+  assert.equal(badTmp.code, 3);
+  assert.match(badTmp.stderr, /TMPDIR no tiene el archivo/);
+  const storeOutside = await inCopy(['get'], { ...c.env, HUELLAS_STORE_DIR: freshDir('fuera-de-tmpdir') });
+  assert.equal(storeOutside.code, 3);
+  assert.match(storeOutside.stderr, /HUELLAS_STORE_DIR debe estar dentro de TMPDIR/);
+
+  // F10: from the main checkout itself (npm run puts the working directory there) without HUELLAS_TEST_DATA_DIR, the
+  // relative targets would be the main checkout's live files. Refused before anything is read or written; an
+  // absolute target into it, or a server-down backup from it, too.
+  const repo = gitRepo();
+  const noDataDir: Record<string, string> = { ...c.env };
+  delete noDataDir.HUELLAS_TEST_DATA_DIR;
+  const metaBytes = () => fs.readFileSync(path.join(s.storeDir, 'meta.json'));
+  const metaBefore = metaBytes();
+  const fromMain = await docs(['export-live', '--target', 'data/documentaries.json', '--mirror', 'docs/data/documentaries.json', '--port', free], {
+    url,
+    cwd: repo,
+    env: noDataDir,
+  });
+  assert.equal(fromMain.code, 3);
+  assert.match(fromMain.stderr, /no es un worktree/);
+  const absIntoMain = await docs(['export-live', '--target', path.join(repo, 'data', 'documentaries.json'), '--port', free], { url, cwd: repo, env: c.env });
+  assert.equal(absIntoMain.code, 3);
+  assert.equal((await docs(['backup', 'ensayo'], { url, cwd: repo, env: noDataDir })).code, 3);
+  assert.equal(exists(path.join(repo, 'data')) || exists(path.join(repo, 'docs')), false, 'the main checkout is untouched');
+  assert.ok(metaBytes().equals(metaBefore), "the copy's store is untouched");
 
   // The server is down: the direct copy takes the copy's data/live (its store has meta.json), not the main checkout.
-  const backup = await docs(['backup', 'ensayo', '--json'], { url: `http://127.0.0.1:${free}`, env: copyEnv });
+  const backup = await inCopy(['backup', 'ensayo', '--json']);
   assert.equal(backup.code, 0, backup.stderr);
+  assert.doesNotMatch(backup.stderr, /fuera del modo de prueba/, 'in test mode HUELLAS_STORE_DIR is the store root');
   const b = JSON.parse(backup.stdout);
-  assert.equal(b.checkout, root);
-  assert.deepEqual(b.copies.map((c: any) => [c.kind, c.source]), [['live', s.projectionPath]]);
-  assert.equal(path.dirname(b.copies[0].file), path.join(root, 'doc-backups'));
+  assert.equal(b.checkout, c.root);
+  assert.deepEqual(b.copies.map((x: any) => [x.kind, x.source]), [['live', s.projectionPath]]);
+  assert.equal(path.dirname(b.copies[0].file), path.join(c.root, 'doc-backups'));
 
-  // The fs hard guard of test mode: a target inside the main checkout of the working directory's worktree is refused
-  // (here a fake worktree whose main checkout is a temp folder), and nothing is written.
-  const fakeMain = freshDir('fake-main');
-  const fakeWorktree = freshDir('fake-worktree');
-  fs.writeFileSync(path.join(fakeWorktree, '.git'), `gitdir: ${path.join(fakeMain, '.git', 'worktrees', 'x')}\n`);
-  const blocked = await docs(['export-live', '--target', path.join(fakeMain, 'data', 'documentaries.json'), '--port', free], {
-    url: `http://127.0.0.1:${free}`,
-    cwd: fakeWorktree,
-    env: copyEnv,
-  });
+  // From the worktree, a target inside its main checkout is refused (the fs guard's roots) before the store is opened.
+  const blocked = await inCopy(['export-live', '--target', path.join(c.main, 'data', 'documentaries.json'), '--port', free]);
   assert.equal(blocked.code, 1);
-  assert.match(blocked.stderr, /no se pudo exportar: .*escritura bloqueada/);
-  assert.equal(fs.existsSync(path.join(fakeMain, 'data')), false);
+  assert.match(blocked.stderr, /escritura bloqueada/);
+  assert.equal(exists(path.join(c.main, 'data')), false);
+  assert.ok(metaBytes().equals(metaBefore), "the copy's meta.json is not touched by a refused export");
 
   // Relative export targets resolve against the copy's data root.
-  const exp = await docs(['export-live', '--target', 'data/documentaries.json', '--mirror', 'docs/data/documentaries.json', '--port', free], {
-    url: `http://127.0.0.1:${free}`,
-    env: copyEnv,
-  });
+  const exp = await inCopy(['export-live', '--target', 'data/documentaries.json', '--mirror', 'docs/data/documentaries.json', '--port', free]);
   assert.equal(exp.code, 0, exp.stderr);
-  const exported = fs.readFileSync(path.join(root, 'data', 'documentaries.json'));
-  assert.ok(exported.equals(fs.readFileSync(path.join(root, 'docs', 'data', 'documentaries.json'))));
+  const exported = fs.readFileSync(path.join(c.root, 'data', 'documentaries.json'));
+  assert.ok(exported.equals(fs.readFileSync(path.join(c.root, 'docs', 'data', 'documentaries.json'))));
   assert.equal(JSON.parse(exported.toString('utf8')).find((d: any) => d.id === 'doc-b').topic, 'Paris copia');
 });

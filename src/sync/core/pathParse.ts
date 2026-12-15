@@ -7,6 +7,7 @@
  * - history labels:  what pathLabel() prints, so a path copied from `history` works as is:
  *                    promptConfig/TEMA_VIDEO · clips[#12]/videoPrompt · clips[#34·1]/timeRange (·1 = 0-based occ)
  *                    · references[ref-1]/imageUrl · rawClipsText[Image 7]
+ * - order paths:     clips.@order · references.@order · rawClipsText.@order (or with «/»)
  * - raw JSON array:  ["clips",{"n":12},"videoPrompt"]
  * Map keys (promptConfig, timelineSettings, capcutImport, clipFaces) are whole values: after `.` or `/` the rest of
  * the argument is the key, so clipFaces.a.mp4 also works.
@@ -151,7 +152,13 @@ export function parsePathArg(raw: string): Path {
   }
 
   if (field === RAW_CLIPS_FIELD) {
-    if (input[i] !== '[') fail(input, 'una línea se escribe rawClipsText["Image 7"]');
+    // The order of the entries (a reorder journals [rawClipsText, @order]; history prints it rawClipsText.@order).
+    const afterSeparator = skipSeparator(input, i);
+    if (afterSeparator > i && input.slice(afterSeparator) === ORDER_SEGMENT) {
+      path.push(ORDER_SEGMENT);
+      return path;
+    }
+    if (input[i] !== '[') fail(input, 'una línea se escribe rawClipsText["Image 7"] (y su orden rawClipsText.@order)');
     const { inner, next } = readBracket(input, i);
     if (!inner.trim()) fail(input, 'la etiqueta de la línea está vacía');
     if (next !== input.length) fail(input, `sobra «${input.slice(next)}»`);
