@@ -124,7 +124,15 @@ test('G08: refused PATCH attempts (4xx) take their own-push entries back, by com
   const live = onLive(f);
   live.recordPushedHead('C0', 'B0', live.seq()); // the push that landed: main is on it
   const seq0 = f.readMeta().ownMainPushes[0].seq;
-  for (let i = 1; i <= 600; i++) {
+  // 595 refused attempts on the ring itself, without a durable meta save each (thousands of small writes slow every
+  // test run that shares the Mac): each recorded before its PATCH, taken back after the 4xx ...
+  const store = live.store!;
+  for (let i = 1; i <= 595; i++) {
+    store.recordMainPush(`C${i}`, `B${i}`, live.seq());
+    assert.equal(store.forgetMainPush(`C${i}`), true);
+  }
+  // ... and the last five as server.ts makes them, through LiveDocs (each saved at once)
+  for (let i = 596; i <= 600; i++) {
     live.recordPushedHead(`C${i}`, `B${i}`, live.seq()); // recorded before the PATCH is awaited
     live.forgetRefusedPush(`C${i}`); // 422, 409, 403 or 404: the ref did not move
   }
@@ -164,8 +172,15 @@ test('G08: a 5xx or a thrown fetch keeps the entry; the own head main is on move
   assert.deepEqual(f.readMeta().ownMainPushes[0], { commit: 'C0', blob: 'B0', seq: seq0 }, 'saved at once');
   assert.deepEqual(f.readMeta().ownMainPushes.map((r: any) => r.commit), ['C0', 'C1']);
   assert.equal(live.isOwnPushBlob('B1'), true, 'the kept entry is still own');
-  // A long 5xx storm: every attempt finds main on B0 first, then records its own entry, which stays.
-  for (let i = 2; i <= 600; i++) {
+  // A long 5xx storm: every attempt finds main on B0 first, then records its own entry, which stays. On the ring itself
+  // without a meta save each (as above) ...
+  const store = live.store!;
+  for (let i = 2; i <= 595; i++) {
+    store.moveMainPushToFront('B0');
+    store.recordMainPush(`C${i}`, `B${i}`, live.seq());
+  }
+  // ... and the last five through LiveDocs, as server.ts calls it (each saved at once)
+  for (let i = 596; i <= 600; i++) {
     live.noteOwnMainHead('B0');
     live.recordPushedHead(`C${i}`, `B${i}`, live.seq());
   }

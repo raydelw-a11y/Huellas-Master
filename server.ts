@@ -3324,6 +3324,9 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
       try {
         const { latestCommitSha, baseTreeSha, remoteList, remoteRawText, remoteTtsFiles, remoteUnreadable, dataBlobSha } =
           await fetchRemoteDocsBlobFromTree(token, headers);
+        // G02 (`on`): main's kept copy of a doc that is back but could not be merged at its boot goes in before this
+        // attempt reads the list (while it still cannot, pushListFor below carries main's copy of that doc)
+        liveDocs.retryMainCopies();
         const latestLocalList = readDocumentaries();
         if (remoteUnreadable && latestLocalList.length === 0) {
           // Never replace a broken GitHub file with an empty list.
@@ -3358,7 +3361,8 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           liveDocs.recordMainPull(latestCommitSha, dataBlobSha, liveDocs.seq());
         }
         // J6 (R77, R101, `on`): an unavailable doc goes up as main's copy (when not older) or as its last good bytes; with
-        // neither, the push waits (its pending marker then ages into github-push-failing, §13). Legacy: the same list.
+        // neither, the push waits (its pending marker then ages into github-push-failing, §13). G02: a doc that is back
+        // while main's kept copy of it waits to be merged goes up as main's copy too. Legacy: the same list.
         const pushPlan = liveDocs.pushListFor(mergedList, Array.isArray(remoteList) ? remoteList : null);
         if (pushPlan.mustPause) {
           return {
@@ -41635,7 +41639,9 @@ async function bootstrap() {
   }
   // G02 (option 2, `on` only): main's newer copies of docs that were unavailable, kept by that episode's pushes and
   // pulls, are merged into the docs that are back (a pull's rules for one doc) before the server listens, so no write
-  // can stamp the old copy over them first. Never throws; a copy that cannot be applied waits for the next boot.
+  // can stamp the old copy over them first. Never throws; a copy this boot cannot apply (writes paused, a refused write)
+  // is merged before the first write or push that can take it (liveDocs.retryMainCopies), and the pushes carry main's
+  // copy of that doc meanwhile.
   if (liveDocs.storeOn) liveDocs.applyMainCopies((local, mainCopy) => mergeMainCopyAsPull(local, mainCopy));
 
   const httpServer = http.createServer(app);

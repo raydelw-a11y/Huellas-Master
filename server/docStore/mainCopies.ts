@@ -5,7 +5,10 @@
  * pushes carry main's copy instead of the last good bytes. The Mac's pushes stay its own (I6), so once one of them is
  * main's head nothing would ever merge that copy into the store again. The copy is therefore kept here, one file per
  * doc (doc-store/main-copies/<docId>.json, outside meta.json: a doc can be megabytes), and the first boot that finds
- * the doc again merges it in with a pull's rules (LiveDocs.applyMainCopies).
+ * the doc again merges it in with a pull's rules (LiveDocs.applyMainCopies). A copy that boot could not merge (writes
+ * paused, a refused write, a failed merge) is merged before the next write or push (LiveDocs.retryMainCopies), and
+ * until then the pushes carry main's copy of that doc, never the store's older one (LiveDocs.pushListFor). A copy kept
+ * before the store's first boot belongs to a retired store (§21) and is dropped, never merged.
  *
  * A record is `{docId, commit, blob, savedAt, doc}`: the head of main the copy was read from, that head's data blob,
  * when it was kept, and main's doc exactly as pushed or as the pull left it out. Written atomically and fsynced
@@ -42,6 +45,17 @@ export interface MainCopyEntry {
 
 export type MainCopySave = 'saved' | 'kept';
 
+/** A pull's merge of one doc (server.ts mergeMainCopyAsPull): the store's doc (undefined: none) and main's kept copy. */
+export type MainCopyMerge = (local: any | undefined, mainCopy: any) => any;
+
+/** What a pass over the kept copies did (LiveDocs.applyMainCopies at boot, retryMainCopies at runtime). */
+export interface MainCopiesResult {
+  applied: string[];
+  kept: string[];
+  dropped: string[];
+  failed: string[];
+}
+
 function msOf(iso: unknown): number {
   const n = Date.parse(String(iso || ''));
   return Number.isFinite(n) ? n : 0;
@@ -55,6 +69,8 @@ function isRecord(v: any, docId: string): v is MainCopyRecord {
     typeof v.commit === 'string' &&
     typeof v.blob === 'string' &&
     typeof v.savedAt === 'string' &&
+    // a real date: the boot compares it with the store's first boot (§21: a retired store's copies are dropped)
+    Number.isFinite(Date.parse(v.savedAt)) &&
     !!v.doc &&
     typeof v.doc === 'object' &&
     !Array.isArray(v.doc) &&

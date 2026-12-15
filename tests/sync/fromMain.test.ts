@@ -1,7 +1,9 @@
 /**
  * G02 option 2 (P1.3 review 3, github-1 and github-2): while a doc is unavailable the Mac's pushes stay its own (I6 holds
  * for the whole episode), main's newer copy of that doc is kept apart in doc-store/main-copies/, and the first boot that
- * finds the doc again merges it in with a pull's rules for one doc before anything can write it.
+ * finds the doc again merges it in with a pull's rules for one doc before anything can write it. A copy that boot cannot
+ * merge (writes paused, a refused write) goes in before the first write or push that can take it, and the pushes carry
+ * main's copy of that doc meanwhile; a copy kept by a retired store is never merged (§21).
  *
  * server.ts is never imported (§19): its push and pull branches are reduced here to what decides these cases (I6, the
  * J6 drop, the records), and the pull merge of one doc to LWW on updatedAt plus mergeServerDocObjects' fill-if-empty of
@@ -51,8 +53,10 @@ function mergeLists(local: any[], remote: any[]): any[] {
   return [...byId.values()];
 }
 
-/** server.ts's push branch as far as these cases go: I6, the CAS merge (J6 drop), the records, the pushed head. */
+/** server.ts's push branch as far as these cases go: the kept copies' retry, I6, the CAS merge (J6 drop), the records,
+ *  the pushed head. */
 function macPush(live: LiveDocs, main: Head, n: number): Head {
+  live.retryMainCopies(); // each attempt, before the list is read
   const ownHead = live.isOwnPushBlob(main.blob);
   if (ownHead) live.noteOwnMainHead(main.blob);
   let merged = live.readClones();
@@ -117,6 +121,39 @@ function pagesHead(live: LiveDocs, commit = 'P1'): Head {
   const c = list.find((d: any) => d.id === 'doc-c');
   Object.assign(c, { topic: 'Lima EDITADA EN PAGES', pinnedComment: 'Comentario desde Pages', updatedAt: PAGES_AT });
   return { commit, blob: `blob-${commit}`, list };
+}
+
+/** An I/O error on a journal append (the store degrades; no ballast involved). */
+function eio(file: string): NodeJS.ErrnoException {
+  const err = new Error(`EIO: i/o error, write '${file}'`) as NodeJS.ErrnoException;
+  err.code = 'EIO';
+  return err;
+}
+
+/** The episode up to the repair: main's copy of doc-c kept from the Pages head P1, and the Mac's own push C1 on main. */
+function episodeThenRepair(): { f: F; c1: Head } {
+  const { f, live, repair } = unavailableDocC();
+  const p1 = pagesHead(live);
+  assert.equal(macPull(live, p1), true);
+  f.advance(MIN);
+  const c1 = macPush(live, p1, 1);
+  assert.equal(c1.list.find((d) => d.id === 'doc-c').topic, 'Lima EDITADA EN PAGES');
+  repair();
+  return { f, c1 };
+}
+
+/** The repair boot with writes paused: the kept copy cannot be merged yet. */
+function pausedRepairBoot(): { f: F; c1: Head; live: LiveDocs } {
+  const { f, c1 } = episodeThenRepair();
+  f.setConfig({ docStore: 'on', storeWrites: 'paused' });
+  f.advance(MIN);
+  const live = f.make();
+  live.bootSync();
+  assert.deepEqual(live.store!.unavailableDocs(), []);
+  assert.deepEqual(live.applyMainCopies(pullMerge), { applied: [], kept: [], dropped: [], failed: ['doc-c'] });
+  assert.equal(live.store!.peek('doc-c')?.topic, 'Lima', 'not merged while paused');
+  assert.ok(fs.existsSync(recordFile(f)));
+  return { f, c1, live };
 }
 
 function recordFile(f: F, id = 'doc-c') {
@@ -330,6 +367,114 @@ test('G02: a copy is written atomically (a failed write leaves nothing); an unre
   assert.deepEqual(next.applyMainCopies(pullMerge), { applied: ['doc-c'], kept: [], dropped: [], failed: ['doc-a'] });
   assert.equal(next.store!.peek('doc-c')?.topic, 'Lima EDITADA EN PAGES');
   assert.ok(fs.existsSync(path.join(dir, `${encodeURIComponent('doc-a')}.json`)), 'the unreadable copy stays');
+});
+
+test('G02 (review 3): a copy the repair boot could not merge (writes paused) goes in when writes resume, before the first write; until then a push carries main\'s copy', () => {
+  const { f, c1, live } = pausedRepairBoot();
+  assert.ok(f.logs.some((m) => m.includes('doc-c: escrituras en pausa: su copia de main guardada se fusionará al reanudarlas')));
+  // While it waits, a push (none runs while paused) would carry main's copy of doc-c, never the store's older one.
+  const held = live.pushListFor(live.readClones(), c1.list).list.find((d) => d.id === 'doc-c');
+  assert.equal(held.topic, 'Lima EDITADA EN PAGES');
+  // The owner resumes writes and an agent saves another doc: the kept copy goes in first, as a pull of P1.
+  f.setConfig({ docStore: 'on' });
+  f.advance(MIN);
+  macWrite(f, live, 'doc-a', { title: 'Escritura tras reanudar' });
+  const c = live.store!.peek('doc-c')!;
+  assert.equal(c.topic, 'Lima EDITADA EN PAGES', 'merged before the first write after the unpause');
+  assert.equal(c.pinnedComment, 'Comentario desde Pages');
+  assert.equal(fs.existsSync(recordFile(f)), false, 'the kept copy is gone once merged');
+  assert.deepEqual(live.store!.history('doc-c', { limit: 1 })[0].origin, { kind: 'github-pages', actor: 'server:github-pull', commit: 'P1' });
+  // The push that write schedules starts from the Mac's own head (I6: nothing merged back) and carries the Pages values.
+  const c2 = macPush(live, c1, 2);
+  const pushedC = c2.list.find((d) => d.id === 'doc-c');
+  assert.equal(pushedC.topic, 'Lima EDITADA EN PAGES');
+  assert.equal(pushedC.pinnedComment, 'Comentario desde Pages');
+  assert.equal(c2.list.find((d) => d.id === 'doc-a').title, 'Escritura tras reanudar');
+});
+
+test('G02 (review 3): after a paused repair boot, the first write once writes resume can be to the repaired doc itself: it lands on main\'s merged copy', () => {
+  const { f, c1, live } = pausedRepairBoot();
+  f.setConfig({ docStore: 'on' });
+  f.advance(MIN);
+  macWrite(f, live, 'doc-c', { title: 'Primera escritura tras reanudar' });
+  const c = live.store!.peek('doc-c')!;
+  assert.equal(c.topic, 'Lima EDITADA EN PAGES', 'the Pages topic survives the first write (the old copy never wins by LWW)');
+  assert.equal(c.pinnedComment, 'Comentario desde Pages');
+  assert.equal(c.title, 'Primera escritura tras reanudar');
+  assert.equal(fs.existsSync(recordFile(f)), false);
+  const pushedC = macPush(live, c1, 2).list.find((d) => d.id === 'doc-c');
+  assert.equal(pushedC.topic, 'Lima EDITADA EN PAGES');
+  assert.equal(pushedC.title, 'Primera escritura tras reanudar');
+});
+
+test('G02 (review 3): a copy whose merge write the repair boot could not save is merged by the next push attempt; until then the pushes carry main\'s copy, never the store\'s', () => {
+  const { f, c1 } = episodeThenRepair();
+  f.advance(MIN);
+  const live = f.make();
+  live.bootSync();
+  // The journal refuses appends during the boot's merge (the store degrades): the copy stays.
+  const journal = `${path.sep}journal${path.sep}`;
+  setFsFaultInjector((op, p) => {
+    if (op === 'append' && p.includes(journal)) throw eio(p);
+  });
+  let c2: Head;
+  try {
+    assert.deepEqual(live.applyMainCopies(pullMerge), { applied: [], kept: [], dropped: [], failed: ['doc-c'] });
+    assert.ok(f.logs.some((m) => m.includes('doc-c: no se pudo guardar su copia de main guardada (commit P1)')));
+    // A push while it still cannot be saved: its retry fails again (logged once), and the push holds main's copy.
+    f.advance(MIN);
+    c2 = macPush(live, c1, 2);
+    assert.equal(c2.list.find((d) => d.id === 'doc-c').topic, 'Lima EDITADA EN PAGES', 'main keeps the Pages edit');
+    assert.equal(c2.list.find((d) => d.id === 'doc-c').pinnedComment, 'Comentario desde Pages');
+    assert.equal(f.logs.filter((m) => m.includes('doc-c: no se pudo guardar su copia de main guardada')).length, 1);
+    assert.equal(f.logs.filter((m) => m.includes('doc-c: su copia de main guardada aún no se ha fusionado')).length, 1);
+    // The held copy is the newer of main's current one and the kept one.
+    const newer = { ...c1.list.find((d) => d.id === 'doc-c'), topic: 'Lima otra vez en Pages', updatedAt: '2026-12-14T21:00:00.000Z' };
+    const others = c1.list.filter((d) => d.id !== 'doc-c');
+    assert.equal(live.pushListFor(live.readClones(), [...others, newer]).list.find((d) => d.id === 'doc-c').topic, 'Lima otra vez en Pages');
+    const older = { ...newer, topic: 'Lima vieja en main', updatedAt: '2026-12-11T00:00:00.000Z' };
+    assert.equal(live.pushListFor(live.readClones(), [...others, older]).list.find((d) => d.id === 'doc-c').topic, 'Lima EDITADA EN PAGES');
+    assert.equal(live.pushListFor(live.readClones(), null).list.find((d) => d.id === 'doc-c').topic, 'Lima EDITADA EN PAGES');
+    assert.equal(live.store!.peek('doc-c')?.topic, 'Lima');
+  } finally {
+    setFsFaultInjector(null);
+  }
+  // The disk is back: the next push attempt merges the copy before it reads the list.
+  f.advance(MIN);
+  const c3 = macPush(live, c2!, 3);
+  assert.equal(live.store!.peek('doc-c')?.topic, 'Lima EDITADA EN PAGES');
+  assert.equal(fs.existsSync(recordFile(f)), false);
+  assert.equal(c3.list.find((d) => d.id === 'doc-c').topic, 'Lima EDITADA EN PAGES');
+  assert.deepEqual(live.store!.history('doc-c', { limit: 1 })[0].origin, { kind: 'github-pages', actor: 'server:github-pull', commit: 'P1' });
+  assert.ok(f.logs.some((m) => m.includes('doc-c vuelve a estar disponible: se fusionó su copia de main guardada (commit P1')));
+});
+
+test('G02 (review 3): a copy kept by a store retired since (§21 step 7 without main-copies/) is dropped at the new store\'s first boot, never merged or pushed', () => {
+  const { f, live } = unavailableDocC();
+  assert.equal(macPull(live, pagesHead(live)), true);
+  assert.ok(fs.existsSync(recordFile(f)));
+  // The retire step moves meta.json, meta.json.bak, docs/, journal/ and blobs/ (and data/live to foreign/), not the copy.
+  f.advance(MIN);
+  const retired = path.join(f.storeDir, `retired-${f.clock.t}`);
+  fs.mkdirSync(retired);
+  for (const name of ['meta.json', 'meta.json.bak', 'docs', 'journal', 'blobs']) {
+    const p = path.join(f.storeDir, name);
+    if (fs.existsSync(p)) fs.renameSync(p, path.join(retired, name));
+  }
+  fs.mkdirSync(path.join(f.storeRoot, 'foreign'), { recursive: true });
+  fs.renameSync(path.dirname(f.liveFile), path.join(f.storeRoot, 'foreign', `live-${f.clock.t}`));
+  // Re-landing: a real first boot from the tracked file.
+  f.advance(MIN);
+  const relanded = f.make();
+  assert.equal(relanded.bootSync().outcome, 'on');
+  assert.equal(relanded.store!.getMeta()!.firstBootAt, f.clock.t);
+  assert.ok(fs.existsSync(recordFile(f)), 'the retired store\'s copy is still on disk');
+  // Never held by a push, never merged: dropped and logged.
+  assert.equal(relanded.pushListFor(relanded.readClones(), null).list.find((d) => d.id === 'doc-c').topic, 'Lima');
+  assert.deepEqual(relanded.applyMainCopies(pullMerge), { applied: [], kept: [], dropped: ['doc-c'], failed: [] });
+  assert.equal(fs.existsSync(recordFile(f)), false);
+  assert.equal(relanded.store!.peek('doc-c')?.topic, 'Lima');
+  assert.ok(f.logs.some((m) => m.includes('doc-c: se descarta su copia de main guardada el') && m.includes('almacén retirado')));
 });
 
 test('MainCopies: file names round-trip any doc id; temps of record files are sweep targets, nothing else is', () => {
