@@ -2925,6 +2925,16 @@ function mergeServerDocumentariesLists(localList: any[], remoteList: any[]): any
   });
 }
 
+/**
+ * G02 (option 2): a pull's merge of ONE doc, for main's copies kept while the doc was unavailable (bootstrap,
+ * liveDocs.applyMainCopies): exactly what mergeServerDocumentariesLists does to that doc (LWW on updatedAt, then
+ * mergeServerDocObjects' fill-ins); without a local doc, main's copy as a pull would create it. null when deleted.
+ */
+function mergeMainCopyAsPull(local: any, mainCopy: any): any {
+  const merged = mergeServerDocumentariesLists(local ? [local] : [], [mainCopy]);
+  return merged.find((d: any) => d?.id === mainCopy?.id) ?? null;
+}
+
 async function fetchRemoteDocsBlobFromTree(
   token: string,
   headers: Record<string, string>
@@ -3298,6 +3308,19 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
               return { synced: false, total: latestLocalList.length, error: 'documentaries.json unreadable' };
             }
           }
+          // G02 (option 2, `on`): main's newer copy of an unavailable doc, which the J6 drop left out of that write, is
+          // kept apart until the first boot that finds the doc again (before the head is recorded as known)
+          const keptMainCopies = liveDocs.recordMainCopies(remoteList, latestCommitSha, dataBlobSha);
+          if (keptMainCopies.failed.length) {
+            // G02: a copy of main that could not be kept apart (a full or failing disk): this head is neither recorded
+            // nor reported as synced, so the tick pulls it again on its backoff (30 s … 15 min, its notice after five
+            // failures) and retries the save
+            return {
+              synced: false,
+              total: mergedList.length,
+              error: `no se pudo guardar aparte la copia de main de ${keptMainCopies.failed.join(', ')} (doc-store/main-copies)`,
+            };
+          }
           // R76, J35 (`on`): every pulled head is recorded (its blob becomes known), also when the merge changed nothing
           if (latestCommitSha && dataBlobSha) liveDocs.recordMainPull(latestCommitSha, dataBlobSha, liveDocs.seq());
           // Auto-heal GitHub if remote lost authored prompts that local disk still preserves
@@ -3328,6 +3351,9 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
       try {
         const { latestCommitSha, baseTreeSha, remoteList, remoteRawText, remoteTtsFiles, remoteUnreadable, dataBlobSha } =
           await fetchRemoteDocsBlobFromTree(token, headers);
+        // G02 (`on`): main's kept copy of a doc that is back but could not be merged at its boot goes in before this
+        // attempt reads the list (while it still cannot, pushListFor below carries main's copy of that doc)
+        liveDocs.retryMainCopies();
         const latestLocalList = readDocumentaries();
         if (remoteUnreadable && latestLocalList.length === 0) {
           // Never replace a broken GitHub file with an empty list.
@@ -3336,6 +3362,9 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         // I6 (J14, `on`): GitHub's head is this Mac's own last push, so nothing is merged back; the PATCH below still
         // takes that head as its parent (a concurrent Pages push makes it fail, and the next attempt merges that head).
         const ownHead = liveDocs.isOwnPushBlob(dataBlobSha);
+        // G08 (`on`): the own push main is on moves to the front of the own-push ring (its seq kept), so it never ages
+        // out of it however many attempts a long outage records
+        if (ownHead) liveDocs.noteOwnMainHead(dataBlobSha);
         let mergedList =
           !ownHead && Array.isArray(remoteList) && remoteList.length > 0
             ? mergeServerDocumentariesLists(latestLocalList, remoteList)
@@ -3350,13 +3379,26 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           }
           mergedList = storedMerged;
         }
+        // G02 (option 2, `on`): main's newer copy of an unavailable doc (the one the merge's J6 drop left out, and the one
+        // this push carries, pushPlan.fromMain below: the same remote list and rule) is kept apart until the first boot
+        // that finds the doc again; the push itself stays the Mac's own (I6 for the whole episode)
+        const keptMainCopies = Array.isArray(remoteList) ? liveDocs.recordMainCopies(remoteList, latestCommitSha, dataBlobSha) : null;
+        if (keptMainCopies?.failed.length) {
+          // G02: main's copy of an unavailable doc could not be kept apart: no PATCH (an own head would hide that copy
+          // from every later pull); the push stays pending and its next attempt reads main again
+          return {
+            synced: false,
+            total: latestLocalList.length,
+            error: `no se pudo guardar aparte la copia de main de ${keptMainCopies.failed.join(', ')} (doc-store/main-copies)`,
+          };
+        }
         // R76, J35 (`on`): the head this push merged is recorded before the first await, also when nothing changed
         if (!ownHead && Array.isArray(remoteList) && remoteList.length > 0 && latestCommitSha && dataBlobSha) {
           liveDocs.recordMainPull(latestCommitSha, dataBlobSha, liveDocs.seq());
         }
         // J6 (R77, R101, `on`): an unavailable doc goes up as main's copy (when not older) or as its last good bytes; with
-        // neither, the push waits (its pending marker then ages into github-push-failing, §13). Legacy: the same list.
-        // G02: when main's copy is newer than what the store holds (pushPlan.fromMain), the head is recorded as pulled.
+        // neither, the push waits (its pending marker then ages into github-push-failing, §13). G02: a doc that is back
+        // while main's kept copy of it waits to be merged goes up as main's copy too. Legacy: the same list.
         const pushPlan = liveDocs.pushListFor(mergedList, Array.isArray(remoteList) ? remoteList : null);
         if (pushPlan.mustPause) {
           return {
@@ -3479,9 +3521,10 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         // R75 (`on`): the Mac's own push (never merged back, I6; never pulled, J31), recorded BEFORE the ref PATCH is
         // awaited (G08: a lost answer, a 5xx after GitHub applied it or a kill meanwhile would leave it unrecorded, and
         // its bytes would be merged back as a Pages head). A voice- or tombstones-only commit keeps GitHub's data blob,
-        // which holds these same bytes. G02: a list carrying main's newer copy of an unavailable doc is recorded as pulled.
+        // which holds these same bytes. G02 (option 2): also a push that carries main's newer copy of an unavailable doc
+        // (that copy was kept apart above).
         const ownDataBlob = pushedDocsBlobSha || (remoteHasTheseDocs ? dataBlobSha : '');
-        if (ownDataBlob) liveDocs.recordPushedHead(String(newCommitData.sha), ownDataBlob, seqAtBuild, pushPlan.fromMain);
+        if (ownDataBlob) liveDocs.recordPushedHead(String(newCommitData.sha), ownDataBlob, seqAtBuild);
         const patchRes = await fetch(
           `${GITHUB_REPO_API}/git/refs/heads/${GITHUB_BRANCH}`,
           {
@@ -3504,6 +3547,10 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           }
           return { synced: true, total: mergedList.length };
         }
+        // G08 (`on`): a 4xx answer is a refusal (the ref did not move): this attempt's own-push entry goes, by its commit
+        // (never by blob: an earlier landed push can hold the same bytes). A 5xx or a thrown fetch keeps it (GitHub may
+        // have applied the PATCH).
+        if (ownDataBlob && patchRes.status >= 400 && patchRes.status < 500) liveDocs.forgetRefusedPush(String(newCommitData.sha));
         if ((patchRes.status === 422 || patchRes.status === 409) && attempt < 3) {
           await new Promise((r) => setTimeout(r, 250 * attempt));
           continue;
@@ -38833,6 +38880,13 @@ function performMacFolderRenameCore(params: {
   if (!docsWritesAccepted()) {
     return { ok: false as const, notSaved: true as const, error: 'Ahora no se pueden guardar los documentales: la carpeta no se renombró.' };
   }
+  // `on` (rutas-1): an unavailable doc is listed for the tabs (its last good bytes) but its record cannot be saved, so
+  // its folder is never touched either: the same answer, and an order stays unprocessed until the doc is repaired.
+  // Before the test-mode stop, so the E2E sees this answer (the store is null outside `on`: other rows unchanged).
+  if (params.docId && liveDocs.store?.isUnavailable(params.docId)) {
+    console.warn(`[RenameDocFolder] ${params.docId}: documental no disponible; la carpeta no se renombró`);
+    return { ok: false as const, notSaved: true as const, error: 'Este documental no está disponible ahora (hay que repararlo antes de guardarlo): la carpeta no se renombró.' };
+  }
   // Test mode never renames folders (§18)
   if (TEST_MODE) throw new Error('Modo de prueba: no se renombran carpetas.');
   const { docId, newName, oldFolderPath, oldFolderName, commandId, enqueueGeminiRename = true } = params;
@@ -38884,8 +38938,26 @@ function performMacFolderRenameCore(params: {
     } catch {}
   }
 
-  // Folders that belong to ANOTHER documentary are never renamed (a new documentary once took Video 77's folder)
-  const otherDocsForGuard = (docsList.length > 0 ? docsList : (() => {
+  // `on` (rutas-1): a doc not found by its id (or no id) makes the record step below fall back to the first doc whose
+  // title or folder name has the new name's «Video NN». readClones() never holds an unavailable doc, so that fallback
+  // would pass over it to the next doc with the number (a copy of it). The first match the tabs see decides: when it is
+  // unavailable, its record cannot be saved, so nothing is touched (the same order as readClones(), projection.ts).
+  if (liveDocs.storeOn && docIdx === -1) {
+    const numMatch = safeFolderName.match(/\b(?:video|ep\.?|episodio|documental)\s*0*(\d+)\b/i);
+    if (numMatch) {
+      const rx = new RegExp(`\\b(?:video|ep\\.?|episodio|documental)\\s*0*${numMatch[1]}\\b`, 'i');
+      const firstMatch = liveDocs.peekAll().find((d: any) => d && (rx.test(d.title || '') || rx.test(d.downloadFolderName || '')));
+      if (firstMatch && liveDocs.store?.isUnavailable(firstMatch.id)) {
+        console.warn(`[RenameDocFolder] ${docId || '?'}: «${safeFolderName}» es el número de ${firstMatch.id}, no disponible; la carpeta no se renombró`);
+        return { ok: false as const, notSaved: true as const, error: 'El documental de ese número de video no está disponible ahora (hay que repararlo antes de guardarlo): la carpeta no se renombró.' };
+      }
+    }
+  }
+
+  // Folders that belong to ANOTHER documentary are never renamed (a new documentary once took Video 77's folder).
+  // `on` (rutas-1): every doc the tabs see, so an unavailable doc's last good bytes still own its folder (a copy of it
+  // keeps that folder path); readClones() never holds an unavailable doc. The other rows keep today's list.
+  const otherDocsForGuard = (liveDocs.storeOn ? liveDocs.peekAll() : docsList.length > 0 ? docsList : (() => {
     try {
       return readDocumentaries();
     } catch {
@@ -39724,6 +39796,12 @@ app.post('/api/system/confirm-remote-rename', (req, res) => {
     if (docId && v.docId === docId) {
       pendingGeminiCommands.delete(k);
     }
+  }
+  // `on` (rutas-1, J10 §3.2 c): an unavailable doc's record cannot be saved (readClones() does not even hold it), so no
+  // «all_completed» ACK and no ok:true; the tab's extension renames its Gemini chats on its own (App.tsx RENAME_GEMINI_CHAT)
+  if (docId && liveDocs.store?.isUnavailable(docId)) {
+    res.json({ ok: false, notSaved: true });
+    return;
   }
   let ackNotSaved = false;
   if (docId) {
@@ -41935,6 +42013,12 @@ async function bootstrap() {
   if (docsBoot.legacyRevisionFloor) {
     serverDocsRevisionCounter = Math.max(serverDocsRevisionCounter, docsBoot.legacyRevisionFloor);
   }
+  // G02 (option 2, `on` only): main's newer copies of docs that were unavailable, kept by that episode's pushes and
+  // pulls, are merged into the docs that are back (a pull's rules for one doc) before the server listens, so no write
+  // can stamp the old copy over them first. Never throws; a copy this boot cannot apply (writes paused, a refused write)
+  // is merged before the first write or push that can take it (liveDocs.retryMainCopies), and the pushes carry main's
+  // copy of that doc meanwhile.
+  if (liveDocs.storeOn) liveDocs.applyMainCopies((local, mainCopy) => mergeMainCopyAsPull(local, mainCopy));
 
   const httpServer = http.createServer(app);
   httpServer.keepAliveTimeout = 65000;

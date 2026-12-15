@@ -72,7 +72,7 @@ export interface DocRoutesLive {
   readonly storeOn: boolean;
   readonly outcome: string;
   readonly store: DocRoutesStore | null;
-  applyWritesFlag(): void;
+  applyWritesFlag(opts?: { mainCopies?: 'write' | 'idle' | 'never' }): void;
   undeleteDoc(id: string, ctx?: CommitCtx): { httpStatus: number; body: Record<string, unknown> };
   afterDirectCommit(result: { status: string } | null | undefined, ctx: CommitCtx): void;
   docsHealth(): unknown;
@@ -392,9 +392,10 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
     const origin = originFromCtx(currentRequestCtx(), 'agent');
     return { origin: kind ? { ...origin, kind } : origin };
   };
+  // Restore and import commit straight to the store: G02's kept copy of main goes in first, also while degraded
   const applyWritesFlag = () => {
     try {
-      deps.live.applyWritesFlag();
+      deps.live.applyWritesFlag({ mainCopies: 'write' });
     } catch (err) {
       log(`applyWritesFlag: ${messageOf(err)}`);
     }

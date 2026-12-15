@@ -1,6 +1,7 @@
 /**
- * GitHub bookkeeping of LiveDocs (P1.3 wave 4): the record of the heads the Mac pushes (G02, G08) and the GitHub health
- * alerts around a sleep of the Mac (G09).
+ * GitHub bookkeeping of LiveDocs (P1.3 wave 4, review 3): the record of the heads the Mac pushes (G02 option 2: always
+ * its own; G08: recorded before the PATCH, taken back on a refusal, main's own head kept at the front of the ring) and
+ * the GitHub health alerts around a sleep of the Mac (G09). Main's kept copies of unavailable docs: fromMain.test.ts.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -89,33 +90,114 @@ test('G02: pushListFor names the unavailable docs whose pushed copy is main\'s n
   assert.deepEqual(legacy.pushListFor(legacy.readClones(), [newer]).fromMain, []);
 });
 
-test('G02: a push carrying main\'s newer copy of an unavailable doc is recorded as pulled, never own; still so after the repair', () => {
+test('G02 (option 2): a push carrying main\'s newer copy of an unavailable doc is the Mac\'s own, still after the repair; the copy itself is kept apart', () => {
   const { f, live, repair } = unavailableDocC();
   // A Pages device edits doc-c from main's copy; the Mac's next push carries it (J6).
   const mainC = { ...sampleDocs()[2], topic: 'Lima EDITADA EN PAGES', updatedAt: '2026-12-14T20:00:00.000Z' };
-  const plan = live.pushListFor(live.readClones(), [...live.readClones(), mainC]);
+  const remote = [...live.readClones(), mainC];
+  const plan = live.pushListFor(live.readClones(), remote);
   assert.deepEqual(plan.fromMain, ['doc-c']);
-  live.recordPushedHead('C3', 'blob-C3', live.seq(), plan.fromMain);
-  assert.equal(live.isOwnPushBlob('blob-C3'), false, 'not the Mac\'s own: I6 must not skip that head');
-  assert.equal(live.isKnownMainBlob('blob-C3'), true, 'known: the tick does not pull it again (J31)');
-  // An ordinary push stays the Mac's own (G08 records it before the ref PATCH is awaited).
+  assert.deepEqual(live.recordMainCopies(remote, 'C2', 'blob-C2').written, ['doc-c'], 'main\'s copy is kept apart, from the head it was read from');
+  live.recordPushedHead('C3', 'blob-C3', live.seq());
+  assert.equal(live.isOwnPushBlob('blob-C3'), true, 'the Mac\'s own: I6 holds for the whole episode (github-2)');
+  assert.equal(live.isKnownMainBlob('blob-C3'), true);
   live.recordPushedHead('C4', 'blob-C4', live.seq());
   assert.equal(live.isOwnPushBlob('blob-C4'), true);
 
-  // The damaged line is repaired and the server restarts: doc-c is back, and the head that carries main's copy is
-  // still not own, so the next push merges it (LWW then applies main's newer doc-c).
+  // The damaged line is repaired and the server restarts: the pushes stay own and nothing of them is recorded as
+  // pulled; main's copy waits on disk for the boot's merge (fromMain.test.ts).
   repair();
   f.advance(MIN);
   const repaired = f.make();
   repaired.bootSync();
   assert.deepEqual(repaired.store!.unavailableDocs(), []);
-  assert.equal(repaired.store!.peek('doc-c')?.topic, 'Lima', 'the store itself never took main\'s copy in');
-  assert.equal(repaired.isOwnPushBlob('blob-C3'), false);
-  assert.equal(repaired.isKnownMainBlob('blob-C3'), true);
+  assert.equal(repaired.isOwnPushBlob('blob-C3'), true);
   assert.equal(repaired.isOwnPushBlob('blob-C4'), true);
   const meta = f.readMeta();
-  assert.ok(meta.pulledMainHeads.some((r: any) => r.blob === 'blob-C3' && r.commit === 'C3'));
-  assert.ok(!meta.ownMainPushes.some((r: any) => r.blob === 'blob-C3'));
+  assert.ok(meta.ownMainPushes.some((r: any) => r.blob === 'blob-C3' && r.commit === 'C3'));
+  assert.ok(!meta.pulledMainHeads.some((r: any) => r.blob === 'blob-C3'));
+  assert.deepEqual(repaired.status().mainCopies, ['doc-c']);
+});
+
+test('G08: refused PATCH attempts (4xx) take their own-push entries back, by commit: 600 of them never evict the head main is on', () => {
+  const f = fixture();
+  const live = onLive(f);
+  live.recordPushedHead('C0', 'B0', live.seq()); // the push that landed: main is on it
+  const seq0 = f.readMeta().ownMainPushes[0].seq;
+  // 595 refused attempts on the ring itself, without a durable meta save each (thousands of small writes slow every
+  // test run that shares the Mac): each recorded before its PATCH, taken back after the 4xx ...
+  const store = live.store!;
+  for (let i = 1; i <= 595; i++) {
+    store.recordMainPush(`C${i}`, `B${i}`, live.seq());
+    assert.equal(store.forgetMainPush(`C${i}`), true);
+  }
+  // ... and the last five as server.ts makes them, through LiveDocs (each saved at once)
+  for (let i = 596; i <= 600; i++) {
+    live.recordPushedHead(`C${i}`, `B${i}`, live.seq()); // recorded before the PATCH is awaited
+    live.forgetRefusedPush(`C${i}`); // 422, 409, 403 or 404: the ref did not move
+  }
+  assert.equal(live.isOwnPushBlob('B0'), true, 'the head main is on is still the Mac\'s own');
+  assert.equal(live.isOwnPushBlob('B600'), false);
+  assert.deepEqual(f.readMeta().ownMainPushes, [{ commit: 'C0', blob: 'B0', seq: seq0 }], 'saved at once');
+  // By commit, never by blob: a refused voice-only commit records main's own data blob B0 again; forgetting it keeps
+  // the landed entry.
+  live.recordPushedHead('C601', 'B0', live.seq());
+  live.forgetRefusedPush('C601');
+  assert.equal(live.isOwnPushBlob('B0'), true);
+  assert.deepEqual(f.readMeta().ownMainPushes.map((r: any) => r.commit), ['C0']);
+  // An unknown commit changes nothing; outside `on` nothing is recorded or forgotten.
+  live.forgetRefusedPush('nope');
+  assert.deepEqual(f.readMeta().ownMainPushes.map((r: any) => r.commit), ['C0']);
+  const legacy = fixture().make();
+  legacy.bootSync();
+  legacy.recordPushedHead('L1', 'LB1', 0);
+  legacy.forgetRefusedPush('L1');
+  legacy.noteOwnMainHead('LB1');
+  assert.equal(legacy.isOwnPushBlob('LB1'), false);
+});
+
+test('G08: a 5xx or a thrown fetch keeps the entry; the own head main is on moves to the front of the ring (seq kept), so a 5xx storm never evicts it', () => {
+  const f = fixture();
+  const live = onLive(f);
+  live.recordPushedHead('C0', 'B0', live.seq());
+  const seq0 = f.readMeta().ownMainPushes[0].seq;
+  f.advance(MIN);
+  live.write(live.readClones().map((d) => (d.id === 'doc-a' ? { ...d, title: 'Otro seq' } : d)));
+  // A 5xx (or a lost answer): the attempt's entry stays, GitHub may have applied the PATCH.
+  live.recordPushedHead('C1', 'B1', live.seq());
+  assert.equal(live.isOwnPushBlob('B1'), true);
+  assert.deepEqual(f.readMeta().ownMainPushes.map((r: any) => r.commit), ['C1', 'C0']);
+  // The next attempt finds main still on B0 (own): that entry moves to the front with its commit and seq.
+  live.noteOwnMainHead('B0');
+  assert.deepEqual(f.readMeta().ownMainPushes[0], { commit: 'C0', blob: 'B0', seq: seq0 }, 'saved at once');
+  assert.deepEqual(f.readMeta().ownMainPushes.map((r: any) => r.commit), ['C0', 'C1']);
+  assert.equal(live.isOwnPushBlob('B1'), true, 'the kept entry is still own');
+  // A long 5xx storm: every attempt finds main on B0 first, then records its own entry, which stays. On the ring itself
+  // without a meta save each (as above) ...
+  const store = live.store!;
+  for (let i = 2; i <= 595; i++) {
+    store.moveMainPushToFront('B0');
+    store.recordMainPush(`C${i}`, `B${i}`, live.seq());
+  }
+  // ... and the last five through LiveDocs, as server.ts calls it (each saved at once)
+  for (let i = 596; i <= 600; i++) {
+    live.noteOwnMainHead('B0');
+    live.recordPushedHead(`C${i}`, `B${i}`, live.seq());
+  }
+  assert.equal(live.isOwnPushBlob('B0'), true, 'never evicted');
+  assert.equal(live.isOwnPushBlob('B600'), true);
+  assert.equal(f.readMeta().ownMainPushes.length, 500);
+  assert.deepEqual(f.readMeta().ownMainPushes[1], { commit: 'C0', blob: 'B0', seq: seq0 }, 'right behind the last attempt');
+  // Kept across a restart; moving a head that is already first writes nothing.
+  f.advance(MIN);
+  const again = f.make();
+  again.bootSync();
+  assert.equal(again.isOwnPushBlob('B0'), true);
+  const before = fs.readFileSync(path.join(f.storeDir, 'meta.json'), 'utf8');
+  again.noteOwnMainHead('B600');
+  assert.equal(fs.readFileSync(path.join(f.storeDir, 'meta.json'), 'utf8'), before, 'already first: nothing saved');
+  again.noteOwnMainHead('B0');
+  assert.deepEqual(f.readMeta().ownMainPushes[0], { commit: 'C0', blob: 'B0', seq: seq0 });
 });
 
 function health(t: { now: number }) {
