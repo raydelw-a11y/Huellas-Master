@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-14T23:52:10.077Z",
-    "updatedAt": "2026-12-14T23:58:50.543Z",
+    "updatedAt": "2026-12-15T00:00:09.013Z",
     "topic": "Video Cubano 1910",
     "typology": "",
     "historicalTime": "Año 1910",
@@ -5337,7 +5337,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Brisk acoustic upright bass ostinato and rhythmic Cuban tres mirroring bustling shops and imports] [01:15 Layered charanga-style low strings and muted brass accents evoking the heavy scent and labor of Havana's port] [02:15 Subtle Emotional Swell with driving low cello and subtle wooden percussion sustaining midday exhaustion] [02:57 Gentle 3s Fade-Out Outro]\n[End - 3:00]",
         "stylePrompt": "1910 Havana bustling harbor and commercial district documentary score, rhythmic plucked upright double bass, agile muted Cuban tres guitar, warm parlor piano syncopation, bowed low strings, subtle low-register muted trombone, soft dry wooden percussion pulse, industrious, sensory, gritty midday momentum, 92 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por una pausa sin música de 55 segundos (09:20 - 10:15) que marca la salida del hogar hacia el bullicio urbano (Clip 13), esta pieza acelera el pulso con contrabajo y tres cubano para vestir los comercios de novedades (Clip 8), el olor intenso a sal, carbón y fruta madura del puerto (Clip 107) y el almuerzo apurado de pie (Clip 150).",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_04_Salt,_Coal,_and_the_Harbor_Pulse.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797292542011-5",
