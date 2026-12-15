@@ -690,8 +690,26 @@ function stripLeadingTitleFromYoutubeMetadata(
   const isKnownMatch =
     Boolean(normKnown) && normFirst.toLowerCase() === normKnown.toLowerCase();
   const hasPipeSuffix = /\|\s*Documental\s+Completo/i.test(normFirst) || normFirst.includes(' | ');
+  // A short first paragraph is only a title Gemini put on top when the video has no title yet, or when it reads like
+  // that title (no closing full stop / question mark, and most of its words are in it). Otherwise it is the opening
+  // of the description: every time the documentary was opened one more short opening paragraph was lost
+  // (Ep. 03 La Habana lost «Este es el primer capítulo…» and «Antes de entrar…», Cubano 1910 its opening question).
+  const titleWords = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2);
+  const looksLikeKnownTitle = (() => {
+    if (!normKnown) return true;
+    if (/[.?!…:;]\s*$/.test(normFirst)) return false;
+    const known = new Set(titleWords(normKnown));
+    const words = titleWords(normFirst);
+    return words.length > 0 && words.filter((w) => known.has(w)).length / words.length >= 0.6;
+  })();
   const isShortHeaderBeforeBraille =
-    normFirst.length <= 190 && secondLine.length === 0 && lines.length > firstNonEmptyIdx + 2;
+    normFirst.length <= 190 && secondLine.length === 0 && lines.length > firstNonEmptyIdx + 2 && looksLikeKnownTitle;
   if (isKnownMatch || hasPipeSuffix || /^T[ií]tulo\s*:/i.test(firstLine) || isShortHeaderBeforeBraille) {
     let nextContentIdx = firstNonEmptyIdx + 1;
     while (
