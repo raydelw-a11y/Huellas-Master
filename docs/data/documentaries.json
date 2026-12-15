@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-15T15:35:36.325Z",
-    "updatedAt": "2026-12-15T15:39:04.227Z",
+    "updatedAt": "2026-12-15T15:40:01.629Z",
     "topic": "Video La Habana antes 1959",
     "typology": "",
     "historicalTime": "Año 1958",
@@ -3349,7 +3349,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:22 Gentle acoustic Cuban tres harmonics and warm felt upright piano tracing quiet domestic routine] [01:15 Soft low viola and mellow upright bass sustaining the aroma of brewing coffee] [02:00 Subtle Emotional Swell with delicate classical guitar countermelody during the unhurried morning shave] [02:37 Gentle 3s Fade-Out Outro]\n[End - 2:40]",
         "stylePrompt": "1958 Havana intimate domestic chamber score, warm Cuban tres guitar, delicate nylon-string classical guitar, soft felt upright piano, mellow plucked upright double bass, restrained low viola sustain, quiet morning ritual, earthy, warm, and human, 68 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por un silencio musical de 40 segundos (02:40 - 03:20) centrado en la presentación sobria de José y su vestimenta limpia pero gastada (Clip 60), esta pieza íntima acompaña el vapor del café en la cocina (Clip 142) y el ritual silencioso del afeitado frente al espejo (Clip 80).",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_02_Dark_Coffee_and_Morning_Steel.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797349084770-3",
