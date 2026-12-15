@@ -47,7 +47,15 @@ import { acquireOwnerLock, releaseOwnerLock, type OwnerInfo, type OwnerLockResul
 import * as ownerModule from './owner';
 import { TrackedFileWatcher, gitBlobSha, type TrackedFileVerdict } from './projection';
 import * as projectionModule from './projection';
-import { isEnospc, writeAtomicDurable } from './fsx';
+import {
+  atomicTempTarget,
+  isEnospc,
+  sweepStaleTemps,
+  writeAtomicDurable,
+  type TempSweepOptions,
+  type TempSweepResult,
+  type TempSweepTarget,
+} from './fsx';
 import { readBootMode, SyncFlagsReader, type StoreWritesFlag, type SyncFlags } from './flags';
 import { originFromCtx, runAsActor, type RequestCtx } from './origin';
 import { RevertDetector } from './revertDetector';
@@ -118,6 +126,8 @@ export interface LiveDocsApi {
   /** the store's flush at process exit, then `extra` (the owner lock's release) */
   installShutdownFlush: (store: { flushSync: () => void }, extra?: () => void) => void;
   onProcessExit: (fn: () => void) => void;
+  /** the boot's sweep of temps that killed writes left (G11) */
+  sweepStaleTemps: (targets: ReadonlyArray<TempSweepTarget>, opts?: TempSweepOptions) => TempSweepResult;
   codePhase: string;
 }
 
@@ -138,6 +148,7 @@ function defaultApi(): LiveDocsApi {
     onProcessExit: (fn) => {
       process.on('exit', fn);
     },
+    sweepStaleTemps: (targets, opts) => sweepStaleTemps(targets, opts),
     codePhase: ownerModule.CODE_PHASE,
   };
 }
@@ -214,6 +225,8 @@ const AGENT_PUT_ROUTE = /^PUT \/api\/documentaries\/[^/]+$/;
 const OWNER_BUSY_RETRIES = 35;
 const OWNER_LOCK_EXIT_SLEEP_MS = 30_000;
 const MINUTE_MS = 60_000;
+/** doc-store/<this>: the owner alerts' throttle, written atomically (its temps are swept at boot, G11) */
+const ALERTS_THROTTLE_NAME = 'alerts-throttle.json';
 const LEGACY_FILE_OUTCOMES: ReadonlySet<DocsOutcome> = new Set<DocsOutcome>([
   'legacy',
   'compare',
@@ -697,7 +710,7 @@ export class LiveDocs {
     this.bootAt = this.now();
     this.flagsReader = new SyncFlagsReader(deps.configFile);
     this.ownerAlerts = new OwnerAlerts({
-      throttleFile: path.join(this.storeDir, 'alerts-throttle.json'),
+      throttleFile: path.join(this.storeDir, ALERTS_THROTTLE_NAME),
       notify: deps.isMainCheckout && !deps.testMode ? (text) => deps.notifyMac(text) : null,
       now: () => this.now(),
       errorLog: (m) => this.logError(m),
@@ -852,6 +865,8 @@ export class LiveDocs {
       }
       return this.readOnlyRow(null);
     }
+    // This boot is the store's writer now: the temps that killed writes of earlier processes left go first (G11).
+    this.sweepStaleTemps();
     if (!everOn) return this.firstBootRow();
     return this.storeEverOnRow(mode, ownerBefore);
   }
@@ -905,6 +920,32 @@ export class LiveDocs {
     if (!this.lockHeld || this.lockReleaseRegistered) return;
     this.lockReleaseRegistered = true;
     this.api.onProcessExit(() => this.api.releaseOwnerLock(this.storeDir));
+  }
+
+  /**
+   * G11: a write killed before its rename (tsx's SIGKILL 30 ms after a SIGTERM that lands in the debounced flush, the
+   * .command's KILL) leaves its temp file for good, up to 9.7 MB in data/live, and nothing else ever removes it. Run
+   * once this boot holds the owner lock (or runs a worktree's own store): only the names the store's writers create
+   * (DocStore.tempSweepTargets, the owner alerts' throttle and not-saved/latest/), only an earlier process's temps
+   * (never this one's, never a live writer's: fsx.sweepStaleTemps) and only older than this process. Never throws.
+   */
+  private sweepStaleTemps() {
+    try {
+      const targets: TempSweepTarget[] = [
+        ...DocStore.tempSweepTargets(this.storeOptions()),
+        atomicTempTarget(this.storeDir, (b) => b === ALERTS_THROTTLE_NAME),
+        atomicTempTarget(path.join(this.deps.storeRoot, 'not-saved', 'latest'), (b) => /\.json$/.test(b)),
+      ];
+      const probes = this.deps.ownerProbes;
+      const r = this.api.sweepStaleTemps(targets, probes ? { pidAlive: (pid) => probes.pidAlive(pid) } : {});
+      if (!r.removed.length) return;
+      const names = r.removed.slice(0, 5).map((f) => path.basename(f));
+      this.log(
+        `[DocStore] temporales de escrituras interrumpidas borrados: ${r.removed.length} (${(r.bytes / 1048576).toFixed(1)} MB): ${names.join(', ')}${r.removed.length > names.length ? ', …' : ''}`
+      );
+    } catch (err) {
+      this.log(`[DocStore] no se pudieron revisar los archivos temporales: ${errMsg(err)}`);
+    }
   }
 
   /** What the store needs to seed or to check the tracked files (J1); git and sha work only when called. */

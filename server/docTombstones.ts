@@ -89,6 +89,11 @@ export class DocTombstones {
     return this.versionValue;
   }
 
+  /** Where this instance writes: the tombstones file and the deleted docs' copies (the store's boot sweep of temps, G11). */
+  get paths(): { file: string; deletedDir: string } {
+    return { file: this.filePath, deletedDir: this.deletedDir };
+  }
+
   private now() {
     return this.opts.now ? this.opts.now() : Date.now();
   }

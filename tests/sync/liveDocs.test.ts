@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { setFsFaultInjector, enospcError } from '../../server/docStore/fsx.ts';
-import { DocStore, trackedFilesLookReverted } from '../../server/docStore/store.ts';
+import { DocStore, installShutdownFlush, trackedFilesLookReverted } from '../../server/docStore/store.ts';
 import type { OwnerProbes } from '../../server/docStore/owner.ts';
 import { shadowBootAfter } from '../../server/docStore/liveDocs.ts';
 import { fixture, sampleDocs, until } from './liveDocsKit.ts';
@@ -963,4 +965,123 @@ test('F34 (J5): three first boots failing after the backup write one primer-arra
   f.advance(1000);
   assert.equal(f.make().bootSync().outcome, 'on');
   assert.equal(fs.readdirSync(path.join(f.storeRoot, 'doc-backups')).filter((n) => n.endsWith('-primer-arranque-almacen.json.gz')).length, 1);
+});
+
+/** Owner probes where only this process (and `alsoAlive`) is alive, without running ps or sysctl. */
+function onlyAlive(...alsoAlive: number[]): OwnerProbes {
+  return {
+    pidAlive: (pid) => pid === process.pid || alsoAlive.includes(pid),
+    procStartTime: () => 'T',
+    bootSessionUuid: () => 'B',
+    commandLine: () => 'node server.ts',
+  };
+}
+
+test('F33: the shutdown flush LiveDocs installs in `on` writes data/live, the checkpoint and meta at exit, and only then releases the owner lock', () => {
+  const f = fixture({ config: { docStore: 'on' }, isMainCheckout: true });
+  // A stand-in process: the REAL installShutdownFlush registers its listeners on it; the release, wherever LiveDocs
+  // wires it, ends up on the same exit event.
+  const proc: any = new EventEmitter();
+  const exits: number[] = [];
+  proc.exit = (code: number) => exits.push(code);
+  const live = f.make({
+    ownerProbes: onlyAlive(),
+    api: {
+      installShutdownFlush: (store, extra) => installShutdownFlush(store, proc, extra),
+      onProcessExit: (fn) => {
+        proc.on('exit', fn);
+      },
+    },
+  });
+  assert.equal(live.bootSync().outcome, 'on');
+  const ownerPath = path.join(f.storeDir, 'OWNER.json');
+  assert.equal(readJson(ownerPath).pid, process.pid, 'this boot holds the owner lock');
+  assert.ok(proc.listenerCount('exit') >= 1, 'something waits for the exit');
+
+  // A save right before the stop: with no timers, nothing but the exit listener writes it out (as when launchd stops
+  // the server within the 1 s / 2 s debounces).
+  const list = live.readClones();
+  list.find((d) => d.id === 'doc-a').topic = 'Antes de apagar';
+  assert.ok(live.write(list));
+  const store = live.store!;
+  const rev = store.getDoc('doc-a')!.rev;
+  assert.notEqual(readJson(f.liveFile).find((d: any) => d.id === 'doc-a').topic, 'Antes de apagar', 'not flushed yet');
+  const cpBefore = store.checkpoints.read('doc-a');
+  assert.ok(cpBefore.ok && cpBefore.cp.rev < rev, 'the checkpoint is behind before the exit');
+
+  let ownerDuringFlush: boolean | null = null;
+  setFsFaultInjector((op, p) => {
+    if (op === 'write' && p === f.liveFile) ownerDuringFlush = fs.existsSync(ownerPath);
+  });
+  const printed: string[] = [];
+  const consoleLog = console.log;
+  console.log = (...args: unknown[]) => {
+    printed.push(args.map(String).join(' '));
+  };
+  try {
+    proc.emit('exit', 0);
+  } finally {
+    console.log = consoleLog;
+    setFsFaultInjector(null);
+  }
+
+  const liveText = fs.readFileSync(f.liveFile, 'utf8');
+  assert.equal(JSON.parse(liveText).find((d: any) => d.id === 'doc-a').topic, 'Antes de apagar', 'data/live written at exit');
+  const cp = store.checkpoints.read('doc-a');
+  assert.ok(cp.ok && cp.cp.rev === rev && (cp.cp.doc as any).topic === 'Antes de apagar', 'the checkpoint written at exit');
+  assert.equal(f.readMeta().projectionHashes[0].hash, crypto.createHash('sha256').update(liveText, 'utf8').digest('hex'), 'meta names data/live as the ring head');
+  assert.equal(ownerDuringFlush, true, 'the lock is still held while the flush writes data/live');
+  assert.equal(fs.existsSync(ownerPath), false, 'the owner lock is released after the flush');
+  assert.ok(
+    printed.some((l) => /\[DocStore\] guardado al apagar \(código 0, \d+ ms\)/.test(l)),
+    `the store's own exit listener ran: ${printed.join(' | ')}`
+  );
+  assert.deepEqual(exits, [], 'the exit event alone ends nothing else');
+});
+
+test('G11: a boot that takes the store sweeps the temps that killed writes of earlier processes left; never a live writer’s, this process’s, a newer one or another name', () => {
+  const DEAD = 999_011;
+  const LIVE = 999_012;
+  const old = Date.now() - 3600_000; // before this test process started, after the system's boot
+  const plant = (file: string, bytes = 16, mtimeMs = old) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, Buffer.alloc(bytes, 120));
+    const t = new Date(mtimeMs);
+    fs.utimesSync(file, t, t);
+    return file;
+  };
+  const f = fixture({ config: { docStore: 'on' }, isMainCheckout: true });
+  const liveDir = path.dirname(f.liveFile);
+  const stale = [
+    plant(path.join(liveDir, `documentaries.json.tmp.${DEAD}.${old}.7`), 64 * 1024),
+    plant(path.join(f.storeDir, `meta.json.tmp.${DEAD}.${old}.8`)),
+    plant(path.join(f.storeDir, `alerts-throttle.json.tmp.${DEAD}.${old}.9`)),
+    plant(path.join(f.storeRoot, 'not-saved', 'latest', `doc-a.json.tmp.${DEAD}.${old}.10`)),
+  ];
+  const kept = [
+    plant(path.join(liveDir, `documentaries.json.tmp.${LIVE}.${old}.11`)), // a live writer
+    plant(path.join(liveDir, `documentaries.json.tmp.${process.pid}.${old}.12`)), // this process
+    plant(path.join(liveDir, `documentaries.json.tmp.${DEAD}.${old}.13`), 16, Date.now() + 1000), // newer than this process
+    plant(path.join(f.storeDir, `processed-commands.json.tmp.${DEAD}.${old}.14`)), // server.ts's file, not the store's
+  ];
+  const a = f.make({ ownerProbes: onlyAlive(LIVE) });
+  assert.equal(a.bootSync().outcome, 'on');
+  for (const file of stale) assert.equal(fs.existsSync(file), false, `${path.basename(file)} swept`);
+  for (const file of kept) assert.equal(fs.existsSync(file), true, `${path.basename(file)} kept`);
+  assert.ok(
+    f.logs.some((m) => /^\[DocStore\] temporales de escrituras interrumpidas borrados: 4 \(0\.1 MB\): documentaries\.json\.tmp\./.test(m)),
+    f.logs.join('\n')
+  );
+
+  // The `off` row after `on` (it rebuilds data/live) sweeps first too.
+  const later = plant(path.join(liveDir, `documentaries.json.tmp.${DEAD}.${old}.15`), 4096);
+  f.setConfig({ docStore: 'off' });
+  assert.equal(f.make({ ownerProbes: onlyAlive(LIVE) }).bootSync().outcome, 'off');
+  assert.equal(fs.existsSync(later), false);
+
+  // A boot that never opens the store (compare, never on) takes no lock and sweeps nothing.
+  const g = fixture({ config: { docStore: 'compare' }, isMainCheckout: true });
+  const untouched = plant(path.join(g.storeDir, `meta.json.tmp.${DEAD}.${old}.16`));
+  assert.equal(g.make({ ownerProbes: onlyAlive() }).bootSync().outcome, 'compare');
+  assert.equal(fs.existsSync(untouched), true);
 });

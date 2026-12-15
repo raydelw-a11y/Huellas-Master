@@ -15,6 +15,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setSha256Hex } from '../../src/sync/core/canonical.ts';
 import { DocStore } from '../../server/docStore/store.ts';
+import { sweepStaleTemps } from '../../server/docStore/fsx.ts';
 
 setSha256Hex((t) => crypto.createHash('sha256').update(t, 'utf8').digest('hex'));
 
@@ -96,6 +97,18 @@ if (mode === 'kill-mid-flush') {
     }
   });
 }
+if (mode === 'kill-in-rename') {
+  // G11: the projection's temp is written and fsynced in full, then the kill lands right before its rename.
+  const rename = fs.renameSync;
+  fs.renameSync = (from, to) => {
+    if (String(to) === projectionPath) {
+      log('killed in the rename');
+      process.kill(process.pid, 'SIGKILL');
+      sleepSync(5000);
+    }
+    return rename(from, to);
+  };
+}
 process.stdout.write('READY ' + process.pid + '\\n');
 setInterval(() => {}, 60_000);
 `;
@@ -120,7 +133,11 @@ interface RunResult {
 }
 
 /** Starts `node tsx/dist/cli.mjs child.mts`, waits for READY, sends the signal, waits for the parent to end. */
-function runChild(mode: 'normal' | 'slow-flush' | 'kill-mid-flush', send: (parentPid: number, childPid: number) => void, opts: { group?: boolean } = {}): Promise<RunResult> {
+function runChild(
+  mode: 'normal' | 'slow-flush' | 'kill-mid-flush' | 'kill-in-rename',
+  send: (parentPid: number, childPid: number) => void,
+  opts: { group?: boolean } = {}
+): Promise<RunResult> {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'shutdown-flush-')));
   fs.writeFileSync(path.join(dir, 'seed.json'), JSON.stringify(seedDocs(), null, 2));
   const childFile = path.join(dir, 'child.mts');
@@ -261,4 +278,30 @@ test('a kill between the ring save and the rename (§9.2): the next boot rewrite
   assert.deepEqual(foreign(r.dir), [], 'no quarantine copy');
   assert.equal(store.peek('doc-b')!.topic, 'dirty at shutdown', 'replayed from the journal');
   assert.ok(fs.readFileSync(livePath, 'utf8').includes('dirty at shutdown'));
+});
+
+test('G11: a kill between the projection temp’s fsync and its rename leaves the whole temp; the next process’s boot sweep deletes it', async () => {
+  const r = await runChild('kill-in-rename', (parentPid) => process.kill(parentPid, 'SIGTERM'));
+  assert.equal(r.code, 128 + os.constants.signals.SIGKILL, `tsx reports its child’s SIGKILL; ${r.stderr}`);
+  assert.ok(r.events.includes('killed in the rename'), r.events.join(', '));
+  assert.equal(r.released, false);
+  const liveDir = path.join(r.dir, 'data', 'live');
+  const livePath = path.join(liveDir, 'documentaries.json');
+  const temps = fs.readdirSync(liveDir).filter((n) => n.startsWith('documentaries.json.tmp.'));
+  assert.equal(temps.length, 1, temps.join(', '));
+  const temp = path.join(liveDir, temps[0]);
+  const tempBytes = fs.readFileSync(temp);
+  assert.ok(tempBytes.toString('utf8').includes('dirty at shutdown'), 'the whole new projection is in the temp');
+  // The next server process starts after the kill: its boot sweep (LiveDocs runs it once it holds the owner lock).
+  const opts = { storeDir: path.join(r.dir, 'doc-store'), projectionPath: livePath, foreignDir: path.join(r.dir, 'foreign') };
+  const swept = sweepStaleTemps(DocStore.tempSweepTargets(opts), { processStartMs: Date.now() });
+  assert.deepEqual(swept.removed, [temp]);
+  assert.equal(swept.bytes, tempBytes.length);
+  assert.deepEqual(swept.kept, []);
+  assert.deepEqual(fs.readdirSync(liveDir).filter((n) => n.includes('.tmp')), []);
+  // Nothing the store needs was in it: the boot rewrites data/live from the journal, to the same bytes.
+  const { store, boot } = reopen(r.dir);
+  assert.equal(boot().projection, 'rewritten');
+  assert.equal(store.peek('doc-b')!.topic, 'dirty at shutdown');
+  assert.ok(fs.readFileSync(livePath).equals(tempBytes));
 });

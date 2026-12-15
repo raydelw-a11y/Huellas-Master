@@ -4,10 +4,13 @@
  * - writeAtomicDurable: temp file, fsync, rename, fsync of the directory (from P0.2's docsFile.ts).
  * - appendDurable: append + fsync (journal lines).
  * - A fault injector lets tests simulate a full disk (ENOSPC) on any write.
+ * - sweepStaleTemps: the temp files a kill mid-write left behind (G11), only an earlier process's.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { performance } from 'node:perf_hooks';
 import { writeAllSync, writeAtomicDurable as writeAtomicDurableRaw } from '../docsFile';
 
 export { writeAllSync };
@@ -135,4 +138,119 @@ export function fsyncDir(dir: string) {
   } catch {
     // Some file systems refuse fsync on a directory.
   }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// temp files left by a killed write (G11)
+// -------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The pid in the name of a temp file that writeAtomicDurable creates for a file named `base`: `<base>.tmp.<pid>.<ms>.<n>`
+ * (docsFile's writer) or `<base>.tmp.<pid>` (the no-sync variant above). null for any other name, and when
+ * `isTarget(base)` is false: only the temps of files the caller writes itself ever match.
+ */
+export function atomicTempWriterPid(name: string, isTarget: (base: string) => boolean): number | null {
+  const m = /^(.+)\.tmp\.([1-9]\d{0,6})(?:\.\d+\.\d+)?$/.exec(name);
+  return m && isTarget(m[1]) ? Number(m[2]) : null;
+}
+
+export interface TempSweepTarget {
+  dir: string;
+  /** the pid that wrote `name` when it is a temp of one of the caller's own files in `dir`; null otherwise */
+  writerPid: (name: string) => number | null;
+}
+
+/** A sweep target: writeAtomicDurable's temps of the files in `dir` whose names pass `isTarget`. */
+export function atomicTempTarget(dir: string, isTarget: (base: string) => boolean): TempSweepTarget {
+  return { dir, writerPid: (name) => atomicTempWriterPid(name, isTarget) };
+}
+
+export interface TempSweepOptions {
+  /** this process (default process.pid): its own temps are never swept */
+  ownPid?: number;
+  /** when this process started (default performance.timeOrigin): a temp modified since then is kept */
+  processStartMs?: number;
+  /** when the system booted (default now − os.uptime()): a temp older than that has no live writer, whatever its pid */
+  systemBootMs?: number;
+  /** a live pid may still be writing its temp, which is then kept (default kill(pid, 0); EPERM counts as alive) */
+  pidAlive?: (pid: number) => boolean;
+}
+
+export interface TempSweepResult {
+  /** the temps deleted */
+  removed: string[];
+  /** their bytes */
+  bytes: number;
+  /** temps of the targets that were kept: this process's, a live writer's, or modified since this process started */
+  kept: string[];
+}
+
+function pidAliveByKill(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e: any) {
+    return e?.code === 'EPERM';
+  }
+}
+
+/**
+ * Deletes the temp files that writes cut short by a kill left behind (G11). writeAtomicDurable removes its temp only
+ * when the write throws, so the temp of a write killed before its rename (tsx SIGKILLs the server 30 ms after relaying
+ * a SIGTERM that lands in a synchronous flush; the .command's KILL) stays forever, up to the target's size (9.7 MB for
+ * data/live). A temp is deleted only when nothing can still be writing it: its name is a temp of one of the targets'
+ * files, another process wrote it, it was last modified before this process started, and its writer is gone (the pid
+ * in its name is not alive, or the file predates the system's boot). Real clock only (mtimes are real time). A file
+ * that cannot be checked is kept; never throws.
+ */
+export function sweepStaleTemps(targets: ReadonlyArray<TempSweepTarget>, opts: TempSweepOptions = {}): TempSweepResult {
+  const ownPid = opts.ownPid ?? process.pid;
+  const processStartMs = opts.processStartMs ?? performance.timeOrigin;
+  const systemBootMs = opts.systemBootMs ?? Date.now() - os.uptime() * 1000;
+  const pidAlive = opts.pidAlive ?? pidAliveByKill;
+  const out: TempSweepResult = { removed: [], bytes: 0, kept: [] };
+  const seen = new Set<string>();
+  for (const t of targets) {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(t.dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const file = path.join(t.dir, name);
+      if (seen.has(file)) continue;
+      let pid: number | null = null;
+      try {
+        pid = t.writerPid(name);
+      } catch {
+        pid = null;
+      }
+      if (pid === null) continue;
+      seen.add(file);
+      try {
+        const st = fs.lstatSync(file);
+        if (!st.isFile()) continue;
+        let writerGone = false;
+        if (pid !== ownPid && st.mtimeMs < processStartMs) {
+          if (st.mtimeMs < systemBootMs) writerGone = true;
+          else {
+            try {
+              writerGone = !pidAlive(pid);
+            } catch {
+              writerGone = false; // unknown: kept
+            }
+          }
+        }
+        if (!writerGone) {
+          out.kept.push(file);
+          continue;
+        }
+        fs.unlinkSync(file);
+        out.removed.push(file);
+        out.bytes += st.size;
+      } catch {}
+    }
+  }
+  return out;
 }

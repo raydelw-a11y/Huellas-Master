@@ -29,7 +29,16 @@ import {
   type FileStamp,
 } from './projection';
 import { BURST_GAP_MS, burstKeyOf, compactAll, compactDocJournal, gcBlobs, type CompactResult } from './compact';
-import { ensureDir, faultCheck, isEnospc, readTextIfExists, writeAllSync, writeAtomicDurable } from './fsx';
+import {
+  atomicTempTarget,
+  ensureDir,
+  faultCheck,
+  isEnospc,
+  readTextIfExists,
+  writeAllSync,
+  writeAtomicDurable,
+  type TempSweepTarget,
+} from './fsx';
 import type { OwnerInfo } from './owner';
 import { runAsActor } from './origin';
 import { DocTombstones } from '../docTombstones';
@@ -953,6 +962,48 @@ export class DocStore {
       } catch {}
     }
     return freed;
+  }
+
+  /**
+   * Where the store's writers leave a temp when a kill cuts a write short before its rename (G11), as targets for
+   * fsx.sweepStaleTemps (LiveDocs runs it at boot, once this boot is the store's writer): the projection (data/live),
+   * meta.json and its .bak, OWNER.json, the tombstones file, the checkpoints and their .bak, the journal month files
+   * (compaction, torn-tail repairs), the journal's write probe, the deleted docs' copies and the copies in foreign/.
+   * Only those names. Never blobs/ (a blob's temp can be the only copy of a value a journal line names, which
+   * BlobStore.recover renames into place) and never doc-backups/ (their own sweep, F26).
+   */
+  static tempSweepTargets(opts: Pick<StoreOptions, 'storeDir' | 'projectionPath' | 'foreignDir' | 'tombstones'>): TempSweepTarget[] {
+    const storeDir = opts.storeDir;
+    const tomb = opts.tombstones?.paths;
+    const tombstonesFile = tomb?.file || path.join(storeDir, 'tombstones.json');
+    const deletedDir = tomb?.deletedDir || path.join(storeDir, 'deleted');
+    const projectionName = path.basename(opts.projectionPath);
+    const tombstonesName = path.basename(tombstonesFile);
+    const journalDir = path.join(storeDir, 'journal');
+    const targets: TempSweepTarget[] = [
+      atomicTempTarget(path.dirname(opts.projectionPath), (b) => b === projectionName),
+      atomicTempTarget(storeDir, (b) => b === 'meta.json' || b === 'meta.json.bak' || b === 'OWNER.json'),
+      atomicTempTarget(path.dirname(tombstonesFile), (b) => b === tombstonesName),
+      atomicTempTarget(path.join(storeDir, 'docs'), (b) => /\.json(?:\.bak)?$/.test(b)),
+      // probeWrite's 1-byte file (journal/.probe-<pid>), left when a kill lands between its write and its unlink.
+      {
+        dir: journalDir,
+        writerPid: (name) => {
+          const m = /^\.probe-([1-9]\d{0,6})$/.exec(name);
+          return m ? Number(m[1]) : null;
+        },
+      },
+      atomicTempTarget(deletedDir, (b) => /^[\w.-]{1,120}-\d+\.json\.gz$/.test(b)),
+      atomicTempTarget(opts.foreignDir, (b) => /\.json\.gz$/.test(b)),
+    ];
+    let docDirs: fs.Dirent[] = [];
+    try {
+      docDirs = fs.readdirSync(journalDir, { withFileTypes: true });
+    } catch {}
+    for (const e of docDirs) {
+      if (e.isDirectory()) targets.push(atomicTempTarget(path.join(journalDir, e.name), (b) => /^\d{4}-\d{2}\.jsonl$/.test(b)));
+    }
+    return targets;
   }
 
   /** True when a full disk has no ballast left: legacy routes then answer 500 on purpose (I4). */
