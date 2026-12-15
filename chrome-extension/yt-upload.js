@@ -15,8 +15,10 @@
     const filePath = new URLSearchParams(location.search).get('path') || '';
     const isVideo = /^\/.*\/06_Video_Final\/[^/]+\.mp4$/.test(filePath);
     const isLangAudio = /^\/.*\/08_Idiomas\/[^/]+\/[^/]+\.(mp3|wav)$/i.test(filePath);
-    if ((!isVideo && !isLangAudio) || filePath.includes('/../')) {
-      say('ERROR', 'ruta no permitida (solo .mp4 dentro de 06_Video_Final o .mp3/.wav dentro de 08_Idiomas)');
+    // and its thumbnail at full size (12/15/2026), to the language window's picture box (input#file-loader)
+    const isLangThumb = /^\/.*\/08_Idiomas\/[^/]+\/[^/]+\.(png|jpe?g)$/i.test(filePath);
+    if ((!isVideo && !isLangAudio && !isLangThumb) || filePath.includes('/../')) {
+      say('ERROR', 'ruta no permitida (solo .mp4 dentro de 06_Video_Final o audio/miniatura dentro de 08_Idiomas)');
       return;
     }
     const tabs = await chrome.tabs.query({ url: 'https://studio.youtube.com/*' });
@@ -27,7 +29,9 @@
     // The audio picker lives inside the page's components: looked for through their shadow roots too
     const expression = isVideo
       ? "document.querySelector('ytcp-uploads-file-picker input[type=file]') || document.querySelector('input[type=file]')"
-      : "(function f(r){const i=r.querySelector('input#audio-file-loader[type=file]');if(i)return i;for(const e of r.querySelectorAll('*')){if(e.shadowRoot){const x=f(e.shadowRoot);if(x)return x;}}return null;})(document)";
+      : `(function f(r){const i=r.querySelector('${
+          isLangThumb ? 'ytgn-language-dialog input#file-loader[type=file]' : 'input#audio-file-loader[type=file]'
+        }');if(i)return i;for(const e of r.querySelectorAll('*')){if(e.shadowRoot){const x=f(e.shadowRoot);if(x)return x;}}return null;})(document)`;
     // The tab with the picker open (the user may have several Studio tabs)
     // (a video keeps the old rule, the first Studio tab: its fallback takes any file box of the page)
     const ordered = isVideo ? [tabs[0]] : tabs.slice().sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
@@ -44,6 +48,13 @@
         if (!objectId) continue;
         await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', { files: [filePath], objectId });
         say('OK', `archivo entregado a YouTube Studio (pestaña ${tab.id})`);
+        // Its own tab closes once the file is handed over (12/15/2026: they piled up); an error stays open to read
+        setTimeout(() => {
+          chrome.tabs.getCurrent((self) => {
+            if (self && self.id) chrome.tabs.remove(self.id).catch(() => {});
+            else window.close();
+          });
+        }, 1500);
         return;
       } finally {
         await chrome.debugger.detach(target).catch(() => {});
@@ -53,6 +64,8 @@
       'ERROR',
       isVideo
         ? 'la ventana «Upload videos» no está abierta en YouTube Studio'
+        : isLangThumb
+        ? 'la ventana del idioma no está abierta en YouTube Studio (Languages → el idioma)'
         : 'la ventana «Audio» del idioma no está abierta en YouTube Studio (Languages → el idioma → Audio → Add)'
     );
   } catch (err) {
