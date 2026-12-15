@@ -1,9 +1,27 @@
 {
   "docId": "doc-1797292330077-9ebd",
-  "savedAt": 1797315114415,
+  "savedAt": 1797316585882,
   "selectedClipId": "vc-1797315113002-0",
   "selectedClipAt": 1797315113048,
   "youtubeUrl": "https://youtu.be/HTqDUWWZE7s",
+  "docStyle": {
+    "titleFont": "yeseva_one",
+    "captionFont": "playfair",
+    "titleColor": "#F7F1E5",
+    "titleAccentColor": "#E88D34",
+    "captionColor": "#F7F1E5",
+    "captionActiveColor": "#E88D34",
+    "texture": "dust",
+    "textureAmount": 22,
+    "outline": "thin",
+    "shadow": "soft",
+    "titleAnimation": "words",
+    "captionAnimation": "highlight",
+    "titleShrink": "arc",
+    "captionEdge": "soft",
+    "source": "manual",
+    "reason": "La tipografía con aire de belle époque y prensa de inicios del siglo XX, combinada con tonos cálidos de cal colonial, tabaco, café tostado y textura de fotografía antigua, evoca con elegancia y cercanía el pulso cotidiano de La Habana en 1910."
+  },
   "clips": [
     {
       "id": "vc-1797315113002-0",
