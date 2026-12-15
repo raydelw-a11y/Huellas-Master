@@ -2528,6 +2528,37 @@ export class DocStore {
   }
 
   /**
+   * G08: a push whose ref PATCH GitHub refused (a 4xx: the ref did not move) is no push of the Mac's. Its entries go,
+   * found by commit, never by blob (an earlier landed push can hold the same bytes, and must stay own); the blob stays
+   * known. True when something was removed. Callers persist with saveMeta().
+   */
+  forgetMainPush(commit: string): boolean {
+    if (!this.meta || !commit) return false;
+    const kept = this.meta.ownMainPushes.filter((r) => r.commit !== commit);
+    if (kept.length === this.meta.ownMainPushes.length) return false;
+    this.meta.ownMainPushes = kept;
+    this.ownPushCache = null;
+    this.metaDirty = true;
+    return true;
+  }
+
+  /**
+   * G08: main's head is still the Mac's own push with data blob `blob`. Its newest entry moves to the front of the ring
+   * with its commit and seq, so the head main is on never ages out however many attempts an outage records. True when
+   * it moved (false: already first, or not an own push). Callers persist with saveMeta().
+   */
+  moveMainPushToFront(blob: string): boolean {
+    if (!this.meta || !blob) return false;
+    const ring = this.meta.ownMainPushes;
+    const i = ring.findIndex((r) => r.blob === blob);
+    if (i <= 0) return false;
+    this.meta.ownMainPushes = [ring[i], ...ring.slice(0, i), ...ring.slice(i + 1)];
+    this.ownPushCache = null;
+    this.metaDirty = true;
+    return true;
+  }
+
+  /**
    * A head of main pulled (R76, J35), also when its merge changed nothing: deduped by blob (the first pull of a blob
    * is its base), and the blob becomes known. Callers persist with saveMeta().
    */

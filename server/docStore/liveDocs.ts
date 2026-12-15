@@ -57,6 +57,7 @@ import {
   type TempSweepTarget,
 } from './fsx';
 import { readBootMode, SyncFlagsReader, type StoreWritesFlag, type SyncFlags } from './flags';
+import { MainCopies } from './mainCopies';
 import { originFromCtx, runAsActor, type RequestCtx } from './origin';
 import { RevertDetector } from './revertDetector';
 import { AGENT_ECHO_HINT, appendAgentEchoLog, checkAgentEcho } from './agentEcho';
@@ -648,6 +649,8 @@ export class LiveDocs {
   private readonly ring: NotSavedRing;
   private readonly ownerAlerts: OwnerAlerts;
   private readonly github: GitHubHealth;
+  /** main's newer copies of unavailable docs, kept until the first boot that finds the doc again (G02 option 2) */
+  private readonly mainCopies: MainCopies;
   private flagsReader: SyncFlagsReader;
 
   private outcomeValue: DocsOutcome = 'legacy';
@@ -722,6 +725,7 @@ export class LiveDocs {
       alert: (kind, message) => this.ownerAlert(kind, message),
       log: (m) => this.log(m),
     });
+    this.mainCopies = new MainCopies(this.storeDir, { now: () => this.now() });
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -926,8 +930,9 @@ export class LiveDocs {
    * G11: a write killed before its rename (tsx's SIGKILL 30 ms after a SIGTERM that lands in the debounced flush, the
    * .command's KILL) leaves its temp file for good, up to 9.7 MB in data/live, and nothing else ever removes it. Run
    * once this boot holds the owner lock (or runs a worktree's own store): only the names the store's writers create
-   * (DocStore.tempSweepTargets, the owner alerts' throttle and not-saved/latest/), only an earlier process's temps
-   * (never this one's, never a live writer's: fsx.sweepStaleTemps) and only older than this process. Never throws.
+   * (DocStore.tempSweepTargets, the owner alerts' throttle, not-saved/latest/ and main-copies/), only an earlier
+   * process's temps (never this one's, never a live writer's: fsx.sweepStaleTemps) and only older than this process.
+   * Never throws.
    */
   private sweepStaleTemps() {
     try {
@@ -935,6 +940,7 @@ export class LiveDocs {
         ...DocStore.tempSweepTargets(this.storeOptions()),
         atomicTempTarget(this.storeDir, (b) => b === ALERTS_THROTTLE_NAME),
         atomicTempTarget(path.join(this.deps.storeRoot, 'not-saved', 'latest'), (b) => /\.json$/.test(b)),
+        MainCopies.tempSweepTarget(this.storeDir),
       ];
       const probes = this.deps.ownerProbes;
       const r = this.api.sweepStaleTemps(targets, probes ? { pidAlive: (pid) => probes.pidAlive(pid) } : {});
@@ -1904,16 +1910,171 @@ export class LiveDocs {
   }
 
   /**
-   * R75, G02, G08: the head a push creates, recorded BEFORE its ref PATCH is awaited: a lost answer, a 5xx after GitHub
+   * R75, G08: the head a push creates, recorded BEFORE its ref PATCH is awaited: a lost answer, a 5xx after GitHub
    * applied it or a kill meanwhile must not leave the Mac's own bytes looking like a Pages head (I6 would merge them
-   * back and refill a field cleared since). Blobs are content-addressed, so a refused PATCH only leaves an unused entry.
-   * A push that carries main's newer copy of an unavailable doc (`fromMain`, from pushListFor) is recorded as a pulled
-   * head, never as the Mac's own: the store never took that copy in, so the next push still merges the head (the J6
-   * drop keeps the doc out while it is unavailable; LWW applies main's copy once it is back).
+   * back and refill a field cleared since); a refused PATCH (4xx) takes its entry back (forgetRefusedPush). G02 option
+   * 2: every push is the Mac's own, also one that carries main's newer copy of an unavailable doc, so I6 holds for the
+   * whole episode; that copy is kept apart (recordMainCopies) and merged at the first boot that finds the doc again.
    */
-  recordPushedHead(commit: string, blob: string, seqAtBuild: number, fromMain: readonly string[] = []): void {
-    if (fromMain.length) this.recordMainPull(commit, blob, seqAtBuild);
-    else this.recordMainPush(commit, blob, seqAtBuild);
+  recordPushedHead(commit: string, blob: string, seqAtBuild: number): void {
+    this.recordMainPush(commit, blob, seqAtBuild);
+  }
+
+  /**
+   * G08: GitHub refused the ref PATCH of a push (a 4xx: the ref did not move). The own-push entry its attempt recorded
+   * goes, found by its commit (never by blob: an earlier landed push can hold the same bytes). Saved at once. A 5xx or
+   * a thrown fetch keeps the entry (GitHub may have applied the PATCH).
+   */
+  forgetRefusedPush(commit: string): void {
+    const store = this.storeIfOn();
+    if (!store || !commit) return;
+    try {
+      if (store.forgetMainPush(commit)) store.saveMeta();
+    } catch (err) {
+      this.log(`[DocStore] no se pudo anotar la subida rechazada por GitHub: ${errMsg(err)}`);
+    }
+  }
+
+  /**
+   * G08: the push branch found main's head to be one of the Mac's own pushes. Its entry moves to the front of the
+   * own-push ring (commit and seq kept), so the head main is on never ages out of the ring during a long outage. Saved
+   * at once, only when it moved.
+   */
+  noteOwnMainHead(blob: string | null | undefined): void {
+    const store = this.storeIfOn();
+    if (!store || !blob) return;
+    try {
+      if (store.moveMainPushToFront(blob)) store.saveMeta();
+    } catch (err) {
+      this.log(`[DocStore] no se pudo anotar la cabeza propia de GitHub: ${errMsg(err)}`);
+    }
+  }
+
+  /**
+   * G02 (option 2): main's newer copy of an unavailable doc is kept on disk (doc-store/main-copies/) with the head it
+   * was read from, until the first boot that finds the doc again merges it in (applyMainCopies). server.ts passes the
+   * remote list of each pull whose merge write dropped such a copy (J6: the tick, the ntfy relays) and of each push
+   * attempt (its CAS merge drops the same copies that pushListFor then carries as fromMain: same list, same rule), before
+   * the head is recorded. Only a copy strictly newer than the last good bytes (or any copy when there are none) counts,
+   * as for fromMain; an equal or older copy never replaces a newer kept one. Only in `on`; never throws. Returns the ids
+   * whose copy was written.
+   */
+  recordMainCopies(
+    copies: ReadonlyArray<any> | null | undefined,
+    commit: string | null | undefined,
+    blob: string | null | undefined
+  ): string[] {
+    const store = this.storeIfOn();
+    if (!store || !commit || !blob || !Array.isArray(copies) || !copies.length) return [];
+    const unavailable = store.unavailableDocs();
+    if (!unavailable.length) return [];
+    const byId = new Map<string, any>();
+    for (const d of copies) if (isPlainObject(d) && typeof d.id === 'string') byId.set(d.id, d);
+    const written: string[] = [];
+    for (const u of unavailable) {
+      const id = u.docId;
+      const copy = byId.get(id);
+      if (!copy || this.deps.docTombstones.has(id)) continue;
+      const good = store.unavailableLastGood(id);
+      if (good && msOf(copy.updatedAt) <= msOf(good.updatedAt)) continue;
+      try {
+        if (this.mainCopies.save(id, copy, { commit, blob }) !== 'saved') continue;
+        written.push(id);
+        this.log(
+          `[DocStore] ${id} no está disponible: su copia más nueva de main (commit ${commit.slice(0, 7)}) se guarda aparte y se fusionará en el primer arranque en que vuelva a estar disponible`
+        );
+      } catch (err) {
+        this.log(`[DocStore] ${id}: no se pudo guardar aparte su copia más nueva de main: ${errMsg(err)}`);
+      }
+    }
+    return written;
+  }
+
+  /**
+   * G02 (option 2), at boot in `on`, before the server listens or serves any write. Every kept copy of main whose doc is
+   * available again is merged into the store's doc with a pull's rules for that one doc (`merge`; server.ts passes
+   * mergeServerDocumentariesLists: LWW on updatedAt plus mergeServerDocObjects' fill-ins; a doc the store lacks is
+   * created, as a pull would) and committed as one GitHub write (actor server:github, origin: a pull of the kept
+   * commit), then the copy is deleted. A doc still unavailable keeps its copy (the pushes keep carrying main's); a
+   * deleted doc's copy is dropped and logged; a copy that cannot be read or applied stays and is logged. Never throws.
+   */
+  applyMainCopies(merge: (local: any | undefined, mainCopy: any) => any): {
+    applied: string[];
+    kept: string[];
+    dropped: string[];
+    failed: string[];
+  } {
+    const out = { applied: [] as string[], kept: [] as string[], dropped: [] as string[], failed: [] as string[] };
+    const store = this.storeIfOn();
+    if (!store) return out;
+    let entries: ReturnType<MainCopies['entries']>;
+    try {
+      entries = this.mainCopies.entries();
+    } catch (err) {
+      this.log(`[DocStore] no se pudieron leer las copias de main guardadas: ${errMsg(err)}`);
+      return out;
+    }
+    for (const e of entries) {
+      const id = e.docId;
+      const rel = path.relative(this.deps.storeRoot, e.file) || e.file;
+      try {
+        if (this.deps.docTombstones.has(id)) {
+          this.mainCopies.remove(id);
+          out.dropped.push(id);
+          this.log(`[DocStore] ${id} está borrado: se descarta su copia de main guardada${e.record ? ` (commit ${e.record.commit.slice(0, 7)})` : ''}`);
+          continue;
+        }
+        if (!e.record) {
+          out.failed.push(id);
+          this.log(`[DocStore] ${id}: la copia de main guardada no se puede leer (${e.error || 'sin detalle'}); se queda en ${rel}`);
+          continue;
+        }
+        if (store.isUnavailable(id)) {
+          out.kept.push(id);
+          this.log(`[DocStore] ${id} sigue sin estar disponible: su copia de main guardada espera al próximo arranque`);
+          continue;
+        }
+        if (!this.docsCanWrite()) {
+          // Paused (sync.storeWrites): a pull would not merge either; nothing goes to not-saved
+          out.failed.push(id);
+          this.log(`[DocStore] ${id}: escrituras en pausa: su copia de main guardada espera al próximo arranque (${rel})`);
+          continue;
+        }
+        const record = e.record;
+        // The store's doc as a pull reads it (readClones: a fresh clone carrying its base)
+        const cur = store.peek(id);
+        let local: any;
+        if (cur) {
+          local = JSON.parse(JSON.stringify(cur));
+          local[BASE] = cur;
+        }
+        const merged = merge(local, JSON.parse(JSON.stringify(record.doc)));
+        if (!isPlainObject(merged) || merged.id !== id) throw new Error('la fusión no devolvió el documental');
+        const written = runAsActor('server:github', () =>
+          this.write([merged], { skipCloudPush: true, ctx: this.githubPullCtx(record.commit) })
+        );
+        if (!written) {
+          out.failed.push(id);
+          this.log(`[DocStore] ${id}: no se pudo guardar su copia de main guardada (commit ${record.commit.slice(0, 7)}); se queda en ${rel}`);
+          continue;
+        }
+        out.applied.push(id);
+        this.log(
+          `[DocStore] ${id} vuelve a estar disponible: se fusionó su copia de main guardada (commit ${record.commit.slice(0, 7)}, del ${record.savedAt})`
+        );
+        try {
+          this.mainCopies.remove(id);
+        } catch (err) {
+          // Merged already: the next boot merges the same copy again (LWW keeps this doc; only an empty field could be
+          // filled from it, as a pull of that head would)
+          this.log(`[DocStore] ${id}: no se pudo borrar su copia de main ya fusionada (${errMsg(err)}); se queda en ${rel}`);
+        }
+      } catch (err) {
+        out.failed.push(id);
+        this.log(`[DocStore] ${id}: no se pudo aplicar su copia de main guardada (${errMsg(err)}); se queda en ${rel}`);
+      }
+    }
+    return out;
   }
 
   /**
@@ -2195,6 +2356,7 @@ export class LiveDocs {
       paused: !!store?.writesPaused,
       fullDiskNoBallast: this.fullDiskNoBallast(),
       unavailable: store ? store.unavailableDocs() : [],
+      ...this.mainCopiesStatus(store),
       storeWarning: store?.storeWarning || '',
       indexReady: !!store?.index.ready,
       indexError: store ? this.safe(() => store.indexError, null) : null,
@@ -2220,6 +2382,13 @@ export class LiveDocs {
         revertsSkipped: this.revertDetector?.skipped ?? 0,
       },
     };
+  }
+
+  /** G02 (option 2): the ids with a kept copy of main (`mainCopies`), only in `on` and only while there are some. */
+  private mainCopiesStatus(store: DocStore | null): { mainCopies?: string[] } {
+    if (!store) return {};
+    const ids = this.mainCopies.ids();
+    return ids.length ? { mainCopies: ids } : {};
   }
 
   syncStatus(): { protocol: 1; flags: { docStore: DocStoreMode; storeWrites: StoreWritesFlag; githubPush: boolean } } {
