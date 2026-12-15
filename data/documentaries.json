@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-15T15:35:36.325Z",
-    "updatedAt": "2026-12-15T15:43:04.216Z",
+    "updatedAt": "2026-12-15T15:43:48.636Z",
     "topic": "Video La Habana antes 1959",
     "typology": "",
     "historicalTime": "Año 1958",
@@ -3409,7 +3409,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:15 Poignant solo cello and tender nylon-string Cuban guitar honoring a city poised on the edge of irreversible change] [00:48 Subtle Emotional Swell with lush warm low-mid chamber strings and sustained felt piano chords carrying timeless historical memory] [01:15 Serene, bittersweet harmonic resolution lingering softly beneath the closing farewell] [01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]",
         "stylePrompt": "1958 Havana cinematic documentary finale, expressive solo cello, intimate nylon-string Cuban classical guitar, soft felt upright piano, lush warm low-mid chamber strings, deep resonant upright contrabass, deeply human, bittersweet, dignified nostalgia and timeless historical reflection, 58 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por un silencio dramático de 50 segundos (17:55 - 18:45) que deja en primer plano el retrato vivo de las bodegas abiertas, los automóviles brillando bajo el sol y los portales llenos de conversación (Clip 64), este tema final obligatorio de 1:30 envuelve la tensión social y el cansancio de una época hacia el cambio irreversible (Clip 152) hasta la despedida oficial de cierre (Clip 154).",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_06_Traces_Before_the_Turning_Tide.mp3",
+        "musicEngine": "SUNO"
       }
     ],
     "references": [],
