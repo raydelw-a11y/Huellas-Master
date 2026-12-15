@@ -1,9 +1,27 @@
 {
   "docId": "doc-1797205607802-5256",
-  "savedAt": 1797303391183,
+  "savedAt": 1797314358850,
   "selectedClipId": "vc-1797290243722-0",
-  "selectedClipAt": 1797290243771,
+  "selectedClipAt": 1797314357945,
   "youtubeUrl": "https://youtu.be/CF3K2EjrpqY",
+  "docStyle": {
+    "titleFont": "pirata_one",
+    "captionFont": "im_fell",
+    "titleColor": "#F3EBD8",
+    "titleAccentColor": "#D93829",
+    "captionColor": "#F3EBD8",
+    "captionActiveColor": "#D93829",
+    "texture": "ink",
+    "textureAmount": 22,
+    "outline": "thick",
+    "shadow": "halo",
+    "titleAnimation": "fall",
+    "captionAnimation": "highlight",
+    "titleShrink": "slow",
+    "captionEdge": "halo",
+    "source": "gemini",
+    "reason": "La tipografía gótica medieval combinada con serifas de imprenta antigua, tinta irregular, tonos de pergamino envejecido y rojo bermellón de códice refleja con solemnidad la Europa devastada por la Peste Negra entre 1347 y 1351."
+  },
   "clips": [
     {
       "id": "vc-1797290243722-0",
