@@ -12,6 +12,7 @@ import zlib from 'node:zlib';
 import { setSha256Hex } from '../../src/sync/core/canonical.ts';
 import {
   DocStore,
+  ExportMirrorError,
   FirstBootFailedError,
   SeedRefusedError,
   TooMuchHistoryError,
@@ -29,6 +30,7 @@ import { currentRequestCtx, runWithCtx } from '../../server/docStore/origin.ts';
 import { LeafIndex } from '../../server/docStore/index.ts';
 import { DocTombstones } from '../../server/docTombstones.ts';
 import { NotSavedRing } from '../../server/docsFile.ts';
+import { buildPublicDocsJson } from '../../server/publicDocs.ts';
 
 setSha256Hex((t) => crypto.createHash('sha256').update(t, 'utf8').digest('hex'));
 
@@ -1368,6 +1370,102 @@ test('F07: export-live to another file keeps the store as the writer; a second e
   DocStore.exportLive(env.baseOpts() as any);
   assert.equal(readMeta(env.storeDir).lastWriter, 'legacy');
   assert.ok(readMeta(env.storeDir).legacyBase);
+});
+
+test('G03 + F28: exportLive with a mirror: its bytes come from the projection; both git blobs become known in the one meta write made before either file; R21 stays quiet, other bytes still signal; mirror errors', () => {
+  const env = setup();
+  const s1 = env.make();
+  s1.boot(env.seedSource);
+  edit(s1, 'doc-a', (d) => {
+    d.topic = 'Roma exportada';
+    d.clips[0].videoFrames = ['f1', 'f2'];
+  });
+  s1.flushSync();
+  const before = readMeta(env.storeDir);
+  const repo = path.join(env.root, 'repo');
+  const target = path.join(repo, 'data', 'documentaries.json');
+  const mirror = path.join(repo, 'docs', 'data', 'documentaries.json');
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.mkdirSync(path.dirname(mirror), { recursive: true });
+  fs.writeFileSync(mirror, '["espejo viejo"]');
+  // The CLI's mirror (scripts/docs.ts): the public copy the legacy writer makes of the same list.
+  const publicCopy = (text: string) => buildPublicDocsJson(JSON.parse(text), { alreadySanitized: true, fullLength: text.length });
+  const metaPath = path.join(env.storeDir, 'meta.json');
+  const watched = [`${metaPath}.bak`, metaPath, target, mirror];
+  const writes: string[] = [];
+  env.clock.t += 60_000;
+  const r = withFaults(
+    (op, p) => {
+      if (op === 'write' && watched.includes(p)) writes.push(p);
+    },
+    () => DocStore.exportLive(env.baseOpts() as any, target, { path: mirror, text: publicCopy })
+  );
+  assert.deepEqual(writes, watched, 'one meta write (.bak, then meta.json) before the target, then the mirror');
+  const targetText = fs.readFileSync(target, 'utf8');
+  const mirrorText = fs.readFileSync(mirror, 'utf8');
+  assert.equal(targetText, fs.readFileSync(env.projectionPath, 'utf8'));
+  assert.equal(mirrorText, publicCopy(targetText));
+  assert.notEqual(mirrorText, targetText);
+  assert.equal(JSON.parse(mirrorText).find((d: any) => d.id === 'doc-a').clips[0].videoFrames, undefined);
+  assert.equal(r.mirror!.path, mirror);
+  assert.equal(r.mirror!.hash, sha256Text(mirrorText));
+  assert.match(path.basename(r.mirror!.keptCopy!), /^antes-de-exportar-espejo-/);
+  assert.equal(gunzipFile(r.mirror!.keptCopy!), '["espejo viejo"]');
+  const after = readMeta(env.storeDir);
+  assert.deepEqual(readMeta(env.storeDir, true), after, '.bak written too');
+  assert.ok(after.knownMainBlobs.includes(gitBlobSha(targetText)), 'the target\'s blob is the store\'s own');
+  assert.ok(after.knownMainBlobs.includes(gitBlobSha(mirrorText)), 'the mirror\'s blob is the store\'s own');
+  assert.deepEqual(after.quarantinedTrackedShas, before.quarantinedTrackedShas ?? [], 'nothing reads as a quarantined edit');
+  assert.equal(after.lastWriter, 'store');
+  assert.equal(after.legacyBase, undefined);
+  assert.equal(after.lastWriteAt, before.lastWriteAt, 'F07: lastWriteAt (the R21 reference) is not stamped');
+
+  // R21 with both files newer than the store's last write: quiet; with the meta of before G03, a code revert.
+  const newer = after.lastWriteAt + 60_000;
+  const info = (file: string, repoPath: TrackedFileInfo['repoPath']): TrackedFileInfo => ({
+    path: file,
+    repoPath,
+    mtimeMs: newer,
+    blobSha: () => gitBlobSha(fs.readFileSync(file)),
+  });
+  const seed = { readTrackedText: () => '[]', mainBlobShas: [], trackedFiles: () => [info(target, 'data/documentaries.json'), info(mirror, 'docs/data/documentaries.json')] } as any;
+  assert.deepEqual(trackedFilesLookReverted(after, seed, null), { reverted: false, signals: [], loneEdits: [] });
+  assert.deepEqual(trackedFilesLookReverted({ ...after, knownMainBlobs: before.knownMainBlobs }, seed, null).signals, ['tracked-files']);
+  // Other bytes in both files (older code writing them again) still signal: only the exported bytes are the store's.
+  const other = JSON.parse(targetText);
+  other[0].topic = 'escrito por el código anterior';
+  const otherText = JSON.stringify(other, null, 2);
+  fs.writeFileSync(target, otherText);
+  fs.writeFileSync(mirror, publicCopy(otherText));
+  assert.deepEqual(trackedFilesLookReverted(after, seed, null).signals, ['tracked-files']);
+
+  // A mirror whose folder is a file: refused before anything is written.
+  const metaBytes = fs.readFileSync(metaPath);
+  const notADir = path.join(repo, 'no-es-carpeta');
+  fs.writeFileSync(notADir, 'x');
+  assert.throws(
+    () => DocStore.exportLive(env.baseOpts() as any, target, { path: path.join(notADir, 'documentaries.json'), text: publicCopy }),
+    (err: any) => err instanceof ExportMirrorError && err.targetWritten === false
+  );
+  assert.equal(fs.readFileSync(target, 'utf8'), otherText, 'the target is not written');
+  assert.ok(fs.readFileSync(metaPath).equals(metaBytes), 'meta.json is not written');
+  // A mirror write failing after the target: the target is written, the mirror keeps its bytes.
+  const mirrorBefore = fs.readFileSync(mirror, 'utf8');
+  assert.throws(
+    () =>
+      withFaults(
+        (op, p) => {
+          if (op === 'write' && p === mirror) throw enospcError(p);
+        },
+        () => DocStore.exportLive(env.baseOpts() as any, target, { path: mirror, text: publicCopy })
+      ),
+    (err: any) => err instanceof ExportMirrorError && err.targetWritten === true
+  );
+  assert.equal(fs.readFileSync(target, 'utf8'), targetText);
+  assert.equal(fs.readFileSync(mirror, 'utf8'), mirrorBefore);
+  // No mirror with data/live (an off boot's export) or over the target.
+  assert.throws(() => DocStore.exportLive(env.baseOpts() as any, undefined, { path: mirror, text: publicCopy }), /otro archivo/);
+  assert.throws(() => DocStore.exportLive(env.baseOpts() as any, target, { path: target, text: publicCopy }), /otro archivo/);
 });
 
 test('F11: import-foreign of a file older than the journal is never a file-change: every leaf is file-older, --apply needs --force', () => {

@@ -4,8 +4,9 @@
  * Talks to the running server at HUELLAS_URL (default http://127.0.0.1:4200). Its requests carry no browser
  * User-Agent, so the server records them as an agent (a restore commits as `restore`). Two commands touch files:
  * `backup` when the server is unreachable (the direct copy of scripts/docs-backup.mjs) and `export-live`, which runs
- * only while nothing answers on --port and rebuilds the store's projection over --target (and --mirror). Outside test
- * mode export-live only acts on the live installation (the §21 code revert): the default store root and port 4200.
+ * only while nothing answers on --port and rebuilds the store's projection over --target (and its public docs/data
+ * copy over --mirror, F28). Outside test mode export-live only acts on the live installation (the §21 code revert):
+ * the default store root and port 4200.
  * In test mode (HUELLAS_TEST_MODE=1, the E2E harness and the rehearsal) it passes the server's own gate first
  * (server/testMode.ts checkTestModeEnv without PORT: run from a worktree, never the main checkout; a TMPDIR made for
  * the run holding HUELLAS_STORE_DIR and HUELLAS_TEST_DATA_DIR), needs HUELLAS_URL on the copy's port, reads the
@@ -56,7 +57,8 @@ const USAGE = `Uso: npm run docs -- <orden> [opciones]
   import-foreign <archivo> [--doc id] [--apply] [--force] [--paths ruta…]
                                            guarda una copia en foreign/ y propone los cambios del archivo (a tres bandas)
   export-live --target f [--mirror f] [--store-dir d] [--port n] [--live f]
-                                           con el servidor apagado: reconstruye los datos del almacén en f (y en el espejo);
+                                           con el servidor apagado: reconstruye los datos del almacén en f
+                                           (y su copia pública, la de docs/data, en el espejo);
                                            --store-dir y --port (una copia) solo en modo de prueba (HUELLAS_TEST_MODE=1)
 
 Rutas: promptConfig.TEMA_VIDEO · clips#12.videoPrompt · clips#34@2.timeRange · references[id=ref-1].imageUrl
@@ -607,11 +609,6 @@ function defaultLiveFile(targetPath: string, main: () => string): string {
   }
 }
 
-async function keepForeignCopy(foreignDir: string, data: Buffer, label: string): Promise<string> {
-  const { writeForeignCopy } = await import('../server/docStore/projection');
-  return writeForeignCopy(foreignDir, data, label);
-}
-
 /** `guardRoots`: the fs guard's roots in test mode (a copy), null outside it (the live installation). */
 async function cmdExportLive(args: Args, guardRoots: GuardRoots | null): Promise<number> {
   const json = args.bools.has('json');
@@ -711,9 +708,10 @@ async function cmdExportLive(args: Args, guardRoots: GuardRoots | null): Promise
     }
   }
   const foreignDir = path.join(storeRoot, 'foreign');
-  const { DocStore } = await import('../server/docStore/store');
+  const { DocStore, ExportMirrorError } = await import('../server/docStore/store');
   const { DocTombstones } = await import('../server/docTombstones');
-  let r: ReturnType<typeof DocStore.exportLive> & { keptCopy?: string };
+  const { buildPublicDocsJson } = await import('../server/publicDocs');
+  let r: ReturnType<typeof DocStore.exportLive>;
   try {
     r = DocStore.exportLive(
       {
@@ -724,29 +722,31 @@ async function cmdExportLive(args: Args, guardRoots: GuardRoots | null): Promise
         timers: false,
         log: (m: string) => process.stderr.write(`${m}\n`),
       },
-      targetPath
+      targetPath,
+      // F28: the mirror gets what the legacy writer puts in docs/data next to these bytes (writeDocumentaries: the
+      // public copy of the same list, without heavy media; Gate 5 J4), never the target's own bytes. The store writes
+      // both and records both blobs as its own (G03).
+      mirrorPath
+        ? {
+            path: mirrorPath,
+            text: (exported: string) => buildPublicDocsJson(JSON.parse(exported), { alreadySanitized: true, fullLength: exported.length }),
+          }
+        : undefined
     );
   } catch (err) {
+    if (err instanceof ExportMirrorError) {
+      const why = (err.cause as Error)?.message || String(err.cause);
+      eprint(
+        err.targetWritten
+          ? `se exportó ${targetPath}, pero no se pudo escribir el espejo ${mirrorPath}: ${why}`
+          : `no se pudo escribir el espejo ${mirrorPath}: ${why} (no se escribió nada)`
+      );
+      return EXIT.ERROR;
+    }
     eprint(`no se pudo exportar: ${(err as Error)?.message || err}`);
     return EXIT.ERROR;
   }
-  let mirrorKept: string | null = null;
-  if (mirrorPath) {
-    try {
-      // The same bytes as the target (Gate 5 J1 compares both files).
-      const bytes = fs.readFileSync(targetPath);
-      let old: Buffer | null = null;
-      try {
-        old = fs.readFileSync(mirrorPath);
-      } catch {}
-      if (old && !old.equals(bytes)) mirrorKept = await keepForeignCopy(foreignDir, old, 'antes-de-exportar-espejo');
-      const { writeAtomicDurable } = await import('../server/docStore/fsx');
-      writeAtomicDurable(mirrorPath, bytes);
-    } catch (err) {
-      eprint(`se exportó ${targetPath}, pero no se pudo escribir el espejo ${mirrorPath}: ${(err as Error)?.message || err}`);
-      return EXIT.ERROR;
-    }
-  }
+  const mirrorKept = r.mirror?.keptCopy || null;
   if (json) {
     print(
       JSON.stringify({
@@ -759,6 +759,7 @@ async function cmdExportLive(args: Args, guardRoots: GuardRoots | null): Promise
         seq: r.seq,
         docs: r.docs,
         unavailable: r.unavailable,
+        ...(r.mirror ? { mirrorHash: r.mirror.hash } : {}),
         ...(r.keptCopy ? { keptCopy: r.keptCopy } : {}),
         ...(mirrorKept ? { mirrorKeptCopy: mirrorKept } : {}),
       })
@@ -766,7 +767,7 @@ async function cmdExportLive(args: Args, guardRoots: GuardRoots | null): Promise
     return EXIT.OK;
   }
   print(`Exportado: ${targetPath}`);
-  if (mirrorPath) print(`Espejo: ${mirrorPath} (mismos bytes)`);
+  if (mirrorPath) print(`Espejo: ${mirrorPath} (la copia pública que el modo antiguo escribe en docs/data)`);
   print(`hash ${String(r.hash).slice(0, 16)}… · seq ${r.seq} · ${r.docs} documentales${r.unavailable ? ` (${r.unavailable} no disponibles)` : ''}`);
   if (r.keptCopy) print(`Copia previa del destino: ${r.keptCopy}`);
   if (mirrorKept) print(`Copia previa del espejo: ${mirrorKept}`);

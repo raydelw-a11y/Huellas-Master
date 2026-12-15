@@ -60,6 +60,11 @@ const I6_PUSH_GAP_MS = 15000;
 /** Scenario i6 (G04): the sha the fake's Contents API reports meanwhile (no blob has it, so the tick pulls). */
 const I6_UNKNOWN_CONTENTS_SHA = crypto.createHash('sha1').update('e2e i6: sha desconocido de la API Contents').digest('hex');
 const BALLAST_BYTES = 1024 * 1024;
+/**
+ * tsx's parent exit after it SIGKILLed a child that did not report a relayed SIGTERM within 30 ms (128 + 15,
+ * node_modules/tsx relaySignals): the child's exit listeners never ran (scenario sigterm).
+ */
+const TSX_RELAY_KILL_EXIT = 143;
 /** Heavy children start at background priority (INFORME.md §6 step 3): taskpolicy -b; nice 15 only as a fallback. */
 const TASKPOLICY_BIN = '/usr/sbin/taskpolicy';
 const NICE_BIN = '/usr/bin/nice';
@@ -1676,6 +1681,12 @@ async function scExternalEdit(ctx) {
  * doc's checkpoint) and logs it, OWNER.json is released; restart → projection ok, revs kept. What the restart shows
  * holds with or without the flush (the boot replays the journal and accepts the old data/live as a ring entry), so
  * the flush is checked on disk before the restart.
+ *
+ * Exit 143 is the one exception: tsx's parent relays SIGTERM and, when its child does not report the signal within
+ * 30 ms (a child starved at background priority on a loaded Mac), SIGKILLs it and exits 128 + 15
+ * (node_modules/tsx relaySignals). The exit listeners never ran, so there is no flush to check: the restart must then
+ * recover everything from the journal (data/live rewritten, never quarantined; revs; the owner lock taken over), and
+ * a note names the load. Any other exit without the flush line fails: a missing flush is a real bug.
  */
 async function scSigterm(ctx) {
   const { ids, paths } = ctx;
@@ -1684,12 +1695,13 @@ async function scSigterm(ctx) {
   // Stopped at once (no request in between): the projection (1 s) and checkpoint (2 s) debounces have not run, so
   // only the shutdown flush can put the change into data/live and the doc's checkpoint.
   const checkpointFile = path.join(paths.docStore, 'docs', `${enc(ids.a)}.json`);
+  const ownerFile = path.join(paths.docStore, 'OWNER.json');
   const liveHasEdit = () => (readText(paths.live) || '').includes('Antes de apagar');
   const liveBefore = liveHasEdit();
   const checkpointBefore = readJson(checkpointFile)?.rev;
   const logBefore = ctx.server.log.length;
   const s = ctx.server;
-  await ctx.stop();
+  const res = await ctx.stop();
   await Promise.race([s.closed, sleep(5000)]);
   // The revs the store had at the stop: each doc's newest journal line (the journal is written before every answer;
   // post-boot commits such as a GitHub merge can move other docs' revs while the server runs).
@@ -1698,8 +1710,31 @@ async function scSigterm(ctx) {
   ctx.expect(revs[ids.a] > 0, 'el diario no tiene la línea del PUT');
   ctx.say(`antes de SIGTERM: data/live ${liveBefore ? 'ya tenía' : 'sin'} el cambio, checkpoint rev ${checkpointBefore} (rev del PUT ${revs[ids.a]})`);
   const shutdownLog = s.log.slice(logBefore);
-  ctx.expect(/\[DocStore\] guardado al apagar \(código/.test(shutdownLog), 'falta la línea «[DocStore] guardado al apagar» en el registro');
+  const flushLine = /\[DocStore\] guardado al apagar \(código/.test(shutdownLog);
   ctx.expect(!/guardado al apagar falló/.test(shutdownLog), `el guardado al apagar falló:\n${truncate(shutdownLog.slice(-600), 600)}`);
+  if (res?.code === TSX_RELAY_KILL_EXIT) {
+    ctx.note(
+      `tsx paró el servidor con SIGKILL antes del guardado al apagar (salida ${TSX_RELAY_KILL_EXIT}: no avisó de la señal en 30 ms, sin CPU con prioridad de fondo${flushLine ? '; la línea del guardado salió igualmente' : ''}); ${describeLoad(ctx.run.h.loadSample())}. Se comprueba la recuperación al reiniciar`
+    );
+    const ownerBefore = readJson(ownerFile);
+    const st = await ctx.start({ mode: 'on' });
+    const projection = st.docStore?.bootReport?.projection;
+    ctx.expect(projection === 'ok' || projection === 'rewritten', `bootReport.projection tras el SIGKILL de tsx: ${projection} (debía ser ok o rewritten, nunca quarantined)`);
+    ctx.expect(liveHasEdit(), 'tras el SIGKILL de tsx, el arranque no reescribió data/live con el cambio del PUT (el diario lo tenía)');
+    for (const [id, rev] of Object.entries(revs)) ctx.expectEq(await ctx.revOf(id), rev, `rev de ${id} tras reiniciar`);
+    ctx.expectEq((await ctx.getDoc(ids.a)).json?.title, 'Antes de apagar', 'el cambio sigue tras reiniciar');
+    if (ownerBefore?.pid) {
+      ctx.expect(
+        new RegExp(`dueño anterior del almacén \\(pid ${ownerBefore.pid},[^\\n]*se toma el relevo`).test(ctx.server.log),
+        `el arranque no tomó el relevo del OWNER.json que dejó el servidor muerto (pid ${ownerBefore.pid})`
+      );
+    } else ctx.note('OWNER.json ya no estaba tras el SIGKILL (el servidor llegó a soltarlo)');
+    const ownerNow = readJson(ownerFile);
+    ctx.expect(ownerNow?.pid && ownerNow.pid !== ownerBefore?.pid && ownerNow.codePhase, 'OWNER.json no nombra al servidor que arrancó después');
+    await ctx.stop();
+    return;
+  }
+  ctx.expect(flushLine, `falta la línea «[DocStore] guardado al apagar» en el registro (salida ${res?.code ?? res?.signal})`);
   if (liveBefore) ctx.note('data/live ya tenía el cambio antes de SIGTERM (el guardado diferido ganó): no se distingue del guardado al apagar');
   else ctx.expect(liveHasEdit(), 'el guardado al apagar no escribió data/live (sigue sin el cambio)');
   if (checkpointBefore === revs[ids.a]) ctx.note('el checkpoint ya tenía el rev nuevo antes de SIGTERM: no se distingue del guardado al apagar');
@@ -1757,7 +1792,7 @@ async function scCli(ctx) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   await ctx.cliOk(['export-live', '--store-dir', paths.store, '--port', String(ctx.run.h.opts.port), '--live', paths.live, '--target', target, '--mirror', mirror]);
   const exported = readText(target);
-  ctx.expect(exported !== null && exported === readText(mirror), 'export-live: --target y --mirror no tienen los mismos bytes');
+  ctx.expect(exported !== null && readText(mirror) === (await publicCopyOf(exported)), 'export-live: --mirror no es la copia pública de --target (F28)');
   const exportedList = JSON.parse(exported);
   ctx.expectEq(exportedList.find((d) => d?.id === ids.a)?.title, 'CLI versión 1', 'export-live exporta el estado del almacén');
   // The server-down copy reads the data files of a checkout: only when the CLI, run with HUELLAS_TEST_MODE=1, takes
@@ -1843,8 +1878,41 @@ function deadPid() {
   return r.pid || 999999;
 }
 
+/** server/publicDocs.ts, loaded once (this script runs under tsx). */
+let publicDocsModule = null;
+
+/**
+ * The docs/data copy of a data/documentaries.json text, as the legacy writer makes it next to those bytes
+ * (writeDocumentaries: buildPublicDocsJson of the same list, no heavy media): what a pre-P1.3 server and
+ * export-live --mirror write there (F28).
+ */
+async function publicCopyOf(text) {
+  publicDocsModule ??= await import('../server/publicDocs.ts');
+  return publicDocsModule.buildPublicDocsJson(JSON.parse(text), { alreadySanitized: true, fullLength: text.length });
+}
+
+/** Gate 5 J4 on a docs/data list (scripts/verify-no-regressions.mjs): data URIs over 60 KB and non-empty videoFrames. */
+function publicCopyLeaks(list) {
+  const heavy = (u) => typeof u === 'string' && u.startsWith('data:') && u.length > 60000;
+  const out = [];
+  for (const doc of Array.isArray(list) ? list : []) {
+    for (const ref of doc?.references || []) if (heavy(ref?.imageUrl)) out.push(`${doc.id} ref ${ref.tag}`);
+    for (const c of doc?.clips || []) {
+      if (heavy(c?.imagePreviewUrl)) out.push(`${doc.id} clip ${c.clipNumber} imagePreviewUrl`);
+      if (Array.isArray(c?.videoFrames) && c.videoFrames.length > 0) out.push(`${doc.id} clip ${c.clipNumber} videoFrames`);
+    }
+  }
+  return out;
+}
+
+/** git's blob sha of a text (what R21 and the tracked-file watchers compare). */
+const gitBlobOf = (text) => {
+  const buf = Buffer.from(text, 'utf8');
+  return crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
+};
+
 /** What a P1.2 boot leaves on disk (the rehearsal cannot run pre-P1.3 code, §20). */
-function simulateP12Boot(ctx, { shadowLine = true, trackedEdit = null, ownerFile = false } = {}) {
+async function simulateP12Boot(ctx, { shadowLine = true, trackedEdit = null, ownerFile = false } = {}) {
   const { paths } = ctx;
   if (shadowLine) {
     const now = new Date();
@@ -1854,13 +1922,14 @@ function simulateP12Boot(ctx, { shadowLine = true, trackedEdit = null, ownerFile
     fs.appendFileSync(file, `${JSON.stringify({ at: now.toISOString(), event: 'boot', docs: ctx.fixture.docs.length })}\n`);
   }
   if (trackedEdit) {
-    // P1.2 knows no data/live: it reads the tracked file and writes both tracked files with a new blob.
+    // P1.2 knows no data/live: it reads the tracked file and writes both tracked files with new blobs, the list to
+    // data/ and its public copy to docs/data (writeDocumentaries).
     const tracked = readJson(paths.tracked);
     const list = Array.isArray(tracked) ? tracked : ctx.liveList() || clone(ctx.fixture.docs);
     trackedEdit(list);
     const text = JSON.stringify(list, null, 2);
     fs.writeFileSync(paths.tracked, text);
-    fs.writeFileSync(paths.mirror, text);
+    fs.writeFileSync(paths.mirror, await publicCopyOf(text));
   }
   if (ownerFile) {
     fs.writeFileSync(
@@ -1904,7 +1973,7 @@ async function scCodeRevert(ctx) {
   await ctx.stop();
   await sleep(1100);
   const foreignBefore = ctx.foreignFiles().length;
-  simulateP12Boot(ctx, {
+  await simulateP12Boot(ctx, {
     shadowLine: true,
     trackedEdit: (list) => {
       const a = list.find((d) => d?.id === ids.a);
@@ -1930,29 +1999,58 @@ async function scCodeRevert(ctx) {
   await ctx.waitPushIdle();
   await ctx.stop();
   await sleep(1100);
-  simulateP12Boot(ctx, { shadowLine: false, ownerFile: true });
+  await simulateP12Boot(ctx, { shadowLine: false, ownerFile: true });
   const st3 = await ctx.start({ mode: 'on' });
   ctx.expectEq(st3.docStore?.outcome, 'legacy-reverted', 'outcome con un OWNER.json de P1.2 (sin codePhase)');
   await ctx.stop();
 }
 
 /**
- * §20 step 5, the J8 drill in order: an on period, export-live over the tracked files, the retire step, what a P1.2
+ * §20 step 5, the J8 drill in order: an on period, export-live over the tracked files (the list to data/, its public
+ * copy to docs/data, F28), P1.3 started again before the retire step (still on, G03), the retire step, what a P1.2
  * boot leaves (shadow boot line, OWNER.json without codePhase, a legacy write of both tracked files), then a P1.3
- * boot that must be a real first boot from those files.
+ * boot that must be a real first boot from those files. Last, without the retire step and after another export: a
+ * P1.2 run that only rewrites the tracked files with other bytes still ends in legacy-reverted.
  */
 async function scCodeRevertDrill(ctx) {
   const { ids, paths } = ctx;
+  const exportTracked = () =>
+    ctx.cliOk(['export-live', '--store-dir', paths.store, '--port', String(ctx.run.h.opts.port), '--live', paths.live, '--target', paths.tracked, '--mirror', paths.mirror]);
   await ctx.start({ mode: 'on' });
-  await ctx.putOk(ids.a, { title: 'Editado antes de revertir' });
+  // Data the public copy never carries (Gate 5 J4): a clip with videoFrames, as the app's override of an audit discard
+  // saves it
+  const clips = clone(ctx.fixture.byId.get(ids.a).clips);
+  clips[0].videoFrames = ['e2e-fotograma-1', 'e2e-fotograma-2', 'e2e-fotograma-3'];
+  await ctx.putOk(ids.a, { title: 'Editado antes de revertir', clips });
   await ctx.waitPushIdle();
   await ctx.stop();
-  await ctx.cliOk(['export-live', '--store-dir', paths.store, '--port', String(ctx.run.h.opts.port), '--live', paths.live, '--target', paths.tracked, '--mirror', paths.mirror]);
-  ctx.expect(readText(paths.tracked) === readText(paths.mirror), 'export-live no dejó los mismos bytes en los dos archivos del repositorio');
-  ctx.expect((readText(paths.tracked) || '').includes('Editado antes de revertir'), 'export-live no llevó el estado del almacén al archivo del repositorio');
+  const framesInStore = (ctx.liveList() || []).find((d) => d?.id === ids.a)?.clips?.[0]?.videoFrames;
+  ctx.expect(Array.isArray(framesInStore) && framesInStore.length === 3, `el almacén no guardó los videoFrames del PUT: ${truncate(JSON.stringify(framesInStore), 80)}`);
+  await exportTracked();
+  const trackedText = readText(paths.tracked) || '';
+  const mirrorText = readText(paths.mirror) || '';
+  ctx.expect(trackedText.includes('Editado antes de revertir'), 'export-live no llevó el estado del almacén al archivo del repositorio');
+  ctx.expect(trackedText.includes('e2e-fotograma-1'), 'export-live perdió los videoFrames del almacén en data/documentaries.json');
+  ctx.expect(mirrorText === (await publicCopyOf(trackedText)), 'export-live no dejó en docs/data la copia pública de data/documentaries.json (F28)');
+  ctx.expectEq(publicCopyLeaks(JSON.parse(mirrorText)), [], 'Gate 5 J4 en docs/data tras export-live (F28)');
+  const known = readJson(path.join(paths.docStore, 'meta.json'))?.knownMainBlobs || [];
+  ctx.expect(known.includes(gitBlobOf(trackedText)) && known.includes(gitBlobOf(mirrorText)), 'export-live no anotó como propios los blobs que escribió (G03)');
+  // G03: P1.3 started again before the retire step (an abandoned revert, or export-live used to refresh the files):
+  // the export's own writes are not a code revert, and the tracked-file watchers find both blobs known.
+  const st0 = await ctx.start({ mode: 'on' });
+  ctx.expectEq(st0.docStore?.outcome, 'on', 'outcome de P1.3 tras export-live sin retirar el almacén (G03)');
+  ctx.expect(!JSON.stringify(st0.docStore?.alerts || []).includes('code-reverted'), 'alerta code-reverted tras export-live (G03)');
+  ctx.expect(!/editado fuera del servidor/.test(ctx.server.log), 'R21 tomó un archivo que escribió export-live por una edición ajena (G03)');
+  // The watchers poll every 2 s and examine a file 10 s after it settles (§8), also the files as found at boot.
+  await sleep(ctx.T(14000));
+  const ds0 = await ctx.ds();
+  ctx.expect(!JSON.stringify(ds0.alerts || []).includes('tracked-file-quarantined'), 'los vigilantes pusieron en cuarentena un archivo que escribió export-live (G03)');
+  ctx.expect(!ctx.foreignFiles().some((f) => path.basename(f).startsWith('repo-')), 'los vigilantes guardaron en foreign/ un archivo que escribió export-live (G03)');
+  ctx.expectEq((await ctx.getDoc(ids.a)).json?.title, 'Editado antes de revertir', 'el almacén sigue con su estado');
+  await ctx.stop();
   retireStore(ctx);
   await sleep(1100);
-  simulateP12Boot(ctx, {
+  await simulateP12Boot(ctx, {
     shadowLine: true,
     ownerFile: true,
     trackedEdit: (list) => {
@@ -1965,14 +2063,16 @@ async function scCodeRevertDrill(ctx) {
   ctx.expect(st.docStore?.firstBoot === true || st.docStore?.bootReport?.firstBoot === true, 'no fue un primer arranque de verdad');
   ctx.expectEq((await ctx.getDoc(ids.b)).json?.title, 'Escrito por P1.2 tras revertir', 'el primer arranque partió de lo que escribió P1.2');
   ctx.expectEq((await ctx.getDoc(ids.a)).json?.title, 'Editado antes de revertir', 'lo exportado del almacén sigue ahí');
-  // Again without the retire step: it must end in legacy-reverted
+  // Again without the retire step, after another export (its two blobs are known now): a P1.2 run that rewrites the
+  // tracked files with other bytes, and leaves nothing else (in off, exiting cleanly: no shadow line, no OWNER.json),
+  // must still end in legacy-reverted, on the tracked-files signal alone.
   await ctx.putOk(ids.c, { title: 'Segundo periodo en on' });
   await ctx.waitPushIdle();
   await ctx.stop();
+  await exportTracked();
   await sleep(1100);
-  simulateP12Boot(ctx, {
-    shadowLine: true,
-    ownerFile: true,
+  await simulateP12Boot(ctx, {
+    shadowLine: false,
     trackedEdit: (list) => {
       const c = list.find((d) => d?.id === ids.c);
       if (c) c.topic = 'P1.2 sin retirar el almacén';
@@ -1981,6 +2081,7 @@ async function scCodeRevertDrill(ctx) {
   const st2 = await ctx.start({ mode: 'on' });
   ctx.expectEq(st2.docStore?.outcome, 'legacy-reverted', 'outcome de P1.3 tras un arranque de P1.2 sin retirar el almacén');
   ctx.expect(JSON.stringify(st2.docStore?.alerts || []).includes('code-reverted'), 'falta la alerta code-reverted');
+  ctx.expect(/código revertido sin retirar el almacén \(tracked-files\)/.test(ctx.server.log), 'legacy-reverted sin la señal de los archivos del repositorio (tracked-files)');
   await ctx.stop();
 }
 

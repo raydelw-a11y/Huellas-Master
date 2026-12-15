@@ -1,8 +1,10 @@
 /**
  * scripts/docs.ts (npm run docs) against a mini Express app with registerDocRoutes on an ephemeral port
  * (HUELLAS_URL), a real temp store behind a LiveDocs-shaped stub (P1.3 design §17, §19 Set 3, §23.5): every command,
- * backup and undelete included (J25), each exit code; export-live's refusals and a real export with --mirror (J8);
- * backup with the server down copies data/live only once the store has been on, plus a newer tracked file (J5).
+ * backup and undelete included (J25), each exit code; export-live's refusals and a real export with --mirror (J8),
+ * whose mirror is the public docs/data copy (F28) and whose two blobs the store keeps as its own, so an `on` boot
+ * without the retire step stays on (G03); backup with the server down copies data/live only once the store has been
+ * on, plus a newer tracked file (J5).
  * Nothing here talks to :4200 or touches the real store: every run has HUELLAS_URL and HUELLAS_STORE_DIR set,
  * export-live runs on test copies (HUELLAS_TEST_MODE=1 from a fake worktree, with --port), and the runs outside test
  * mode that name a copy are refused before any store is read.
@@ -28,6 +30,8 @@ import { DocBackups, namedBackupLabel } from '../../server/docBackups.ts';
 import { originMiddleware } from '../../server/docStore/origin.ts';
 import { registerDocRoutes, type DocRoutesLive } from '../../server/docRoutes.ts';
 import { TEST_TMP_MARKER } from '../../server/testMode.ts';
+import { buildPublicDocsJson } from '../../server/publicDocs.ts';
+import { blobOf, fixture as liveDocsFixture } from './liveDocsKit.ts';
 
 setSha256Hex((t) => crypto.createHash('sha256').update(t, 'utf8').digest('hex'));
 
@@ -202,7 +206,8 @@ function run(
     let stderr = '';
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stderr += d));
-    const timer = setTimeout(() => child.kill('SIGKILL'), 90_000);
+    // 300 s: the suite runs at background priority (taskpolicy -b), where a loaded Mac can starve a CLI start for long
+    const timer = setTimeout(() => child.kill('SIGKILL'), 300_000);
     child.on('error', reject);
     child.on('close', (code) => {
       clearTimeout(timer);
@@ -244,6 +249,30 @@ function testCopy(name: string) {
 
 const sha256Of = (bytes: Buffer | string) => crypto.createHash('sha256').update(bytes).digest('hex');
 const exists = (p: string) => fs.existsSync(p);
+
+/** The docs/data copy the legacy writer makes of a data/documentaries.json text (writeDocumentaries, F28). */
+const publicCopyOf = (text: string) => buildPublicDocsJson(JSON.parse(text), { alreadySanitized: true, fullLength: text.length });
+
+/** Gate 5 (scripts/verify-no-regressions.mjs) J1, J4 and J5's header parity on a data/ list and its docs/data copy. */
+function gate5Errors(data: any[], pub: any[]): string[] {
+  const errors: string[] = [];
+  if (data.length !== pub.length) errors.push(`J1: ${data.length} vs ${pub.length} docs`);
+  for (let i = 0; i < Math.min(data.length, pub.length); i++) {
+    const count = (d: any) => (Array.isArray(d?.clips) ? d.clips.length : 0);
+    if (data[i]?.id !== pub[i]?.id) errors.push(`J1: id ${data[i]?.id} vs ${pub[i]?.id}`);
+    if (count(data[i]) !== count(pub[i])) errors.push(`J1: clips of ${data[i]?.id}`);
+    if ((data[i]?.operationalHeader || '') !== (pub[i]?.operationalHeader || '')) errors.push(`J5: operationalHeader of ${data[i]?.id}`);
+  }
+  const heavy = (u: unknown) => typeof u === 'string' && u.startsWith('data:') && u.length > 60000;
+  for (const doc of pub) {
+    for (const ref of doc?.references || []) if (heavy(ref?.imageUrl)) errors.push(`J4: ${doc.id} ref ${ref.tag}`);
+    for (const c of doc?.clips || []) {
+      if (heavy(c?.imagePreviewUrl)) errors.push(`J4: ${doc.id} clip ${c.clipNumber} imagePreviewUrl`);
+      if (Array.isArray(c?.videoFrames) && c.videoFrames.length > 0) errors.push(`J4: ${doc.id} clip ${c.clipNumber} videoFrames`);
+    }
+  }
+  return errors;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -544,13 +573,19 @@ test('get --json prints the shape the usage text documents (F31)', async (t) => 
   assert.deepEqual([...seen].sort(), [...keys].sort());
 });
 
-test('export-live on a test copy: --target required (3); the port answering (1); a real export with --mirror (0); a retry after a failed mirror (0); relative paths', async (t) => {
+test('export-live on a test copy: --target required (3); the port answering (1); a real export with --mirror (0): the mirror is the public copy (F28), both blobs the store\'s own (G03); a retry after a failed mirror (0); relative paths', async (t) => {
   const srv = await makeServer();
   t.after(srv.close);
   const c = testCopy('export');
   const clock = { t: T0 };
   const s = bootStore(c.root, clock);
-  s.edit('doc-a', (d) => (d.topic = 'Roma exportada'));
+  s.edit('doc-a', (d) => {
+    d.topic = 'Roma exportada';
+    // F28: what the public copy never carries (Gate 5 J4): non-empty videoFrames and data URIs over 60 KB
+    d.clips[0].videoFrames = ['frame-1', 'frame-2', 'frame-3'];
+    d.clips[0].imagePreviewUrl = `data:image/png;base64,${'A'.repeat(70_000)}`;
+    d.references = [{ id: 'ref-1', tag: '@Ref1', imageUrl: `data:image/png;base64,${'B'.repeat(65_000)}` }];
+  });
   s.store.flushSync();
   const free = String(await closedPort());
   const run = (args: string[]) => docs(args, { url: `http://127.0.0.1:${free}`, cwd: c.worktree, env: c.env });
@@ -577,33 +612,58 @@ test('export-live on a test copy: --target required (3); the port answering (1);
   assert.ok(answer.mirrorKeptCopy && exists(answer.mirrorKeptCopy), 'the old mirror is kept in foreign/');
   assert.equal(zlib.gunzipSync(fs.readFileSync(answer.mirrorKeptCopy)).toString('utf8'), '["viejo espejo"]');
   const bytes = fs.readFileSync(target);
-  assert.ok(bytes.equals(fs.readFileSync(mirror)), 'the mirror gets the same bytes');
+  const mirrorBytes = fs.readFileSync(mirror);
   const exported = JSON.parse(bytes.toString('utf8'));
   assert.deepEqual(exported.map((d: any) => d.id).sort(), ['doc-a', 'doc-b', 'doc-c']);
-  assert.equal(exported.find((d: any) => d.id === 'doc-a').topic, 'Roma exportada');
+  const exportedA = exported.find((d: any) => d.id === 'doc-a');
+  assert.equal(exportedA.topic, 'Roma exportada');
+  assert.deepEqual(exportedA.clips[0].videoFrames, ['frame-1', 'frame-2', 'frame-3'], 'the target holds the store\'s full data');
   assert.equal(answer.hash, sha256Of(bytes));
+  // F28: the mirror is what the legacy writer puts in docs/data next to these bytes, never the same bytes.
+  assert.equal(mirrorBytes.toString('utf8'), publicCopyOf(bytes.toString('utf8')), 'the mirror is the public copy of the target');
+  assert.ok(!mirrorBytes.equals(bytes));
+  assert.equal(answer.mirrorHash, sha256Of(mirrorBytes));
+  const mirrorA = JSON.parse(mirrorBytes.toString('utf8')).find((d: any) => d.id === 'doc-a');
+  assert.equal(mirrorA.topic, 'Roma exportada');
+  assert.equal(mirrorA.clips[0].videoFrames, undefined);
+  assert.equal(mirrorA.clips[0].imagePreviewUrl, '');
+  assert.equal(mirrorA.references[0].imageUrl, '');
+  assert.deepEqual(gate5Errors(exported, JSON.parse(mirrorBytes.toString('utf8'))), [], 'Gate 5 J1/J4/J5 hold on the exported pair');
+  assert.equal(gate5Errors(exported, exported).filter((e) => e.startsWith('J4')).length, 3, 'the target\'s own bytes as the mirror fail J4');
+  // G03: both written blobs are the store's own (R21 and the tracked-file watchers stay quiet about them).
+  const metaFile = path.join(s.storeDir, 'meta.json');
+  const known = JSON.parse(fs.readFileSync(metaFile, 'utf8')).knownMainBlobs;
+  assert.ok(known.includes(gitBlobSha(bytes)), 'the target\'s blob is known');
+  assert.ok(known.includes(gitBlobSha(mirrorBytes)), 'the mirror\'s blob is known');
 
   // F07: an export wrote no legacy edits, so it can be run again (the runbook's step 6 re-checked, or retried).
-  const again = await run(['export-live', '--target', target, '--mirror', mirror, '--port', free]);
+  const again = await run(['export-live', '--target', target, '--mirror', mirror, '--port', free, '--json']);
   assert.equal(again.code, 0, again.stderr);
   assert.ok(fs.readFileSync(target).equals(bytes));
-  // A mirror that cannot be written (its folder is a file): exit 1 after the target was written; the retry with a
-  // good mirror is not refused.
+  assert.ok(fs.readFileSync(mirror).equals(mirrorBytes));
+  assert.equal(JSON.parse(again.stdout).mirrorKeptCopy, undefined, 'the same mirror bytes are not kept again');
+  // A mirror that cannot be written (its folder is a file): exit 1 before anything is written; the retry with a good
+  // mirror is not refused.
   const blocked = path.join(out, 'no-es-carpeta');
   fs.writeFileSync(blocked, 'x');
+  const metaBefore = fs.readFileSync(metaFile);
+  fs.writeFileSync(target, '["destino viejo"]');
   const badMirror = await run(['export-live', '--target', target, '--mirror', path.join(blocked, 'documentaries.json'), '--port', free]);
   assert.equal(badMirror.code, 1);
-  assert.match(badMirror.stderr, /no se pudo escribir el espejo/);
+  assert.match(badMirror.stderr, /no se pudo escribir el espejo .*\(no se escribió nada\)/);
+  assert.equal(fs.readFileSync(target, 'utf8'), '["destino viejo"]', 'the target is not written');
+  assert.ok(fs.readFileSync(metaFile).equals(metaBefore), 'meta.json is not written');
   const retry = await run(['export-live', '--target', target, '--mirror', mirror, '--port', free]);
   assert.equal(retry.code, 0, retry.stderr);
+  assert.ok(fs.readFileSync(target).equals(bytes));
   assert.equal((await run(['export-live', '--target', target, '--port', free, '--store-dir', path.join(c.base, 'vacio')])).code, 1, 'no meta.json');
 
   // Relative paths resolve against the copy's data root (HUELLAS_TEST_DATA_DIR), never the main checkout.
   const rel = await run(['export-live', '--target', 'data/documentaries.json', '--mirror', 'docs/data/documentaries.json', '--port', free]);
   assert.equal(rel.code, 0, rel.stderr);
-  const relTarget = fs.readFileSync(path.join(c.root, 'data', 'documentaries.json'));
-  assert.ok(relTarget.equals(fs.readFileSync(path.join(c.root, 'docs', 'data', 'documentaries.json'))));
-  assert.equal(JSON.parse(relTarget.toString('utf8')).find((d: any) => d.id === 'doc-a').topic, 'Roma exportada');
+  const relTarget = fs.readFileSync(path.join(c.root, 'data', 'documentaries.json'), 'utf8');
+  assert.equal(fs.readFileSync(path.join(c.root, 'docs', 'data', 'documentaries.json'), 'utf8'), publicCopyOf(relTarget));
+  assert.equal(JSON.parse(relTarget).find((d: any) => d.id === 'doc-a').topic, 'Roma exportada');
   assert.equal(exists(path.join(c.main, 'data')), false, 'nothing in the main checkout');
 });
 
@@ -735,7 +795,89 @@ test('test mode (E2E, rehearsal): the server\'s gate (a worktree, a marked TMPDI
   // Relative export targets resolve against the copy's data root.
   const exp = await inCopy(['export-live', '--target', 'data/documentaries.json', '--mirror', 'docs/data/documentaries.json', '--port', free]);
   assert.equal(exp.code, 0, exp.stderr);
-  const exported = fs.readFileSync(path.join(c.root, 'data', 'documentaries.json'));
-  assert.ok(exported.equals(fs.readFileSync(path.join(c.root, 'docs', 'data', 'documentaries.json'))));
-  assert.equal(JSON.parse(exported.toString('utf8')).find((d: any) => d.id === 'doc-b').topic, 'Paris copia');
+  const exported = fs.readFileSync(path.join(c.root, 'data', 'documentaries.json'), 'utf8');
+  assert.equal(fs.readFileSync(path.join(c.root, 'docs', 'data', 'documentaries.json'), 'utf8'), publicCopyOf(exported));
+  assert.equal(JSON.parse(exported).find((d: any) => d.id === 'doc-b').topic, 'Paris copia');
+});
+
+/** liveDocsKit's fixture made under the marked TMPDIR, so the CLI's test-mode gate accepts its store and checkout. */
+function liveFixtureInMarkedTmp(opts: Parameters<typeof liveDocsFixture>[0]) {
+  const prev = process.env.TMPDIR;
+  process.env.TMPDIR = markedTmp;
+  try {
+    return liveDocsFixture(opts);
+  } finally {
+    if (prev === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = prev;
+  }
+}
+
+test('G03: export-live --mirror over the tracked files, then an `on` boot WITHOUT the retire step stays on, and the watchers stay quiet; other bytes written by older code are still a code revert', async () => {
+  const f = liveFixtureInMarkedTmp({ config: { docStore: 'on' } });
+  // The tracked files as committed: HEAD and origin/main hold their blob.
+  const committed = blobOf(f.trackedFile);
+  for (const ref of ['HEAD', 'origin/main']) {
+    for (const repoPath of ['data/documentaries.json', 'docs/data/documentaries.json']) f.gitBlobs[`${ref}:${repoPath}`] = committed;
+  }
+  const live = f.make();
+  assert.equal(live.bootSync().outcome, 'on');
+  const list = live.readClones();
+  list.find((d: any) => d.id === 'doc-a').title = 'Editado en on';
+  assert.ok(live.write(list));
+  live.store!.flushSync();
+  const lastWriteAt = f.readMeta().lastWriteAt;
+
+  // §21 step 6 with the server down (the kit's store has no server: the port is closed).
+  const c = testCopy('g03');
+  const free = String(await closedPort());
+  const env = { HUELLAS_TEST_MODE: '1', TMPDIR: markedTmp, HUELLAS_STORE_DIR: f.storeRoot, HUELLAS_TEST_DATA_DIR: f.checkout };
+  const exp = await docs(['export-live', '--target', 'data/documentaries.json', '--mirror', 'docs/data/documentaries.json', '--port', free], {
+    url: `http://127.0.0.1:${free}`,
+    cwd: c.worktree,
+    env,
+  });
+  assert.equal(exp.code, 0, exp.stderr);
+  const targetText = fs.readFileSync(f.trackedFile, 'utf8');
+  const mirrorText = fs.readFileSync(f.mirrorFile, 'utf8');
+  assert.equal(targetText, fs.readFileSync(f.liveFile, 'utf8'), 'the target is the store\'s projection');
+  assert.equal(mirrorText, publicCopyOf(targetText));
+  assert.notEqual(mirrorText, targetText, 'two different blobs (the kit\'s doc-b header is cased in the public copy)');
+  // What made R21 fire before G03: both tracked files newer than the store's last write, unknown blobs.
+  assert.ok(fs.statSync(f.trackedFile).mtimeMs > lastWriteAt && fs.statSync(f.mirrorFile).mtimeMs > lastWriteAt);
+  assert.equal(f.readMeta().lastWriteAt, lastWriteAt, 'lastWriteAt (the R21 reference) is not stamped (F07)');
+  assert.equal(f.readMeta().lastWriter, 'store');
+
+  // P1.3 started again before the retire step (an abandoned code revert, or export-live used to refresh the files).
+  const again = f.make();
+  const boot = again.bootSync();
+  assert.equal(boot.outcome, 'on', 'not legacy-reverted: the export\'s own writes are not a code revert');
+  assert.equal(again.store!.peek('doc-a')?.title, 'Editado en on');
+  again.afterListen();
+  for (let i = 0; i < 2; i++) {
+    again.runTwoSecondChecks();
+    f.advance(11_000);
+    again.runTwoSecondChecks();
+  }
+  assert.deepEqual(
+    again.alerts().map((a) => a.kind).filter((k) => k === 'code-reverted' || k === 'tracked-file-quarantined'),
+    [],
+    'no alert: both blobs are the store\'s own'
+  );
+  const repoCopies = fs.existsSync(path.join(f.storeRoot, 'foreign')) ? fs.readdirSync(path.join(f.storeRoot, 'foreign')).filter((n) => n.startsWith('repo-')) : [];
+  assert.deepEqual(repoCopies, [], 'the watchers kept no copy of the exported files');
+
+  // A pre-P1.3 server then writes both tracked files with other bytes (the full list and its public copy, later than
+  // the store's last write): still a code revert, on the tracked-files signal alone.
+  again.store!.flushSync();
+  const p12 = JSON.parse(targetText);
+  p12.find((d: any) => d.id === 'doc-c').topic = 'Escrito por el código anterior';
+  const p12Text = JSON.stringify(p12, null, 2);
+  fs.writeFileSync(f.trackedFile, p12Text);
+  fs.writeFileSync(f.mirrorFile, publicCopyOf(p12Text));
+  const later = new Date(Math.max(f.clock.t, f.readMeta().lastWriteAt) + 60_000);
+  for (const file of [f.trackedFile, f.mirrorFile]) fs.utimesSync(file, later, later);
+  const third = f.make();
+  assert.equal(third.bootSync().outcome, 'legacy-reverted');
+  assert.ok(third.alerts().some((a) => a.kind === 'code-reverted'));
+  assert.ok(f.logs.some((l) => /código revertido sin retirar el almacén \(tracked-files\)/.test(l)));
 });

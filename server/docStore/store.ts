@@ -210,6 +210,26 @@ export class LegacyBaseMissingError extends Error {
   }
 }
 
+/**
+ * The second file of an export (export-live --mirror, the docs/data copy): its bytes are built from the exported
+ * projection text in the same call (the CLI passes the public copy the legacy writer makes, F28).
+ */
+export interface ExportMirror {
+  path: string;
+  text: (projectionText: string) => string;
+}
+
+/**
+ * exportLive could not read or write the mirror. `targetWritten` false: nothing was written (the old mirror could not
+ * be read); true: meta.json and the target were written, the mirror keeps its old bytes (a retry is never refused).
+ */
+export class ExportMirrorError extends Error {
+  constructor(readonly mirrorPath: string, readonly targetWritten: boolean, readonly cause: unknown) {
+    super(`no se pudo escribir el espejo ${mirrorPath}: ${String((cause as any)?.message || cause)}`);
+    this.name = 'ExportMirrorError';
+  }
+}
+
 export type DeleteStatus = 'deleted' | 'journal-pending' | 'not-found' | 'invalid-id';
 
 export interface HistoryBudget {
@@ -2709,15 +2729,31 @@ export class DocStore {
    * Rebuilds the projection from checkpoints plus journal with nothing open (no owner lock, no repairs) and writes it
    * to `target` (default: the live projection). Written to data/live, it becomes the base of the legacy writer, so
    * the next store boot imports the legacy file three-way; written to another file (`npm run docs -- export-live`,
-   * the tracked files), only its hash joins the ring: the writer, the legacy base and lastWriteAt stay as they were
+   * the tracked files), its hash joins the ring and the writer, the legacy base and lastWriteAt stay as they were
    * (F07: no legacy writer runs on that file). Used by an `off` boot and by export-live. A target whose bytes are not
    * a projection the store wrote is kept in foreign/ first (`keptCopy`, label antes-de-exportar; J3), once per
    * content (a failing retry every minute adds no copy, F08).
+   *
+   * `mirror` (export-live --mirror; never with data/live): a second file whose bytes `mirror.text` builds from the
+   * exported projection (the public docs/data copy, F28), written after the target; an old mirror with other bytes is
+   * kept in foreign/ first (label antes-de-exportar-espejo). G03: the git blobs of both written files go to
+   * meta.knownMainBlobs in the one meta write before either file, so R21 and the tracked-file watchers take the
+   * export's own writes for the store's bytes (lastWriteAt, the R21 reference, is still not stamped).
    */
   static exportLive(
     opts: StoreOptions,
-    target?: string
-  ): { hash: string; seq: number; docs: number; unavailable: number; path: string; kept?: boolean; keptCopy?: string } {
+    target?: string,
+    mirror?: ExportMirror
+  ): {
+    hash: string;
+    seq: number;
+    docs: number;
+    unavailable: number;
+    path: string;
+    kept?: boolean;
+    keptCopy?: string;
+    mirror?: { path: string; hash: string; keptCopy?: string };
+  } {
     const store = new DocStore({ ...opts, timers: false });
     const meta = DocStore.readMetaFile(opts.storeDir, (m) => store.alert('meta-bak', m));
     if (!meta) {
@@ -2763,6 +2799,23 @@ export class DocStore {
     const hash = sha256Hex(text);
     const out = target || opts.projectionPath;
     const toLive = path.resolve(out) === path.resolve(opts.projectionPath);
+    // The mirror's bytes come from this projection; a mirror that cannot be read is refused before anything is written.
+    let mirrorOut: string | null = null;
+    let mirrorText: string | null = null;
+    let mirrorOld: Buffer | null = null;
+    if (mirror) {
+      mirrorOut = path.resolve(mirror.path);
+      if (toLive || mirrorOut === path.resolve(out) || mirrorOut === path.resolve(opts.projectionPath)) {
+        throw new Error('el espejo debe ser otro archivo que el destino y que data/live');
+      }
+      mirrorText = mirror.text(text);
+      if (typeof mirrorText !== 'string') throw new Error('el espejo no recibió texto');
+      try {
+        mirrorOld = fs.readFileSync(mirrorOut);
+      } catch (err: any) {
+        if (err?.code !== 'ENOENT') throw new ExportMirrorError(mirrorOut, false, err);
+      }
+    }
     // J3: bytes the store never wrote (legacy edits, a hand edit) are kept before they are overwritten; deduped by
     // sha (F08): the read-only retry every minute keeps the same file once, not once per failed attempt.
     let keptCopy: string | undefined;
@@ -2778,12 +2831,30 @@ export class DocStore {
         keptCopy = writeForeignCopy(opts.foreignDir, existing, 'antes-de-exportar', { now: () => store.now(), dedupe: true });
       }
     }
+    let mirrorKept: string | undefined;
+    if (mirrorOld && mirrorText !== null && !mirrorOld.equals(Buffer.from(mirrorText, 'utf8'))) {
+      mirrorKept = writeForeignCopy(opts.foreignDir, mirrorOld, 'antes-de-exportar-espejo', { now: () => store.now(), dedupe: true });
+    }
     const m = store.meta!;
     m.seq = store.seqValue;
     m.projectionHashes = [{ hash, seq: store.seqValue }, ...m.projectionHashes.filter((r) => r.hash !== hash)].slice(0, RING_PROJECTIONS);
-    // The ring entry is on disk before the rename (§9.2); the legacy base only once the file is there.
+    // G03: the files written outside data/live are the store's own bytes, known like a blob it pushed: R21 never reads
+    // them as a reverted code's write, and the tracked-file watchers never quarantine them. (Not quarantinedTrackedShas:
+    // that ring is foreign content already copied to foreign/ and reported.)
+    if (!toLive) {
+      store.addKnownBlob(gitBlobShaOf(text));
+      if (mirrorText !== null) store.addKnownBlob(gitBlobShaOf(mirrorText));
+    }
+    // The ring entry and the known blobs are on disk before the files (§9.2); the legacy base only once the file is there.
     DocStore.writeMetaFiles(opts.storeDir, m);
     writeAtomicDurable(out, text);
+    if (mirrorOut !== null && mirrorText !== null) {
+      try {
+        writeAtomicDurable(mirrorOut, mirrorText);
+      } catch (err) {
+        throw new ExportMirrorError(mirrorOut, true, err);
+      }
+    }
     // Another file than data/live (F07): no legacy writer runs on it, so nothing reads as an off period afterwards
     // (a second export-live is not refused, a hand edit of data/live is still quarantined at the next `on` boot).
     if (toLive) {
@@ -2799,6 +2870,9 @@ export class DocStore {
       unavailable: store.unavailable.size,
       path: out,
       ...(keptCopy ? { keptCopy } : {}),
+      ...(mirrorOut !== null && mirrorText !== null
+        ? { mirror: { path: mirrorOut, hash: sha256Hex(mirrorText), ...(mirrorKept ? { keptCopy: mirrorKept } : {}) } }
+        : {}),
     };
   }
 
