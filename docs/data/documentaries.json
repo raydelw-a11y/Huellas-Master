@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-15T15:35:36.325Z",
-    "updatedAt": "2026-12-15T15:40:01.629Z",
+    "updatedAt": "2026-12-15T15:41:00.971Z",
     "topic": "Video La Habana antes 1959",
     "typology": "",
     "historicalTime": "Año 1958",
@@ -3364,7 +3364,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Brisk upright double bass pulse and subtle muted Cuban danzón piano syncopation mirroring busy Havana traffic] [01:15 Layered low-mid chamber strings and soft brushed percussion highlighting the city's sharp social contrasts] [02:10 Subtle Emotional Swell shifting into a darker, suspended low cello tone as the radio announcer speaks] [02:47 Gentle 3s Fade-Out Outro]\n[End - 2:50]",
         "stylePrompt": "1958 Havana urban movement documentary score, rhythmic plucked upright double bass, muted vintage parlor piano with subtle Cuban son and danzón pulse, warm bowed low strings, very soft brushed snare and muted wooden claves, transitioning from lively street energy to understated political tension, 88 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por una pausa sin música de 50 segundos (06:00 - 06:50) diseñada para que el Foley ambiental de la escoba en el portal y el pregón callejero del Clip 41 respiren sin interferencia, la partitura acelera el pulso con motores y guaguas (Clip 88), subraya el contraste urbano (Clip 27) y oscurece suavemente cuando la voz del locutor de radio detiene la cuchara en la mesa (Clip 31).",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_03_Engines,_Portals,_and_the_Radio_Pause.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797349084770-4",
