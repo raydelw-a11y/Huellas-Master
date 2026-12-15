@@ -38554,6 +38554,13 @@ function performMacFolderRenameCore(params: {
   if (!docsWritesAccepted()) {
     return { ok: false as const, notSaved: true as const, error: 'Ahora no se pueden guardar los documentales: la carpeta no se renombró.' };
   }
+  // `on` (rutas-1): an unavailable doc is listed for the tabs (its last good bytes) but its record cannot be saved, so
+  // its folder is never touched either: the same answer, and an order stays unprocessed until the doc is repaired.
+  // Before the test-mode stop, so the E2E sees this answer (the store is null outside `on`: other rows unchanged).
+  if (params.docId && liveDocs.store?.isUnavailable(params.docId)) {
+    console.warn(`[RenameDocFolder] ${params.docId}: documental no disponible; la carpeta no se renombró`);
+    return { ok: false as const, notSaved: true as const, error: 'Este documental no está disponible ahora (hay que repararlo antes de guardarlo): la carpeta no se renombró.' };
+  }
   // Test mode never renames folders (§18)
   if (TEST_MODE) throw new Error('Modo de prueba: no se renombran carpetas.');
   const { docId, newName, oldFolderPath, oldFolderName, commandId, enqueueGeminiRename = true } = params;
@@ -38605,8 +38612,26 @@ function performMacFolderRenameCore(params: {
     } catch {}
   }
 
-  // Folders that belong to ANOTHER documentary are never renamed (a new documentary once took Video 77's folder)
-  const otherDocsForGuard = (docsList.length > 0 ? docsList : (() => {
+  // `on` (rutas-1): a doc not found by its id (or no id) makes the record step below fall back to the first doc whose
+  // title or folder name has the new name's «Video NN». readClones() never holds an unavailable doc, so that fallback
+  // would pass over it to the next doc with the number (a copy of it). The first match the tabs see decides: when it is
+  // unavailable, its record cannot be saved, so nothing is touched (the same order as readClones(), projection.ts).
+  if (liveDocs.storeOn && docIdx === -1) {
+    const numMatch = safeFolderName.match(/\b(?:video|ep\.?|episodio|documental)\s*0*(\d+)\b/i);
+    if (numMatch) {
+      const rx = new RegExp(`\\b(?:video|ep\\.?|episodio|documental)\\s*0*${numMatch[1]}\\b`, 'i');
+      const firstMatch = liveDocs.peekAll().find((d: any) => d && (rx.test(d.title || '') || rx.test(d.downloadFolderName || '')));
+      if (firstMatch && liveDocs.store?.isUnavailable(firstMatch.id)) {
+        console.warn(`[RenameDocFolder] ${docId || '?'}: «${safeFolderName}» es el número de ${firstMatch.id}, no disponible; la carpeta no se renombró`);
+        return { ok: false as const, notSaved: true as const, error: 'El documental de ese número de video no está disponible ahora (hay que repararlo antes de guardarlo): la carpeta no se renombró.' };
+      }
+    }
+  }
+
+  // Folders that belong to ANOTHER documentary are never renamed (a new documentary once took Video 77's folder).
+  // `on` (rutas-1): every doc the tabs see, so an unavailable doc's last good bytes still own its folder (a copy of it
+  // keeps that folder path); readClones() never holds an unavailable doc. The other rows keep today's list.
+  const otherDocsForGuard = (liveDocs.storeOn ? liveDocs.peekAll() : docsList.length > 0 ? docsList : (() => {
     try {
       return readDocumentaries();
     } catch {
@@ -39445,6 +39470,12 @@ app.post('/api/system/confirm-remote-rename', (req, res) => {
     if (docId && v.docId === docId) {
       pendingGeminiCommands.delete(k);
     }
+  }
+  // `on` (rutas-1, J10 §3.2 c): an unavailable doc's record cannot be saved (readClones() does not even hold it), so no
+  // «all_completed» ACK and no ok:true; the tab's extension renames its Gemini chats on its own (App.tsx RENAME_GEMINI_CHAT)
+  if (docId && liveDocs.store?.isUnavailable(docId)) {
+    res.json({ ok: false, notSaved: true });
+    return;
   }
   let ackNotSaved = false;
   if (docId) {
