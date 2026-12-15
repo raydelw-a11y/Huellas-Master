@@ -262,6 +262,14 @@ import { DocBackups, namedBackupLabel } from './server/docBackups';
 import { PersistedIdSet } from './server/persistedIdSet';
 import { newClipId } from './src/sync/core/clipNumbers';
 import { DocTombstones } from './server/docTombstones';
+// The public copy of the documentaries and its sanitizers (pure; the docs CLI builds the same bytes, F28)
+import {
+  buildPublicDocsJson,
+  isJunkPublishMetadata,
+  normalizeServerNanoBananaCasing,
+  normalizeServerProductionType,
+  sanitizeServerDocAudioUrls,
+} from './server/publicDocs';
 // Document store (sync plan P1): compare mode (P1.2) and the store itself (P1.3, server/docStore/liveDocs.ts decides at
 // boot which file is live and whether the store is authoritative; design p1.3-design.md §1-§5).
 import { currentRequestCtx, originFromCtx, originMiddleware, runAsActor } from './server/docStore/origin';
@@ -1212,48 +1220,7 @@ function getLocalGitHubToken(): string {
 
 let lastPushedGitHubJson = '';
 
-function isServerNonPortableAudioUrl(rawUrl?: any): boolean {
-  if (!rawUrl || typeof rawUrl !== 'string') return true;
-  const u = rawUrl.trim();
-  if (!u || u.startsWith('blob:')) return true;
-  return (
-    /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(?::\d+)?(?:\/|$)/i.test(
-      u
-    ) ||
-    /\/api\/flow\/serve-folder-file\b/i.test(u) ||
-    /^(?:file:\/\/|\/Users\/|\/private\/)/i.test(u)
-  );
-}
-
-function normalizeServerPortableAudioUrl(rawUrl?: any): string {
-  if (!rawUrl || typeof rawUrl !== 'string') return '';
-  let u = rawUrl
-    .trim()
-    .replace(/^(?:\.\/|\/+)?Huellas-Master\/(?=tts-files\/)/i, '')
-    .replace(/^(?:\.\/|\/+)?(?:docs|data)\/(?=tts-files\/)/i, '')
-    .replace(/^\.\/(?=tts-files\/)/i, '');
-  if (u.startsWith('/tts-files/')) u = u.slice(1);
-  if (/^tts-files\/tts-video-77-penicilina\.mp3(?:\?.*)?$/i.test(u)) {
-    return 'tts-files/tts-video-77-penicilina.mp3?v=nodup3';
-  }
-  return u;
-}
-
-function normalizeServerProductionType(raw: unknown, promptConfig?: Record<string, any> | null): string {
-  const v = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
-  if (v === 'REEL_9X16' || v === 'REELS_9X16' || v === 'SHORT_9X16') return 'REEL_9X16';
-  if (
-    v === 'DOCUMENTAL_16X9' ||
-    v === 'INMERSIVO' ||
-    v === 'TIMELAPSE' ||
-    v === 'NOTEBOOKLM' ||
-    v === 'POST_3X4'
-  ) {
-    return v;
-  }
-  if (promptConfig?.SUB_OPCION_REELS === '9X16') return 'REEL_9X16';
-  return 'DOCUMENTAL_16X9';
-}
+// (The portable-URL and copy sanitizers, sanitizeServerDocAudioUrls and its helpers, live in server/publicDocs.ts: F28.)
 
 function isServerVerticalProductionDoc(doc: any): boolean {
   if (!doc) return false;
@@ -1261,123 +1228,6 @@ function isServerVerticalProductionDoc(doc: any): boolean {
     normalizeServerProductionType(doc.productionType, doc.promptConfig) === 'REEL_9X16' ||
     doc.promptConfig?.SUB_OPCION_REELS === '9X16'
   );
-}
-
-function normalizeServerFolderServedMediaUrl(rawUrl: unknown): string {
-  if (typeof rawUrl !== 'string') return '';
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return '';
-  return trimmed.replace(
-    /^https?:\/\/(?:(?:localhost|127\.0\.0\.1)(?::\d+)?|[a-z0-9-]+\.trycloudflare\.com)(\/api\/flow\/serve-folder-file(?:[/?#].*)?)$/i,
-    '$1'
-  );
-}
-
-// Renumbered documentaries: stale clients must never bring the old number back.
-function applyDocumentaryRenumbering(doc: any): any {
-  if (!doc || typeof doc !== 'object') return doc;
-  const OLD = 'Video 75 Castillo Louvre';
-  const NEW = 'Video 30 Castillo Louvre';
-  let out = doc;
-  for (const key of ['title', 'topic', 'downloadFolderName', 'downloadFolderPath']) {
-    const v = doc[key];
-    if (typeof v === 'string' && v.includes(OLD)) {
-      if (out === doc) out = { ...doc };
-      out[key] = v.split(OLD).join(NEW);
-    }
-  }
-  return out;
-}
-
-function stripJunkPublishMetadata(doc: any): any {
-  if (!doc || typeof doc !== 'object') return doc;
-  let out = doc;
-  for (const field of ['rawYoutubeMetadata', 'rawFacebookMetadata', 'pinnedComment']) {
-    if (isJunkPublishMetadata(field, doc[field])) {
-      if (out === doc) out = { ...doc };
-      out[field] = '';
-    }
-  }
-  return out;
-}
-
-function sanitizeServerDocAudioUrls(docIn: any): any {
-  if (!docIn || typeof docIn !== 'object') return docIn;
-  // Junk publish metadata is dropped from every copy (disk, GitHub, client payload) before merging,
-  // so a healthy copy always refills the field instead of losing to the junk one.
-  const doc = stripJunkPublishMetadata(applyDocumentaryRenumbering(docIn));
-  const rawTracks = Array.isArray(doc.audioTracks) ? doc.audioTracks : [];
-  const folderDonor = rawTracks.find(
-    (t: any) =>
-      (String(t?.id || '').startsWith('tts-folder-') || isServerNonPortableAudioUrl(t?.audioUrl)) &&
-      Array.isArray(t?.segmentTimings) &&
-      t.segmentTimings.length > 0
-  );
-  const cleanedTracks = rawTracks
-    .filter((t: any) => !String(t?.id || '').startsWith('tts-folder-'))
-    .map((t: any) => {
-      const cleanUrl = normalizeServerPortableAudioUrl(t?.audioUrl);
-      if (isServerNonPortableAudioUrl(cleanUrl)) {
-        return { ...t, audioUrl: '' };
-      }
-      const nextTrack = cleanUrl !== t?.audioUrl ? { ...t, audioUrl: cleanUrl } : { ...t };
-      if (
-        folderDonor &&
-        (!Array.isArray(nextTrack.segmentTimings) || nextTrack.segmentTimings.length === 0) &&
-        Math.abs((Number(nextTrack.duration) || 0) - (Number(folderDonor.duration) || 0)) <= 6
-      ) {
-        nextTrack.segmentTimings = folderDonor.segmentTimings;
-        nextTrack.duration = nextTrack.duration || folderDonor.duration;
-      }
-      return nextTrack;
-    });
-  const normMaster = normalizeServerPortableAudioUrl(doc.masterAudioUrl);
-  let cleanedMaster = isServerNonPortableAudioUrl(normMaster) ? '' : normMaster;
-  if (!cleanedMaster) {
-    const portableTrack = cleanedTracks.find(
-      (t: any) => t?.audioUrl && !isServerNonPortableAudioUrl(t.audioUrl)
-    );
-    if (portableTrack?.audioUrl) {
-      cleanedMaster = portableTrack.audioUrl;
-    } else if (doc.id === 'doc-video-77-huellas') {
-      cleanedMaster = 'tts-files/tts-video-77-penicilina.mp3?v=nodup3';
-    }
-  }
-  const cleanedReferences = Array.isArray(doc.references)
-    ? doc.references.map((r: any) => {
-        if (!r || typeof r !== 'object') return r;
-        const normUrl = normalizeServerFolderServedMediaUrl(r.imageUrl);
-        return normUrl !== (r.imageUrl || '') ? { ...r, imageUrl: normUrl } : r;
-      })
-    : doc.references;
-  const cleanedClips = Array.isArray(doc.clips)
-    ? doc.clips.map((c: any) => {
-        if (!c || typeof c !== 'object' || typeof c.imagePreviewUrl !== 'string') return c;
-        const normPrev = normalizeServerFolderServedMediaUrl(c.imagePreviewUrl);
-        return normPrev !== c.imagePreviewUrl ? { ...c, imagePreviewUrl: normPrev } : c;
-      })
-    : doc.clips;
-  // Etapa 8: nunca persistir el MP3 de FlowMusic en base64 (3–5 MB por canción) dentro de documentaries.json;
-  // el archivo vive en 02_Audio y se rehidrata desde la carpeta. Se conserva isGenerated.
-  const cleanedSunoTracks = Array.isArray(doc.sunoTracks)
-    ? doc.sunoTracks.map((st: any) =>
-        st &&
-        typeof st.audioUrl === 'string' &&
-        st.audioUrl.startsWith('data:') &&
-        st.audioUrl.length > 60000
-          ? { ...st, audioUrl: '' }
-          : st
-      )
-    : doc.sunoTracks;
-  return {
-    ...doc,
-    productionType: normalizeServerProductionType(doc.productionType, doc.promptConfig),
-    masterAudioUrl: cleanedMaster,
-    audioTracks: cleanedTracks,
-    ...(cleanedReferences !== undefined ? { references: cleanedReferences } : {}),
-    ...(cleanedClips !== undefined ? { clips: cleanedClips } : {}),
-    ...(cleanedSunoTracks !== undefined ? { sunoTracks: cleanedSunoTracks } : {}),
-  };
 }
 
 let atomicWriteSeq = 0;
@@ -1405,23 +1255,7 @@ function writeFileAtomicUtf8(targetPath: string, content: string) {
 // PUBLISH METADATA GUARD: stale copies (old browser caches, another checkout's data file) used to
 // bring back junk into the YouTube / Facebook / pinned-comment fields: the Stage 4 narration script,
 // an unrelated chat, the thumbnail text. Junk is never written; a healthy value on disk is kept.
-function isJunkPublishMetadata(field: string, value: any): boolean {
-  const v = String(value || '');
-  if (!v.trim()) return false;
-  const scriptLike =
-    /ETAPA\s*\d+\s*:|GUION\s+DE\s+LA\s+VOZ|\[pausa:|\(\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}\s*\|/i.test(v);
-  const codeLike = /```|Canvas\s*2D|\b60\s*FPS\b|function\s*\(|=>\s*\{/i.test(v);
-  if (field === 'rawYoutubeMetadata' || field === 'rawFacebookMetadata') {
-    return scriptLike || codeLike || v.length > 7000;
-  }
-  if (field === 'pinnedComment') {
-    const letters = v.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '');
-    const allCaps = letters.length > 0 && letters === letters.toUpperCase();
-    return scriptLike || codeLike || v.trim().length < 60 || allCaps;
-  }
-  return false;
-}
-
+// (isJunkPublishMetadata lives in server/publicDocs.ts.)
 function protectPublishMetadata(list: any[]): any[] {
   if (!Array.isArray(list)) return list;
   let diskById = new Map<string, any>();
@@ -1903,51 +1737,7 @@ function legacyWriteDocumentaries(list: any[], skipCloudPush = false): any[] | n
   return Array.isArray(sanitizedList) ? sanitizedList : null;
 }
 
-// «use nano banana 3» → «use Nano Banana 3» in the header and the clip prompts (the rule the build script applied).
-function normalizeNanoBananaCasingText(text: unknown): unknown {
-  return typeof text === 'string' ? text.replace(/\buse nano banana (?:2\.1|3)\b/g, 'use Nano Banana 3') : text;
-}
-function normalizeServerNanoBananaCasing(doc: any): any {
-  if (!doc || typeof doc !== 'object') return doc;
-  const header = normalizeNanoBananaCasingText(doc.operationalHeader);
-  const raw = normalizeNanoBananaCasingText(doc.rawClipsText);
-  if (header === doc.operationalHeader && raw === doc.rawClipsText) return doc;
-  return { ...doc, operationalHeader: header, rawClipsText: raw };
-}
-
-// Big data: images (over 60 KB) never go to the public copy (Gate 5 J4), as the build script did.
-function stripPublicHeavyImages(doc: any): any {
-  if (!doc || typeof doc !== 'object') return doc;
-  const isHeavy = (u: unknown) => typeof u === 'string' && u.startsWith('data:') && u.length > 60000;
-  const refs = Array.isArray(doc.references)
-    ? doc.references.map((r: any) => (r && isHeavy(r.imageUrl) ? { ...r, imageUrl: '' } : r))
-    : doc.references;
-  const clips = Array.isArray(doc.clips)
-    ? doc.clips.map((c: any) => (c && isHeavy(c.imagePreviewUrl) ? { ...c, imagePreviewUrl: '' } : c))
-    : doc.clips;
-  return { ...doc, ...(refs !== undefined ? { references: refs } : {}), ...(clips !== undefined ? { clips } : {}) };
-}
-
-/**
- * The bytes GitHub gets at data/ and docs/data/documentaries.json, also written to the local docs/data copy.
- * With `fullLength` (the size of the unstripped JSON) the strip mode is chosen up front: one pass, not two.
- */
-function buildPublicDocsJson(
-  list: any[],
-  opts: { alreadySanitized?: boolean; fullLength?: number } = {}
-): string {
-  const build = (stripReferenceImages: boolean) =>
-    JSON.stringify(
-      stripHeavyMediaForGitHubServer(list, stripReferenceImages, Boolean(opts.alreadySanitized))
-        .map(stripPublicHeavyImages)
-        .map(normalizeServerNanoBananaCasing),
-      null,
-      2
-    );
-  if (typeof opts.fullLength === 'number') return build(opts.fullLength > 3500000);
-  const full = build(false);
-  return full.length > 3500000 ? build(true) : full;
-}
+// (The public copy, buildPublicDocsJson and the casing rule, lives in server/publicDocs.ts: F28.)
 
 function stripTransientDocKeys(doc: any): any {
   if (!doc || typeof doc !== 'object') return doc;
@@ -3067,65 +2857,6 @@ function mergeServerDocObjects(winner: any, other: any) {
   return { ...baseWinner, clips: mergedClips };
 }
 
-function stripHeavyMediaForGitHubServer(
-  list: any[],
-  stripReferenceImages = false,
-  alreadySanitized = false
-): any[] {
-  return (alreadySanitized ? list || [] : (list || []).map(sanitizeServerDocAudioUrls)).map((doc: any) => ({
-    ...doc,
-    ...(stripReferenceImages &&
-    typeof doc.thumbnailImageUrl === 'string' &&
-    doc.thumbnailImageUrl.startsWith('data:') &&
-    doc.thumbnailImageUrl.length > 60000
-      ? { thumbnailImageUrl: '' }
-      : {}),
-    ...(stripReferenceImages &&
-    typeof doc.thumbnailHorizontalImageUrl === 'string' &&
-    doc.thumbnailHorizontalImageUrl.startsWith('data:') &&
-    doc.thumbnailHorizontalImageUrl.length > 60000
-      ? { thumbnailHorizontalImageUrl: '' }
-      : {}),
-    ...(stripReferenceImages &&
-    typeof doc.thumbnailVerticalImageUrl === 'string' &&
-    doc.thumbnailVerticalImageUrl.startsWith('data:') &&
-    doc.thumbnailVerticalImageUrl.length > 60000
-      ? { thumbnailVerticalImageUrl: '' }
-      : {}),
-    ...(stripReferenceImages &&
-    typeof doc.masterAudioUrl === 'string' &&
-    doc.masterAudioUrl.startsWith('data:') &&
-    doc.masterAudioUrl.length > 60000
-      ? { masterAudioUrl: '' }
-      : {}),
-    ...(stripReferenceImages && Array.isArray(doc.audioTracks)
-      ? {
-          audioTracks: doc.audioTracks.map((t: any) =>
-            typeof t?.audioUrl === 'string' && t.audioUrl.startsWith('data:') && t.audioUrl.length > 60000
-              ? { ...t, audioUrl: '' }
-              : t
-          ),
-        }
-      : {}),
-    ...(stripReferenceImages && Array.isArray(doc.references)
-      ? {
-          references: doc.references.map((r: any) =>
-            typeof r?.imageUrl === 'string' && r.imageUrl.startsWith('data:') && r.imageUrl.length > 60000
-              ? { ...r, imageUrl: '' }
-              : r
-          ),
-        }
-      : {}),
-    clips: Array.isArray(doc.clips)
-      ? doc.clips.map((c: any) => {
-          if (!c?.videoFrames || c.videoFrames.length === 0) return c;
-          const { videoFrames, ...rest } = c;
-          return rest;
-        })
-      : [],
-  }));
-}
-
 // Real archive image fields of every clip: whatever path the document merge took, the copy that changed them
 // last wins (the GitHub copy of an older state must never undo a newer real image saved on the Mac).
 function withNewestClipArchiveFields(doc: any, sources: any[]): any {
@@ -3608,6 +3339,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         }
         // J6 (R77, R101, `on`): an unavailable doc goes up as main's copy (when not older) or as its last good bytes; with
         // neither, the push waits (its pending marker then ages into github-push-failing, §13). Legacy: the same list.
+        // G02: when main's copy is newer than what the store holds (pushPlan.fromMain), the head is recorded as pulled.
         const pushPlan = liveDocs.pushListFor(mergedList, Array.isArray(remoteList) ? remoteList : null);
         if (pushPlan.mustPause) {
           return {
@@ -3727,6 +3459,12 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           return { synced: false, total: mergedList.length, error: 'Commit create missing SHA' };
         }
 
+        // R75 (`on`): the Mac's own push (never merged back, I6; never pulled, J31), recorded BEFORE the ref PATCH is
+        // awaited (G08: a lost answer, a 5xx after GitHub applied it or a kill meanwhile would leave it unrecorded, and
+        // its bytes would be merged back as a Pages head). A voice- or tombstones-only commit keeps GitHub's data blob,
+        // which holds these same bytes. G02: a list carrying main's newer copy of an unavailable doc is recorded as pulled.
+        const ownDataBlob = pushedDocsBlobSha || (remoteHasTheseDocs ? dataBlobSha : '');
+        if (ownDataBlob) liveDocs.recordPushedHead(String(newCommitData.sha), ownDataBlob, seqAtBuild, pushPlan.fromMain);
         const patchRes = await fetch(
           `${GITHUB_REPO_API}/git/refs/heads/${GITHUB_BRANCH}`,
           {
@@ -3737,10 +3475,6 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         );
         if (patchRes.ok) {
           lastPushedGitHubJson = jsonStr;
-          // R75 (`on`): the Mac's own push (never merged back, I6; never pulled, J31). A voice- or tombstones-only commit
-          // keeps GitHub's data blob, which holds these same bytes.
-          const ownDataBlob = pushedDocsBlobSha || (remoteHasTheseDocs ? dataBlobSha : '');
-          if (ownDataBlob) liveDocs.recordMainPush(String(newCommitData.sha), ownDataBlob, seqAtBuild);
           for (const e of tombstoneTreeEntries) remoteTombstonesShas[e.path] = e.sha;
           if (tombstoneTreeEntries.length > 0) lastIngestedRemoteTombstonesSha = tombstoneTreeEntries[0].sha;
           if (voiceTreeEntries.length > 0) {
@@ -4624,7 +4358,10 @@ function newDocumentaryId(): string {
 
 app.post('/api/documentaries/:id/duplicate', (req, res) => {
   const list = readDocumentaries();
-  const orig = list.find((d) => d.id === req.params.id);
+  // `on` (G06): an unavailable doc is still listed for the tabs (its last good bytes), so the copy is made from those
+  // bytes as a new, available doc. A 404 would make an old tab copy it on its own and push its whole list to GitHub (I4).
+  const orig =
+    list.find((d) => d.id === req.params.id) ?? liveDocs.store?.unavailableLastGood(String(req.params.id || ''))?.doc;
   if (!orig) {
     res.status(404).json({ error: 'Documental no encontrado.' });
     return;
@@ -32096,9 +31833,8 @@ function saveViralMasterRecipe(docId: string, rawBody: any, source: 'editor' | '
   // An imported CapCut documentary keeps the montage rebuilt from its final video: the editor's default layout
   // (10 s slots, Intro, Outro) is not that edit
   if (source !== 'capcut' && capcutImportDocById(docId)) return { changed: false, fingerprint: '' };
-  // J10 (§3.2): nor while the documentaries cannot be saved (writes paused, a degraded store, an unreadable docs file):
-  // the recipe may come from edits that were refused, and the CapCut check above may be reading an unreadable file
-  if (source !== 'capcut' && !docsWritesAccepted()) return { changed: false, fingerprint: '' };
+  // (No J10 gate here, G01: the recipe file is not a documentaries write, and the editor caches the key of any recipe
+  // answered ok, so a skipped recipe would never be sent again once writes resumed.)
   const body = toViralMasterBody(rawBody);
   const fingerprint = viralMasterFingerprint(body);
   const files = viralMasterFiles(docId);
@@ -39729,8 +39465,15 @@ const inFlightRemoteTriggerIds = new Set<string>();
 function expireStaleRunningStage3JobsServer(): void {
   try {
     // Every 4.5 s: scanned through the cached read-only list (§4, J31); today's full list only on the rare tick where a
-    // job is running (the only case that can write).
-    if (!liveDocs.peekAll().some((d: any) => d?.promptConfig?.REMOTE_GEMINI_STAGE_STATUS === 'running')) return;
+    // job is running (the only case that can write). `on` (F04): an unavailable doc's last good bytes are in that list,
+    // but its job can be neither saved nor expired, so it never costs a full read on every tick.
+    if (
+      !liveDocs
+        .peekAll()
+        .some((d: any) => d?.promptConfig?.REMOTE_GEMINI_STAGE_STATUS === 'running' && !liveDocs.store?.isUnavailable(d.id))
+    ) {
+      return;
+    }
     // J10: not while the documentaries cannot be saved (the «failed» ACK and the push would repeat on every tick for a
     // status that is never saved); a stale job is expired once writes are accepted again
     if (!docsWritesAccepted()) return;
@@ -39782,10 +39525,6 @@ function expireStaleRunningStage3JobsServer(): void {
 // ===== Remote Gemini Stage (Paso 1 / Paso 2 Deep Research & Stage 3 Thumbnail launched from mobile) =====
 function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
   try {
-    // J10 (§3.2 a): orders run only while the documentaries can be saved (writes paused, a degraded store or an
-    // unreadable docs file: the order waits in the documentary). A command counts as processed only once the
-    // documentary carries its status (or, for a burst duplicate, its ACK id).
-    if (!docsWritesAccepted()) return false;
     const raw = doc?.promptConfig?.REMOTE_GEMINI_STAGE_COMMAND_JSON;
     if (!raw) return false;
     const cmd = JSON.parse(raw);
@@ -39805,26 +39544,33 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
       (resolvedStageNum === 5 || resolvedStageNum === 101 || resolvedStageNum === 505) &&
       Date.now() - prevBurstTs < 15000
     ) {
-      let ackSaved = true;
-      try {
-        const list = readDocumentaries();
-        const idx = list.findIndex((d) => d && d.id === doc.id);
-        if (idx !== -1) {
-          list[idx] = {
-            ...list[idx],
-            promptConfig: {
-              ...(list[idx].promptConfig || {}),
-              REMOTE_GEMINI_STAGE_ACK_ID: cmd.commandId,
-            },
-          };
-          ackSaved = writeDocumentaries(list) !== null;
-        }
-      } catch {}
-      // (a refused ACK write leaves the duplicate for a later tick)
-      if (ackSaved) processedRemoteCommandIds.add(cmd.commandId);
+      // G05: a duplicate never runs, so it counts as processed whether or not its ACK id is saved (as before P1.3), and
+      // also while writes are refused (then its ACK id is not even tried, J10). Left unprocessed, it would run as a new
+      // order once its 15 s were over.
+      processedRemoteCommandIds.add(cmd.commandId);
+      if (docsWritesAccepted()) {
+        try {
+          const list = readDocumentaries();
+          const idx = list.findIndex((d) => d && d.id === doc.id);
+          if (idx !== -1) {
+            list[idx] = {
+              ...list[idx],
+              promptConfig: {
+                ...(list[idx].promptConfig || {}),
+                REMOTE_GEMINI_STAGE_ACK_ID: cmd.commandId,
+              },
+            };
+            writeDocumentaries(list);
+          }
+        } catch {}
+      }
       console.log(`[RemoteGeminiStage] Ignorado duplicado en ráfaga ${cmd.commandId} (${burstKey})`);
       return false;
     }
+    // J10 (§3.2 a): orders run only while the documentaries can be saved (writes paused, a degraded store or an
+    // unreadable docs file: the order waits in the documentary). A command counts as processed only once the
+    // documentary carries its status.
+    if (!docsWritesAccepted()) return false;
     recentRemoteStageBurstGuard.set(burstKey, Date.now());
 
     // Remove any older unclaimed pending command for the same (docId, stageNumber)
@@ -40818,12 +40564,16 @@ async function checkGitHubRemoteRenameCommands() {
     }
     // Read only (§4): the cached list; the orders below write through their own fresh readDocumentaries().
     // J10 (§3.2 a): the orders run only while the documentaries can be saved (writes paused, a degraded store or an
-    // unreadable docs file: they wait in the documentaries).
-    const docs = docsWritesAccepted() ? liveDocs.peekAll() : [];
-    for (const d of docs) {
+    // unreadable docs file: they wait in the documentaries). The Gemini orders are still looked at meanwhile (the
+    // function has its own gate), so a burst duplicate is dropped within its 15 s instead of running later (G05).
+    const ordersRun = docsWritesAccepted();
+    for (const d of liveDocs.peekAll()) {
+      // `on` (F04): an unavailable doc's last good bytes are listed too, but nothing can be saved in it: its orders wait
+      if (liveDocs.store?.isUnavailable(d?.id)) continue;
       if (d?.promptConfig?.REMOTE_GEMINI_STAGE_COMMAND_JSON) {
         enqueueRemoteGeminiStageFromDoc(d);
       }
+      if (!ordersRun) continue;
       const rawCmd = d?.promptConfig?.REMOTE_RENAME_COMMAND_JSON;
       if (!rawCmd) continue;
       try {

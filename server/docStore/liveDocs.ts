@@ -441,6 +441,13 @@ export class OwnerAlerts {
 const PUSH_FAILING_AFTER_MS = 15 * MINUTE_MS;
 const PUSH_FAILING_AFTER_FAILURES = 3;
 const SHA_UNREADABLE_AFTER_MS = 10 * MINUTE_MS;
+/**
+ * G09: two minute checks this far apart mean the process did not run in between (the Mac slept, or it was frozen).
+ * The timers that were due then fire together at the wake, so the check would see a push that is only now being
+ * retried; that time never counts toward a GitHub alert. (A restart does not count as a wake: a server that keeps
+ * restarting with a failing push must still alert.)
+ */
+const CHECKS_GAP_ASLEEP_MS = 3 * MINUTE_MS;
 
 export class GitHubHealth {
   private consecutiveFailures = 0;
@@ -451,6 +458,9 @@ export class GitHubHealth {
   private tokenPresent = false;
   private pushAlerted = false;
   private readAlerted = false;
+  private lastCheckAt: number | null = null;
+  /** when the process came back from the last such gap (0: never): the alerts' clocks start there at the earliest */
+  private awakeSince = 0;
 
   constructor(
     private readonly opts: {
@@ -514,12 +524,32 @@ export class GitHubHealth {
   check(): void {
     const now = this.opts.now();
     const since = this.pendingSince();
-    const failing = (since !== null && now - since > PUSH_FAILING_AFTER_MS) || this.consecutiveFailures >= PUSH_FAILING_AFTER_FAILURES;
+    if (this.lastCheckAt !== null && now - this.lastCheckAt > CHECKS_GAP_ASLEEP_MS) {
+      // G09: asleep (or frozen) since the last check: the pending push and the failed reads are aged from now on
+      this.awakeSince = now;
+      if (since !== null || this.shaNullSince !== null) {
+        this.opts.log(
+          `[CloudSync] el servidor estuvo parado ${Math.round((now - this.lastCheckAt) / MINUTE_MS)} min (la Mac dormía o estaba congelada): ese tiempo no cuenta para los avisos de GitHub`
+        );
+      }
+    }
+    this.lastCheckAt = now;
+    const pendingMs = since === null ? null : now - Math.max(since, this.awakeSince);
+    const pendingTooLong = pendingMs !== null && pendingMs > PUSH_FAILING_AFTER_MS;
+    const failing = pendingTooLong || this.consecutiveFailures >= PUSH_FAILING_AFTER_FAILURES;
     if (failing && !this.pushAlerted) {
       this.pushAlerted = true;
-      this.opts.alert('github-push-failing', `GitHub no recibe los cambios desde hace 15 min: ${this.lastError || 'sin respuesta'}`);
+      const why = this.lastError || 'sin respuesta';
+      // G09: worded per condition (the pending time as it is, or the failed attempts in a row)
+      this.opts.alert(
+        'github-push-failing',
+        pendingTooLong
+          ? `GitHub no recibe los cambios desde hace ${Math.floor(pendingMs! / MINUTE_MS)} min: ${why}`
+          : `GitHub no recibe los cambios: ${this.consecutiveFailures} subidas seguidas fallaron (${why})`
+      );
     } else if (!failing) this.pushAlerted = false;
-    const unreadable = this.tokenPresent && this.shaNullSince !== null && now - this.shaNullSince >= SHA_UNREADABLE_AFTER_MS;
+    const unreadable =
+      this.tokenPresent && this.shaNullSince !== null && now - Math.max(this.shaNullSince, this.awakeSince) >= SHA_UNREADABLE_AFTER_MS;
     if (unreadable && !this.readAlerted) {
       this.readAlerted = true;
       this.opts.alert('github-unreadable', `no se puede leer GitHub desde hace 10 min (HTTP ${this.lastShaStatus ?? 'sin respuesta'})`);
@@ -644,6 +674,8 @@ export class LiveDocs {
   private writeDepth = 0;
   private readonly githubSkippedUnavailable = new Set<string>();
   private readonly pushPauseLogged = new Set<string>();
+  /** unavailable docs whose newer copy on main went up in a push (G02), logged once per episode */
+  private readonly pushFromMainLogged = new Set<string>();
   private afterListenDone = false;
   private storeBytesCache = { at: 0, bytes: 0 };
   private readonly counters = {
@@ -1831,13 +1863,28 @@ export class LiveDocs {
   }
 
   /**
+   * R75, G02, G08: the head a push creates, recorded BEFORE its ref PATCH is awaited: a lost answer, a 5xx after GitHub
+   * applied it or a kill meanwhile must not leave the Mac's own bytes looking like a Pages head (I6 would merge them
+   * back and refill a field cleared since). Blobs are content-addressed, so a refused PATCH only leaves an unused entry.
+   * A push that carries main's newer copy of an unavailable doc (`fromMain`, from pushListFor) is recorded as a pulled
+   * head, never as the Mac's own: the store never took that copy in, so the next push still merges the head (the J6
+   * drop keeps the doc out while it is unavailable; LWW applies main's copy once it is back).
+   */
+  recordPushedHead(commit: string, blob: string, seqAtBuild: number, fromMain: readonly string[] = []): void {
+    if (fromMain.length) this.recordMainPull(commit, blob, seqAtBuild);
+    else this.recordMainPush(commit, blob, seqAtBuild);
+  }
+
+  /**
    * J6, R77, R101: the list to push = the merge write's list plus one entry per unavailable doc: main's copy when it
    * is not older than the last good bytes, else the last good bytes. The push pauses only for an unavailable doc with
-   * neither (logged once per episode).
+   * neither (logged once per episode). G02: `fromMain` names the docs whose pushed copy is main's and holds what the
+   * store lacks (newer than the last good bytes, or no good bytes at all); an equally old copy is the version the store
+   * already has (LWW keeps the local copy on a tie), so it does not count.
    */
-  pushListFor(list: any[], remoteList: any[] | null): { list: any[]; mustPause: boolean } {
+  pushListFor(list: any[], remoteList: any[] | null): { list: any[]; mustPause: boolean; fromMain: string[] } {
     const store = this.storeIfOn();
-    if (!store) return { list, mustPause: false };
+    if (!store) return { list, mustPause: false, fromMain: [] };
     const out = Array.isArray(list) ? [...list] : [];
     const present = new Set(out.map((d) => d?.id).filter((id) => typeof id === 'string'));
     const remoteById = new Map<string, any>();
@@ -1845,6 +1892,7 @@ export class LiveDocs {
     let mustPause = false;
     let added = false;
     const stillMissing = new Set<string>();
+    const fromMain: string[] = [];
     for (const u of store.unavailableDocs()) {
       const id = u.docId;
       if (present.has(id) || this.deps.docTombstones.has(id)) continue;
@@ -1853,6 +1901,15 @@ export class LiveDocs {
       if (remote && (!good || msOf(remote.updatedAt) >= msOf(good.updatedAt))) {
         out.push(remote);
         added = true;
+        if (!good || msOf(remote.updatedAt) > msOf(good.updatedAt)) {
+          fromMain.push(id);
+          if (!this.pushFromMainLogged.has(id)) {
+            this.pushFromMainLogged.add(id);
+            this.log(
+              `[DocStore] ${id} no está disponible: la subida a GitHub lleva su copia más nueva de main, que se fusionará cuando vuelva a estar disponible`
+            );
+          }
+        }
       } else if (good) {
         out.push(JSON.parse(good.pretty));
         added = true;
@@ -1866,11 +1923,12 @@ export class LiveDocs {
       }
     }
     for (const id of [...this.pushPauseLogged]) if (!stillMissing.has(id)) this.pushPauseLogged.delete(id);
+    for (const id of [...this.pushFromMainLogged]) if (!fromMain.includes(id)) this.pushFromMainLogged.delete(id);
     if (added) {
       // The projection's order: updatedAt descending, ties by id.
       out.sort((a, b) => msOf(b?.updatedAt) - msOf(a?.updatedAt) || (String(a?.id) < String(b?.id) ? -1 : String(a?.id) > String(b?.id) ? 1 : 0));
     }
-    return { list: out, mustPause };
+    return { list: out, mustPause, fromMain };
   }
 
   noteGitHubPushResult(r: { synced: boolean; error?: string }): void {

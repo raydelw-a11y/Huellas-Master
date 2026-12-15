@@ -711,14 +711,19 @@ test('GitHub health (J20): failing pushes and an unreadable sha alert once per e
   fs.writeFileSync(path.join(f.storeDir, 'github-push-pending.json'), JSON.stringify({ since: new Date(f.clock.t - 16 * 60_000).toISOString() }));
   live.runMinuteChecks();
   assert.equal(alertKinds(live).filter((k) => k === 'github-push-failing').length, 2);
-  // Contents-API reads failing for 10 minutes with a token.
+  // Contents-API reads failing for 10 minutes with a token (the minute check runs every minute meanwhile: a longer gap
+  // between two checks is a sleep, which never counts, G09).
   live.noteGitHubShaRead(null, true, 403);
-  f.advance(9 * 60_000);
-  live.noteGitHubShaRead(null, true, 403);
-  live.runMinuteChecks();
+  for (let i = 0; i < 9; i++) {
+    f.advance(60_000);
+    live.noteGitHubShaRead(null, true, 403);
+    live.runMinuteChecks();
+  }
   assert.equal(alertKinds(live).includes('github-unreadable'), false);
-  f.advance(2 * 60_000);
-  live.runMinuteChecks();
+  for (let i = 0; i < 2; i++) {
+    f.advance(60_000);
+    live.runMinuteChecks();
+  }
   assert.ok(alertKinds(live).includes('github-unreadable'));
   assert.match(live.alerts().at(-1)!.message, /HTTP 403/);
   const gh = (live.status() as any).github;
