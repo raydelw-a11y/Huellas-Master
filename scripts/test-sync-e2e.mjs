@@ -1726,13 +1726,12 @@ async function scUnavailable(ctx) {
   ctx.setFaults({ enospc: [copiesDir] });
   await ctx.waitFaultsApplied(1, 0);
   const pagesCommit = ctx.pagesEdit(ids.a, { topic: PAGES_TOPIC_UNAVAILABLE, pinnedComment: PAGES_NOTE_UNAVAILABLE });
-  await ctx.waitFor(
-    () => {
-      const tail = ctx.server.log.slice(logMark);
-      return tail.includes('no se pudo guardar aparte su copia más nueva de main') && tail.includes('GitHub pull failed');
-    },
-    { what: 'que la bajada con main-copies/ lleno no guarde la copia y no se dé por buena' }
-  );
+  // One line proves this pull failed because of the copy: the tick logs the pull's own error
+  const pullFailedForCopy = /GitHub pull failed[^\n]*no se pudo guardar aparte la copia de main de [^\n]*main-copies/;
+  await ctx.waitFor(() => pullFailedForCopy.test(ctx.server.log.slice(logMark)), {
+    what: 'que la bajada con main-copies/ lleno no guarde la copia y no se dé por buena',
+  });
+  ctx.expect(ctx.server.log.slice(logMark).includes('no se pudo guardar aparte su copia más nueva de main'), 'falta la línea del almacén sobre la copia no guardada');
   ctx.expect(!exists(recA), `${recRel} existe aunque main-copies/ estaba lleno`);
   ctx.expect(!((await ctx.ds()).mainCopies || []).includes(ids.a), '/api/status lista la copia de A sin haberla guardado');
   ctx.clearFaults();

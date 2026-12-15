@@ -447,6 +447,7 @@ test('G02 (review of the final fix): a read never merges a kept copy; while degr
     live.applyWritesFlag({ mainCopies: 'write' });
     assert.ok(live.notSaved().entries().length > ring0, 'a write retries the kept copy while degraded');
     assert.equal(live.notSaved().entries().at(-1)?.docId, 'doc-c', "the new not-saved entry is the kept copy's merge");
+    assert.equal(live.store!.peek('doc-c')?.topic, 'Lima', 'a refused retry changes nothing in the store');
     assert.ok(fs.existsSync(recordFile(f)), 'the copy stays while it cannot be saved');
   } finally {
     setFsFaultInjector(null);
