@@ -5271,10 +5271,15 @@ ${cleanText}`;
           ai = nextAi;
           continue;
         }
+        const isSpendCap = /spend(?:ing)?\s+cap/i.test(errMsg);
         lastErr = new Error(
-          ttsKeyCount > 1
-            ? `Se alcanzó el límite diario (RPD) de Gemini 3.8 Flash TTS en las ${ttsKeyCount} API Keys. Espera al reinicio diario de cuota en Google AI Studio o añade otra API Key.`
-            : 'Se alcanzó el límite diario (RPD) de Gemini 3.8 Flash TTS en esta API Key. Espera al reinicio diario de cuota en Google AI Studio o cambia la API Key.'
+          isSpendCap
+            ? ttsKeyCount > 1
+              ? `Se alcanzó el tope de gasto mensual (spend cap) de Gemini 3.8 Flash TTS en las ${ttsKeyCount} API Keys. Súbelo en Google AI Studio (Billing → Spend cap) o espera al próximo mes.`
+              : 'Se alcanzó el tope de gasto mensual (spend cap) de Gemini 3.8 Flash TTS en esta API Key. Súbelo en Google AI Studio (Billing → Spend cap) o espera al próximo mes.'
+            : ttsKeyCount > 1
+              ? `Se alcanzó el límite diario (RPD) de Gemini 3.8 Flash TTS en las ${ttsKeyCount} API Keys. Espera al reinicio diario de cuota en Google AI Studio o añade otra API Key.`
+              : 'Se alcanzó el límite diario (RPD) de Gemini 3.8 Flash TTS en esta API Key. Espera al reinicio diario de cuota en Google AI Studio o cambia la API Key.'
         );
         break;
       }

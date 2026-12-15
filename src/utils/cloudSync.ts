@@ -6223,16 +6223,24 @@ ${segText}`;
 
         if (isDailyHardCap) {
           // This key is done for today: the next one takes over and the same block is asked again
+          const isSpendCap = /spend(?:ing)?\s+cap/i.test(errMsg);
           markBrowserTtsKeyCapped(ttsKey.key);
           const nextKey = pickBrowserTtsKey();
           if (nextKey) {
             console.warn(`[VoxFlow Client] La clave ${ttsKey.position} de ${ttsKey.total} llegó a su límite (diario o de gasto mensual); sigue la clave ${nextKey.position}.`);
             if (params.onProgress) {
               params.onProgress(
-                `🔑 La clave ${ttsKey.position} llegó a su límite diario: el bloque ${blockNum}/${totalTextBlocks} sigue con la clave ${nextKey.position} de ${nextKey.total}...`
+                `🔑 La clave ${ttsKey.position} llegó a su ${isSpendCap ? 'tope de gasto mensual' : 'límite diario'}: el bloque ${blockNum}/${totalTextBlocks} sigue con la clave ${nextKey.position} de ${nextKey.total}...`
               );
             }
             continue;
+          }
+          if (isSpendCap) {
+            throw new Error(
+              ttsKey.total > 1
+                ? `Se alcanzó el tope de gasto mensual (spend cap) de Gemini 3.8 Flash TTS en las ${ttsKey.total} API Keys de este navegador. Súbelo en Google AI Studio (Billing → Spend cap) o espera al próximo mes.`
+                : 'Se alcanzó el tope de gasto mensual (spend cap) de Gemini 3.8 Flash TTS en esta API Key. Súbelo en Google AI Studio (Billing → Spend cap) o espera al próximo mes.'
+            );
           }
           throw new Error(
             ttsKey.total > 1
