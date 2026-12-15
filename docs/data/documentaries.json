@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-15T15:35:36.325Z",
-    "updatedAt": "2026-12-15T15:36:26.248Z",
+    "updatedAt": "2026-12-15T15:37:25.542Z",
     "topic": "Video La Habana antes 1959",
     "typology": "",
     "historicalTime": "Año 1958",
@@ -26,7 +26,9 @@
       "MOSTRAR_INTRO": false,
       "MOSTRAR_OUTRO": false,
       "PRODUCTION_LOCKED": "YES",
-      "PRODUCTION_LOCK_AT": "1797348936325"
+      "PRODUCTION_LOCK_AT": "1797348936325",
+      "FIELD_CLEARED_AT_rawYoutubeMetadata": "0",
+      "GEMINI_CHAT_URL": "https://gemini.google.com/app/b4f33ddf71258022"
     },
     "clips": [
       {
@@ -3335,8 +3337,11 @@
       "scenes": 149
     },
     "thumbnailPrompt": "",
-    "rawYoutubeMetadata": "Este es el primer capítulo de la serie La Habana antes de 1959.\n\nAntes de entrar en los casinos, los hoteles de lujo, los grandes discursos políticos y los últimos días de una época, este episodio cruza una puerta más íntima: la vida cotidiana.\n\nSeguimos a José Valdés y María Valdés, personajes ficticios creados para representar la experiencia de una familia común en Centro Habana a finales de 1958. A través de ellos vemos una ciudad que todavía parece normal, pero que por dentro ya empieza a cambiar.\n\nLa Habana aparece aquí desde sus cocinas pequeñas, sus bodegas, sus guaguas llenas, sus cafeterías de barrio, sus ferreterías, sus portales, sus radios encendidas, sus carros americanos, sus contrastes sociales y su Malecón mirando hacia el horizonte.\n\nNo es solamente una ciudad elegante ni una postal detenida en la nostalgia. Es una ciudad viva, moderna, desigual, musical, trabajadora y profundamente humana.\n\nCada historia deja una huella. Aquí seguimos sus rastros.\n\nSuscríbete para seguir la serie completa sobre La Habana antes de 1959.\n\n#LaHabana #HistoriaDeCuba #CubaAntesDe1959",
-    "thumbnailTextOverlay": "LA HABANA\nANTES DE QUE\nTODO\nCAMBIARA\n1958"
+    "rawYoutubeMetadata": "Seguimos a José Valdés y María Valdés, personajes ficticios creados para representar la experiencia de una familia común en Centro Habana a finales de 1958. A través de ellos vemos una ciudad que todavía parece normal, pero que por dentro ya empieza a cambiar.\n\nLa Habana aparece aquí desde sus cocinas pequeñas, sus bodegas, sus guaguas llenas, sus cafeterías de barrio, sus ferreterías, sus portales, sus radios encendidas, sus carros americanos, sus contrastes sociales y su Malecón mirando hacia el horizonte.\n\nNo es solamente una ciudad elegante ni una postal detenida en la nostalgia. Es una ciudad viva, moderna, desigual, musical, trabajadora y profundamente humana.\n\nCada historia deja una huella. Aquí seguimos sus rastros.\n\nSuscríbete para seguir la serie completa sobre La Habana antes de 1959.\n\n#LaHabana #HistoriaDeCuba #CubaAntesDe1959",
+    "thumbnailTextOverlay": "LA HABANA\nANTES DE QUE\nTODO\nCAMBIARA\n1958",
+    "rawMetadataText": "Seguimos a José Valdés y María Valdés, personajes ficticios creados para representar la experiencia de una familia común en Centro Habana a finales de 1958. A través de ellos vemos una ciudad que todavía parece normal, pero que por dentro ya empieza a cambiar.\n\nLa Habana aparece aquí desde sus cocinas pequeñas, sus bodegas, sus guaguas llenas, sus cafeterías de barrio, sus ferreterías, sus portales, sus radios encendidas, sus carros americanos, sus contrastes sociales y su Malecón mirando hacia el horizonte.\n\nNo es solamente una ciudad elegante ni una postal detenida en la nostalgia. Es una ciudad viva, moderna, desigual, musical, trabajadora y profundamente humana.\n\nCada historia deja una huella. Aquí seguimos sus rastros.\n\nSuscríbete para seguir la serie completa sobre La Habana antes de 1959.\n\n#LaHabana #HistoriaDeCuba #CubaAntesDe1959",
+    "geminiChatUrl": "https://gemini.google.com/app/b4f33ddf71258022",
+    "geminiChatTitle": "Ep. 03 La Habana antes de 1959"
   },
   {
     "id": "doc-1797016208134-26af",
