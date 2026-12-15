@@ -13,18 +13,31 @@
  * `git status --porcelain` unchanged, the server stopped and its temp dir removed (unless --keep).
  *
  * Baseline (D4): --baseline-out <dir> records, for the legacy and compare scenarios, the HTTP answers and the written
- * bytes (normalized: timestamps, generated ids, temp paths); --baseline-in <dir> compares a later run with it.
+ * bytes (normalized: timestamps, generated ids, temp paths, the run's UTC day in file names such as
+ * doc-store/shadow/compare-YYYY-MM-DD.jsonl); --baseline-in <dir> compares a later run with it.
+ *
+ * Load (carga-mac/investigacion/INFORME.md): the test server and the CLI run under `taskpolicy -b` (priority 4 and
+ * background I/O, same pid, inherited by tsx's child); `nice -n 15` only where taskpolicy is missing (on this Mac nice
+ * does not lower the priority). Waits are then ×3 by default (--timeout-scale). Before each scenario the harness reads
+ * the load logger's last line (carga-mac/carga-YYYY-MM-DD.jsonl) and waits, up to --load-wait minutes, while the 1-min
+ * load is ≥ 16, the live server takes ≥ 500 ms on /api/version, swap traffic passes 100 MB in 20 s or the memory
+ * pressure is raised; each scenario's details record the load and memory at its start and end.
  *
  *   tsx scripts/test-sync-e2e.mjs [--data <file>] [--only a,b] [--keep] [--node <path>] [--port <n>]
- *                                 [--baseline-out <dir>] [--baseline-in <dir>] [--timeout-scale <x>] [--list]
+ *                                 [--baseline-out <dir>] [--baseline-in <dir>] [--timeout-scale <x>]
+ *                                 [--load-wait <min>] [--load-log <dir>] [--list]
  *   tsx scripts/test-sync-e2e.mjs --serve [--mode off|compare|on] [--data <file>] [--port <n>]
  *
  * --serve (§20 rehearsal) leaves one test server with the fake GitHub running for the scripted rehearsal steps and
  * prints its addresses; Ctrl-C stops it with SIGTERM and cleans up. It refuses to start, like the scenarios, while
- * port 4300 answers or a Smooth Slow Motion bake runs (J22); other ffmpeg jobs only get a note (the copy runs
- * under nice 15).
+ * port 4300 answers or a Smooth Slow Motion bake runs (J22); other ffmpeg jobs only get a note (the copy runs at
+ * background priority).
  *
- * Exit codes: 0 every scenario passed, 1 a scenario failed, 2 refused to start.
+ * Scenarios 18 and 19 come from review 1: the backup and undelete routes' legacy bodies (F36) and the key writers
+ * on a torn data/config.json (F37, J17).
+ *
+ * Exit codes: 0 every scenario passed, 1 a scenario failed, 2 refused to start (or stopped by the load: the rest
+ * skipped).
  * User-facing text is Spanish (with the English word next to it in the summary table).
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -42,7 +55,25 @@ const REAL_SERVER_PORT = 4200;
 const DEFAULT_PORT = 4300;
 const TEST_TMP_MARKER = '.huellas-test-tmp';
 const PUSH_GAP_MS = 1000;
+/** Scenario i6 (G04): its server's push gap (×T, at least 20 s), so the agent's clear stays unpushed while the tick pulls. */
+const I6_PUSH_GAP_MS = 15000;
+/** Scenario i6 (G04): the sha the fake's Contents API reports meanwhile (no blob has it, so the tick pulls). */
+const I6_UNKNOWN_CONTENTS_SHA = crypto.createHash('sha1').update('e2e i6: sha desconocido de la API Contents').digest('hex');
 const BALLAST_BYTES = 1024 * 1024;
+/** Heavy children start at background priority (INFORME.md §6 step 3): taskpolicy -b; nice 15 only as a fallback. */
+const TASKPOLICY_BIN = '/usr/sbin/taskpolicy';
+const NICE_BIN = '/usr/bin/nice';
+/** The load logger's folder (carga-mac/registrar_carga.py writes carga-YYYY-MM-DD.jsonl there every 20 s). */
+const LOAD_LOG_DIR = path.join(os.homedir(), 'Library', 'Application Support', 'HuellasMaster', 'carga-mac');
+const LOAD_WAIT_DEFAULT_MIN = 20;
+/**
+ * Before each scenario the harness waits while any of these holds (INFORME.md §5: "esperar" thresholds; apiMs is the
+ * live server's /api/version time, swap traffic is swap-ins plus swap-outs per 20 s, pressure 2 = warning, 4 = critical).
+ */
+export const LOAD_LIMITS = Object.freeze({ load1: 16, apiMs: 500, swapMB20s: 100, pressure: 2 });
+/** A logger line older than this means the logger stopped: os.loadavg() is used instead (load only). */
+const LOAD_SAMPLE_MAX_AGE_MS = 2 * 60 * 1000;
+const LOAD_POLL_MS = 30 * 1000;
 const UA = {
   tab: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   iphone:
@@ -128,10 +159,18 @@ const truthyState = (v) => (typeof v === 'string' ? v.trim().length > 0 : Array.
 
 class ScenarioError extends Error {}
 class RefusedError extends Error {}
+/** The Mac stayed loaded longer than --load-wait before a scenario: the run stops there (the rest skipped). */
+export class LoadTooHighError extends Error {
+  constructor(message, sample, reasons) {
+    super(message);
+    this.sample = sample;
+    this.reasons = reasons;
+  }
+}
 
 // ── options ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const o = {
     data: '',
     only: [],
@@ -142,7 +181,10 @@ function parseArgs(argv) {
     baselineIn: '',
     list: false,
     help: false,
-    timeoutScale: 1,
+    // null: the default for the server's priority (defaultTimeoutScale), set in main()
+    timeoutScale: null,
+    loadWaitMin: LOAD_WAIT_DEFAULT_MIN,
+    loadLog: LOAD_LOG_DIR,
     serverEntry: 'server.ts',
     serve: false,
     mode: 'on',
@@ -162,6 +204,8 @@ function parseArgs(argv) {
     else if (a === '--baseline-out') o.baselineOut = path.resolve(next());
     else if (a === '--baseline-in') o.baselineIn = path.resolve(next());
     else if (a === '--timeout-scale') o.timeoutScale = Number(next());
+    else if (a === '--load-wait') o.loadWaitMin = Number(next());
+    else if (a === '--load-log') o.loadLog = path.resolve(next());
     else if (a === '--server-entry') o.serverEntry = next();
     else if (a === '--serve') o.serve = true;
     else if (a === '--mode') o.mode = next();
@@ -171,9 +215,18 @@ function parseArgs(argv) {
   }
   if (!Number.isInteger(o.port) || o.port < 1024 || o.port > 65535) throw new RefusedError('--port debe ser un puerto entre 1024 y 65535');
   if (o.port === REAL_SERVER_PORT) throw new RefusedError('el puerto 4200 es el del servidor real: el E2E nunca lo usa');
-  if (!(o.timeoutScale > 0)) throw new RefusedError('--timeout-scale debe ser un número positivo');
+  if (o.timeoutScale !== null && !(o.timeoutScale > 0)) throw new RefusedError('--timeout-scale debe ser un número positivo');
+  if (!(o.loadWaitMin >= 0)) throw new RefusedError('--load-wait debe ser un número de minutos (0: no esperar)');
   if (!['off', 'compare', 'on'].includes(o.mode)) throw new RefusedError('--mode debe ser off, compare u on');
   return o;
+}
+
+/**
+ * The waits' multiplier when --timeout-scale is not given: background priority (taskpolicy -b) makes the server and
+ * its timers slower, so ×3; ×1 when the server runs at normal priority (taskpolicy missing).
+ */
+export function defaultTimeoutScale(priority) {
+  return priority === 'taskpolicy -b' ? 3 : 1;
 }
 
 const HELP = `E2E del almacén de documentales (P1.3) contra el server.ts real en modo de prueba.
@@ -186,11 +239,15 @@ Uso: npm run test:e2e -- [opciones]   (o: tsx scripts/test-sync-e2e.mjs [opcione
   --port <n>              puerto del servidor de prueba (por defecto 4300; nunca 4200)
   --baseline-out <dir>    guarda la línea base de los escenarios legacy y compare (D4)
   --baseline-in <dir>     compara con una línea base guardada
-  --timeout-scale <x>     multiplica las esperas (Mac muy cargada)
+  --timeout-scale <x>     multiplica las esperas (por defecto 3 con prioridad de fondo, taskpolicy -b; 1 sin ella)
+  --load-wait <min>       antes de cada escenario, espera hasta estos minutos a que baje la carga de la Mac
+                          (por defecto ${LOAD_WAIT_DEFAULT_MIN}; 0: no espera, solo la anota); si no baja, se detiene
+  --load-log <dir>        carpeta del registro de carga (por defecto ~/Library/Application Support/HuellasMaster/carga-mac)
   --list                  lista los escenarios
   --serve [--mode m]      ensayo (§20): enciende el servidor de prueba (on por defecto) con el GitHub falso y espera;
                           Ctrl-C lo para con SIGTERM, como launchd. Nunca lo abras en un navegador real.
-Salida: 0 todo bien, 1 falló un escenario, 2 no arrancó (comprobaciones previas).`;
+El servidor de prueba y la CLI corren con prioridad de fondo (taskpolicy -b; nice 15 si no existe).
+Salida: 0 todo bien, 1 falló un escenario, 2 no arrancó (comprobaciones previas) o se detuvo por la carga.`;
 
 // ── preflight ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -213,7 +270,7 @@ function portAnswers(port, timeoutMs = 800) {
 /**
  * Running ffmpeg processes. `bake`: a Smooth Slow Motion bake of the live server (its pieces live in the shared temp
  * dir or an .optical_flow_cache folder) — the one job a second server could damage (J22). Exports and voice jobs are
- * only slowed: the copy runs under nice 15 (see Server.start).
+ * only slowed: the copy runs at background priority (lowPriorityCommand, ServerProc.start).
  */
 function ffmpegProcesses() {
   const r = spawnSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
@@ -227,7 +284,30 @@ function ffmpegProcesses() {
   return { unknown: false, list };
 }
 
-const NICE_BIN = '/usr/bin/nice';
+/**
+ * The command line that starts `argv` at background priority. `taskpolicy -b` (macOS) gives the process priority 4 and
+ * background I/O; it execs the command (same pid, so SIGTERM, the group kill and the timeouts still reach it) and every
+ * child inherits the policy (tsx's server child, its ffmpeg probes). On this Mac `nice` does not lower the priority
+ * (carga-mac/investigacion/INFORME.md §6 step 3), so `nice -n 15` is only the fallback where taskpolicy is missing.
+ * `how`: 'taskpolicy -b', 'nice 15' or 'normal'.
+ */
+export function lowPriorityCommand(argv, bins = { taskpolicy: TASKPOLICY_BIN, nice: NICE_BIN }) {
+  if (bins.taskpolicy && exists(bins.taskpolicy)) return { argv: [bins.taskpolicy, '-b', ...argv], how: 'taskpolicy -b' };
+  if (bins.nice && exists(bins.nice)) return { argv: [bins.nice, '-n', '15', ...argv], how: 'nice 15' };
+  return { argv: [...argv], how: 'normal' };
+}
+
+/** The scheduling priority (`ps` PRI; 4 = background) of every process in the group led by `pgid`. */
+function groupPriorities(pgid) {
+  const r = spawnSync('ps', ['-axo', 'pid=,pgid=,pri=,comm='], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  if (r.error || r.status !== 0) return [];
+  const out = [];
+  for (const line of String(r.stdout || '').split('\n')) {
+    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/);
+    if (m && Number(m[2]) === pgid) out.push({ pid: Number(m[1]), pri: Number(m[3]), comm: path.basename(m[4].trim()) });
+  }
+  return out;
+}
 
 /** The live server's per-user temp dir (launchd's TMPDIR): the fs guard protects it (J22). */
 function sharedTmpDir() {
@@ -280,8 +360,10 @@ async function preflight(o, scenarios) {
   if (await portAnswers(o.port)) problems.push(`el puerto ${o.port} ya responde: otro servidor de prueba está encendido`);
   // J22: the real server.ts copy never starts while a Smooth Slow Motion bake runs (test mode skips every sweep and
   // the fs guard protects the shared temp dir; this is the last line of defence). Other ffmpeg jobs (exports, voices)
-  // only get a note: the copy runs under nice 15. --server-entry with a stub only tests this script's own machinery.
+  // only get a note: the copy runs at background priority. --server-entry with a stub only tests this script's own
+  // machinery.
   const notes = [];
+  const priority = lowPriorityCommand([]).how;
   const ff = ffmpegProcesses();
   if (path.basename(entry) === 'server.ts') {
     const bakes = ff.list.filter((p) => p.bake);
@@ -289,7 +371,7 @@ async function preflight(o, scenarios) {
     else if (bakes.length) {
       problems.push(`hay una cámara lenta suavizada en marcha (pid ${bakes.map((p) => p.pid).join(', ')}): espera a que termine (J22)`);
     } else if (ff.list.length) {
-      notes.push(`${ff.list.length} ffmpeg en marcha (exportaciones o voces, pid ${ff.list.map((p) => p.pid).join(', ')}): el servidor de prueba corre con prioridad baja (nice 15)`);
+      notes.push(`${ff.list.length} ffmpeg en marcha (exportaciones o voces, pid ${ff.list.map((p) => p.pid).join(', ')}): el servidor de prueba corre con prioridad baja (${priority})`);
     }
   }
   if (o.data) {
@@ -299,7 +381,178 @@ async function preflight(o, scenarios) {
   if (o.baselineIn && !exists(o.baselineIn)) problems.push(`--baseline-in ${o.baselineIn}: no existe`);
   if (!scenarios.length) problems.push('ningún escenario elegido');
   if (gitStatus() === null) problems.push('git status no funciona en el worktree');
-  return { problems, notes, nodeBin, nodeVersion: String(nv.stdout || '').trim(), tsxCli, entry };
+  return { problems, notes, nodeBin, nodeVersion: String(nv.stdout || '').trim(), tsxCli, entry, priority };
+}
+
+// ── load (carga-mac) ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The VM page size (vm_stat counts pages): 4096 on this Intel Mac, 16384 on Apple silicon. */
+const PAGE_SIZE = (() => {
+  const r = spawnSync('/usr/sbin/sysctl', ['-n', 'hw.pagesize'], { encoding: 'utf8' });
+  const n = Number(String(r.stdout || '').trim());
+  return r.status === 0 && Number.isInteger(n) && n > 0 ? n : 4096;
+})();
+
+/** The last complete line of a text file (read from its end; never the whole multi-MB log). */
+function lastLineOf(file, maxBytes = 256 * 1024) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const len = Math.min(size, maxBytes);
+    const buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len);
+    const lines = buf.toString('utf8').split('\n');
+    // A line still being written (no newline yet) is skipped.
+    lines.pop();
+    for (let i = lines.length - 1; i >= 0; i--) if (lines[i].trim()) return lines[i];
+    return null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
+}
+
+/**
+ * The newest load sample: the last line of the logger's newest carga-YYYY-MM-DD.jsonl (registrar_carga.py) when it is
+ * fresh, else `os.loadavg()` (load only, `source: 'os'`). Swap traffic is swap-ins plus swap-outs, in MB per 20 s: the
+ * logger's swapMB (or, from an older logger, vmDelta in pages), scaled down when the gap since its previous line was
+ * longer than 20 s. apiMs: the live server's /api/version time (an error counts with the time it took). memLevel:
+ * macOS's "available memory" % (recorded, not a reason to wait: it warns late).
+ */
+export function readLoadSample(dir = LOAD_LOG_DIR, { now = Date.now(), pageSize = PAGE_SIZE, osLoad = () => os.loadavg(), maxAgeMs = LOAD_SAMPLE_MAX_AGE_MS } = {}) {
+  const fallback = (why) => ({
+    source: 'os',
+    why,
+    load: osLoad().map((x) => Math.round(x * 100) / 100),
+    pressure: null,
+    memLevel: null,
+    apiMs: null,
+    apiError: '',
+    swapMB20s: null,
+    memMB: null,
+    t: '',
+  });
+  let names = [];
+  try {
+    names = fs.readdirSync(dir).filter((n) => /^carga-\d{4}-\d{2}-\d{2}\.jsonl$/.test(n)).sort();
+  } catch {
+    return fallback(`no hay registro de carga en ${dir}`);
+  }
+  if (!names.length) return fallback(`no hay registro de carga en ${dir}`);
+  const file = path.join(dir, names[names.length - 1]);
+  let ageMs = Infinity;
+  try {
+    ageMs = now - fs.statSync(file).mtimeMs;
+  } catch {}
+  if (!(ageMs <= maxAgeMs)) return fallback(`el registro de carga no se actualiza desde hace ${Number.isFinite(ageMs) ? fmtMin(ageMs) : '?'} (${path.basename(file)})`);
+  let rec = null;
+  try {
+    rec = JSON.parse(lastLineOf(file) || 'null');
+  } catch {}
+  if (!rec || !Array.isArray(rec.load) || rec.load.length < 1) return fallback(`la última línea de ${path.basename(file)} no tiene la carga`);
+  const api = rec.apiMs;
+  const apiMs = typeof api === 'number' ? api : api && typeof api === 'object' && typeof api.ms === 'number' ? api.ms : null;
+  const apiError = api && typeof api === 'object' ? String(api.error || 'error') : '';
+  let swapMB20s = null;
+  const gap = typeof rec.gapS === 'number' && rec.gapS > 20 ? rec.gapS : 20;
+  const d = rec.vmDelta;
+  if (typeof rec.swapMB === 'number') swapMB20s = Math.round(Math.max(0, rec.swapMB) * (20 / gap));
+  else if (d && typeof d === 'object' && (typeof d.swapins === 'number' || typeof d.swapouts === 'number')) {
+    const bytes = (Math.max(0, d.swapins || 0) + Math.max(0, d.swapouts || 0)) * pageSize;
+    swapMB20s = Math.round((bytes / (1024 * 1024)) * (20 / gap));
+  }
+  return {
+    source: 'registro',
+    file,
+    ageMs,
+    t: String(rec.t || ''),
+    load: rec.load.map((x) => Number(x)),
+    pressure: typeof rec.pressure === 'number' ? rec.pressure : null,
+    memLevel: typeof rec.memLevel === 'number' ? rec.memLevel : null,
+    apiMs,
+    apiError,
+    swapMB20s,
+    memMB: rec.memMB && typeof rec.memMB === 'object' ? rec.memMB : null,
+  };
+}
+
+/** Whether a scenario may start now: `reasons` lists, in Spanish, every limit the sample reaches (empty when ok). */
+export function loadVerdict(sample, limits = LOAD_LIMITS) {
+  const reasons = [];
+  const load1 = Number(sample?.load?.[0]);
+  if (Number.isFinite(load1) && load1 >= limits.load1) reasons.push(`carga de 1 min ${load1.toFixed(1)} (límite ${limits.load1})`);
+  if (typeof sample?.apiMs === 'number' && sample.apiMs >= limits.apiMs) {
+    reasons.push(`el servidor real tarda ${sample.apiMs} ms en /api/version${sample.apiError ? ` (${sample.apiError})` : ''} (límite ${limits.apiMs})`);
+  }
+  if (typeof sample?.swapMB20s === 'number' && sample.swapMB20s > limits.swapMB20s) reasons.push(`tráfico de swap ${sample.swapMB20s} MB en 20 s (límite ${limits.swapMB20s})`);
+  if (typeof sample?.pressure === 'number' && sample.pressure >= limits.pressure) reasons.push(`presión de memoria ${sample.pressure} (aviso o crítica)`);
+  return { ok: reasons.length === 0, reasons };
+}
+
+const fmtMin = (ms) => `${(ms / 60000).toFixed(1)} min`;
+const fmtGB = (mb) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`);
+
+/** One line, in Spanish, with the load and the memory of a sample (for the scenario details). */
+export function describeLoad(sample) {
+  if (!sample) return 'sin datos';
+  const parts = [`carga ${(sample.load || []).map((x) => Number(x).toFixed(2)).join(' / ')}`];
+  if (sample.source !== 'registro') return `${parts[0]} (os.loadavg; ${sample.why || 'sin registro de carga'})`;
+  if (typeof sample.pressure === 'number') parts.push(`presión ${sample.pressure}`);
+  if (typeof sample.memLevel === 'number') parts.push(`memoria disponible ${sample.memLevel} %`);
+  if (typeof sample.swapMB20s === 'number') parts.push(`swap ${sample.swapMB20s} MB/20 s`);
+  if (typeof sample.apiMs === 'number') parts.push(`servidor real ${sample.apiMs} ms${sample.apiError ? ` (${sample.apiError})` : ''}`);
+  const m = sample.memMB;
+  if (m) {
+    const mem = [];
+    if (typeof m.free === 'number') mem.push(`libre ${fmtGB(m.free)}`);
+    if (typeof m.inactive === 'number') mem.push(`inactiva ${fmtGB(m.inactive)}`);
+    if (typeof m.active === 'number') mem.push(`activa ${fmtGB(m.active)}`);
+    if (typeof m.wired === 'number') mem.push(`fija ${fmtGB(m.wired)}`);
+    if (typeof m.compressor === 'number') mem.push(`comprimida ${fmtGB(m.compressor)}`);
+    if (mem.length) parts.push(`memoria: ${mem.join(', ')}`);
+  }
+  return `${parts.join(', ')}${sample.t ? ` (registro de las ${sample.t.slice(11) || sample.t})` : ''}`;
+}
+
+/**
+ * Waits until the Mac is quiet enough for the next scenario (loadVerdict), up to `maxWaitMs`, saying why it waits (at
+ * once, then every 2 min). maxWaitMs 0 never waits (the sample is only recorded). Throws LoadTooHighError when the
+ * limit passes. Returns the sample the scenario starts with and how long it waited.
+ */
+export async function waitForQuietMac({ sample, maxWaitMs, sleepFn = sleep, now = Date.now, pollMs = LOAD_POLL_MS, log = () => {}, what = 'el escenario' }) {
+  const t0 = now();
+  let s = sample();
+  let v = loadVerdict(s);
+  if (v.ok) return { sample: s, waitedMs: 0, ignored: false };
+  if (!(maxWaitMs > 0)) {
+    log(`carga alta antes de ${what}: ${v.reasons.join('; ')} — sigue sin esperar (--load-wait 0)`);
+    return { sample: s, waitedMs: 0, ignored: true };
+  }
+  log(`carga alta antes de ${what}: ${v.reasons.join('; ')} — espera hasta ${fmtMin(maxWaitMs)} a que baje`);
+  let lastLog = t0;
+  for (;;) {
+    const waited = now() - t0;
+    if (waited >= maxWaitMs) {
+      throw new LoadTooHighError(`la Mac siguió cargada ${fmtMin(waited)} antes de ${what} (${v.reasons.join('; ')}): se detiene el E2E`, s, v.reasons);
+    }
+    await sleepFn(Math.min(pollMs, maxWaitMs - waited));
+    s = sample();
+    v = loadVerdict(s);
+    if (v.ok) {
+      log(`la carga bajó tras ${fmtMin(now() - t0)}: ${describeLoad(s)}`);
+      return { sample: s, waitedMs: now() - t0, ignored: false };
+    }
+    if (now() - lastLog >= 2 * 60 * 1000) {
+      lastLog = now();
+      log(`sigue la carga alta (${fmtMin(now() - t0)}): ${v.reasons.join('; ')}`);
+    }
+  }
 }
 
 // ── processes ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -325,9 +578,11 @@ class ServerProc {
     // A stream, closed on 'close' (stdio may still deliver data after 'exit').
     const out = fs.createWriteStream(this.logFile, { flags: 'a' });
     out.on('error', () => {});
-    // Low priority (nice 15, inherited by tsx's child): the owner's exports and voice jobs keep the CPU (J22).
-    const argv = [this.run.h.nodeBin, this.run.h.tsxCli, this.run.h.entry];
-    const [cmd, ...args] = exists(NICE_BIN) ? [NICE_BIN, '-n', '15', ...argv] : argv;
+    // Background priority (taskpolicy -b, same pid, inherited by tsx's child; nice 15 only without taskpolicy): the
+    // owner's exports, voice jobs and the live server keep the CPU (J22, carga-mac/investigacion/INFORME.md).
+    const low = lowPriorityCommand([this.run.h.nodeBin, this.run.h.tsxCli, this.run.h.entry]);
+    this.priority = low.how;
+    const [cmd, ...args] = low.argv;
     this.child = spawn(cmd, args, {
       cwd: ROOT,
       env: this.env,
@@ -768,6 +1023,10 @@ function makeCtx(run) {
       config = { ...sync };
       writeAtomic(paths.config, `${JSON.stringify({ sync: config }, null, 2)}\n`);
     },
+    /** The sync flags last written to the copy's data/config.json. */
+    configNow() {
+      return { ...config };
+    },
     setFaults(faults) {
       faultsLogMark = server ? server.log.length : 0;
       writeAtomic(paths.faults, JSON.stringify({ enospc: faults.enospc || [], eio: faults.eio || [] }));
@@ -839,6 +1098,11 @@ function makeCtx(run) {
             throw new RefusedError('el servidor respondió sin anunciar «[TestMode] activo»: no está en modo de prueba; se detuvo y el E2E se cancela');
           }
           ctx.say(`servidor listo en ${fmtSec(Date.now() - t0)}${st.json.docStore?.outcome ? ` (outcome ${st.json.docStore.outcome})` : ''}`);
+          // Background priority reaches the tsx parent and the server child (ps PRI 4); a note, never a failure
+          const prios = server.child?.pid ? groupPriorities(server.child.pid) : [];
+          const prioText = prios.map((p) => `${p.comm} ${p.pri}`).join(', ');
+          ctx.say(`prioridad: ${server.priority}${prioText ? ` (PRI ${prioText})` : ''}`);
+          if (server.priority === 'taskpolicy -b' && prios.some((p) => p.pri > 4)) ctx.note(`el servidor de prueba no quedó del todo en prioridad de fondo (PRI ${prioText})`);
           return st.json;
         }
         if (Date.now() > limit) throw new ScenarioError(`el servidor no respondió en ${fmtSec(T(180000))}:\n${server.tail(25)}`);
@@ -1015,7 +1279,9 @@ function makeCtx(run) {
         HUELLAS_TEST_DATA_DIR: paths.dataRoot,
       };
       return new Promise((resolve) => {
-        const child = spawn(h.nodeBin, [h.tsxCli, entry, ...args], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+        // Background priority too (same pid: the timeout's SIGKILL still reaches it)
+        const [cmd, ...cmdArgs] = lowPriorityCommand([h.nodeBin, h.tsxCli, entry, ...args]).argv;
+        const child = spawn(cmd, cmdArgs, { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
         let stdout = '';
         let stderr = '';
         child.stdout.on('data', (d) => (stdout += d));
@@ -1780,25 +2046,74 @@ async function scAgentEcho(ctx) {
   await ctx.stop();
 }
 
-/** §19.16 I6 (J14): an agent clears publishTitle; the Mac's own head is never merged back into it. */
+/**
+ * G04: whether the server's 4.5 s tick pulled the head whose data blob is `blob`, from the fake's log since the
+ * Contents API started reporting an unknown sha: a Contents read, a GET of that blob, then the next Contents read (the
+ * tick that pulled has ended, its merge written). Push activity (POST, PATCH) before that makes the blob read
+ * ambiguous (a push reads the head too). 'pulled', 'waiting' or 'push'.
+ */
+export function ownHeadPullSeen(reqs, blob) {
+  let contentsSeen = false;
+  let blobSeen = false;
+  for (const r of reqs) {
+    if (r.method === 'POST' || r.method === 'PATCH') return 'push';
+    const contents = r.method === 'GET' && /\/contents\/data$/.test(r.path);
+    if (!contentsSeen) contentsSeen = contents;
+    else if (!blobSeen) blobSeen = r.method === 'GET' && r.path.endsWith(`/git/blobs/${blob}`);
+    else if (contents) return 'pulled';
+  }
+  return 'waiting';
+}
+
+/**
+ * §19.16 I6 (J14): an agent clears publishTitle; the Mac's own head is never merged back into it, neither by a pull
+ * (G04: while the clear waits for the push gap, the Contents API reports a version the server does not know, so the
+ * tick pulls main's head, the Mac's own push that still has the old value) nor by the next pushes.
+ */
 async function scI6(ctx) {
   const { ids, fake } = ctx;
-  await ctx.start({ mode: 'on' });
+  const gapMs = Math.max(20000, ctx.T(I6_PUSH_GAP_MS));
+  await ctx.start({ mode: 'on', env: { HUELLAS_TEST_PUSH_GAP_MS: String(gapMs) } });
   await ctx.waitTickSettled();
   let prev = fake.headCommit();
   await ctx.putOk(ids.c, { title: 'El servidor sube primero' });
   await ctx.waitMacPush(prev, (list) => list.some((d) => d?.id === ids.c && d.title === 'El servidor sube primero'), 'el primer push propio del servidor');
   await ctx.waitPushIdle();
-  prev = fake.headCommit();
+  const ownHead = fake.headCommit();
+  const ownBlob = fake.fileSha('data/documentaries.json');
+  const oldTitle = ctx.headDoc(ids.a)?.publishTitle;
+  ctx.expect(typeof oldTitle === 'string' && oldTitle !== '', 'la cabeza propia del servidor no tiene publishTitle: no hay nada que se pueda volver a llenar');
+  prev = ownHead;
+  const t0 = Date.now();
   await ctx.putOk(ids.a, { publishTitle: '' }, { ua: 'agent' });
   ctx.expectEq((await ctx.getDoc(ids.a)).json?.publishTitle, '', 'el agente vació publishTitle');
+  // Pull half (G04): the clear waits for the push gap; meanwhile the tick is made to pull the Mac's own head
+  fake.setContentsSha('data/documentaries.json', I6_UNKNOWN_CONTENTS_SHA);
+  const mark = fake.requests().length;
+  let seen = 'waiting';
+  try {
+    await ctx.waitFor(() => (seen = ownHeadPullSeen(fake.requests().slice(mark), ownBlob)) !== 'waiting', {
+      timeoutMs: 20000,
+      intervalMs: 200,
+      what: 'que el reloj de 4,5 s traiga la cabeza propia del servidor (G04)',
+    });
+  } finally {
+    fake.setContentsSha('data/documentaries.json', null);
+  }
+  ctx.expect(
+    seen === 'pulled',
+    `el push del vaciado llegó antes de que el reloj trajera la cabeza propia (${fmtSec(Date.now() - t0)} tras el vaciado, hueco de push ${fmtSec(gapMs)}): sube --timeout-scale`
+  );
+  ctx.expectEq(fake.headCommit(), ownHead, 'main cambió mientras el reloj traía la cabeza propia');
+  ctx.say(`el reloj trajo la cabeza propia ${ownHead.slice(0, 8)} (publishTitle «${oldTitle}») ${fmtSec(Date.now() - t0)} después del vaciado`);
+  ctx.expectEq((await ctx.getDoc(ids.a)).json?.publishTitle, '', 'traer la cabeza propia del servidor volvió a llenar publishTitle (I6 en la bajada, J14)');
+  // Push half: the clear goes up although main's head, the Mac's own, still has the old value
   await ctx.waitMacPush(prev, (list) => list.some((d) => d?.id === ids.a && d.publishTitle === ''), 'el push con publishTitle vacío (la cabeza era propia)');
   await ctx.waitPushIdle();
   prev = fake.headCommit();
   await ctx.putOk(ids.c, { title: 'Segundo push del servidor' });
   const pushed = await ctx.waitMacPush(prev, (list) => list.some((d) => d?.id === ids.c && d.title === 'Segundo push del servidor'), 'el segundo push');
   ctx.expectEq(pushed.find((d) => d?.id === ids.a)?.publishTitle, '', 'el siguiente push no vuelve a llenar publishTitle');
-  await sleep(ctx.T(10000));
   ctx.expectEq((await ctx.getDoc(ids.a)).json?.publishTitle, '', 'traer GitHub no vuelve a llenar publishTitle');
   ctx.expectEq(ctx.headDoc(ids.a)?.publishTitle, '', 'GitHub sigue con publishTitle vacío');
   await ctx.stop();
@@ -1817,6 +2132,203 @@ async function scRevertDetector(ctx) {
   await ctx.waitFor(async () => (await ctx.getDoc(ids.b)).json?.topic === original, { what: 'el segundo push de Pages (vuelta atrás) ingerido' });
   const file = path.join(paths.docStore, 'revert-detector.jsonl');
   await ctx.waitFor(() => (readText(file) || '').includes(ids.b), { timeoutMs: 15000, what: 'una línea en doc-store/revert-detector.jsonl' });
+  await ctx.stop();
+}
+
+/** Today's answers of the legacy undelete body (server.ts legacyUndelete). */
+const MSG_NOT_DELETED = 'Ese documental no está borrado.';
+const MSG_UNDELETE_DOCS_UNREADABLE = 'documentaries.json no se puede leer ahora; inténtalo en un momento.';
+/** The legacy docs file guard writes the last good copy back over an unreadable file after 30 s (healAfterMs). */
+const LEGACY_HEAL_MS = 30000;
+
+/** JSON with sorted keys: two docs compare by content, whatever their key order. */
+function canonicalJson(v) {
+  const sort = (x) => {
+    if (Array.isArray(x)) return x.map(sort);
+    if (x && typeof x === 'object') return Object.fromEntries(Object.keys(x).sort().map((k) => [k, sort(x[k])]));
+    return x;
+  };
+  return JSON.stringify(sort(v));
+}
+
+/** The answer a CLI command printed with --json (its last stdout line), or null. */
+function cliJson(r) {
+  const line = String(r?.stdout || '').trim().split('\n').pop() || '';
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * §19.18 (F36): the backup and undelete routes moved into server/docRoutes.ts keep today's legacy bodies while the
+ * store is not on (legacy, and compare: the Mac's mode after P1.3a), through the route and the CLI. POST
+ * /api/docs/backup keeps the docs file's own bytes (never the list serialized again) under its sanitized label; POST
+ * /api/documentaries/:id/undelete brings a deleted doc back with its last content and a newer updatedAt into both
+ * tracked files and GitHub, answers 404 for a doc that is not deleted, and 503 while the docs file is unreadable (the
+ * doc stays deleted and a later undelete works).
+ */
+async function scLegacyRoutes(ctx, mode) {
+  const { ids, paths } = ctx;
+  await ctx.start({ mode });
+  await ctx.expectOutcome(FRESH_OUTCOME[mode], { softWhenMissing: true });
+  await ctx.waitTickSettled();
+  const trackedDocs = () => readJson(paths.tracked) || [];
+  // Backups. The docs file gets a final newline the legacy writer never writes: a copy of the file's own bytes keeps
+  // it, the list serialized again (JSON.stringify) would not.
+  const fileText = `${readText(paths.tracked)}\n`;
+  writeAtomic(paths.tracked, fileText);
+  const docsInFile = JSON.parse(fileText).length;
+  const backupText = (file, label) => {
+    ctx.expect(typeof file === 'string' && realOr(path.dirname(file)) === realOr(paths.backups), `la copia «${label}» no está en doc-backups/ del almacén: ${file}`);
+    // <UTC stamp YYYYMMDDTHHMMSSmmmZ>-<label>.json.gz
+    const name = path.basename(file);
+    ctx.expect(/^\d{8}T\d{9}Z-/.test(name) && name.slice(20) === `${label}.json.gz`, `nombre de la copia «${label}»: ${name}`);
+    return zlib.gunzipSync(fs.readFileSync(file)).toString('utf8');
+  };
+  const sameBytes = (copy, what) =>
+    ctx.expect(
+      copy === fileText,
+      `${what} no tiene los bytes del archivo de documentales (${copy.length} frente a ${fileText.length} bytes${copy === fileText.slice(0, -1) ? '; falta el salto de línea final: se serializó la lista otra vez' : ''})`
+    );
+  const b1 = await ctx.http('POST', '/api/docs/backup', { body: { label: 'e2e ruta legado' }, ua: 'agent' });
+  ctx.expect(b1.status === 200 && b1.json?.ok === true, `POST /api/docs/backup: ${b1.status} ${truncate(b1.text)}`);
+  ctx.expectEq([b1.json.source, b1.json.docs, b1.json.health], ['legacy', docsInFile, 'ok'], 'respuesta de la copia (source, docs, health)');
+  ctx.expectEq(readText(paths.tracked), fileText, 'el archivo de documentales cambió durante la copia');
+  sameBytes(backupText(b1.json.file, 'e2e-ruta-legado'), 'la copia de la ruta');
+  // A label of the automatic backups never collides with them (named-<label>)
+  const b2 = await ctx.http('POST', '/api/docs/backup', { body: { label: 'daily' }, ua: 'agent' });
+  ctx.expect(b2.status === 200 && b2.json?.ok === true && b2.json?.source === 'legacy', `POST /api/docs/backup «daily»: ${b2.status} ${truncate(b2.text)}`);
+  sameBytes(backupText(b2.json.file, 'named-daily'), 'la copia «daily»');
+  // The CLI's backup: the P1.3b runbook (§21 step 2) runs it in compare
+  const cliBackup = cliJson(await ctx.cliOk(['backup', 'antes-P1.3b', '--json']));
+  ctx.expect(cliBackup?.ok === true && cliBackup?.source === 'legacy' && cliBackup?.docs === docsInFile, `npm run docs -- backup --json: ${truncate(JSON.stringify(cliBackup))}`);
+  sameBytes(backupText(cliBackup.file, 'antes-P1.3b'), 'la copia de la CLI');
+
+  // Undelete through the route
+  const undelete = (id) => ctx.http('POST', `/api/documentaries/${enc(id)}/undelete`, { body: {}, ua: 'agent' });
+  const notDeleted = await undelete(ids.c);
+  ctx.expect(
+    notDeleted.status === 404 && notDeleted.json?.ok === false && notDeleted.json?.error === MSG_NOT_DELETED,
+    `recuperar un documental que no está borrado: ${notDeleted.status} ${truncate(notDeleted.text)}`
+  );
+  const cBefore = (await ctx.getDoc(ids.c)).json;
+  ctx.expect(cBefore?.id === ids.c, `GET ${ids.c} antes de borrarlo`);
+  const del = await ctx.http('DELETE', `/api/documentaries/${enc(ids.c)}`);
+  ctx.expect(del.status === 200 && del.json?.success === true && (del.json.tombstones || []).some((t) => t?.id === ids.c), `borrar ${ids.c}: ${del.status} ${truncate(del.text)}`);
+  ctx.expectEq((await ctx.getDoc(ids.c)).status, 404, 'GET del documental borrado');
+  ctx.expect(!trackedDocs().some((d) => d?.id === ids.c), 'el archivo de documentales sigue con el documental borrado');
+  const u1 = await undelete(ids.c);
+  ctx.expect(
+    u1.status === 200 && u1.json?.ok === true && u1.json?.restored === true && u1.json?.title === cBefore.title,
+    `recuperar ${ids.c}: ${u1.status} ${truncate(u1.text)}`
+  );
+  ctx.expect(
+    !(u1.json.tombstones || []).some((t) => t?.id === ids.c) && (u1.json.undeleted || []).includes(ids.c),
+    `la respuesta de recuperar no refleja las lápidas: ${truncate(JSON.stringify({ tombstones: u1.json.tombstones, undeleted: u1.json.undeleted }))}`
+  );
+  const cAfter = (await ctx.getDoc(ids.c)).json;
+  ctx.expect(
+    cAfter && Date.parse(cAfter.updatedAt) > Date.parse(cBefore.updatedAt),
+    `el documental recuperado no es más nuevo que antes de borrarlo (updatedAt ${cAfter?.updatedAt}, antes ${cBefore.updatedAt})`
+  );
+  ctx.expect(canonicalJson({ ...cAfter, updatedAt: '' }) === canonicalJson({ ...cBefore, updatedAt: '' }), 'el documental recuperado no tiene su último contenido');
+  ctx.expect(trackedDocs().some((d) => d?.id === ids.c), 'el archivo de documentales no tiene el documental recuperado');
+  ctx.expect((readJson(paths.mirror) || []).some((d) => d?.id === ids.c), 'docs/data no tiene el documental recuperado');
+  ctx.expect(((await ctx.cloudSync()).json?.documentaries || []).some((d) => d?.id === ids.c), '/api/cloud/sync no muestra el documental recuperado');
+  const twice = await undelete(ids.c);
+  ctx.expect(twice.status === 404 && twice.json?.error === MSG_NOT_DELETED, `recuperar dos veces: ${twice.status} ${truncate(twice.text)}`);
+
+  // Undelete through the CLI
+  const delB = await ctx.http('DELETE', `/api/documentaries/${enc(ids.b)}`);
+  ctx.expect(delB.status === 200 && delB.json?.success === true, `borrar ${ids.b}: ${delB.status} ${truncate(delB.text)}`);
+  const cliUndelete = cliJson(await ctx.cliOk(['undelete', ids.b, '--json']));
+  ctx.expect(cliUndelete?.ok === true && cliUndelete?.restored === true && cliUndelete?.title === 'E2E Documental B', `npm run docs -- undelete --json: ${truncate(JSON.stringify(cliUndelete))}`);
+  ctx.expectEq((await ctx.getDoc(ids.b)).json?.title, 'E2E Documental B', 'GET tras recuperar con la CLI');
+
+  // An unreadable docs file: 503, the doc stays deleted; once the file reads again the undelete works
+  const delA = await ctx.http('DELETE', `/api/documentaries/${enc(ids.a)}`);
+  ctx.expect(delA.status === 200 && delA.json?.success === true, `borrar ${ids.a}: ${delA.status} ${truncate(delA.text)}`);
+  const goodText = readText(paths.tracked);
+  const tornAt = Date.now();
+  writeAtomic(paths.tracked, '[{ "id": "archivo de documentales cortado por el E2E"');
+  const cs = await ctx.cloudSync();
+  ctx.expect(
+    cs.status === 200 && cs.json?.synced === false && cs.json?.error === 'documentaries.json unreadable',
+    `/api/cloud/sync con el archivo ilegible: ${cs.status} ${truncate(JSON.stringify({ synced: cs.json?.synced, error: cs.json?.error }))}`
+  );
+  const u503 = await undelete(ids.a);
+  const tornForMs = Date.now() - tornAt;
+  if (u503.status !== 503 && tornForMs >= LEGACY_HEAL_MS - 5000) {
+    ctx.note(`el archivo ilegible pudo reponerse solo antes de recuperar (${fmtSec(tornForMs)}): no se comprueba el 503`);
+  } else {
+    ctx.expect(
+      u503.status === 503 && u503.json?.ok === false && u503.json?.error === MSG_UNDELETE_DOCS_UNREADABLE,
+      `recuperar con el archivo de documentales ilegible: ${u503.status} ${truncate(u503.text)}`
+    );
+    ctx.expectEq((await ctx.getDoc(ids.a)).status, 404, 'el documental sigue borrado tras el 503');
+  }
+  writeAtomic(paths.tracked, goodText);
+  await ctx.waitFor(async () => (await ctx.cloudSync()).json?.synced === true, { timeoutMs: 15000, what: 'que el archivo de documentales vuelva a leerse' });
+  const uA = await undelete(ids.a);
+  ctx.expect(uA.status === 200 && uA.json?.ok === true && uA.json?.restored === true, `recuperar tras reponer el archivo: ${uA.status} ${truncate(uA.text)}`);
+  ctx.expectEq((await ctx.getDoc(ids.a)).json?.title, 'E2E Documental A', 'GET tras recuperar con el archivo repuesto');
+  await ctx.waitPushIdle();
+  await ctx.stop();
+  for (const id of [ids.a, ids.b, ids.c]) {
+    ctx.expect(trackedDocs().some((d) => d?.id === id), `el archivo de documentales no tiene ${id} al final`);
+    ctx.expect(ctx.headDoc(id), `GitHub (fake) no tiene ${id} al final (la recuperación no se subió)`);
+  }
+}
+
+/** The key writers' answer on an unparsable data/config.json (server.ts CONFIG_UNREADABLE_MESSAGE, J17). */
+const MSG_CONFIG_UNREADABLE = 'data/config.json ilegible: no se guardó la clave';
+/** Fake keys only (F37): the copy's config.json never holds a real one, and the writers under test refuse these. */
+const FAKE_KEYS = Object.freeze({
+  gemini: 'clave-falsa-del-e2e-gemini-0000000000',
+  voice: 'clave-falsa-del-e2e-voz-000000000000000',
+  github: 'token-falso-del-e2e-github-0000000000',
+  newGemini: 'clave-falsa-del-e2e-nueva-000000000000',
+  newVoice: 'clave-falsa-del-e2e-voz-nueva-0000000000',
+});
+
+/**
+ * §19.19 (F37), J17's server side: a torn data/config.json is never rewritten by the key writers. POST
+ * /api/settings/gemini-key and /api/settings/gemini-tts-extra-key answer 500 «data/config.json ilegible: no se guardó
+ * la clave», the file keeps its bytes, mode and date (compared by hash: the file is never printed), the
+ * config-unreadable alert is raised and no key is activated. The config holds fake keys only.
+ */
+async function scConfigTorn(ctx) {
+  const { paths } = ctx;
+  await ctx.start({ mode: 'compare' });
+  await ctx.waitTickSettled();
+  const modelBefore = (await ctx.http('GET', '/api/health')).json?.model_available;
+  const flags = ctx.configNow();
+  // A config with the run's flags and fake keys, cut where a crash mid-write would cut it
+  const whole = `${JSON.stringify({ sync: flags, geminiApiKey: FAKE_KEYS.gemini, geminiTtsExtraKeys: [FAKE_KEYS.voice], githubToken: FAKE_KEYS.github }, null, 2)}\n`;
+  writeAtomic(paths.config, whole.slice(0, Math.floor(whole.length * 0.6)));
+  fs.chmodSync(paths.config, 0o600);
+  const before = stampOf(paths.config);
+  const alertsBefore = ((await ctx.ds()).alerts || []).filter((a) => a?.kind === 'config-unreadable').length;
+  const main = await ctx.http('POST', '/api/settings/gemini-key', { body: { key: FAKE_KEYS.newGemini }, ua: 'agent' });
+  ctx.expect(main.status === 500 && main.json?.error === MSG_CONFIG_UNREADABLE, `POST /api/settings/gemini-key con data/config.json ilegible: ${main.status} ${truncate(main.text)}`);
+  const voice = await ctx.http('POST', '/api/settings/gemini-tts-extra-key', { body: { key: FAKE_KEYS.newVoice }, ua: 'agent' });
+  ctx.expect(
+    voice.status === 500 && voice.json?.ok === false && voice.json?.error === MSG_CONFIG_UNREADABLE,
+    `POST /api/settings/gemini-tts-extra-key con data/config.json ilegible: ${voice.status} ${truncate(voice.text)}`
+  );
+  const after = stampOf(paths.config);
+  ctx.expect(
+    after && after.sha === before.sha && after.size === before.size && after.mtimeMs === before.mtimeMs,
+    `data/config.json se reescribió (sha256 ${before.sha.slice(0, 12)} → ${after?.sha?.slice(0, 12)}, ${before.size} → ${after?.size} bytes): un config.json ilegible nunca se reescribe (J17)`
+  );
+  ctx.expectEq(fs.statSync(paths.config).mode & 0o777, 0o600, 'permisos de data/config.json');
+  const alerts = ((await ctx.ds()).alerts || []).filter((a) => a?.kind === 'config-unreadable');
+  ctx.expect(alerts.length > alertsBefore, 'falta la alerta config-unreadable en /api/status');
+  ctx.expectEq((await ctx.http('GET', '/api/health')).json?.model_available, modelBefore, '/api/health.model_available (no debe activarse ninguna clave)');
+  // A readable config again before the stop
+  ctx.writeConfig(flags);
   await ctx.stop();
 }
 
@@ -1841,8 +2353,12 @@ const SCENARIOS = [
   { n: 13, name: 'code-revert-drill', mode: 'on', title: 'simulacro J8: export-live, retirar, P1.2', run: scCodeRevertDrill },
   { n: 14, name: 'cloud-sync', mode: 'on', title: '/api/cloud/sync estable', run: scCloudSync },
   { n: 15, name: 'agent-echo', mode: 'on', title: 'eco viejo de un agente', run: scAgentEcho },
-  { n: 16, name: 'i6', mode: 'on', title: 'I6: la cabeza propia no se mezcla', run: scI6 },
+  { n: 16, name: 'i6', mode: 'on', title: 'I6: la cabeza propia no se mezcla (bajada y push)', run: scI6 },
   { n: 17, name: 'revert-detector', mode: 'on', title: 'detector de vueltas atrás', run: scRevertDetector },
+  // Review 1: F36 (the moved backup and undelete routes, legacy bodies) and F37 (J17: a torn config.json)
+  { n: 18, name: 'legacy-routes', mode: 'legacy', title: 'F36: copia y recuperación en legacy', run: (c) => scLegacyRoutes(c, 'off') },
+  { n: 18, name: 'legacy-routes-compare', mode: 'compare', title: 'F36: copia y recuperación en compare', run: (c) => scLegacyRoutes(c, 'compare') },
+  { n: 19, name: 'config-torn', mode: 'compare', title: 'F37: config.json ilegible (J17)', run: scConfigTorn },
   // §20 step 6: meaningful on a real copy only, so it runs by default only with --data
   { n: 20, name: 'r140', mode: 'on', title: 'R140: 50 PUT, mediana y p95', run: scR140, withDataOnly: true },
 ];
@@ -1868,9 +2384,40 @@ function selectScenarios(o) {
 
 const OPEN_RUNS = new Set();
 
+/** The UTC days (YYYY-MM-DD) from `fromMs` to `toMs`: the server names its per-day logs after them. */
+export function utcDays(fromMs, toMs = fromMs) {
+  const start = Math.min(fromMs, toMs);
+  const end = Math.max(fromMs, toMs);
+  const days = new Set();
+  for (let t = start; t < end; t += 24 * 3600 * 1000) days.add(new Date(t).toISOString().slice(0, 10));
+  days.add(new Date(end).toISOString().slice(0, 10));
+  return [...days];
+}
+
+/**
+ * Inventory names without what differs between two runs: generated ids, timestamps (`norm`), long digit runs, and the
+ * run's UTC day (doc-store/shadow/compare-YYYY-MM-DD.jsonl is named after it), so a baseline recorded on another day
+ * still matches.
+ */
+export function inventoryNames(names, days, norm = (s) => s) {
+  const out = names.map((f) => {
+    let n = norm(f);
+    for (const d of days) if (n.includes(d)) n = n.split(d).join('<día-utc>');
+    return n.replace(/\d{6,}/g, '#');
+  });
+  return [...new Set(out)].sort();
+}
+
+/** The UTC days a baseline record's run spans (older records have no startedAt: up to an hour before recordedAt). */
+function recordDays(rec) {
+  const end = Date.parse(String(rec?.recordedAt || ''));
+  if (!Number.isFinite(end)) return [];
+  const start = Date.parse(String(rec?.startedAt || ''));
+  return utcDays(Number.isFinite(start) ? start : end - 3600 * 1000, end);
+}
+
 function inventory(dir, run) {
-  const norm = run.norm;
-  return [...new Set(listFiles(dir).map((f) => norm(f).replace(/\d{6,}/g, '#')))].sort();
+  return inventoryNames(listFiles(dir), utcDays(run.startedAt, Date.now()), run.norm);
 }
 
 function baselineRecord(run) {
@@ -1895,6 +2442,7 @@ function baselineRecord(run) {
   };
   return {
     scenario: run.sc.name,
+    startedAt: isoAt(run.startedAt),
     recordedAt: isoAt(Date.now()),
     commit: String(spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout || '').trim(),
     // The starting data (normalized): two baselines compare only when both runs started from the same fixture.
@@ -1912,7 +2460,7 @@ function baselineRecord(run) {
   };
 }
 
-function compareBaseline(expected, got) {
+export function compareBaseline(expected, got) {
   const failures = [];
   const warnings = [];
   if (expected.fixture && expected.fixture !== got.fixture) {
@@ -1931,9 +2479,12 @@ function compareBaseline(expected, got) {
   for (const k of new Set([...Object.keys(expected.files), ...Object.keys(got.files)])) {
     failures.push(...diffValues(expected.files[k], got.files[k], `archivo ${k}`));
   }
+  // Each side without its own run's UTC day (a record made before that normalization still has the day in its names)
+  const eDays = recordDays(expected);
+  const gDays = recordDays(got);
   for (const k of ['datos', 'almacen']) {
-    const a = new Set(expected.inventory?.[k] || []);
-    const b = new Set(got.inventory?.[k] || []);
+    const a = new Set(inventoryNames(expected.inventory?.[k] || [], eDays));
+    const b = new Set(inventoryNames(got.inventory?.[k] || [], gDays));
     const extra = [...b].filter((x) => !a.has(x));
     const gone = [...a].filter((x) => !b.has(x));
     if (extra.length) warnings.push(`${k}: archivos nuevos ${extra.slice(0, 12).join(', ')}`);
@@ -1943,9 +2494,27 @@ function compareBaseline(expected, got) {
 }
 
 async function runScenario(h, sc, index, total) {
-  const t0 = Date.now();
-  const result = { sc, status: 'PASS', detail: '', notes: [], failures: [], logTail: '', tmp: '' };
   process.stdout.write(`\n[E2E] ▶ ${index}/${total} ${sc.name} (${sc.mode}): ${sc.title}\n`);
+  // A loaded Mac first gets time to calm down (carga-mac); past --load-wait, LoadTooHighError stops the run here,
+  // before anything of this scenario started
+  const quiet = await waitForQuietMac({
+    sample: h.loadSample,
+    maxWaitMs: h.opts.loadWaitMin * 60 * 1000,
+    log: (m) => process.stdout.write(`[E2E]   · ${m}\n`),
+    what: sc.name,
+  });
+  process.stdout.write(`[E2E]   · carga al empezar: ${describeLoad(quiet.sample)}\n`);
+  const t0 = Date.now();
+  const result = {
+    sc,
+    status: 'PASS',
+    detail: '',
+    notes: [],
+    failures: [],
+    logTail: '',
+    tmp: '',
+    load: { start: quiet.sample, end: null, waitedMs: quiet.waitedMs, ignored: quiet.ignored },
+  };
   const gitBefore = gitStatus();
   let run = null;
   try {
@@ -2026,9 +2595,25 @@ async function runScenario(h, sc, index, total) {
     }
   }
   result.ms = Date.now() - t0;
+  result.load.end = h.loadSample();
   result.detail = result.failures.length ? truncate(result.failures[0].split('\n')[0], 90) : result.notes.length ? truncate(result.notes[0], 90) : '';
-  process.stdout.write(`[E2E] ${result.status === 'PASS' ? 'PASA' : 'FALLA'} ${sc.name} (${fmtSec(result.ms)})\n`);
+  process.stdout.write(`[E2E] ${result.status === 'PASS' ? 'PASA' : 'FALLA'} ${sc.name} (${fmtSec(result.ms)}; carga al terminar ${loadCell({ start: result.load.end })})\n`);
   return result;
+}
+
+/** The 1-min load at a scenario's start → end, for the summary table. */
+function loadCell(load) {
+  const a = Number(load?.start?.load?.[0]);
+  const b = Number(load?.end?.load?.[0]);
+  if (!Number.isFinite(a)) return '';
+  return Number.isFinite(b) ? `${a.toFixed(1)}→${b.toFixed(1)}` : a.toFixed(1);
+}
+
+/** The per-scenario detail line with the load and the memory (start, end, how long it waited). */
+function loadDetail(load) {
+  if (!load?.start) return '';
+  const waited = load.waitedMs ? ` (tras esperar ${fmtMin(load.waitedMs)} a que bajara)` : load.ignored ? ' (no se esperó: --load-wait 0)' : '';
+  return `al empezar ${describeLoad(load.start)}${waited}${load.end ? `; al terminar ${describeLoad(load.end)}` : ''}`;
 }
 
 function printTable(results) {
@@ -2039,11 +2624,12 @@ function printTable(results) {
     r.sc.mode,
     r.status === 'PASS' ? 'PASA / PASS' : r.status === 'FAIL' ? 'FALLA / FAIL' : 'OMITIDO / SKIPPED',
     fmtSec(r.ms || 0),
+    loadCell(r.load),
     r.detail,
   ]);
-  const head = ['#', '§19', 'Escenario / Scenario', 'Modo / Mode', 'Resultado / Result', 'Tiempo / Time', 'Detalle / Detail'];
+  const head = ['#', '§19', 'Escenario / Scenario', 'Modo / Mode', 'Resultado / Result', 'Tiempo / Time', 'Carga / Load', 'Detalle / Detail'];
   const widths = head.map((hd, i) => Math.max(hd.length, ...rows.map((r) => r[i].length)));
-  widths[6] = Math.min(widths[6], 90);
+  widths[7] = Math.min(widths[7], 90);
   const line = (cells) => cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i]))).join('  ');
   const out = ['', 'Resultados del E2E / E2E results', line(head), widths.map((w) => '-'.repeat(w)).join('  '), ...rows.map(line)];
   const pass = results.filter((r) => r.status === 'PASS').length;
@@ -2052,10 +2638,12 @@ function printTable(results) {
   out.push('', `Total: ${pass} pasan, ${fail} fallan, ${skip} omitidos / ${pass} passed, ${fail} failed, ${skip} skipped`);
   process.stdout.write(`${out.join('\n')}\n`);
   for (const r of results) {
-    if (!r.failures.length && !r.notes.length) continue;
+    const load = loadDetail(r.load);
+    if (!r.failures.length && !r.notes.length && !load) continue;
     process.stdout.write(`\n── ${r.sc.name} ──\n`);
     for (const f of r.failures) process.stdout.write(`  FALLA: ${f}\n`);
     for (const n of r.notes) process.stdout.write(`  nota: ${n}\n`);
+    if (load) process.stdout.write(`  carga: ${load}\n`);
     if (r.status === 'FAIL' && r.logTail) process.stdout.write(`  últimas líneas del servidor:\n${r.logTail.split('\n').map((l) => `    | ${truncate(l, 220)}`).join('\n')}\n`);
   }
 }
@@ -2067,6 +2655,20 @@ function printTable(results) {
  */
 async function serveMain(h) {
   const sc = { name: 'ensayo', mode: h.opts.mode, title: 'servidor de prueba para el ensayo', serve: true, fixture: {} };
+  // The rehearsal server also waits for a quiet Mac (carga-mac) before it starts
+  try {
+    const quiet = await waitForQuietMac({
+      sample: h.loadSample,
+      maxWaitMs: h.opts.loadWaitMin * 60 * 1000,
+      log: (m) => process.stdout.write(`[E2E] ${m}\n`),
+      what: 'el ensayo',
+    });
+    process.stdout.write(`[E2E] carga al empezar: ${describeLoad(quiet.sample)}\n`);
+  } catch (err) {
+    if (!(err instanceof LoadTooHighError)) throw err;
+    process.stderr.write(`[E2E] No arranca: ${err.message}\n`);
+    return 2;
+  }
   const run = await createRun(h, sc);
   const ctx = makeCtx(run);
   let stopping = false;
@@ -2165,11 +2767,20 @@ async function main() {
     return 2;
   }
   for (const n of pre.notes) process.stdout.write(`[E2E] nota: ${n}\n`);
-  const h = { opts: o, nodeBin: o.node || defaultNode(), tsxCli: pre.tsxCli, entry: pre.entry, sharedTmp: sharedTmpDir() };
+  // Background priority makes the server slower: its waits get the matching scale unless --timeout-scale says otherwise
+  if (o.timeoutScale === null) o.timeoutScale = defaultTimeoutScale(pre.priority);
+  const h = {
+    opts: o,
+    nodeBin: o.node || defaultNode(),
+    tsxCli: pre.tsxCli,
+    entry: pre.entry,
+    sharedTmp: sharedTmpDir(),
+    loadSample: () => readLoadSample(o.loadLog),
+  };
   process.once('exit', () => killAllNow());
   if (o.serve) return serveMain(h);
   process.stdout.write(
-    `[E2E] ${scenarios.length} escenario(s), servidor ${path.relative(ROOT, pre.entry)} con ${h.nodeBin} (${pre.nodeVersion}), puerto ${o.port}${o.data ? `, datos ${o.data}` : ''}\n`
+    `[E2E] ${scenarios.length} escenario(s), servidor ${path.relative(ROOT, pre.entry)} con ${h.nodeBin} (${pre.nodeVersion}), puerto ${o.port}${o.data ? `, datos ${o.data}` : ''}; prioridad ${pre.priority}, esperas ×${o.timeoutScale}; espera por carga hasta ${o.loadWaitMin} min\n`
   );
   const onSignal = (sig) => {
     process.stderr.write(`\n[E2E] ${sig}: se detienen los servidores de prueba y se borran sus carpetas.\n`);
@@ -2179,8 +2790,21 @@ async function main() {
   process.once('SIGINT', () => onSignal('SIGINT'));
   process.once('SIGTERM', () => onSignal('SIGTERM'));
   const results = [];
+  let stoppedByLoad = null;
   try {
-    for (let i = 0; i < scenarios.length; i++) results.push(await runScenario(h, scenarios[i], i + 1, scenarios.length));
+    for (let i = 0; i < scenarios.length; i++) {
+      try {
+        results.push(await runScenario(h, scenarios[i], i + 1, scenarios.length));
+      } catch (err) {
+        if (!(err instanceof LoadTooHighError)) throw err;
+        // The Mac stayed loaded: this scenario and the rest are skipped (nothing of them started)
+        stoppedByLoad = err;
+        for (const sc of scenarios.slice(i)) {
+          results.push({ sc, status: 'SKIP', detail: truncate(`carga alta: ${err.reasons.join('; ')}`, 90), notes: [], failures: [], ms: 0, load: { start: err.sample, end: null, waitedMs: 0 } });
+        }
+        break;
+      }
+    }
   } catch (err) {
     if (err instanceof RefusedError) {
       cleanupEverything();
@@ -2191,14 +2815,20 @@ async function main() {
     throw err;
   }
   printTable(results);
-  return results.every((r) => r.status === 'PASS') ? 0 : 1;
+  if (stoppedByLoad) process.stderr.write(`[E2E] Detenido: ${stoppedByLoad.message}\n`);
+  if (results.some((r) => r.status === 'FAIL')) return 1;
+  return stoppedByLoad ? 2 : 0;
 }
 
-main().then(
-  (code) => process.exit(code),
-  (err) => {
-    process.stderr.write(`[E2E] Error inesperado: ${err?.stack || err}\n`);
-    cleanupEverything();
-    process.exit(1);
-  }
-);
+// A unit test imports this file for its helpers (tests/sync/fakeGithub.test.ts) after setting this flag; every other
+// load (tsx scripts/test-sync-e2e.mjs, npm run test:e2e) runs the E2E.
+if (globalThis.__HUELLAS_E2E_IMPORT_ONLY__ !== true) {
+  main().then(
+    (code) => process.exit(code),
+    (err) => {
+      process.stderr.write(`[E2E] Error inesperado: ${err?.stack || err}\n`);
+      cleanupEverything();
+      process.exit(1);
+    }
+  );
+}

@@ -10,6 +10,11 @@ import { FAIL_KINDS, gitBlobSha, startFakeGithub, type FakeGithub } from './fake
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
+/**
+ * How long a tsx child may take to start: the suite runs at background priority (taskpolicy -b) with its files in
+ * parallel, where compiling and starting tsx took more than 30 s on this Mac.
+ */
+const TSX_START_MS = 120_000;
 
 interface Answer {
   status: number;
@@ -338,6 +343,37 @@ test('Contents API: folder listing (the tick), one file in base64, PUT create/up
   });
 });
 
+test('setContentsSha: the Contents API (listing and file) reports the given sha while set; trees, blobs, fileSha and the PUT check keep the real one', async () => {
+  await withFake(async (fake) => {
+    const docs = '[{"id":"doc-1"}]';
+    fake.seed({ 'data/documentaries.json': docs, 'data/other.json': '{}' });
+    const real = gitBlobSha(docs);
+    assert.equal(fake.fileSha('data/documentaries.json'), real);
+    assert.equal(fake.fileSha('data/missing.json'), null);
+    const stale = 'c'.repeat(40);
+    fake.setContentsSha('data/documentaries.json', stale);
+    // getServerGitHubFileSha (the 4.5 s tick) reads the folder listing: it now sees a version it does not know
+    const dir = await gh(fake, 'GET', `contents/data?ref=main&t=${Date.now()}`);
+    assert.equal(dir.json.find((it: any) => it.name === 'documentaries.json').sha, stale);
+    assert.equal(dir.json.find((it: any) => it.name === 'other.json').sha, gitBlobSha('{}'), 'only that path');
+    const file = await gh(fake, 'GET', 'contents/data/documentaries.json');
+    assert.equal(file.json.sha, stale);
+    assert.equal(Buffer.from(file.json.content, 'base64').toString('utf8'), docs, "the bytes stay the head's");
+    // The pull still reads the real head: same tree entry, same blob
+    const { remoteRawText, tree } = await pullLikeServer(fake);
+    assert.equal(remoteRawText, docs);
+    assert.equal(tree.tree.find((e: any) => e.path === 'data/documentaries.json').sha, real, 'the trees keep the real sha');
+    assert.equal(fake.fileSha('data/documentaries.json'), real);
+    // PUT compares with the real sha, as GitHub does
+    const content = Buffer.from('[]', 'utf8').toString('base64');
+    assert.equal((await gh(fake, 'PUT', 'contents/data/documentaries.json', { message: 'm', content, sha: stale })).status, 409);
+    fake.setContentsSha('data/documentaries.json', null);
+    assert.equal((await gh(fake, 'GET', 'contents/data')).json.find((it: any) => it.name === 'documentaries.json').sha, real, 'null restores it');
+    assert.throws(() => fake.setContentsSha('data/documentaries.json', 'not-a-sha'));
+    assert.throws(() => fake.setContentsSha('../x', stale));
+  });
+});
+
 test('commitAsPages puts a docs list given once at both doc paths (and tombstones), on top of the head', async () => {
   await withFake(async (fake) => {
     const h0 = fake.seed({ 'data/documentaries.json': '[]', 'docs/data/documentaries.json': '[]', 'README.md': 'r' });
@@ -449,8 +485,8 @@ test('standalone CLI: --seed-dir and --seed-names, prints {"url"}, serves /__fak
     child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (err += d));
     const t0 = Date.now();
-    while (!out.includes('\n') && child.exitCode === null && Date.now() - t0 < 30_000) await new Promise((r) => setTimeout(r, 50));
-    assert.ok(out.includes('\n'), `no url line (stderr: ${err})`);
+    while (!out.includes('\n') && child.exitCode === null && Date.now() - t0 < TSX_START_MS) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(out.includes('\n'), `no url line after ${Date.now() - t0} ms (stderr: ${err})`);
     const { url, head } = JSON.parse(out.split('\n')[0]);
     assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
     assert.match(head, /^[0-9a-f]{40}$/);
@@ -466,6 +502,12 @@ test('standalone CLI: --seed-dir and --seed-names, prints {"url"}, serves /__fak
     assert.equal((await fetch(`${url}/__fake/fail`, { method: 'POST', body: JSON.stringify({ kind: 'patch-422' }) })).status, 200);
     assert.equal((await fetch(`${url}/__fake/fail`, { method: 'POST', body: JSON.stringify({ kind: 'bogus' }) })).status, 400);
     assert.equal((await fetch(`${url}/__fake/truncated`, { method: 'POST', body: JSON.stringify({ on: true }) })).status, 200);
+    const stale = 'd'.repeat(40);
+    const setSha = (body: unknown) => fetch(`${url}/__fake/contents-sha`, { method: 'POST', body: JSON.stringify(body) });
+    assert.equal((await setSha({ path: 'data/documentaries.json', sha: stale })).status, 200);
+    assert.equal((await (await fetch(`${url}/repos/a/b/contents/data`)).json())[0].sha, stale, 'a stale Contents answer for the rehearsal');
+    assert.equal((await setSha({ path: 'data/documentaries.json', sha: 'nope' })).status, 400);
+    assert.equal((await setSha({ path: 'data/documentaries.json', sha: null })).status, 200);
     const hist = await (await fetch(`${url}/__fake/history`)).json();
     assert.equal(hist.history.length, 2);
     const reqs = await (await fetch(`${url}/__fake/requests`)).json();
@@ -483,7 +525,250 @@ test('standalone CLI: --seed-dir and --seed-names, prints {"url"}, serves /__fak
 test('the standalone CLI refuses port 4200 and unknown options (exit 2)', () => {
   const tsxCli = path.join(ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
   for (const args of [['--port', '4200'], ['--bogus']]) {
-    const r = spawnSync(process.execPath, [tsxCli, path.join(HERE, 'fakeGithub.ts'), ...args], { encoding: 'utf8', timeout: 30_000 });
+    const r = spawnSync(process.execPath, [tsxCli, path.join(HERE, 'fakeGithub.ts'), ...args], { encoding: 'utf8', timeout: TSX_START_MS });
     assert.equal(r.status, 2, `${args.join(' ')}: ${r.stderr}`);
   }
+});
+
+// ── the E2E harness's own helpers (scripts/test-sync-e2e.mjs, imported without running the E2E) ──
+
+let harnessModule: Promise<any> | null = null;
+/** The harness module; the flag keeps its main() from starting a run. */
+function loadHarness(): Promise<any> {
+  if (!harnessModule) {
+    (globalThis as any).__HUELLAS_E2E_IMPORT_ONLY__ = true;
+    harnessModule = import('../../scripts/test-sync-e2e.mjs');
+  }
+  return harnessModule;
+}
+
+test('E2E harness: heavy children start under taskpolicy -b (nice 15 only without it), and waits then default to ×3', async () => {
+  const e2e = await loadHarness();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-prioridad-'));
+  try {
+    const taskpolicy = path.join(dir, 'taskpolicy');
+    const nice = path.join(dir, 'nice');
+    fs.writeFileSync(taskpolicy, '');
+    fs.writeFileSync(nice, '');
+    const missing = path.join(dir, 'no-existe');
+    const argv = ['/ruta/node', 'node_modules/tsx/dist/cli.mjs', 'server.ts'];
+    assert.deepEqual(e2e.lowPriorityCommand(argv, { taskpolicy, nice }), { argv: [taskpolicy, '-b', ...argv], how: 'taskpolicy -b' });
+    assert.deepEqual(e2e.lowPriorityCommand(argv, { taskpolicy: missing, nice }), { argv: [nice, '-n', '15', ...argv], how: 'nice 15' });
+    assert.deepEqual(e2e.lowPriorityCommand(argv, { taskpolicy: missing, nice: missing }), { argv, how: 'normal' });
+    if (fs.existsSync('/usr/sbin/taskpolicy')) assert.equal(e2e.lowPriorityCommand(argv).how, 'taskpolicy -b', 'the default on this Mac');
+    assert.equal(e2e.defaultTimeoutScale('taskpolicy -b'), 3);
+    assert.equal(e2e.defaultTimeoutScale('nice 15'), 1);
+    assert.equal(e2e.defaultTimeoutScale('normal'), 1);
+    assert.equal(e2e.parseArgs([]).timeoutScale, null, 'without --timeout-scale main() takes the default for the priority');
+    assert.equal(e2e.parseArgs(['--timeout-scale', '2']).timeoutScale, 2);
+    assert.throws(() => e2e.parseArgs(['--timeout-scale', '0']), /--timeout-scale/);
+    assert.deepEqual([e2e.parseArgs([]).loadWaitMin, e2e.parseArgs(['--load-wait', '0']).loadWaitMin], [20, 0]);
+    assert.equal(e2e.parseArgs(['--load-log', dir]).loadLog, dir);
+    assert.throws(() => e2e.parseArgs(['--load-wait', '-1']), /--load-wait/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test(
+  'E2E harness: under taskpolicy -b the child keeps its pid (taskpolicy execs it) and runs at background priority (ps PRI 4), and so does its own child',
+  { skip: process.platform !== 'darwin' || !fs.existsSync('/usr/sbin/taskpolicy') },
+  async (t) => {
+    const e2e = await loadHarness();
+    // Like tsx: a parent that starts the real work as its child
+    const script = "const c=require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},8000)'],{stdio:'ignore'});console.log(c.pid);setTimeout(()=>{},8000)";
+    const { argv, how } = e2e.lowPriorityCommand([process.execPath, '-e', script]);
+    assert.equal(how, 'taskpolicy -b');
+    const child = spawn(argv[0], argv.slice(1), { stdio: ['ignore', 'pipe', 'ignore'] });
+    // Control: a plain child of this test runner, at whatever priority the runner has
+    const control = spawn(process.execPath, ['-e', 'setTimeout(()=>{},8000)'], { stdio: 'ignore' });
+    let grandchild = 0;
+    try {
+      let out = '';
+      child.stdout.on('data', (d) => (out += d));
+      const t0 = Date.now();
+      while (!out.includes('\n') && child.exitCode === null && Date.now() - t0 < TSX_START_MS) await new Promise((r) => setTimeout(r, 50));
+      grandchild = Number(out.trim());
+      assert.ok(grandchild > 0, 'the child printed its own child pid');
+      const ps = (pid: number) => spawnSync('ps', ['-o', 'pri=,comm=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
+      const own = ps(child.pid as number);
+      assert.match(own, /^\d+\s+\S*node$/, `taskpolicy exec'd node under the same pid (signals and kills reach it): ${own}`);
+      const controlPri = Number(ps(control.pid as number).split(/\s+/)[0]);
+      if (controlPri > 4) {
+        assert.match(own, /^4\s/, `background priority: ${own} (a plain child runs at ${controlPri})`);
+        assert.match(ps(grandchild), /^4\s/, 'its child inherits background priority');
+      } else {
+        // The runner itself runs at background priority (taskpolicy -b npm …): every child is at 4 anyway, so only the
+        // exec part above proves something here; the command line itself is checked by the test before this one
+        t.diagnostic(`the test runner runs at priority ${controlPri}: the priority part is not distinguishable here`);
+      }
+    } finally {
+      child.kill('SIGKILL');
+      control.kill('SIGKILL');
+      if (grandchild > 0) {
+        try {
+          process.kill(grandchild, 'SIGKILL');
+        } catch {}
+      }
+    }
+  }
+);
+
+test("E2E harness: the baseline compares inventories without the run's UTC day (compare-YYYY-MM-DD.jsonl recorded on another day)", async () => {
+  const e2e = await loadHarness();
+  const rec = (recordedAt: string, startedAt: string | undefined, almacen: string[]) => ({
+    fixture: 'f',
+    ...(startedAt ? { startedAt } : {}),
+    recordedAt,
+    entries: [],
+    files: {},
+    inventory: { datos: ['data/config.json', 'data/documentaries.json'], almacen },
+  });
+  // As baseline-c1 recorded it on 12/13 (before this normalization: the day in the name, no startedAt)
+  const old = rec('2026-12-13T21:48:55.832Z', undefined, ['doc-backups/#T#Z-boot.json.gz', 'doc-store/shadow/compare-2026-12-13.jsonl', 'doc-store/tombstones.json']);
+  // A run two days later, recorded by this harness
+  const names = ['doc-backups/20261215T014012345Z-boot.json.gz', 'doc-store/shadow/compare-2026-12-15.jsonl', 'doc-store/tombstones.json'];
+  const days = e2e.utcDays(Date.parse('2026-12-15T01:40:00Z'), Date.parse('2026-12-15T01:41:00Z'));
+  assert.deepEqual(days, ['2026-12-15']);
+  const fresh = rec('2026-12-15T01:41:00.000Z', '2026-12-15T01:40:00.000Z', e2e.inventoryNames(names, days));
+  assert.deepEqual(fresh.inventory.almacen, ['doc-backups/#T#Z-boot.json.gz', 'doc-store/shadow/compare-<día-utc>.jsonl', 'doc-store/tombstones.json']);
+  assert.deepEqual(e2e.compareBaseline(old, fresh), { failures: [], warnings: [] }, 'no inventory warning for the day in the name');
+  // A record made the old way on another day (the day still in the name) matches too
+  const oldWay = rec('2026-12-15T01:41:00.000Z', undefined, ['doc-backups/#T#Z-boot.json.gz', 'doc-store/shadow/compare-2026-12-15.jsonl', 'doc-store/tombstones.json']);
+  assert.deepEqual(e2e.compareBaseline(old, oldWay).warnings, []);
+  // A run across UTC midnight writes two daily logs: one name after the normalization
+  const across = e2e.utcDays(Date.parse('2026-12-15T23:59:30Z'), Date.parse('2026-12-16T00:00:40Z'));
+  assert.deepEqual(across, ['2026-12-15', '2026-12-16']);
+  assert.deepEqual(
+    e2e.inventoryNames(['doc-store/shadow/compare-2026-12-15.jsonl', 'doc-store/shadow/compare-2026-12-16.jsonl'], across),
+    ['doc-store/shadow/compare-<día-utc>.jsonl']
+  );
+  // Real differences still warn, and other dates are left alone
+  const extra = rec('2026-12-15T01:41:00.000Z', '2026-12-15T01:40:00.000Z', [...fresh.inventory.almacen, 'doc-store/meta.json']);
+  assert.deepEqual(e2e.compareBaseline(old, extra).warnings, ['almacen: archivos nuevos doc-store/meta.json']);
+  assert.deepEqual(e2e.inventoryNames(['foreign/copia-2026-01-02.json'], days), ['foreign/copia-2026-01-02.json']);
+});
+
+test("E2E harness: the load check reads the logger's last line (swap per 20 s, apiMs errors) and falls back to os.loadavg without a fresh one", async () => {
+  const e2e = await loadHarness();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-carga-'));
+  try {
+    const line = (o: object) => `${JSON.stringify(o)}\n`;
+    fs.writeFileSync(path.join(dir, 'carga-2026-12-13.jsonl'), line({ t: '2026-12-13 23:59:40', load: [99, 99, 99] }));
+    fs.writeFileSync(
+      path.join(dir, 'carga-2026-12-14.jsonl'),
+      line({ t: '2026-12-14 23:18:19', gapS: 20, load: [30, 20, 10], pressure: 1, apiMs: 2 }) +
+        line({
+          t: '2026-12-14 23:18:39',
+          gapS: 40,
+          load: [7.98, 16.58, 22.17],
+          pressure: 1,
+          memMB: { free: 544, active: 5260, inactive: 5248, wired: 3576, compressor: 1745 },
+          vmDelta: { pageins: 9, pageouts: 1, swapins: 7328, swapouts: 2912 },
+          apiMs: { error: 'TimeoutError', ms: 15001 },
+        }) +
+        // a line still being written
+        '{"t":"2026-12-14 23:18:59","load":[1'
+    );
+    const s = e2e.readLoadSample(dir, { now: Date.now(), pageSize: 4096 });
+    assert.equal(s.source, 'registro');
+    assert.deepEqual(s.load, [7.98, 16.58, 22.17], 'the last complete line of the newest file');
+    assert.deepEqual([s.apiMs, s.apiError, s.pressure], [15001, 'TimeoutError', 1]);
+    // (7328 + 2912) pages of 4 KB = 40 MB in 40 s → 20 MB per 20 s
+    assert.equal(s.swapMB20s, 20);
+    assert.deepEqual(e2e.loadVerdict(s), { ok: false, reasons: ['el servidor real tarda 15001 ms en /api/version (TimeoutError) (límite 500)'] });
+    const text = e2e.describeLoad(s);
+    for (const part of ['carga 7.98 / 16.58 / 22.17', 'presión 1', 'swap 20 MB/20 s', 'servidor real 15001 ms', 'libre 544 MB', 'inactiva 5.1 GB', 'comprimida 1.7 GB', '23:18:39']) {
+      assert.ok(text.includes(part), `${part} in «${text}»`);
+    }
+    // The newer logger writes swapMB itself (with the real page size) and memLevel: swapMB wins over vmDelta. ('0]}'
+    // ends the line that was still being written; the new line comes after it.)
+    fs.appendFileSync(
+      path.join(dir, 'carga-2026-12-14.jsonl'),
+      '0]}\n' +
+        line({
+          t: '2026-12-14 23:19:19',
+          gapS: 20,
+          load: [3, 4, 5],
+          pressure: 1,
+          memLevel: 61,
+          swapMB: 150,
+          vmDelta: { swapins: 1, swapouts: 0 },
+          apiMs: 3,
+        })
+    );
+    const s2 = e2e.readLoadSample(dir, { now: Date.now(), pageSize: 4096 });
+    assert.deepEqual([s2.load, s2.swapMB20s, s2.memLevel, s2.apiMs], [[3, 4, 5], 150, 61, 3]);
+    assert.deepEqual(e2e.loadVerdict(s2).reasons, ['tráfico de swap 150 MB en 20 s (límite 100)']);
+    assert.match(e2e.describeLoad(s2), /presión 1, memoria disponible 61 %, swap 150 MB\/20 s/);
+    // A stale log (the logger stopped) or none at all: os.loadavg()
+    const stale = e2e.readLoadSample(dir, { now: Date.now() + 10 * 60 * 1000, osLoad: () => [1.5, 1, 0.5] });
+    assert.deepEqual([stale.source, stale.load], ['os', [1.5, 1, 0.5]]);
+    assert.match(stale.why, /no se actualiza/);
+    assert.match(e2e.describeLoad(stale), /os\.loadavg/);
+    assert.equal(e2e.readLoadSample(path.join(dir, 'no-existe'), { osLoad: () => [2, 2, 2] }).source, 'os');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('E2E harness: a scenario waits while the 1-min load is ≥ 16, apiMs ≥ 500, swap > 100 MB in 20 s or the memory pressure is raised', async () => {
+  const e2e = await loadHarness();
+  assert.deepEqual({ ...e2e.LOAD_LIMITS }, { load1: 16, apiMs: 500, swapMB20s: 100, pressure: 2 });
+  const quiet = { source: 'registro', load: [15.99, 30, 30], pressure: 1, apiMs: 499, apiError: '', swapMB20s: 100 };
+  assert.deepEqual(e2e.loadVerdict(quiet), { ok: true, reasons: [] });
+  assert.deepEqual(e2e.loadVerdict({ ...quiet, load: [16, 1, 1] }).reasons, ['carga de 1 min 16.0 (límite 16)']);
+  assert.deepEqual(e2e.loadVerdict({ ...quiet, apiMs: 500 }).reasons, ['el servidor real tarda 500 ms en /api/version (límite 500)']);
+  assert.deepEqual(e2e.loadVerdict({ ...quiet, swapMB20s: 101 }).reasons, ['tráfico de swap 101 MB en 20 s (límite 100)']);
+  assert.deepEqual(e2e.loadVerdict({ ...quiet, pressure: 2 }).reasons, ['presión de memoria 2 (aviso o crítica)']);
+  // A refused connection to the live server (it is restarting) answers at once: not a load signal
+  assert.equal(e2e.loadVerdict({ ...quiet, apiMs: 1, apiError: 'URLError' }).ok, true);
+  // The os.loadavg fallback only knows the load
+  assert.equal(e2e.loadVerdict({ source: 'os', load: [3, 2, 1], pressure: null, apiMs: null, swapMB20s: null }).ok, true);
+  assert.equal(e2e.loadVerdict({ source: 'os', load: [17, 2, 1], pressure: null, apiMs: null, swapMB20s: null }).ok, false);
+});
+
+test('E2E harness: before a scenario it waits for the load to drop, says why, and stops the run after --load-wait', async () => {
+  const e2e = await loadHarness();
+  let clock = 0;
+  const now = () => clock;
+  const sleepFn = async (ms: number) => {
+    clock += ms;
+  };
+  const high = { source: 'registro', load: [40, 30, 20], pressure: 1, apiMs: 2, apiError: '', swapMB20s: 0 };
+  const low = { ...high, load: [5, 10, 20] };
+  const logs: string[] = [];
+  const seq = [high, high, high, low];
+  const r = await e2e.waitForQuietMac({ sample: () => seq.shift(), maxWaitMs: 20 * 60 * 1000, pollMs: 30_000, sleepFn, now, log: (m: string) => logs.push(m), what: 'i6' });
+  assert.deepEqual([r.waitedMs, r.sample.load, r.ignored], [90_000, [5, 10, 20], false]);
+  assert.match(logs[0], /^carga alta antes de i6: carga de 1 min 40\.0 \(límite 16\) — espera hasta 20\.0 min/);
+  assert.match(logs[logs.length - 1], /^la carga bajó tras 1\.5 min: carga 5\.00/);
+  // Never drops: LoadTooHighError after the limit, with the reasons; a reminder every 2 min meanwhile
+  clock = 0;
+  const waiting: string[] = [];
+  await assert.rejects(
+    e2e.waitForQuietMac({ sample: () => high, maxWaitMs: 5 * 60 * 1000, pollMs: 30_000, sleepFn, now, log: (m: string) => waiting.push(m), what: 'i6' }),
+    (err: any) => err instanceof e2e.LoadTooHighError && /siguió cargada 5\.0 min antes de i6/.test(err.message) && err.reasons.length === 1 && err.sample === high
+  );
+  assert.equal(waiting.filter((m) => m.startsWith('sigue la carga alta')).length, 2);
+  // A quiet Mac starts at once; --load-wait 0 records the load and goes on
+  clock = 0;
+  assert.deepEqual(await e2e.waitForQuietMac({ sample: () => low, maxWaitMs: 60_000, sleepFn, now }), { sample: low, waitedMs: 0, ignored: false });
+  const ignored = await e2e.waitForQuietMac({ sample: () => high, maxWaitMs: 0, sleepFn, now });
+  assert.deepEqual([ignored.waitedMs, ignored.ignored, clock], [0, true, 0]);
+});
+
+test("E2E harness (i6, G04): the tick's pull of the server's own head is told apart from a push reading it", async () => {
+  const e2e = await loadHarness();
+  const blob = 'a'.repeat(40);
+  const req = (method: string, rest: string) => ({ method, path: `/repos/o/r/${rest}`, status: 200, at: 1 });
+  const contents = req('GET', 'contents/data');
+  const read = [req('GET', 'git/ref/heads/main'), req('GET', 'git/commits/c1'), req('GET', 'git/trees/t1'), req('GET', `git/blobs/${blob}`)];
+  assert.equal(e2e.ownHeadPullSeen([], blob), 'waiting');
+  assert.equal(e2e.ownHeadPullSeen([contents, ...read], blob), 'waiting', 'the pull counts once the next tick reads Contents (its merge is written)');
+  assert.equal(e2e.ownHeadPullSeen([contents, ...read, contents], blob), 'pulled');
+  assert.equal(e2e.ownHeadPullSeen([contents, ...read, req('POST', 'git/blobs'), contents], blob), 'push', 'a push reads the head too');
+  assert.equal(e2e.ownHeadPullSeen([contents, req('PATCH', 'git/refs/heads/main')], blob), 'push');
+  assert.equal(e2e.ownHeadPullSeen([contents, ...read.slice(0, 3), req('GET', `git/blobs/${'b'.repeat(40)}`), contents], blob), 'waiting', 'another head');
+  assert.equal(e2e.ownHeadPullSeen([...read, contents], blob), 'waiting', 'a read before any Contents answer does not count');
 });

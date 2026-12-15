@@ -17,8 +17,9 @@
  *
  * In-process API (tests, scripts/test-sync-e2e.mjs): `startFakeGithub()`. Run alone
  * (`tsx tests/sync/fakeGithub.ts --port <n> --seed-dir <dir>`) it prints one line `{"url":…}` and also serves the
- * admin routes /__fake/commit, /__fake/head and /__fake/fail (plus /__fake/truncated, /__fake/requests and
- * /__fake/history) for the rehearsal scripts. It only ever listens on 127.0.0.1 and never calls the network.
+ * admin routes /__fake/commit, /__fake/head and /__fake/fail (plus /__fake/truncated, /__fake/contents-sha,
+ * /__fake/requests and /__fake/history) for the rehearsal scripts. It only ever listens on 127.0.0.1 and never calls
+ * the network.
  */
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -58,10 +59,18 @@ export interface FakeGithub {
   headCommit(): string;
   /** One file at the head (or at `commit`), utf8; null when absent. */
   readFile(repoPath: string, commit?: string): string | null;
+  /** The blob sha of one file at the head (or at `commit`); null when absent. */
+  fileSha(repoPath: string, commit?: string): string | null;
   /** First-parent history from the head, newest first. */
   history(): Array<{ commit: string; message: string; parents: string[]; author: string }>;
   failNext(kind: FailKind, times?: number): void;
   setTruncatedTrees(on: boolean): void;
+  /**
+   * While set, the Contents API reports `sha` for `repoPath` (in its folder listing and as the file itself; the bytes,
+   * the trees, the blobs and the PUT sha check stay the head's), as a stale Contents answer would. The server's 4.5 s
+   * tick then sees a version it does not know and pulls the head (scenario i6, G04). null restores the real sha.
+   */
+  setContentsSha(repoPath: string, sha: string | null): void;
   requests(): FakeRequest[];
 }
 
@@ -307,6 +316,8 @@ export async function startFakeGithub(opts: FakeGithubOptions = {}): Promise<Fak
   const failures = new Map<FailKind, number>();
   const log: FakeRequest[] = [];
   let truncatedTrees = false;
+  /** repo path → the sha the Contents API reports instead of the real one (setContentsSha) */
+  const contentsShas = new Map<string, string>();
   let baseUrl = '';
 
   const takeFailure = (kind: FailKind): boolean => {
@@ -349,6 +360,23 @@ export async function startFakeGithub(opts: FakeGithubOptions = {}): Promise<Fak
     const e = repo.flatAt(c).get(repoPath);
     const buf = e && e.type === 'blob' ? repo.blobs.get(e.sha) : undefined;
     return buf ? buf.toString('utf8') : null;
+  };
+
+  const fileShaAt = (repoPath: string, commit?: string): string | null => {
+    const c = commit ?? repo.head;
+    if (!c) return null;
+    const e = repo.flatAt(c).get(repoPath);
+    return e && e.type === 'blob' ? e.sha : null;
+  };
+
+  const setContentsSha = (repoPath: string, sha: string | null) => {
+    const p = validRepoPath(repoPath);
+    if (sha === null) {
+      contentsShas.delete(p);
+      return;
+    }
+    if (typeof sha !== 'string' || !SHA_RE.test(sha)) throw new Error(`setContentsSha: sha must be 40 hex characters or null (${String(sha).slice(0, 60)})`);
+    contentsShas.set(p, sha);
   };
 
   const headFiles = (): { commit: string; files: Record<string, string> } => {
@@ -439,7 +467,8 @@ export async function startFakeGithub(opts: FakeGithubOptions = {}): Promise<Fak
           return [200, (repo.trees.get(it.sha) || []).map((child) => listingEntry(child, `${repoPath}/${child.name}`))];
         }
         const buf = repo.blobs.get(it.sha) || Buffer.alloc(0);
-        return [200, { ...contentEntryJson(repoPath, 'file', it.sha, buf.length), encoding: 'base64', content: base64Wrapped(buf) }];
+        const sha = contentsShas.get(repoPath) ?? it.sha;
+        return [200, { ...contentEntryJson(repoPath, 'file', sha, buf.length), encoding: 'base64', content: base64Wrapped(buf) }];
       }
       if (it.type !== 'tree') return [404, { message: 'Not Found' }];
       items = repo.trees.get(it.sha) || [];
@@ -448,7 +477,12 @@ export async function startFakeGithub(opts: FakeGithubOptions = {}): Promise<Fak
   };
 
   const listingEntry = (it: TreeItem, repoPath: string) =>
-    contentEntryJson(repoPath, it.type === 'tree' ? 'dir' : 'file', it.sha, it.type === 'blob' ? repo.blobs.get(it.sha)?.length ?? 0 : 0);
+    contentEntryJson(
+      repoPath,
+      it.type === 'tree' ? 'dir' : 'file',
+      it.type === 'blob' ? contentsShas.get(repoPath) ?? it.sha : it.sha,
+      it.type === 'blob' ? repo.blobs.get(it.sha)?.length ?? 0 : 0
+    );
 
   const putContents = (repoPath: string, body: any): Reply => {
     validRepoPath(repoPath);
@@ -595,6 +629,16 @@ export async function startFakeGithub(opts: FakeGithubOptions = {}): Promise<Fak
       truncatedTrees = Boolean(body?.on);
       return [200, { ok: true, truncated: truncatedTrees }];
     }
+    if (method === 'POST' && sub === 'contents-sha') {
+      // {path, sha}: the Contents API reports `sha` for `path` (a stale answer); sha null restores the real one
+      try {
+        api.setContentsSha(String(body?.path || ''), body?.sha === null || body?.sha === undefined ? null : String(body.sha));
+      } catch (err) {
+        if (err instanceof HttpError) throw err;
+        return [400, { message: String((err as any)?.message || err) }];
+      }
+      return [200, { ok: true }];
+    }
     if (method === 'GET' && sub === 'requests') return [200, { requests: log }];
     if (method === 'GET' && sub === 'history') return [200, { history: historyOf() }];
     return [404, { message: 'Not Found' }];
@@ -717,6 +761,7 @@ export async function startFakeGithub(opts: FakeGithubOptions = {}): Promise<Fak
     head: headFiles,
     headCommit: () => repo.head || '',
     readFile: readFileAt,
+    fileSha: fileShaAt,
     history: historyOf,
     failNext: (kind, times = 1) => {
       if (!FAIL_KINDS.includes(kind)) throw new Error(`unknown fail kind ${kind}`);
@@ -725,6 +770,7 @@ export async function startFakeGithub(opts: FakeGithubOptions = {}): Promise<Fak
     setTruncatedTrees: (on) => {
       truncatedTrees = Boolean(on);
     },
+    setContentsSha,
     requests: () => log.slice(),
   };
   return api;
