@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-15T15:35:36.325Z",
-    "updatedAt": "2026-12-15T15:41:53.664Z",
+    "updatedAt": "2026-12-15T15:43:04.216Z",
     "topic": "Video La Habana antes 1959",
     "typology": "",
     "historicalTime": "Año 1958",
@@ -3394,7 +3394,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:25 Precise, unhurried nylon-string Cuban guitar fingerpicking and warm cello sustain accompanying the cigar rollers' hands] [01:35 Contemplative filin-inspired felt piano and soft low viola as afternoon light softens beside María's window] [02:50 Subtle Emotional Swell darkening with deep bowed contrabass and somber low brass reflecting the heavy economic weight on the island] [03:52 Gentle 3s Fade-Out Outro]\n[End - 3:55]",
         "stylePrompt": "1958 Havana late-afternoon reflective chamber documentary score, intricate nylon-string Spanish guitar, deep resonant solo cello, melancholic Cuban filin felt piano, warm low violas, bowed contrabass, subtle dark muted trombone sustain, shifting from artisanal precision to twilight contemplation and quiet historical gravity, 66 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.",
         "explanation": "Precedida por un silencio musical de 45 segundos (13:15 - 14:00) que respeta la sobriedad sin dramatismo de María sirviendo la comida en casa (Clip 143), esta composición acompaña primero la precisión artesanal de los torcedores de tabaco y el lector de tabaquería (Clip 1), desciende hacia la luz de la tarde junto a la ventana (Clip 148) y adquiere gravedad histórica sobre el peso económico extranjero (Clip 57).",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_05_Tobacco_Leaves_and_the_Weight_of_Afternoon.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797349084770-6",
