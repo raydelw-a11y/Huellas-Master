@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { DocBackups, namedBackupLabel, sanitizeBackupLabel } from '../../server/docBackups';
 
 test('a hand-made backup never takes an automatic label', () => {
@@ -100,4 +101,123 @@ test('beforeWrite never throws, even when the folder cannot be written', () => {
   const b = new DocBackups(root, { log: (m) => logs.push(m) });
   assert.doesNotThrow(() => b.beforeWrite(TEXT));
   assert.equal(logs.length, 1);
+});
+
+test('P1.3: the seed checks use the newest AUTOMATIC backup, never a named one', () => {
+  let now = Date.UTC(2026, 11, 13, 15, 0, 0);
+  const b = new DocBackups(tmpRoot(), { now: () => now, log: () => {} });
+  assert.equal(b.newestAutomaticList(), null);
+  b.beforeWrite(TEXT);
+  now += 60 * 1000;
+  b.create('antes-P1.3', JSON.stringify([{ id: 'doc-old', title: 'Vieja' }]));
+  assert.deepEqual(b.newestAutomaticList(), JSON.parse(TEXT));
+  assert.equal(JSON.parse(String(b.newestText()))[0].id, 'doc-old', 'newestText still returns any label');
+});
+
+test('P1.3: beforeWriteLazy builds the text only when a backup is due, with tombstones', async () => {
+  let now = Date.UTC(2026, 11, 13, 15, 0, 0);
+  const b = new DocBackups(tmpRoot(), { now: () => now, log: () => {} });
+  let built = 0;
+  const textFn = () => {
+    built += 1;
+    return TEXT;
+  };
+  const tombs = JSON.stringify({ tombstones: [{ id: 'doc-9', deletedAt: '2026-12-01T00:00:00.000Z' }] });
+  const first = b.beforeWriteLazy(textFn, () => tombs);
+  assert.equal(built, 1, 'the text is taken synchronously');
+  assert.ok(await first);
+  assert.deepEqual(b.list().map((x) => x.label), ['boot']);
+  assert.equal(b.readText(b.list()[0].file), TEXT);
+  now += 10 * 60 * 1000;
+  assert.equal(await b.beforeWriteLazy(textFn), null);
+  assert.equal(built, 1, 'no backup due: the 8.8 MB text is never built');
+  now += 25 * 60 * 1000;
+  assert.ok(await b.beforeWriteLazy(textFn));
+  assert.equal(built, 2);
+  now += DAY;
+  assert.ok(await b.beforeWriteLazy(textFn));
+  assert.deepEqual(b.list().map((x) => x.label), ['boot', 'auto', 'daily']);
+  // A failing text builder never throws and does not block the next write.
+  let p: Promise<string | null> | undefined;
+  assert.doesNotThrow(() => {
+    p = b.beforeWriteLazy(() => {
+      throw new Error('boom');
+    });
+  });
+  assert.equal(await p, null);
+});
+
+test('P1.3 J29: beforeWriteLazy never parses or re-stringifies the docs text and never rejects', async () => {
+  let now = Date.UTC(2026, 11, 13, 15, 0, 0);
+  const b = new DocBackups(tmpRoot(), { now: () => now, log: () => {} });
+  // Not even JSON: a parse would throw, a stringify would change it; the payload is a plain concatenation.
+  const marker = '[ "no-se-analiza" ,   1 ]';
+  const file = await b.beforeWriteLazy(() => marker, () => '{"tombstones":[]}');
+  assert.ok(file);
+  assert.equal(zlib.gunzipSync(fs.readFileSync(file!)).toString('utf8'), `{"documentaries":${marker},"tombstones":{"tombstones":[]}}`);
+  assert.equal(b.readText(file!), '["no-se-analiza",1]', 'the wrapper reads back as the documentaries list');
+  // An unwritable folder: the promise resolves null, the error is logged.
+  const root = tmpRoot();
+  fs.writeFileSync(path.join(root, 'doc-backups'), 'not a folder');
+  const logs: string[] = [];
+  const broken = new DocBackups(root, { now: () => now, log: (m) => logs.push(m) });
+  assert.equal(await broken.beforeWriteLazy(() => TEXT), null);
+  assert.equal(logs.length, 1);
+});
+
+test('P1.3: bootBackupAsync marks the boot backup taken at once; createAsync; createUnlessSame skips identical bytes', async () => {
+  let now = Date.UTC(2026, 11, 13, 15, 0, 0);
+  const root = tmpRoot();
+  const b = new DocBackups(root, { now: () => now, log: () => {} });
+  const boot = b.bootBackupAsync(TEXT, '{"tombstones":[],"undeleted":[]}');
+  // A write right after the boot snapshot does not take a second 'boot' (nor an 'auto' within 30 minutes).
+  now += 1000;
+  assert.equal(await b.beforeWriteLazy(() => TEXT), null);
+  const bootFile = await boot;
+  assert.ok(bootFile && /-boot\.json\.gz$/.test(bootFile));
+  assert.equal(b.readText(bootFile!), TEXT);
+  const named = await b.createAsync('antes de P1.3b', TEXT, { tombstonesText: '{"tombstones":[]}' });
+  assert.match(path.basename(named), /-antes-de-P1\.3b\.json\.gz$/);
+  assert.equal(b.readText(named), TEXT);
+  await assert.rejects(new DocBackups(path.join(root, 'doc-backups', path.basename(named))).createAsync('x', TEXT));
+  // createUnlessSame (the first boot's named backup, J5).
+  now += 1000;
+  const first = b.createUnlessSame('primer-arranque-almacen', TEXT);
+  assert.ok(first);
+  now += 1000;
+  assert.equal(b.createUnlessSame('primer-arranque-almacen', TEXT), null, 'identical bytes: skipped');
+  now += 1000;
+  assert.ok(b.createUnlessSame('primer-arranque-almacen', JSON.stringify([{ id: 'doc-2' }])));
+  assert.equal(b.list().filter((x) => x.label === 'primer-arranque-almacen').length, 2);
+});
+
+test('F26: prune removes the temp files of backup writes cut short over 10 minutes ago, never a write in progress', async () => {
+  let now = Date.UTC(2026, 11, 14, 15, 0, 0);
+  const root = tmpRoot();
+  const b = new DocBackups(root, { now: () => now, log: () => {} });
+  const named = b.create('antes de F26', TEXT);
+  const dir = path.dirname(named);
+  // A kill during the async writer (boot/auto/daily) and during writeAtomicDurable (named backups), and a write
+  // still running in this process right now.
+  const cutAsync = path.join(dir, '20261214T140000000Z-boot.json.gz.tmp.4242.3');
+  const cutDurable = path.join(dir, `${path.basename(named)}.tmp.4242.1765700000000.7`);
+  const inProgress = path.join(dir, '20261214T150000000Z-auto.json.gz.tmp.4243.1');
+  for (const p of [cutAsync, cutDurable, inProgress]) fs.writeFileSync(p, Buffer.alloc(2048));
+  const old = new Date(Date.now() - 11 * 60 * 1000);
+  fs.utimesSync(cutAsync, old, old);
+  fs.utimesSync(cutDurable, old, old);
+  assert.deepEqual(b.list().map((x) => x.file), [named], 'list() never sees them');
+  b.prune();
+  assert.equal(fs.existsSync(cutAsync), false);
+  assert.equal(fs.existsSync(cutDurable), false);
+  assert.equal(fs.existsSync(inProgress), true, 'a write in progress is never swept');
+  assert.equal(fs.existsSync(named), true, 'named backups are kept');
+  // The sweep goes by real time (file mtimes), not by the injected clock: a clock far ahead sweeps nothing fresh.
+  now += 400 * DAY;
+  b.prune();
+  assert.equal(fs.existsSync(inProgress), true);
+  // The prune after an automatic backup sweeps too.
+  fs.utimesSync(inProgress, old, old);
+  assert.ok(await b.beforeWriteLazy(() => TEXT), 'the boot backup was written');
+  assert.equal(fs.existsSync(inProgress), false);
 });

@@ -7,9 +7,13 @@
  * - The two tracked data files (git) are watched, never written: on a change the watcher waits for the file to
  *   settle, then computes its git blob sha. A sha the Mac pushed or ingested, or equal to HEAD's or origin/main's
  *   blob for that path, came from git and is silent. Anything else is quarantined (a copy) and reported.
+ * - writeForeignCopy is the one helper for every copy kept in foreign/ (gzip, never applied).
  */
 import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
 import crypto from 'node:crypto';
+import { ensureDir, writeAtomicDurable } from './fsx';
 
 export function prettyDocJson(doc: unknown): string {
   return JSON.stringify(doc, null, 2);
@@ -67,6 +71,58 @@ export function statStamp(file: string): FileStamp | null {
 export function sameStamp(a: FileStamp | null, b: FileStamp | null): boolean {
   if (!a || !b) return a === b;
   return a.mtimeMs === b.mtimeMs && a.size === b.size;
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** The newest copy kept with a label: `<label>-<ms>[-<sha12>][-<n>].json.gz`. */
+function newestForeignCopy(foreignDir: string, label: string): { file: string; sha12: string | null } | null {
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(foreignDir);
+  } catch {
+    return null;
+  }
+  const re = new RegExp(`^${escapeRegExp(label)}-(\\d+)(?:-([0-9a-f]{12}))?(?:-(\\d+))?\\.json\\.gz$`);
+  let best: { file: string; sha12: string | null; at: number; n: number } | null = null;
+  for (const name of names) {
+    const m = re.exec(name);
+    if (!m) continue;
+    const at = Number(m[1]);
+    const n = Number(m[3] || 0);
+    if (!best || at > best.at || (at === best.at && n > best.n)) best = { file: path.join(foreignDir, name), sha12: m[2] || null, at, n };
+  }
+  return best ? { file: best.file, sha12: best.sha12 } : null;
+}
+
+/**
+ * Keeps a gzip copy in foreign/ and returns its path (sync plan §3.5; P1.3 §9.5): store quarantines, the legacy
+ * file before a three-way import, import-foreign copies, tracked-file quarantines, leftovers of a first boot.
+ * Atomic and fsynced; never overwrites an earlier copy. `dedupe`: the name carries the first 12 hex of the bytes'
+ * sha256, and when the newest copy with this label has the same bytes nothing is written (its path is returned).
+ */
+export function writeForeignCopy(
+  foreignDir: string,
+  data: string | Buffer,
+  label: string,
+  opts: { now?: () => number; dedupe?: boolean } = {}
+): string {
+  const buf = typeof data === 'string' ? Buffer.from(data, 'utf8') : data;
+  const at = opts.now ? opts.now() : Date.now();
+  let base = `${label}-${at}`;
+  if (opts.dedupe) {
+    const sha12 = sha256Hex(buf).slice(0, 12);
+    const newest = newestForeignCopy(foreignDir, label);
+    if (newest && newest.sha12 === sha12) return newest.file;
+    base = `${base}-${sha12}`;
+  }
+  ensureDir(foreignDir);
+  let file = path.join(foreignDir, `${base}.json.gz`);
+  for (let n = 1; fs.existsSync(file); n++) file = path.join(foreignDir, `${base}-${n}.json.gz`);
+  writeAtomicDurable(file, zlib.gzipSync(buf));
+  return file;
 }
 
 export interface TrackedFileDeps {

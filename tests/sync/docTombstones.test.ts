@@ -100,3 +100,72 @@ test('bad input is ignored', () => {
   assert.equal(t.add({ id: '' }), false);
   assert.equal(t.has(undefined), false);
 });
+
+test('P1.3: a change whose save fails is taken back (memory stays equal to the file) and thrown; version moves', () => {
+  const s = tmpStore();
+  const now = 1_800_000_000_000;
+  const t = new DocTombstones(s.file, s.deletedDir, { now: () => now, log: () => {} });
+  const v0 = t.version;
+  t.add({ id: 'doc-1' });
+  assert.ok(t.version > v0, 'an add moves the version');
+  const v1 = t.version;
+  const dir = path.dirname(s.file);
+  fs.chmodSync(dir, 0o555);
+  try {
+    assert.throws(() => t.add({ id: 'doc-2' }, { id: 'doc-2', title: 'Dos' }), /EACCES|EPERM/);
+    assert.throws(() => t.undelete('doc-1'), /EACCES|EPERM/);
+  } finally {
+    fs.chmodSync(dir, 0o755);
+  }
+  assert.equal(t.has('doc-2'), false, 'never hides a doc the file does not');
+  assert.equal(t.has('doc-1'), true, 'the failed undelete is taken back');
+  assert.ok(t.version > v1, 'caches keyed on the version are dropped either way');
+  const again = new DocTombstones(s.file, s.deletedDir, { log: () => {} });
+  assert.deepEqual([again.has('doc-1'), again.has('doc-2')], [true, false]);
+  assert.deepEqual(t.forAnswers().undeleted, []);
+});
+
+test('F06: a delete keeps its copy atomically (a failed write leaves no torn file); keptContentOfCurrentDelete reads that copy only', () => {
+  const s = tmpStore();
+  let now = 1_800_000_000_000;
+  const t = new DocTombstones(s.file, s.deletedDir, { now: () => now, log: () => {} });
+  t.add({ id: 'doc-1' }, { id: 'doc-1', v: 1 });
+  assert.deepEqual(t.keptContentOfCurrentDelete('doc-1'), { id: 'doc-1', v: 1 });
+  now += 1000;
+  t.undelete('doc-1');
+  assert.equal(t.keptContentOfCurrentDelete('doc-1'), null, 'not deleted now');
+  // The second delete's copy cannot be written (a full disk under deleted/): the delete itself still happens.
+  now += 1000;
+  const realOpen = fs.openSync;
+  const realWrite = fs.writeSync;
+  const fdPaths = new Map<number, string>();
+  (fs as any).openSync = (p: any, ...rest: any[]) => {
+    const fd = (realOpen as any)(p, ...rest);
+    fdPaths.set(fd, String(p));
+    return fd;
+  };
+  (fs as any).writeSync = (fd: number, ...rest: any[]) => {
+    if ((fdPaths.get(fd) || '').startsWith(s.deletedDir)) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+    return (realWrite as any)(fd, ...rest);
+  };
+  try {
+    assert.equal(t.add({ id: 'doc-1' }, { id: 'doc-1', v: 2 }), true);
+  } finally {
+    (fs as any).openSync = realOpen;
+    (fs as any).writeSync = realWrite;
+  }
+  assert.equal(t.has('doc-1'), true);
+  const files = fs.readdirSync(s.deletedDir);
+  assert.equal(files.length, 1, `no empty or temp file left: ${files.join(',')}`);
+  // Never the first delete's copy for the second delete (undelete would bring back an older content).
+  assert.equal(t.keptContentOfCurrentDelete('doc-1'), null);
+  assert.deepEqual(t.newestKeptContent('doc-1'), { id: 'doc-1', v: 1 }, 'what the any-copy reader returns');
+  // A third delete with room again: its own copy.
+  now += 1000;
+  t.undelete('doc-1');
+  now += 1000;
+  t.add({ id: 'doc-1' }, { id: 'doc-1', v: 3 });
+  assert.deepEqual(t.keptContentOfCurrentDelete('doc-1'), { id: 'doc-1', v: 3 });
+  assert.equal(t.keptContentOfCurrentDelete(''), null);
+  assert.equal(t.keptContentOfCurrentDelete('doc-404'), null);
+});

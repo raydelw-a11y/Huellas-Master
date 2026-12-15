@@ -139,6 +139,40 @@ export class Journal {
     }
   }
 
+  /** Month files of a doc, newest first (bounded reads: history, the import base search; P1.3 J26). */
+  filesNewestFirst(docId: string): string[] {
+    return this.files(docId).reverse();
+  }
+
+  /**
+   * Every month file of every doc, for the blob GC (F05). Unlike docIds() and files(), a folder that cannot be listed
+   * (the journal folder itself included) throws instead of reading as empty: "unreadable" must never pass for "no
+   * references", or the GC would delete blobs that a file it could not see still names.
+   */
+  monthFilesStrict(): string[] {
+    const out: string[] = [];
+    for (const e of fs.readdirSync(this.dir, { withFileTypes: true })) {
+      if (!e.isDirectory()) continue;
+      const docDir = path.join(this.dir, e.name);
+      for (const f of fs.readdirSync(docDir)) if (/^\d{4}-\d{2}\.jsonl$/.test(f)) out.push(path.join(docDir, f));
+    }
+    return out;
+  }
+
+  /** One month file parsed (`isLastFile`: the doc's newest file, the only one whose last row can be torn). */
+  readFile(file: string, isLastFile: boolean): DocJournalRead {
+    const out: DocJournalRead = { lines: [], torn: [], corrupt: [], unterminated: [] };
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch (e: any) {
+      out.corrupt.push({ file, lineNo: 0, error: String(e?.message || e) });
+      return out;
+    }
+    Journal.parseFile(file, text, out, isLastFile);
+    return out;
+  }
+
   /**
    * Parses one month file. Only the last row of the newest file (`isLastFile`) can be a torn write; an unreadable
    * row anywhere else is corruption.

@@ -7,6 +7,8 @@ import {
   DocsFileGuard,
   writeAtomicDurable,
   appendNotSaved,
+  readNotSavedIndex,
+  NOT_SAVED_REMOVED,
   replyWithClientLocalAudio,
   getHuellasStoreRoot,
 } from '../../server/docsFile';
@@ -305,16 +307,65 @@ test('writeAtomicDurable replaces the file and leaves no temp files', () => {
 
 test('appendNotSaved keeps the full body in a dated jsonl file', () => {
   const root = tmpDir('huellas-store-');
-  appendNotSaved(
+  const w = appendNotSaved(
     { reason: 'degraded', route: 'PUT /api/documentaries/:id', docId: 'doc-1', body: { topic: 'x' } },
     root
   );
   const dir = path.join(root, 'not-saved');
-  const files = fs.readdirSync(dir);
+  // P1.3: next to the day's file, an index file and not-saved/latest/ (J16, J26).
+  const files = fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f));
   assert.equal(files.length, 1);
   const line = JSON.parse(fs.readFileSync(path.join(dir, files[0]), 'utf8').trim());
   assert.equal(line.reason, 'degraded');
   assert.deepEqual(line.body, { topic: 'x' });
+  assert.deepEqual(w, { ok: true, file: path.join(dir, files[0]), offset: 0, bytes: Buffer.byteLength(`${JSON.stringify(line)}\n`), bodyOmitted: false });
+});
+
+test('P1.3: appendNotSaved says where each line went, writes the index and not-saved/latest; the index reads newest first', () => {
+  const root = tmpDir('huellas-store-');
+  const w1 = appendNotSaved(
+    { reason: 'store-paused', route: 'PUT /api/documentaries/:id', docId: 'doc-1', changed: { topic: 'x', clips: NOT_SAVED_REMOVED } },
+    root
+  );
+  const w2 = appendNotSaved({ reason: 'degraded', docId: 'doc-1', body: { id: 'doc-1', topic: 'y', title: 'T', rev: 3, _patchKeys: ['topic'] } }, root);
+  const w3 = appendNotSaved({ reason: 'degraded', route: 'POST /api/other' }, root);
+  assert.ok(w1.ok && w2.ok && w3.ok);
+  assert.equal(w1.file, w2.file);
+  assert.equal(w2.offset, w1.bytes);
+  assert.equal(w3.offset, w1.bytes + w2.bytes);
+  const buf = fs.readFileSync(w2.file!);
+  assert.equal(JSON.parse(buf.subarray(w2.offset, w2.offset + w2.bytes).toString('utf8')).body.topic, 'y', 'the line is at its offset');
+  // The index: metadata only, newest first, bounded.
+  const idx = readNotSavedIndex(root, { sinceMs: 0, limit: 10 });
+  assert.deepEqual(
+    idx.map((l) => [l.reason, l.docId, l.offset, l.file]),
+    [
+      ['degraded', undefined, w3.offset, w3.file],
+      ['degraded', 'doc-1', w2.offset, w2.file],
+      ['store-paused', 'doc-1', 0, w1.file],
+    ]
+  );
+  assert.ok(idx.every((l) => !('body' in l)));
+  assert.equal(readNotSavedIndex(root, { sinceMs: 0, limit: 1 }).length, 1);
+  assert.deepEqual(readNotSavedIndex(root, { sinceMs: Date.now() + 60_000, limit: 10 }), []);
+  assert.deepEqual(readNotSavedIndex(path.join(root, 'none'), { sinceMs: 0, limit: 10 }), []);
+  // latest/: the newest value per top-level key; body keys limited to _patchKeys; rev and _ keys never.
+  const latest = JSON.parse(fs.readFileSync(path.join(root, 'not-saved', 'latest', 'doc-1.json'), 'utf8'));
+  assert.equal(latest.docId, 'doc-1');
+  assert.deepEqual(Object.keys(latest.keys).sort(), ['clips', 'topic']);
+  assert.deepEqual([latest.keys.topic.value, latest.keys.topic.reason], ['y', 'degraded']);
+  assert.deepEqual(latest.keys.clips.value, { $removed: true });
+  assert.equal(latest.keys.clips.route, 'PUT /api/documentaries/:id');
+});
+
+test('P1.3: appendNotSaved never throws; a root it cannot write gives ok:false with the error code', () => {
+  const base = tmpDir('huellas-store-');
+  const root = path.join(base, 'a-file');
+  fs.writeFileSync(root, 'x');
+  const w = appendNotSaved({ reason: 'degraded', docId: 'doc-1', body: { topic: 'kept nowhere' } }, root);
+  assert.equal(w.ok, false);
+  assert.equal(w.file, null);
+  assert.match(String(w.error), /^(ENOTDIR|EEXIST)\b/);
 });
 
 test('the store root honours HUELLAS_STORE_DIR and otherwise lives outside the checkout', () => {

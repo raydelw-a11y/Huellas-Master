@@ -18,7 +18,8 @@
  *
  * A month file is rewritten atomically (temp file, fsync, rename, fsync of the directory): a crash leaves the old
  * file or the new one, never a mix. Unreferenced blobs are deleted only after every rewrite, and only blobs that no
- * journal file mentions at all (a damaged line still keeps its blobs).
+ * journal file mentions at all (a damaged line still keeps its blobs; a journal that cannot be read completely keeps
+ * them all).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -183,43 +184,75 @@ const BLOB_REF_RE = /"\$blob":"([0-9a-f]{64})"/g;
 
 /**
  * Blob shas mentioned anywhere in the journal, read as raw text (a line that will not parse still keeps the blobs
- * it names, so a doc being recovered by hand never loses them).
+ * it names, so a doc being recovered by hand never loses them). Fails closed (F05): a folder that cannot be listed
+ * or a month file that cannot be read (EACCES, EIO, a file too big for one string) throws, because it may name any
+ * blob; only a file gone since the listing is skipped (it names nothing any more).
  */
 export function referencedBlobs(journal: Journal): Set<string> {
   const refs = new Set<string>();
-  for (const id of journal.docIds()) {
-    for (const file of journal.files(id)) {
-      let text = '';
-      try {
-        text = fs.readFileSync(file, 'utf8');
-      } catch {
-        continue;
-      }
-      for (const m of text.matchAll(BLOB_REF_RE)) refs.add(m[1]);
+  for (const file of journal.monthFilesStrict()) {
+    let text: string;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch (err: any) {
+      if (err?.code === 'ENOENT') continue;
+      throw err;
     }
+    for (const m of text.matchAll(BLOB_REF_RE)) refs.add(m[1]);
   }
   return refs;
 }
 
-export function compactAll(journal: Journal, blobs: BlobStore, nowMs: number, opts: CompactOptions = {}) {
+/**
+ * Blob garbage collection alone: deletes every blob no journal file mentions. Synchronous from the scan to the
+ * last delete, so a blob written by a commit (whose journal line names it before the commit returns) is never
+ * collected; compactAsync runs it as its one final step (P1.3 J27). When the journal cannot be read completely,
+ * nothing is deleted and `skipped` says why (F05).
+ */
+export function gcBlobs(journal: Journal, blobs: BlobStore): { deleted: number; skipped?: string } {
+  const all = blobs.list();
+  // No blob on disk: nothing to collect, and no journal scan.
+  if (!all.length) return { deleted: 0 };
+  let keep: Set<string>;
+  try {
+    keep = referencedBlobs(journal);
+  } catch (err) {
+    return { deleted: 0, skipped: String((err as any)?.message || err) };
+  }
+  let deleted = 0;
+  for (const sha of all) {
+    if (!keep.has(sha)) {
+      blobs.delete(sha);
+      deleted++;
+    }
+  }
+  return { deleted };
+}
+
+export interface CompactResult {
+  dropped: number;
+  filesRewritten: string[];
+  filesDeleted: string[];
+  blobsDeleted: number;
+  /** the blob GC deleted nothing because the journal could not be read completely (F05) */
+  gcSkipped?: string;
+}
+
+export function compactAll(journal: Journal, blobs: BlobStore, nowMs: number, opts: CompactOptions = {}): CompactResult {
   let dropped = 0;
   const filesRewritten: string[] = [];
   const filesDeleted: string[] = [];
   for (const id of journal.docIds()) {
     const r = compactDocJournal(journal, id, nowMs, opts);
     dropped += r.dropped;
-    filesRewritten.push(...r.filesRewritten);
-    filesDeleted.push(...r.filesDeleted);
+    for (const f of r.filesRewritten) filesRewritten.push(f);
+    for (const f of r.filesDeleted) filesDeleted.push(f);
   }
-  let blobsDeleted = 0;
+  const out: CompactResult = { dropped, filesRewritten, filesDeleted, blobsDeleted: 0 };
   if (filesRewritten.length || filesDeleted.length) {
-    const keep = referencedBlobs(journal);
-    for (const sha of blobs.list()) {
-      if (!keep.has(sha)) {
-        blobs.delete(sha);
-        blobsDeleted++;
-      }
-    }
+    const gc = gcBlobs(journal, blobs);
+    out.blobsDeleted = gc.deleted;
+    if (gc.skipped) out.gcSkipped = gc.skipped;
   }
-  return { dropped, filesRewritten, filesDeleted, blobsDeleted };
+  return out;
 }

@@ -71,6 +71,7 @@ export function parseTombstonesFile(raw: unknown): TombstonesFileShape {
 export class DocTombstones {
   private tombs = new Map<string, DocTombstone>();
   private undels = new Map<string, DocUndelete>();
+  private versionValue = 0;
 
   constructor(
     private readonly filePath: string,
@@ -78,6 +79,19 @@ export class DocTombstones {
     private readonly opts: { now?: () => number; log?: (msg: string) => void } = {}
   ) {
     this.mergeIn(this.readDisk());
+  }
+
+  /**
+   * +1 on every change of the lists in memory (add, undelete, ingest, a disk union that brought entries): the store
+   * caches its projection per version, since a tombstone hides a doc without any store write (P1.3 §9.23).
+   */
+  get version(): number {
+    return this.versionValue;
+  }
+
+  /** Where this instance writes: the tombstones file and the deleted docs' copies (the store's boot sweep of temps, G11). */
+  get paths(): { file: string; deletedDir: string } {
+    return { file: this.filePath, deletedDir: this.deletedDir };
   }
 
   private now() {
@@ -98,20 +112,46 @@ export class DocTombstones {
 
   /** Union by id: the newest tombstone and the newest undelete of each id are kept. */
   private mergeIn(shape: TombstonesFileShape) {
+    let changed = false;
     for (const t of shape.tombstones) {
       const cur = this.tombs.get(t.id);
-      if (!cur || ms(t.deletedAt) > ms(cur.deletedAt)) this.tombs.set(t.id, { ...(cur || {}), ...t });
+      if (!cur || ms(t.deletedAt) > ms(cur.deletedAt)) {
+        this.tombs.set(t.id, { ...(cur || {}), ...t });
+        changed = true;
+      }
     }
     for (const u of shape.undeleted) {
       const cur = this.undels.get(u.id);
-      if (!cur || ms(u.undeletedAt) > ms(cur.undeletedAt)) this.undels.set(u.id, u);
+      if (!cur || ms(u.undeletedAt) > ms(cur.undeletedAt)) {
+        this.undels.set(u.id, u);
+        changed = true;
+      }
     }
+    if (changed) this.versionValue++;
   }
 
   private save() {
     // On-disk union first: entries another process (or a worktree test) saved meanwhile are kept.
     this.mergeIn(this.readDisk());
     writeAtomicDurable(this.filePath, JSON.stringify(this.toFileShape(), null, 2) + '\n');
+  }
+
+  /**
+   * Sets one entry and saves. If the file cannot be written (a full disk) the entry is taken back and the error
+   * thrown, so memory never hides a doc that the file (and the next restart) would not.
+   */
+  private setAndSave<V>(map: Map<string, V>, id: string, value: V) {
+    const before = map.get(id);
+    map.set(id, value);
+    try {
+      this.save();
+    } catch (err) {
+      if (before === undefined) map.delete(id);
+      else map.set(id, before);
+      this.versionValue++;
+      throw err;
+    }
+    this.versionValue++;
   }
 
   private toFileShape(): TombstonesFileShape {
@@ -171,21 +211,19 @@ export class DocTombstones {
     const atMs = Math.max(this.now(), ms(this.undels.get(id)?.undeletedAt) + 1, ms(entry.deletedAt));
     if (content !== undefined && content !== null) {
       try {
-        fs.mkdirSync(this.deletedDir, { recursive: true });
-        const file = path.join(this.deletedDir, `${id}-${atMs}.json.gz`);
-        fs.writeFileSync(file, zlib.gzipSync(Buffer.from(JSON.stringify(content), 'utf8')));
+        // Atomic and fsynced like the tombstone itself: a crash never leaves a torn or empty copy (F06).
+        writeAtomicDurable(this.keptFile(id, atMs), zlib.gzipSync(Buffer.from(JSON.stringify(content), 'utf8')));
       } catch (err: any) {
         this.log(`[DocTombstones] Could not keep the content of ${id}: ${err?.message || err}`);
       }
     }
     const title = typeof entry.title === 'string' ? entry.title.slice(0, 300) : '';
-    this.tombs.set(id, {
+    this.setAndSave(this.tombs, id, {
       id,
       deletedAt: new Date(atMs).toISOString(),
       ...(title ? { title } : {}),
       ...(entry.by ? { by: String(entry.by).slice(0, 80) } : {}),
     });
-    this.save();
     return true;
   }
 
@@ -195,9 +233,30 @@ export class DocTombstones {
     if (!id || !this.has(id)) return undefined;
     const t = this.tombs.get(id)!;
     const atMs = Math.max(this.now(), ms(t.deletedAt) + 1);
-    this.undels.set(id, { id, undeletedAt: new Date(atMs).toISOString() });
-    this.save();
+    this.setAndSave(this.undels, id, { id, undeletedAt: new Date(atMs).toISOString() });
     return { content: this.newestKeptContent(id) };
+  }
+
+  /** deleted/<id>-<ms>.json.gz: the copy a delete at `atMs` keeps (its tombstone's deletedAt is the same ms). */
+  private keptFile(id: string, atMs: number): string {
+    return path.join(this.deletedDir, `${id}-${atMs}.json.gz`);
+  }
+
+  /**
+   * The content kept by the delete that the id's current tombstone records (the copy named by its deletedAt), or null
+   * when that copy is missing or unreadable: never an older delete's copy (the store then takes the journal's exact
+   * record of the delete, F06).
+   */
+  keptContentOfCurrentDelete(rawId: string): any | null {
+    const id = cleanId(rawId);
+    if (!id || !this.has(id)) return null;
+    const atMs = ms(this.tombs.get(id)!.deletedAt);
+    if (!atMs) return null;
+    try {
+      return JSON.parse(zlib.gunzipSync(fs.readFileSync(this.keptFile(id, atMs))).toString('utf8'));
+    } catch {
+      return null;
+    }
   }
 
   /** The newest content kept for a deleted id (deleted/<id>-<ms>.json.gz), or null. */

@@ -56,16 +56,31 @@ function median(xs: number[]) {
   return s[Math.floor(s.length / 2)];
 }
 
-test('performance on an ~8.8 MB store: op commit < 50 ms, legacy list commit < 400 ms, boot < 3 s', (t) => {
+const DAY_MS = 24 * 3600 * 1000;
+/**
+ * The synthetic journal (P1.3 §19, D3, J27): 60 days (the most the 30-day retention of whole month files leaves) at
+ * HUELLAS_PERF_LINES_PER_DAY lines a day (default 2000: a heavy editing day of tab saves and agent writes, half on
+ * the doc being worked on). HUELLAS_PERF_DATA=<a copy of the live documentaries.json> runs on real data instead of
+ * the synthetic docs (never committed, never the live file itself).
+ */
+const JOURNAL_DAYS = 60;
+const LINES_PER_DAY = Number(process.env.HUELLAS_PERF_LINES_PER_DAY) || 2000;
+
+test('performance on an ~8.8 MB store: op commit < 50 ms, legacy list commit < 400 ms, boot < 3 s, index steps < 100 ms', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'docstore-perf-'));
   const storeDir = path.join(root, 'doc-store');
   const projectionPath = path.join(root, 'data', 'live', 'documentaries.json');
   const tracked = path.join(root, 'data', 'documentaries.json');
   fs.mkdirSync(path.dirname(tracked), { recursive: true });
-  const docs = syntheticDocs();
+  const realData = process.env.HUELLAS_PERF_DATA;
+  const docs: any[] = realData ? JSON.parse(fs.readFileSync(realData, 'utf8')) : syntheticDocs();
   const trackedText = JSON.stringify(docs, null, 2);
   fs.writeFileSync(tracked, trackedText);
-  t.diagnostic(`synthetic store: ${(trackedText.length / 1e6).toFixed(1)} MB`);
+  t.diagnostic(`${realData ? 'real' : 'synthetic'} store: ${(trackedText.length / 1e6).toFixed(1)} MB, ${docs.length} docs`);
+  const ids = docs.map((d) => String(d.id));
+  const sizeOf = (d: any) => JSON.stringify(d).length;
+  const biggest = [...docs].sort((a, b) => sizeOf(b) - sizeOf(a))[0].id as string;
+  const opDoc = ids[Math.min(3, ids.length - 1)];
   const clock = { t: T0 };
   const opts = { storeDir, projectionPath, foreignDir: path.join(root, 'foreign'), now: () => clock.t, log: () => {}, timers: false };
   const store = new DocStore(opts);
@@ -74,9 +89,9 @@ test('performance on an ~8.8 MB store: op commit < 50 ms, legacy list commit < 4
   // A commit of ops (the CLI, the mailbox, new tabs): set one leaf with its prev.
   const opTimes: number[] = [];
   for (let i = 0; i < 9; i++) {
-    const cur = store.peek('doc-perf-3')!.topic;
+    const cur = store.peek(opDoc)!.topic;
     const t0 = performance.now();
-    const r = store.commitDocOps('doc-perf-3', [{ k: 'set', p: ['topic'], pv: cur, nv: `Tema ${i}` }], ctx, { mode: 'checked' });
+    const r = store.commitDocOps(opDoc, [{ k: 'set', p: ['topic'], pv: cur, nv: `Tema ${i}` }], ctx, { mode: 'checked' });
     opTimes.push(performance.now() - t0);
     assert.equal(r.status, 'applied');
   }
@@ -86,12 +101,16 @@ test('performance on an ~8.8 MB store: op commit < 50 ms, legacy list commit < 4
   assert.ok(Math.min(...opTimes) < 50, `op commit ${Math.min(...opTimes).toFixed(1)} ms ≥ 50 ms`);
   assert.ok(median(opTimes) < 100, `op commit median ${median(opTimes).toFixed(1)} ms ≥ 100 ms`);
 
-  // A legacy whole-list write: a deep-cloned 16-doc list where one doc changed.
+  // A legacy whole-list write: a deep-cloned list where one doc (the biggest) changed.
+  const editBiggest = (list: any[], i: number) => {
+    const d = list.find((x) => x.id === biggest);
+    if (Array.isArray(d.clips) && d.clips.length > 10) d.clips[10] = { ...d.clips[10], videoPrompt: `Clip 11: edited ${i}` };
+    else d.topic = `edited ${i}`;
+  };
   const listTimes: number[] = [];
   for (let i = 0; i < 5; i++) {
     const list = store.readClones();
-    const d = list[5] as any;
-    d.clips[10] = { ...d.clips[10], videoPrompt: `Clip 11: edited ${i}` };
+    editBiggest(list, i);
     const t0 = performance.now();
     const r = store.commitLegacyList(list, ctx);
     listTimes.push(performance.now() - t0);
@@ -100,44 +119,109 @@ test('performance on an ~8.8 MB store: op commit < 50 ms, legacy list commit < 4
   t.diagnostic(`legacy list commit min ${Math.min(...listTimes).toFixed(1)} ms, median ${median(listTimes).toFixed(1)} ms`);
   assert.ok(Math.min(...listTimes) < 400, `legacy list commit ${Math.min(...listTimes).toFixed(1)} ms ≥ 400 ms`);
   assert.ok(median(listTimes) < 800, `legacy list commit median ${median(listTimes).toFixed(1)} ms ≥ 800 ms`);
+
+  // The D2 save shape (§3.4): the PUT's read, the guards' snapshot and the reply are three full clones around the
+  // commit. Reported only (R140's 400 ms is a recorded deviation, measured again in the rehearsal).
+  const saveTimes: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    const t0 = performance.now();
+    const list = store.readClones();
+    store.readClones();
+    editBiggest(list, 100 + i);
+    const r = store.commitLegacyList(list, ctx);
+    store.readClones();
+    saveTimes.push(performance.now() - t0);
+    assert.equal(r.changed.length, 1);
+  }
+  t.diagnostic(`D2 save shape (3 clones + commit) min ${Math.min(...saveTimes).toFixed(0)} ms, median ${median(saveTimes).toFixed(0)} ms`);
   store.flushSync();
 
-  // A 30-day journal at keystroke volume (lines below the checkpoints' revs, as after normal checkpointing).
+  // A 60-day journal (lines below the checkpoints' revs, as after normal checkpointing). Nightly compaction leaves
+  // values only at burst boundaries: one line in ten keeps them.
   const journal = new Journal(path.join(storeDir, 'journal'));
-  const minRev = Math.min(...store.peekAll().map((d) => d.rev as number));
-  const N = 20_000;
+  let minRev = Infinity;
+  for (const d of store.peekAll()) minRev = Math.min(minRev, d.rev as number);
+  const N = LINES_PER_DAY * JOURNAL_DAYS;
   const byFile = new Map<string, string[]>();
   for (let i = 0; i < N; i++) {
-    const docId = `doc-perf-${i % 16}`;
-    const at = T0 - 30 * 24 * 3600 * 1000 + Math.floor((i / N) * 30 * 24 * 3600 * 1000);
+    const docId = i % 2 === 0 ? biggest : ids[(i >> 1) % ids.length];
+    const at = T0 - JOURNAL_DAYS * DAY_MS + Math.floor((i / N) * JOURNAL_DAYS * DAY_MS);
     const rev = minRev - N + i;
-    const line: JournalLine = {
-      seq: rev,
-      rev,
-      docId,
-      at,
-      origin: { kind: 'tab', actor: 'tab', deviceKey: 'k' },
-      ops: [{ p: ['voiceoverScript'], k: 'set', ph: 'a'.repeat(32), nh: 'b'.repeat(32), pv: text(i, 300), nv: text(i + 1, 300) }],
-    };
+    const op: JournalLine['ops'][number] =
+      i % 10 === 0
+        ? { p: ['voiceoverScript'], k: 'set', ph: 'a'.repeat(32), nh: 'b'.repeat(32), pv: text(i, 300), nv: text(i + 1, 300) }
+        : { p: ['clips', `clip-${i % 150}`, 'videoPrompt'], k: 'set', ph: 'c'.repeat(32), nh: 'd'.repeat(32), dropped: ['pv', 'nv'] };
+    const line: JournalLine = { seq: rev, rev, docId, at, origin: { kind: 'tab', actor: 'tab', deviceKey: 'k' }, ops: [op] };
     const file = journal.fileFor(docId, at);
-    const list = byFile.get(file) || [];
+    let list = byFile.get(file);
+    if (!list) byFile.set(file, (list = []));
     list.push(JSON.stringify(line));
-    byFile.set(file, list);
   }
+  let journalBytes = 0;
   for (const [file, lines] of byFile) {
     const prev = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-    fs.writeFileSync(file, `${lines.join('\n')}\n${prev}`);
+    const body = `${lines.join('\n')}\n${prev}`;
+    journalBytes += body.length;
+    fs.writeFileSync(file, body);
   }
+  t.diagnostic(`journal: ${N} lines over ${JOURNAL_DAYS} days (${LINES_PER_DAY}/day), ${(journalBytes / 1e6).toFixed(1)} MB in ${byFile.size} files`);
   const t0 = performance.now();
   const s2 = new DocStore(opts);
   const rep = s2.boot({ readTrackedText: () => trackedText, legacyRevision: 0 });
   const bootMs = performance.now() - t0;
-  assert.equal(rep.docs, 16);
-  t.diagnostic(`boot with ${N} journal lines: ${bootMs.toFixed(0)} ms`);
+  assert.equal(rep.docs, docs.length);
+  t.diagnostic(`boot with ${N} journal lines: ${bootMs.toFixed(0)} ms (projection ${rep.projection})`);
+  // Above 3 s the deferred tail-only boot read (§22, D3) moves into P1.3a.
   assert.ok(bootMs < 3000, `boot ${bootMs.toFixed(0)} ms ≥ 3 s`);
-  const t1 = performance.now();
+
+  // The index after listen, in steps: the loop is never held more than 100 ms (J27). Like the budgets above, the
+  // budget applies to the cost of the work: the better of two builds (a busy Mac stretches any single step).
+  let last = performance.now();
+  let maxStep = 0;
+  let steps = 0;
+  let ticking = true;
+  const tick = () => {
+    const now = performance.now();
+    maxStep = Math.max(maxStep, now - last);
+    last = now;
+    steps++;
+    if (ticking) setImmediate(tick);
+  };
+  const longestSteps: number[] = [];
+  for (let run = 0; run < 2; run++) {
+    last = performance.now();
+    maxStep = 0;
+    steps = 0;
+    ticking = true;
+    setImmediate(tick);
+    const t1 = performance.now();
+    await s2.buildIndexAsync();
+    ticking = false;
+    const asyncMs = performance.now() - t1;
+    assert.equal(s2.indexError, null);
+    assert.equal(s2.index.ready, true);
+    longestSteps.push(maxStep);
+    t.diagnostic(`async leaf index: ${asyncMs.toFixed(0)} ms in ${steps} loop turns, longest step ${maxStep.toFixed(0)} ms, ${JSON.stringify(s2.index.stats())}`);
+  }
+  const bestLongest = Math.min(...longestSteps);
+  assert.ok(bestLongest < 100, `an index step held the loop ${bestLongest.toFixed(0)} ms ≥ 100 ms`);
+  const t2 = performance.now();
   s2.buildIndex();
-  t.diagnostic(`leaf index after listen: ${(performance.now() - t1).toFixed(0)} ms, ${JSON.stringify(s2.index.stats())}`);
+  t.diagnostic(`synchronous leaf index (tests, tools): ${(performance.now() - t2).toFixed(0)} ms`);
+
+  // Nightly compaction, one doc per step and the blob GC in one final step (J27): reported, no budget in the design.
+  last = performance.now();
+  maxStep = 0;
+  steps = 0;
+  ticking = true;
+  setImmediate(tick);
+  const t3 = performance.now();
+  const c = await s2.compactAsync();
+  ticking = false;
+  t.diagnostic(
+    `async compaction: ${(performance.now() - t3).toFixed(0)} ms in ${steps} loop turns, longest step ${maxStep.toFixed(0)} ms ` +
+      `(${c.dropped} values dropped, ${c.filesRewritten.length} files rewritten, ${c.filesDeleted.length} deleted, ${c.blobsDeleted} blobs)`
+  );
 });
 
 test('performance: a stale whole-list write that rewrites every line of a 366 KB rawClipsText, and its restore', (t) => {

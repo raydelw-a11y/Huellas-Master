@@ -68,7 +68,9 @@ function setup(opts: { seed?: any[]; backupList?: any[] | null; legacyRevision?:
       foreignDir,
       now: () => clock.t,
       log: (m) => logs.push(m),
-      notSaved: (e) => notSaved.push(e),
+      notSaved: (e) => {
+        notSaved.push(e);
+      },
       backup: (label) => backups.push(label),
       timers: false,
       checkpointOptions: { sleep: () => {}, retryDelayMs: 0 },
@@ -275,7 +277,7 @@ test('tombstones: a deleted doc is never resurrected; undelete brings it back ab
   const s1 = env.make();
   s1.boot(env.seedSource);
   const stale = s1.readClones();
-  assert.ok(s1.deleteDoc('doc-b', tabCtx));
+  assert.deepEqual(s1.deleteDoc('doc-b', tabCtx), { status: 'deleted', rev: s1.seq, tombstoneAdded: true });
   assert.ok(!s1.peek('doc-b'));
   const res = s1.commitLegacyList(stale, tabCtx);
   assert.deepEqual(res.tombstoned, ['doc-b']);

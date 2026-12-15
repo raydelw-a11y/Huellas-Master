@@ -9,6 +9,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import type { Origin, OriginKind } from './journal';
+import type { PutInfo } from './agentEcho';
 
 export type Transport = 'local' | 'tunnel' | 'lan';
 export type UaKind = 'browser' | 'agent';
@@ -31,6 +32,10 @@ export interface RequestCtx {
   replied?: boolean;
   /** compare mode: the shadow's docs as this request first read them (the writer's base, P1.2) */
   shadowBases?: Map<string, unknown>;
+  /** PUT /api/documentaries/:id: the body's rev, updatedAt and patch keys as sent (agent half of §2.10, J35) */
+  putInfo?: PutInfo;
+  /** set by the store write when an agent PUT carries values that look stale; the PUT reply adds it as `_warning` */
+  staleEchoWarning?: { staleEchoDropped: string[]; hint: string; mode: 'log' };
 }
 
 const als = new AsyncLocalStorage<RequestCtx>();

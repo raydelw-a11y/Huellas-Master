@@ -9,6 +9,7 @@
  * - The owner lock is taken in the main checkout only; a refusal is loud (alert), never a silent read-only mode.
  */
 import fs from 'node:fs';
+import * as ownerModule from './owner';
 import { acquireOwnerLock, releaseOwnerLock, type OwnerProbes } from './owner';
 import { ShadowComparer } from './shadow';
 import { STORE_VERSION } from './store';
@@ -59,9 +60,17 @@ export function startCompareMode(opts: {
         checkoutPath: opts.checkoutPath,
         isMain: true,
         storeVersion: STORE_VERSION,
+        // P1.3 boots read OWNER.json before taking the lock: a file without codePhase means pre-P1.3 code (R21).
+        codePhase: ownerModule.CODE_PHASE,
         probes: opts.probes,
         log,
       });
+      if (lock.ok === false && lock.reason === 'busy') {
+        // Another boot holds the lock's mutex right now: like any lock error, only logged; the server keeps serving.
+        const msg = 'el candado del dueño está ocupado por otro arranque';
+        log(`el modo comparación no pudo arrancar (el servidor sigue como siempre): ${msg}`);
+        return { shadow: null, mode: 'compare', ownerLock, error: msg };
+      }
       if (lock.ok === false) {
         const owner = 'owner' in lock ? lock.owner : undefined;
         const msg = `El almacén de documentales ya lo usa otro servidor de esta carpeta (pid ${owner?.pid}); el modo comparación no arranca`;
