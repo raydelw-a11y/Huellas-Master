@@ -21165,9 +21165,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         </label>
                         <select
                           value={
-                            [600, 900, 1200, 1800, 3600, 7200].includes(
-                              Number(activeDoc.targetDurationSeconds)
-                            )
+                            Number(activeDoc.targetDurationSeconds) > 0
                               ? Number(activeDoc.targetDurationSeconds)
                               : 900
                           }
@@ -21190,7 +21188,52 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           <option value={1800}>30 minutos (1800s)</option>
                           <option value={3600}>1 hora (3600s)</option>
                           <option value={7200}>2 horas (7200s)</option>
+                          {Number(activeDoc.targetDurationSeconds) > 0 &&
+                            ![600, 900, 1200, 1800, 3600, 7200].includes(
+                              Number(activeDoc.targetDurationSeconds)
+                            ) && (
+                              <option value={Number(activeDoc.targetDurationSeconds)}>
+                                {`${
+                                  Math.round((Number(activeDoc.targetDurationSeconds) / 60) * 10) / 10
+                                } minutos (${Number(activeDoc.targetDurationSeconds)}s) — escrita a mano`}
+                              </option>
+                            )}
                         </select>
+                        {/* Duración escrita con números (minutos; admite decimales como 19.5) */}
+                        <div className="flex items-center gap-2 mt-1.5 min-w-0">
+                          <span className="text-[11px] text-slate-400 shrink-0">O escribe los minutos:</span>
+                          <input
+                            key={`dur-min-${activeDoc.id}-${activeDoc.targetDurationSeconds || 900}`}
+                            type="number"
+                            inputMode="decimal"
+                            min={1}
+                            max={240}
+                            step={0.5}
+                            defaultValue={
+                              Math.round(((Number(activeDoc.targetDurationSeconds) || 900) / 60) * 10) / 10
+                            }
+                            aria-label="Duración total en minutos"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                            }}
+                            onBlur={(e) => {
+                              const minutes = parseFloat(String(e.target.value).replace(',', '.'));
+                              if (!Number.isFinite(minutes) || minutes < 1 || minutes > 240) return;
+                              const nextSec = Math.round(minutes * 60);
+                              if (nextSec === Number(activeDoc.targetDurationSeconds)) return;
+                              updateActiveDoc({
+                                targetDurationSeconds: nextSec,
+                                promptConfig: {
+                                  ...(activeDoc.promptConfig || {}),
+                                  DURACION_TOTAL_SEGUNDOS: String(nextSec),
+                                  DURACION_MANUAL_CONFIRMADA: 'SI',
+                                },
+                              });
+                            }}
+                            className="w-24 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-sm font-bold text-amber-300"
+                          />
+                          <span className="text-[11px] text-slate-500">min (Enter o salir del campo para guardar)</span>
+                        </div>
                         <span className="text-[11px] text-slate-500">
                           {isOfficialIntroShown(activeDoc) && isOfficialOutroShown(activeDoc)
                             ? 'Incluye Intro (8s) y Outro (8s)'
