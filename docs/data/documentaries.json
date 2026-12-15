@@ -1,12 +1,12 @@
 [
   {
     "id": "doc-1797317860301-2lxy",
-    "title": "Nuevo Documental — Huellas de la Humanidad",
+    "title": "Video 35",
     "subtitle": "",
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-15T06:57:56.776Z",
+    "updatedAt": "2026-12-15T06:58:04.857Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": false,
     "promptConfig": {
@@ -93,9 +93,10 @@
     "hashtags": "",
     "youtubeTags": "",
     "pinnedComment": "",
-    "downloadFolderName": "",
-    "downloadFolderPath": "",
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
+    "downloadFolderName": "Video 35",
+    "downloadFolderPath": "/Users/raydelsantana/Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Videos/Video 35",
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
+    "geminiChatTitle": "Video 35"
   },
   {
     "id": "doc-1797016208134-26af",
