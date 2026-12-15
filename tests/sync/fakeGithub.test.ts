@@ -676,7 +676,7 @@ test("E2E harness: the load check reads the logger's last line (swap per 20 s, a
     assert.deepEqual([s.apiMs, s.apiError, s.pressure], [15001, 'TimeoutError', 1]);
     // (7328 + 2912) pages of 4 KB = 40 MB in 40 s → 20 MB per 20 s
     assert.equal(s.swapMB20s, 20);
-    assert.deepEqual(e2e.loadVerdict(s), { ok: false, reasons: ['el servidor real tarda 15001 ms en /api/version (TimeoutError) (límite 500)'] });
+    assert.deepEqual(e2e.loadVerdict(s), { ok: false, reasons: ['el servidor real tarda 15001 ms en /api/version (TimeoutError) (límite 200)'] });
     const text = e2e.describeLoad(s);
     for (const part of ['carga 7.98 / 16.58 / 22.17', 'presión 1', 'swap 20 MB/20 s', 'servidor real 15001 ms', 'libre 544 MB', 'inactiva 5.1 GB', 'comprimida 1.7 GB', '23:18:39']) {
       assert.ok(text.includes(part), `${part} in «${text}»`);
@@ -701,31 +701,75 @@ test("E2E harness: the load check reads the logger's last line (swap per 20 s, a
     assert.deepEqual([s2.load, s2.swapMB20s, s2.memLevel, s2.apiMs], [[3, 4, 5], 150, 61, 3]);
     assert.deepEqual(e2e.loadVerdict(s2).reasons, ['tráfico de swap 150 MB en 20 s (límite 100)']);
     assert.match(e2e.describeLoad(s2), /presión 1, memoria disponible 61 %, swap 150 MB\/20 s/);
-    // A stale log (the logger stopped) or none at all: os.loadavg()
-    const stale = e2e.readLoadSample(dir, { now: Date.now() + 10 * 60 * 1000, osLoad: () => [1.5, 1, 0.5] });
-    assert.deepEqual([stale.source, stale.load], ['os', [1.5, 1, 0.5]]);
+    // A stale log (the logger stopped) or none at all: os.loadavg(), and the memory signals read directly
+    const osReaders = () => ({ osPressure: () => 1, osSwap: () => ({ swapins: 1000, swapouts: 1000 }), swapState: { at: 0, counters: null }, sleepSync: () => {} });
+    const stale = e2e.readLoadSample(dir, { now: Date.now() + 10 * 60 * 1000, osLoad: () => [1.5, 1, 0.5], ...osReaders() });
+    assert.deepEqual([stale.source, stale.load, stale.pressure, stale.swapMB20s], ['os', [1.5, 1, 0.5], 1, 0]);
     assert.match(stale.why, /no se actualiza/);
-    assert.match(e2e.describeLoad(stale), /os\.loadavg/);
-    assert.equal(e2e.readLoadSample(path.join(dir, 'no-existe'), { osLoad: () => [2, 2, 2] }).source, 'os');
+    assert.match(e2e.describeLoad(stale), /^carga 1\.50 \/ 1\.00 \/ 0\.50, presión 1, swap 0 MB\/20 s \(os\.loadavg, sysctl y vm_stat; el registro de carga no se actualiza/);
+    assert.equal(e2e.readLoadSample(path.join(dir, 'no-existe'), { osLoad: () => [2, 2, 2], ...osReaders() }).source, 'os');
+    // Neither sysctl nor vm_stat readable: the load alone, said so
+    const loadOnly = e2e.readLoadSample(path.join(dir, 'no-existe'), { osLoad: () => [2, 2, 2], osPressure: () => null, osSwap: () => null, swapState: { at: 0, counters: null }, sleepSync: () => {} });
+    assert.deepEqual([loadOnly.pressure, loadOnly.swapMB20s], [null, null]);
+    assert.match(e2e.describeLoad(loadOnly), /^carga 2\.00 \/ 2\.00 \/ 2\.00 \(os\.loadavg; no hay registro de carga/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('E2E harness: a scenario waits while the 1-min load is ≥ 16, apiMs ≥ 500, swap > 100 MB in 20 s or the memory pressure is raised', async () => {
+test('E2E harness: a scenario starts only with the 1-min load < 16, pressure 1, swap < 100 MB in 20 s and apiMs < 200 (the start rule, pruebas-4)', async () => {
   const e2e = await loadHarness();
-  assert.deepEqual({ ...e2e.LOAD_LIMITS }, { load1: 16, apiMs: 500, swapMB20s: 100, pressure: 2 });
-  const quiet = { source: 'registro', load: [15.99, 30, 30], pressure: 1, apiMs: 499, apiError: '', swapMB20s: 100 };
+  assert.deepEqual({ ...e2e.LOAD_LIMITS }, { load1: 16, apiMs: 200, swapMB20s: 100, pressure: 2 });
+  const quiet = { source: 'registro', load: [15.99, 30, 30], pressure: 1, apiMs: 199, apiError: '', swapMB20s: 99 };
   assert.deepEqual(e2e.loadVerdict(quiet), { ok: true, reasons: [] });
   assert.deepEqual(e2e.loadVerdict({ ...quiet, load: [16, 1, 1] }).reasons, ['carga de 1 min 16.0 (límite 16)']);
-  assert.deepEqual(e2e.loadVerdict({ ...quiet, apiMs: 500 }).reasons, ['el servidor real tarda 500 ms en /api/version (límite 500)']);
-  assert.deepEqual(e2e.loadVerdict({ ...quiet, swapMB20s: 101 }).reasons, ['tráfico de swap 101 MB en 20 s (límite 100)']);
+  assert.deepEqual(e2e.loadVerdict({ ...quiet, apiMs: 200 }).reasons, ['el servidor real tarda 200 ms en /api/version (límite 200)']);
+  assert.deepEqual(e2e.loadVerdict({ ...quiet, apiMs: 499 }).reasons, ['el servidor real tarda 499 ms en /api/version (límite 200)']);
+  assert.deepEqual(e2e.loadVerdict({ ...quiet, swapMB20s: 100 }).reasons, ['tráfico de swap 100 MB en 20 s (límite 100)']);
   assert.deepEqual(e2e.loadVerdict({ ...quiet, pressure: 2 }).reasons, ['presión de memoria 2 (aviso o crítica)']);
   // A refused connection to the live server (it is restarting) answers at once: not a load signal
   assert.equal(e2e.loadVerdict({ ...quiet, apiMs: 1, apiError: 'URLError' }).ok, true);
-  // The os.loadavg fallback only knows the load
-  assert.equal(e2e.loadVerdict({ source: 'os', load: [3, 2, 1], pressure: null, apiMs: null, swapMB20s: null }).ok, true);
-  assert.equal(e2e.loadVerdict({ source: 'os', load: [17, 2, 1], pressure: null, apiMs: null, swapMB20s: null }).ok, false);
+  // Without the logger: the load, and the pressure and swap read directly (apiMs unknown); an unread value is no reason
+  const osQuiet = { source: 'os', load: [3, 2, 1], pressure: 1, apiMs: null, swapMB20s: 0 };
+  assert.equal(e2e.loadVerdict(osQuiet).ok, true);
+  assert.equal(e2e.loadVerdict({ ...osQuiet, load: [17, 2, 1] }).ok, false);
+  assert.deepEqual(e2e.loadVerdict({ ...osQuiet, pressure: 4 }).reasons, ['presión de memoria 4 (aviso o crítica)']);
+  assert.deepEqual(e2e.loadVerdict({ ...osQuiet, swapMB20s: 1600 }).reasons, ['tráfico de swap 1600 MB en 20 s (límite 100)']);
+  assert.equal(e2e.loadVerdict({ ...osQuiet, pressure: null, swapMB20s: null }).ok, true);
+});
+
+test("E2E harness: without the logger, swap traffic is vm_stat's swap-ins plus swap-outs across the poll, else across two readings 2 s apart", async () => {
+  const e2e = await loadHarness();
+  const none = path.join(os.tmpdir(), `e2e-sin-registro-${process.pid}`);
+  // 4 KB pages: 25 600 pages are 100 MB
+  const readings: Array<{ swapins: number; swapouts: number }> = [];
+  const sleeps: number[] = [];
+  const swapState = { at: 0, counters: null };
+  const sample = (now: number) =>
+    e2e.readLoadSample(none, { now, pageSize: 4096, osLoad: () => [1, 1, 1], osPressure: () => 1, osSwap: () => readings.shift() ?? null, swapState, sleepSync: (ms: number) => sleeps.push(ms) });
+  // First sample: no previous reading, so two readings 2 s apart (12 800 pages in 2 s → 500 MB per 20 s)
+  readings.push({ swapins: 1000, swapouts: 2000 }, { swapins: 1000 + 6400, swapouts: 2000 + 6400 });
+  const t0 = 1_000_000;
+  const s1 = sample(t0);
+  assert.deepEqual([s1.swapMB20s, sleeps], [500, [2000]]);
+  assert.match(e2e.loadVerdict(s1).reasons.join(), /tráfico de swap 500 MB en 20 s/);
+  // 30 s later (waitForQuietMac's poll): the delta since the previous reading, 2560 pages in 30 s → 7 MB per 20 s
+  readings.push({ swapins: 1000 + 6400 + 2560, swapouts: 2000 + 6400 });
+  const s2 = sample(t0 + 2000 + 30_000);
+  assert.deepEqual([s2.swapMB20s, sleeps.length], [7, 1]);
+  assert.equal(e2e.loadVerdict(s2).ok, true);
+  // 5 min later the previous reading is too old for the delta: two readings again
+  readings.push({ swapins: 50_000, swapouts: 50_000 }, { swapins: 50_000, swapouts: 50_000 });
+  assert.deepEqual([sample(t0 + 5 * 60_000).swapMB20s, sleeps.length], [0, 2]);
+  // vm_stat unreadable: unknown, never a reason to wait
+  assert.equal(sample(t0 + 6 * 60_000).swapMB20s, null);
+  // The real readers on this Mac
+  if (process.platform === 'darwin') {
+    const p = e2e.osMemoryPressure();
+    assert.ok(p === null || [1, 2, 4].includes(p), `kern.memorystatus_vm_pressure_level: ${p}`);
+    const c = e2e.osSwapCounters();
+    assert.ok(c === null || (Number.isInteger(c.swapins) && Number.isInteger(c.swapouts)), `vm_stat: ${JSON.stringify(c)}`);
+  }
 });
 
 test('E2E harness: before a scenario it waits for the load to drop, says why, and stops the run after --load-wait', async () => {

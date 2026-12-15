@@ -20,8 +20,11 @@
  * background I/O, same pid, inherited by tsx's child); `nice -n 15` only where taskpolicy is missing (on this Mac nice
  * does not lower the priority). Waits are then ×3 by default (--timeout-scale). Before each scenario the harness reads
  * the load logger's last line (carga-mac/carga-YYYY-MM-DD.jsonl) and waits, up to --load-wait minutes, while the 1-min
- * load is ≥ 16, the live server takes ≥ 500 ms on /api/version, swap traffic passes 100 MB in 20 s or the memory
- * pressure is raised; each scenario's details record the load and memory at its start and end.
+ * load is ≥ 16, the live server takes ≥ 200 ms on /api/version, swap traffic reaches 100 MB in 20 s or the memory
+ * pressure is raised: heavy work starts only with load < 16, pressure 1, swap < 100 MB and apiMs < 200 (the owner's
+ * CLAUDE.md §7, INFORME.md §6 step 1). Without a fresh logger line it reads the load (os.loadavg), the memory pressure
+ * (sysctl kern.memorystatus_vm_pressure_level) and the swap traffic (vm_stat) itself. Each scenario's details record
+ * the load and memory at its start and end.
  *
  *   tsx scripts/test-sync-e2e.mjs [--data <file>] [--only a,b] [--keep] [--node <path>] [--port <n>]
  *                                 [--baseline-out <dir>] [--baseline-in <dir>] [--timeout-scale <x>]
@@ -34,7 +37,8 @@
  * background priority).
  *
  * Scenarios 18 and 19 come from review 1: the backup and undelete routes' legacy bodies (F36) and the key writers
- * on a torn data/config.json (F37, J17).
+ * on a torn data/config.json (F37, J17). Scenario 22 (unavailable-order) comes from review 3: orders on an unavailable
+ * doc wait until it is repaired (rutas-1, F04); number 21 is the integration branch's thumbnail-race.
  *
  * Exit codes: 0 every scenario passed, 1 a scenario failed, 2 refused to start (or stopped by the load: the rest
  * skipped).
@@ -62,7 +66,8 @@ const I6_UNKNOWN_CONTENTS_SHA = crypto.createHash('sha1').update('e2e i6: sha de
 const BALLAST_BYTES = 1024 * 1024;
 /**
  * tsx's parent exit after it SIGKILLed a child that did not report a relayed SIGTERM within 30 ms (128 + 15,
- * node_modules/tsx relaySignals): the child's exit listeners never ran (scenario sigterm).
+ * node_modules/tsx relaySignals): the child's exit listeners never ran (scenario sigterm: a reason to stop once more,
+ * never a pass).
  */
 const TSX_RELAY_KILL_EXIT = 143;
 /** Heavy children start at background priority (INFORME.md §6 step 3): taskpolicy -b; nice 15 only as a fallback. */
@@ -72,13 +77,26 @@ const NICE_BIN = '/usr/bin/nice';
 const LOAD_LOG_DIR = path.join(os.homedir(), 'Library', 'Application Support', 'HuellasMaster', 'carga-mac');
 const LOAD_WAIT_DEFAULT_MIN = 20;
 /**
- * Before each scenario the harness waits while any of these holds (INFORME.md §5: "esperar" thresholds; apiMs is the
- * live server's /api/version time, swap traffic is swap-ins plus swap-outs per 20 s, pressure 2 = warning, 4 = critical).
+ * Before each scenario the harness waits while any of these is reached: heavy work starts only with the 1-min load
+ * < 16, memory pressure 1, swap traffic < 100 MB in 20 s and the live server answering /api/version in < 200 ms (the
+ * owner's start rule, CLAUDE.md §7 and carga-mac/investigacion/INFORME.md §6 step 1; INFORME §5's 500 ms column is
+ * when to wait with nothing heavy running). apiMs is the live server's /api/version time, swap traffic is swap-ins
+ * plus swap-outs per 20 s, pressure 2 = warning, 4 = critical.
  */
-export const LOAD_LIMITS = Object.freeze({ load1: 16, apiMs: 500, swapMB20s: 100, pressure: 2 });
-/** A logger line older than this means the logger stopped: os.loadavg() is used instead (load only). */
+export const LOAD_LIMITS = Object.freeze({ load1: 16, apiMs: 200, swapMB20s: 100, pressure: 2 });
+/**
+ * A logger line older than this means the logger stopped (it runs until 12/29, and not after a reboot): then the load
+ * comes from os.loadavg(), the memory pressure from sysctl and the swap traffic from vm_stat (readLoadSample).
+ */
 const LOAD_SAMPLE_MAX_AGE_MS = 2 * 60 * 1000;
 const LOAD_POLL_MS = 30 * 1000;
+/**
+ * Without the logger: vm_stat's swap counters of the previous sample give the swap traffic across waitForQuietMac's
+ * poll while they are between these ages; else two readings this far apart (the sample then takes 2 s).
+ */
+const OS_SWAP_GAP_MIN_MS = 1000;
+const OS_SWAP_GAP_MAX_MS = 2 * LOAD_POLL_MS;
+const OS_SWAP_SHORT_GAP_MS = 2000;
 const UA = {
   tab: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   iphone:
@@ -423,23 +441,98 @@ function lastLineOf(file, maxBytes = 256 * 1024) {
   }
 }
 
+/** macOS's memory pressure (sysctl kern.memorystatus_vm_pressure_level: 1 normal, 2 warning, 4 critical); null unread. */
+export function osMemoryPressure() {
+  const r = spawnSync('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8' });
+  const n = Number(String(r.stdout || '').trim());
+  return r.status === 0 && Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/** vm_stat's cumulative swap-ins and swap-outs (pages since boot); null when unreadable. */
+export function osSwapCounters() {
+  const r = spawnSync('/usr/bin/vm_stat', [], { encoding: 'utf8' });
+  if (r.error || r.status !== 0) return null;
+  const count = (name) => {
+    const m = String(r.stdout || '').match(new RegExp(`^${name}:\\s+(\\d+)\\.?\\s*$`, 'm'));
+    return m ? Number(m[1]) : null;
+  };
+  const swapins = count('Swapins');
+  const swapouts = count('Swapouts');
+  return swapins === null || swapouts === null ? null : { swapins, swapouts };
+}
+
+/** Blocks the thread for `ms` (the os fallback's two vm_stat readings; readLoadSample is synchronous). */
+function sleepSyncMs(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/** The os fallback's previous vm_stat reading (readLoadSample's `swapState`). */
+const OS_SWAP_STATE = { at: 0, counters: null };
+
+/**
+ * The swap traffic without the logger, in MB per 20 s: vm_stat's swap-ins plus swap-outs since the previous sample's
+ * reading when that one is 1-60 s old (the delta across waitForQuietMac's 30 s poll), else across two readings 2 s
+ * apart. null when vm_stat cannot be read. Keeps this reading in `state` for the next sample.
+ */
+function osSwapMB20s({ now, pageSize, counters, state, sleepSync }) {
+  const cur = counters();
+  if (!cur) return null;
+  const prevAge = state.counters ? now - state.at : -1;
+  let base = null;
+  let end = cur;
+  let gapMs = 0;
+  let endAt = now;
+  if (prevAge >= OS_SWAP_GAP_MIN_MS && prevAge <= OS_SWAP_GAP_MAX_MS) {
+    base = state.counters;
+    gapMs = prevAge;
+  } else {
+    sleepSync(OS_SWAP_SHORT_GAP_MS);
+    const later = counters();
+    if (later) {
+      base = cur;
+      end = later;
+      gapMs = OS_SWAP_SHORT_GAP_MS;
+      endAt = now + OS_SWAP_SHORT_GAP_MS;
+    }
+  }
+  state.counters = end;
+  state.at = endAt;
+  if (!base || !(gapMs > 0)) return null;
+  const pages = Math.max(0, end.swapins - base.swapins) + Math.max(0, end.swapouts - base.swapouts);
+  return Math.round(((pages * pageSize) / (1024 * 1024)) * (20000 / gapMs));
+}
+
 /**
  * The newest load sample: the last line of the logger's newest carga-YYYY-MM-DD.jsonl (registrar_carga.py) when it is
- * fresh, else `os.loadavg()` (load only, `source: 'os'`). Swap traffic is swap-ins plus swap-outs, in MB per 20 s: the
- * logger's swapMB (or, from an older logger, vmDelta in pages), scaled down when the gap since its previous line was
- * longer than 20 s. apiMs: the live server's /api/version time (an error counts with the time it took). memLevel:
- * macOS's "available memory" % (recorded, not a reason to wait: it warns late).
+ * fresh. Else (`source: 'os'`) the load from `os.loadavg()`, the memory pressure from sysctl and the swap traffic from
+ * vm_stat (osSwapMB20s), as the start rule says to look without the logger. Swap traffic is swap-ins plus swap-outs, in
+ * MB per 20 s: the logger's swapMB (or, from an older logger, vmDelta in pages), scaled down when the gap since its
+ * previous line was longer than 20 s. apiMs: the live server's /api/version time (an error counts with the time it
+ * took; unknown without the logger). memLevel: macOS's "available memory" % (recorded, not a reason to wait: it warns
+ * late). `osPressure`, `osSwap`, `swapState` and `sleepSync` replace the os readers in tests.
  */
-export function readLoadSample(dir = LOAD_LOG_DIR, { now = Date.now(), pageSize = PAGE_SIZE, osLoad = () => os.loadavg(), maxAgeMs = LOAD_SAMPLE_MAX_AGE_MS } = {}) {
+export function readLoadSample(
+  dir = LOAD_LOG_DIR,
+  {
+    now = Date.now(),
+    pageSize = PAGE_SIZE,
+    osLoad = () => os.loadavg(),
+    maxAgeMs = LOAD_SAMPLE_MAX_AGE_MS,
+    osPressure = osMemoryPressure,
+    osSwap = osSwapCounters,
+    swapState = OS_SWAP_STATE,
+    sleepSync = sleepSyncMs,
+  } = {}
+) {
   const fallback = (why) => ({
     source: 'os',
     why,
     load: osLoad().map((x) => Math.round(x * 100) / 100),
-    pressure: null,
+    pressure: osPressure(),
     memLevel: null,
     apiMs: null,
     apiError: '',
-    swapMB20s: null,
+    swapMB20s: osSwapMB20s({ now, pageSize, counters: osSwap, state: swapState, sleepSync }),
     memMB: null,
     t: '',
   });
@@ -487,7 +580,10 @@ export function readLoadSample(dir = LOAD_LOG_DIR, { now = Date.now(), pageSize 
   };
 }
 
-/** Whether a scenario may start now: `reasons` lists, in Spanish, every limit the sample reaches (empty when ok). */
+/**
+ * Whether a scenario may start now: every value must stay below its limit (LOAD_LIMITS). `reasons` lists, in Spanish,
+ * every limit the sample reaches (empty when ok); an unknown value (null) is not a reason.
+ */
 export function loadVerdict(sample, limits = LOAD_LIMITS) {
   const reasons = [];
   const load1 = Number(sample?.load?.[0]);
@@ -495,7 +591,7 @@ export function loadVerdict(sample, limits = LOAD_LIMITS) {
   if (typeof sample?.apiMs === 'number' && sample.apiMs >= limits.apiMs) {
     reasons.push(`el servidor real tarda ${sample.apiMs} ms en /api/version${sample.apiError ? ` (${sample.apiError})` : ''} (límite ${limits.apiMs})`);
   }
-  if (typeof sample?.swapMB20s === 'number' && sample.swapMB20s > limits.swapMB20s) reasons.push(`tráfico de swap ${sample.swapMB20s} MB en 20 s (límite ${limits.swapMB20s})`);
+  if (typeof sample?.swapMB20s === 'number' && sample.swapMB20s >= limits.swapMB20s) reasons.push(`tráfico de swap ${sample.swapMB20s} MB en 20 s (límite ${limits.swapMB20s})`);
   if (typeof sample?.pressure === 'number' && sample.pressure >= limits.pressure) reasons.push(`presión de memoria ${sample.pressure} (aviso o crítica)`);
   return { ok: reasons.length === 0, reasons };
 }
@@ -507,7 +603,13 @@ const fmtGB = (mb) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.rou
 export function describeLoad(sample) {
   if (!sample) return 'sin datos';
   const parts = [`carga ${(sample.load || []).map((x) => Number(x).toFixed(2)).join(' / ')}`];
-  if (sample.source !== 'registro') return `${parts[0]} (os.loadavg; ${sample.why || 'sin registro de carga'})`;
+  if (sample.source !== 'registro') {
+    // Without the logger: the memory signals read directly (sysctl, vm_stat) when they could be read
+    if (typeof sample.pressure === 'number') parts.push(`presión ${sample.pressure}`);
+    if (typeof sample.swapMB20s === 'number') parts.push(`swap ${sample.swapMB20s} MB/20 s`);
+    const from = parts.length > 1 ? 'os.loadavg, sysctl y vm_stat' : 'os.loadavg';
+    return `${parts.join(', ')} (${from}; ${sample.why || 'sin registro de carga'})`;
+  }
   if (typeof sample.pressure === 'number') parts.push(`presión ${sample.pressure}`);
   if (typeof sample.memLevel === 'number') parts.push(`memoria disponible ${sample.memLevel} %`);
   if (typeof sample.swapMB20s === 'number') parts.push(`swap ${sample.swapMB20s} MB/20 s`);
@@ -1022,6 +1124,19 @@ function makeCtx(run) {
         await sleep(intervalMs);
       }
     },
+    /**
+     * Inside a scenario, the same wait for a quiet Mac as before each scenario (waitForQuietMac, up to --load-wait);
+     * a Mac that stays loaded fails the scenario. Returns the sample it goes on with.
+     */
+    async waitQuiet(what) {
+      try {
+        const r = await waitForQuietMac({ sample: h.loadSample, maxWaitMs: h.opts.loadWaitMin * 60 * 1000, log: (m) => ctx.say(m), what });
+        return r.sample;
+      } catch (err) {
+        if (err instanceof LoadTooHighError) throw new ScenarioError(`la Mac siguió cargada antes de ${what} (${err.reasons.join('; ')}): no se pudo seguir`);
+        throw err;
+      }
+    },
 
     // ── config, faults ──
     writeConfig(sync) {
@@ -1475,17 +1590,65 @@ function corruptDoc(ctx, id) {
   }
 }
 
-/** §19.5 R101 (J6): an unavailable doc keeps its last good bytes (GET, PUT, the push) and does not stop the sync. */
+/** A doc's checkpoint files (doc-store/docs/<id>.json and its .bak) and journal files, as bytes by path. */
+function docStoreBytes(ctx, id) {
+  const cpDir = path.join(ctx.paths.docStore, 'docs');
+  const jDir = path.join(ctx.paths.docStore, 'journal', enc(id));
+  const out = new Map();
+  for (const f of listFiles(cpDir)) {
+    if (f === `${enc(id)}.json` || f.startsWith(`${enc(id)}.json.`)) out.set(path.join(cpDir, f), fs.readFileSync(path.join(cpDir, f)));
+  }
+  for (const f of listFiles(jDir)) out.set(path.join(jDir, f), fs.readFileSync(path.join(jDir, f)));
+  return out;
+}
+
+/** Repairs a doc made unavailable while the server is down: its saved bytes back, any other file of it removed. */
+function restoreDocBytes(ctx, id, saved) {
+  for (const p of docStoreBytes(ctx, id).keys()) if (!saved.has(p)) fs.rmSync(p, { force: true });
+  for (const [p, bytes] of saved) {
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, bytes);
+  }
+}
+
+/** The ids /api/status.docStore reports unavailable (its list, else the boot report's), as text to search. */
+const unavailableText = (ds) => JSON.stringify(ds?.unavailable || ds?.bootReport?.unavailable || []);
+
+/** G02 (review 3): the Pages edit of the unavailable doc during its episode. */
+const PAGES_TOPIC_UNAVAILABLE = 'Pages edita el documental no disponible';
+// A real pinned comment: protectPublishMetadata drops one under 60 characters as junk (isJunkPublishMetadata)
+const PAGES_NOTE_UNAVAILABLE = 'Comentario fijado desde Pages: gracias por ver este documental, cuéntanos qué te pareció.';
+/** The answer of a folder rename that reaches test mode's stop (performMacFolderRenameCore never renames there, §18). */
+const MSG_TEST_MODE_NO_RENAME = 'Modo de prueba: no se renombran carpetas.';
+
+/**
+ * §19.5 R101 (J6), with review 3's G02 (option 2), G06 and rutas-1. An unavailable doc keeps its last good bytes (GET,
+ * PUT, the push) and does not stop the sync. In `on` a folder rename and a rename confirmation for it answer notSaved
+ * and touch nothing (rutas-1); its copy is a new available doc with its folder path (G06). A Pages edit of it during
+ * the episode is kept apart in doc-store/main-copies/ and every push carries it, while the pushes stay the Mac's own
+ * (I6): an agent's clear of another doc between two pushes survives them and a pull of the Mac's own head. After the
+ * repair (its saved bytes back) the boot merges the kept copy before it listens: the first write, to that doc itself,
+ * keeps the Pages edit in GET and in the pushed list.
+ */
 async function scUnavailable(ctx) {
-  const { ids, fake } = ctx;
+  const { ids, fake, paths } = ctx;
+  const recA = path.join(paths.docStore, 'main-copies', `${enc(ids.a)}.json`);
+  const recRel = path.relative(paths.store, recA);
+  const processedFile = path.join(paths.docStore, 'processed-commands.json');
   await ctx.start({ mode: 'on' });
   await ctx.putOk(ids.c, { title: 'Escritura antes de dañar A' });
+  // A value of B that main's head (the Mac's own push) holds: an agent clears it during the episode
+  await ctx.putOk(ids.b, { publishTitle: 'Título de B (E2E)' });
   await ctx.waitPushIdle();
+  ctx.expectEq(ctx.headDoc(ids.b)?.publishTitle, 'Título de B (E2E)', 'GitHub (fake) tiene el publishTitle de B');
   await ctx.stop();
+  // A's good bytes are kept for the repair, then A is made unavailable
+  const savedA = docStoreBytes(ctx, ids.a);
+  ctx.expect([...savedA.keys()].some((p) => path.basename(p) === `${enc(ids.a)}.json`), `no hay punto de control de ${ids.a} que guardar`);
   corruptDoc(ctx, ids.a);
   const st = await ctx.start({ mode: 'on' });
   ctx.expectEq(st.docStore?.outcome, 'on', 'outcome');
-  ctx.expect(JSON.stringify(st.docStore?.unavailable || st.docStore?.bootReport?.unavailable || []).includes(ids.a), `${ids.a} no figura como no disponible en /api/status`);
+  ctx.expect(unavailableText(st.docStore).includes(ids.a), `${ids.a} no figura como no disponible en /api/status`);
   const one = await ctx.getDoc(ids.a);
   ctx.expectEq(one.status, 200, 'GET del documental no disponible');
   ctx.expectEq(String(one.headers['x-doc-unavailable'] || ''), '1', 'cabecera X-Doc-Unavailable');
@@ -1495,12 +1658,217 @@ async function scUnavailable(ctx) {
   await ctx.waitTickSettled();
   ctx.pagesEdit(ids.b, { topic: 'Pages edita otro documental' });
   await ctx.waitFor(async () => (await ctx.getDoc(ids.b)).json?.topic === 'Pages edita otro documental', { what: 'que el servidor traiga el cambio de Pages pese al documental no disponible' });
-  const prev = fake.headCommit();
+  let prev = fake.headCommit();
   await ctx.putOk(ids.c, { title: 'El servidor sigue subiendo' });
   const pushed = await ctx.waitMacPush(prev, (list) => list.some((d) => d?.id === ids.c && d.title === 'El servidor sigue subiendo'));
-  const a = pushed.find((d) => d?.id === ids.a);
-  ctx.expectEq(a?.title, 'E2E Documental A', 'el push lleva la copia de main o los últimos bytes buenos del documental no disponible');
+  ctx.expectEq(pushed.find((d) => d?.id === ids.a)?.title, 'E2E Documental A', 'el push lleva la copia de main o los últimos bytes buenos del documental no disponible');
   ctx.expectEq(pushed.find((d) => d?.id === ids.b)?.topic, 'Pages edita otro documental', 'el push conserva el cambio de Pages');
+  await ctx.waitPushIdle();
+
+  // rutas-1: a folder rename of the unavailable doc is refused (notSaved) before any folder is touched; the same
+  // request for an available doc reaches test mode's stop (control)
+  const folderA = ctx.fixture.byId.get(ids.a).downloadFolderPath;
+  const renameA = await ctx.http('POST', '/api/system/rename-doc-folder', {
+    body: { docId: ids.a, newName: 'E2E Documental A renombrado', oldFolderPath: folderA, oldFolderName: 'E2E Documental A', commandId: 'e2e-renombrar-a' },
+  });
+  ctx.expect(
+    renameA.status === 200 && renameA.json?.ok === false && renameA.json?.notSaved === true && /no está disponible/.test(String(renameA.json?.error || '')),
+    `renombrar la carpeta del documental no disponible (rutas-1): ${renameA.status} ${truncate(renameA.text)}`
+  );
+  ctx.expect(exists(folderA) && !exists(path.join(paths.folders, 'E2E Documental A renombrado')), 'se tocó la carpeta del documental no disponible');
+  const aAfterRename = await ctx.getDoc(ids.a);
+  ctx.expect(
+    aAfterRename.status === 200 && String(aAfterRename.headers['x-doc-unavailable'] || '') === '1' && aAfterRename.json?.title === 'E2E Documental A',
+    `GET del documental no disponible tras el renombrado rechazado: ${aAfterRename.status} «${aAfterRename.json?.title}»`
+  );
+  const renameB = await ctx.http('POST', '/api/system/rename-doc-folder', {
+    body: { docId: ids.b, newName: 'E2E Documental B renombrado', oldFolderPath: ctx.fixture.byId.get(ids.b).downloadFolderPath, oldFolderName: 'E2E Documental B' },
+  });
+  ctx.expect(renameB.status === 400 && renameB.json?.error === MSG_TEST_MODE_NO_RENAME, `control: renombrar la carpeta de un documental disponible: ${renameB.status} ${truncate(renameB.text)}`);
+  // ...its rename confirmation answers notSaved and writes no ACK; an available doc's gets «all_completed» (control)
+  const confirmA = await ctx.http('POST', '/api/system/confirm-remote-rename', {
+    body: { commandId: 'e2e-confirma-a', docId: ids.a, videoName: 'E2E Documental A renombrado', mainRenamed: true, deepRenamed: true },
+  });
+  ctx.expect(confirmA.status === 200 && confirmA.json?.ok === false && confirmA.json?.notSaved === true, `confirmar el renombrado del documental no disponible (rutas-1): ${confirmA.status} ${truncate(confirmA.text)}`);
+  ctx.expect(!(await ctx.getDoc(ids.a)).json?.promptConfig?.REMOTE_RENAME_ACK_ID, 'el documental no disponible recibió REMOTE_RENAME_ACK_ID');
+  const confirmB = await ctx.http('POST', '/api/system/confirm-remote-rename', {
+    body: { commandId: 'e2e-confirma-b', docId: ids.b, videoName: 'E2E Documental B', mainRenamed: true, deepRenamed: true },
+  });
+  ctx.expect(confirmB.status === 200 && confirmB.json?.ok === true, `control: confirmar el renombrado de un documental disponible: ${confirmB.status} ${truncate(confirmB.text)}`);
+  const pcB = (await ctx.getDoc(ids.b)).json?.promptConfig || {};
+  ctx.expectEq([pcB.REMOTE_RENAME_ACK_ID, pcB.REMOTE_RENAME_ACK_STATUS], ['e2e-confirma-b', 'all_completed'], 'control: el ACK del renombrado de B');
+  // G06: the copy of the unavailable doc is made from its last good bytes, as a new available doc (never a 404) with
+  // its folder path; a rename of the copy reaches test mode's stop (the guard after it is covered by a probe, D1)
+  const dup = await ctx.http('POST', `/api/documentaries/${enc(ids.a)}/duplicate`, { body: {} });
+  ctx.expect(
+    dup.status === 200 && typeof dup.json?.id === 'string' && dup.json.id !== ids.a && !dup.json._notSaved,
+    `duplicar el documental no disponible (G06): ${dup.status} ${truncate(dup.text)}`
+  );
+  ctx.expectEq([dup.json.title, dup.json.downloadFolderPath], ['E2E Documental A (Copia)', folderA], 'G06: título y carpeta de la copia');
+  const copy = await ctx.getDoc(dup.json.id);
+  ctx.expect(copy.status === 200 && !copy.headers['x-doc-unavailable'], `G06: GET de la copia: ${copy.status}${copy.headers['x-doc-unavailable'] ? ' (no disponible)' : ''}`);
+  const renameCopy = await ctx.http('POST', '/api/system/rename-doc-folder', {
+    body: { docId: dup.json.id, newName: 'E2E Copia renombrada', oldFolderPath: folderA, oldFolderName: 'E2E Documental A' },
+  });
+  ctx.expect(renameCopy.status === 400 && renameCopy.json?.error === MSG_TEST_MODE_NO_RENAME, `renombrar la carpeta de la copia: ${renameCopy.status} ${truncate(renameCopy.text)}`);
+  ctx.expect(exists(folderA) && !exists(path.join(paths.folders, 'E2E Copia renombrada')), 'se tocó la carpeta que la copia comparte con el documental no disponible');
+  // (PersistedIdSet saves its file about 500 ms after an add)
+  await sleep(ctx.T(1000));
+  ctx.expect(!JSON.stringify(readJson(processedFile) || {}).includes('e2e-renombrar-a'), 'la orden del renombrado rechazado quedó como procesada');
+  await ctx.waitPushIdle();
+
+  // G02: a Pages edit of A during the episode is kept apart (doc-store/main-copies/); A is still served from its last good bytes
+  await ctx.waitTickSettled();
+  const pagesCommit = ctx.pagesEdit(ids.a, { topic: PAGES_TOPIC_UNAVAILABLE, pinnedComment: PAGES_NOTE_UNAVAILABLE });
+  await ctx.waitFor(async () => ((await ctx.ds()).mainCopies || []).includes(ids.a), { what: 'que el servidor guarde aparte la copia de main de A' });
+  const rec = readJson(recA);
+  ctx.expectEq(Object.keys(rec || {}).sort(), ['blob', 'commit', 'doc', 'docId', 'savedAt'], `claves de ${recRel}`);
+  ctx.expect(
+    rec.docId === ids.a && rec.commit === pagesCommit && /^[0-9a-f]{40}$/.test(String(rec.blob)) && Number.isFinite(Date.parse(rec.savedAt)),
+    `${recRel} no es la copia del commit de Pages ${pagesCommit.slice(0, 7)}: ${truncate(JSON.stringify({ ...rec, doc: undefined }))}`
+  );
+  ctx.expectEq([rec.doc?.topic, rec.doc?.pinnedComment], [PAGES_TOPIC_UNAVAILABLE, PAGES_NOTE_UNAVAILABLE], `${recRel} guarda la copia de Pages`);
+  const aDuring = await ctx.getDoc(ids.a);
+  ctx.expect(
+    aDuring.status === 200 && String(aDuring.headers['x-doc-unavailable'] || '') === '1' && aDuring.json?.topic === 'Tema E2E Documental A',
+    `GET de A durante el episodio: ${aDuring.status} «${aDuring.json?.topic}» (debían ser sus últimos bytes buenos)`
+  );
+  // Push 1 carries main's copy of A
+  prev = fake.headCommit();
+  await ctx.putOk(ids.c, { title: 'Push 1 del episodio' });
+  const p1 = await ctx.waitMacPush(prev, (list) => list.some((d) => d?.id === ids.c && d.title === 'Push 1 del episodio'));
+  ctx.expectEq(p1.find((d) => d?.id === ids.a)?.topic, PAGES_TOPIC_UNAVAILABLE, 'J6: el push lleva la copia más nueva de main de A');
+  ctx.expectEq(p1.find((d) => d?.id === ids.b)?.publishTitle, 'Título de B (E2E)', 'el push 1 lleva el publishTitle de B');
+  await ctx.waitPushIdle();
+  ctx.expectEq(readJson(recA)?.commit, pagesCommit, 'una copia igual de main no reescribe el registro guardado');
+  // An agent clears B's publishTitle between two pushes: push 2 (main's head is push 1, the Mac's own) keeps it empty
+  prev = fake.headCommit();
+  await ctx.putOk(ids.b, { publishTitle: '' }, { ua: 'agent' });
+  ctx.expectEq((await ctx.getDoc(ids.b)).json?.publishTitle, '', 'el agente vació publishTitle de B');
+  const p2 = await ctx.waitMacPush(prev, (list) => list.some((d) => d?.id === ids.b && d.publishTitle === ''), 'el push del vaciado durante el episodio');
+  ctx.expectEq(p2.find((d) => d?.id === ids.a)?.topic, PAGES_TOPIC_UNAVAILABLE, 'el push 2 lleva la copia de main de A');
+  await ctx.waitPushIdle();
+  ctx.expectEq((await ctx.getDoc(ids.b)).json?.publishTitle, '', 'el push no volvió a llenar publishTitle (I6 durante el episodio)');
+  // A pull of the Mac's own head (the pull branch the tick and the relays run; the tick is made to pull, as in i6)
+  const ownBlob = fake.fileSha('data/documentaries.json');
+  fake.setContentsSha('data/documentaries.json', I6_UNKNOWN_CONTENTS_SHA);
+  const mark = fake.requests().length;
+  let seen = 'waiting';
+  try {
+    await ctx.waitFor(() => (seen = ownHeadPullSeen(fake.requests().slice(mark), ownBlob)) !== 'waiting', {
+      timeoutMs: 20000,
+      intervalMs: 200,
+      what: 'que el reloj traiga la cabeza propia',
+    });
+  } finally {
+    fake.setContentsSha('data/documentaries.json', null);
+  }
+  ctx.expectEq(seen, 'pulled', 'el reloj trajo la cabeza propia (sin un push en medio)');
+  ctx.expectEq((await ctx.getDoc(ids.b)).json?.publishTitle, '', 'traer la cabeza propia no vuelve a llenar publishTitle durante el episodio');
+  // Push 3
+  prev = fake.headCommit();
+  await ctx.putOk(ids.c, { title: 'Push 3 del episodio' });
+  const p3 = await ctx.waitMacPush(prev, (list) => list.some((d) => d?.id === ids.c && d.title === 'Push 3 del episodio'));
+  ctx.expectEq(
+    [p3.find((d) => d?.id === ids.b)?.publishTitle, p3.find((d) => d?.id === ids.a)?.topic],
+    ['', PAGES_TOPIC_UNAVAILABLE],
+    'el push 3: publishTitle de B vacío y la copia de main de A'
+  );
+  ctx.expectEq(ctx.headDoc(ids.b)?.publishTitle, '', 'GitHub sigue con publishTitle de B vacío');
+  await ctx.waitPushIdle();
+  await ctx.stop();
+
+  // Repair: A's saved bytes back; the boot merges main's kept copy before it listens (a pull of the Pages commit)
+  restoreDocBytes(ctx, ids.a, savedA);
+  const st2 = await ctx.start({ mode: 'on' });
+  ctx.expect(!unavailableText(st2.docStore).includes(ids.a), `${ids.a} sigue no disponible tras repararlo`);
+  ctx.expectEq(st2.docStore?.mainCopies, undefined, '/api/status.docStore.mainCopies tras reparar (la copia se fusiona antes de escuchar)');
+  ctx.expect(!exists(recA), `${recRel} sigue ahí tras fusionarse`);
+  ctx.expect(
+    new RegExp(`${ids.a} vuelve a estar disponible: se fusionó su copia de main guardada \\(commit ${pagesCommit.slice(0, 7)}`).test(ctx.server.log),
+    'falta la línea «vuelve a estar disponible: se fusionó su copia de main guardada» con el commit de Pages'
+  );
+  const aRepaired = await ctx.getDoc(ids.a);
+  ctx.expect(aRepaired.status === 200 && !aRepaired.headers['x-doc-unavailable'], `GET de A tras reparar: ${aRepaired.status}${aRepaired.headers['x-doc-unavailable'] ? ' (no disponible)' : ''}`);
+  ctx.expectEq(
+    [aRepaired.json?.topic, aRepaired.json?.pinnedComment, aRepaired.json?.title],
+    [PAGES_TOPIC_UNAVAILABLE, PAGES_NOTE_UNAVAILABLE, 'E2E Documental A'],
+    'A tras reparar tiene lo que Pages cambió durante el episodio'
+  );
+  const pullLine = ctx.journalLines(ids.a).filter((l) => l?.origin?.actor === 'server:github-pull').pop();
+  ctx.expectEq([pullLine?.origin?.kind, pullLine?.origin?.commit], ['github-pages', pagesCommit], 'origen de la fusión en el diario de A (una bajada del commit de Pages)');
+  // The first write after the repair goes to A itself: GET and the push keep the Pages edit
+  prev = fake.headCommit();
+  await ctx.putOk(ids.a, { title: 'Primera escritura tras reparar' });
+  const aWritten = (await ctx.getDoc(ids.a)).json;
+  ctx.expectEq(
+    [aWritten?.title, aWritten?.topic, aWritten?.pinnedComment],
+    ['Primera escritura tras reparar', PAGES_TOPIC_UNAVAILABLE, PAGES_NOTE_UNAVAILABLE],
+    'GET de A tras la primera escritura'
+  );
+  const firstPush = await ctx.waitMacPush(prev, (list) => list.some((d) => d?.id === ids.a && d.title === 'Primera escritura tras reparar'));
+  const pushedA = firstPush.find((d) => d?.id === ids.a);
+  ctx.expectEq([pushedA?.topic, pushedA?.pinnedComment], [PAGES_TOPIC_UNAVAILABLE, PAGES_NOTE_UNAVAILABLE], 'el push tras la primera escritura conserva lo de Pages');
+  ctx.expectEq(firstPush.find((d) => d?.id === ids.b)?.publishTitle, '', 'el push tras reparar mantiene vacío publishTitle de B');
+  ctx.expectEq(ctx.headDoc(ids.a)?.topic, PAGES_TOPIC_UNAVAILABLE, 'GitHub tiene el cambio de Pages de A');
+  await ctx.waitPushIdle();
+  await ctx.stop();
+}
+
+/**
+ * Review 3 (rutas-1 and F04; the rutas fix's e2e_steps B): orders on an unavailable doc wait. A rename order and a
+ * Gemini order, stored at a paused first boot (nothing runs while paused), stay unprocessed while their docs are
+ * unavailable: the tick skips them, no folder is touched and the rename route answers notSaved. Once the docs are
+ * repaired (their saved bytes back), the tick takes both.
+ */
+async function scUnavailableOrder(ctx) {
+  const { ids, paths } = ctx;
+  const ren = ctx.run.sc.fixture.remoteRename;
+  const gem = ctx.run.sc.fixture.remoteGemini;
+  const processedFile = path.join(paths.docStore, 'processed-commands.json');
+  const processedHas = (id) => JSON.stringify(readJson(processedFile) || {}).includes(id);
+  const renameDoc = ctx.fixture.byId.get(ids.rename);
+  const renamedFolder = path.join(paths.folders, 'E2E Renombrada');
+  const folderUntouched = () => exists(renameDoc.downloadFolderPath) && !exists(renamedFolder);
+  // A paused first boot: the store holds both orders and the tick takes neither
+  await ctx.start({ mode: 'on', storeWrites: 'paused' });
+  await ctx.waitTickSettled();
+  await ctx.stop();
+  ctx.expect(!processedHas(ren) && !processedHas(gem), 'una orden remota se procesó durante la pausa');
+  const saved = new Map([ids.rename, ids.gemini].map((id) => [id, docStoreBytes(ctx, id)]));
+  for (const id of saved.keys()) corruptDoc(ctx, id);
+  // Writes accepted, both docs unavailable: several ticks take neither order
+  const st = await ctx.start({ mode: 'on' });
+  for (const id of saved.keys()) ctx.expect(unavailableText(st.docStore).includes(id), `${id} no figura como no disponible en /api/status`);
+  await ctx.waitTickSettled();
+  await sleep(ctx.T(10000));
+  ctx.expect(!processedHas(ren), 'la orden de renombrar de un documental no disponible se tomó (F04)');
+  ctx.expect(!processedHas(gem) && !new RegExp(`Encolado ${gem}`).test(ctx.server.log), 'la orden de Gemini de un documental no disponible se tomó (F04: sin guardar su estado)');
+  ctx.expect(folderUntouched(), 'se tocó la carpeta del documental no disponible');
+  ctx.expect(!(await ctx.getDoc(ids.rename)).json?.promptConfig?.REMOTE_RENAME_ACK_ID, 'el documental no disponible recibió REMOTE_RENAME_ACK_ID');
+  ctx.expect(!(await ctx.getDoc(ids.gemini)).json?.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID, 'el documental no disponible recibió REMOTE_GEMINI_STAGE_ACK_ID');
+  // The order's rename through the route: notSaved, nothing touched, not processed
+  const route = await ctx.http('POST', '/api/system/rename-doc-folder', {
+    body: { docId: ids.rename, newName: 'E2E Renombrada', oldFolderPath: renameDoc.downloadFolderPath, oldFolderName: 'E2E Renombrar', commandId: ren },
+  });
+  ctx.expect(
+    route.status === 200 && route.json?.ok === false && route.json?.notSaved === true && /no está disponible/.test(String(route.json?.error || '')),
+    `renombrar por la ruta la carpeta del documental no disponible: ${route.status} ${truncate(route.text)}`
+  );
+  await sleep(ctx.T(1000));
+  ctx.expect(!processedHas(ren) && folderUntouched(), 'la ruta tocó la carpeta o dio la orden por procesada');
+  await ctx.waitPushIdle();
+  await ctx.stop();
+  // Repaired: the tick takes both orders
+  for (const [id, bytes] of saved) restoreDocBytes(ctx, id, bytes);
+  const st2 = await ctx.start({ mode: 'on' });
+  for (const id of saved.keys()) ctx.expect(!unavailableText(st2.docStore).includes(id), `${id} sigue no disponible tras repararlo`);
+  await ctx.waitFor(() => processedHas(ren), { what: 'que la orden de renombrar se tome tras reparar el documental' });
+  await ctx.waitFor(async () => (await ctx.getDoc(ids.gemini)).json?.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID === gem, {
+    what: 'que la orden de Gemini se tome tras reparar el documental',
+  });
+  ctx.expect(folderUntouched(), 'la carpeta del documental cambió (el modo de prueba nunca renombra)');
+  await ctx.waitPushIdle();
   await ctx.stop();
 }
 
@@ -1570,43 +1938,150 @@ async function scRollback(ctx) {
   await ctx.stop();
 }
 
-/** §19.7 pause (J10, J13, J15, J18). */
+/** The times of the fake's Contents reads after `fromMs`: each is the start of a 4.5 s tick (its order loop follows). */
+const tickReadsAfter = (fake, fromMs) =>
+  fake
+    .requests()
+    .filter((r) => r.method === 'GET' && /\/contents\/data$/.test(r.path) && r.at > fromMs)
+    .map((r) => r.at);
+
+/**
+ * §19.7 pause (J10, J13, J15, J18), with review 3's G01 (the editor's 9:16 recipe is saved while paused: it is not a
+ * documentaries write, and the editor caches any recipe answered ok) and G05 (pauseBurstDuplicate). The recipe lands
+ * in this worktree's git-ignored data/viral-clips/masters/ and is deleted at the end.
+ */
 async function scPause(ctx) {
   const { ids, paths } = ctx;
   const gem = ctx.run.sc.fixture.remoteGemini;
   const ren = ctx.run.sc.fixture.remoteRename;
   const processedFile = path.join(paths.docStore, 'processed-commands.json');
   const renameDoc = ctx.fixture.byId.get(ids.rename);
-  const st = await ctx.start({ mode: 'on', storeWrites: 'paused' });
-  if (st.docStore?.paused !== undefined) ctx.expect(truthyState(st.docStore.paused), '/api/status.docStore.paused no indica la pausa');
-  await ctx.waitTickSettled();
-  await sleep(ctx.T(10000));
-  const processed = JSON.stringify(readJson(processedFile) || {});
-  ctx.expect(!processed.includes(gem) && !processed.includes(ren), 'una orden remota se marcó como procesada durante la pausa');
-  ctx.expect(exists(renameDoc.downloadFolderPath), 'la carpeta del documental se tocó durante la pausa');
-  ctx.expect(!exists(path.join(paths.folders, 'E2E Renombrada')), 'se renombró una carpeta durante la pausa');
-  ctx.expect(!(await ctx.getDoc(ids.gemini)).json?.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID, 'la orden de Gemini se ejecutó durante la pausa');
-  const put = await ctx.putDoc(ids.a, { title: 'Cambio durante la pausa' });
-  ctx.expect(put.status === 200 && put.json?._notSaved === true, `PUT en pausa: ${put.status} ${truncate(put.text)}`);
-  const created = await ctx.http('POST', '/api/documentaries', { body: { title: 'Creado en pausa' } });
-  ctx.expect(created.status === 200 && created.json?._notSaved === true && typeof created.json?.id === 'string', `crear en pausa: ${created.status} ${truncate(created.text)}`);
-  const dup = await ctx.http('POST', `/api/documentaries/${ids.b}/duplicate`, { body: {} });
-  ctx.expect(dup.status === 200 && dup.json?._notSaved === true && dup.json?.id && dup.json.id !== ids.b, `duplicar en pausa: ${dup.status} ${truncate(dup.text)}`);
-  const del = await ctx.http('DELETE', `/api/documentaries/${enc(ids.c)}`);
-  ctx.expect(del.status === 200 && del.json?.success === true, `borrar en pausa: ${del.status} ${truncate(del.text)}`);
-  ctx.expectEq((await ctx.getDoc(ids.c)).status, 404, 'GET de un documental borrado en pausa');
-  ctx.expect(!((await ctx.cloudSync()).json?.documentaries || []).some((d) => d?.id === ids.c), '/api/cloud/sync sigue mostrando el documental borrado');
-  const thumb = await ctx.http('POST', '/api/gemini-web/save-captured-thumbnail', { body: { docId: ids.a, option: 'A', imageDataUrl: TINY_PNG } });
-  ctx.expect(thumb.json?.ok === false && thumb.json?.notSaved === true, `save-captured-thumbnail en pausa: ${thumb.status} ${truncate(thumb.text)}`);
-  // Unpause: the delete is journaled, the next PUT commits, the Gemini order runs.
-  ctx.writeConfig({ docStore: 'on', storeWrites: 'on', githubPush: true });
+  const recipeFile = path.join(ROOT, 'data', 'viral-clips', 'masters', `${ids.a.replace(/[^a-zA-Z0-9_-]+/g, '_')}_9x16_receta.json`);
+  fs.rmSync(recipeFile, { force: true });
+  try {
+    const st = await ctx.start({ mode: 'on', storeWrites: 'paused' });
+    if (st.docStore?.paused !== undefined) ctx.expect(truthyState(st.docStore.paused), '/api/status.docStore.paused no indica la pausa');
+    await ctx.waitTickSettled();
+    await sleep(ctx.T(10000));
+    const processed = JSON.stringify(readJson(processedFile) || {});
+    ctx.expect(!processed.includes(gem) && !processed.includes(ren), 'una orden remota se marcó como procesada durante la pausa');
+    ctx.expect(exists(renameDoc.downloadFolderPath), 'la carpeta del documental se tocó durante la pausa');
+    ctx.expect(!exists(path.join(paths.folders, 'E2E Renombrada')), 'se renombró una carpeta durante la pausa');
+    ctx.expect(!(await ctx.getDoc(ids.gemini)).json?.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID, 'la orden de Gemini se ejecutó durante la pausa');
+    const put = await ctx.putDoc(ids.a, { title: 'Cambio durante la pausa' });
+    ctx.expect(put.status === 200 && put.json?._notSaved === true, `PUT en pausa: ${put.status} ${truncate(put.text)}`);
+    const created = await ctx.http('POST', '/api/documentaries', { body: { title: 'Creado en pausa' } });
+    ctx.expect(created.status === 200 && created.json?._notSaved === true && typeof created.json?.id === 'string', `crear en pausa: ${created.status} ${truncate(created.text)}`);
+    const dup = await ctx.http('POST', `/api/documentaries/${ids.b}/duplicate`, { body: {} });
+    ctx.expect(dup.status === 200 && dup.json?._notSaved === true && dup.json?.id && dup.json.id !== ids.b, `duplicar en pausa: ${dup.status} ${truncate(dup.text)}`);
+    const del = await ctx.http('DELETE', `/api/documentaries/${enc(ids.c)}`);
+    ctx.expect(del.status === 200 && del.json?.success === true, `borrar en pausa: ${del.status} ${truncate(del.text)}`);
+    ctx.expectEq((await ctx.getDoc(ids.c)).status, 404, 'GET de un documental borrado en pausa');
+    ctx.expect(!((await ctx.cloudSync()).json?.documentaries || []).some((d) => d?.id === ids.c), '/api/cloud/sync sigue mostrando el documental borrado');
+    const thumb = await ctx.http('POST', '/api/gemini-web/save-captured-thumbnail', { body: { docId: ids.a, option: 'A', imageDataUrl: TINY_PNG } });
+    ctx.expect(thumb.json?.ok === false && thumb.json?.notSaved === true, `save-captured-thumbnail en pausa: ${thumb.status} ${truncate(thumb.text)}`);
+    // G01: the 9:16 recipe is saved while paused
+    const recipe = await ctx.http('POST', '/api/viral-clips/master-recipe', {
+      body: { docId: ids.a, body: { clips: [{ id: 'e2e-clip-1', clipNumber: 1, startSec: 0, durationSec: 8, videoUrl: '/e2e.mp4' }] } },
+    });
+    ctx.expect(recipe.status === 200 && recipe.json?.ok === true, `master-recipe en pausa: ${recipe.status} ${truncate(recipe.text)}`);
+    ctx.expectEq(recipe.json?.changed, true, 'G01: la receta 9:16 se guarda (changed) con las escrituras en pausa');
+    ctx.expect(exists(recipeFile), `G01: falta el archivo de la receta (${path.relative(ROOT, recipeFile)})`);
+    // Unpause: the delete is journaled, the next PUT commits, the Gemini order runs.
+    ctx.writeConfig({ docStore: 'on', storeWrites: 'on', githubPush: true });
+    await sleep(300);
+    await ctx.status();
+    await ctx.waitFor(() => ctx.hasDeleteJournaled(ids.c), { timeoutMs: 15000, what: 'el borrado anotado en el diario al quitar la pausa' });
+    await ctx.putOk(ids.a, { title: 'Cambio tras la pausa' });
+    await ctx.waitFor(async () => (await ctx.getDoc(ids.gemini)).json?.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID === gem, { what: 'que la orden de Gemini se procese al quitar la pausa' });
+    await ctx.waitPushIdle();
+    await pauseBurstDuplicate(ctx);
+    await ctx.waitPushIdle();
+    await ctx.stop();
+  } finally {
+    fs.rmSync(recipeFile, { force: true });
+  }
+}
+
+/**
+ * G05 (rutas-2), in scenario pause: a burst duplicate stored just before a pause is dropped within its 15 s, never run
+ * later. A stage-101 order X runs (its tick stamps the 15 s burst guard of doc, stage and option); right after the next
+ * tick, a duplicate Y (new commandId, same doc, stage and option) is stored and writes are paused (nothing can be stored
+ * while paused, so Y goes first). The paused tick inside X's 15 s must count Y as processed without saving its ACK id;
+ * once writes are back after the 15 s, Y must never run (X keeps the ACK). Without a tick inside the 15 s (a starved
+ * server) the check cannot be made: a note, never a pass of a false claim.
+ */
+async function pauseBurstDuplicate(ctx) {
+  const { ids, paths, fake } = ctx;
+  const processedFile = path.join(paths.docStore, 'processed-commands.json');
+  const processedHas = (id) => JSON.stringify(readJson(processedFile) || {}).includes(id);
+  const stamp = Date.now();
+  const X = `e2e-rafaga-x-${stamp}`;
+  const Y = `e2e-rafaga-y-${stamp}`;
+  const order = (commandId) =>
+    JSON.stringify({ commandId, docId: ids.b, prompt: 'Prueba E2E: etapa 101 en ráfaga (no se envía a ningún sitio).', stageNumber: 101, requestedAt: Date.now() });
+  const pcB = async () => (await ctx.getDoc(ids.b)).json?.promptConfig || {};
+  const setPause = async (paused) => {
+    ctx.writeConfig({ docStore: 'on', storeWrites: paused ? 'paused' : 'on', githubPush: true });
+    ctx.expectEq(truthyState((await ctx.ds()).paused), paused, `/api/status.docStore.paused tras ${paused ? 'pausar' : 'quitar la pausa'} (ráfaga)`);
+  };
+  // X runs; the guard's stamp is between X's PUT and the moment X shows as running
+  const tPutX = Date.now();
+  await ctx.putOk(ids.b, { promptConfig: { ...(await pcB()), REMOTE_GEMINI_STAGE_COMMAND_JSON: order(X) } });
+  await ctx.waitFor(
+    async () => {
+      const pc = await pcB();
+      return pc.REMOTE_GEMINI_STAGE_ACK_ID === X && pc.REMOTE_GEMINI_STAGE_STATUS === 'running';
+    },
+    { what: 'que el reloj encole la orden X (etapa 101)' }
+  );
+  const tRunSeen = Date.now();
+  // Right after a tick's Contents read (its order loop runs at once), Y is stored and writes paused before the next one
+  const mark = Date.now();
+  await ctx.waitFor(() => tickReadsAfter(fake, mark).length > 0, { timeoutMs: 15000, intervalMs: 100, what: 'una vuelta del reloj de 4,5 s' });
   await sleep(300);
-  await ctx.status();
-  await ctx.waitFor(() => ctx.hasDeleteJournaled(ids.c), { timeoutMs: 15000, what: 'el borrado anotado en el diario al quitar la pausa' });
-  await ctx.putOk(ids.a, { title: 'Cambio tras la pausa' });
-  await ctx.waitFor(async () => (await ctx.getDoc(ids.gemini)).json?.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID === gem, { what: 'que la orden de Gemini se procese al quitar la pausa' });
-  await ctx.waitPushIdle();
-  await ctx.stop();
+  const tDeliver = Date.now();
+  await ctx.putOk(ids.b, { promptConfig: { ...(await pcB()), REMOTE_GEMINI_STAGE_COMMAND_JSON: order(Y) } });
+  await setPause(true);
+  const tPaused = Date.now();
+  if ((await pcB()).REMOTE_GEMINI_STAGE_ACK_ID === Y) {
+    // The tick saw Y before the pause took effect: a duplicate dropped with writes accepted, not G05's case
+    ctx.note(`G05 sin comprobar: el reloj vio el duplicado ${fmtSec(tPaused - tDeliver)} después de guardarlo, antes de la pausa`);
+    await setPause(false);
+    return;
+  }
+  // The paused tick inside X's 15 s counts Y as processed (its ACK id is not even tried while paused)
+  const windowEnd = tPutX + 15000;
+  let dropped = true;
+  try {
+    await ctx.waitFor(() => processedHas(Y), { timeoutMs: 20000, intervalMs: 250, what: 'el duplicado Y marcado como procesado en pausa (G05)' });
+  } catch (err) {
+    if (!(err instanceof ScenarioError)) throw err;
+    // A tick that read Contents after the pause and well before the earliest end of X's 15 s ran its loop inside them
+    const inside = tickReadsAfter(fake, tPaused).filter((at) => at < windowEnd - 500);
+    if (inside.length) {
+      throw new ScenarioError(
+        `G05: el duplicado Y no se dio por procesado en pausa aunque el reloj pasó ${inside.length} vez/veces dentro de los 15 s de X (a los ${inside.map((at) => fmtSec(at - tPutX)).join(', ')} del PUT de X): al quitar la pausa correría como una orden nueva`
+      );
+    }
+    ctx.note(`G05 sin comprobar: ninguna vuelta del reloj entre la pausa y los 15 s de X (${describeLoad(ctx.run.h.loadSample())})`);
+    dropped = false;
+  }
+  if (dropped) {
+    ctx.expect(new RegExp(`Ignorado duplicado en ráfaga ${Y}`).test(ctx.server.log), 'G05: falta la línea «Ignorado duplicado en ráfaga» del duplicado Y');
+    ctx.expectEq((await pcB()).REMOTE_GEMINI_STAGE_ACK_ID, X, 'G05: en pausa no se guarda el ACK del duplicado');
+  }
+  // Past the latest end of X's 15 s, writes back: Y must never run (a Y left unprocessed would run now as a new order)
+  const resumeAt = tRunSeen + 15000 + 1000;
+  if (Date.now() < resumeAt) await sleep(resumeAt - Date.now());
+  await setPause(false);
+  if (!dropped) return;
+  const mark2 = Date.now();
+  await ctx.waitFor(() => tickReadsAfter(fake, mark2).length >= 2, { timeoutMs: 20000, intervalMs: 200, what: 'dos vueltas del reloj tras quitar la pausa' });
+  await sleep(500);
+  ctx.expectEq((await pcB()).REMOTE_GEMINI_STAGE_ACK_ID, X, 'G05: el duplicado Y se ejecutó como una orden nueva al quitar la pausa');
+  ctx.expect(!new RegExp(`Encolado ${Y}`).test(ctx.server.log), 'G05: el registro dice «Encolado» para el duplicado Y');
+  ctx.expect(processedHas(Y), 'G05: el duplicado Y ya no figura como procesado');
 }
 
 /** §19.8 degraded and full disk (J2, J4). */
@@ -1652,9 +2127,16 @@ async function scDiskFaults(ctx) {
   await ctx.stop();
 }
 
-/** §19.9 an external edit of data/live is quarantined in foreign/ within 12 s and the projection rewritten. */
+/**
+ * §19.9 an external edit of data/live is quarantined in foreign/ within 12 s and the projection rewritten. The 12 s
+ * come from fixed server timers (the 2 s poll and the 10 s settle), so the limit is never scaled with --timeout-scale
+ * (pruebas-3): 12 s, plus 2 s for one more poll at the settle's edge, plus a bounded allowance for background priority
+ * (T(1 s) − 1 s: 0 s at ×1, 2 s at ×3). A quarantine past 12 s that stays within the limit gets a note naming the load.
+ */
 async function scExternalEdit(ctx) {
   const { ids, paths } = ctx;
+  const slackMs = Math.max(0, ctx.T(1000) - 1000);
+  const limitMs = 12000 + 2000 + slackMs;
   await ctx.start({ mode: 'on' });
   await ctx.waitFor(() => exists(paths.live), { timeoutMs: 15000, what: 'data/live' });
   await sleep(ctx.T(2500));
@@ -1664,14 +2146,17 @@ async function scExternalEdit(ctx) {
   a.title = 'Edición externa que no debe entrar';
   const t0 = Date.now();
   fs.writeFileSync(paths.live, JSON.stringify(list, null, 2));
+  // The wait outlasts the limit, so a slow quarantine reports the time it took instead of a timeout
   await ctx.waitFor(() => ctx.foreignFiles().length > before && !(readText(paths.live) || '').includes('Edición externa que no debe entrar'), {
-    timeoutMs: 15000,
+    timeoutMs: limitMs + 5000,
     intervalMs: 250,
     what: 'la copia en foreign/ y data/live reescrito',
   });
   const took = Date.now() - t0;
-  ctx.say(`cuarentena en ${fmtSec(took)}`);
-  ctx.expect(took <= ctx.T(12000) + 1000, `la cuarentena tardó ${fmtSec(took)} (más de 12 s)`);
+  const limitText = `12 s del diseño + 2 s de un sondeo más${slackMs ? ` + ${fmtSec(slackMs)} por la prioridad de fondo` : ''} = ${fmtSec(limitMs)}`;
+  ctx.say(`cuarentena en ${fmtSec(took)} (límite ${limitText})`);
+  ctx.expect(took <= limitMs, `la cuarentena tardó ${fmtSec(took)}: más que el límite (${limitText})`);
+  if (took > 12000) ctx.note(`la cuarentena tardó ${fmtSec(took)}, más de los 12 s del diseño (dentro del límite: ${limitText}); ${describeLoad(ctx.run.h.loadSample())}`);
   ctx.expectEq((await ctx.getDoc(ids.a)).json?.title, 'E2E Documental A', 'el documental no cambió');
   await ctx.stop();
 }
@@ -1682,69 +2167,117 @@ async function scExternalEdit(ctx) {
  * holds with or without the flush (the boot replays the journal and accepts the old data/live as a ring entry), so
  * the flush is checked on disk before the restart.
  *
- * Exit 143 is the one exception: tsx's parent relays SIGTERM and, when its child does not report the signal within
- * 30 ms (a child starved at background priority on a loaded Mac), SIGKILLs it and exits 128 + 15
- * (node_modules/tsx relaySignals). The exit listeners never ran, so there is no flush to check: the restart must then
- * recover everything from the journal (data/live rewritten, never quarantined; revs; the owner lock taken over), and
- * a note names the load. Any other exit without the flush line fails: a missing flush is a real bug.
+ * Exit 143 (pruebas-1): tsx's parent relays SIGTERM and, when its child does not report the signal within 30 ms,
+ * SIGKILLs it and exits 128 + 15 (node_modules/tsx relaySignals): the exit listeners never ran. A child starved at
+ * background priority does that now and then; a listener prepended before tsx's hidden handler does it every time (design
+ * §11: the regression this scenario guards). So a 143 is a reason to stop once more, never a pass: a note names the load
+ * sample, the restart must recover everything from the journal (data/live rewritten, never quarantined; revs; the owner
+ * lock taken over), and after a wait for a quiet Mac a fresh PUT and a second SIGTERM must pass every check above. A
+ * second 143 in a row fails. The scenario's final stop follows the same rule.
  */
 async function scSigterm(ctx) {
   const { ids, paths } = ctx;
-  await ctx.start({ mode: 'on' });
-  await ctx.putOk(ids.a, { title: 'Antes de apagar' });
-  // Stopped at once (no request in between): the projection (1 s) and checkpoint (2 s) debounces have not run, so
-  // only the shutdown flush can put the change into data/live and the doc's checkpoint.
   const checkpointFile = path.join(paths.docStore, 'docs', `${enc(ids.a)}.json`);
   const ownerFile = path.join(paths.docStore, 'OWNER.json');
-  const liveHasEdit = () => (readText(paths.live) || '').includes('Antes de apagar');
-  const liveBefore = liveHasEdit();
-  const checkpointBefore = readJson(checkpointFile)?.rev;
-  const logBefore = ctx.server.log.length;
-  const s = ctx.server;
-  const res = await ctx.stop();
-  await Promise.race([s.closed, sleep(5000)]);
-  // The revs the store had at the stop: each doc's newest journal line (the journal is written before every answer;
+  const liveHas = (title) => (readText(paths.live) || '').includes(title);
+  /** The title of the last PUT: what GET must show after every restart. */
+  let lastTitle = '';
+  // The revs the store had at a stop: each doc's newest journal line (the journal is written before every answer;
   // post-boot commits such as a GitHub merge can move other docs' revs while the server runs).
-  const revs = {};
-  for (const id of [ids.a, ids.b, ids.c]) revs[id] = Math.max(0, ...ctx.journalLines(id).map((l) => Number(l?.rev) || 0));
-  ctx.expect(revs[ids.a] > 0, 'el diario no tiene la línea del PUT');
-  ctx.say(`antes de SIGTERM: data/live ${liveBefore ? 'ya tenía' : 'sin'} el cambio, checkpoint rev ${checkpointBefore} (rev del PUT ${revs[ids.a]})`);
-  const shutdownLog = s.log.slice(logBefore);
-  const flushLine = /\[DocStore\] guardado al apagar \(código/.test(shutdownLog);
-  ctx.expect(!/guardado al apagar falló/.test(shutdownLog), `el guardado al apagar falló:\n${truncate(shutdownLog.slice(-600), 600)}`);
-  if (res?.code === TSX_RELAY_KILL_EXIT) {
+  const journalRevs = () => Object.fromEntries([ids.a, ids.b, ids.c].map((id) => [id, Math.max(0, ...ctx.journalLines(id).map((l) => Number(l?.rev) || 0))]));
+  /** SIGTERM to the tsx parent and what the stop left: its exit, the flush line, the revs, OWNER.json. */
+  const stopNow = async (before = {}) => {
+    const logBefore = ctx.server.log.length;
+    const s = ctx.server;
+    const res = await ctx.stop();
+    await Promise.race([s.closed, sleep(5000)]);
+    const shutdownLog = s.log.slice(logBefore);
+    ctx.expect(!/guardado al apagar falló/.test(shutdownLog), `el guardado al apagar falló:\n${truncate(shutdownLog.slice(-600), 600)}`);
+    return {
+      ...before,
+      res,
+      killed: res?.code === TSX_RELAY_KILL_EXIT,
+      flushLine: /\[DocStore\] guardado al apagar \(código/.test(shutdownLog),
+      revs: journalRevs(),
+      owner: readJson(ownerFile),
+    };
+  };
+  /**
+   * A PUT, then SIGTERM at once (no request in between): the projection (1 s) and checkpoint (2 s) debounces have not
+   * run, so only the shutdown flush can put the change into data/live and the doc's checkpoint.
+   */
+  const putAndStop = async (title) => {
+    lastTitle = title;
+    await ctx.putOk(ids.a, { title });
+    const stop = await stopNow({ title, liveBefore: liveHas(title), checkpointBefore: readJson(checkpointFile)?.rev });
+    ctx.expect(stop.revs[ids.a] > 0, 'el diario no tiene la línea del PUT');
+    ctx.say(`antes de SIGTERM: data/live ${stop.liveBefore ? 'ya tenía' : 'sin'} el cambio, checkpoint rev ${stop.checkpointBefore} (rev del PUT ${stop.revs[ids.a]})`);
+    return stop;
+  };
+  /** F33 and §19.10 on disk, before any restart: the flush line, data/live and the checkpoint written, OWNER.json released. */
+  const expectFlushed = (stop) => {
+    ctx.expect(stop.flushLine, `falta la línea «[DocStore] guardado al apagar» en el registro (salida ${stop.res?.code ?? stop.res?.signal})`);
+    if (stop.liveBefore) ctx.note('data/live ya tenía el cambio antes de SIGTERM (el guardado diferido ganó): no se distingue del guardado al apagar');
+    else ctx.expect(liveHas(stop.title), 'el guardado al apagar no escribió data/live (sigue sin el cambio)');
+    if (stop.checkpointBefore === stop.revs[ids.a]) ctx.note('el checkpoint ya tenía el rev nuevo antes de SIGTERM: no se distingue del guardado al apagar');
+    else ctx.expectEq(readJson(checkpointFile)?.rev, stop.revs[ids.a], 'rev del checkpoint del documental tras el guardado al apagar');
+    ctx.expect(!stop.owner, 'OWNER.json no se liberó al apagar');
+  };
+  /** Exit 143: a note whose cause comes from the load sample, then the wait for a quiet Mac before the stop is repeated. */
+  const afterRelayKill = async (which) => {
+    const sample = ctx.run.h.loadSample();
+    const v = loadVerdict(sample);
     ctx.note(
-      `tsx paró el servidor con SIGKILL antes del guardado al apagar (salida ${TSX_RELAY_KILL_EXIT}: no avisó de la señal en 30 ms, sin CPU con prioridad de fondo${flushLine ? '; la línea del guardado salió igualmente' : ''}); ${describeLoad(ctx.run.h.loadSample())}. Se comprueba la recuperación al reiniciar`
+      `${which}: salida ${TSX_RELAY_KILL_EXIT} (tsx mató el servidor con SIGKILL porque no avisó de la señal en 30 ms; no hubo guardado al apagar) ` +
+        (v.ok
+          ? `con la Mac tranquila (${describeLoad(sample)}): la carga no lo explica`
+          : `con la Mac cargada (${v.reasons.join('; ')}): el servidor, con prioridad de fondo, pudo quedarse sin CPU`) +
+        '. Se comprueba la recuperación al reiniciar y se repite la parada con un PUT nuevo: otra salida 143 seguida falla'
     );
-    const ownerBefore = readJson(ownerFile);
+    await ctx.waitQuiet(`repetir ${which}`);
+  };
+  /** The restart: projection, revs, title; after tsx's SIGKILL, data/live rebuilt from the journal and the dead owner's lock taken over. */
+  const restartAndCheck = async (stop) => {
     const st = await ctx.start({ mode: 'on' });
     const projection = st.docStore?.bootReport?.projection;
-    ctx.expect(projection === 'ok' || projection === 'rewritten', `bootReport.projection tras el SIGKILL de tsx: ${projection} (debía ser ok o rewritten, nunca quarantined)`);
-    ctx.expect(liveHasEdit(), 'tras el SIGKILL de tsx, el arranque no reescribió data/live con el cambio del PUT (el diario lo tenía)');
-    for (const [id, rev] of Object.entries(revs)) ctx.expectEq(await ctx.revOf(id), rev, `rev de ${id} tras reiniciar`);
-    ctx.expectEq((await ctx.getDoc(ids.a)).json?.title, 'Antes de apagar', 'el cambio sigue tras reiniciar');
-    if (ownerBefore?.pid) {
+    if (stop.killed) {
+      ctx.expect(projection === 'ok' || projection === 'rewritten', `bootReport.projection tras el SIGKILL de tsx: ${projection} (debía ser ok o rewritten, nunca quarantined)`);
+      ctx.expect(liveHas(lastTitle), 'tras el SIGKILL de tsx, el arranque no reescribió data/live con el cambio del PUT (el diario lo tenía)');
+    } else ctx.expectEq(projection, 'ok', 'bootReport.projection tras SIGTERM');
+    for (const [id, rev] of Object.entries(stop.revs)) ctx.expectEq(await ctx.revOf(id), rev, `rev de ${id} tras reiniciar`);
+    ctx.expectEq((await ctx.getDoc(ids.a)).json?.title, lastTitle, 'el cambio sigue tras reiniciar');
+    if (!stop.killed) return;
+    if (stop.owner?.pid) {
       ctx.expect(
-        new RegExp(`dueño anterior del almacén \\(pid ${ownerBefore.pid},[^\\n]*se toma el relevo`).test(ctx.server.log),
-        `el arranque no tomó el relevo del OWNER.json que dejó el servidor muerto (pid ${ownerBefore.pid})`
+        new RegExp(`dueño anterior del almacén \\(pid ${stop.owner.pid},[^\\n]*se toma el relevo`).test(ctx.server.log),
+        `el arranque no tomó el relevo del OWNER.json que dejó el servidor muerto (pid ${stop.owner.pid})`
       );
     } else ctx.note('OWNER.json ya no estaba tras el SIGKILL (el servidor llegó a soltarlo)');
     const ownerNow = readJson(ownerFile);
-    ctx.expect(ownerNow?.pid && ownerNow.pid !== ownerBefore?.pid && ownerNow.codePhase, 'OWNER.json no nombra al servidor que arrancó después');
-    await ctx.stop();
-    return;
+    ctx.expect(ownerNow?.pid && ownerNow.pid !== stop.owner?.pid && ownerNow.codePhase, 'OWNER.json no nombra al servidor que arrancó después');
+  };
+  const twice = (which) =>
+    `${which} volvió a salir con ${TSX_RELAY_KILL_EXIT} (tsx mató otra vez el servidor sin el guardado al apagar): dos seguidas son lo que deja un oyente de SIGTERM antepuesto al aviso de tsx (diseño §11)`;
+
+  await ctx.start({ mode: 'on' });
+  let stop = await putAndStop('Antes de apagar');
+  if (stop.killed) {
+    await afterRelayKill('la parada');
+    await restartAndCheck(stop);
+    stop = await putAndStop('Antes de apagar (segundo SIGTERM)');
+    ctx.expect(!stop.killed, twice('La parada repetida'));
   }
-  ctx.expect(flushLine, `falta la línea «[DocStore] guardado al apagar» en el registro (salida ${res?.code ?? res?.signal})`);
-  if (liveBefore) ctx.note('data/live ya tenía el cambio antes de SIGTERM (el guardado diferido ganó): no se distingue del guardado al apagar');
-  else ctx.expect(liveHasEdit(), 'el guardado al apagar no escribió data/live (sigue sin el cambio)');
-  if (checkpointBefore === revs[ids.a]) ctx.note('el checkpoint ya tenía el rev nuevo antes de SIGTERM: no se distingue del guardado al apagar');
-  else ctx.expectEq(readJson(checkpointFile)?.rev, revs[ids.a], 'rev del checkpoint del documental tras el guardado al apagar');
-  ctx.expect(!exists(path.join(paths.docStore, 'OWNER.json')), 'OWNER.json no se liberó al apagar');
-  const st = await ctx.start({ mode: 'on' });
-  ctx.expectEq(st.docStore?.bootReport?.projection, 'ok', 'bootReport.projection tras SIGTERM');
-  for (const [id, rev] of Object.entries(revs)) ctx.expectEq(await ctx.revOf(id), rev, `rev de ${id} tras reiniciar`);
-  ctx.expectEq((await ctx.getDoc(ids.a)).json?.title, 'Antes de apagar', 'el cambio sigue tras reiniciar');
-  await ctx.stop();
+  expectFlushed(stop);
+  await restartAndCheck(stop);
+  // The final stop, by the same rule: a 143 is checked on the restart and stopped again with a fresh PUT
+  const finalStop = await stopNow();
+  if (finalStop.killed) {
+    await afterRelayKill('la parada final');
+    await restartAndCheck(finalStop);
+    const again = await putAndStop('Antes de apagar (parada final repetida)');
+    ctx.expect(!again.killed, twice('La parada final repetida'));
+    expectFlushed(again);
+  }
 }
 
 /** §19.11 the CLI against the test server; with the server stopped, export-live and backup. */
@@ -2239,6 +2772,7 @@ async function scRevertDetector(ctx) {
 /** Today's answers of the legacy undelete body (server.ts legacyUndelete). */
 const MSG_NOT_DELETED = 'Ese documental no está borrado.';
 const MSG_UNDELETE_DOCS_UNREADABLE = 'documentaries.json no se puede leer ahora; inténtalo en un momento.';
+const MSG_UNDELETE_NOT_SAVED = 'No se pudo guardar; el documental sigue borrado y puede recuperarse otra vez.';
 /** The legacy docs file guard writes the last good copy back over an unreadable file after 30 s (healAfterMs). */
 const LEGACY_HEAL_MS = 30000;
 
@@ -2268,7 +2802,8 @@ function cliJson(r) {
  * /api/docs/backup keeps the docs file's own bytes (never the list serialized again) under its sanitized label; POST
  * /api/documentaries/:id/undelete brings a deleted doc back with its last content and a newer updatedAt into both
  * tracked files and GitHub, answers 404 for a doc that is not deleted, and 503 while the docs file is unreadable (the
- * doc stays deleted and a later undelete works).
+ * doc stays deleted and a later undelete works): both the up-front check's 503 and, for a file torn after the guard's
+ * last read, the rollback's (pruebas-5: the tombstone comes back after the refused write).
  */
 async function scLegacyRoutes(ctx, mode) {
   const { ids, paths } = ctx;
@@ -2375,6 +2910,46 @@ async function scLegacyRoutes(ctx, mode) {
   const uA = await undelete(ids.a);
   ctx.expect(uA.status === 200 && uA.json?.ok === true && uA.json?.restored === true, `recuperar tras reponer el archivo: ${uA.status} ${truncate(uA.text)}`);
   ctx.expectEq((await ctx.getDoc(ids.a)).json?.title, 'E2E Documental A', 'GET tras recuperar con el archivo repuesto');
+
+  // pruebas-5: the rollback after a refused write. The up-front check reads the guard's cached health, so a file torn
+  // after its last read passes it: the undelete is recorded, the closure's read degrades the guard and the write is
+  // refused, so the tombstone must come back (503 «No se pudo guardar…», the doc still deleted, a later undelete works).
+  // Nothing may read the file between the tear and the undelete (no push pending, no request in between).
+  const delC = await ctx.http('DELETE', `/api/documentaries/${enc(ids.c)}`);
+  ctx.expect(delC.status === 200 && delC.json?.success === true, `borrar ${ids.c} otra vez: ${delC.status} ${truncate(delC.text)}`);
+  let refused = null;
+  let tornGood = '';
+  for (let attempt = 1; attempt <= 3 && !refused; attempt++) {
+    await ctx.waitPushIdle();
+    tornGood = readText(paths.tracked);
+    writeAtomic(paths.tracked, '[{ "id": "archivo de documentales cortado por el E2E tras su última lectura"');
+    const r = await undelete(ids.c);
+    if (r.status === 503 && r.json?.ok === false && r.json?.error === MSG_UNDELETE_NOT_SAVED) {
+      refused = r;
+      break;
+    }
+    // Anything else: the file goes back first, so the scenario's final checks still read it
+    writeAtomic(paths.tracked, tornGood);
+    ctx.expect(r.status === 503 && r.json?.error === MSG_UNDELETE_DOCS_UNREADABLE, `recuperar con el archivo cortado tras su última lectura: ${r.status} ${truncate(r.text)}`);
+    // A read of the server got to the torn file first (the up-front 503): retried with the file read again
+    ctx.note(`intento ${attempt} de llegar a la vuelta atrás de recuperar: una lectura del servidor vio el archivo cortado antes (503 de la comprobación previa); se repite`);
+    await ctx.waitFor(async () => (await ctx.cloudSync()).json?.synced === true, { timeoutMs: 15000, what: 'que el archivo de documentales vuelva a leerse' });
+  }
+  ctx.expect(refused, 'en 3 intentos ninguna recuperación llegó a la escritura rechazada (siempre la cortó antes una lectura del servidor)');
+  ctx.expectEq((await ctx.getDoc(ids.c)).status, 404, 'el documental sigue borrado tras la escritura rechazada');
+  const csRefused = await ctx.cloudSync();
+  ctx.expect(
+    (csRefused.json?.tombstones || []).some((t) => t?.id === ids.c),
+    `la lápida de ${ids.c} no volvió tras la escritura rechazada (undelete-failed): ${truncate(JSON.stringify(csRefused.json?.tombstones || []))}`
+  );
+  writeAtomic(paths.tracked, tornGood);
+  await ctx.waitFor(async () => (await ctx.cloudSync()).json?.synced === true, { timeoutMs: 15000, what: 'que el archivo de documentales vuelva a leerse' });
+  const uC = await undelete(ids.c);
+  ctx.expect(
+    uC.status === 200 && uC.json?.ok === true && uC.json?.restored === true && uC.json?.title === cBefore.title,
+    `recuperar tras la escritura rechazada y el archivo repuesto: ${uC.status} ${truncate(uC.text)}`
+  );
+  ctx.expectEq((await ctx.getDoc(ids.c)).json?.title, cBefore.title, 'GET tras recuperar después de la escritura rechazada');
   await ctx.waitPushIdle();
   await ctx.stop();
   for (const id of [ids.a, ids.b, ids.c]) {
@@ -2441,9 +3016,9 @@ const SCENARIOS = [
   { n: 3, name: 'r0d', mode: 'on', title: 'R0d: dos pushes de Pages', run: (c) => scR0d(c, 'on') },
   { n: 3, name: 'r0d-legacy', mode: 'legacy', baseline: true, title: 'R0d en legacy', run: (c) => scR0d(c, 'off') },
   { n: 4, name: 'casing', mode: 'on', title: 'R100: «use nano banana 3»', run: scCasing },
-  { n: 5, name: 'unavailable', mode: 'on', title: 'R101: documental no disponible', run: scUnavailable },
+  { n: 5, name: 'unavailable', mode: 'on', title: 'R101 y G02: documental no disponible y su reparación', run: scUnavailable },
   { n: 6, name: 'rollback', mode: 'on/off', title: 'R99: off tras on y vuelta', run: scRollback },
-  { n: 7, name: 'pause', mode: 'on', title: 'pausa de escrituras', run: scPause, fixture: { remoteGemini: 'e2e-gemini-pausa', remoteRename: 'e2e-renombrar-pausa' } },
+  { n: 7, name: 'pause', mode: 'on', title: 'pausa de escrituras (y G01, G05)', run: scPause, fixture: { remoteGemini: 'e2e-gemini-pausa', remoteRename: 'e2e-renombrar-pausa' } },
   { n: 8, name: 'disk-faults', mode: 'on', title: 'degradado y disco lleno', run: scDiskFaults },
   { n: 9, name: 'external-edit', mode: 'on', title: 'edición externa de data/live', run: scExternalEdit },
   { n: 10, name: 'sigterm', mode: 'on', title: 'SIGTERM y reinicio', run: scSigterm },
@@ -2460,6 +3035,15 @@ const SCENARIOS = [
   { n: 18, name: 'legacy-routes', mode: 'legacy', title: 'F36: copia y recuperación en legacy', run: (c) => scLegacyRoutes(c, 'off') },
   { n: 18, name: 'legacy-routes-compare', mode: 'compare', title: 'F36: copia y recuperación en compare', run: (c) => scLegacyRoutes(c, 'compare') },
   { n: 19, name: 'config-torn', mode: 'compare', title: 'F37: config.json ilegible (J17)', run: scConfigTorn },
+  // Review 3: orders on an unavailable doc wait until it is repaired (rutas-1, F04); 21 is thumbnail-race on the integration branch
+  {
+    n: 22,
+    name: 'unavailable-order',
+    mode: 'on',
+    title: 'órdenes de un documental no disponible',
+    run: scUnavailableOrder,
+    fixture: { remoteRename: 'e2e-renombrar-no-disponible', remoteGemini: 'e2e-gemini-no-disponible' },
+  },
   // §20 step 6: meaningful on a real copy only, so it runs by default only with --data
   { n: 20, name: 'r140', mode: 'on', title: 'R140: 50 PUT, mediana y p95', run: scR140, withDataOnly: true },
 ];
