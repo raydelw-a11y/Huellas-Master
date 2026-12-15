@@ -40,6 +40,7 @@ import {
 import { escapeAssText, formatAssTime, measureTextEm, resolveExportFont, resolveExportFontFile } from './exportOverlayAss';
 import {
   approxDocGraphicsMeasure,
+  docGraphicFadeSec,
   docGraphicPalette,
   mapDocGraphicColor,
   normalizeDocGraphicsDesign,
@@ -158,8 +159,10 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
     return { font: exportFontOf(r.font, fontsDir), px: r.px, bold: r.font.bold ? 1 : 0 };
   };
   const events: GraphicAssEvent[] = [];
-  const finMs = Math.round(DOC_GRAPHIC_FADE_IN_SEC * 1000);
-  const foutMs = Math.round(DOC_GRAPHIC_FADE_OUT_SEC * 1000);
+  // The design's fade (Etapa 12); the classic 0.35 / 0.45 s without a design
+  const fadeSec = design ? docGraphicFadeSec(design) : { inSec: DOC_GRAPHIC_FADE_IN_SEC, outSec: DOC_GRAPHIC_FADE_OUT_SEC };
+  const finMs = Math.round(fadeSec.inSec * 1000);
+  const foutMs = Math.round(fadeSec.outSec * 1000);
 
   graphics.forEach((g, gi) => {
     const gStart = g.startSec;
@@ -303,7 +306,7 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         textRowEvents(row, gStart, gEnd, layer + 1, { rot });
       }
     } else if (g.kind === 'route_map') {
-      const lay = layoutRoute(g, stageW, stageH);
+      const lay = layoutRoute(g, stageW, stageH, measure.motion);
       if (!lay) return;
       const lw = lay.lineWidth * k;
       const ow = (lay.outlineWidth * k).toFixed(1);
@@ -351,7 +354,7 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         );
       }
     } else if (g.kind === 'circle_mark') {
-      const C = layoutCircleMark(g, stageW, stageH);
+      const C = layoutCircleMark(g, stageW, stageH, measure.motion);
       const steps = 14;
       for (let i = 1; i <= steps; i++) {
         const st = C.t0 + ((C.t1 - C.t0) * (i - 1)) / steps;

@@ -5,7 +5,9 @@ import fs from 'fs';
 import fsp from 'fs/promises';
 import os from 'os';
 import crypto from 'crypto';
-import { exec, execFile, execFileSync, execSync, spawn, spawnSync, ChildProcess } from 'child_process';
+import { execFileSync, execSync, spawnSync, ChildProcess } from 'child_process';
+// spawn/execFile/exec lower the heavy tools (FFmpeg, Python, sips, unzip…) so the server keeps the CPU
+import { exec, execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -66,6 +68,8 @@ import {
   viralSourceSecToClipSec,
   computeViralPieceHolds,
   computeViralPictureRuns,
+  isViralNoPictureScene,
+  viralRunStretchFilter,
   buildViralLocalWords,
   buildViralCaptionChunks,
   viralCaptionMaxChars,
@@ -90,6 +94,8 @@ import {
   paragraphCutsFromWords,
   silencesOfPcm16,
   slicePcm16AtCuts,
+  sentenceGapPointsFromWords,
+  insertSilencePcm16,
 } from './src/utils/ttsParagraphCuts';
 import { buildSegmentAss, resolveExportFont, type ExportHookConfig } from './server/exportOverlayAss';
 import {
@@ -102,7 +108,8 @@ import {
 } from './server/docGraphicsAss';
 import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections, type DocGraphic } from './src/utils/docGraphics';
 import { docGraphicsDesignOf, makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
-import { hookWordsLook, viralClipsGraphicsDesign, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
+import { docGraphicsDesignFromViralStyle, hookWordsLook, viralClipsGraphicsDesign, viralStyleFromDocDesign, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
+import { trailerTextLookFor } from './src/utils/trailerLook';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac, archiveCreditGraphics } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
@@ -1203,20 +1210,30 @@ function getLocalGitHubToken(): string {
     return process.env.GITHUB_TOKEN.trim();
   }
 
+  // The keychain answer is kept for a while: asked on every GitHub push and tunnel publish, the blocking call held
+  // the whole server for seconds when the Mac was loaded (12/13/2026)
+  const now = Date.now();
+  if (keychainGitHubToken.at && now - keychainGitHubToken.at < (keychainGitHubToken.value ? 10 * 60_000 : 60_000)) {
+    return keychainGitHubToken.value;
+  }
+  let fromKeychain = '';
   try {
     const out = execSync(
       'printf "protocol=https\\nhost=github.com\\n\\n" | git credential-osxkeychain get',
-      { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }
+      { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'], timeout: 15000 }
     );
     for (const line of out.split(/\r?\n/)) {
       if (line.startsWith('password=')) {
-        return line.slice('password='.length).trim();
+        fromKeychain = line.slice('password='.length).trim();
+        break;
       }
     }
   } catch {}
-
-  return '';
+  keychainGitHubToken.at = now;
+  keychainGitHubToken.value = fromKeychain;
+  return fromKeychain;
 }
+const keychainGitHubToken = { at: 0, value: '' };
 
 let lastPushedGitHubJson = '';
 
@@ -4565,9 +4582,10 @@ function splitServerOversizedTtsBlock(text: string, maxChars: number = 2800): st
 
 const serverTtsRequestTimestamps: number[] = [];
 let serverTtsCooldownUntilMs = 0;
-const SERVER_TTS_WINDOW_MS = 66000;
-const SERVER_TTS_MAX_PER_WINDOW = 8;
-const SERVER_TTS_MIN_SPACING_MS = 6800;
+// Since 12/13/2026 the voice keys allow 1,000 calls a minute and 10,000 a day each: 60 a minute keeps a wide margin
+const SERVER_TTS_WINDOW_MS = 60000;
+const SERVER_TTS_MAX_PER_WINDOW = 60;
+const SERVER_TTS_MIN_SPACING_MS = 1000;
 
 function settleServerTtsRateSlot(previousStamp: number): void {
   const settledAt = Date.now();
@@ -4601,7 +4619,7 @@ async function acquireServerTtsRateSlot(): Promise<number> {
       const waitMs = serverTtsRequestTimestamps[0] + SERVER_TTS_WINDOW_MS - now + 1200;
       if (waitMs > 0) {
         console.log(
-          `[VoxFlow Tier-1 Pacer] Esperando ${(waitMs / 1000).toFixed(1)}s para respetar el límite de 10 RPM...`
+          `[VoxFlow Tier-1 Pacer] Esperando ${(waitMs / 1000).toFixed(1)}s para respetar el ritmo de 60 por minuto...`
         );
         await new Promise((r) => setTimeout(r, waitMs));
         continue;
@@ -5191,7 +5209,7 @@ ${cleanText}`;
         /per\s+minute|Please\s+retry\s+in\s+[0-9]+(?:\.[0-9]+)?\s*s|limit:\s*10\b/i.test(errMsg);
       const isDailyHardCap =
         !isPerMinuteQuota &&
-        /per_day|RequestsPerDay|GenerateRequestsPerDay/i.test(errMsg);
+        /per_day|RequestsPerDay|GenerateRequestsPerDay|spend(?:ing)?\s+cap/i.test(errMsg);
 
       if (isDailyHardCap) {
         // This key is done for today: the next one (another Google project, its own cap) takes over
@@ -5200,7 +5218,7 @@ ${cleanText}`;
         const nextAi = nextKey ? geminiClientForKey(nextKey.key) : null;
         if (nextKey && nextAi) {
           console.warn(
-            `[Gemini TTS] La clave ${ttsKey?.position || 1} de ${nextKey.total} llegó a su límite diario; sigue la clave ${nextKey.position}.`
+            `[Gemini TTS] La clave ${ttsKey?.position || 1} de ${nextKey.total} llegó a su límite (diario o de gasto mensual); sigue la clave ${nextKey.position}.`
           );
           ttsKey = nextKey;
           ai = nextAi;
@@ -5286,16 +5304,14 @@ function convertWavToMp3(wavPath: string, mp3Path: string): Promise<boolean> {
 }
 
 /**
- * A take of several paragraphs cut back into its paragraphs (src/utils/ttsParagraphCuts.ts): the word aligner says
- * where each paragraph ends and the cut goes on the silence found there. Spanish only (the aligner's language).
+ * The words of a take as the word aligner hears them against its script text ([text, start, end, breakFlag], see
+ * src/utils/ttsParagraphCuts.ts). Spanish or English (the aligner's two models).
  */
-async function cutTtsTakeAtParagraphsOnServer(
+async function alignTtsTakeWordsOnServer(
   pcm: Buffer,
-  paragraphs: string[],
-  /** Narration language: English takes are cut with the English model. */
-  language: 'es' | 'en' = 'es'
-): Promise<{ pieces: Buffer[]; cuts: Array<{ start: number; end: number }>; anchorHitRate: number } | { error: string }> {
-  if (paragraphs.length <= 1) return { pieces: [pcm], cuts: [], anchorHitRate: 1 };
+  scriptText: string,
+  language: 'es' | 'en'
+): Promise<{ words: any[]; anchorHitRate: number } | { error: string }> {
   const tmpBase = path.join(os.tmpdir(), `huellas_tts_cut_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
   const tmpWav = `${tmpBase}.wav`;
   const tmpTxt = `${tmpBase}.txt`;
@@ -5309,7 +5325,7 @@ async function cutTtsTakeAtParagraphsOnServer(
     if (language === 'en' && !useEnglish) return { error: 'falta el modelo inglés del alineador' };
     const modelDir = useEnglish ? englishModelDir : spanishModelDir;
     fs.writeFileSync(tmpWav, pcmToWav(pcm, 24000));
-    fs.writeFileSync(tmpTxt, joinParagraphsForTake(paragraphs), 'utf8');
+    fs.writeFileSync(tmpTxt, scriptText, 'utf8');
     await runExecFileAsync(
       pythonBin,
       [
@@ -5329,12 +5345,7 @@ async function cutTtsTakeAtParagraphsOnServer(
     const parsed = JSON.parse(fs.readFileSync(tmpOut, 'utf8'));
     const hit = Number(parsed?.anchorHitRate) || 0;
     if (!Array.isArray(parsed?.words) || parsed.words.length === 0) return { error: 'el alineador no devolvió palabras' };
-    if (hit < 0.8) return { error: `el alineador solo reconoció el ${Math.round(hit * 100)} % de las palabras` };
-    const found = paragraphCutsFromWords(parsed.words, paragraphs.length, silencesOfPcm16(pcm, 24000));
-    if ('error' in found) return found;
-    const pieces = slicePcm16AtCuts(pcm, 24000, found.cuts).map((u) => Buffer.from(u.buffer, u.byteOffset, u.byteLength));
-    if (pieces.some((b) => b.length < 24000)) return { error: 'un párrafo quedó con menos de medio segundo de voz' };
-    return { pieces, cuts: found.cuts, anchorHitRate: hit };
+    return { words: parsed.words, anchorHitRate: hit };
   } catch (e: any) {
     return { error: String(e?.message || e || 'no se pudo alinear').slice(0, 240) };
   } finally {
@@ -5345,6 +5356,64 @@ async function cutTtsTakeAtParagraphsOnServer(
     }
   }
 }
+
+/**
+ * A take of several paragraphs cut back into its paragraphs (src/utils/ttsParagraphCuts.ts): the word aligner says
+ * where each paragraph ends and the cut goes on the silence found there.
+ */
+async function cutTtsTakeAtParagraphsOnServer(
+  pcm: Buffer,
+  paragraphs: string[],
+  /** Narration language: English takes are cut with the English model. */
+  language: 'es' | 'en' = 'es'
+): Promise<{ pieces: Buffer[]; cuts: Array<{ start: number; end: number }>; anchorHitRate: number } | { error: string }> {
+  if (paragraphs.length <= 1) return { pieces: [pcm], cuts: [], anchorHitRate: 1 };
+  const aligned = await alignTtsTakeWordsOnServer(pcm, joinParagraphsForTake(paragraphs), language);
+  if ('error' in aligned) return aligned;
+  const hit = aligned.anchorHitRate;
+  if (hit < 0.8) return { error: `el alineador solo reconoció el ${Math.round(hit * 100)} % de las palabras` };
+  const found = paragraphCutsFromWords(aligned.words, paragraphs.length, silencesOfPcm16(pcm, 24000));
+  if ('error' in found) return found;
+  const pieces = slicePcm16AtCuts(pcm, 24000, found.cuts).map((u) => Buffer.from(u.buffer, u.byteOffset, u.byteLength));
+  if (pieces.some((b) => b.length < 24000)) return { error: 'un párrafo quedó con menos de medio segundo de voz' };
+  return { pieces, cuts: found.cuts, anchorHitRate: hit };
+}
+
+/**
+ * Where one paragraph's audio gets the extra silence after each of its sentences (ENGLISH_SENTENCE_GAP_SEC): an
+ * empty list when it has one sentence or the aligner cannot tell (the paragraph then stays as recorded).
+ */
+async function sentenceGapPointsOnServer(pcm: Buffer, paragraph: string, language: 'es' | 'en'): Promise<number[]> {
+  // (one sentence: nothing to widen, and no aligner run)
+  if (!/[.!?…:]["'”’)\]]*\s+\S/.test(String(paragraph || '').trim())) return [];
+  const aligned = await alignTtsTakeWordsOnServer(pcm, joinParagraphsForTake([paragraph]), language);
+  if ('error' in aligned) {
+    console.warn(`[TTS Frases] Sin silencio extra en un párrafo (${aligned.error}).`);
+    return [];
+  }
+  if (aligned.anchorHitRate < 0.8) {
+    console.warn(`[TTS Frases] Sin silencio extra en un párrafo (el alineador reconoció el ${Math.round(aligned.anchorHitRate * 100)} %).`);
+    return [];
+  }
+  return sentenceGapPointsFromWords(aligned.words, silencesOfPcm16(pcm, 24000));
+}
+
+// The page records the voice itself when it runs from GitHub Pages: for an English narration it sends each
+// paragraph's audio here to know where its sentences end (seconds; the page inserts the silence itself).
+app.post('/api/tts/sentence-gaps', async (req, res) => {
+  try {
+    const paragraph = String(req.body?.paragraph || '');
+    const b64 = String(req.body?.pcmBase64 || '');
+    if (!paragraph.trim() || b64.length < 1000) {
+      res.status(400).json({ ok: false, error: 'Faltan el audio o el párrafo.' });
+      return;
+    }
+    const points = await sentenceGapPointsOnServer(Buffer.from(b64, 'base64'), paragraph, req.body?.language === 'en' ? 'en' : 'es');
+    res.json({ ok: true, points });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudieron calcular las frases.' });
+  }
+});
 
 // The page records the voice itself when it runs from GitHub Pages; it sends each take of several paragraphs
 // here to know where to cut it (24 kHz 16-bit mono PCM in base64).
@@ -5456,6 +5525,8 @@ app.post('/api/tts', async (req, res) => {
       targetDurationSeconds,
       docContext,
     } = req.body;
+    // English narration of a documentary: extra silence after each sentence (src/utils/ttsParagraphCuts.ts)
+    const sentenceGapSec = Math.max(0, Math.min(1.5, Number(req.body?.sentenceGapSec) || 0));
 
     if (!text || typeof text !== 'string' || !text.trim()) {
       res.status(400).json({ error: 'El texto del guion es requerido para generar la locución.' });
@@ -5595,6 +5666,7 @@ app.post('/api/tts', async (req, res) => {
       }
       const pcmBuffers: Buffer[] = [];
       let runningSec = 0;
+      let sentenceGapsAdded = 0;
       // The pause after the opening slogan reaches the next clip, so the story never starts over the slogan's scene
       const sloganPause = openingSloganPausePlan(docContext, segments);
       for (let segIdx = 0; segIdx < segments.length; segIdx++) {
@@ -5623,6 +5695,14 @@ app.post('/api/tts', async (req, res) => {
             rawPcm = extractPcmFromWav(result.buffer);
             markDone(1, result.reused);
           }
+          if (sentenceGapSec > 0) {
+            const points = await sentenceGapPointsOnServer(rawPcm, seg.text, /^en/i.test(String(language || '')) ? 'en' : 'es');
+            if (points.length) {
+              const widened = insertSilencePcm16(rawPcm, 24000, points, sentenceGapSec);
+              rawPcm = Buffer.from(widened.buffer, widened.byteOffset, widened.byteLength);
+              sentenceGapsAdded += points.length;
+            }
+          }
           const pcm = applyMicroFade(rawPcm, 288);
           pcmBuffers.push(pcm);
           const dSec = Number((pcm.length / 48000).toFixed(3));
@@ -5638,6 +5718,9 @@ app.post('/api/tts', async (req, res) => {
       }
       buffer = pcmToWav(Buffer.concat(pcmBuffers), 24000);
       providerUsed = `${providerUsed} (${pauseCount} Pausas · ${totalPauseSec.toFixed(1)}s)`;
+      if (sentenceGapSec > 0) {
+        console.log(`[TTS Frases] ${sentenceGapsAdded} silencios de ${sentenceGapSec}s entre frases (${(sentenceGapsAdded * sentenceGapSec).toFixed(1)}s más de voz).`);
+      }
     }
 
     const wordCount = cleanedScriptForTts
@@ -7552,9 +7635,9 @@ function writeBufferAtomicallyToDir(buf: Buffer, destDir: string, finalFileName:
 // The same image is written more than once while it is finished (8K, logos), so a tiny grayscale
 // signature tells "the same picture again" (its copy is refreshed) from "a new picture" (a new copy).
 const OFFICIAL_THUMBNAIL_NAME_RE = /^Miniatura_(Horizontal_16x9|Vertical_9x16)\.png$/;
-function thumbnailTinySignature(file: string): number[] | null {
+async function thumbnailTinySignature(file: string): Promise<number[] | null> {
   try {
-    const out = execFileSync(
+    const out = await execFileBuffer(
       getFfmpegPath(),
       ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=16:16,format=gray', '-f', 'rawvideo', '-'],
       { maxBuffer: 1 << 20, timeout: 60000 }
@@ -7564,12 +7647,12 @@ function thumbnailTinySignature(file: string): number[] | null {
     return null;
   }
 }
-function keepThumbnailVersion(thumbsDir: string, officialName: string): string {
+async function keepThumbnailVersion(thumbsDir: string, officialName: string): Promise<string> {
   try {
     if (!OFFICIAL_THUMBNAIL_NAME_RE.test(officialName)) return '';
     const official = path.join(thumbsDir, officialName);
     if (!fs.existsSync(official) || fs.statSync(official).size < 60000) return '';
-    const sig = thumbnailTinySignature(official);
+    const sig = await thumbnailTinySignature(official);
     if (!sig) return '';
     const versionsDir = path.join(thumbsDir, 'Versiones');
     fs.mkdirSync(versionsDir, { recursive: true });
@@ -7589,7 +7672,7 @@ function keepThumbnailVersion(thumbsDir: string, officialName: string): string {
       const mtimeMs = fs.statSync(full).mtimeMs;
       let entry = cache[name];
       if (!entry || entry.mtimeMs !== mtimeMs) {
-        const other = thumbnailTinySignature(full);
+        const other = await thumbnailTinySignature(full);
         if (!other) continue;
         entry = { mtimeMs, sig: other };
         cache[name] = entry;
@@ -8028,7 +8111,7 @@ app.post('/api/music/convert-to-mp3', async (req, res) => {
 
 // Save any captured asset into its corresponding subfolder inside the single root folder
 // The page wrote the official thumbnail itself (folder permission in Chrome): keep its copy in Versiones
-app.post('/api/flow/keep-thumbnail-version', (req, res) => {
+app.post('/api/flow/keep-thumbnail-version', async (req, res) => {
   try {
     const { folderPath = '', folderName = '', docTitle = '', fileName = '' } = req.body || {};
     const root = resolveLocalDocumentaryFolder(folderPath, folderName, docTitle);
@@ -8037,7 +8120,7 @@ app.post('/api/flow/keep-thumbnail-version', (req, res) => {
       res.status(400).json({ ok: false, error: 'Faltan datos de la miniatura.' });
       return;
     }
-    const kept = keepThumbnailVersion(path.join(root, '03_Miniaturas'), name);
+    const kept = await keepThumbnailVersion(path.join(root, '03_Miniaturas'), name);
     res.json({ ok: Boolean(kept), file: kept ? path.basename(kept) : '' });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -8088,7 +8171,7 @@ app.post('/api/flow/save-asset-to-folder', async (req, res) => {
     const runSave = async () => {
       const finalBuffer = isClipVideo ? await upscaleMp4BufferTo4K(rawBuffer) : rawBuffer;
       const fullTarget = writeBufferAtomicallyToDir(finalBuffer, targetDir, safeName);
-      if (resolvedSub === '03_Miniaturas') keepThumbnailVersion(targetDir, safeName);
+      if (resolvedSub === '03_Miniaturas') await keepThumbnailVersion(targetDir, safeName);
       let frameUrl = '';
       if (isClipVideo) {
         const finalized = await finalizeSavedClipVideoInFolder(targetDir, safeName);
@@ -9239,7 +9322,16 @@ app.post('/api/lang-versions/base', (req, res) => {
   }
 });
 
-app.post('/api/editor/render-ffmpeg', async (req, res) => {
+/**
+ * The user's own export keeps its FFmpeg at the normal priority, as always. A viral clip's stretch and the
+ * "solo audio" of other languages (Etapa 11) run like every other heavy tool: lowered (server/childPriority.ts).
+ */
+function exportChildPriority(req: express.Request, _res: express.Response, next: express.NextFunction) {
+  const background = Boolean(req.body?.viralMasterExport) || req.body?.langStemOnly === true;
+  if (background) next();
+  else runAtFullPriority(() => next());
+}
+app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
   // ffmpeg writes into the documentary's iCloud folder or ~/Downloads (a child process the fs guard cannot stop)
   if (refusedInTestMode(res, 'exportación con FFmpeg')) return;
   const startedAt = Date.now();
@@ -9409,7 +9501,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     // whole server for about a minute while it runs)
     if (!isBackgroundMaster && !langStemOnly && process.platform === 'darwin' && targetRoot.includes('com~apple~CloudDocs')) {
       try {
-        const dfOut = execSync('df -k /', { encoding: 'utf8' });
+        const dfOut = String(await execFileBuffer('/bin/df', ['-k', '/'], { timeout: 20000 }));
         const dfLines = dfOut.trim().split('\n');
         const cols = (dfLines[1] || '').trim().split(/\s+/);
         const availKb = parseInt(cols[3] || '0', 10);
@@ -9501,11 +9593,11 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
     if (isIntelMac && wants8K) {
       if (intelHevc8KHardwareOk === null) {
         try {
-          execFileSync(
+          await execFileBuffer(
             getFfmpegPath(),
             ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=7680x4320:r=30', '-frames:v', '2',
              '-c:v', 'hevc_videotoolbox', '-b:v', '50M', '-pix_fmt', 'yuv420p', '-f', 'null', '-'],
-            { stdio: 'ignore', timeout: 60000 }
+            { timeout: 60000 }
           );
           intelHevc8KHardwareOk = true;
         } catch {
@@ -9639,10 +9731,7 @@ app.post('/api/editor/render-ffmpeg', async (req, res) => {
             ? `scale=${targetLogoW}:-1,format=rgba,colorchannelmixer=aa=${clampedOpacity.toFixed(2)}`
             : `scale=${targetLogoW}:-1`;
         try {
-          execSync(
-            `"${ffmpegBin}" -y -i "${rawLogoPath.replace(/"/g, '\\"')}" -vf "${vfLogo}" "${prescaledLogoPath.replace(/"/g, '\\"')}"`,
-            { stdio: 'ignore' }
-          );
+          await execFileBuffer(ffmpegBin, ['-y', '-i', rawLogoPath, '-vf', vfLogo, prescaledLogoPath], { timeout: 120000 });
         } catch {}
         logoOverlayInfo = {
           filePath: fs.existsSync(prescaledLogoPath) ? prescaledLogoPath : rawLogoPath,
@@ -15013,7 +15102,7 @@ const THUMB_BRAND_GEOMETRY = {
   vertical: { refW: 3072, refH: 5504, logo: { x: 100, y: 110, w: 415 }, badge: { x: 2550, y: 165, w: 430 } },
   horizontal: { refW: 5504, refH: 3072, logo: { x: 165, y: 92, w: 530 }, badge: { x: 5065, y: 80, w: 370 } },
 };
-function stampBrandMarksOnThumbnailServer(img: Buffer, orientation: 'vertical' | 'horizontal'): Buffer {
+async function stampBrandMarksOnThumbnailServer(img: Buffer, orientation: 'vertical' | 'horizontal'): Promise<Buffer> {
   const g = THUMB_BRAND_GEOMETRY[orientation];
   const badgeFile = THUMB_BADGE_FILES[orientation];
   const tmpBase = path.join(os.tmpdir(), `huellas_brand_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
@@ -15066,7 +15155,7 @@ function stampBrandMarksOnThumbnailServer(img: Buffer, orientation: 'vertical' |
       cur = `[o${i}]`;
     });
     args.push('-filter_complex', parts.join(';'), '-map', cur, '-frames:v', '1', tmpOut);
-    execFileSync(getFfmpegPath(), args, { stdio: 'ignore', timeout: 180000 });
+    await execFileBuffer(getFfmpegPath(), args, { timeout: 180000 });
     const out = fs.existsSync(tmpOut) ? fs.readFileSync(tmpOut) : null;
     return out && out.length > 1000 ? out : img;
   } catch (e) {
@@ -15114,7 +15203,7 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
   try {
     // A thumbnail in another language (its order carries its own mark in the documentary id): saved in
     // 08_Idiomas by server/langVersions.ts; the official thumbnail and the documentary are not touched.
-    const langThumbAnswer = langVersionHandlers.handleCapturedThumbnail(req.body);
+    const langThumbAnswer = await langVersionHandlers.handleCapturedThumbnail(req.body);
     if (langThumbAnswer) {
       for (const [k, v] of pendingGeminiCommands.entries()) {
         if (v.docId === String(req.body?.docId || '').trim()) pendingGeminiCommands.delete(k);
@@ -15167,7 +15256,7 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
     const isVerticalCapture =
       String(req.body?.orientation || doc?.thumbnailOrientation || '').toUpperCase() === 'VERTICAL_9X16';
     // Every thumbnail carries the official logo (top-left) and the HD (9:16) / 8K (16:9) badge (top-right)
-    const stampedBuffer = stampBrandMarksOnThumbnailServer(imgBuffer, isVerticalCapture ? 'vertical' : 'horizontal');
+    const stampedBuffer = await stampBrandMarksOnThumbnailServer(imgBuffer, isVerticalCapture ? 'vertical' : 'horizontal');
     // The file in 03_Miniaturas is only written when the image is finished (8K + logo + badge): if the stamping
     // failed, the function returns the same raw buffer and nothing is saved to the folder.
     const thumbnailIsFinished = stampedBuffer !== imgBuffer;
@@ -15193,7 +15282,7 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
           execSync(`chflags nohidden "${targetFile.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
         } catch {}
         savedPaths.push(targetFile);
-        keepThumbnailVersion(thumbsDir, name);
+        await keepThumbnailVersion(thumbsDir, name);
       }
     }
 
@@ -15223,10 +15312,9 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
         ];
         for (const att of attempts) {
           try {
-            execSync(
-              `/usr/bin/sips -s format jpeg -s formatOptions ${att.quality} -Z ${att.maxDim} "${tmpIn}" --out "${tmpOut}"`,
-              { stdio: 'ignore' }
-            );
+            await execFileBuffer('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', String(att.quality), '-Z', String(att.maxDim), tmpIn, '--out', tmpOut], {
+              timeout: 60000,
+            });
             if (fs.existsSync(tmpOut)) {
               const jpgBuf = fs.readFileSync(tmpOut);
               const candidate = `data:image/jpeg;base64,${jpgBuf.toString('base64')}`;
@@ -15329,12 +15417,9 @@ app.post('/api/thumbnail/find-original', async (req, res) => {
       res.status(404).json({ ok: false, error: 'No se encontró la carpeta 03_Miniaturas del documental en este Mac.' });
       return;
     }
-    const readSize = (filePath: string): { w: number; h: number } | null => {
+    const readSize = async (filePath: string): Promise<{ w: number; h: number } | null> => {
       try {
-        const out = execFileSync('/usr/bin/sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', filePath], {
-          encoding: 'utf8',
-          timeout: 20000,
-        });
+        const out = String(await execFileBuffer('/usr/bin/sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', filePath], { timeout: 20000 }));
         const w = Number((out.match(/pixelWidth:\s*(\d+)/) || [])[1]);
         const h = Number((out.match(/pixelHeight:\s*(\d+)/) || [])[1]);
         return w > 0 && h > 0 ? { w, h } : null;
@@ -15360,7 +15445,7 @@ app.post('/api/thumbnail/find-original', async (req, res) => {
       })
       .sort((a, b) => b.mtimeMs - a.mtimeMs);
     for (const cand of candidates) {
-      const size = readSize(cand.filePath);
+      const size = await readSize(cand.filePath);
       if (!size || Math.min(size.w, size.h) < 600) continue;
       if (wantVertical ? size.h <= size.w : size.w <= size.h) continue;
       const bytes = fs.readFileSync(cand.filePath);
@@ -18463,11 +18548,7 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
           try {
             const st = fs.statSync(fullZip);
             if (!st.isFile() || nowMs - st.mtimeMs > 24 * 3600 * 1000) continue;
-            const listOut = execSync(`unzip -l "${fullZip.replace(/"/g, '\\"')}"`, {
-              encoding: 'utf8',
-              timeout: 5000,
-              stdio: ['ignore', 'pipe', 'ignore'],
-            });
+            const listOut = String(await execFileBuffer('unzip', ['-l', fullZip], { timeout: 5000 }));
             const hasClipVideos =
               /\.(mp4|mov|webm)/i.test(listOut) &&
               (/(?:^|\s|\/)(?:0*\d+_|clip|broll|b[\-_]?roll|video|create_a_video)/i.test(listOut) ||
@@ -18496,10 +18577,7 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
         fs.mkdirSync(tmpUnzipDir, { recursive: true });
         const tmpZipCopy = path.join(tmpUnzipDir, '__archive.zip');
         fs.copyFileSync(zipFull, tmpZipCopy);
-        execSync(`unzip -o -j "${tmpZipCopy.replace(/"/g, '\\"')}" -d "${tmpUnzipDir}"`, {
-          timeout: 60000,
-          stdio: 'ignore',
-        });
+        await execFileBuffer('unzip', ['-o', '-j', tmpZipCopy, '-d', tmpUnzipDir], { timeout: 60000 });
         try {
           fs.unlinkSync(tmpZipCopy);
         } catch {}
@@ -19419,11 +19497,7 @@ async function hasPendingRawClipsInFolder(resolvedRoot: string): Promise<boolean
           const cacheKey = `${fullDl}:${Math.floor(st.mtimeMs)}`;
           if (zipInspectNegativeCache.get(cacheKey)) continue;
           try {
-            const listOut = execSync(`unzip -l "${fullDl.replace(/"/g, '\\"')}"`, {
-              encoding: 'utf8',
-              timeout: 5000,
-              stdio: ['ignore', 'pipe', 'ignore'],
-            });
+            const listOut = String(await execFileBuffer('unzip', ['-l', fullDl], { timeout: 5000 }));
             const hasClipVideos =
               /\.(mp4|mov|webm)/i.test(listOut) &&
               (/(?:^|\s|\/)(?:0*\d+_|clip|broll|b[\-_]?roll|video|create_a_video)/i.test(listOut) ||
@@ -20447,9 +20521,7 @@ app.post('/api/flow/load-and-upscale-single-clip', async (req, res) => {
           );
           try {
             fs.mkdirSync(tmpUnzipDir, { recursive: true });
-            execSync(`unzip -o -j "${zipFull.replace(/"/g, '\\"')}" -d "${tmpUnzipDir}"`, {
-              stdio: 'ignore',
-            });
+            await execFileBuffer('unzip', ['-o', '-j', zipFull, '-d', tmpUnzipDir], { timeout: 600000 });
             let extractedAnyFromSingleZip = false;
             for (const extracted of fs.readdirSync(tmpUnzipDir)) {
               if (extracted.startsWith('.') || extracted.startsWith('__MACOSX')) continue;
@@ -28045,7 +28117,8 @@ function buildViralPublicCopy(docId: string): string | null {
       return renderedReelUrl ? { ...rest, downloaded: true } : rest;
     });
     if (clips.length === 0) return null;
-    const docStyle = normalizeViralStyle(data?.docStyle);
+    // (the look comes from the documentary's design; older pages on the phone still read it here)
+    const docStyle = viralSavedDocStyle(docId);
     const clipSpeed = normalizeViralClipSpeed(data?.clipSpeed);
     return JSON.stringify({
       docId,
@@ -28173,10 +28246,9 @@ app.get('/api/viral-clips/saved', (req, res) => {
       savedAt: Number(data?.savedAt || 0),
       // Link to the full documentary on YouTube (goes in the pinned comment of Facebook posts)
       youtubeUrl: String(data?.youtubeUrl || ''),
-      // The documentary's design for its clips' title and captions (absent: the classic look)
-      docStyle: normalizeViralStyle(data?.docStyle),
-      // Fixed: Gemini never changes it when clips are asked for again
-      docStyleLocked: Boolean(data?.docStyleLocked),
+      // The clips' look: the documentary's design (Etapa 12; older pages still read it here), and its padlock
+      docStyle: viralSavedDocStyle(docId),
+      docStyleLocked: Boolean(docDesignForDoc(docId)?.locked),
       // Speed of all the documentary's clips (1 = as recorded; see normalizeViralClipSpeed)
       clipSpeed: normalizeViralClipSpeed(data?.clipSpeed),
       ...(data?.pendingGeminiAnswer?.text ? { pendingGeminiAnswer: data.pendingGeminiAnswer } : {}),
@@ -28186,23 +28258,96 @@ app.get('/api/viral-clips/saved', (req, res) => {
   }
 });
 
-/** The design saved for a documentary's clips (null when it has none). */
-/**
- * One design per documentary: a documentary with a graphics design dresses its clips' title with it (letters
- * and colours), unless its Viral Clips design is fixed with the padlock. Without that design: `style` as is.
- */
-function viralStyleForDoc<T extends ViralDocStyle | null>(style: T, docId: string): T | ViralDocStyle {
+/** The documentary's ONE design (Etapa 12), or null while it has none. */
+function docDesignForDoc(docId: string) {
   try {
-    if (!docId) return style;
-    const design = docGraphicsDesignOf((readDocumentaries() || []).find((d: any) => d && d.id === docId) || null);
-    if (!design) return style;
-    const f = viralSavedFileFor(docId);
-    const locked = fs.existsSync(f) ? Boolean(JSON.parse(fs.readFileSync(f, 'utf8'))?.docStyleLocked) : false;
-    return viralStyleWithDocDesign(style || VIRAL_PLAIN_STYLE, design, locked);
+    if (!docId) return null;
+    return docGraphicsDesignOf((readDocumentaries() || []).find((d: any) => d && d.id === docId) || null);
   } catch {
-    return style;
+    return null;
   }
 }
+/**
+ * One design per documentary (Etapa 12, 12/13/2026): the clips and trailers of a documentary with a design are drawn
+ * with it, exactly (whatever the page sends). Without a design: `style` as is (plain white letters).
+ */
+function viralStyleForDoc<T extends ViralDocStyle | null>(style: T, docId: string): T | ViralDocStyle {
+  const design = docDesignForDoc(docId);
+  return design ? viralStyleWithDocDesign(style || VIRAL_PLAIN_STYLE, design) : style;
+}
+
+// ETAPA 12 «Diseño» — migration, ONCE (user, 12/13/2026): one design per documentary.
+//  - A documentary with a Viral Clips design and no graphics design: its clips' design becomes its ONE design (the
+//    clips stay as they were; its 16:9 graphics take it).
+//  - One with both (Videos 33 and 34): the graphics design wins; the clips' title and captions look comes along.
+//  - The clips' separate design (docStyle / docStyleLocked in data/viral-clips/saved/<doc>.json) is removed.
+// First a named backup of the documentaries and a copy of the saved clip files. The mark file says it ran.
+const ETAPA12_MIGRATION_MARK = path.join(HUELLAS_STORE_ROOT, 'etapa12-design-migration.json');
+function migrateDocDesignsEtapa12(): void {
+  try {
+    if (fs.existsSync(ETAPA12_MIGRATION_MARK) || !docsFileGuard.canWrite()) return;
+    const list = readDocumentaries();
+    if (!Array.isArray(list) || list.length === 0) return;
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('.', '');
+    const backupFile = docBackups.create(namedBackupLabel('etapa12-diseno'), fs.existsSync(DOCS_FILE) ? fs.readFileSync(DOCS_FILE, 'utf8') : JSON.stringify(list, null, 2));
+    const savedCopyDir = path.join(HUELLAS_STORE_ROOT, 'doc-backups', `${stamp}-etapa12-viral-saved`);
+    if (fs.existsSync(VIRAL_SAVED_DIR)) {
+      fs.mkdirSync(savedCopyDir, { recursive: true });
+      for (const n of fs.readdirSync(VIRAL_SAVED_DIR).filter((x) => x.endsWith('.json'))) fs.copyFileSync(path.join(VIRAL_SAVED_DIR, n), path.join(savedCopyDir, n));
+    }
+    const report: Array<{ docId: string; title: string; action: string }> = [];
+    const stripped: string[] = [];
+    const now = Date.now();
+    const next = list.map((d: any) => {
+      if (!d || !d.id) return d;
+      const f = viralSavedFileFor(String(d.id));
+      let saved: any = null;
+      try {
+        saved = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+      } catch {
+        saved = null;
+      }
+      const clipStyle = normalizeViralStyle(saved?.docStyle);
+      const clipLocked = Boolean(saved?.docStyleLocked);
+      const gfx = docGraphicsDesignOf(d);
+      let design: ReturnType<typeof docGraphicsDesignOf> = null;
+      let action = '';
+      if (gfx && clipStyle) {
+        const fromClips = docGraphicsDesignFromViralStyle(clipStyle);
+        design = normalizeDocGraphicsDesign({ ...gfx, ...(fromClips ? { look: fromClips.look } : {}), locked: Boolean(gfx.locked || clipLocked) });
+        action = 'gana el diseño de gráficos (con el aspecto del título de sus clips)';
+      } else if (!gfx && clipStyle && !d.docGraphicsDesign?.original) {
+        const fromClips = docGraphicsDesignFromViralStyle(clipStyle);
+        design = fromClips ? normalizeDocGraphicsDesign({ ...fromClips, locked: clipLocked }) : null;
+        action = design ? `el diseño de sus clips pasa a ser su diseño único${clipLocked ? ' (con candado)' : ''}` : '';
+      }
+      if (saved && ('docStyle' in saved || 'docStyleLocked' in saved)) stripped.push(String(d.id));
+      if (!design) return d;
+      report.push({ docId: String(d.id), title: String(d.title || ''), action });
+      return { ...d, docGraphicsDesign: { ...design, editedAt: now }, updatedAt: new Date(now).toISOString() };
+    });
+    if (report.length > 0) writeDocumentaries(next);
+    // The clips' separate design leaves their saved files (its copy is in the backup above)
+    for (const docId of stripped) {
+      try {
+        const f = viralSavedFileFor(docId);
+        const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+        delete data.docStyle;
+        delete data.docStyleLocked;
+        writeFileAtomicUtf8(f, JSON.stringify(data));
+        scheduleViralPublicCopy(docId, 20000);
+      } catch (e) {
+        console.warn('[Etapa 12] No se pudo quitar el diseño aparte de los clips de', docId, e);
+      }
+    }
+    fs.mkdirSync(path.dirname(ETAPA12_MIGRATION_MARK), { recursive: true });
+    fs.writeFileSync(ETAPA12_MIGRATION_MARK, JSON.stringify({ at: new Date(now).toISOString(), backupFile, savedCopyDir, report, stripped }, null, 2));
+    console.log(`[Etapa 12] Diseños migrados: ${report.length} (${report.map((r) => r.title).join('; ')}); copia: ${backupFile}`);
+  } catch (e) {
+    console.warn('[Etapa 12] La migración de los diseños no se pudo hacer (se intentará al próximo arranque):', e);
+  }
+}
+setTimeout(migrateDocDesignsEtapa12, 12000);
 
 /** The speed saved for a documentary's clips (1 when none). */
 function viralSavedClipSpeed(docId: string): number {
@@ -28215,14 +28360,10 @@ function viralSavedClipSpeed(docId: string): number {
   }
 }
 
+/** The clips' look of a documentary: its design's (the separate Viral Clips design is gone since the Etapa 12), or null. */
 function viralSavedDocStyle(docId: string): ViralDocStyle | null {
-  try {
-    if (!docId) return null;
-    const f = viralSavedFileFor(docId);
-    return fs.existsSync(f) ? normalizeViralStyle(JSON.parse(fs.readFileSync(f, 'utf8'))?.docStyle) : null;
-  } catch {
-    return null;
-  }
+  const design = docDesignForDoc(docId);
+  return design ? viralStyleFromDocDesign(design) : null;
 }
 
 // Designs the other documentaries already have, so a new one never repeats a whole combination
@@ -28371,16 +28512,11 @@ app.get('/api/viral-clips/styles', (req, res) => {
     try {
       for (const d of readDocumentaries() || []) if (d?.id) titles.set(String(d.id), String(d.title || ''));
     } catch {}
+    // (the documentaries' designs, Etapa 12: the clips' look of each one)
     const styles: Array<{ docId: string; title: string; style: ViralDocStyle }> = [];
-    if (fs.existsSync(VIRAL_SAVED_DIR)) {
-      for (const n of fs.readdirSync(VIRAL_SAVED_DIR).filter((x) => x.endsWith('.json'))) {
-        try {
-          const data = JSON.parse(fs.readFileSync(path.join(VIRAL_SAVED_DIR, n), 'utf8'));
-          const docId = String(data?.docId || '');
-          const style = normalizeViralStyle(data?.docStyle);
-          if (docId && docId !== except && style) styles.push({ docId, title: titles.get(docId) || docId, style });
-        } catch {}
-      }
+    for (const docId of titles.keys()) {
+      const style = docId !== except ? viralSavedDocStyle(docId) : null;
+      if (style) styles.push({ docId, title: titles.get(docId) || docId, style });
     }
     res.json({ ok: true, styles });
   } catch (err: any) {
@@ -28424,8 +28560,6 @@ app.post('/api/viral-clips/saved', (req, res) => {
     const f = viralSavedFileFor(docId);
     let prevPending: any = null;
     let prevYoutubeUrl = '';
-    let prevDocStyle: any = null;
-    let prevDocStyleLocked = false;
     let prevSelectedId = '';
     let prevSelectedAt = 0;
     let prevClipSpeed = 1;
@@ -28463,12 +28597,8 @@ app.post('/api/viral-clips/saved', (req, res) => {
       }
       prevPending = prev?.pendingGeminiAnswer || null;
       prevYoutubeUrl = String(prev?.youtubeUrl || '');
-      prevDocStyle = prev?.docStyle || null;
-      prevDocStyleLocked = Boolean(prev?.docStyleLocked);
     } catch {}
-    // The design: an older page does not send it (keep the saved one); null goes back to the classic look
-    const docStyle = normalizeViralStyle(req.body && 'docStyle' in req.body ? req.body.docStyle : prevDocStyle);
-    const docStyleLocked = req.body && 'docStyleLocked' in req.body ? Boolean(req.body.docStyleLocked) : prevDocStyleLocked;
+    // (the clips' design is no longer kept here: it is the documentary's one design, Etapa 12, 12/13/2026)
     // An older page does not send the link: keep the saved one
     const youtubeUrl =
       typeof req.body?.youtubeUrl === 'string' ? req.body.youtubeUrl.trim().slice(0, 300) : prevYoutubeUrl;
@@ -28492,8 +28622,6 @@ app.post('/api/viral-clips/saved', (req, res) => {
         ...(selectedClipAt > 0 ? { selectedClipAt } : {}),
         savedAt: Date.now(),
         ...(youtubeUrl ? { youtubeUrl } : {}),
-        ...(docStyle ? { docStyle } : {}),
-        ...(docStyleLocked ? { docStyleLocked: true } : {}),
         ...(prevClipSpeed !== 1 ? { clipSpeed: prevClipSpeed } : {}),
         ...(keepPending ? { pendingGeminiAnswer: prevPending } : {}),
       })
@@ -29195,9 +29323,9 @@ function viralVoiceClockOf(info: ViralRecipeInfo): VoiceTimelineClock {
   return { voStart, introStart, introDur };
 }
 
-function viralMediaDurationSec(file: string): number {
+async function viralMediaDurationSec(file: string): Promise<number> {
   try {
-    const r = spawnSync(getFfmpegPath(), ['-hide_banner', '-i', file], { encoding: 'utf8', timeout: 30000 });
+    const r = await execFileText(getFfmpegPath(), ['-hide_banner', '-i', file], { timeout: 30000 });
     const d = String(r.stderr || '').match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
     return d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0;
   } catch {
@@ -29278,7 +29406,16 @@ async function ensureViralLangVoice(info: ViralRecipeInfo, lang: ViralLang): Pro
   // The documentary's own voice file, found exactly as the exporter finds it (Video 33 keeps it as
   // "Voz_Narrativa_Master_Video_33_….mp3")
   const audioDirs = ['02_Audio', 'Audio', ''].map((d) => (d ? path.join(info.rootFolder, d) : info.rootFolder));
+  // A documentary imported from CapCut (Video 73, Reel 66) has no Voz_Narrativa: its clips carry the voice the
+  // remix laid on the CapCut video's clock (data/viral-clips/masters/…_voz_alineada_….wav), and that is the clock
+  // the other language's track has to follow (12/13/2026)
+  const recipeVoice = String(info.recipe?.body?.voiceoverFilePath || '');
+  const capcutVoice =
+    (info.recipe?.body?.capcutRemix || capcutImportDocById(info.docId)) && recipeVoice && fs.existsSync(recipeVoice)
+      ? recipeVoice
+      : '';
   const englishVoice =
+    capcutVoice ||
     ['02_Audio', 'Audio'].map((d) => path.join(info.rootFolder, d, 'Voz_Narrativa.mp3')).find((f) => fs.existsSync(f)) ||
     (() => {
       for (const ad of audioDirs) {
@@ -29304,7 +29441,7 @@ async function ensureViralLangVoice(info: ViralRecipeInfo, lang: ViralLang): Pro
   const running = viralSpanishVoiceJobs.get(file);
   if (running) return running;
   const job = (async (): Promise<{ file: string } | { problem: string }> => {
-    const voiceDur = viralMediaDurationSec(englishVoice);
+    const voiceDur = await viralMediaDurationSec(englishVoice);
     if (!(voiceDur > 1)) return { problem: 'No se pudo leer la duración de la voz del documental.' };
     const pieces = spanishVoicePieces(vc, track.clock, voiceDur);
     if (pieces.length === 0) return { problem: 'La voz del documental está vacía.' };
@@ -30827,7 +30964,7 @@ async function renderViralClipMp4Internal(params: {
     focusX = 50,
     captionStyle = 'yellow_white',
     wordsPerLine = 3,
-    fontSizeScale = 1.0,
+    fontSizeScale: fontSizeScaleAsked = 1.0,
     captionYPercent = 75,
     words = [],
     tightenPauses = false,
@@ -30849,6 +30986,8 @@ async function renderViralClipMp4Internal(params: {
   // The design sent by the page; an older page does not send it, so the documentary's saved one is used;
   // a documentary with no design gets plain white letters
   const docStyle: ViralDocStyle = viralStyleForDoc(normalizeViralStyle(params.docStyle) || viralSavedDocStyle(docId) || VIRAL_PLAIN_STYLE, docId);
+  // The captions' size is the design's (Etapa 12, Viral Clips part); the page's value only without a design
+  const fontSizeScale = docDesignForDoc(docId)?.formats.clips.captionScale ?? fontSizeScaleAsked;
   const titleDrawLook = docStyle ? viralTitleDrawLookFor(docStyle) : undefined;
   const titleFontDef = docStyle ? viralFontById(docStyle.titleFont) : null;
   const titleWidthFactor = titleFontDef ? titleFontDef.widthFactor : 1;
@@ -30930,9 +31069,9 @@ async function renderViralClipMp4Internal(params: {
   {
     try {
       const fontsDir = path.join(process.cwd(), 'data', 'fonts');
-      const draw = (name: string, lines: string[], maxTextWidthPx: number, maxFontSize: number) => {
+      const draw = async (name: string, lines: string[], maxTextWidthPx: number, maxFontSize: number) => {
         const outPath = path.join(os.tmpdir(), `viral_title_${stamp}_${name}.png`);
-        const art = renderViralTitleArt({
+        const art = await renderViralTitleArt({
           ffmpegBin: getFfmpegPath(),
           fontsDir,
           lines,
@@ -30959,7 +31098,7 @@ async function renderViralClipMp4Internal(params: {
       let smallTextBottomY = titleTopY;
       if (timeline.big && titleStyle === 'poster_gold') {
         // One image per word, so each word can shrink and move on its own
-        const wordsArt = renderViralTitleWords({
+        const wordsArt = await renderViralTitleWords({
           ffmpegBin: getFfmpegPath(),
           fontsDir,
           bigLines: titleLines,
@@ -30981,7 +31120,7 @@ async function renderViralClipMp4Internal(params: {
           if (timeline.morph) smallTextBottomY = titleTopY + wordsArt.smallTextBottom;
         } else {
           // Words could not be drawn one by one: whole-title stills, big and then small, without the animation
-          const big = draw('big', titleLines, bigTextW, bigFont);
+          const big = await draw('big', titleLines, bigTextW, bigFont);
           if (big) {
             posterTitleDrawn = true;
             titleOverlays.push({
@@ -30992,7 +31131,7 @@ async function renderViralClipMp4Internal(params: {
               fadeOut: true,
             });
             if (timeline.small) {
-              const small = draw('small', smallLines, outW * L.smallTextWFrac, bigFont * L.smallFontScale);
+              const small = await draw('small', smallLines, outW * L.smallTextWFrac, bigFont * L.smallFontScale);
               if (small) {
                 titleOverlays.push({
                   art: small,
@@ -31009,7 +31148,7 @@ async function renderViralClipMp4Internal(params: {
       }
       // The notice is shown with either title style (with the yellow banner it comes after the banner is gone)
       if (timeline.notices.length > 0) {
-        const notice = draw('yt', [...VIRAL_NOTICE_LINES[viralLangOf(params.lang)]], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
+        const notice = await draw('yt', [...VIRAL_NOTICE_LINES[viralLangOf(params.lang)]], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
         if (notice) {
           const noticeDefaultTopY = smallTextBottomY + Math.round(outH * L.noticeGapHFrac);
           const noticeTextH = notice.height - 2 * notice.padTop;
@@ -31265,11 +31404,10 @@ async function renderViralClipMp4Internal(params: {
       fs.writeFileSync(rawLogo, Buffer.from(logoDataUrl.replace(/^data:[^;]+;base64,/, ''), 'base64'));
       logoPngPath = path.join(os.tmpdir(), `viral_logo_${stamp}.png`);
       const logoW = Math.max(24, 2 * Math.round((outW * look916.logoWPct) / 200));
-      execSync(
-        `"${getFfmpegPath()}" -y -v error -i "${rawLogo}" -vf "scale=${logoW}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${look916.logoOpacity.toFixed(
-          2
-        )}" "${logoPngPath}"`,
-        { stdio: 'ignore' }
+      await execFileBuffer(
+        getFfmpegPath(),
+        ['-y', '-v', 'error', '-i', rawLogo, '-vf', `scale=${logoW}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${look916.logoOpacity.toFixed(2)}`, logoPngPath],
+        { timeout: 120000 }
       );
       try {
         fs.unlinkSync(rawLogo);
@@ -31341,10 +31479,10 @@ async function renderViralClipMp4Internal(params: {
   try {
     // One input per piece, each read from its own point (input seeking: the 8K master is never decoded from
     // 00:00). Pieces are joined with a hard picture cut and a very short audio fade (no click, no half word).
-    const sourceHasAudio = (() => {
+    const sourceHasAudio = await (async () => {
       try {
-        const r = spawnSync(ffmpegBin, ['-hide_banner', '-i', sourceVideoPath], { encoding: 'utf8', timeout: 30000 });
-        return /Stream #[^\n]*Audio:/.test(String(r.stderr || ''));
+        const r = await execFileText(ffmpegBin, ['-hide_banner', '-i', sourceVideoPath], { timeout: 30000 });
+        return /Stream #[^\n]*Audio:/.test(r.stderr);
       } catch {
         return true;
       }
@@ -31357,16 +31495,17 @@ async function renderViralClipMp4Internal(params: {
     // said) or a moment after it starts: that scene then flashed by for under a second. The voice is left as
     // it is and the picture of the neighbouring scene is held over that moment instead.
     let pieceSceneCuts: number[] = [];
+    let pieceNoPicture: Array<{ start: number; end: number }> = [];
     try {
-      pieceSceneCuts = docId
-        ? (viralRecipeInfoFor(docId)?.slots || []).filter((sl) => sl.dur > 0).map((sl) => Number(sl.start))
-        : [];
+      const recipeInfo = docId ? viralRecipeInfoFor(docId) : null;
+      pieceSceneCuts = (recipeInfo?.slots || []).filter((sl) => sl.dur > 0).map((sl) => Number(sl.start));
+      pieceNoPicture = viralNoPictureRanges(recipeInfo);
     } catch {}
     // Since 12/09/2026, a stretch with its sound in parts (see the exporter's viralStemsPath): the picture cuts
     // once per change of scene and never inside one (computeViralPictureRuns), the voice is cut at the pieces,
     // the music plays on without a jump and each scene's own sound goes with its picture (viralStemsSoundFilters)
     const stems = sourceIsViralMaster && sourceHasAudio ? viralStemsForRender(params.viralStems) : null;
-    const pictureRuns = stems ? computeViralPictureRuns(cuts.parts, pieceSceneCuts) : [];
+    const pictureRuns = stems ? computeViralPictureRuns(cuts.parts, pieceSceneCuts, pieceNoPicture) : [];
     const n = stems ? pictureRuns.length : cuts.parts.length;
     if (stems) {
       const runMaster = pictureRuns.map((r) => ({
@@ -31376,11 +31515,10 @@ async function renderViralClipMp4Internal(params: {
       }));
       runMaster.forEach((r, i) => {
         inputArgs.push('-ss', r.masterStart.toFixed(3), '-t', r.playable.toFixed(3), '-i', sourceVideoPath);
-        const hold = r.dur - r.playable;
         chains.push(
-          `[${i}:v]setpts=PTS-STARTPTS${
-            hold > 0.001 ? `,tpad=stop_mode=clone:stop_duration=${hold.toFixed(3)}` : ''
-          },trim=duration=${r.dur.toFixed(3)},setpts=PTS-STARTPTS[v${i}]`
+          `[${i}:v]setpts=PTS-STARTPTS${viralRunStretchFilter(r.dur, r.playable)},trim=duration=${r.dur.toFixed(
+            3
+          )},setpts=PTS-STARTPTS[v${i}]`
         );
         concatIn += `[v${i}]`;
       });
@@ -31669,8 +31807,9 @@ async function renderViralClipMp4Internal(params: {
       });
     });
     fs.renameSync(encodingFilePath, outputFilePath);
-    // The clip's cover as an image of its own beside the video (12/12/2026): upright 8K, same name as the clip
-    if (coverPngPath && fs.existsSync(coverPngPath)) {
+    // The clip's cover as an image of its own beside the video (12/12/2026): upright 8K, same name as the clip.
+    // Not wanted any more (user, 12/13/2026: "ya no necesitamos que se guarde la portada en un archivo aparte")
+    if (VIRAL_SEPARATE_THUMB_8K && coverPngPath && fs.existsSync(coverPngPath)) {
       const thumb = viralThumb8kPathFor(outputFilePath);
       if (await writeViralThumb8k(coverPngPath, thumb)) thumb8kPath = thumb;
     }
@@ -31727,6 +31866,8 @@ async function renderViralClipMp4Internal(params: {
   };
 }
 
+/** The cover saved as an image of its own beside each clip and trailer: off since 12/13/2026 (the user's choice) */
+const VIRAL_SEPARATE_THUMB_8K = false;
 /** Where a saved clip's (or trailer's) cover goes as an image of its own: beside the video, with its name. */
 function viralThumb8kPathFor(videoPath: string): string {
   return `${videoPath.replace(/\.[a-z0-9]+$/i, '')}_Miniatura_8K.jpg`;
@@ -32598,6 +32739,21 @@ function applyViralNarrationSync(docId: string, body: any): ViralSceneSyncReport
 }
 
 /** The documentary's recipe with what a stretch is checked against (worked out once per saved recipe). */
+/**
+ * Stretches of the documentary's timeline whose picture never goes into a viral clip or its preview: the 16:9
+ * title cards (isViralNoPictureScene). The voice over them stays; the neighbouring scenes cover the picture.
+ */
+function viralNoPictureRanges(info: ViralRecipeInfo | null | undefined): Array<{ start: number; end: number }> {
+  if (!info) return [];
+  const clips: any[] = Array.isArray(info.recipe?.body?.clips) ? info.recipe.body.clips : [];
+  const out: Array<{ start: number; end: number }> = [];
+  info.slots.forEach((sl, i) => {
+    if (sl.dur > 0 && !sl.isIntro && !sl.isOutro && isViralNoPictureScene(clips[i])) {
+      out.push({ start: Number(sl.start), end: Number(sl.start) + Number(sl.dur) });
+    }
+  });
+  return out;
+}
 function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   if (!docId) return null;
   const file = viralMasterFiles(docId).recipe;
@@ -32719,6 +32875,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     resolution: _res,
     bitrateMbps: _br,
     otherLangMusicTracks: _otherMusic,
+    otherLangSceneSound: _otherScene,
     ...rest
   } = body;
   // (the Spanish key is written as before: the stretches already made keep serving; the other language's own songs
@@ -32729,6 +32886,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
       ...(lang !== viralDocLang(docId) && Array.isArray(_otherMusic) && _otherMusic.length > 0
         ? { otherLangMusicTracks: _otherMusic.map(({ audioDataUrl, ...track }: any) => track) }
         : {}),
+      ...(lang !== viralDocLang(docId) && Number(_otherScene) > 0 ? { otherLangSceneSound: Number(_otherScene) } : {}),
       musicTracks: (Array.isArray(body.musicTracks) ? body.musicTracks : []).map((m: any) => {
         const { audioDataUrl, ...track } = m || {};
         return track;
@@ -33079,29 +33237,18 @@ function viralTramoStatus(
     downloading: building ? 0 : req.downloading || 0,
   };
 }
-function pruneViralTramos() {
-  loadViralTramos();
-  const now = Date.now();
+function viralTramosInUse(): Set<string> {
   const inUse = new Set<string>();
   for (const j of viralRenderJobs.values()) {
     if ((j.status === 'queued' || j.status === 'running') && j.body?.sourceVideoPath) inUse.add(String(j.body.sourceVideoPath));
   }
-  const drop = (t: ViralTramoMeta) => {
-    viralTramos.delete(t.id);
-    try {
-      for (const name of fs.readdirSync(VIRAL_TRAMOS_DIR)) {
-        if (name.startsWith(`${t.id}__cut_`)) {
-          viralPreviewCuts.delete(name.replace(/\.mp4$/, ''));
-          fs.unlinkSync(path.join(VIRAL_TRAMOS_DIR, name));
-        }
-      }
-    } catch {}
-    for (const f of [viralTramoVideoFile(t.id), viralTramoMetaFile(t.id), viralTramoStemsFile(t.id)]) {
-      try {
-        if (fs.existsSync(f)) fs.unlinkSync(f);
-      } catch {}
-    }
-  };
+  return inUse;
+}
+function pruneViralTramos() {
+  loadViralTramos();
+  const now = Date.now();
+  const inUse = viralTramosInUse();
+  const drop = dropViralTramo;
   let total = 0;
   for (const t of [...viralTramos.values()].sort((a, b) => b.usedAt - a.usedAt)) {
     const file = viralTramoVideoFile(t.id);
@@ -33126,6 +33273,23 @@ function pruneViralTramos() {
       continue;
     }
     total += t.sizeBytes;
+  }
+}
+/** Forgets a stretch and deletes its files (its picture, its sound in parts and the joined previews made from it). */
+function dropViralTramo(t: ViralTramoMeta) {
+  viralTramos.delete(t.id);
+  try {
+    for (const name of fs.readdirSync(VIRAL_TRAMOS_DIR)) {
+      if (name.startsWith(`${t.id}__cut_`)) {
+        viralPreviewCuts.delete(name.replace(/\.mp4$/, ''));
+        fs.unlinkSync(path.join(VIRAL_TRAMOS_DIR, name));
+      }
+    }
+  } catch {}
+  for (const f of [viralTramoVideoFile(t.id), viralTramoMetaFile(t.id), viralTramoStemsFile(t.id)]) {
+    try {
+      if (fs.existsSync(f)) fs.unlinkSync(f);
+    } catch {}
   }
 }
 async function buildViralTramo(req: ViralTramoRequest) {
@@ -33170,6 +33334,16 @@ async function buildViralTramo(req: ViralTramoRequest) {
       // (the other language's own songs, when the documentary has them: its sound as published keeps the original)
       ...(spanishVoice && Array.isArray(info.recipe.body.otherLangMusicTracks) && info.recipe.body.otherLangMusicTracks.length > 0
         ? { musicTracks: info.recipe.body.otherLangMusicTracks, sunoMasterVolume: 0.12589 }
+        : {}),
+      // (and each scene's own sound, when the published sound cannot be used for that language: a CapCut import
+      // whose music only exists mixed with the original voice — Ep. 13, Ep. 14, Video 15, 12/13/2026, the user's
+      // choice "música nueva de Suno y los efectos de los clips sueltos"; level 0.2 as in the app)
+      ...(spanishVoice && Number(info.recipe.body.otherLangSceneSound) > 0
+        ? {
+            clips: (Array.isArray(info.recipe.body.clips) ? info.recipe.body.clips : []).map((c: any) =>
+              c && !c.isIntro ? { ...c, audioMuted: false, foleyVolume: Number(info.recipe.body.otherLangSceneSound), customVolumeSet: false } : c
+            ),
+          }
         : {}),
       resolution: quality.resolution,
       bitrateMbps: quality.bitrateMbps,
@@ -33381,10 +33555,19 @@ function viralPreviewCutPlan(t: ViralTramoMeta, parts: RenderTimeRange[]) {
     });
 }
 function viralPreviewCutFor(t: ViralTramoMeta, parts: RenderTimeRange[]): ViralPreviewCut | null {
-  if (parts.length < 2) return null;
+  // A title card inside the clip (see viralNoPictureRanges) needs its own file too, even for a single piece
+  let noPicture: Array<{ start: number; end: number }> = [];
+  try {
+    noPicture = t.sound === 'stems' ? viralNoPictureRanges(viralRecipeInfoFor(t.docId)) : [];
+  } catch {}
+  const coversNoPicture = parts.some((p) => noPicture.some((r) => r.start < p.end && r.end > p.start));
+  if (parts.length < 2 && !coversNoPicture) return null;
   const hash = crypto
     .createHash('sha1')
-    .update(parts.map((p) => `${p.start.toFixed(3)}-${p.end.toFixed(3)}`).join(','))
+    .update(
+      parts.map((p) => `${p.start.toFixed(3)}-${p.end.toFixed(3)}`).join(',') +
+        (coversNoPicture ? `|sin-rotulos:${noPicture.map((r) => r.start.toFixed(2)).join(',')}` : '')
+    )
     .digest('hex')
     .slice(0, 12);
   const key = `${t.id}__cut_${hash}`;
@@ -33417,7 +33600,7 @@ function viralPreviewCutFor(t: ViralTramoMeta, parts: RenderTimeRange[]): ViralP
     try {
       sceneCuts = (viralRecipeInfoFor(t.docId)?.slots || []).filter((sl) => sl.dur > 0).map((sl) => Number(sl.start));
     } catch {}
-    const runs = computeViralPictureRuns(clipParts, sceneCuts);
+    const runs = computeViralPictureRuns(clipParts, sceneCuts, noPicture);
     // (on whole frames, so the picture lasts exactly what the sound does)
     const runsOnFrames = runs.map((r, i) => {
       const a = Math.round(r.clipStart * fps) / fps;
@@ -33428,11 +33611,10 @@ function viralPreviewCutFor(t: ViralTramoMeta, parts: RenderTimeRange[]): ViralP
       return { dur, playable, masterStart: timelineToMasterTime(srcStart, skip) };
     });
     runsOnFrames.forEach((r, i) => {
-      const hold = r.dur - r.playable;
       filters.push(
-        `[0:v]trim=start=${r.masterStart.toFixed(4)}:end=${(r.masterStart + r.playable).toFixed(4)},setpts=PTS-STARTPTS${
-          hold > 0.001 ? `,tpad=stop_mode=clone:stop_duration=${hold.toFixed(4)}` : ''
-        },trim=duration=${r.dur.toFixed(4)},setpts=PTS-STARTPTS[v${i}]`
+        `[0:v]trim=start=${r.masterStart.toFixed(4)}:end=${(r.masterStart + r.playable).toFixed(
+          4
+        )},setpts=PTS-STARTPTS${viralRunStretchFilter(r.dur, r.playable)},trim=duration=${r.dur.toFixed(4)},setpts=PTS-STARTPTS[v${i}]`
       );
     });
     filters.push(`${runsOnFrames.map((_, i) => `[v${i}]`).join('')}concat=n=${runsOnFrames.length}:v=1:a=0[v]`);
@@ -33525,7 +33707,22 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], as
   // scene), and on an iPhone in any case (its jumps froze the video)
   const wantCut = !!t && (t.sound === 'stems' || tight);
   const cut = wantCut && t ? viralPreviewCutFor(t, normalizeViralParts(parts)) : null;
-  const cutPending = wantCut && !cut && normalizeViralParts(parts).length >= 2;
+  // The clip goes over a 16:9 title card (viralNoPictureRanges): only its joined file hides it, so until that file
+  // is ready the page shows nothing rather than the stretch with the card in it (12/14/2026)
+  // (also while the stretch itself is still being made: the 16:9 video shown meanwhile has the card too; never for an
+  // old stretch whose sound is not in parts, which never gets a joined file)
+  const coversTitleCard =
+    (!t || t.sound === 'stems') &&
+    (() => {
+      try {
+        const np = viralNoPictureRanges(viralRecipeInfoFor(docId));
+        return normalizeViralParts(parts).some((p) => np.some((r) => r.start < p.end && r.end > p.start));
+      } catch {
+        return false;
+      }
+    })();
+  const cutPending = wantCut && !cut && (normalizeViralParts(parts).length >= 2 || coversTitleCard);
+  const titleCardWait = !!coversTitleCard && !cut && st.state !== 'error' && st.state !== 'no_recipe';
   const idle = !ask && !requested && !t && st.state !== 'no_recipe' && st.state !== 'error';
   return {
     state: idle
@@ -33567,6 +33764,8 @@ function viralClipSourcePublicStatus(docId: string, parts: RenderTimeRange[], as
     pictureRuns: !!cut && t?.sound === 'stems',
     // That file is being made (the page asks again sooner, and says so)
     cutPending,
+    // ...and the stretch alone would show a title card: the page waits for that file instead of playing it
+    titleCardWait,
   };
 }
 /** A stretch of these pieces made before the sound was kept in parts (it no longer serves; see viralTramoSoundOk). */
@@ -33697,6 +33896,37 @@ app.post('/api/viral-clips/scene-sync', (req, res) => {
     res.json(viralSceneSyncStatus(docId));
   } catch (e: any) {
     res.status(500).json({ ok: false, error: e?.message || 'No se pudo guardar el ajuste de escenas.' });
+  }
+});
+
+// «🔄 Regenerar vista previa» (12/14/2026, the user's ask): the clip's 9:16 preview is thrown away and made again
+// from the editor as it is now. Only the preview stretches that hold this clip in this language; one a save is
+// reading from is left alone.
+app.post('/api/viral-clips/regenerate-preview', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    const parts = normalizeViralParts(req.body?.parts);
+    const lang = viralLangOf(req.body?.lang);
+    if (!docId || parts.length === 0) return res.status(400).json({ ok: false, error: 'Falta el documental o el clip.' });
+    viralRecipeInfoCache.delete(docId);
+    const info = viralRecipeInfoFor(docId);
+    if (!info) return res.status(409).json({ ok: false, error: 'Falta que el editor mande sus ajustes de este documental.' });
+    const inUse = viralTramosInUse();
+    let dropped = 0;
+    for (let t = findViralTramo(info, 'preview', parts, lang); t; t = findViralTramo(info, 'preview', parts, lang)) {
+      if (inUse.has(viralTramoVideoFile(t.id))) {
+        return res.status(409).json({ ok: false, error: 'Se está guardando un clip con esa vista previa: espera a que termine.' });
+      }
+      dropViralTramo(t);
+      dropped++;
+    }
+    // (a failure held for this clip is forgotten: the new one is tried at once)
+    viralTramoRequests.delete(viralTramoRequestKey(docId, 'preview', parts, lang));
+    const source = viralClipSourcePublicStatus(docId, parts, true, lang, req.body?.tight === true);
+    console.log(`[ViralClips] Vista previa regenerada a mano (${docId}, ${lang}): ${dropped} tramo(s) borrado(s).`);
+    res.json({ ok: true, dropped, source });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || 'No se pudo regenerar la vista previa.' });
   }
 });
 
@@ -34158,6 +34388,8 @@ function viralTrailerSceneFiles(doc: any): { here: Map<number, string>; away: Ma
     const n = Number(c?.clipNumber);
     const name = String(c?.videoSavedFileName || '');
     if (!(n > 0) || !name) continue;
+    // A 16:9 title card (a phrase across the whole width) never goes into a 9:16 trailer (12/14/2026)
+    if (isViralNoPictureScene(c)) continue;
     const f = path.join(clipsDir, name);
     if (viralTrailerFileHere(f)) here.set(n, f);
     else if (fs.existsSync(f) || fs.existsSync(path.join(clipsDir, `.${name}.icloud`))) away.set(n, f);
@@ -34265,7 +34497,9 @@ async function saveViralTrailerToFolder(tid: string): Promise<{ savedInDocFolder
     const native = path.join(coverDir, 'elegida_8k.jpg');
     const coverName = path.basename(String(state.coverUrl || '').split('?')[0] || 'auto.png');
     const coverPng = [path.join(coverDir, coverName), path.join(coverDir, 'auto.png')].find((f) => fs.existsSync(f)) || '';
-    if (state.cover && fs.existsSync(native)) {
+    if (!VIRAL_SEPARATE_THUMB_8K) {
+      // (no image of its own any more: see VIRAL_SEPARATE_THUMB_8K)
+    } else if (state.cover && fs.existsSync(native)) {
       fs.copyFileSync(native, target);
       thumb8k = target;
     } else if (coverPng && (await writeViralThumb8k(coverPng, target))) {
@@ -35208,6 +35442,10 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const outH = 2560;
   const look916 = getViral916Look(docId);
   const docStyle = viralStyleForDoc(viralSavedDocStyle(docId), docId);
+  // The documentary's one design (Etapa 12): the black cards in its poster letters and «Papel», the years in
+  // «Destacado», the captions and the end title as its clips'; without a design, the classic trailer
+  const trailerDesign = docDesignForDoc(docId);
+  const trailerTextLook = trailerTextLookFor(trailerDesign);
 
   // 3. Where each shot is taken from its scene's file
   const editorClips = new Map<number, any>();
@@ -35370,6 +35608,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     outW,
     outH,
     cards: timeline.segments.filter((s) => s.type === 'black').map((s: any) => ({ startSec: s.startSec, durSec: s.durSec, text: s.text })),
+    look: trailerTextLook,
   });
   // «Línea del tiempo»: the years, big in the middle and then small in the top right corner, level with the
   // logo (its right edge mirrors the logo's left margin)
@@ -35392,6 +35631,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
             rightX: outW - Math.round((outW * look916.logoXPct) / 100),
             centerY: Math.round((outH * (look916.logoYPct + look916.logoBottomPct)) / 200),
           },
+          look: trailerTextLook,
         })
       : { style: '', events: [] as string[] };
   const assFile = path.join(workDir, 'textos.ass');
@@ -35405,9 +35645,10 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
         // Captions switched off for this trailer: the black cards, years and credits stay
         words: readViralTrailerSettings(tid).captionsOff ? [] : words,
         captionStyle: 'yellow_white',
-        // Trailers show one word at a time, at the viral size of the other clips
-        wordsPerLine: 1,
-        fontSizeScale: 1.3,
+        // Trailers show one word at a time, at the viral size of the other clips (the design's trailer part can
+        // ask for two words and another size)
+        wordsPerLine: trailerDesign && !trailerDesign.formats.trailer.oneWord ? 2 : 1,
+        fontSizeScale: trailerDesign ? trailerDesign.formats.trailer.captionScale : 1.3,
         captionYPercent,
         captionEmOfHeight: look916.captionEmOfHeight,
         showHookBanner: false,
@@ -35471,7 +35712,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const drawArt = (name: string, lines: string[], maxTextWidthPx: number, maxFontSize: number) =>
     renderViralTitleArt({ ffmpegBin, fontsDir, lines, frameW: outW, maxTextWidthPx, maxFontSize, outPath: path.join(workDir, `${name}.png`), look: titleLook });
   const L = VIRAL_TITLE_LOOK;
-  const titleArt = drawArt(
+  const titleArt = await drawArt(
     'titulo',
     trailerTitleLines(recipe.title, (text) => splitViralTitleLines(text, titleFontDef ? titleFontDef.widthFactor : 1)),
     outW * L.bigTextWFrac,
@@ -35480,23 +35721,44 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   // The cover's title is drawn apart, in shorter lines and a little wider: bigger letters, so it reads on a
   // thumbnail the size of a fingernail
   const coverTitleArt =
-    drawArt(
+    (await drawArt(
       'titulo_portada',
       trailerTitleLines(recipe.title, (text) => splitViralTitleLines(text, 1), 14),
       outW * 0.9,
       outH * L.bigFontHFrac
-    ) || titleArt;
-  const noticeArt = drawArt('aviso', [recipe.notice || 'DOCUMENTAL COMPLETO|EN YOUTUBE'], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
+    )) || titleArt;
+  const noticeArt = await drawArt('aviso', [recipe.notice || 'DOCUMENTAL COMPLETO|EN YOUTUBE'], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
+  // With a design, the end title comes in word by word with its title animation, as the clips' title does
+  // (Etapa 12, 12/13/2026); it falls back to the still image when the words cannot be drawn
+  let endTitleWords: Awaited<ReturnType<typeof renderViralTitleWords>> = null;
+  if (trailerDesign && titleArt) {
+    const lines = trailerTitleLines(recipe.title, (text) => splitViralTitleLines(text, titleFontDef ? titleFontDef.widthFactor : 1));
+    endTitleWords = await renderViralTitleWords({
+      ffmpegBin,
+      fontsDir,
+      bigLines: lines,
+      smallLines: lines,
+      frameW: outW,
+      bigMaxTextWidthPx: outW * L.bigTextWFrac,
+      bigMaxFontSize: outH * L.bigFontHFrac,
+      smallMaxTextWidthPx: outW * L.bigTextWFrac,
+      smallMaxFontSize: outH * L.bigFontHFrac,
+      outPrefix: path.join(workDir, 'titulo_palabra'),
+      look: titleLook,
+    });
+  }
+  let endTitleTopY = 0;
   const endArt: TrailerGraphInput['endArt'] = [];
   {
-    const titleH = titleArt ? titleArt.height - 2 * titleArt.padTop : 0;
+    const titleH = endTitleWords ? endTitleWords.bigTextHeight : titleArt ? titleArt.height - 2 * titleArt.padTop : 0;
     const noticeH = noticeArt ? noticeArt.height - 2 * noticeArt.padTop : 0;
     const gap = titleArt && noticeArt ? Math.round(outH * 0.022) : 0;
     // In the last scene the title and the notice sit in the middle of the picture; on the cover (the last
     // frame) the title goes where the big title of every other viral clip goes, under the logo
     let y = Math.round(outH * 0.5 - (titleH + gap + noticeH) / 2);
     if (titleArt) {
-      endArt.push({ file: titleArt.path, x: titleArt.x, y: y - titleArt.padTop, atSec: timeline.endCard.titleAtSec, hideOnCover: true });
+      if (endTitleWords) endTitleTopY = y;
+      else endArt.push({ file: titleArt.path, x: titleArt.x, y: y - titleArt.padTop, atSec: timeline.endCard.titleAtSec, hideOnCover: true });
       endArt.push({
         file: coverTitleArt!.path,
         x: coverTitleArt!.x,
@@ -35529,6 +35791,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     fontsDir,
     logo,
     endArt,
+    titleWords: endTitleWords ? { art: endTitleWords, topY: endTitleTopY, atSec: timeline.endCard.titleAtSec, anim: (docStyle as ViralDocStyle).titleAnimation } : null,
     voiceFile,
     sfxFile,
     ...(fs.existsSync(accentFile) ? { accentFile } : {}),
@@ -39813,7 +40076,10 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
     if (waiting) {
       pendingDocChatAsks.delete(remoteCommandId);
       clearTimeout(waiting.timer);
-      if (trimmed && !isError) waiting.resolve({ ok: true, response: text });
+      // Gemini stopped on its usage limit («Demasiadas solicitudes… (1155)»): the extension says so at once
+      // (rateLimited: true), instead of the order waiting out its 5 minutes (12/13/2026)
+      if (req.body?.rateLimited === true) waiting.resolve({ ok: false, rateLimited: true, error: 'Gemini cortó por su límite de uso.' });
+      else if (trimmed && !isError) waiting.resolve({ ok: true, response: text });
       else waiting.resolve({ ok: false, error: isError ? trimmed.slice(0, 300) : 'Gemini respondió vacío.' });
     }
     res.json({ ok: Boolean(waiting) });
@@ -40288,13 +40554,21 @@ app.post('/api/extension/debug-log', (req, res) => {
 app.post('/api/doc-graphics/design-answer', (req, res) => {
   try {
     const docId = String(req.body?.docId || '').trim();
-    const proposed = normalizeDocGraphicsDesign(parseDocGraphicsDesignAnswer(String(req.body?.text || '')));
+    const list = readDocumentaries();
+    const idx = list.findIndex((d: any) => d && d.id === docId);
+    const prevDesign = idx === -1 ? null : docGraphicsDesignOf(list[idx]);
+    // The padlock fixes the whole design (Etapa 12): Gemini never changes it
+    if (prevDesign?.locked) {
+      res.json({ ok: false, skipped: 'locked' });
+      return;
+    }
+    // (the sizes of each format are the user's, kept from the previous design)
+    const parsed = parseDocGraphicsDesignAnswer(String(req.body?.text || ''));
+    const proposed = parsed ? normalizeDocGraphicsDesign({ ...parsed, ...(prevDesign ? { formats: prevDesign.formats } : {}) }) : null;
     if (!docId || !proposed) {
       res.json({ ok: false, skipped: true });
       return;
     }
-    const list = readDocumentaries();
-    const idx = list.findIndex((d: any) => d && d.id === docId);
     if (idx === -1) {
       res.json({ ok: false, error: 'doc_not_found' });
       return;
@@ -40809,7 +41083,7 @@ function runInternalSilentGeminiCarbonLow(
 const DOC_CHAT_ASK_STAGE_NUMBER = 980;
 const pendingDocChatAsks = new Map<
   string,
-  { resolve: (r: { ok: boolean; response?: string; error?: string }) => void; timer: NodeJS.Timeout }
+  { resolve: (r: { ok: boolean; response?: string; error?: string; rateLimited?: boolean }) => void; timer: NodeJS.Timeout }
 >();
 function askGeminiInDocChat(
   docId: string,
@@ -40817,7 +41091,7 @@ function askGeminiInDocChat(
   timeoutMs = 300000,
   /** 'HYDROGEN': the second option, when Neon did not answer (12/07/2026) */
   model: 'NEON' | 'HYDROGEN' = 'NEON'
-): Promise<{ ok: boolean; response?: string; error?: string }> {
+): Promise<{ ok: boolean; response?: string; error?: string; rateLimited?: boolean }> {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) return Promise.resolve({ ok: false, error: 'Prompt vacío.' });
   const doc = readDocumentaries().find((d) => d && d.id === docId);
@@ -40882,7 +41156,15 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
   // (user decision 2026-12-07: "pon a Hydrogen como segunda opción")
   askGemini: async (prompt, timeoutMs, docId) => {
     if (!docId) return runInternalSilentGeminiCarbonLow(prompt, timeoutMs);
-    const first = await askGeminiInDocChat(docId, prompt, timeoutMs);
+    let first = await askGeminiInDocChat(docId, prompt, timeoutMs);
+    // Gemini's usage limit lifts in a few minutes: 1 minute and the same order again on Neon, up to 3 times
+    // (user decision 12/13/2026), never on to Hydrogen for it
+    for (let wait = 1; first.rateLimited && wait <= 3; wait++) {
+      console.warn(`[LangVersions] Gemini cortó por su límite de uso; se reenvía la orden en 1 minuto (${wait}/3).`);
+      await new Promise((r) => setTimeout(r, 60_000));
+      first = await askGeminiInDocChat(docId, prompt, timeoutMs);
+    }
+    if (first.rateLimited) return first;
     if (first.ok || /sesi[oó]n|login|wrong_browser/i.test(String(first.error || ''))) return first;
     console.warn(`[LangVersions] Neon no respondió (${String(first.error || '').slice(0, 120)}); se reintenta con Hydrogen.`);
     const second = await askGeminiInDocChat(docId, prompt, timeoutMs, 'HYDROGEN');

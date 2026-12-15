@@ -132,11 +132,11 @@ async function getConnectedAiTabsInWindow(windowId) {
       });
 
     let geminiTabs = windowTabs
-      .filter((t) => t.url && t.url.startsWith('https://gemini.google.com/'))
+      .filter((t) => t.url && t.url.startsWith('https://gemini.google.com/') && !isGroupedForeignGeminiTab(t))
       .map(mapGemini);
     if (geminiTabs.length === 0) {
       geminiTabs = allTabs
-        .filter((t) => t.url && t.url.startsWith('https://gemini.google.com/'))
+        .filter((t) => t.url && t.url.startsWith('https://gemini.google.com/') && !isGroupedForeignGeminiTab(t))
         .map(mapGemini);
     }
 
@@ -2801,6 +2801,75 @@ async function huellasEndSunoTabDrawn(tabId, why) {
 // A Gemini/Suno tab brought to the front for an order remembers the tab that was in view, and that tab is
 // shown again once the order ends (answer captured, song saved or error). A new order to the same tab within
 // a few seconds cancels the return, so a queue of songs or of parts does not flicker between tabs.
+// The Huellas tab that sent each Gemini or Suno order (12/13/2026): what the Gemini tab reports (statuses and the answer)
+// also goes back to that tab when it lives in another Chrome window. The same-window relay used to hand the answer
+// to whichever Huellas tab shared Gemini's window, and the tab that asked stayed on «Creando…» forever.
+const HUELLAS_ORDER_ORIGINS_KEY = 'huellasGeminiOrderOrigins';
+const huellasGeminiOrderOrigins = new Map(); // gemini tabId -> { tabId, windowId, at }
+async function huellasSaveGeminiOrderOrigins() {
+  try {
+    await chrome.storage.session.set({ [HUELLAS_ORDER_ORIGINS_KEY]: Object.fromEntries(huellasGeminiOrderOrigins) });
+  } catch {}
+}
+async function huellasRememberGeminiOrderOrigin(geminiTabId, originTab) {
+  if (!geminiTabId || !originTab || !originTab.id) return;
+  huellasGeminiOrderOrigins.set(String(geminiTabId), { tabId: originTab.id, windowId: originTab.windowId, at: Date.now() });
+  await huellasSaveGeminiOrderOrigins();
+}
+async function huellasForgetGeminiOrderOrigin(geminiTabId) {
+  if (!geminiTabId) return;
+  if (huellasGeminiOrderOrigins.delete(String(geminiTabId))) await huellasSaveGeminiOrderOrigins();
+  else {
+    try {
+      const st = await chrome.storage.session.get(HUELLAS_ORDER_ORIGINS_KEY);
+      const saved = (st && st[HUELLAS_ORDER_ORIGINS_KEY]) || {};
+      if (saved[String(geminiTabId)]) {
+        delete saved[String(geminiTabId)];
+        await chrome.storage.session.set({ [HUELLAS_ORDER_ORIGINS_KEY]: saved });
+      }
+    } catch {}
+  }
+}
+async function huellasGetGeminiOrderOrigin(geminiTabId) {
+  if (!geminiTabId) return null;
+  let rec = huellasGeminiOrderOrigins.get(String(geminiTabId)) || null;
+  if (!rec) {
+    try {
+      const st = await chrome.storage.session.get(HUELLAS_ORDER_ORIGINS_KEY);
+      const saved = (st && st[HUELLAS_ORDER_ORIGINS_KEY]) || {};
+      rec = saved[String(geminiTabId)] || null;
+      if (rec) huellasGeminiOrderOrigins.set(String(geminiTabId), rec);
+    } catch {}
+  }
+  if (!rec || Date.now() - Number(rec.at || 0) > 3 * 60 * 60 * 1000) return null;
+  return rec;
+}
+// Relays what an AI tab reports. When the order's Huellas tab is in ANOTHER window, it gets the message; the answer
+// itself goes only to it (another window's Huellas tab would save it "in the background" from an older copy of the
+// documentary); statuses still reach the Huellas tabs of Gemini's window as before. Same window: unchanged.
+async function huellasRelayFromAiTab(sender, senderWindowId, payload) {
+  const fromTabId = sender?.tab?.id;
+  const origin = fromTabId ? await huellasGetGeminiOrderOrigin(fromTabId) : null;
+  if (origin && origin.windowId !== senderWindowId) {
+    const originTab = await chrome.tabs.get(origin.tabId).catch(() => null);
+    if (originTab && originTab.id && isHuellasUrl(originTab.url, originTab.title)) {
+      chrome.tabs.sendMessage(originTab.id, payload).catch(() => {});
+      if (payload && (payload.type === 'GEMINI_RESPONSE_READY' || (payload.type === 'SUNO_AUDIO_CAPTURED' && !payload.fromPassiveScan))) {
+        huellasDebugLog('bg:result-to-origin-tab', { fromTabId, originTabId: originTab.id, type: payload.type, stage: payload.stageNumber, track: payload.trackNumber });
+        return 1;
+      }
+      try {
+        const sameWindow = typeof senderWindowId === 'number' ? await chrome.tabs.query({ windowId: senderWindowId }) : [];
+        for (const t of sameWindow) {
+          if (t.id && t.id !== originTab.id && isHuellasUrl(t.url)) chrome.tabs.sendMessage(t.id, payload).catch(() => {});
+        }
+      } catch {}
+      return 1;
+    }
+  }
+  return broadcastToHuellasTabsInSameWindow(senderWindowId, payload);
+}
+
 const huellasReturnTabs = new Map(); // order tabId -> { prevTabId, timer }
 const HUELLAS_RETURN_TABS_KEY = 'huellasReturnTabs';
 const HUELLAS_RETURN_TAB_DELAY_MS = 4000;
@@ -2887,6 +2956,16 @@ async function huellasShowOrderTab(tabId, opts = {}) {
   try {
     const tab = await chrome.tabs.get(tabId);
     if (!tab) return false;
+    // A new order to a tab that is still in front from the previous one cancels that order's pending return, and
+    // keeps where to return to for when this order ends. Before 2.9.65 the early exit below skipped it: two
+    // language orders in a row (Video 34, Etapa 11, 12/13/2026) and the tab went away 3 s after the second was
+    // sent, so its answer was not drawn and timed out.
+    const pendingReturn = huellasReturnTabs.get(tabId);
+    if (pendingReturn && pendingReturn.timer) {
+      clearTimeout(pendingReturn.timer);
+      pendingReturn.timer = null;
+      huellasDebugLog('bg:order-tab-return-cancelled', { tabId, stage: opts.stage, prevTabId: pendingReturn.prevTabId });
+    }
     const raise = await huellasShouldRaiseOrderWindow(tab, opts.fromWindowId);
     if (tab.active && !raise) return false;
     await huellasRememberTabBeforeFront(tabId, raise ? { fromWindowId: opts.fromWindowId } : {});
@@ -3893,6 +3972,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         if (targetService === 'GEMINI' && action === 'SEND_PROMPT' && deliveredToTab) {
           huellasStartGeminiTicks(targetTab.id);
+          if (sender?.tab?.id && isHuellasUrl(sender.tab.url, sender.tab.title)) {
+            await huellasRememberGeminiOrderOrigin(targetTab.id, sender.tab);
+          } else {
+            await huellasForgetGeminiOrderOrigin(targetTab.id);
+          }
+        }
+        // Suno songs too: the queue's page may live in another window than the Suno tab
+        if (targetService === 'SUNO' && action === 'SEND_PROMPT' && deliveredToTab && sender?.tab?.id && isHuellasUrl(sender.tab.url, sender.tab.title)) {
+          await huellasRememberGeminiOrderOrigin(targetTab.id, sender.tab);
         }
         huellasDebugLog('bg:delivered', { targetService, action, stage: finalDispatchPayload?.stageNumber, deliveredToTab, tabId: targetTab.id, tabUrl: targetTab.url });
 
@@ -7002,7 +7090,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         return;
       }
-      broadcastToHuellasTabsInSameWindow(senderWindowId, message);
+      await huellasRelayFromAiTab(sender, senderWindowId, message);
+      if (!message.isPartialContinuation) void huellasForgetGeminiOrderOrigin(sender?.tab?.id);
       // Graphics design of a documentary (stage 966): the Mac saves it itself, so it is kept even when the page that
       // asked cannot reach the Mac at that moment or is in another window (12/06/2026)
       if (Number(message.stageNumber) === 966 && message.docId && String(message.text || '').trim()) {
@@ -7113,7 +7202,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }),
       }).catch(() => {});
     }
-    broadcastToHuellasTabsInSameWindow(senderWindowId, message);
+    huellasRelayFromAiTab(sender, senderWindowId, message);
     sendResponse({ ok: true });
     return true;
   }
@@ -7466,6 +7555,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // sends the order, and ends the hold once Gemini shows the order as sent.
   // Each batch of a long Etapa 6 brings its Gemini tab to the front if the user moved away (2.9.62); the tab the
   // user was on comes back when the last batch ends
+  // Gemini stopped on its usage limit («Demasiadas solicitudes… (1155)»): a question asked by the server in the
+  // documentary's chat (stage 980) is answered at once as rate-limited, so the server waits 1 minute and resends
+  // it in Neon instead of waiting out its 5 minutes. Other remote orders keep their current handling (12/13/2026)
+  if (message.type === 'GEMINI_RATE_LIMITED' && sender?.tab?.id) {
+    (async () => {
+      const key = `huellasRemoteStage_${sender.tab.id}`;
+      const st = await chrome.storage.local.get(key).catch(() => null);
+      const info = st && st[key];
+      const stageNumber = Number((info && info.stageNumber) || message.stageNumber || 0);
+      if (!info || !info.commandId || stageNumber !== 980) return { ok: false, skipped: true, stageNumber };
+      const outcome = await forwardRemoteStageResultIfAny({ stageNumber, text: '', rateLimited: true }, sender).catch(() => null);
+      huellasDebugLog('bg:rate-limited-reported', { tabId: sender.tab.id, commandId: info.commandId, saved: Boolean(outcome && outcome.saved) });
+      return { ok: Boolean(outcome && outcome.saved) };
+    })()
+      .then((r) => sendResponse(r))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   if (message.type === 'GEMINI_ORDER_TAB_FRONT' && sender?.tab?.id) {
     huellasShowGeminiOrderTab(sender.tab.id, message.stage)
       .then((shown) => sendResponse({ ok: true, shown }))
@@ -7877,6 +7984,28 @@ async function cleanupActiveExternalAskWindow(requestId, fallbackWinId, fallback
 
 async function runPendingGeminiCommandOrder(cmd) {
   if (!cmd || !cmd.action) return;
+  // Rescue of a language thumbnail (12/14/2026): Gemini made the picture but its capture never reached the app
+  // (the watch stopped). The picture is still in the tab that took the order: only that tab is asked, and only
+  // for the image of its last answer.
+  if (cmd.action === 'SCAN_GEMINI_THUMBNAILS') {
+    let tabs = [];
+    try {
+      tabs = await filterOutExternalAskTabs(await chrome.tabs.query({ url: 'https://gemini.google.com/*' }));
+    } catch {}
+    const recent = tabs
+      .filter((t) => t && t.id && Date.now() - Number(huellasGeminiTabAssignedAt.get(t.id) || 0) < 15 * 60 * 1000)
+      .sort((a, b) => Number(huellasGeminiTabAssignedAt.get(b.id) || 0) - Number(huellasGeminiTabAssignedAt.get(a.id) || 0));
+    const tab = recent[0];
+    huellasDebugLog('bg:thumb-rescue', { docId: cmd.docId, tabId: tab ? tab.id : null, candidates: recent.length });
+    if (!tab) return;
+    await ensureScriptInjected(tab.id, 'gemini-content.js');
+    await sleep(150);
+    const r = await chrome.tabs
+      .sendMessage(tab.id, { target: 'GEMINI', ...cmd, quietIfNone: true, lastResponseOnly: true })
+      .catch(() => null);
+    huellasDebugLog('bg:thumb-rescue-result', { docId: cmd.docId, tabId: tab.id, handled: Boolean(r && r.handled) });
+    return;
+  }
   let targetTab = null;
   let finalCmd = cmd;
 
@@ -7925,6 +8054,7 @@ async function runPendingGeminiCommandOrder(cmd) {
   // An older order's mark never stays on the tab: its answer could be taken for this one's (12/07/2026)
   if (!finalCmd.remoteStage) await chrome.storage.local.remove(`huellasRemoteStage_${tabId}`).catch(() => {});
   if (finalCmd.remoteStage) {
+    await huellasForgetGeminiOrderOrigin(tabId);
     await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => {});
     await chrome.storage.local
       .set({
@@ -8033,6 +8163,7 @@ async function forwardRemoteStageResultIfAny(message, sender) {
     isPartialContinuation: Boolean(message.isPartialContinuation),
     continuationRound: Number(message.continuationRound || 0),
     text: message.text || '',
+    ...(message.rateLimited ? { rateLimited: true } : {}),
     chatUrl: sender?.tab?.url || '',
   });
   let saved = false;
@@ -9727,8 +9858,10 @@ async function ensureResidentGeminiAndChatGptTabs(presence) {
   try {
     const winOpt = typeof presence.anchorWindowId === 'number' ? { windowId: presence.anchorWindowId } : {};
 
-    // 1. Always keep at least 1 Gemini tab open and alive (autoDiscardable: false)
-    const geminiTabs = await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => []);
+    // 1. Always keep at least 1 Gemini tab open and alive (autoDiscardable: false); grouped tabs are not Huellas'
+    const geminiTabs = (await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => [])).filter(
+      (t) => !isGroupedForeignGeminiTab(t)
+    );
     if (geminiTabs.length === 0) {
       const createdGem = await chrome.tabs
         .create({
@@ -13127,8 +13260,17 @@ function normalizeDocTitleKeyBg(text = '') {
     .toLowerCase();
 }
 
+// Gemini tabs inside a Chrome tab group belong to someone else (12/14/2026): Claude in Chrome always works in its
+// own group (Oscar Tells History opens several Gemini tabs there for character sheets). Huellas never sends its
+// orders to them, never counts them and its tab cleaner never closes them. Huellas' own Gemini tabs are never grouped.
+function isGroupedForeignGeminiTab(t) {
+  return Boolean(t && typeof t.groupId === 'number' && t.groupId !== -1);
+}
+
 async function filterOutExternalAskTabs(tabs) {
   if (!Array.isArray(tabs) || tabs.length === 0) return [];
+  tabs = tabs.filter((t) => !isGroupedForeignGeminiTab(t));
+  if (tabs.length === 0) return [];
   const excludedTabIds = new Set();
   const excludedWinIds = new Set();
   if (activeExternalAskTabId) excludedTabIds.add(activeExternalAskTabId);
@@ -13546,7 +13688,9 @@ async function closeExtraIdleGeminiTabs(reason = 'interval') {
   if (huellasGeminiTabCleanerRunning) return;
   huellasGeminiTabCleanerRunning = true;
   try {
-    const tabs = (await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => [])).filter((t) => t && t.id);
+    const tabs = (await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => [])).filter(
+      (t) => t && t.id && !isGroupedForeignGeminiTab(t)
+    );
     if (tabs.length <= 1) return;
     const focusedWin = await chrome.windows.getLastFocused().catch(() => null);
     const userIsLooking = (t) => Boolean(t.active && focusedWin && focusedWin.focused && t.windowId === focusedWin.id);

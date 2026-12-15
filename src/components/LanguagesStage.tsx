@@ -16,6 +16,36 @@ import {
 
 type LangKind = 'seo' | 'thumbnail' | 'srt' | 'voice';
 type Orientation = 'horizontal' | 'vertical';
+/**
+ * The language as YouTube Studio names it in its language list (12/13/2026), so it is found there at once. Kept on
+ * the page: changing it needs no server restart.
+ */
+const YOUTUBE_LANG_NAME: Record<string, string> = {
+  en: 'English (United States)',
+  es: 'Spanish (United States)',
+  pt: 'Portuguese (Brazil)',
+  ar: 'Arabic',
+  hi: 'Hindi',
+  id: 'Indonesian',
+  ja: 'Japanese',
+  fr: 'French (France)',
+  de: 'German (Germany)',
+  pl: 'Polish',
+  it: 'Italian',
+  zh: 'Chinese (Taiwan)',
+  ko: 'Korean',
+  ru: 'Russian',
+  tr: 'Turkish',
+  vi: 'Vietnamese',
+  bn: 'Bangla',
+  ur: 'Urdu',
+  th: 'Thai',
+  ta: 'Tamil',
+  te: 'Telugu',
+  uk: 'Ukrainian',
+  fil: 'Filipino',
+};
+
 const THUMB_FORMATS: Array<{ o: Orientation; label: string; name: string }> = [
   { o: 'horizontal', label: '16:9', name: 'horizontal' },
   { o: 'vertical', label: '9:16', name: 'vertical' },
@@ -42,6 +72,10 @@ interface LangRow {
   name: string;
   kinds: LangKind[];
   rtl: boolean;
+  /** YouTube dubs and translates it by itself (English documentaries); older servers do not send it */
+  youtubeAuto?: boolean;
+  /** Which one it is in YouTube's language menu (Chinese: «Chinese (Taiwan)»); older servers do not send it */
+  youtubeName?: string;
   folder: string;
   translated: number;
   seo: { title: string; description: string; at: number; edited: boolean; stale: boolean; fileName: string } | null;
@@ -281,6 +315,8 @@ export default function LanguagesStage({
   const [status, setStatus] = useState<LangStatus | null>(null);
   const [loadError, setLoadError] = useState('');
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  // English documentaries: the languages we make («To Do») or the ones YouTube makes by itself («YouTube Auto»)
+  const [group, setGroup] = useState<'todo' | 'auto'>('todo');
   // Each language has its own thumbnail format; all start on 16:9
   const [rowFormat, setRowFormat] = useState<Record<string, Orientation>>({});
   const [thumbDrafts, setThumbDrafts] = useState<Record<string, string>>({});
@@ -483,7 +519,7 @@ export default function LanguagesStage({
    */
   const runAll = async (mode: 'all' | 'resume') => {
     if (mode === 'all') {
-      const made = rows.reduce(
+      const made = todoRows.reduce(
         (n, l) =>
           n +
           (l.seo ? 1 : 0) +
@@ -599,14 +635,22 @@ export default function LanguagesStage({
 
   const base = status?.base || null;
   const rows = status?.languages || [];
+  const autoRows = rows.filter((l) => l.youtubeAuto);
+  const todoRows = rows.filter((l) => !l.youtubeAuto);
+  const hasGroups = autoRows.length > 0;
+  const shownRows = hasGroups ? (group === 'auto' ? autoRows : todoRows) : rows;
   const extensionQuiet = status ? status.extensionSeenAgoMs === null || status.extensionSeenAgoMs > 90000 : false;
   const seoReady = Boolean(status?.seoSource?.title && (status?.seoSource?.descriptionChars || 0) > 0);
-  const allOpen = rows.length > 0 && rows.every((l) => open[l.code]);
+  const allOpen = shownRows.length > 0 && shownRows.every((l) => open[l.code]);
   const batch = status?.batch || null;
   const batchRunning = batch?.status === 'running';
-  const langName = (code: string) => rows.find((l) => l.code === code)?.name || code;
+  const langName = (code: string) => YOUTUBE_LANG_NAME[code] || rows.find((l) => l.code === code)?.name || code;
   // The documentary's own language (Spanish, or English for English documentaries)
-  const original = status?.primaryLanguage === 'en' ? { code: 'en', name: 'Inglés' } : { code: 'es', name: 'Español' };
+  // (name: as YouTube Studio lists it and as its folder is named; prose: the word inside Spanish sentences)
+  const original =
+    status?.primaryLanguage === 'en'
+      ? { code: 'en', name: 'English', prose: 'inglés', label: YOUTUBE_LANG_NAME.en }
+      : { code: 'es', name: 'Spanish', prose: 'español', label: 'Spanish' };
   const autoThumbnails = status?.autoThumbnails !== false;
 
   return (
@@ -615,7 +659,7 @@ export default function LanguagesStage({
         <div className="min-w-0">
           <h3 className="text-base font-bold text-sky-300">🌍 Idiomas para YouTube</h3>
           <p className="text-[11px] text-slate-400 mt-0.5 leading-snug max-w-3xl">
-            El {original.name.toLowerCase()} es el del documental y es el único que usan el editor y el video exportado. Aquí está todo lo demás,
+            El {original.prose} es el del documental y es el único que usan el editor y el video exportado. Aquí está todo lo demás,
             ordenado por idioma: título y descripción, miniatura, subtítulos y audio. Cada pieza se crea a mano y se guarda
             sola en la carpeta de su idioma dentro de <strong className="text-slate-200">08_Idiomas</strong> del documental en la
             Mac al crearla: no se descarga nada ni hay que elegir carpeta; debajo de cada pieza dice dónde quedó.
@@ -636,7 +680,7 @@ export default function LanguagesStage({
                 className={BTN_MAKE}
                 title="Crea todas las piezas de todos los idiomas, una tras otra: subtítulos, título y descripción, miniatura y audio completo. Lo hace la Mac: puedes cerrar la página (salvo mientras prepara la música y los efectos del audio)."
               >
-                ▶️ Crear todo (todos los idiomas)
+                ▶️ Crear todo ({hasGroups ? 'los idiomas de To Do' : 'todos los idiomas'})
               </button>
               <button
                 type="button"
@@ -651,7 +695,7 @@ export default function LanguagesStage({
           )}
           <button
             type="button"
-            onClick={() => setOpen(allOpen ? {} : Object.fromEntries(rows.map((l) => [l.code, true])))}
+            onClick={() => setOpen(allOpen ? {} : Object.fromEntries(shownRows.map((l) => [l.code, true])))}
             className={BTN_SOFT}
           >
             {allOpen ? '▴ Cerrar todos' : '▾ Abrir todos'}
@@ -755,7 +799,7 @@ export default function LanguagesStage({
         <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1.5">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <span className="text-sm font-extrabold text-slate-100">{original.name}</span>
+              <span className="text-sm font-extrabold text-slate-100">{original.label}</span>
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">{original.code}</span>
               <Chip tone="done">✓ El del documental</Chip>
               <span className="text-[11px] text-slate-400">Se crea en sus etapas (2, 3, 7 y 9); de él salen los demás idiomas.</span>
@@ -765,9 +809,9 @@ export default function LanguagesStage({
                 type="button"
                 onClick={() => void reveal(original.code, 'srt')}
                 className={BTN_GET}
-                title={`Guarda los subtítulos (y el título y la descripción) en ${original.name.toLowerCase()} en 08_Idiomas/${original.name} (${original.code}), sin abrir ninguna ventana`}
+                title={`Guarda los subtítulos (y el título y la descripción) en ${original.prose} en 08_Idiomas/${original.name} (${original.code}), sin abrir ninguna ventana`}
               >
-                💾 Guardar {original.name.toLowerCase()} en su carpeta
+                💾 Guardar {original.prose} en su carpeta
               </button>
             )}
           </div>
@@ -815,13 +859,13 @@ export default function LanguagesStage({
           )}
           {!seoReady && (
             <div className="text-[11px] leading-snug text-amber-300 font-semibold">
-              ⚠️ Título y descripción: falta {status.seoSource?.title ? 'la descripción' : 'el título'} de YouTube en {original.name.toLowerCase()}; créalo
+              ⚠️ Título y descripción: falta {status.seoSource?.title ? 'la descripción' : 'el título'} de YouTube en {original.prose}; créalo
               primero en la Etapa 9.
             </div>
           )}
           {(!status.thumbSource || (!status.officialThumb.horizontal && !status.officialThumb.vertical)) && (
             <div className="text-[11px] leading-snug text-amber-300 font-semibold">
-              ⚠️ Miniatura: falta {!status.thumbSource ? 'el «Texto en Pantalla»' : 'la miniatura oficial'} en {original.name.toLowerCase()}; créala primero
+              ⚠️ Miniatura: falta {!status.thumbSource ? 'el «Texto en Pantalla»' : 'la miniatura oficial'} en {original.prose}; créala primero
               en la Etapa 3.
             </div>
           )}
@@ -830,7 +874,45 @@ export default function LanguagesStage({
 
       <div className="space-y-2">
         {!status && !loadError && <div className="text-xs text-slate-400">Leyendo el estado en la Mac…</div>}
-        {rows.map((lang) => {
+        {hasGroups && (
+          <div className="space-y-1.5">
+            <div className="inline-flex rounded-xl border border-slate-700 overflow-hidden" role="tablist" aria-label="Grupo de idiomas">
+              {(
+                [
+                  { id: 'todo', label: `📝 To Do · ${todoRows.length}`, title: 'Los idiomas que hacemos nosotros: YouTube no los dobla' },
+                  { id: 'auto', label: `🤖 YouTube Auto · ${autoRows.length}`, title: 'Los idiomas que YouTube dobla y traduce solo' },
+                ] as const
+              ).map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={group === g.id}
+                  title={g.title}
+                  onClick={() => setGroup(g.id)}
+                  className={`px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                    group === g.id ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+            <div className="text-[11px] text-slate-400 leading-snug max-w-3xl">
+              {group === 'auto' ? (
+                <>
+                  Con el video subido en <strong className="text-slate-200">English (United States)</strong>, YouTube dobla el audio
+                  y traduce los subtítulos, el título y la descripción de estos idiomas por su cuenta: no hace falta crear
+                  nada y «Crear todo» no los incluye. Cada pieza se puede seguir creando a mano (la pista en español es la
+                  que usan los Viral Clips y tráileres en español).
+                </>
+              ) : (
+                <>Estos idiomas no los hace YouTube: los creamos aquí y se suben a mano. «Crear todo» y «Retomar» trabajan solo con ellos.</>
+              )}
+            </div>
+          </div>
+        )}
+        {shownRows.map((lang) => {
           const has = (k: LangKind) => lang.kinds.includes(k);
           const isOpen = Boolean(open[lang.code]);
           const fmt = THUMB_FORMATS.find((f) => f.o === (rowFormat[lang.code] || 'horizontal')) || THUMB_FORMATS[0];
@@ -859,7 +941,9 @@ export default function LanguagesStage({
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <span className="text-slate-400 text-xs w-3">{isOpen ? '▾' : '▸'}</span>
-                  <span className="text-sm font-extrabold text-slate-100">{lang.name}</span>
+                  <span className="text-sm font-extrabold text-slate-100">
+                    {YOUTUBE_LANG_NAME[lang.code] || lang.youtubeName || lang.name}
+                  </span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">{lang.code}</span>
                 </span>
                 <span className="flex items-center gap-1.5 flex-wrap">

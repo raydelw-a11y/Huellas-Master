@@ -1027,6 +1027,76 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
     }
   }
 
+  // -- is the server itself slow? (12/13/2026) ------------------------------------------------------------------
+  // With the Mac loaded (Etapa 11 + Viral Clips at once: load 547 on 8 cores) the server answered late, the ping
+  // through the tunnel timed out and the tunnel was recreated, changing the iPhone's address, although the tunnel
+  // itself was fine (the same slowness also made the internet check fail: «La Mac no tiene internet»). A new
+  // tunnel cannot make a slow server answer faster: while the server is slow the tunnel is left alone, up to
+  // BUSY_DEFER_MAX_MS; after that a tunnel that still fails is recreated anyway.
+  const LOOP_LAG_TICK_MS = 500;
+  const loopLagSamples: Array<{ at: number; lag: number }> = [];
+  let loopLagExpectedAt = Date.now() + LOOP_LAG_TICK_MS;
+  setInterval(() => {
+    const now = Date.now();
+    loopLagSamples.push({ at: now, lag: Math.max(0, now - loopLagExpectedAt) });
+    loopLagExpectedAt = now + LOOP_LAG_TICK_MS;
+    while (loopLagSamples.length > 0 && now - loopLagSamples[0].at > 120000) loopLagSamples.shift();
+  }, LOOP_LAG_TICK_MS).unref();
+  /** The longest the server's event loop was held up in the last `windowMs` */
+  const recentLoopLagMs = (windowMs = 90000): number => {
+    const now = Date.now();
+    let worst = 0;
+    for (const sample of loopLagSamples) if (now - sample.at <= windowMs) worst = Math.max(worst, sample.lag);
+    return worst;
+  };
+  /** How long the server takes to answer its own ping on 127.0.0.1 (Infinity: no answer in time) */
+  async function localPingMs(timeoutMs = 5000): Promise<number> {
+    const t0 = Date.now();
+    try {
+      const r = await fetch(`http://127.0.0.1:${serverPort}/api/flow-pc/ping?local=1&t=${t0}`, { signal: AbortSignal.timeout(timeoutMs) });
+      await r.arrayBuffer().catch(() => null);
+      return r.ok ? Date.now() - t0 : Infinity;
+    } catch {
+      return Infinity;
+    }
+  }
+  /** Why the server counts as slow right now ('' when it answers normally) */
+  async function serverBusyReason(): Promise<string> {
+    const pingMs = await localPingMs();
+    const lag = recentLoopLagMs();
+    const cores = Math.max(1, os.cpus().length);
+    const load = os.loadavg()[0] || 0;
+    const reasons: string[] = [];
+    if (!Number.isFinite(pingMs)) reasons.push('el servidor no se contestó a sí mismo en 5 s');
+    else if (pingMs > 1500) reasons.push(`el servidor tardó ${pingMs} ms en contestarse`);
+    if (lag > 1500) reasons.push(`retraso de ${lag} ms en el servidor`);
+    if (load > cores * 4) reasons.push(`carga ${load.toFixed(0)} en ${cores} núcleos`);
+    return reasons.join(', ');
+  }
+  const BUSY_DEFER_MAX_MS = 20 * 60_000;
+  let busyDeferSinceMs = 0;
+  let lastBusyLogMs = 0;
+  /** True when a failing tunnel may be recreated now; false while the server is merely slow */
+  async function mayRecreateTunnel(what: string): Promise<boolean> {
+    const busy = await serverBusyReason();
+    if (!busy) {
+      busyDeferSinceMs = 0;
+      return true;
+    }
+    const now = Date.now();
+    if (!busyDeferSinceMs) busyDeferSinceMs = now;
+    if (now - busyDeferSinceMs >= BUSY_DEFER_MAX_MS) {
+      console.warn(`[FlowPC] ${what}: el servidor lleva ${Math.round((now - busyDeferSinceMs) / 60000)} min ocupado (${busy}); se recrea el túnel de todas formas.`);
+      busyDeferSinceMs = 0;
+      return true;
+    }
+    if (now - lastBusyLogMs > 5 * 60_000) {
+      lastBusyLogMs = now;
+      console.warn(`[FlowPC] ${what}, pero el servidor está ocupado (${busy}): no se recrea el túnel (la dirección del iPhone se mantiene).`);
+    }
+    return false;
+  }
+
   // When the Mac itself has no internet, a new tunnel would not work either and would only change the address the
   // iPhone uses: in that case the tunnel is left alone.
   async function macHasInternet(): Promise<boolean> {
@@ -1043,6 +1113,7 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
     await new Promise((r) => setTimeout(r, 4000));
     const again = await checkActiveTunnelHealthy();
     if (again.healthy) return false;
+    if (!(await mayRecreateTunnel('El túnel no respondió'))) return false;
     if (!(await macHasInternet())) {
       console.warn('[FlowPC] La Mac no tiene internet ahora mismo: no se recrea el túnel (cambiaría la dirección del iPhone).');
       return false;
@@ -1692,6 +1763,7 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
           if (st.healthy) {
             consecutiveHttpFailures = 0;
             consecutiveDnsFailures = 0;
+            busyDeferSinceMs = 0;
             healthyHeartbeatTick++;
             if (healthyHeartbeatTick % 3 === 0 && lastEncryptedEnvelopeJson) {
               pushEncryptedEnvelopeToRender(lastEncryptedEnvelopeJson);
@@ -1704,6 +1776,7 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
             // Two public-DNS misses in a row (about 90 s apart) before giving up on the tunnel
             if (consecutiveDnsFailures >= 2) {
               consecutiveDnsFailures = 0;
+              if (!(await mayRecreateTunnel('El DNS público no encuentra el túnel'))) return;
               if (!(await macHasInternet())) return;
               console.warn('[FlowPC] Cloudflare tunnel DNS lost (NXDOMAIN). Recreating tunnel...');
               ensureCloudflaredRunning(true);
@@ -1714,6 +1787,7 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
           consecutiveHttpFailures++;
           if (consecutiveHttpFailures >= 2) {
             consecutiveHttpFailures = 0;
+            if (!(await mayRecreateTunnel('El ping del túnel falló dos veces'))) return;
             if (!(await macHasInternet())) {
               console.warn('[FlowPC] La Mac no tiene internet ahora mismo: no se recrea el túnel.');
               return;

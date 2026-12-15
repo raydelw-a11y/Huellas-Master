@@ -30,6 +30,7 @@ import {
   BookOpen,
   Sliders,
   Globe,
+  Palette,
   Lock,
   Play,
   AlertTriangle,
@@ -59,7 +60,7 @@ import {
   type RouteMapGraphic,
   type ScreenGraphicPlanItem,
 } from './utils/docGraphics';
-import { docGraphicsDesignRequestLines, docGraphicsDesignSignature, makeDocGraphicsDesignUnique, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, parseDocGraphicsDesignLine, usedDocGraphicsSignatures } from './utils/docGraphicsDesign';
+import { buildDocDesignRequest, makeDocGraphicsDesignUnique, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, parseDocGraphicsDesignLine, usedDocGraphicsSignatures } from './utils/docGraphicsDesign';
 import { WebStudioDrawer } from './components/WebStudioDrawer';
 import {
   CapCutEditor,
@@ -225,6 +226,8 @@ import {
   primaryLanguagePatch,
   usesNeutralGraphics,
 } from './utils/docLanguage';
+import { withMemberFooter } from './utils/memberFooter';
+import { ENGLISH_SENTENCE_GAP_SEC } from './utils/ttsParagraphCuts';
 import PrimaryLanguageSelector from './components/PrimaryLanguageSelector';
 
 // The brand-safety rewording rules are Spanish ("mortal" -> "letal"...): English documentaries get their own rule
@@ -235,6 +238,7 @@ const sanitizeEditorialForDoc = (
 ): string => (isDocEnglish(doc) ? text : sanitizeBrandSafeEditorialText(text));
 import Stage1ProposalsPanel from './components/Stage1ProposalsPanel';
 import LanguagesStage from './components/LanguagesStage';
+import DesignStage from './components/DesignStage';
 import {
   Stage1CheckPanel,
   Stage1DesignPanel,
@@ -320,7 +324,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:44 AM - 12/13/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:22 PM - 12/14/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -1289,6 +1293,13 @@ const STAGES_LIST = [
     title: '11. Idiomas (YouTube)',
     subtitle: 'Audio, .srt, miniatura, título y descripción',
     icon: Globe,
+  },
+  {
+    num: 14,
+    displayNum: 12,
+    title: '12. Diseño',
+    subtitle: 'Un diseño para 16:9, Viral Clips y tráileres',
+    icon: Palette,
   },
 ];
 
@@ -5383,28 +5394,28 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         setFlowStatusLog('⏳ Gemini Web ya está eligiendo un diseño; espera a que termine.');
         return;
       }
+      // The padlock fixes the whole design (Etapa 12): Gemini never changes it
+      if (normalizeDocGraphicsDesign(doc.docGraphicsDesign)?.locked) {
+        setFlowStatusLog('🔒 El diseño de este documental tiene el candado puesto: quítalo en la Etapa 12 para pedir otro.');
+        return;
+      }
       graphicsDesignAskRef.current = { docId: doc.id, startedAt: Date.now() };
       const others = documentaries
         .filter((d) => d.id !== doc.id)
         .map((d) => ({ title: d.title || '', design: normalizeDocGraphicsDesign(d.docGraphicsDesign) }))
-        .filter((x) => x.design)
+        .filter((x): x is { title: string; design: NonNullable<ReturnType<typeof normalizeDocGraphicsDesign>> } => Boolean(x.design))
         .slice(0, 30);
-      const rules = docGraphicsDesignRequestLines();
       const summary = String(doc.voiceoverScript || doc.deepResearchResult || '').replace(/\s+/g, ' ').slice(0, 1800);
-      const prompt = [
-        `You are the art director of a history documentary channel. Choose the on-screen graphics design of the documentary "${doc.topic || doc.title || ''}"${doc.historicalTime ? ` (${doc.historicalTime})` : ''}${doc.historicalLocation ? `, ${doc.historicalLocation}` : ''}.`,
-        summary ? `What the documentary tells (Spanish narration, start): «${summary}»` : '',
-        rules.rules,
-        others.length
-          ? `The complete combination must NOT repeat any of these, already used by other documentaries (single values may repeat): ${others
-              .map((o) => `[${o.title}: ${docGraphicsDesignSignature(o.design)}]`)
-              .join(' ')}. The original look (league_gothic | georgia | courier_new with gold, cream paper, black tape, red ink) is also taken.`
-          : 'The original look (league_gothic | georgia | courier_new with gold, cream paper, black tape, red ink) is already taken: choose something that belongs to this documentary.',
-        `Answer ONLY with this one line and nothing else: ${rules.format}`,
-      ]
-        .filter(Boolean)
-        .join('\n');
-      setFlowStatusLog(`🎨 Gemini Web está eligiendo el diseño de los gráficos de «${doc.title || ''}»…`);
+      // ONE order with the whole design (Etapa 12, 12/13/2026): letters, colours, the title's and captions' look
+      // and the graphics' animations, for the 16:9 video, the Viral Clips and the trailers alike
+      const prompt = buildDocDesignRequest({
+        title: String(doc.topic || doc.title || ''),
+        era: String(doc.historicalTime || ''),
+        place: String(doc.historicalLocation || ''),
+        summary,
+        others,
+      });
+      setFlowStatusLog(`🎨 Gemini Web está eligiendo el diseño de «${doc.title || ''}»…`);
       // Inside the documentary's own Gemini chat (user, 12/06/2026: "ese pedido tiene que ser dentro del chat del
       // documental"), like the other orders about the documentary
       const docVideoName = String(doc.title || '').replace(/_\s*Deep\s*Research$/i, '').trim();
@@ -5433,6 +5444,39 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     window.addEventListener('huellas-ask-graphics-design', onAsk);
     return () => window.removeEventListener('huellas-ask-graphics-design', onAsk);
   }, [extensionInstalled, documentaries]);
+  // «Etapa 12» links (the editor's Gráficos tab, Viral Clips, the trailers): open that documentary's Etapa 12
+  useEffect(() => {
+    const onOpen = (ev: Event) => {
+      const docId = String((ev as CustomEvent).detail?.docId || '');
+      if (docId && docId !== activeDocRef.current?.id && documentaries.some((d) => d.id === docId)) setActiveDocId(docId);
+      setMainView('studio');
+      setActiveStage(14);
+      window.setTimeout(() => window.scrollTo({ top: 0, behavior: 'smooth' }), 80);
+    };
+    window.addEventListener('huellas-open-design-stage', onOpen);
+    return () => window.removeEventListener('huellas-open-design-stage', onOpen);
+  }, [documentaries]);
+  // NEW documentaries ask Gemini for their whole design on their own, right after the script is approved (its voice
+  // is recorded), in the documentary's Gemini chat (Etapa 12, user 12/13/2026). Documentaries made before the Etapa 12
+  // get it with the button of the Etapa 12; one that has a design, or none on purpose, is left as it is.
+  const DOC_DESIGN_AUTO_SINCE = Date.parse('2026-12-14T00:00:00Z');
+  const docDesignAutoAskedRef = useRef<Record<string, number>>({});
+  useEffect(() => {
+    const doc = activeDoc;
+    if (!doc || isCloudMode || !extensionInstalled || aiGenerating || sunoAutoPilotActive) return;
+    if (doc.docGraphicsDesign) return;
+    if (!(Date.parse(String(doc.createdAt || '')) >= DOC_DESIGN_AUTO_SINCE)) return;
+    if (String(doc.voiceoverScript || '').trim().length < 200 || !((doc.audioTracks?.length || 0) > 0)) return;
+    // One side order to Gemini Web at a time
+    if (graphicsDesignAskRef.current || orphanIdentifyRef.current.inFlight || routeLocateRef.current.inFlight) return;
+    const askedAt = Math.max(Number(doc.promptConfig?.DOC_DESIGN_AUTO_ASKED_AT || 0) || 0, docDesignAutoAskedRef.current[doc.id] || 0);
+    if (askedAt && Date.now() - askedAt < 6 * 3600 * 1000) return;
+    docDesignAutoAskedRef.current[doc.id] = Date.now();
+    updateActiveDoc({
+      promptConfig: { ...(activeDocRef.current?.promptConfig || doc.promptConfig || {}), DOC_DESIGN_AUTO_ASKED_AT: String(Date.now()) },
+    });
+    window.dispatchEvent(new CustomEvent('huellas-ask-graphics-design', { detail: { docId: doc.id } }));
+  }, [activeDoc?.id, activeDoc?.voiceoverScript, activeDoc?.audioTracks?.length, activeDoc?.docGraphicsDesign, extensionInstalled, aiGenerating, sunoAutoPilotActive, isCloudMode]);
   const handleGraphicsDesignResponseRef = useRef<(text: string, failed?: boolean) => void>(() => {});
   handleGraphicsDesignResponseRef.current = (text: string, failed = false) => {
     const job = graphicsDesignAskRef.current;
@@ -5440,7 +5484,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     if (!job) return;
     const doc = activeDocRef.current;
     if (failed) {
-      setFlowStatusLog('⚠️ Gemini Web no devolvió el diseño de los gráficos. Vuelve a pulsar «Pedir diseño a Gemini».');
+      setFlowStatusLog('⚠️ Gemini Web no devolvió el diseño. Vuelve a pulsar «Pedir otro a Gemini» en la Etapa 12.');
       return;
     }
     if (!doc || doc.id !== job.docId) {
@@ -5448,15 +5492,20 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       return;
     }
     // The extension also hands the answer to the Mac (/api/doc-graphics/design-answer), which saves it on its own
-    const proposed = normalizeDocGraphicsDesign(parseDocGraphicsDesignAnswer(text));
+    const prev = normalizeDocGraphicsDesign(doc.docGraphicsDesign);
+    if (prev?.locked) {
+      setFlowStatusLog('🔒 Llegó un diseño de Gemini, pero el de este documental tiene el candado puesto: no se cambió.');
+      return;
+    }
+    const proposed = normalizeDocGraphicsDesign({ ...(parseDocGraphicsDesignAnswer(text) || {}), ...(prev ? { formats: prev.formats } : {}) });
     if (!proposed) {
-      setFlowStatusLog('⚠️ La respuesta de Gemini Web no traía un diseño válido. Vuelve a pulsar «Pedir diseño a Gemini».');
+      setFlowStatusLog('⚠️ La respuesta de Gemini Web no traía un diseño válido. Vuelve a pulsar «Pedir otro a Gemini» en la Etapa 12.');
       return;
     }
     const { design, changed } = makeDocGraphicsDesignUnique(proposed, usedDocGraphicsSignatures(documentaries, doc.id));
     updateActiveDoc({ docGraphicsDesign: { ...design, source: 'gemini', editedAt: Date.now() } });
     setFlowStatusLog(
-      `🎨 Diseño de gráficos aplicado a «${doc.title || ''}»${changed ? ' (cambié una letra para no repetir otro documental)' : ''}${design.reason ? `: ${design.reason}` : ''}`
+      `🎨 Diseño de «${doc.title || ''}» aplicado (16:9, Viral Clips y tráileres)${changed ? ' — cambié una animación para no repetir otro documental' : ''}${design.reason ? `: ${design.reason}` : ''}`
     );
   };
   const handleRouteLocateResponseRef = useRef<(text: string, failed?: boolean) => void>(() => {});
@@ -6497,6 +6546,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         return !!(doc.rawMetadataText || doc.publishDescription);
       case 12:
         return (doc.commentReplies?.length || 0) > 0;
+      case 14:
+        return Boolean(normalizeDocGraphicsDesign(doc.docGraphicsDesign));
       default:
         return false;
     }
@@ -17145,6 +17196,32 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
    * Where the Mac says a recording of several paragraphs must be cut (one silence per paragraph break). null = it
    * could not tell with certainty; it throws when the Mac does not answer.
    */
+  /** Where the sentences of one paragraph's audio end, from the Mac's word aligner (seconds; [] = it cannot tell) */
+  const sentenceGapPointsOnMac = async (base: string, pcm: Uint8Array, paragraph: string): Promise<number[]> => {
+    let binary = '';
+    for (let i = 0; i < pcm.byteLength; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, Array.from(pcm.subarray(i, i + 0x8000)));
+    }
+    const ctl = new AbortController();
+    const timer = window.setTimeout(() => ctl.abort(), 90000);
+    try {
+      const res = await fetch(`${base}/api/tts/sentence-gaps`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pcmBase64: btoa(binary), paragraph, language: 'en' }),
+        signal: ctl.signal,
+      });
+      if (!(res.headers.get('content-type') || '').includes('application/json')) {
+        throw new Error('La Mac no respondió a las frases.');
+      }
+      const j = await res.json();
+      if (res.status === 401 || res.status >= 500) throw new Error(j?.error || 'La Mac no pudo calcular las frases.');
+      return Array.isArray(j?.points) ? j.points.map(Number).filter((n: number) => Number.isFinite(n)) : [];
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
   const cutTtsTakeOnMac = async (
     base: string,
     pcm: Uint8Array,
@@ -18369,6 +18446,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       alert('Escribe o pega primero el texto del guion para generar la voz.');
       return;
     }
+    // English documentary narration: extra silence after each sentence, so the dubbed languages have room (12/14/2026)
+    const englishSentenceGapSec = isFullDocScript && isDocEnglish(activeDoc) ? ENGLISH_SENTENCE_GAP_SEC : 0;
 
     if (isFullDocScript && sanitizedScript !== (activeDoc.voiceoverScript || '').trim()) {
       updateActiveDoc({ voiceoverScript: sanitizedScript });
@@ -18434,6 +18513,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               language: activeDoc.selectedLanguage || 'es-la',
               consistencyMode: true,
               label: labelTitle || getVoiceoverAudioName(activeDoc.title),
+              ...(englishSentenceGapSec ? { sentenceGapSec: englishSentenceGapSec } : {}),
               ...(isFullDocScript
                 ? {
                     targetDurationSeconds: activeDoc.targetDurationSeconds,
@@ -18501,6 +18581,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           onProgress: (msg) => setTtsProgressMsg(msg),
           // With the Mac on, several paragraphs go in one recording and the Mac says where to cut them
           ...(macCutBase ? { cutTakeAtParagraphs: (pcm, paragraphs) => cutTtsTakeOnMac(macCutBase, pcm, paragraphs) } : {}),
+          // (English narration: the Mac also says where each sentence ends, for the extra silence)
+          ...(macCutBase && englishSentenceGapSec
+            ? {
+                sentenceGapSec: englishSentenceGapSec,
+                sentenceGapPoints: (pcm: Uint8Array, paragraph: string) => sentenceGapPointsOnMac(macCutBase, pcm, paragraph),
+              }
+            : {}),
         });
       }
 
@@ -21078,9 +21165,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         </label>
                         <select
                           value={
-                            [600, 900, 1200, 1800, 3600, 7200].includes(
-                              Number(activeDoc.targetDurationSeconds)
-                            )
+                            Number(activeDoc.targetDurationSeconds) > 0
                               ? Number(activeDoc.targetDurationSeconds)
                               : 900
                           }
@@ -21103,7 +21188,52 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           <option value={1800}>30 minutos (1800s)</option>
                           <option value={3600}>1 hora (3600s)</option>
                           <option value={7200}>2 horas (7200s)</option>
+                          {Number(activeDoc.targetDurationSeconds) > 0 &&
+                            ![600, 900, 1200, 1800, 3600, 7200].includes(
+                              Number(activeDoc.targetDurationSeconds)
+                            ) && (
+                              <option value={Number(activeDoc.targetDurationSeconds)}>
+                                {`${
+                                  Math.round((Number(activeDoc.targetDurationSeconds) / 60) * 10) / 10
+                                } minutos (${Number(activeDoc.targetDurationSeconds)}s) — escrita a mano`}
+                              </option>
+                            )}
                         </select>
+                        {/* Duración escrita con números (minutos; admite decimales como 19.5) */}
+                        <div className="flex items-center gap-2 mt-1.5 min-w-0">
+                          <span className="text-[11px] text-slate-400 shrink-0">O escribe los minutos:</span>
+                          <input
+                            key={`dur-min-${activeDoc.id}-${activeDoc.targetDurationSeconds || 900}`}
+                            type="number"
+                            inputMode="decimal"
+                            min={1}
+                            max={240}
+                            step={0.5}
+                            defaultValue={
+                              Math.round(((Number(activeDoc.targetDurationSeconds) || 900) / 60) * 10) / 10
+                            }
+                            aria-label="Duración total en minutos"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                            }}
+                            onBlur={(e) => {
+                              const minutes = parseFloat(String(e.target.value).replace(',', '.'));
+                              if (!Number.isFinite(minutes) || minutes < 1 || minutes > 240) return;
+                              const nextSec = Math.round(minutes * 60);
+                              if (nextSec === Number(activeDoc.targetDurationSeconds)) return;
+                              updateActiveDoc({
+                                targetDurationSeconds: nextSec,
+                                promptConfig: {
+                                  ...(activeDoc.promptConfig || {}),
+                                  DURACION_TOTAL_SEGUNDOS: String(nextSec),
+                                  DURACION_MANUAL_CONFIRMADA: 'SI',
+                                },
+                              });
+                            }}
+                            className="w-24 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-sm font-bold text-amber-300"
+                          />
+                          <span className="text-[11px] text-slate-500">min (Enter o salir del campo para guardar)</span>
+                        </div>
                         <span className="text-[11px] text-slate-500">
                           {isOfficialIntroShown(activeDoc) && isOfficialOutroShown(activeDoc)
                             ? 'Incluye Intro (8s) y Outro (8s)'
@@ -29949,7 +30079,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 ETAPA 11: METADATA DE PUBLICACIÓN (4 SECCIONES: YOUTUBE, FACEBOOK, COMENTARIO FIJADO Y TAGS YOUTUBE)
             =============================================================== */}
             {activeStage === 11 && (() => {
-              const youtubeMeta = activeDoc.rawYoutubeMetadata ?? activeDoc.rawMetadataText ?? '';
+              // The description is always shown and copied closed with the membership invitation (see memberFooter)
+              const youtubeMetaStored = activeDoc.rawYoutubeMetadata ?? activeDoc.rawMetadataText ?? '';
+              const youtubeMeta = youtubeMetaStored.trim()
+                ? withMemberFooter(youtubeMetaStored, isDocEnglish(activeDoc) ? 'en' : 'es')
+                : youtubeMetaStored;
               const facebookMeta = activeDoc.rawFacebookMetadata ?? '';
               const pinnedCommentVal = activeDoc.pinnedComment ?? '';
               const youtubeTagsVal = activeDoc.youtubeTags ?? '';
@@ -30253,6 +30387,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               <strong className="text-amber-400 mr-1.5">Opción {idx + 1}:</strong>
                               {sugTitle}
                             </span>
+                            {/* Copies this option without making it the documentary's title (for YouTube's A/B test) */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                copyText(sugTitle, `copy-title-option-${idx}`);
+                              }}
+                              title="Copia esta opción sin cambiar el título del documental"
+                              className="px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 bg-slate-800 hover:bg-slate-700 text-amber-200 border border-slate-700 cursor-pointer"
+                            >
+                              {copiedId === `copy-title-option-${idx}` ? '✓ Copiado' : '📋 Copiar'}
+                            </button>
                             <span
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
                                 isSelected
@@ -30557,6 +30703,20 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     ? langBaseRunnerRef.current()
                     : Promise.resolve({ ok: false, message: 'El editor todavía no está listo. Espera unos segundos y vuelve a pulsar.' })
                 }
+              />
+            )}
+
+            {/* ===============================================================
+                ETAPA 12 (14): DISEÑO — un solo diseño por documental para el 16:9, sus Viral Clips y sus tráileres
+            =============================================================== */}
+            {activeStage === 14 && (
+              <DesignStage
+                doc={activeDoc}
+                documentaries={documentaries}
+                onSave={(saved) => updateActiveDoc({ docGraphicsDesign: saved || { original: true, editedAt: Date.now() } })}
+                onAskGemini={() => {
+                  window.dispatchEvent(new CustomEvent('huellas-ask-graphics-design', { detail: { docId: activeDoc.id } }));
+                }}
               />
             )}
 

@@ -1,5 +1,7 @@
 import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START, maxScreenNames, mergeClipFaces, mergeDocGraphicsAuto, mergeDocGraphicsLists } from './docGraphics';
-import { docGraphicsDesignRequestLines, mergeDocGraphicsDesign } from './docGraphicsDesign';
+// (the graphics' design is no longer asked in Etapa 8: the whole documentary's design is asked after the script is
+// approved, Etapa 12, 12/13/2026)
+import { mergeDocGraphicsDesign } from './docGraphicsDesign';
 import { buildShotDirectionClause } from './shotCatalogue';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
@@ -70,7 +72,7 @@ import {
   cleanMasterWavEmbeddedC2paInPlace,
   trimDuplicatedTakeInPcm,
 } from './geminiTtsAudioClean';
-import { groupTtsSegments, joinParagraphsForTake, slicePcm16AtCuts, type TtsSegmentGroup } from './ttsParagraphCuts';
+import { groupTtsSegments, joinParagraphsForTake, slicePcm16AtCuts, insertSilencePcm16, type TtsSegmentGroup } from './ttsParagraphCuts';
 import { HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './hdBadge';
 import { isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from './docLanguage';
 import {
@@ -5075,15 +5077,13 @@ Clip 01 (${c1RangeLabel}): Create a cinematic ${c1Dur}-second video showing [smo
 ON-SCREEN GRAPHICS BLOCK (WRITE IT ONCE, AFTER THE VERY LAST CLIP OF THE DOCUMENTARY; NEVER INSIDE ANY Image N OR Clip N):
 The page removes this block before anything goes to Google Flow, so it is the ONLY place in your answer where Spanish words and real person names are allowed. It tells the video editor which on-screen graphics to animate and on which exact words of the narration. Use exactly this format, one item per line, with " | " between fields:
 ${SCREEN_GRAPHICS_BLOCK_START}
-${docGraphicsDesignRequestLines().format}
 NAME | <4 to 8 consecutive Spanish words copied exactly from the narration table, where the person is named for the first time> | <the person's name as it should appear on screen> | <who they were as a short index-card label of at most 5 Spanish words: role first, then place or team after a comma, with NO prepositions, articles or pronouns (write "Médico, Enfermería Radcliffe", "Ingeniero químico, Pfizer", "Quinto gobernante, Tenochtitlan"; never "Médico de la Enfermería Radcliffe"); it must say who the person really was, never a vague word alone such as "Médico" or "Químico"; add the age only when the narration states it and it matters>
 THESIS | <4 to 8 consecutive Spanish words copied exactly from the narration, where the narration overturns a common belief> | <the old belief, at most 8 Spanish words> | <what really happened, at most 8 Spanish words>
 STAMP | <4 to 8 consecutive Spanish words copied exactly from the narration, at a verdict or turning point> | <1 or 2 Spanish words in capitals, e.g. DENEGADO, FRACASÓ, CONDENADO>
 ${SCREEN_GRAPHICS_BLOCK_END}
 Rules: a NAME line only for real historical people the narration names (at most ${maxScreenNames(
       Number(doc.audioTracks?.[0]?.duration) || Number(doc.targetDurationSeconds) || 0
-    )}, the first mention of each); at most 2 THESIS lines, only where the narration truly corrects a belief; at most 2 STAMP lines, only at a real verdict, refusal, failure or decision. Every narration excerpt must be copied word for word from the Spanish narration table above, so the editor can find the second it is spoken. If no NAME, THESIS or STAMP qualifies, still write the two marker lines with the DESIGN line between them.
-${docGraphicsDesignRequestLines().rules}`;
+    )}, the first mention of each); at most 2 THESIS lines, only where the narration truly corrects a belief; at most 2 STAMP lines, only at a real verdict, refusal, failure or decision. Every narration excerpt must be copied word for word from the Spanish narration table above, so the editor can find the second it is spoken. If no NAME, THESIS or STAMP qualifies, still write the two marker lines.`;
   } else if (stageNumber === 80) {
     // Compute exact documentary duration from last clip, voiceover audio, or confirmed duration
     const parseMmSsToSec = (str?: string): number => {
@@ -5769,9 +5769,10 @@ function pcmChunksToWavBlobUrl(
 const clientTtsRequestTimestamps: number[] = [];
 let clientTtsCooldownUntilMs = 0;
 const CLIENT_TTS_STATE_STORAGE_KEY = 'huellas_tts_rpm_ledger_v2';
-const CLIENT_TTS_WINDOW_MS = 66000;
-const CLIENT_TTS_MAX_PER_WINDOW = 8; // Margen seguro bajo el límite estricto de 10 RPM (Tier 1) incluso midiendo al cierre HTTP
-const CLIENT_TTS_MIN_SPACING_MS = 6800; // Cadencia uniforme (~8.8 RPM máx.) sin ráfagas que disparen el limitador por minuto
+// Since 12/13/2026 the voice keys allow 1,000 calls a minute and 10,000 a day each: 60 a minute keeps a wide margin
+const CLIENT_TTS_WINDOW_MS = 60000;
+const CLIENT_TTS_MAX_PER_WINDOW = 60;
+const CLIENT_TTS_MIN_SPACING_MS = 1000;
 
 function syncClientTtsRateState(now: number = Date.now()): void {
   try {
@@ -5869,7 +5870,7 @@ async function acquireClientTtsRateSlot(
       await sleepWithCountdown(
         cdWait,
         (secLeft) =>
-          `⏳ Pausa activa de cuota Tier 1 (10/min): continuando bloque ${blockNum}/${totalBlocks} en ${secLeft}s...`,
+          `⏳ Pausa por límite de Gemini: continuando bloque ${blockNum}/${totalBlocks} en ${secLeft}s...`,
         onProgress
       );
       continue;
@@ -5882,7 +5883,7 @@ async function acquireClientTtsRateSlot(
         await sleepWithCountdown(
           waitMs,
           (secLeft) =>
-            `⏳ Ritmo seguro Tier 1 (máx. 10/min): continuando bloque ${blockNum}/${totalBlocks} en ${secLeft}s...`,
+            `⏳ Ritmo seguro (máx. 60/min): continuando bloque ${blockNum}/${totalBlocks} en ${secLeft}s...`,
           onProgress
         );
         continue;
@@ -5900,7 +5901,7 @@ async function acquireClientTtsRateSlot(
         await sleepWithCountdown(
           gapWait,
           (secLeft) =>
-            `🎙️ Sincronizando ritmo Tier 1 (10/min) para bloque ${blockNum}/${totalBlocks} (${secLeft}s)...`,
+            `🎙️ Espaciando la grabación del bloque ${blockNum}/${totalBlocks} (${secLeft}s)...`,
           onProgress
         );
       } else {
@@ -6009,6 +6010,13 @@ export async function synthesizeTtsClientSide(params: {
    * it (Mac off) every paragraph is its own request, as before.
    */
   cutTakeAtParagraphs?: (pcm: Uint8Array, paragraphs: string[]) => Promise<Array<{ start: number; end: number }> | null>;
+  /**
+   * English narration of a documentary (src/utils/ttsParagraphCuts.ts): seconds of extra silence after each sentence,
+   * and the Mac's answer to where a paragraph's sentences end (it throws when the Mac cannot be reached; the voice
+   * then goes on without the extra silence).
+   */
+  sentenceGapSec?: number;
+  sentenceGapPoints?: (pcm: Uint8Array, paragraph: string) => Promise<number[]>;
 }): Promise<TTSRecord & { audioBlob?: Blob }> {
   if (getBrowserTtsKeys().length === 0) {
     throw new Error('Configura primero tu Gemini API Key para generar audio TTS.');
@@ -6211,14 +6219,14 @@ ${segText}`;
           /per\s+minute|Please\s+retry\s+in\s+[0-9]+(?:\.[0-9]+)?\s*s|limit:\s*10\b/i.test(errMsg);
         const isDailyHardCap =
           !isPerMinuteQuota &&
-          /per_day|RequestsPerDay|GenerateRequestsPerDay/i.test(errMsg);
+          /per_day|RequestsPerDay|GenerateRequestsPerDay|spend(?:ing)?\s+cap/i.test(errMsg);
 
         if (isDailyHardCap) {
           // This key is done for today: the next one takes over and the same block is asked again
           markBrowserTtsKeyCapped(ttsKey.key);
           const nextKey = pickBrowserTtsKey();
           if (nextKey) {
-            console.warn(`[VoxFlow Client] La clave ${ttsKey.position} de ${ttsKey.total} llegó a su límite diario; sigue la clave ${nextKey.position}.`);
+            console.warn(`[VoxFlow Client] La clave ${ttsKey.position} de ${ttsKey.total} llegó a su límite (diario o de gasto mensual); sigue la clave ${nextKey.position}.`);
             if (params.onProgress) {
               params.onProgress(
                 `🔑 La clave ${ttsKey.position} llegó a su límite diario: el bloque ${blockNum}/${totalTextBlocks} sigue con la clave ${nextKey.position} de ${nextKey.total}...`
@@ -6245,7 +6253,7 @@ ${segText}`;
           await sleepWithCountdown(
             waitMs,
             (secLeft) =>
-              `⏳ Cuota Tier 1 (10 llamadas/min): esperando ${secLeft}s para continuar el bloque ${blockNum}/${totalTextBlocks} automáticamente sin perder el progreso...`,
+              `⏳ Límite por minuto de Gemini: esperando ${secLeft}s para continuar el bloque ${blockNum}/${totalTextBlocks} automáticamente sin perder el progreso...`,
             params.onProgress
           );
           continue;
@@ -6316,6 +6324,7 @@ ${segText}`;
   const cutPieces = new Map<number, Uint8Array>();
   // The pause after the opening slogan reaches the next clip, so the story never starts over the slogan's scene
   const sloganPause = openingSloganPausePlan(params.docContext, segments);
+  let sentenceGapsOn = Number(params.sentenceGapSec) > 0;
   for (let idx = 0; idx < segments.length; idx++) {
     const seg = segments[idx];
     if (seg.type === 'pause' && seg.duration) {
@@ -6362,6 +6371,15 @@ ${segText}`;
       } else {
         currentTextBlock++;
         pcmResults[idx] = await synthOneSegment(seg.text, currentTextBlock);
+      }
+      if (sentenceGapsOn && params.sentenceGapPoints) {
+        try {
+          const points = await params.sentenceGapPoints(pcmResults[idx], seg.text);
+          if (points.length) pcmResults[idx] = insertSilencePcm16(pcmResults[idx], 24000, points, Number(params.sentenceGapSec));
+        } catch {
+          // The Mac stopped answering: the rest of the voice keeps the narrator's own pauses
+          sentenceGapsOn = false;
+        }
       }
     } else {
       pcmResults[idx] = new Uint8Array(0);

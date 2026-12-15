@@ -27,6 +27,7 @@ import {
   type GraphicTextRow,
 } from '../utils/docGraphics';
 import {
+  docGraphicFadeSec,
   docGraphicFontForRole,
   docGraphicPalette,
   docGraphicsFontByAss,
@@ -219,6 +220,8 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
   const designFontsTick = useDesignFontsTick(design);
   const pal = useMemo(() => docGraphicPalette(design), [design]);
   const measure = useMemo(() => withDocGraphicsDesignMeasure(browserGraphicMeasure, design), [design]);
+  // The design's fade (Etapa 12); the classic one without a design
+  const fade = useMemo(() => (design ? docGraphicFadeSec(design) : undefined), [design]);
   const shown = useMemo(
     () =>
       (Array.isArray(graphics) ? graphics : []).filter(
@@ -231,8 +234,8 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
     for (const g of shown) {
       if (g.kind === 'date_card') m.set(g.id, layoutDateCard(g, stageW, stageH, measure));
       else if (g.kind === 'quote_card') m.set(g.id, layoutQuoteCard(g, stageW, stageH, measure));
-      else if (g.kind === 'route_map') m.set(g.id, layoutRoute(g, stageW, stageH));
-      else if (g.kind === 'circle_mark') m.set(g.id, layoutCircleMark(g, stageW, stageH));
+      else if (g.kind === 'route_map') m.set(g.id, layoutRoute(g, stageW, stageH, measure.motion));
+      else if (g.kind === 'circle_mark') m.set(g.id, layoutCircleMark(g, stageW, stageH, measure.motion));
       else if (g.kind === 'name_tag') m.set(g.id, layoutNameTag(g, stageW, stageH, measure, aspect));
       else if (g.kind === 'thesis_card') m.set(g.id, layoutThesisCard(g, stageW, stageH, measure));
       else if (g.kind === 'stamp') m.set(g.id, layoutStamp(g, stageW, stageH, measure));
@@ -259,7 +262,7 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
         const editing = g.id === editingRouteId;
         // While being placed, a graphic is shown complete (as it looks once all its animation has run)
         const tv = editing && g.kind !== 'route_map' ? graphicEndSec(g) - 0.5 : t;
-        const alpha = editing ? 1 : graphicAlpha(g, t);
+        const alpha = editing ? 1 : graphicAlpha(g, t, fade);
         const lay = layouts.get(g.id);
         if (g.kind === 'date_card' && lay) {
           const L = lay as ReturnType<typeof layoutDateCard>;

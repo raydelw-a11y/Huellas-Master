@@ -7,7 +7,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
-import { execFile } from 'child_process';
+import { execFile } from './childPriority';
 import type { ViralFaceBox } from '../src/utils/viralTitle';
 
 const FACEBOXES_SWIFT = `import Foundation

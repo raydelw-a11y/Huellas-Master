@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 38) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 38;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 41) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 41;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -1704,6 +1704,12 @@
       if (
         /^(?:gemini said\s*)?(?:an error occurred|something went wrong|se ha producido un error|se produjo un error|ha ocurrido un error|ocurri[oó] un error|algo sali[oó] mal)\b/i.test(
           probe
+        ) ||
+        // Gemini's other short failure replies (Etapa 12's design order got both on 12/15/2026 and they were
+        // delivered as the answer): «I seem to be encountering an error. Can I try something else for you?» and
+        // «I'm having a hard time fulfilling your request. Can I help you with something else instead?»
+        /^(?:gemini said\s*)?(?:i seem to be (?:encountering|having) an? (?:error|issue|problem)|i(?:'|’)m having (?:a hard time|trouble) (?:fulfilling|completing|with) (?:your|this|that) request|parece que (?:estoy teniendo|tengo|me encuentro con) (?:un )?(?:error|problemas?)|(?:me est[aá] costando|tengo (?:problemas|dificultades) para) (?:cumplir|completar|atender|procesar) (?:tu|esta|esa) (?:solicitud|petici[oó]n))/i.test(
+          probe
         )
       ) {
         return true;
@@ -2299,6 +2305,10 @@
               try {
                 chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:rate-limited', data: { stage: meta && meta.stageNumber, notice: finalFailureNotice.slice(0, 120), partialLen: String(rawTurnText || '').length, hidden: document.hidden } }).catch(() => {});
               } catch {}
+              // Tell the server now (questions from the documentary's chat, stage 980), so it resends in 1 minute
+              try {
+                chrome.runtime.sendMessage({ type: 'GEMINI_RATE_LIMITED', stageNumber: Number(meta && meta.stageNumber) || 0 }).catch(() => {});
+              } catch {}
               reportStatus(
                 'ERROR',
                 `⛔ Gemini cortó la respuesta por su límite de uso («${finalFailureNotice.slice(0, 70)}»)${String(rawTurnText || '').length > 200 ? ` a los ${String(rawTurnText || '').length} caracteres` : ''}. No se guardó nada; espera unos minutos y vuelve a enviarla.`,
@@ -2469,6 +2479,36 @@
             const canRetryThisOrder = Boolean(
               meta && meta.originalOrder && (Number(meta.originalOrder.__phantomRetries) || 0) < 2
             );
+            // Neon failed three times: one last try on Hydrogen, the second option (user request 12/15/2026),
+            // before giving up
+            const canTryHydrogen = Boolean(
+              meta &&
+                meta.originalOrder &&
+                !canRetryThisOrder &&
+                (looksLikeGeminiFailure || looksLikeGeminiRefusal) &&
+                String(meta.originalOrder.preferredModel || '').toUpperCase() !== 'HYDROGEN' &&
+                !meta.originalOrder.__hydrogenTried
+            );
+            if (canTryHydrogen) {
+              isBusyWithOrder = false;
+              const hydrogenOrder = { ...meta.originalOrder, preferredModel: 'HYDROGEN', __hydrogenTried: true };
+              try {
+                chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:hydrogen-retry', data: { stage: meta.stageNumber, failure: looksLikeGeminiFailure, text: String(looksLikeGeminiFailure ? failureProbe : resolvedText).slice(0, 120) } }).catch(() => {});
+              } catch {}
+              reportStatus(
+                'WORKING',
+                '🔁 Gemini (Neon) falló tres veces; último intento con el modelo Hydrogen...',
+                { stageNumber: meta.stageNumber }
+              );
+              chrome.runtime
+                .sendMessage({
+                  type: 'GEMINI_NAVIGATE_AND_RESUME',
+                  url: window.location.href.split(/[?#]/)[0],
+                  order: hydrogenOrder,
+                })
+                .catch(() => {});
+              return;
+            }
             if (looksLikeGeminiFailure && !canRetryThisOrder) {
               isBusyWithOrder = false;
               try {
@@ -2479,7 +2519,7 @@
               } catch {}
               reportStatus(
                 'ERROR',
-                `⛔ Gemini dio error al generar la respuesta («${failureProbe.slice(0, 60)}»), también al reenviar la orden. No se guardó nada; vuelve a enviarla más tarde.`,
+                `⛔ Gemini dio error al generar la respuesta («${failureProbe.slice(0, 60)}»), también al reenviar la orden y con Hydrogen. No se guardó nada; vuelve a enviarla más tarde.`,
                 meta
               );
               processNextQueuedPrompt();
@@ -6202,7 +6242,12 @@
           return wantOrientation === 'VERTICAL_9X16' ? portrait : !portrait;
         };
         let foundUrl = '';
-        for (let i = responses.length - 1; i >= 0 && !foundUrl; i--) {
+        // lastResponseOnly: the server's rescue of a language thumbnail (12/14/2026) only takes the picture of the
+        // chat's last answer, never an older one of another order
+        const firstIndex = msg.lastResponseOnly ? Math.max(0, responses.length - 1) : 0;
+        for (let i = responses.length - 1; i >= firstIndex && !foundUrl; i--) {
+          // A picture still being made is not taken yet (the rescue asks again later)
+          if (msg.lastResponseOnly && hasPendingImageGenerationInResponse(responses[i])) break;
           const extracted = extractCleanResponseFromElement(responses[i]);
           const imgs = (extracted.images || []).filter(fitsOrientation);
           if (imgs.length > 0) foundUrl = imgs[imgs.length - 1];

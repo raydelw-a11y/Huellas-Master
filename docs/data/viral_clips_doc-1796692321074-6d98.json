@@ -1,7 +1,7 @@
 {
   "docId": "doc-1796692321074-6d98",
-  "savedAt": 1796842648277,
-  "selectedClipId": "vc-1796743107880-0",
+  "savedAt": 1797205504893,
+  "selectedClipId": "vc-1796743107880-1",
   "selectedClipAt": 1796791141749,
   "youtubeUrl": "https://youtu.be/muZvqVzTTQ4",
   "docStyle": {
@@ -83,7 +83,7 @@
     {
       "id": "vc-1796743107880-1",
       "rank": 2,
-      "title": "Torres Gemelas 1999: Tormentas bajo tus pies y teléfonos en mesa",
+      "title": "Twin Towers 1999: Storms Below Your Feet and Phones at the Table",
       "viralityScore": 96,
       "scoreBreakdown": {
         "hook": 95,
@@ -94,12 +94,12 @@
       "viralityReason": "La imagen de ver relámpagos y lluvia cayendo por debajo de tu asiento es sumamente cinematográfica, y el detalle de los teléfonos rodantes antes del celular añade un gran factor nostalgia.",
       "structureMode": "continuous",
       "startSec": 392.51,
-      "endSec": 475.12,
-      "durationSec": 82.6,
-      "hookBannerText": "TORRES GEMELAS, 1999: TORMENTAS BAJO TUS PIES",
-      "socialCaption": "En 1999, almorzar en la cima de las Torres Gemelas ofrecía un espectáculo natural casi irreal sobre Nueva York. Las nubes quedaban atrapadas entre los pisos 70 y 90, permitiendo ver tormentas eléctricas por debajo de las mesas mientras los meseros acercaban teléfonos con cable para cerrar tratos millonarios. ¿Cómo era salir al aire libre en la azotea que estaba justo encima de este restaurante?",
-      "hashtags": "#TormentasInvertidas #NubesBajas #TelefonosAntiguos #AcuerdosMillonarios #ClimaExtremo",
-      "pinnedComment": "⚡ ¿Te animarías a almorzar tranquilamente viendo caer rayos y lluvia debajo de tus pies?",
+      "endSec": 517.78,
+      "durationSec": 125.3,
+      "hookBannerText": "TWIN TOWERS, 1999: STORMS BENEATH YOUR FEET",
+      "socialCaption": "In 1999, lunch at the top of the Twin Towers came with an almost unreal view of nature over New York. Clouds got trapped between the 70th and 90th floors, so diners could watch lightning storms below their tables while waiters brought over corded phones to close million-dollar deals. What was it like to step out onto the rooftop right above this restaurant?",
+      "hashtags": "#InvertedStorms #LowClouds #VintagePhones #PowerLunch #ExtremeWeather",
+      "pinnedComment": "⚡ Could you calmly eat lunch while lightning and rain moved below your feet?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -120,7 +120,8 @@
           "hashtags": "#InvertedStorms #LowClouds #VintagePhones #PowerLunch #ExtremeWeather",
           "pinnedComment": "⚡ Could you calmly eat lunch while lightning and rain moved below your feet?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796743107881-2",

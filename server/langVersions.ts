@@ -1,10 +1,12 @@
 import { PRIMARY_LANGUAGE_PROMPT_NAME, docPrimaryLanguage, usesNeutralGraphics } from '../src/utils/docLanguage';
+import { MEMBER_JOIN_URL, stripMemberFooter, withMemberFooter } from '../src/utils/memberFooter';
 import { properNamesRule, spellOutEnglishNumbers } from '../src/utils/translationRules';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
-import { execFile, execFileSync } from 'child_process';
+// Heavy tools (FFmpeg, the recogniser, sips) run at low priority, so the server keeps answering (12/13/2026)
+import { execFile, execFileBuffer, unhideFileLater } from './childPriority';
 
 // Other-language versions of a documentary, for YouTube: the thumbnail, the subtitles (.srt) and the narrator's
 // voice. Spanish is the documentary itself; these are extra files made one by one, by hand, and saved in the
@@ -28,6 +30,8 @@ export interface LangVersionDef {
   /** Written without spaces between words */
   cjk?: boolean;
   rtl?: boolean;
+  /** Which one it is in YouTube's language menu, shown next to the name when the name alone does not say it */
+  youtubeName?: string;
   /** How the narrator is told to speak */
   ttsInstruction: string;
 }
@@ -39,21 +43,21 @@ export interface LangVersionDef {
 export const LANG_VERSIONS: LangVersionDef[] = [
   {
     code: 'en',
-    name: 'Inglés',
+    name: 'English',
     english: 'English',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in English with a native, neutral documentary narrator accent.',
   },
   {
     code: 'pt',
-    name: 'Portugués',
+    name: 'Portuguese',
     english: 'Brazilian Portuguese',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Brazilian Portuguese with a native, neutral, solemn documentary narrator accent.',
   },
   {
     code: 'ar',
-    name: 'Árabe',
+    name: 'Arabic',
     english: 'Modern Standard Arabic',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     rtl: true,
@@ -68,14 +72,14 @@ export const LANG_VERSIONS: LangVersionDef[] = [
   },
   {
     code: 'id',
-    name: 'Indonesio',
+    name: 'Indonesian',
     english: 'Indonesian (Bahasa Indonesia)',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Indonesian (Bahasa Indonesia) with a native, neutral, solemn documentary narrator accent.',
   },
   {
     code: 'ja',
-    name: 'Japonés',
+    name: 'Japanese',
     english: 'Japanese',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     cjk: true,
@@ -83,14 +87,14 @@ export const LANG_VERSIONS: LangVersionDef[] = [
   },
   {
     code: 'fr',
-    name: 'Francés',
+    name: 'French',
     english: 'French',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in French (France) with a native, solemn documentary narrator accent.',
   },
   {
     code: 'de',
-    name: 'Alemán',
+    name: 'German',
     english: 'German',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in German (Hochdeutsch) with a native, solemn documentary narrator accent.',
@@ -98,44 +102,187 @@ export const LANG_VERSIONS: LangVersionDef[] = [
   // Added on 2026-12-07 below German (the user's order)
   {
     code: 'pl',
-    name: 'Polaco',
+    name: 'Polish',
     english: 'Polish',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Polish with a native, neutral, solemn documentary narrator accent.',
   },
   {
     code: 'it',
-    name: 'Italiano',
+    name: 'Italian',
     english: 'Italian',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Italian with a native, solemn documentary narrator accent.',
   },
   {
     code: 'zh',
-    name: 'Chino',
+    name: 'Chinese',
     english: 'Traditional Chinese (Mandarin, Taiwan)',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     cjk: true,
+    youtubeName: 'Chinese (Taiwan)',
     ttsInstruction: 'Speak in Mandarin Chinese with a native Taiwanese Mandarin accent and a solemn documentary narrator delivery.',
   },
   // Added at the end on 2026-12-06 (the user's order). Korean writes spaces between words, so it is not "cjk" here.
   {
     code: 'ko',
-    name: 'Coreano',
+    name: 'Korean',
     english: 'Korean',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Korean (standard Seoul Korean) with a native, solemn documentary narrator delivery.',
   },
   {
     code: 'ru',
-    name: 'Ruso',
+    name: 'Russian',
     english: 'Russian',
     kinds: ['seo', 'thumbnail', 'srt', 'voice'],
     ttsInstruction: 'Speak in Russian with a native, neutral, solemn documentary narrator accent.',
   },
+  // Added on 2026-12-13 (the user's order): languages YouTube does not dub by itself. Urdu is written right to
+  // left in Arabic script; Thai writes no spaces between words (its captions are cut by words, see thaiTokens).
+  {
+    code: 'tr',
+    name: 'Turkish',
+    english: 'Turkish',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Turkish (standard Istanbul Turkish) with a native, solemn documentary narrator accent.',
+  },
+  {
+    code: 'vi',
+    name: 'Vietnamese',
+    english: 'Vietnamese',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Vietnamese (standard Hanoi accent) with a native, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'bn',
+    name: 'Bangla',
+    english: 'Bengali (Bangla, Bengali script)',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Bengali (standard Bangla) with a native, clear, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'ur',
+    name: 'Urdu',
+    english: 'Urdu (Arabic script, Nastaliq)',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    rtl: true,
+    ttsInstruction: 'Speak in Urdu with a native, clear, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'th',
+    name: 'Thai',
+    english: 'Thai',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Thai (standard Central Thai) with a native, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'ta',
+    name: 'Tamil',
+    english: 'Tamil (Tamil script)',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Tamil with a native, clear, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'te',
+    name: 'Telugu',
+    english: 'Telugu (Telugu script)',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Telugu with a native, clear, solemn documentary narrator delivery.',
+  },
+  {
+    code: 'uk',
+    name: 'Ukrainian',
+    english: 'Ukrainian',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Ukrainian with a native, neutral, solemn documentary narrator accent.',
+  },
+  {
+    code: 'fil',
+    name: 'Filipino',
+    english: 'Filipino (Tagalog)',
+    kinds: ['seo', 'thumbnail', 'srt', 'voice'],
+    ttsInstruction: 'Speak in Filipino (Tagalog) with a native, neutral, solemn documentary narrator accent.',
+  },
 ];
 
+/**
+ * Languages YouTube makes by itself when the video's own audio is English (United States): it dubs the audio and
+ * translates the subtitles, the title and the description (seen on the channel on 12/13/2026). On the page they
+ * sit apart («YouTube Auto») and «Crear todo» / «Retomar» leave them out; each piece can still be made by hand
+ * (the Spanish track is the one the Viral Clips and trailers in Spanish use).
+ * Spanish left the group on 12/14/2026 (the user: YouTube's Spanish dub is not good): it is made here, in «To Do».
+ */
+export const YOUTUBE_AUTO_FROM_ENGLISH = new Set(['pt', 'hi', 'id', 'fr', 'de', 'it']);
+/** Scripts whose text is far shorter than its Spanish or English line (a cut translation is told apart by it) */
+const COMPACT_SCRIPT_LANGS = new Set(['ar', 'hi', 'ur', 'bn', 'ta', 'te', 'th']);
+
 export const LANG_OUTPUT_FOLDER = '08_Idiomas';
+/**
+ * The folder of each language inside 08_Idiomas, named in English like YouTube Studio lists it (12/13/2026; before,
+ * in Spanish: «Árabe (ar)»). A folder still under its old Spanish name is renamed the first time it is used.
+ */
+export const LANG_FOLDER_NAME: Record<string, string> = {
+  en: 'English',
+  pt: 'Portuguese',
+  ar: 'Arabic',
+  hi: 'Hindi',
+  id: 'Indonesian',
+  ja: 'Japanese',
+  fr: 'French',
+  de: 'German',
+  pl: 'Polish',
+  it: 'Italian',
+  zh: 'Chinese',
+  ko: 'Korean',
+  ru: 'Russian',
+  tr: 'Turkish',
+  vi: 'Vietnamese',
+  bn: 'Bangla',
+  ur: 'Urdu',
+  th: 'Thai',
+  ta: 'Tamil',
+  te: 'Telugu',
+  uk: 'Ukrainian',
+  fil: 'Filipino',
+  es: 'Spanish',
+};
+const OLD_LANG_FOLDER_NAME: Record<string, string> = {
+  en: 'Inglés',
+  pt: 'Portugués',
+  ar: 'Árabe',
+  hi: 'Hindi',
+  id: 'Indonesio',
+  ja: 'Japonés',
+  fr: 'Francés',
+  de: 'Alemán',
+  pl: 'Polaco',
+  it: 'Italiano',
+  zh: 'Chino',
+  ko: 'Coreano',
+  ru: 'Ruso',
+  tr: 'Turco',
+  vi: 'Vietnamita',
+  bn: 'Bengalí',
+  ur: 'Urdu',
+  th: 'Tailandés',
+  ta: 'Tamil',
+  te: 'Telugu',
+  uk: 'Ucraniano',
+  fil: 'Filipino',
+  es: 'Español',
+};
+export function langDir(root: string, code: string): string {
+  const dir = path.join(root, LANG_OUTPUT_FOLDER, `${LANG_FOLDER_NAME[code] || code} (${code})`);
+  const oldName = OLD_LANG_FOLDER_NAME[code];
+  if (oldName && oldName !== LANG_FOLDER_NAME[code]) {
+    const oldDir = path.join(root, LANG_OUTPUT_FOLDER, `${oldName} (${code})`);
+    try {
+      if (fs.existsSync(oldDir) && !fs.existsSync(dir)) fs.renameSync(oldDir, dir);
+    } catch {}
+  }
+  return dir;
+}
 /** A thumbnail order for another language travels with this mark in its documentary id, so nothing that
  *  handles the official (Spanish) thumbnail ever takes it for its own. */
 const THUMB_ID_MARK = '__lang_';
@@ -156,7 +303,7 @@ export interface LangVersionDeps {
     paceWordCount?: number;
   }) => Promise<{ buffer: Buffer; providerUsed: string }>;
   ffmpegPath: () => string;
-  stampThumbnail: (img: Buffer, orientation: 'vertical' | 'horizontal') => Buffer;
+  stampThumbnail: (img: Buffer, orientation: 'vertical' | 'horizontal') => Promise<Buffer>;
   /** Where the logo and the badge sit on a stamped thumbnail, as fractions of the frame */
   thumbMarkRects?: (orientation: 'vertical' | 'horizontal') => FrameRect[];
   enqueueGeminiOrder: (cmd: Record<string, any>) => void;
@@ -266,7 +413,7 @@ const langByCode = (code: string) => LANG_VERSIONS.find((l) => l.code === String
  */
 export const SPANISH_LANG_VERSION: LangVersionDef = {
   code: 'es',
-  name: 'Español',
+  name: 'Spanish',
   english: 'neutral Latin American Spanish',
   kinds: ['seo', 'thumbnail', 'srt', 'voice'],
   // the same words as the documentary voice's own Spanish (server.ts synthesizeSpeechCore, 'es-la')
@@ -283,6 +430,9 @@ export function langVersionsFor(doc: any): LangVersionDef[] {
     ? [SPANISH_LANG_VERSION, ...LANG_VERSIONS.filter((l) => l.code !== 'en')]
     : LANG_VERSIONS;
 }
+/** YouTube makes this language of this documentary by itself (only documentaries whose own audio is English). */
+export const isYoutubeAutoLang = (doc: any, code: string): boolean =>
+  docPrimaryLanguage(doc) === 'en' && YOUTUBE_AUTO_FROM_ENGLISH.has(code);
 const langByCodeFor = (doc: any, code: string) =>
   langVersionsFor(doc).find((l) => l.code === String(code || '').trim().toLowerCase()) || null;
 /** Code of the documentary's own language (its subtitles are the original ones, not a translation). */
@@ -391,6 +541,41 @@ function splitsCjkToken(chars: string[], at: number): boolean {
   return false;
 }
 
+const THAI_SCRIPT = /[฀-๿]/;
+/**
+ * Thai text in the pieces a caption may be cut between: its words (Node's dictionary), each with the spaces and
+ * the punctuation that follow it, so no piece starts with a mark and nothing is lost when they are joined again.
+ */
+export function thaiTokens(text: string): string[] {
+  const out: string[] = [];
+  try {
+    const seg = new (Intl as any).Segmenter('th', { granularity: 'word' });
+    for (const part of seg.segment(text) as Iterable<{ segment: string; isWordLike?: boolean }>) {
+      if (part.isWordLike || out.length === 0) out.push(part.segment);
+      else out[out.length - 1] += part.segment;
+    }
+  } catch {
+    return text.split(/(?<= )/);
+  }
+  // A closing mark or a space never opens a piece; an opening quote or bracket goes with the word after it
+  const merged: string[] = [];
+  let carry = '';
+  for (const t of out) {
+    const m = /^(.*?)([(\[«“‘]+)$/u.exec(t);
+    if (m && m[1]) {
+      merged.push(carry + m[1]);
+      carry = m[2];
+    } else if (m) {
+      carry += t;
+    } else {
+      merged.push(carry + t);
+      carry = '';
+    }
+  }
+  if (carry) merged.length ? (merged[merged.length - 1] += carry) : merged.push(carry);
+  return merged;
+}
+
 /** A translated sentence cut into `weights.length` pieces of similar share (never an empty piece). */
 function splitByWeights(text: string, weights: number[], cjk: boolean): string[] {
   const n = weights.length;
@@ -441,6 +626,31 @@ function splitByWeights(text: string, weights: number[], cjk: boolean): string[]
     }
     parts.push(chars.slice(from).join('').trim());
     return parts.filter(Boolean);
+  }
+  // Thai writes no spaces between words: it is cut between words found by its dictionary, never inside one
+  if (THAI_SCRIPT.test(clean)) {
+    const tokens = thaiTokens(clean);
+    if (tokens.length < n) return [clean];
+    const all = tokens.reduce((a, t) => a + t.length, 0);
+    const pieces: string[] = [];
+    let ti = 0;
+    let share = 0;
+    let used = 0;
+    for (let k = 0; k < n - 1; k++) {
+      share += weights[k];
+      const target = (share / total) * all;
+      let piece = '';
+      while (ti < tokens.length - (n - 1 - k)) {
+        const after = used + tokens[ti].length;
+        if (piece.trim() && Math.abs(after - target) > Math.abs(used - target)) break;
+        piece += tokens[ti];
+        used = after;
+        ti++;
+      }
+      pieces.push(piece.trim());
+    }
+    pieces.push(tokens.slice(ti).join('').trim());
+    return pieces.filter(Boolean);
   }
   const words = clean.split(' ');
   if (words.length < n) return [clean];
@@ -762,6 +972,13 @@ export const VOSK_MODEL_BY_LANG: Record<string, string> = {
   zh: 'vosk-model-small-cn-0.22',
   ko: 'vosk-model-small-ko-0.22',
   ru: 'vosk-model-small-ru-0.22',
+  // Added on 2026-12-13 (measured on takes of Video 34: Turkish hears 71% of the words and places 22 of 24 cuts;
+  // Vietnamese 64% and 17 of 24, and takes almost as long as the take lasts). Vosk has no model for Indonesian,
+  // Bengali, Urdu, Thai or Tamil, and its Telugu one misses 88% of the words: those go by the silences alone.
+  tr: 'vosk-model-small-tr-0.3',
+  vi: 'vosk-model-small-vn-0.4',
+  uk: 'vosk-model-small-uk-v3-small',
+  fil: 'vosk-model-tl-ph-generic-0.6',
 };
 export interface HeardWord {
   w: string;
@@ -1422,7 +1639,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       return '';
     }
   };
-  const langFolder = (root: string, lang: LangVersionDef) => path.join(root, LANG_OUTPUT_FOLDER, `${lang.name} (${lang.code})`);
+  const langFolder = (root: string, lang: LangVersionDef) => langDir(root, lang.code);
   const outFile = (root: string, lang: LangVersionDef, kind: LangKind, orientation: 'horizontal' | 'vertical' = 'horizontal') => {
     const dir = langFolder(root, lang);
     if (kind === 'srt') return path.join(dir, `Subtitulos_${lang.code}.srt`);
@@ -1445,9 +1662,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const tmp = path.join(path.dirname(dest), `.__incoming_${process.pid}_${Date.now()}_${path.basename(dest)}.part`);
     fs.writeFileSync(tmp, data);
     fs.renameSync(tmp, dest);
-    try {
-      execFileSync('/usr/bin/chflags', ['nohidden', dest], { stdio: 'ignore' });
-    } catch {}
+    unhideFileLater(dest);
   };
 
   // -- the video's clock -----------------------------------------------------------------------------------
@@ -1659,7 +1874,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         // A translation far shorter than its Spanish line is a cut answer (Korean got "15" for a 250-character
         // sentence, German stopped at "süd"): asked again in the next round; the last round keeps it with a warning
         // (shares measured on Video 33: zh/ja ≥ 0.19, ko ≥ 0.29, ar/hi ≥ 0.55, the rest ≥ 0.65)
-        const minShare = lang.cjk ? 0.1 : lang.code === 'ko' ? 0.15 : lang.code === 'ar' || lang.code === 'hi' ? 0.35 : 0.5;
+        const minShare = lang.cjk ? 0.1 : lang.code === 'ko' ? 0.15 : COMPACT_SCRIPT_LANGS.has(lang.code) ? 0.35 : 0.5;
         cache = patchCache(doc.id, lang.code, (c) => {
           keys.forEach((k, i) => {
             const t = got.get(i + 1);
@@ -1752,14 +1967,14 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   };
 
-  const changeTempo = (pcm: Int16Array, tempo: number): Int16Array => {
+  const changeTempo = async (pcm: Int16Array, tempo: number): Promise<Int16Array> => {
     const tmpIn = path.join(os.tmpdir(), `huellas_lang_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.wav`);
     try {
       fs.writeFileSync(tmpIn, pcmToWavBuffer(pcm));
-      const out = execFileSync(
+      const out = await execFileBuffer(
         deps.ffmpegPath(),
         ['-loglevel', 'error', '-i', tmpIn, '-filter:a', `atempo=${tempo.toFixed(4)}`, '-ar', String(SR), '-ac', '1', '-f', 's16le', '-'],
-        { maxBuffer: 512 * 1024 * 1024, timeout: 120000 }
+        { maxBuffer: 512 * 1024 * 1024, timeout: 600000 }
       );
       const n = out.length >> 1;
       const res = new Int16Array(n);
@@ -1774,7 +1989,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
 
   // -- the full mix ----------------------------------------------------------------------------------------
 
-  const runFfmpegText = (args: string[], timeoutMs = 600000) =>
+  // (12/13/2026: longer limits so a Mac under heavy load finishes instead of cutting the work)
+  const runFfmpegText = (args: string[], timeoutMs = 1800000) =>
     new Promise<{ ok: boolean; stderr: string }>((resolve) => {
       execFile(deps.ffmpegPath(), args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 }, (err, _so, se) =>
         resolve({ ok: !err, stderr: String(se || err?.message || '') })
@@ -1832,6 +2048,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       return problem;
     }
     const stem = readLangBaseStem(deps.dataDir, doc.id)!;
+    await waitForLoad(job);
     job.step = 'Mezclando la voz con la música y los efectos del video…';
     // 1. How loud the Spanish voice is inside the video's mix (before the export's final gain)
     const esFile = spanishVoiceFile(root, String(stem.info.voiceFile || ''));
@@ -1945,7 +2162,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         execFile(
           python,
           ['-I', script, '--audio', tmp, '--model-dir', modelDir, '--ffmpeg', deps.ffmpegPath()],
-          { timeout: 300000, maxBuffer: 64 * 1024 * 1024 },
+          // (the Vietnamese and Filipino models listen at about the take's own length: 10 minutes of room)
+          { timeout: 600000, maxBuffer: 64 * 1024 * 1024 },
           (err, stdout) => (err ? reject(err) : resolve(String(stdout || '')))
         )
       );
@@ -1962,8 +2180,42 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   };
 
-  // One voice at a time (the daily quota and the 10-per-minute limit are shared with the Spanish voice)
-  let voiceChain: Promise<any> = Promise.resolve();
+  // Voices recorded at once (12/13/2026: the voice keys allow 1,000 calls a minute, so two languages record side
+  // by side, each one asking for up to TAKES_AT_ONCE takes in parallel; the cutting and mixing stays on this Mac)
+  const VOICE_LANGS_AT_ONCE = 2;
+  const TAKES_AT_ONCE = 4;
+  let voiceSlotsBusy = 0;
+  const voiceSlotWaiters: Array<() => void> = [];
+  const takeVoiceSlot = async () => {
+    for (;;) {
+      while (voiceSlotsBusy >= VOICE_LANGS_AT_ONCE) await new Promise<void>((r) => voiceSlotWaiters.push(r));
+      if (voiceSlotsBusy === 0 || os.loadavg()[0] <= SECOND_VOICE_LOAD) break;
+      await new Promise((r) => setTimeout(r, 15000));
+    }
+    voiceSlotsBusy++;
+    let freed = false;
+    return () => {
+      if (freed) return;
+      freed = true;
+      voiceSlotsBusy--;
+      voiceSlotWaiters.shift()?.();
+    };
+  };
+  // The Mac's load (tasks wanting its 4 cores) is kept under MAX_LOAD: a voice waits before each heavy step while
+  // the load is above it, and a second language only starts when it is below SECOND_VOICE_LOAD (12/13/2026: at a
+  // load of ~700 the Arabic MP3 ran out of time). Other work on the Mac (exports, imports) is not held back here.
+  const MAX_LOAD = 150;
+  const SECOND_VOICE_LOAD = 100;
+  const loadNow = () => os.loadavg()[0];
+  const waitForLoad = async (job: LangJob, limit = MAX_LOAD) => {
+    let said = '';
+    while (!job.cancel && loadNow() > limit) {
+      if (!said) said = job.step;
+      job.step = `La Mac está muy cargada (carga ${Math.round(loadNow())}, tope ${limit}): espero a que baje…`;
+      await new Promise((r) => setTimeout(r, 15000));
+    }
+    if (said) job.step = said;
+  };
 
   /**
    * Paragraphs that do not fit their room in the video even at the fastest tempo (spoken Japanese runs longer than
@@ -2044,14 +2296,48 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     let cutsMade = 0;
     let cutsMissed = 0;
     let cutsByWords = 0;
-    const wait = voiceChain;
-    let release: () => void = () => {};
-    voiceChain = new Promise<void>((r) => (release = r));
     job.step = 'Esperando a que termine otra voz…';
-    await wait.catch(() => null);
+    const release = await takeVoiceSlot();
     try {
+      // The missing takes are asked for first, TAKES_AT_ONCE at a time; the loop below then finds them kept and
+      // cuts and places them one after another, as before
+      const missing = preview ? [] : blocks.filter((b) => !takeIsKept(b.takeFile));
+      if (missing.length) {
+        let next = 0;
+        let recorded = 0;
+        let firstError: any = null;
+        job.step = `Grabando la voz en ${lang.name}: ${missing.length} grabaciones, ${Math.min(TAKES_AT_ONCE, missing.length)} a la vez…`;
+        const worker = async () => {
+          while (!job.cancel && !firstError && next < missing.length) {
+            const block = missing[next++];
+            try {
+              const esWords = block.parts.reduce((n, p) => n + p.seg.sentences.reduce((k, s) => k + wordCount(s.text), 0), 0);
+              const result = await deps.synthesize({
+                text: block.text,
+                voice,
+                style,
+                speed,
+                language: lang.code,
+                languageInstruction: lang.ttsInstruction,
+                paceWordCount: Math.round(esWords * (block.parts.length > 1 ? 1.15 : 1)),
+              });
+              const tmp = `${block.takeFile}.${process.pid}.${next}.tmp`;
+              fs.writeFileSync(tmp, result.buffer);
+              fs.renameSync(tmp, block.takeFile);
+              recorded++;
+              job.step = `Grabando la voz en ${lang.name}: ${recorded} de ${missing.length} grabaciones listas (${TAKES_AT_ONCE} a la vez)…`;
+            } catch (e) {
+              firstError = firstError || e;
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(TAKES_AT_ONCE, missing.length) }, worker));
+        if (job.cancel) throw new Error('Cancelado.');
+        if (firstError) throw firstError;
+      }
       for (let bi = 0; bi < blocks.length; bi++) {
         const block = blocks[bi];
+        await waitForLoad(job);
         if (job.cancel) throw new Error('Cancelado.');
         const takeFile = block.takeFile;
         job.step = `Grabando la voz en ${lang.name}: grabación ${bi + 1} de ${blocks.length} (${block.parts.length} párrafo${block.parts.length === 1 ? '' : 's'})…`;
@@ -2082,7 +2368,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           const tmpIn = `${takeFile}.rs.wav`;
           fs.writeFileSync(tmpIn, pcmToWavBuffer(pcm, read.sampleRate));
           try {
-            const out = execFileSync(deps.ffmpegPath(), ['-loglevel', 'error', '-i', tmpIn, '-ar', String(SR), '-ac', '1', '-f', 's16le', '-'], {
+            const out = await execFileBuffer(deps.ffmpegPath(), ['-loglevel', 'error', '-i', tmpIn, '-ar', String(SR), '-ac', '1', '-f', 's16le', '-'], {
               maxBuffer: 512 * 1024 * 1024,
             });
             pcm = new Int16Array(out.length >> 1);
@@ -2324,12 +2610,13 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     let pushedInChain = 0;
     // The captions on this voice's own clock
     const voiceCues: Cue[] = [];
-    takes.forEach((t, i) => {
+    for (let i = 0; i < takes.length; i++) {
+      const t = takes[i];
       const p = plan[i];
       let pcm = t.pcm;
       // (the pace of the whole voice and the squeeze into its room, in one change)
       const tempo = paceTempo[i] * p.tempo;
-      if (Math.abs(tempo - 1) > 0.012) pcm = changeTempo(pcm, tempo);
+      if (Math.abs(tempo - 1) > 0.012) pcm = await changeTempo(pcm, tempo);
       if (Math.abs(p.tempo - 1) > 0.012) spedUp++;
       if (paceTempo[i] !== 1) paceEvened++;
       if (tempo < 0.988) slowed++;
@@ -2353,7 +2640,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         const end = onClock(c.t1);
         voiceCues.push({ start: Number(start.toFixed(3)), end: Number(Math.max(start + 0.3, end).toFixed(3)), text: c.text });
       }
-    });
+    }
     // (a caption never runs into the next one)
     voiceCues.sort((a, b) => a.start - b.start);
     for (let i = 0; i + 1 < voiceCues.length; i++) {
@@ -2372,6 +2659,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       wavBytes.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(master[i] * norm * 32767))), 44 + i * 2);
     }
 
+    await waitForLoad(job);
     job.step = 'Guardando el MP3…';
     let mixProblem = '';
     const tmpWav = path.join(os.tmpdir(), `huellas_lang_voice_${process.pid}_${Date.now()}.wav`);
@@ -2382,7 +2670,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         execFile(
           deps.ffmpegPath(),
           ['-loglevel', 'error', '-y', '-i', tmpWav, '-ar', '44100', '-ac', '2', '-codec:a', 'libmp3lame', '-b:a', '192k', tmpMp3],
-          { timeout: 300000 },
+          { timeout: 1200000 },
           (err) => (err ? reject(new Error(`No se pudo crear el MP3: ${err.message}`)) : resolve())
         );
       });
@@ -2446,16 +2734,26 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         .map((l) => l.replace(/^[⠀\s]+|[⠀\s]+$/g, ''))
         .find(Boolean) || '';
     const title = normText(doc?.publishTitle || '') || normText(firstLine(doc?.rawFacebookMetadata));
-    const description = String(doc?.rawYoutubeMetadata ?? doc?.rawMetadataText ?? '')
-      .replace(/\r\n/g, '\n')
-      .trim();
+    // (without the membership closing: it is fixed text added to every language by itself, never translated, and
+    // adding it to the original must not make the translations look out of date)
+    const description = stripMemberFooter(String(doc?.rawYoutubeMetadata ?? doc?.rawMetadataText ?? '')).trim();
     return { title, description, key: sha1(`${title}\n${description}`) };
   };
   const isBlankLine = (l: string) => !l.replace(/[⠀\s]/g, '');
-  const seoFileText = (title: string, description: string) => `${title}\n\n${description}\n`;
+  /** The file of a language: its title, and its description closed with the membership invitation in that language */
+  const seoFileText = (title: string, description: string, code: string) => `${title}\n\n${withMemberFooter(description, code)}\n`;
   const writeSeoFile = (doc: any, lang: LangVersionDef, title: string, description: string) => {
     const root = docRoot(doc);
-    if (root) writeFileWhole(outFile(root, lang, 'seo'), seoFileText(title, description));
+    if (root) writeFileWhole(outFile(root, lang, 'seo'), seoFileText(title, description, lang.code));
+  };
+  /** A file written before the membership closing existed gets it (once: afterwards the link is in the file). */
+  const refreshSeoFile = (doc: any, lang: LangVersionDef, kept: { title: string; description: string } | undefined) => {
+    const root = docRoot(doc);
+    if (!root || !kept) return;
+    try {
+      const f = outFile(root, lang, 'seo');
+      if (fs.existsSync(f) && !fs.readFileSync(f, 'utf8').includes(MEMBER_JOIN_URL)) writeSeoFile(doc, lang, kept.title, kept.description);
+    } catch {}
   };
 
   const runSeo = async (doc: any, lang: LangVersionDef, job: LangJob) => {
@@ -2543,13 +2841,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   };
 
   /** The official (Spanish) thumbnail, small enough to hand to Gemini as the picture to edit */
-  const officialThumbAsDataUrl = (root: string, orientation: 'horizontal' | 'vertical'): string => {
+  const officialThumbAsDataUrl = async (root: string, orientation: 'horizontal' | 'vertical'): Promise<string> => {
     const src = officialThumbFile(root, orientation);
     if (!fs.existsSync(src)) return '';
     const tmpOut = path.join(os.tmpdir(), `huellas_lang_thumb_${process.pid}_${Date.now()}.jpg`);
     try {
-      execFileSync('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '88', '-Z', '2048', src, '--out', tmpOut], {
-        stdio: 'ignore',
+      await execFileBuffer('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '88', '-Z', '2048', src, '--out', tmpOut], {
         timeout: 120000,
       });
       const buf = fs.readFileSync(tmpOut);
@@ -2571,7 +2868,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
    * through a soft-edged mask: the logo and the badge end up identical to the Spanish one, with no second outline.
    * Returns null when it could not be done.
    */
-  const composeWithOfficialCorners = (raw: Buffer, officialFile: string, orientation: 'horizontal' | 'vertical'): Buffer | null => {
+  const composeWithOfficialCorners = async (raw: Buffer, officialFile: string, orientation: 'horizontal' | 'vertical'): Promise<Buffer | null> => {
     const rects = deps.thumbMarkRects ? deps.thumbMarkRects(orientation) : [];
     if (!rects.length) return null;
     const [outW, outH] = orientation === 'vertical' ? [4320, 7680] : [7680, 4320];
@@ -2590,10 +2887,10 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         `[off][mask]alphamerge[offa]`,
         `[base][offa]overlay=format=rgb,format=rgb24[out]`,
       ].join(';');
-      execFileSync(
+      await execFileBuffer(
         deps.ffmpegPath(),
         ['-loglevel', 'error', '-y', '-i', tmpIn, '-i', officialFile, '-i', tmpMask, '-filter_complex', filter, '-map', '[out]', '-frames:v', '1', tmpOut],
-        { stdio: 'ignore', timeout: 240000 }
+        { timeout: 240000 }
       );
       const out = fs.existsSync(tmpOut) ? fs.readFileSync(tmpOut) : null;
       return out && out.length > 1000 ? out : null;
@@ -2648,7 +2945,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       );
     }
     job.step = 'Preparando la miniatura oficial…';
-    const baseDataUrl = officialThumbAsDataUrl(root, orientation);
+    const baseDataUrl = await officialThumbAsDataUrl(root, orientation);
     if (!baseDataUrl) {
       throw new Error(`No se pudo leer la miniatura oficial ${orientationLabel} de 03_Miniaturas. Vuelve a crearla en español.`);
     }
@@ -2717,8 +3014,24 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     // The image comes back through the extension (handleCapturedThumbnail); the job waits for it here
     const key = jobKey(doc.id, lang.code, 'thumbnail');
     const deadline = Date.now() + 9 * 60 * 1000;
+    // Gemini can finish the picture while the extension's watch has stopped (Turkish, Cubano 1910, 12/14/2026):
+    // the picture stays in the tab, which keeps this order's chat open while the turn is held. The extension is
+    // asked to take it from there at these minutes, until the outcome arrives.
+    const rescueAtMin = [4, 6, 8];
+    let rescuesSent = 0;
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 1500));
+      if (rescuesSent < rescueAtMin.length && Date.now() - now >= rescueAtMin[rescuesSent] * 60 * 1000) {
+        rescuesSent++;
+        deps.enqueueGeminiOrder({
+          commandId: `${commandId}-rescue${rescuesSent}`,
+          docId: markedId,
+          action: 'SCAN_GEMINI_THUMBNAILS',
+          optionLabel: 'A',
+          createdAt: Date.now(),
+        });
+        job.step = `Gemini está cambiando el texto de la miniatura a ${lang.name}… (buscando la imagen en la pestaña de Gemini)`;
+      }
       if (job.cancel) {
         pendingThumbs.delete(markedId);
         throw new Error('Cancelado.');
@@ -2753,7 +3066,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
    * A thumbnail captured from Gemini that belongs to another language (its documentary id carries the mark).
    * Returns the answer for the extension, or null when the capture is the official thumbnail's.
    */
-  const handleCapturedThumbnail = (body: any): Record<string, any> | null => {
+  const handleCapturedThumbnail = async (body: any): Promise<Record<string, any> | null> => {
     const parsed = parseMarkedDocId(body?.docId);
     if (!parsed) return null;
     const key = jobKey(parsed.docId, parsed.lang.code, 'thumbnail');
@@ -2775,10 +3088,10 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const officialFile = officialThumbFile(root, parsed.orientation);
       let stamped: Buffer | null = null;
       if (fs.existsSync(officialFile)) {
-        stamped = composeWithOfficialCorners(raw, officialFile, parsed.orientation);
+        stamped = await composeWithOfficialCorners(raw, officialFile, parsed.orientation);
         if (!stamped) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello de la miniatura oficial.');
       } else {
-        stamped = deps.stampThumbnail(raw, parsed.orientation);
+        stamped = await deps.stampThumbnail(raw, parsed.orientation);
         // The stamping returns the same buffer when it could not finish: nothing is saved then
         if (stamped === raw) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello.');
       }
@@ -2911,7 +3224,10 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const root = docRoot(doc);
     if (!root) return false;
     const cache = readCache(doc.id, lang.code);
-    if (kind === 'seo') return Boolean(cache.seo && cache.seo.source === seoSource(doc).key);
+    // A title or description changed afterwards does not send every language to be translated again (12/13/2026:
+    // picking other title options for YouTube's A/B test did): «Retomar» keeps the translation, and the page
+    // shows its warning on that language; it is translated again by hand there, or with «Crear todo».
+    if (kind === 'seo') return Boolean(cache.seo);
     if (kind === 'thumbnail') return Boolean(statOrNull(outFile(root, lang, 'thumbnail', orientation)));
     if (kind === 'srt') {
       return Boolean(statOrNull(outFile(root, lang, 'srt')) && base && cache.srt && cache.srt.baseMtimeMs === base.mtimeMs);
@@ -3021,8 +3337,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const geminiLine = (async () => {
       for (const step of b.steps.filter((s) => s.kind !== 'voice')) await doStep(step, 'gemini');
     })();
-    const voiceLine = (async () => {
-      for (const step of b.steps.filter((s) => s.kind === 'voice')) {
+    const voiceQueue = b.steps.filter((s) => s.kind === 'voice');
+    const voiceWorker = async () => {
+      for (let step = voiceQueue.shift(); step; step = voiceQueue.shift()) {
         if (b.cancel || stopped.voice) break;
         // Its translation first (the subtitles of the same language ask Gemini for it), then the music and effects
         const srt = b.steps.find((s) => s.lang === step.lang && s.kind === 'srt');
@@ -3035,7 +3352,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         }
         await doStep(step, 'voice');
       }
-    })();
+    };
+    const voiceLine = Promise.all(Array.from({ length: VOICE_LANGS_AT_ONCE }, voiceWorker));
     await Promise.all([geminiLine, voiceLine]);
     b.finishedAt = Date.now();
     const failed = b.steps.find((s) => s.status === 'error');
@@ -3067,6 +3385,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       };
       const steps: BatchStep[] = [];
       for (const lang of langVersionsFor(doc)) {
+        // YouTube makes these by itself from an English video: they are made by hand only, one at a time
+        if (isYoutubeAutoLang(doc, lang.code)) continue;
         for (const kind of BATCH_KIND_ORDER) {
           if (!lang.kinds.includes(kind)) continue;
           // New documentaries: their thumbnail already reads the same in every language
@@ -3163,6 +3483,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         if (base && translated === base.sentences.length) {
           voiceCallsLeft = voiceBlocksFor(docId, lang, segments, cache.sentences, voice, style, speed).filter((b) => !takeIsKept(b.takeFile)).length;
         }
+        refreshSeoFile(doc, lang, cache.seo);
         const srtFile = fileInfo('srt');
         const voiceFile = fileInfo('voice');
         const mixStat = root ? statOrNull(mixOutFile(root, lang)) : null;
@@ -3171,7 +3492,10 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           name: lang.name,
           kinds: lang.kinds,
           rtl: Boolean(lang.rtl),
-          folder: root ? path.join(path.basename(root), LANG_OUTPUT_FOLDER, `${lang.name} (${lang.code})`) : '',
+          youtubeName: lang.youtubeName || '',
+          // YouTube dubs and translates it by itself (English documentaries): shown apart, left out of «Crear todo»
+          youtubeAuto: isYoutubeAutoLang(doc, lang.code),
+          folder: root ? path.join(path.basename(root), path.relative(root, langDir(root, lang.code))) : '',
           translated,
           srt: srtFile
             ? { ...srtFile, cues: cache.srt?.cues || 0, stale: Boolean(base && cache.srt && cache.srt.baseMtimeMs !== base.mtimeMs) }
@@ -3197,7 +3521,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           seo: cache.seo
             ? {
                 title: cache.seo.title,
-                description: cache.seo.description,
+                // as it is uploaded: closed with the membership invitation in this language
+                description: withMemberFooter(cache.seo.description, lang.code),
                 at: cache.seo.at,
                 edited: Boolean(cache.seo.edited),
                 // The Spanish title or description changed after this translation was made
@@ -3330,13 +3655,14 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const lang = langByCodeFor(doc, req.body?.lang);
       if (!doc || !lang) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
       const title = normText(req.body?.title || '').slice(0, 300);
-      const description = String(req.body?.description || '').replace(/\r\n/g, '\n').trim().slice(0, 12000);
+      // (kept without the membership closing the page shows: it is added again wherever the text goes out)
+      const description = stripMemberFooter(String(req.body?.description || '')).trim().slice(0, 12000);
       if (!title && !description) return res.status(400).json({ ok: false, error: 'El título y la descripción están vacíos.' });
       const cache = patchCache(docId, lang.code, (c) => {
         c.seo = { source: c.seo?.source || seoSource(doc).key, title, description, edited: true, at: Date.now() };
       });
       writeSeoFile(doc, lang, title, description);
-      res.json({ ok: true, seo: cache.seo });
+      res.json({ ok: true, seo: cache.seo ? { ...cache.seo, description: withMemberFooter(cache.seo.description, lang.code) } : cache.seo });
     } catch (err: any) {
       res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar el texto.' });
     }
@@ -3357,13 +3683,13 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       let file = '';
       // The documentary's own language (Spanish, or English for English documentaries): its original subtitles
       if (code === primaryCodeOf(doc)) {
-        const dir = path.join(root, LANG_OUTPUT_FOLDER, code === 'en' ? 'Inglés (en)' : 'Español (es)');
+        const dir = langDir(root, code);
         const { base, error } = loadBase(doc);
         if (!base) return res.status(400).json({ ok: false, error: error || 'No están los subtítulos del video exportado.' });
         file = path.join(dir, `Subtitulos_${code}.srt`);
         writeFileWhole(file, serializeSrtCues(base.cues));
         const src = seoSource(doc);
-        if (src.title && src.description) writeFileWhole(path.join(dir, `Titulo_y_Descripcion_${code}.txt`), seoFileText(src.title, src.description));
+        if (src.title && src.description) writeFileWhole(path.join(dir, `Titulo_y_Descripcion_${code}.txt`), seoFileText(src.title, src.description, code));
       } else {
         const lang = langByCodeFor(doc, code);
         if (!lang || !['seo', 'srt', 'voice', 'thumbnail', 'mix'].includes(kind)) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
@@ -3380,7 +3706,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   });
 
-  app.get('/api/lang-versions/file', (req: any, res: any) => {
+  app.get('/api/lang-versions/file', async (req: any, res: any) => {
     try {
       const docId = String(req.query.docId || '').trim();
       const lang = langByCodeFor(findDoc(docId), String(req.query.lang || ''));
@@ -3404,7 +3730,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('Content-Disposition', `attachment; filename="Titulo_y_Descripcion_${lang.code}.txt"`);
-        return res.end(seoFileText(kept.title, kept.description));
+        return res.end(seoFileText(kept.title, kept.description, lang.code));
       }
       if (!doc || !lang || !root || !['srt', 'voice', 'thumbnail', 'mix'].includes(kind)) return res.status(404).end();
       const file = (kind as string) === 'mix' ? mixOutFile(root, lang) : outFile(root, lang, kind, orientation);
@@ -3413,8 +3739,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         // A light copy for the page (the file itself is an 8K PNG of tens of MB)
         const tmpOut = path.join(os.tmpdir(), `huellas_lang_prev_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`);
         try {
-          execFileSync('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '960', file, '--out', tmpOut], {
-            stdio: 'ignore',
+          await execFileBuffer('/usr/bin/sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '960', file, '--out', tmpOut], {
             timeout: 60000,
           });
           res.setHeader('Content-Type', 'image/jpeg');

@@ -1,4 +1,14 @@
 import type { TrailerMusicDrop, TrailerScoreSection, TrailerSfxEvent } from './trailerSound';
+import {
+  TRAILER_CARD_FADE_OUT_MS,
+  trailerCardLeagueSize,
+  trailerCardMotion,
+  trailerFontSizeFor,
+  type TrailerTextLook,
+} from '../src/utils/trailerLook';
+import { applyViralTitleCaseToLine, viralHexToAss } from '../src/utils/viralStyle';
+import { buildViralTitleWordFilters, type ViralTitleWordsArt } from './viralTitleArt';
+import type { ViralTitleAnim } from '../src/utils/viralStyle';
 
 // Trailer of a documentary for Viral Clips: its own narration over fast cuts of the documentary's best scenes,
 // black cards between blocks, a burst of very short shots, a question and an end card with the title.
@@ -769,19 +779,25 @@ export function trailerYearAss(opts: {
   marks: TrailerYearMark[];
   /** Where the small year rests, in pixels: its right edge and the height of its middle (the logo's) */
   corner: { rightX: number; centerY: number };
+  /** The documentary's design (Etapa 12): its poster letters in «Destacado»; absent, the classic look */
+  look?: TrailerTextLook | null;
 }): { style: string; events: string[] } {
   const { outW, outH } = opts;
+  const look = opts.look || null;
+  // A design's letters: sizes are worked out as League Gothic's and turned into the font's own (capitals as tall)
+  const wf = look ? look.font.widthFactor : 1;
+  const fsOf = (leagueSize: number) => Math.round(trailerFontSizeFor(look ? look.font : null, leagueSize));
   const big = Math.round(outH * 0.16);
   const small = 0.34;
   const cx = Math.round(outW / 2);
   const cy = Math.round(outH * 0.44);
   // League Gothic is narrow: a digit or a capital takes about 0.42 of the letter size
   const widthOf = (text: string, size: number) =>
-    [...text].reduce((w, ch) => w + (/\s/.test(ch) ? 0.2 : ch === '.' ? 0.16 : 0.42), 0) * size;
+    [...text].reduce((w, ch) => w + (/\s/.test(ch) ? 0.2 : ch === '.' ? 0.16 : 0.42), 0) * size * wf;
   // What the drawn text really measures (League Gothic at libass's size, measured 12/12/2026: "1962" is 0.98
   // of the size wide, "TODAY" 1.41, "480 A. C." 1.9), to rest its right edge on the margin
   const inkWidthOf = (text: string, size: number) =>
-    [...text].reduce((w, ch) => w + (/\s/.test(ch) ? 0.12 : ch === '.' ? 0.14 : ch === '1' ? 0.18 : /\d/.test(ch) ? 0.27 : 0.28), 0) * size;
+    [...text].reduce((w, ch) => w + (/\s/.test(ch) ? 0.12 : ch === '.' ? 0.14 : ch === '1' ? 0.18 : /\d/.test(ch) ? 0.27 : 0.28), 0) * size * wf;
   const events: string[] = [];
   for (const m of opts.marks) {
     const text = String(m.text || '')
@@ -790,7 +806,7 @@ export function trailerYearAss(opts: {
     if (!text || !(m.endSec > m.startSec + 0.02)) continue;
     // A long one ("480 A. C.") is made smaller, never wider than 80% of the picture
     const size = Math.round(Math.min(m.kind === 'freeze' ? big * 1.12 : big, (outW * 0.8) / Math.max(0.5, widthOf(text, 1))));
-    let tags = `\\an5\\fs${size}\\blur1.5`;
+    let tags = `\\an5\\fs${fsOf(size)}\\blur1.5`;
     if (m.kind === 'step') {
       tags += `\\pos(${cx},${cy})`;
     } else {
@@ -814,7 +830,9 @@ export function trailerYearAss(opts: {
     events.push(`Dialogue: 7,${assTime(m.startSec)},${assTime(m.endSec)},TrailerYear,,0,0,0,,{${tags}}${text}`);
   }
   return {
-    style: `Style: TrailerYear,League Gothic,${big},&H00E9F1F6,&H00E9F1F6,&H5A000000,&H00000000,0,0,0,0,100,100,4,0,1,4,0,5,40,40,40,1`,
+    style: look
+      ? `Style: TrailerYear,${look.font.ass},${fsOf(big)},${viralHexToAss(look.yearHex).replace(/&$/, '')},${viralHexToAss(look.yearHex).replace(/&$/, '')},&H5A000000,&H00000000,${look.font.bold ? -1 : 0},0,0,0,100,100,4,0,1,4,0,5,40,40,40,1`
+      : `Style: TrailerYear,League Gothic,${big},&H00E9F1F6,&H00E9F1F6,&H5A000000,&H00000000,0,0,0,0,100,100,4,0,1,4,0,5,40,40,40,1`,
     events,
   };
 }
@@ -921,25 +939,66 @@ export function trailerCardAss(opts: {
   outW: number;
   outH: number;
   cards: Array<{ startSec: number; durSec: number; text: string }>;
+  /** The documentary's design (Etapa 12): its poster letters in «Papel», its title's animation; absent, the classic look */
+  look?: TrailerTextLook | null;
 }): { style: string; events: string[] } {
   const { outW, outH } = opts;
+  const look = opts.look || null;
   const spacingEm = 0.07;
   const events: string[] = [];
+  const cx = Math.round(outW / 2);
+  const cy = Math.round(outH * 0.47);
+  const m = trailerCardMotion(look ? look.cardAnim : 'fade');
+  const f1 = (n: number) => Math.round(n * 10) / 10;
   for (const c of opts.cards) {
-    const text = String(c.text || '').trim();
-    if (!text) continue;
-    // League Gothic capitals measure about 0.24 em; 0.28 leaves room for a line of wide letters, so a
-    // long card fills some 70% of the frame's width and a short one stops at the height ceiling
-    const size = Math.round(Math.min(outH * 0.13, (outW * 0.82) / (text.length * 0.28 + Math.max(0, text.length - 1) * spacingEm)));
+    const raw = String(c.text || '').trim();
+    if (!raw) continue;
+    // Blackletter and script letters are written with capitals only at the start of the words (as the title)
+    const text = look && look.font.titleCase === 'capitalized' ? applyViralTitleCaseToLine(raw, 'capitalized', true) : raw;
+    // As League Gothic, then the design's letters with their capitals as tall
+    const leagueSize = trailerCardLeagueSize(text, outW, outH, look ? look.font.widthFactor : 1, look ? look.cardScale : 1);
+    const size = Math.round(trailerFontSizeFor(look ? look.font : null, leagueSize));
     const ms = Math.round(c.durSec * 1000);
+    let motion: string;
+    if (m.inMs <= 0) {
+      motion = `\\fad(${m.fadeInMs},${TRAILER_CARD_FADE_OUT_MS})\\blur0.8\\fscx93\\fscy93\\t(0,${ms},\\fscx101\\fscy101)`;
+    } else {
+      const inMs = Math.min(m.inMs, Math.max(60, ms - 200));
+      const sx = (k: number) => f1(96 * k);
+      let scale = '';
+      if (m.peak) {
+        const at = Math.round(inMs * m.peak.at);
+        scale = `\\fscx${sx(m.fromScale)}\\fscy${sx(m.fromScale * m.fromScaleY)}\\t(0,${at},\\fscx${sx(m.peak.scale)}\\fscy${sx(m.peak.scale)})\\t(${at},${inMs},\\fscx96\\fscy96)`;
+      } else {
+        scale = `\\fscx${sx(m.fromScale)}\\fscy${sx(m.fromScale * m.fromScaleY)}\\t(0,${inMs},\\fscx96\\fscy96)`;
+      }
+      scale += `\\t(${inMs},${ms},\\fscx101\\fscy101)`;
+      const blur = m.fromBlurEm > 0 ? `\\blur${f1(size * m.fromBlurEm)}\\t(0,${inMs},\\blur0.8)` : '\\blur0.8';
+      const place =
+        m.fromDxFrac || m.fromDyFrac
+          ? `\\move(${Math.round(cx + m.fromDxFrac * outW)},${Math.round(cy + m.fromDyFrac * outW)},${cx},${cy},0,${inMs})`
+          : `\\pos(${cx},${cy})`;
+      let clip = '';
+      if (m.wipe) {
+        // Revealed from the left edge of the text to its right edge
+        const half = Math.min(outW / 2, (leagueSize * (Array.from(text).length * 0.28 * (look ? look.font.widthFactor : 1) + Array.from(text).length * spacingEm)) / 2 + 20);
+        clip = `\\clip(${Math.round(cx - half)},0,${Math.round(cx - half)},${outH})\\t(0,${inMs},\\clip(${Math.round(cx - half)},0,${Math.round(cx + half)},${outH}))`;
+      }
+      motion = `\\fad(${m.fadeInMs},${TRAILER_CARD_FADE_OUT_MS})${blur}${scale}${clip}`;
+      events.push(
+        `Dialogue: 6,${assTime(c.startSec + 0.03)},${assTime(c.startSec + c.durSec - 0.02)},TrailerCard,,0,0,0,,` +
+          `{\\an5${place}\\fs${size}\\fsp${Math.round(size * spacingEm)}${motion}}${text.replace(/[{}\\]/g, '')}`
+      );
+      continue;
+    }
     events.push(
       `Dialogue: 6,${assTime(c.startSec + 0.03)},${assTime(c.startSec + c.durSec - 0.02)},TrailerCard,,0,0,0,,` +
-        `{\\an5\\pos(${Math.round(outW / 2)},${Math.round(outH * 0.47)})\\fs${size}\\fsp${Math.round(size * spacingEm)}` +
-        `\\fad(60,110)\\blur0.8\\fscx93\\fscy93\\t(0,${ms},\\fscx101\\fscy101)}${text.replace(/[{}\\]/g, '')}`
+        `{\\an5\\pos(${cx},${cy})\\fs${size}\\fsp${Math.round(size * spacingEm)}${motion}}${text.replace(/[{}\\]/g, '')}`
     );
   }
+  const colour = look ? viralHexToAss(look.cardHex).replace(/&$/, '') : '&H00E9F1F6';
   return {
-    style: `Style: TrailerCard,League Gothic,120,&H00E9F1F6,&H00E9F1F6,&H00000000,&H00000000,0,0,0,0,100,100,6,0,1,0,0,5,40,40,40,1`,
+    style: `Style: TrailerCard,${look ? look.font.ass : 'League Gothic'},120,${colour},${colour},&H00000000,&H00000000,${look && look.font.bold ? -1 : 0},0,0,0,100,100,6,0,1,0,0,5,40,40,40,1`,
     events,
   };
 }
@@ -1021,6 +1080,11 @@ export interface TrailerGraphInput {
   logo?: { file: string; xPct: number; yPct: number; wPct: number; opacity: number } | null;
   /** End card images (transparent PNGs laid at x, y); `hideOnCover` ones leave before the cover frame */
   endArt: Array<{ file: string; x: number; y: number; atSec: number; hideOnCover?: boolean; onlyOnCover?: boolean }>;
+  /**
+   * The end card's title word by word, coming in with the design's title animation (Etapa 12; before, the title was
+   * one image that only faded in): its letters' top at `topY`, from `atSec`, gone before the cover frame.
+   */
+  titleWords?: { art: ViralTitleWordsArt; topY: number; atSec: number; anim: ViralTitleAnim } | null;
   /**
    * Cover: one more frame after the trailer — the end card's picture with the title and the logo, without
    * the notice, and the gold HD badge — so it can be picked as the cover on any network. With a cover the
@@ -1119,6 +1183,26 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
     }
     parts.push(`[${v}]ass='${esc(input.assFile)}':fontsdir='${esc(input.fontsDir)}'[vass]`);
     v = 'vass';
+    if (input.titleWords) {
+      const tw = input.titleWords;
+      const wf = buildViralTitleWordFilters({
+        art: tw.art,
+        firstInputIdx: idx,
+        inLabel: v,
+        titleTopY: tw.topY,
+        totalDurSec: total + 0.1,
+        morph: null,
+        anim: tw.anim,
+        frameW: outW,
+        startAtSec: tw.atSec,
+        // (with a cover the title leaves on its frame: the cover has its own, bigger title)
+        untilSec: input.cover ? total - 0.002 : undefined,
+      });
+      args.push(...wf.inputArgs);
+      parts.push(wf.chain.replace(/^;/, ''));
+      v = wf.outLabel;
+      idx += tw.art.words.length;
+    }
     input.endArt.forEach((art, k) => {
       args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', (total + 0.2).toFixed(3), '-i', art.file);
       const shown = art.onlyOnCover

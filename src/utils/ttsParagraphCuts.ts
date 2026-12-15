@@ -158,3 +158,66 @@ export function slicePcm16AtCuts(pcm: Uint8Array, sampleRate: number, cuts: Arra
   pieces.push(pcm.subarray(from * 2, total * 2));
   return pieces;
 }
+
+// -- More air between sentences (English narration, 12/14/2026) ----------------------------------------------------
+// English says in fewer syllables what the other languages need 10–30 % more time for, so every dubbed sentence
+// (Etapa 11, YouTube's auto-dubbing) is placed on a tighter clock than with a Spanish original. Asking Gemini for a
+// slower pace barely works (measured: ~4 %, and not every time), so a silence is added where the narrator already
+// pauses at the end of each sentence inside a paragraph: the voice itself is untouched.
+
+/** Extra silence after each sentence of an English narration (the pauses between paragraphs are the script's own) */
+export const ENGLISH_SENTENCE_GAP_SEC = 0.5;
+
+/**
+ * Where the extra silence goes in one paragraph's audio: the middle of the silence each sentence end (aligner flag 2)
+ * falls on. A sentence end with no real silence beside it (an abbreviation such as "U.S.") gets nothing.
+ */
+export function sentenceGapPointsFromWords(words: AlignedWord[], silences: Array<{ start: number; end: number }>): number[] {
+  const points: number[] = [];
+  for (let i = 0; i < words.length - 1; i++) {
+    if (Number(words[i][3]) !== 2) continue;
+    const lastEnd = Number(words[i][2]);
+    const nextStart = Number(words[i + 1][1]);
+    if (!Number.isFinite(lastEnd) || !Number.isFinite(nextStart)) continue;
+    const lo = Math.min(lastEnd, nextStart);
+    const hi = Math.max(lastEnd, nextStart);
+    let best: { start: number; end: number } | null = null;
+    let bestScore = -Infinity;
+    for (const s of silences) {
+      if (s.end - s.start < 0.15) continue;
+      const overlap = Math.min(s.end, hi) - Math.max(s.start, lo);
+      const dist = overlap >= 0 ? 0 : -overlap;
+      if (dist > 0.25) continue;
+      const score = Math.max(0, overlap) + (s.end - s.start) * 0.5 - dist * 4;
+      if (score > bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    }
+    if (!best) continue;
+    const at = Number(((best.start + best.end) / 2).toFixed(3));
+    if (points.length === 0 || at - points[points.length - 1] > 0.5) points.push(at);
+  }
+  return points;
+}
+
+/** 16-bit mono PCM with `gapSec` of silence inserted at each point (seconds, in order) */
+export function insertSilencePcm16(pcm: Uint8Array, sampleRate: number, points: number[], gapSec: number): Uint8Array {
+  const total = (pcm.byteLength & ~1) >> 1;
+  const gapSamples = Math.max(0, Math.round(gapSec * sampleRate));
+  const at = points
+    .map((p) => Math.round(p * sampleRate))
+    .filter((s) => s > 0 && s < total)
+    .sort((a, b) => a - b);
+  if (at.length === 0 || gapSamples === 0) return pcm;
+  const out = new Uint8Array((total + at.length * gapSamples) * 2);
+  let from = 0;
+  let to = 0;
+  for (const s of at) {
+    out.set(pcm.subarray(from * 2, s * 2), to * 2);
+    to += s - from + gapSamples;
+    from = s;
+  }
+  out.set(pcm.subarray(from * 2, total * 2), to * 2);
+  return out;
+}

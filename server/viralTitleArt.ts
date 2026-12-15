@@ -8,7 +8,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { spawnSync } from 'child_process';
+import { execFileText } from './childPriority';
 import { VIRAL_TITLE_LOOK } from '../src/utils/viralTitle';
 import {
   VIRAL_CLASSIC_STYLE,
@@ -261,25 +261,22 @@ function buildTitleAss(opts: {
   return out.join('\n');
 }
 
-function runFfmpeg(ffmpegBin: string, args: string[]): { ok: boolean; stderr: string } {
-  const r = spawnSync(ffmpegBin, ['-hide_banner', '-y', ...args], {
-    encoding: 'utf8',
-    timeout: 90000,
-    maxBuffer: 32 * 1024 * 1024,
-  });
-  return { ok: r.status === 0, stderr: String(r.stderr || '') };
+/** Async and at low priority (12/13/2026: run in a row while a clip rendered, they held the server for seconds) */
+async function runFfmpeg(ffmpegBin: string, args: string[]): Promise<{ ok: boolean; stderr: string }> {
+  const r = await execFileText(ffmpegBin, ['-hide_banner', '-y', ...args], { timeout: 90000, maxBuffer: 32 * 1024 * 1024 });
+  return { ok: r.ok, stderr: r.stderr };
 }
 
 /** Bounding box of what the ASS draws on a transparent canvas, one per frame (1 frame = 1 second). */
-function measureAssBoxes(
+async function measureAssBoxes(
   ffmpegBin: string,
   fontsDir: string,
   assPath: string,
   canvasW: number,
   canvasH: number,
   frames: number
-): Array<Box | null> {
-  const r = runFfmpeg(ffmpegBin, [
+): Promise<Array<Box | null>> {
+  const r = await runFfmpeg(ffmpegBin, [
     '-f',
     'lavfi',
     '-i',
@@ -471,7 +468,7 @@ function tempFiles() {
 }
 
 /** Font size at which the widest line fills `maxTextWidthPx`, never above `maxFontSize`. */
-function fitFontSize(
+async function fitFontSize(
   ffmpegBin: string,
   fontsDir: string,
   tmp: ReturnType<typeof tempFiles>,
@@ -480,13 +477,13 @@ function fitFontSize(
   maxTextWidthPx: number,
   maxFontSize: number,
   look?: ViralTitleDrawLook
-): number | null {
+): Promise<number | null> {
   const refSize = 200;
   // Wide fonts need a wider sheet to be measured on
   const refW = look && look.font.widthFactor > 1.4 ? 16000 : 8000;
   const refH = Math.round(200 + lines.length * refSize * 1.2);
   const refAss = tmp.write(`${name}_ref.ass`, buildTitleAss({ canvasW: refW, canvasH: refH, lines, fontSize: refSize, topY: 60, shadow: false, look }));
-  const box = measureAssBoxes(ffmpegBin, fontsDir, refAss, refW, refH, 1)[0];
+  const box = (await measureAssBoxes(ffmpegBin, fontsDir, refAss, refW, refH, 1))[0];
   if (!box) return null;
   const refTextW = Math.max(1, box.x2 - box.x1 + 1);
   return Math.max(18, Math.min(maxFontSize, (refSize * maxTextWidthPx) / refTextW));
@@ -518,7 +515,7 @@ const fontAvailable = (fontsDir: string, look: ViralTitleDrawLook) =>
  * Returns null when it cannot be drawn (missing font, ffmpeg error): the caller then leaves it out rather
  * than failing the whole clip.
  */
-export function renderViralTitleArt(opts: {
+export async function renderViralTitleArt(opts: {
   ffmpegBin: string;
   fontsDir: string;
   lines: string[];
@@ -529,7 +526,7 @@ export function renderViralTitleArt(opts: {
   outPath: string;
   /** The documentary's design; absent, the classic look */
   look?: ViralTitleDrawLook;
-}): ViralTitleArt | null {
+}): Promise<ViralTitleArt | null> {
   const { ffmpegBin, fontsDir, frameW, maxTextWidthPx, outPath } = opts;
   const look = opts.look || CLASSIC_LOOK;
   const lines = parseTitleLines(opts.lines, look.font.titleCase);
@@ -538,7 +535,7 @@ export function renderViralTitleArt(opts: {
   const maxFontSize = viralMaxFontSizeFor(look.font, opts.maxFontSize);
   const tmp = tempFiles();
   try {
-    const fontSize = fitFontSize(ffmpegBin, fontsDir, tmp, 'art', lines, maxTextWidthPx, maxFontSize, look);
+    const fontSize = await fitFontSize(ffmpegBin, fontsDir, tmp, 'art', lines, maxTextWidthPx, maxFontSize, look);
     if (!fontSize) return null;
     const artUnit = viralTitleUnit(look.font, fontSize);
     const pad = padFor(artUnit, look);
@@ -548,12 +545,12 @@ export function renderViralTitleArt(opts: {
     const assArgs = { canvasW, canvasH, lines, fontSize, topY: pad, look };
     const textAss = tmp.write('art_text.ass', buildTitleAss({ ...assArgs, shadow: false }));
     const shadowAss = tmp.write('art_shadow.ass', buildTitleAss({ ...assArgs, shadow: true }));
-    const box = measureAssBoxes(ffmpegBin, fontsDir, textAss, canvasW, canvasH, 1)[0];
+    const box = (await measureAssBoxes(ffmpegBin, fontsDir, textAss, canvasW, canvasH, 1))[0];
     if (!box) return null;
     const cropY = Math.max(0, box.y1 - pad);
     const cropH = 2 * Math.round(Math.min(canvasH - cropY, box.y2 - box.y1 + 1 + pad * 2) / 2);
     const graph = `${texturedTitleGraph({ canvasW, canvasH, fontSize, fontsDir, textAss, shadowAss, look })};[art]crop=${canvasW}:${cropH}:0:${cropY}[out]`;
-    const r = runFfmpeg(ffmpegBin, ['-filter_complex', graph, '-map', '[out]', '-frames:v', '1', outPath]);
+    const r = await runFfmpeg(ffmpegBin, ['-filter_complex', graph, '-map', '[out]', '-frames:v', '1', outPath]);
     if (!r.ok || !fs.existsSync(outPath)) {
       console.warn('[ViralClips] No se pudo dibujar el texto:', r.stderr.slice(-400));
       return null;
@@ -573,7 +570,7 @@ export function renderViralTitleArt(opts: {
  * `bigLines` and `smallLines` hold the same words in the same order, only broken into lines differently.
  * Returns null when it cannot be drawn; `outPrefix` + "_NN.png" are the files it leaves (the caller deletes them).
  */
-export function renderViralTitleWords(opts: {
+export async function renderViralTitleWords(opts: {
   ffmpegBin: string;
   fontsDir: string;
   bigLines: string[];
@@ -586,7 +583,7 @@ export function renderViralTitleWords(opts: {
   outPrefix: string;
   /** The documentary's design; absent, the classic look. Font sizes are given as League Gothic's. */
   look?: ViralTitleDrawLook;
-}): ViralTitleWordsArt | null {
+}): Promise<ViralTitleWordsArt | null> {
   const { ffmpegBin, fontsDir, frameW, outPrefix } = opts;
   const look = opts.look || CLASSIC_LOOK;
   const bigLines = parseTitleLines(opts.bigLines, look.font.titleCase);
@@ -597,8 +594,8 @@ export function renderViralTitleWords(opts: {
   if (!fontAvailable(fontsDir, look)) return null;
   const tmp = tempFiles();
   try {
-    const bigFont = fitFontSize(ffmpegBin, fontsDir, tmp, 'big', bigLines, opts.bigMaxTextWidthPx, viralMaxFontSizeFor(look.font, opts.bigMaxFontSize), look);
-    const smallFontFit = fitFontSize(
+    const bigFont = await fitFontSize(ffmpegBin, fontsDir, tmp, 'big', bigLines, opts.bigMaxTextWidthPx, viralMaxFontSizeFor(look.font, opts.bigMaxFontSize), look);
+    const smallFontFit = await fitFontSize(
       ffmpegBin,
       fontsDir,
       tmp,
@@ -622,20 +619,20 @@ export function renderViralTitleWords(opts: {
     const bigArgs = { canvasW, canvasH: bigH, lines: bigLines, fontSize: bigFont, topY: bigPad, oneWordPerSecond: true, look };
     const bigTextAss = tmp.write('big_text.ass', buildTitleAss({ ...bigArgs, shadow: false }));
     const bigShadowAss = tmp.write('big_shadow.ass', buildTitleAss({ ...bigArgs, shadow: true }));
-    const bigBoxes = measureAssBoxes(ffmpegBin, fontsDir, bigTextAss, canvasW, bigH, wordCount);
+    const bigBoxes = await measureAssBoxes(ffmpegBin, fontsDir, bigTextAss, canvasW, bigH, wordCount);
     const smallPad = padFor(viralTitleUnit(look.font, smallFont), look);
     const smallH = canvasHeightFor(smallLines.length, smallFont, look);
     const smallTextAss = tmp.write(
       'small_text.ass',
       buildTitleAss({ canvasW, canvasH: smallH, lines: smallLines, fontSize: smallFont, topY: smallPad, shadow: false, oneWordPerSecond: true, look })
     );
-    const smallBoxes = measureAssBoxes(ffmpegBin, fontsDir, smallTextAss, canvasW, smallH, wordCount);
+    const smallBoxes = await measureAssBoxes(ffmpegBin, fontsDir, smallTextAss, canvasW, smallH, wordCount);
     if (bigBoxes.some((b) => !b) || smallBoxes.some((b) => !b)) return null;
 
     // Every word drawn with its shadow and texture, each on its own full-size frame
     const seqPattern = path.join(os.tmpdir(), `viral_title_seq_${Date.now()}_${Math.round(Math.random() * 1e6)}_%02d.png`);
     const seqFile = (k: number) => seqPattern.replace('%02d', String(k).padStart(2, '0'));
-    const seqRun = runFfmpeg(ffmpegBin, [
+    const seqRun = await runFfmpeg(ffmpegBin, [
       '-filter_complex',
       texturedTitleGraph({ canvasW, canvasH: bigH, fontSize: bigFont, fontsDir, textAss: bigTextAss, shadowAss: bigShadowAss, look }),
       '-map',
@@ -666,7 +663,7 @@ export function renderViralTitleWords(opts: {
       cropArgs.push('-filter_complex', crops.map((c, k) => `[${k}:v]crop=${c.w}:${c.h}:${c.x}:${c.y}[o${k}]`).join(';'));
       const outFiles = crops.map((_c, k) => `${outPrefix}_${String(k).padStart(2, '0')}.png`);
       outFiles.forEach((f, k) => cropArgs.push('-map', `[o${k}]`, '-frames:v', '1', f));
-      const cropRun = runFfmpeg(ffmpegBin, cropArgs);
+      const cropRun = await runFfmpeg(ffmpegBin, cropArgs);
       if (!cropRun.ok || outFiles.some((f) => !fs.existsSync(f))) {
         console.warn('[ViralClips] No se pudieron recortar las palabras del título:', cropRun.stderr.slice(-400));
         for (const f of outFiles) {
@@ -734,6 +731,10 @@ export function buildViralTitleWordFilters(opts: {
   shrink?: ViralTitleShrink;
   /** Frame width, for the animations that move the words */
   frameW?: number;
+  /** The words start coming in this many seconds into the video (a trailer's end card); absent, at its start */
+  startAtSec?: number;
+  /** The words leave at this second (a trailer's cover frame has its own title); absent, they stay to the end */
+  untilSec?: number;
 }): { inputArgs: string[]; chain: string; outLabel: string } {
   const { art, firstInputIdx, titleTopY, totalDurSec, morph } = opts;
   const anim: ViralTitleAnim = opts.anim || 'fade';
@@ -754,7 +755,9 @@ export function buildViralTitleWordFilters(opts: {
     inputArgs.push('-loop', '1', '-framerate', '30', '-t', f(totalDurSec + 0.5), '-i', w.path);
     const x0 = w.bigX;
     const y0 = (opts.bigTopY ?? titleTopY) + w.bigY;
-    const { startSec: inAt, durSec: inDur } = viralTitleEntrance(anim, k, count);
+    const entrance = viralTitleEntrance(anim, k, count);
+    const inAt = entrance.startSec + (Number(opts.startAtSec) || 0);
+    const inDur = entrance.durSec;
     // 0 → 1 while the word comes in
     const pin = `clip((t-${f(inAt)})/${f(inDur)},0,1)`;
     const out3 = `pow(1-${pin},3)`;
@@ -923,7 +926,8 @@ export function buildViralTitleWordFilters(opts: {
       chain += `;[${last}][twblur${k}]overlay=x='${f(x0)}':y='${f(y0)}':eof_action=pass:format=auto[vtwb${k}]`;
       last = `vtwb${k}`;
     }
-    chain += `;${mainIn}${pre}${trimMain}${scaleFilter}[tword${k}];[${last}][tword${k}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass:format=auto[vtw${k}]`;
+    const untilTrim = !trimMain && opts.untilSec !== undefined ? `,trim=duration=${f(opts.untilSec)}` : '';
+    chain += `;${mainIn}${pre}${trimMain}${untilTrim}${scaleFilter}[tword${k}];[${last}][tword${k}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass:format=auto[vtw${k}]`;
     last = `vtw${k}`;
     if (smallChain && smallOverlay) {
       chain += `;[tws${k}]${smallChain}[tsmall${k}];[${last}][tsmall${k}]overlay=x='${smallOverlay.x}':y='${smallOverlay.y}':eof_action=pass:format=auto[vts${k}]`;
