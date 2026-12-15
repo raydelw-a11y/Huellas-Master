@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-15T20:30:58.635Z",
+    "updatedAt": "2026-12-15T20:31:28.065Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -56,9 +56,8 @@
       "ETAPA1_PASO4_SOURCE_FP": "83f-at3jbu",
       "ETAPA1_PASO4_REFS_FP": "5aw-q0gee4",
       "FIELD_CLEARED_AT_ETAPA1_PASO4_RESULT": "0",
-      "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
       "GUION_RECORTE_AUTO": "",
-      "VOICEOVER_SCRIPT_EDITED_AT": "1797366654046",
+      "VOICEOVER_SCRIPT_EDITED_AT": "1797366654110",
       "FIELD_CLEARED_AT_voiceoverScript": "0"
     },
     "compiledMasterPrompt": "",
@@ -1196,7 +1195,7 @@
     "rawClipsText": "",
     "clips": [
       {
-        "id": "clip-1-1797366656188",
+        "id": "clip-1-1797366684968",
         "clipNumber": 1,
         "timeRange": "00:08 - 00:08",
         "cameraSelection": "Hook Cinematográfico Inicial",
@@ -1213,7 +1212,7 @@
         "auditReason": "Pendiente de generar prompts de Imagen Inicial y Video en Gemini (pulsa el botón \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-2-1797366656219-2",
+        "id": "clip-2-1797366684968-2",
         "clipNumber": 2,
         "timeRange": "00:08 - 00:16",
         "cameraSelection": "",
@@ -1230,7 +1229,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-3-1797366656219-3",
+        "id": "clip-3-1797366684969-3",
         "clipNumber": 3,
         "timeRange": "00:16 - 00:24",
         "cameraSelection": "",
@@ -1247,7 +1246,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-4-1797366656220-4",
+        "id": "clip-4-1797366684969-4",
         "clipNumber": 4,
         "timeRange": "00:24 - 00:32",
         "cameraSelection": "",
@@ -1264,7 +1263,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-5-1797366656220-5",
+        "id": "clip-5-1797366684970-5",
         "clipNumber": 5,
         "timeRange": "00:32 - 00:40",
         "cameraSelection": "",
@@ -1281,7 +1280,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-6-1797366656220-6",
+        "id": "clip-6-1797366684970-6",
         "clipNumber": 6,
         "timeRange": "00:40 - 00:48",
         "cameraSelection": "",
@@ -1298,7 +1297,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-7-1797366656220-7",
+        "id": "clip-7-1797366684970-7",
         "clipNumber": 7,
         "timeRange": "00:48 - 00:56",
         "cameraSelection": "",
@@ -1315,7 +1314,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-8-1797366656221-8",
+        "id": "clip-8-1797366684970-8",
         "clipNumber": 8,
         "timeRange": "00:56 - 01:04",
         "cameraSelection": "",
@@ -1332,7 +1331,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-9-1797366656221-9",
+        "id": "clip-9-1797366684970-9",
         "clipNumber": 9,
         "timeRange": "01:04 - 01:12",
         "cameraSelection": "",
@@ -1349,7 +1348,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-10-1797366656224-10",
+        "id": "clip-10-1797366684973-10",
         "clipNumber": 10,
         "timeRange": "01:12 - 01:20",
         "cameraSelection": "",
@@ -1366,7 +1365,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-11-1797366656224-11",
+        "id": "clip-11-1797366684974-11",
         "clipNumber": 11,
         "timeRange": "01:20 - 01:28",
         "cameraSelection": "",
@@ -1383,7 +1382,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-12-1797366656224-12",
+        "id": "clip-12-1797366684974-12",
         "clipNumber": 12,
         "timeRange": "01:28 - 01:36",
         "cameraSelection": "",
@@ -1400,7 +1399,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-13-1797366656225-13",
+        "id": "clip-13-1797366684974-13",
         "clipNumber": 13,
         "timeRange": "01:36 - 01:44",
         "cameraSelection": "",
@@ -1417,7 +1416,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-14-1797366656225-14",
+        "id": "clip-14-1797366684974-14",
         "clipNumber": 14,
         "timeRange": "01:44 - 01:52",
         "cameraSelection": "",
@@ -1434,7 +1433,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-15-1797366656226-15",
+        "id": "clip-15-1797366684975-15",
         "clipNumber": 15,
         "timeRange": "01:52 - 02:00",
         "cameraSelection": "",
@@ -1451,7 +1450,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-16-1797366656226-16",
+        "id": "clip-16-1797366684975-16",
         "clipNumber": 16,
         "timeRange": "02:00 - 02:08",
         "cameraSelection": "",
@@ -1468,7 +1467,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-17-1797366656227-17",
+        "id": "clip-17-1797366684975-17",
         "clipNumber": 17,
         "timeRange": "02:08 - 02:16",
         "cameraSelection": "",
@@ -1485,7 +1484,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-18-1797366656227-18",
+        "id": "clip-18-1797366684975-18",
         "clipNumber": 18,
         "timeRange": "02:16 - 02:24",
         "cameraSelection": "",
@@ -1502,7 +1501,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-19-1797366656228-19",
+        "id": "clip-19-1797366684976-19",
         "clipNumber": 19,
         "timeRange": "02:24 - 02:32",
         "cameraSelection": "",
@@ -1519,7 +1518,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-20-1797366656228-20",
+        "id": "clip-20-1797366684976-20",
         "clipNumber": 20,
         "timeRange": "02:32 - 02:40",
         "cameraSelection": "",
@@ -1536,7 +1535,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-21-1797366656229-21",
+        "id": "clip-21-1797366684976-21",
         "clipNumber": 21,
         "timeRange": "02:40 - 02:48",
         "cameraSelection": "",
@@ -1553,7 +1552,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-22-1797366656229-22",
+        "id": "clip-22-1797366684976-22",
         "clipNumber": 22,
         "timeRange": "02:48 - 02:56",
         "cameraSelection": "",
@@ -1570,7 +1569,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-23-1797366656229-23",
+        "id": "clip-23-1797366684977-23",
         "clipNumber": 23,
         "timeRange": "02:56 - 03:04",
         "cameraSelection": "",
@@ -1587,7 +1586,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-24-1797366656230-24",
+        "id": "clip-24-1797366684977-24",
         "clipNumber": 24,
         "timeRange": "03:04 - 03:12",
         "cameraSelection": "",
@@ -1604,7 +1603,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-25-1797366656230-25",
+        "id": "clip-25-1797366684977-25",
         "clipNumber": 25,
         "timeRange": "03:12 - 03:20",
         "cameraSelection": "",
@@ -1621,7 +1620,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-26-1797366656230-26",
+        "id": "clip-26-1797366684978-26",
         "clipNumber": 26,
         "timeRange": "03:20 - 03:28",
         "cameraSelection": "",
@@ -1638,7 +1637,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-27-1797366656230-27",
+        "id": "clip-27-1797366684978-27",
         "clipNumber": 27,
         "timeRange": "03:28 - 03:36",
         "cameraSelection": "",
@@ -1655,7 +1654,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-28-1797366656231-28",
+        "id": "clip-28-1797366684979-28",
         "clipNumber": 28,
         "timeRange": "03:36 - 03:44",
         "cameraSelection": "",
@@ -1672,7 +1671,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-29-1797366656231-29",
+        "id": "clip-29-1797366684979-29",
         "clipNumber": 29,
         "timeRange": "03:44 - 03:52",
         "cameraSelection": "",
@@ -1689,7 +1688,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-30-1797366656231-30",
+        "id": "clip-30-1797366684980-30",
         "clipNumber": 30,
         "timeRange": "03:52 - 04:00",
         "cameraSelection": "",
@@ -1706,7 +1705,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-31-1797366656232-31",
+        "id": "clip-31-1797366684980-31",
         "clipNumber": 31,
         "timeRange": "04:00 - 04:08",
         "cameraSelection": "",
@@ -1723,7 +1722,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-32-1797366656232-32",
+        "id": "clip-32-1797366684981-32",
         "clipNumber": 32,
         "timeRange": "04:08 - 04:16",
         "cameraSelection": "",
@@ -1740,7 +1739,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-33-1797366656232-33",
+        "id": "clip-33-1797366684981-33",
         "clipNumber": 33,
         "timeRange": "04:16 - 04:24",
         "cameraSelection": "",
@@ -1757,7 +1756,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-34-1797366656232-34",
+        "id": "clip-34-1797366684981-34",
         "clipNumber": 34,
         "timeRange": "04:24 - 04:32",
         "cameraSelection": "",
@@ -1774,7 +1773,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-35-1797366656233-35",
+        "id": "clip-35-1797366684981-35",
         "clipNumber": 35,
         "timeRange": "04:32 - 04:40",
         "cameraSelection": "",
@@ -1791,7 +1790,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-36-1797366656233-36",
+        "id": "clip-36-1797366684981-36",
         "clipNumber": 36,
         "timeRange": "04:40 - 04:48",
         "cameraSelection": "",
@@ -1808,7 +1807,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-37-1797366656234-37",
+        "id": "clip-37-1797366684982-37",
         "clipNumber": 37,
         "timeRange": "04:48 - 04:56",
         "cameraSelection": "",
@@ -1825,7 +1824,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-38-1797366656234-38",
+        "id": "clip-38-1797366684982-38",
         "clipNumber": 38,
         "timeRange": "04:56 - 05:04",
         "cameraSelection": "",
@@ -1842,7 +1841,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-39-1797366656235-39",
+        "id": "clip-39-1797366684982-39",
         "clipNumber": 39,
         "timeRange": "05:04 - 05:12",
         "cameraSelection": "",
@@ -1859,7 +1858,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-40-1797366656235-40",
+        "id": "clip-40-1797366684982-40",
         "clipNumber": 40,
         "timeRange": "05:12 - 05:20",
         "cameraSelection": "",
@@ -1876,7 +1875,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-41-1797366656236-41",
+        "id": "clip-41-1797366684983-41",
         "clipNumber": 41,
         "timeRange": "05:20 - 05:28",
         "cameraSelection": "",
@@ -1893,7 +1892,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-42-1797366656236-42",
+        "id": "clip-42-1797366684983-42",
         "clipNumber": 42,
         "timeRange": "05:28 - 05:36",
         "cameraSelection": "",
@@ -1910,7 +1909,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-43-1797366656236-43",
+        "id": "clip-43-1797366684983-43",
         "clipNumber": 43,
         "timeRange": "05:36 - 05:44",
         "cameraSelection": "",
@@ -1927,7 +1926,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-44-1797366656237-44",
+        "id": "clip-44-1797366684983-44",
         "clipNumber": 44,
         "timeRange": "05:44 - 05:52",
         "cameraSelection": "",
@@ -1944,7 +1943,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-45-1797366656237-45",
+        "id": "clip-45-1797366684984-45",
         "clipNumber": 45,
         "timeRange": "05:52 - 06:00",
         "cameraSelection": "",
@@ -1961,7 +1960,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-46-1797366656237-46",
+        "id": "clip-46-1797366684984-46",
         "clipNumber": 46,
         "timeRange": "06:00 - 06:08",
         "cameraSelection": "",
@@ -1978,7 +1977,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-47-1797366656238-47",
+        "id": "clip-47-1797366684984-47",
         "clipNumber": 47,
         "timeRange": "06:08 - 06:16",
         "cameraSelection": "",
@@ -1995,7 +1994,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-48-1797366656269-48",
+        "id": "clip-48-1797366684984-48",
         "clipNumber": 48,
         "timeRange": "06:16 - 06:24",
         "cameraSelection": "",
@@ -2012,7 +2011,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-49-1797366656269-49",
+        "id": "clip-49-1797366684984-49",
         "clipNumber": 49,
         "timeRange": "06:24 - 06:32",
         "cameraSelection": "",
@@ -2029,7 +2028,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-50-1797366656269-50",
+        "id": "clip-50-1797366684985-50",
         "clipNumber": 50,
         "timeRange": "06:32 - 06:40",
         "cameraSelection": "",
@@ -2046,7 +2045,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-51-1797366656270-51",
+        "id": "clip-51-1797366684985-51",
         "clipNumber": 51,
         "timeRange": "06:40 - 06:48",
         "cameraSelection": "",
@@ -2063,7 +2062,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-52-1797366656270-52",
+        "id": "clip-52-1797366684985-52",
         "clipNumber": 52,
         "timeRange": "06:48 - 06:56",
         "cameraSelection": "",
@@ -2080,7 +2079,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-53-1797366656270-53",
+        "id": "clip-53-1797366684985-53",
         "clipNumber": 53,
         "timeRange": "06:56 - 07:04",
         "cameraSelection": "",
@@ -2097,7 +2096,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-54-1797366656271-54",
+        "id": "clip-54-1797366684986-54",
         "clipNumber": 54,
         "timeRange": "07:04 - 07:12",
         "cameraSelection": "",
@@ -2114,7 +2113,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-55-1797366656271-55",
+        "id": "clip-55-1797366684986-55",
         "clipNumber": 55,
         "timeRange": "07:12 - 07:20",
         "cameraSelection": "",
@@ -2131,7 +2130,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-56-1797366656271-56",
+        "id": "clip-56-1797366684987-56",
         "clipNumber": 56,
         "timeRange": "07:20 - 07:28",
         "cameraSelection": "",
@@ -2148,7 +2147,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-57-1797366656271-57",
+        "id": "clip-57-1797366684987-57",
         "clipNumber": 57,
         "timeRange": "07:28 - 07:36",
         "cameraSelection": "",
@@ -2165,7 +2164,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-58-1797366656271-58",
+        "id": "clip-58-1797366684987-58",
         "clipNumber": 58,
         "timeRange": "07:36 - 07:44",
         "cameraSelection": "",
@@ -2182,7 +2181,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-59-1797366656272-59",
+        "id": "clip-59-1797366684987-59",
         "clipNumber": 59,
         "timeRange": "07:44 - 07:52",
         "cameraSelection": "",
@@ -2199,7 +2198,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-60-1797366656272-60",
+        "id": "clip-60-1797366684988-60",
         "clipNumber": 60,
         "timeRange": "07:52 - 08:00",
         "cameraSelection": "",
@@ -2216,7 +2215,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-61-1797366656272-61",
+        "id": "clip-61-1797366684988-61",
         "clipNumber": 61,
         "timeRange": "08:00 - 08:08",
         "cameraSelection": "",
@@ -2233,7 +2232,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-62-1797366656272-62",
+        "id": "clip-62-1797366684988-62",
         "clipNumber": 62,
         "timeRange": "08:08 - 08:16",
         "cameraSelection": "",
@@ -2250,7 +2249,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-63-1797366656273-63",
+        "id": "clip-63-1797366685008-63",
         "clipNumber": 63,
         "timeRange": "08:16 - 08:24",
         "cameraSelection": "",
@@ -2267,7 +2266,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-64-1797366656273-64",
+        "id": "clip-64-1797366685008-64",
         "clipNumber": 64,
         "timeRange": "08:24 - 08:32",
         "cameraSelection": "",
@@ -2284,7 +2283,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-65-1797366656273-65",
+        "id": "clip-65-1797366685009-65",
         "clipNumber": 65,
         "timeRange": "08:32 - 08:40",
         "cameraSelection": "",
@@ -2301,7 +2300,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-66-1797366656274-66",
+        "id": "clip-66-1797366685009-66",
         "clipNumber": 66,
         "timeRange": "08:40 - 08:48",
         "cameraSelection": "",
@@ -2318,7 +2317,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-67-1797366656274-67",
+        "id": "clip-67-1797366685010-67",
         "clipNumber": 67,
         "timeRange": "08:48 - 08:56",
         "cameraSelection": "",
@@ -2335,7 +2334,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-68-1797366656275-68",
+        "id": "clip-68-1797366685010-68",
         "clipNumber": 68,
         "timeRange": "08:56 - 09:04",
         "cameraSelection": "",
@@ -2352,7 +2351,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-69-1797366656275-69",
+        "id": "clip-69-1797366685010-69",
         "clipNumber": 69,
         "timeRange": "09:04 - 09:12",
         "cameraSelection": "",
@@ -2369,7 +2368,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-70-1797366656275-70",
+        "id": "clip-70-1797366685011-70",
         "clipNumber": 70,
         "timeRange": "09:12 - 09:20",
         "cameraSelection": "",
@@ -2386,7 +2385,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-71-1797366656275-71",
+        "id": "clip-71-1797366685011-71",
         "clipNumber": 71,
         "timeRange": "09:20 - 09:28",
         "cameraSelection": "",
@@ -2403,7 +2402,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-72-1797366656276-72",
+        "id": "clip-72-1797366685011-72",
         "clipNumber": 72,
         "timeRange": "09:28 - 09:36",
         "cameraSelection": "",
@@ -2420,7 +2419,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-73-1797366656276-73",
+        "id": "clip-73-1797366685012-73",
         "clipNumber": 73,
         "timeRange": "09:36 - 09:44",
         "cameraSelection": "",
@@ -2437,7 +2436,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-74-1797366656276-74",
+        "id": "clip-74-1797366685012-74",
         "clipNumber": 74,
         "timeRange": "09:44 - 09:52",
         "cameraSelection": "",
@@ -2454,7 +2453,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-75-1797366656276-75",
+        "id": "clip-75-1797366685015-75",
         "clipNumber": 75,
         "timeRange": "09:52 - 10:00",
         "cameraSelection": "",
@@ -2471,7 +2470,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-76-1797366656277-76",
+        "id": "clip-76-1797366685015-76",
         "clipNumber": 76,
         "timeRange": "10:00 - 10:08",
         "cameraSelection": "",
@@ -2488,7 +2487,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-77-1797366656277-77",
+        "id": "clip-77-1797366685016-77",
         "clipNumber": 77,
         "timeRange": "10:08 - 10:16",
         "cameraSelection": "",
@@ -2505,7 +2504,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-78-1797366656277-78",
+        "id": "clip-78-1797366685016-78",
         "clipNumber": 78,
         "timeRange": "10:16 - 10:24",
         "cameraSelection": "",
@@ -2522,7 +2521,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-79-1797366656278-79",
+        "id": "clip-79-1797366685016-79",
         "clipNumber": 79,
         "timeRange": "10:24 - 10:32",
         "cameraSelection": "",
@@ -2539,7 +2538,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-80-1797366656278-80",
+        "id": "clip-80-1797366685017-80",
         "clipNumber": 80,
         "timeRange": "10:32 - 10:40",
         "cameraSelection": "",
@@ -2556,7 +2555,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-81-1797366656279-81",
+        "id": "clip-81-1797366685017-81",
         "clipNumber": 81,
         "timeRange": "10:40 - 10:48",
         "cameraSelection": "",
@@ -2573,7 +2572,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-82-1797366656279-82",
+        "id": "clip-82-1797366685017-82",
         "clipNumber": 82,
         "timeRange": "10:48 - 10:56",
         "cameraSelection": "",
@@ -2590,7 +2589,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-83-1797366656279-83",
+        "id": "clip-83-1797366685017-83",
         "clipNumber": 83,
         "timeRange": "10:56 - 11:04",
         "cameraSelection": "",
@@ -2607,7 +2606,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-84-1797366656279-84",
+        "id": "clip-84-1797366685018-84",
         "clipNumber": 84,
         "timeRange": "11:04 - 11:12",
         "cameraSelection": "",
@@ -2624,7 +2623,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-85-1797366656280-85",
+        "id": "clip-85-1797366685018-85",
         "clipNumber": 85,
         "timeRange": "11:12 - 11:20",
         "cameraSelection": "",
@@ -2641,7 +2640,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-86-1797366656280-86",
+        "id": "clip-86-1797366685019-86",
         "clipNumber": 86,
         "timeRange": "11:20 - 11:28",
         "cameraSelection": "",
@@ -2658,7 +2657,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-87-1797366656280-87",
+        "id": "clip-87-1797366685019-87",
         "clipNumber": 87,
         "timeRange": "11:28 - 11:36",
         "cameraSelection": "",
@@ -2675,7 +2674,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-88-1797366656280-88",
+        "id": "clip-88-1797366685019-88",
         "clipNumber": 88,
         "timeRange": "11:36 - 11:44",
         "cameraSelection": "",
@@ -2692,7 +2691,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-89-1797366656281-89",
+        "id": "clip-89-1797366685020-89",
         "clipNumber": 89,
         "timeRange": "11:44 - 11:52",
         "cameraSelection": "",
@@ -2709,7 +2708,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-90-1797366656281-90",
+        "id": "clip-90-1797366685020-90",
         "clipNumber": 90,
         "timeRange": "11:52 - 12:00",
         "cameraSelection": "",
@@ -2726,7 +2725,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-91-1797366656281-91",
+        "id": "clip-91-1797366685020-91",
         "clipNumber": 91,
         "timeRange": "12:00 - 12:08",
         "cameraSelection": "",
@@ -2743,7 +2742,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-92-1797366656281-92",
+        "id": "clip-92-1797366685021-92",
         "clipNumber": 92,
         "timeRange": "12:08 - 12:16",
         "cameraSelection": "",
@@ -2760,7 +2759,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-93-1797366656282-93",
+        "id": "clip-93-1797366685021-93",
         "clipNumber": 93,
         "timeRange": "12:16 - 12:24",
         "cameraSelection": "",
@@ -2777,7 +2776,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-94-1797366656282-94",
+        "id": "clip-94-1797366685022-94",
         "clipNumber": 94,
         "timeRange": "12:24 - 12:32",
         "cameraSelection": "",
@@ -2794,7 +2793,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-95-1797366656282-95",
+        "id": "clip-95-1797366685022-95",
         "clipNumber": 95,
         "timeRange": "12:32 - 12:40",
         "cameraSelection": "",
@@ -2811,7 +2810,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-96-1797366656282-96",
+        "id": "clip-96-1797366685022-96",
         "clipNumber": 96,
         "timeRange": "12:40 - 12:48",
         "cameraSelection": "",
@@ -2828,7 +2827,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-97-1797366656283-97",
+        "id": "clip-97-1797366685022-97",
         "clipNumber": 97,
         "timeRange": "12:48 - 12:56",
         "cameraSelection": "",
@@ -2845,7 +2844,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-98-1797366656283-98",
+        "id": "clip-98-1797366685023-98",
         "clipNumber": 98,
         "timeRange": "12:56 - 13:04",
         "cameraSelection": "",
@@ -2862,7 +2861,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-99-1797366656283-99",
+        "id": "clip-99-1797366685023-99",
         "clipNumber": 99,
         "timeRange": "13:04 - 13:12",
         "cameraSelection": "",
@@ -2879,7 +2878,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-100-1797366656284-100",
+        "id": "clip-100-1797366685023-100",
         "clipNumber": 100,
         "timeRange": "13:12 - 13:20",
         "cameraSelection": "",
@@ -2896,7 +2895,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-101-1797366656284-101",
+        "id": "clip-101-1797366685024-101",
         "clipNumber": 101,
         "timeRange": "13:20 - 13:28",
         "cameraSelection": "",
@@ -2913,7 +2912,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-102-1797366656284-102",
+        "id": "clip-102-1797366685024-102",
         "clipNumber": 102,
         "timeRange": "13:28 - 13:36",
         "cameraSelection": "",
@@ -2930,7 +2929,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-103-1797366656285-103",
+        "id": "clip-103-1797366685024-103",
         "clipNumber": 103,
         "timeRange": "13:36 - 13:44",
         "cameraSelection": "",
@@ -2947,7 +2946,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-104-1797366656285-104",
+        "id": "clip-104-1797366685024-104",
         "clipNumber": 104,
         "timeRange": "13:44 - 13:52",
         "cameraSelection": "",
@@ -2964,7 +2963,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-105-1797366656285-105",
+        "id": "clip-105-1797366685025-105",
         "clipNumber": 105,
         "timeRange": "13:52 - 14:00",
         "cameraSelection": "",
@@ -2981,7 +2980,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-106-1797366656286-106",
+        "id": "clip-106-1797366685025-106",
         "clipNumber": 106,
         "timeRange": "14:00 - 14:08",
         "cameraSelection": "",
@@ -2998,7 +2997,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-107-1797366656286-107",
+        "id": "clip-107-1797366685025-107",
         "clipNumber": 107,
         "timeRange": "14:08 - 14:16",
         "cameraSelection": "",
@@ -3015,7 +3014,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-108-1797366656286-108",
+        "id": "clip-108-1797366685025-108",
         "clipNumber": 108,
         "timeRange": "14:16 - 14:24",
         "cameraSelection": "",
@@ -3032,7 +3031,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-109-1797366656286-109",
+        "id": "clip-109-1797366685026-109",
         "clipNumber": 109,
         "timeRange": "14:24 - 14:32",
         "cameraSelection": "",
@@ -3049,7 +3048,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-110-1797366656287-110",
+        "id": "clip-110-1797366685026-110",
         "clipNumber": 110,
         "timeRange": "14:32 - 14:40",
         "cameraSelection": "",
@@ -3066,7 +3065,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-111-1797366656287-111",
+        "id": "clip-111-1797366685026-111",
         "clipNumber": 111,
         "timeRange": "14:40 - 14:48",
         "cameraSelection": "",
@@ -3083,7 +3082,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-112-1797366656287-112",
+        "id": "clip-112-1797366685027-112",
         "clipNumber": 112,
         "timeRange": "14:48 - 14:56",
         "cameraSelection": "",
@@ -3100,7 +3099,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-113-1797366656287-113",
+        "id": "clip-113-1797366685027-113",
         "clipNumber": 113,
         "timeRange": "14:56 - 15:04",
         "cameraSelection": "",
@@ -3117,7 +3116,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-114-1797366656288-114",
+        "id": "clip-114-1797366685027-114",
         "clipNumber": 114,
         "timeRange": "15:04 - 15:12",
         "cameraSelection": "",
@@ -3134,7 +3133,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-115-1797366656319-115",
+        "id": "clip-115-1797366685028-115",
         "clipNumber": 115,
         "timeRange": "15:12 - 15:20",
         "cameraSelection": "",
@@ -3151,7 +3150,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-116-1797366656319-116",
+        "id": "clip-116-1797366685028-116",
         "clipNumber": 116,
         "timeRange": "15:20 - 15:28",
         "cameraSelection": "",
@@ -3168,7 +3167,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-117-1797366656320-117",
+        "id": "clip-117-1797366685029-117",
         "clipNumber": 117,
         "timeRange": "15:28 - 15:36",
         "cameraSelection": "",
@@ -3185,7 +3184,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-118-1797366656320-118",
+        "id": "clip-118-1797366685029-118",
         "clipNumber": 118,
         "timeRange": "15:36 - 15:44",
         "cameraSelection": "",
@@ -3202,7 +3201,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-119-1797366656320-119",
+        "id": "clip-119-1797366685029-119",
         "clipNumber": 119,
         "timeRange": "15:44 - 15:52",
         "cameraSelection": "",
@@ -3219,7 +3218,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-120-1797366656321-120",
+        "id": "clip-120-1797366685030-120",
         "clipNumber": 120,
         "timeRange": "15:52 - 16:00",
         "cameraSelection": "",
@@ -3236,7 +3235,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-121-1797366656321-121",
+        "id": "clip-121-1797366685031-121",
         "clipNumber": 121,
         "timeRange": "16:00 - 16:08",
         "cameraSelection": "",
@@ -3253,7 +3252,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-122-1797366656321-122",
+        "id": "clip-122-1797366685031-122",
         "clipNumber": 122,
         "timeRange": "16:08 - 16:16",
         "cameraSelection": "",
@@ -3270,7 +3269,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-123-1797366656321-123",
+        "id": "clip-123-1797366685031-123",
         "clipNumber": 123,
         "timeRange": "16:16 - 16:24",
         "cameraSelection": "",
@@ -3287,7 +3286,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-124-1797366656322-124",
+        "id": "clip-124-1797366685031-124",
         "clipNumber": 124,
         "timeRange": "16:24 - 16:32",
         "cameraSelection": "",
@@ -3304,7 +3303,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-125-1797366656322-125",
+        "id": "clip-125-1797366685032-125",
         "clipNumber": 125,
         "timeRange": "16:32 - 16:40",
         "cameraSelection": "",
@@ -3321,7 +3320,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-126-1797366656322-126",
+        "id": "clip-126-1797366685032-126",
         "clipNumber": 126,
         "timeRange": "16:40 - 16:48",
         "cameraSelection": "",
@@ -3338,7 +3337,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-127-1797366656322-127",
+        "id": "clip-127-1797366685033-127",
         "clipNumber": 127,
         "timeRange": "16:48 - 16:56",
         "cameraSelection": "",
@@ -3355,7 +3354,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-128-1797366656323-128",
+        "id": "clip-128-1797366685033-128",
         "clipNumber": 128,
         "timeRange": "16:56 - 17:04",
         "cameraSelection": "",
@@ -3372,7 +3371,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-129-1797366656323-129",
+        "id": "clip-129-1797366685033-129",
         "clipNumber": 129,
         "timeRange": "17:04 - 17:12",
         "cameraSelection": "",
@@ -3389,7 +3388,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-130-1797366656323-130",
+        "id": "clip-130-1797366685033-130",
         "clipNumber": 130,
         "timeRange": "17:12 - 17:20",
         "cameraSelection": "",
@@ -3406,7 +3405,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-131-1797366656324-131",
+        "id": "clip-131-1797366685034-131",
         "clipNumber": 131,
         "timeRange": "17:20 - 17:28",
         "cameraSelection": "",
@@ -3423,7 +3422,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-132-1797366656324-132",
+        "id": "clip-132-1797366685034-132",
         "clipNumber": 132,
         "timeRange": "17:28 - 17:36",
         "cameraSelection": "",
@@ -3440,7 +3439,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-133-1797366656324-133",
+        "id": "clip-133-1797366685034-133",
         "clipNumber": 133,
         "timeRange": "17:36 - 17:44",
         "cameraSelection": "",
@@ -3457,7 +3456,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-134-1797366656324-134",
+        "id": "clip-134-1797366685035-134",
         "clipNumber": 134,
         "timeRange": "17:44 - 17:52",
         "cameraSelection": "",
@@ -3474,7 +3473,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-135-1797366656325-135",
+        "id": "clip-135-1797366685035-135",
         "clipNumber": 135,
         "timeRange": "17:52 - 18:00",
         "cameraSelection": "",
@@ -3491,7 +3490,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-136-1797366656325-136",
+        "id": "clip-136-1797366685035-136",
         "clipNumber": 136,
         "timeRange": "18:00 - 18:08",
         "cameraSelection": "",
@@ -3508,7 +3507,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-137-1797366656328-137",
+        "id": "clip-137-1797366685035-137",
         "clipNumber": 137,
         "timeRange": "18:08 - 18:16",
         "cameraSelection": "",
@@ -3525,7 +3524,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-138-1797366656328-138",
+        "id": "clip-138-1797366685036-138",
         "clipNumber": 138,
         "timeRange": "18:16 - 18:24",
         "cameraSelection": "",
@@ -3542,7 +3541,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-139-1797366656328-139",
+        "id": "clip-139-1797366685036-139",
         "clipNumber": 139,
         "timeRange": "18:24 - 18:32",
         "cameraSelection": "",
@@ -3559,7 +3558,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-140-1797366656329-140",
+        "id": "clip-140-1797366685037-140",
         "clipNumber": 140,
         "timeRange": "18:32 - 18:40",
         "cameraSelection": "",
@@ -3576,7 +3575,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-141-1797366656329-141",
+        "id": "clip-141-1797366685037-141",
         "clipNumber": 141,
         "timeRange": "18:40 - 18:48",
         "cameraSelection": "",
@@ -3593,7 +3592,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-142-1797366656329-142",
+        "id": "clip-142-1797366685038-142",
         "clipNumber": 142,
         "timeRange": "18:48 - 18:56",
         "cameraSelection": "",
@@ -3610,7 +3609,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-143-1797366656332-143",
+        "id": "clip-143-1797366685038-143",
         "clipNumber": 143,
         "timeRange": "18:56 - 19:04",
         "cameraSelection": "",
@@ -3627,7 +3626,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-144-1797366656333-144",
+        "id": "clip-144-1797366685058-144",
         "clipNumber": 144,
         "timeRange": "19:04 - 19:12",
         "cameraSelection": "",
@@ -3644,7 +3643,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-145-1797366656334-145",
+        "id": "clip-145-1797366685059-145",
         "clipNumber": 145,
         "timeRange": "19:12 - 19:20",
         "cameraSelection": "",
@@ -3661,7 +3660,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-146-1797366656334-146",
+        "id": "clip-146-1797366685059-146",
         "clipNumber": 146,
         "timeRange": "19:20 - 19:28",
         "cameraSelection": "",
@@ -3678,7 +3677,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-147-1797366656334-147",
+        "id": "clip-147-1797366685059-147",
         "clipNumber": 147,
         "timeRange": "19:28 - 19:36",
         "cameraSelection": "",
@@ -3695,7 +3694,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-148-1797366656335-148",
+        "id": "clip-148-1797366685061-148",
         "clipNumber": 148,
         "timeRange": "19:36 - 19:44",
         "cameraSelection": "",
@@ -3712,7 +3711,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-149-1797366656335-149",
+        "id": "clip-149-1797366685064-149",
         "clipNumber": 149,
         "timeRange": "19:44 - 19:52",
         "cameraSelection": "",
@@ -3729,7 +3728,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-150-1797366656336-150",
+        "id": "clip-150-1797366685065-150",
         "clipNumber": 150,
         "timeRange": "19:52 - 20:00",
         "cameraSelection": "",
@@ -3746,7 +3745,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-151-1797366656336-151",
+        "id": "clip-151-1797366685065-151",
         "clipNumber": 151,
         "timeRange": "20:00 - 20:08",
         "cameraSelection": "",
@@ -3763,7 +3762,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-152-1797366656337-152",
+        "id": "clip-152-1797366685066-152",
         "clipNumber": 152,
         "timeRange": "20:08 - 20:16",
         "cameraSelection": "",
@@ -3780,7 +3779,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-153-1797366656337-153",
+        "id": "clip-153-1797366685066-153",
         "clipNumber": 153,
         "timeRange": "20:16 - 20:24",
         "cameraSelection": "",
@@ -3797,7 +3796,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-154-1797366656337-154",
+        "id": "clip-154-1797366685066-154",
         "clipNumber": 154,
         "timeRange": "20:24 - 20:32",
         "cameraSelection": "",
@@ -3814,7 +3813,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-155-1797366656337-155",
+        "id": "clip-155-1797366685066-155",
         "clipNumber": 155,
         "timeRange": "20:32 - 20:40",
         "cameraSelection": "",
@@ -3831,7 +3830,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-156-1797366656338-156",
+        "id": "clip-156-1797366685067-156",
         "clipNumber": 156,
         "timeRange": "20:40 - 20:48",
         "cameraSelection": "",
@@ -3848,7 +3847,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-157-1797366656369-157",
+        "id": "clip-157-1797366685067-157",
         "clipNumber": 157,
         "timeRange": "20:48 - 20:56",
         "cameraSelection": "",
@@ -3865,7 +3864,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-158-1797366656370-158",
+        "id": "clip-158-1797366685068-158",
         "clipNumber": 158,
         "timeRange": "20:56 - 21:04",
         "cameraSelection": "",
@@ -3882,7 +3881,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-159-1797366656370-159",
+        "id": "clip-159-1797366685068-159",
         "clipNumber": 159,
         "timeRange": "21:04 - 21:12",
         "cameraSelection": "",
@@ -3899,7 +3898,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-160-1797366656371-160",
+        "id": "clip-160-1797366685069-160",
         "clipNumber": 160,
         "timeRange": "21:12 - 21:20",
         "cameraSelection": "",
@@ -3916,7 +3915,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-161-1797366656371-161",
+        "id": "clip-161-1797366685070-161",
         "clipNumber": 161,
         "timeRange": "21:20 - 21:28",
         "cameraSelection": "",
@@ -3933,7 +3932,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-162-1797366656372-162",
+        "id": "clip-162-1797366685070-162",
         "clipNumber": 162,
         "timeRange": "21:28 - 21:36",
         "cameraSelection": "",
@@ -3950,7 +3949,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-163-1797366656372-163",
+        "id": "clip-163-1797366685071-163",
         "clipNumber": 163,
         "timeRange": "21:36 - 21:44",
         "cameraSelection": "",
@@ -3967,7 +3966,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-164-1797366656372-164",
+        "id": "clip-164-1797366685071-164",
         "clipNumber": 164,
         "timeRange": "21:44 - 21:52",
         "cameraSelection": "",
@@ -3984,7 +3983,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-165-1797366656372-165",
+        "id": "clip-165-1797366685071-165",
         "clipNumber": 165,
         "timeRange": "21:52 - 22:00",
         "cameraSelection": "",
@@ -4001,7 +4000,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-166-1797366656373-166",
+        "id": "clip-166-1797366685072-166",
         "clipNumber": 166,
         "timeRange": "22:00 - 22:08",
         "cameraSelection": "",
@@ -4018,7 +4017,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-167-1797366656373-167",
+        "id": "clip-167-1797366685072-167",
         "clipNumber": 167,
         "timeRange": "22:08 - 22:16",
         "cameraSelection": "",
@@ -4035,7 +4034,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-168-1797366656373-168",
+        "id": "clip-168-1797366685072-168",
         "clipNumber": 168,
         "timeRange": "22:16 - 22:24",
         "cameraSelection": "",
@@ -4052,7 +4051,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-169-1797366656373-169",
+        "id": "clip-169-1797366685072-169",
         "clipNumber": 169,
         "timeRange": "22:24 - 22:32",
         "cameraSelection": "",
@@ -4069,7 +4068,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-170-1797366656374-170",
+        "id": "clip-170-1797366685073-170",
         "clipNumber": 170,
         "timeRange": "22:32 - 22:40",
         "cameraSelection": "",
@@ -4086,7 +4085,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-171-1797366656374-171",
+        "id": "clip-171-1797366685075-171",
         "clipNumber": 171,
         "timeRange": "22:40 - 22:48",
         "cameraSelection": "",
@@ -4103,7 +4102,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-172-1797366656374-172",
+        "id": "clip-172-1797366685075-172",
         "clipNumber": 172,
         "timeRange": "22:48 - 22:56",
         "cameraSelection": "",
@@ -4120,7 +4119,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-173-1797366656375-173",
+        "id": "clip-173-1797366685075-173",
         "clipNumber": 173,
         "timeRange": "22:56 - 23:04",
         "cameraSelection": "",
@@ -4137,7 +4136,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-174-1797366656375-174",
+        "id": "clip-174-1797366685076-174",
         "clipNumber": 174,
         "timeRange": "23:04 - 23:12",
         "cameraSelection": "",
@@ -4154,7 +4153,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-175-1797366656375-175",
+        "id": "clip-175-1797366685076-175",
         "clipNumber": 175,
         "timeRange": "23:12 - 23:20",
         "cameraSelection": "",
@@ -4171,7 +4170,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-176-1797366656375-176",
+        "id": "clip-176-1797366685076-176",
         "clipNumber": 176,
         "timeRange": "23:20 - 23:28",
         "cameraSelection": "",
@@ -4188,7 +4187,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-177-1797366656376-177",
+        "id": "clip-177-1797366685077-177",
         "clipNumber": 177,
         "timeRange": "23:28 - 23:36",
         "cameraSelection": "",
@@ -4205,7 +4204,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-178-1797366656376-178",
+        "id": "clip-178-1797366685079-178",
         "clipNumber": 178,
         "timeRange": "23:36 - 23:44",
         "cameraSelection": "",
@@ -4222,7 +4221,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-179-1797366656376-179",
+        "id": "clip-179-1797366685080-179",
         "clipNumber": 179,
         "timeRange": "23:44 - 23:52",
         "cameraSelection": "",
@@ -4239,7 +4238,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-180-1797366656376-180",
+        "id": "clip-180-1797366685081-180",
         "clipNumber": 180,
         "timeRange": "23:52 - 24:00",
         "cameraSelection": "",
@@ -4256,7 +4255,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-181-1797366656377-181",
+        "id": "clip-181-1797366685081-181",
         "clipNumber": 181,
         "timeRange": "24:00 - 24:08",
         "cameraSelection": "",
@@ -4273,7 +4272,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-182-1797366656377-182",
+        "id": "clip-182-1797366685082-182",
         "clipNumber": 182,
         "timeRange": "24:08 - 24:16",
         "cameraSelection": "",
@@ -4290,7 +4289,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-183-1797366656377-183",
+        "id": "clip-183-1797366685082-183",
         "clipNumber": 183,
         "timeRange": "24:16 - 24:24",
         "cameraSelection": "",
@@ -4307,7 +4306,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-184-1797366656378-184",
+        "id": "clip-184-1797366685083-184",
         "clipNumber": 184,
         "timeRange": "24:24 - 24:32",
         "cameraSelection": "",
@@ -4324,7 +4323,7 @@
         "auditReason": "Pendiente de generar los prompts de Imagen Inicial y Video en Gemini (pulsa \"✨ Generar Prompts en Gemini\")."
       },
       {
-        "id": "clip-185-1797366656378-185",
+        "id": "clip-185-1797366685083-185",
         "clipNumber": 185,
         "timeRange": "24:32 - 24:40",
         "cameraSelection": "",
