@@ -2797,6 +2797,39 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     askedStretchKeysRef.current.add(clipPartsKey);
     setStretchAskTick((n) => n + 1);
   };
+  // «🔄 Regenerar vista previa» (12/14/2026): the Mac throws this clip's 9:16 preview away and makes it again from
+  // the editor as it is now; the old one stops playing at once
+  const [regeneratingPreview, setRegeneratingPreview] = useState(false);
+  const regeneratePreviewForClip = async () => {
+    if (!clipPartsKey || regeneratingPreview) return;
+    setRegeneratingPreview(true);
+    try {
+      videoRef.current?.pause();
+      const r = await fetch(viralApi('/api/viral-clips/regenerate-preview'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          docId: selectedDocId,
+          parts: clipPartsRef.current,
+          lang: clipPartsKey.endsWith('|en') ? 'en' : 'es',
+          tight: audioLeadDevice,
+        }),
+      });
+      const data = await r.json().catch(() => null);
+      if (!r.ok || !data?.ok) {
+        alert(`No se pudo regenerar la vista previa: ${data?.error || `error ${r.status}`}`);
+        return;
+      }
+      setViralMaster(null);
+      setActiveStretch(null);
+      askStretchForClip();
+    } catch (e: any) {
+      alert(`No se pudo regenerar la vista previa: ${e?.message || 'la Mac no contestó'}`);
+    } finally {
+      setRegeneratingPreview(false);
+    }
+  };
   useEffect(() => {
     if (!clipPartsKey) return;
     const docId = selectedDocId;
@@ -4497,10 +4530,23 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 >
                   {state === 'ready' ? (
                     <>
-                      🎞 Vista previa 9:16 de este clip lista: sale directo del editor, con su encuadre escena por escena.
-                      {mine?.cutPending
-                        ? ' ⏳ Uniendo sus trozos como quedará el clip (un corte por escena, música seguida): unos segundos; cambia sola cuando pares el clip.'
-                        : ''}
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          🎞 Vista previa 9:16 de este clip lista: sale directo del editor, con su encuadre escena por escena.
+                          {mine?.cutPending
+                            ? ' ⏳ Uniendo sus trozos como quedará el clip (un corte por escena, música seguida): unos segundos; cambia sola cuando pares el clip.'
+                            : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void regeneratePreviewForClip()}
+                          disabled={regeneratingPreview}
+                          title="Borra la vista previa 9:16 de este clip y la vuelve a hacer con el editor tal como está ahora"
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-emerald-500/40 text-emerald-100 font-bold text-xs cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+                        >
+                          {regeneratingPreview ? '⏳ Regenerando…' : '🔄 Regenerar vista previa'}
+                        </button>
+                      </span>
                     </>
                   ) : state === 'idle' ? (
                     <span className="flex flex-wrap items-center justify-between gap-2">

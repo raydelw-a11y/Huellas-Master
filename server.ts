@@ -32945,29 +32945,18 @@ function viralTramoStatus(
     downloading: building ? 0 : req.downloading || 0,
   };
 }
-function pruneViralTramos() {
-  loadViralTramos();
-  const now = Date.now();
+function viralTramosInUse(): Set<string> {
   const inUse = new Set<string>();
   for (const j of viralRenderJobs.values()) {
     if ((j.status === 'queued' || j.status === 'running') && j.body?.sourceVideoPath) inUse.add(String(j.body.sourceVideoPath));
   }
-  const drop = (t: ViralTramoMeta) => {
-    viralTramos.delete(t.id);
-    try {
-      for (const name of fs.readdirSync(VIRAL_TRAMOS_DIR)) {
-        if (name.startsWith(`${t.id}__cut_`)) {
-          viralPreviewCuts.delete(name.replace(/\.mp4$/, ''));
-          fs.unlinkSync(path.join(VIRAL_TRAMOS_DIR, name));
-        }
-      }
-    } catch {}
-    for (const f of [viralTramoVideoFile(t.id), viralTramoMetaFile(t.id), viralTramoStemsFile(t.id)]) {
-      try {
-        if (fs.existsSync(f)) fs.unlinkSync(f);
-      } catch {}
-    }
-  };
+  return inUse;
+}
+function pruneViralTramos() {
+  loadViralTramos();
+  const now = Date.now();
+  const inUse = viralTramosInUse();
+  const drop = dropViralTramo;
   let total = 0;
   for (const t of [...viralTramos.values()].sort((a, b) => b.usedAt - a.usedAt)) {
     const file = viralTramoVideoFile(t.id);
@@ -32992,6 +32981,23 @@ function pruneViralTramos() {
       continue;
     }
     total += t.sizeBytes;
+  }
+}
+/** Forgets a stretch and deletes its files (its picture, its sound in parts and the joined previews made from it). */
+function dropViralTramo(t: ViralTramoMeta) {
+  viralTramos.delete(t.id);
+  try {
+    for (const name of fs.readdirSync(VIRAL_TRAMOS_DIR)) {
+      if (name.startsWith(`${t.id}__cut_`)) {
+        viralPreviewCuts.delete(name.replace(/\.mp4$/, ''));
+        fs.unlinkSync(path.join(VIRAL_TRAMOS_DIR, name));
+      }
+    }
+  } catch {}
+  for (const f of [viralTramoVideoFile(t.id), viralTramoMetaFile(t.id), viralTramoStemsFile(t.id)]) {
+    try {
+      if (fs.existsSync(f)) fs.unlinkSync(f);
+    } catch {}
   }
 }
 async function buildViralTramo(req: ViralTramoRequest) {
@@ -33589,6 +33595,37 @@ app.post('/api/viral-clips/scene-sync', (req, res) => {
     res.json(viralSceneSyncStatus(docId));
   } catch (e: any) {
     res.status(500).json({ ok: false, error: e?.message || 'No se pudo guardar el ajuste de escenas.' });
+  }
+});
+
+// «🔄 Regenerar vista previa» (12/14/2026, the user's ask): the clip's 9:16 preview is thrown away and made again
+// from the editor as it is now. Only the preview stretches that hold this clip in this language; one a save is
+// reading from is left alone.
+app.post('/api/viral-clips/regenerate-preview', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    const parts = normalizeViralParts(req.body?.parts);
+    const lang = viralLangOf(req.body?.lang);
+    if (!docId || parts.length === 0) return res.status(400).json({ ok: false, error: 'Falta el documental o el clip.' });
+    viralRecipeInfoCache.delete(docId);
+    const info = viralRecipeInfoFor(docId);
+    if (!info) return res.status(409).json({ ok: false, error: 'Falta que el editor mande sus ajustes de este documental.' });
+    const inUse = viralTramosInUse();
+    let dropped = 0;
+    for (let t = findViralTramo(info, 'preview', parts, lang); t; t = findViralTramo(info, 'preview', parts, lang)) {
+      if (inUse.has(viralTramoVideoFile(t.id))) {
+        return res.status(409).json({ ok: false, error: 'Se está guardando un clip con esa vista previa: espera a que termine.' });
+      }
+      dropViralTramo(t);
+      dropped++;
+    }
+    // (a failure held for this clip is forgotten: the new one is tried at once)
+    viralTramoRequests.delete(viralTramoRequestKey(docId, 'preview', parts, lang));
+    const source = viralClipSourcePublicStatus(docId, parts, true, lang, req.body?.tight === true);
+    console.log(`[ViralClips] Vista previa regenerada a mano (${docId}, ${lang}): ${dropped} tramo(s) borrado(s).`);
+    res.json({ ok: true, dropped, source });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || 'No se pudo regenerar la vista previa.' });
   }
 });
 
