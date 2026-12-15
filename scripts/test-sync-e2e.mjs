@@ -1719,8 +1719,29 @@ async function scUnavailable(ctx) {
 
   // G02: a Pages edit of A during the episode is kept apart (doc-store/main-copies/); A is still served from its last good bytes
   await ctx.waitTickSettled();
+  // G02 (review of the final fix): with main-copies/ full the copy cannot be kept: the pull is not synced and its head
+  // not recorded, so the tick pulls that head again on its backoff once the disk is back (never lost behind a seen sha)
+  const copiesDir = path.join(paths.docStore, 'main-copies');
+  const logMark = ctx.server.log.length;
+  ctx.setFaults({ enospc: [copiesDir] });
+  await ctx.waitFaultsApplied(1, 0);
   const pagesCommit = ctx.pagesEdit(ids.a, { topic: PAGES_TOPIC_UNAVAILABLE, pinnedComment: PAGES_NOTE_UNAVAILABLE });
-  await ctx.waitFor(async () => ((await ctx.ds()).mainCopies || []).includes(ids.a), { what: 'que el servidor guarde aparte la copia de main de A' });
+  await ctx.waitFor(
+    () => {
+      const tail = ctx.server.log.slice(logMark);
+      return tail.includes('no se pudo guardar aparte su copia más nueva de main') && tail.includes('GitHub pull failed');
+    },
+    { what: 'que la bajada con main-copies/ lleno no guarde la copia y no se dé por buena' }
+  );
+  ctx.expect(!exists(recA), `${recRel} existe aunque main-copies/ estaba lleno`);
+  ctx.expect(!((await ctx.ds()).mainCopies || []).includes(ids.a), '/api/status lista la copia de A sin haberla guardado');
+  ctx.clearFaults();
+  await ctx.waitFaultsApplied(0, 0);
+  // The tick's backoff after one failed pull is 30 s (real time)
+  await ctx.waitFor(async () => ((await ctx.ds()).mainCopies || []).includes(ids.a), {
+    timeoutMs: 60000,
+    what: 'que el ciclo vuelva a bajar esa versión de main y guarde aparte la copia de A',
+  });
   const rec = readJson(recA);
   ctx.expectEq(Object.keys(rec || {}).sort(), ['blob', 'commit', 'doc', 'docId', 'savedAt'], `claves de ${recRel}`);
   ctx.expect(
@@ -1956,7 +1977,10 @@ async function scPause(ctx) {
   const ren = ctx.run.sc.fixture.remoteRename;
   const processedFile = path.join(paths.docStore, 'processed-commands.json');
   const renameDoc = ctx.fixture.byId.get(ids.rename);
+  // The server keeps Viral Clips recipes under its cwd's data/ (this worktree's, never the real server's): a recipe
+  // already there (a --data run reusing a real id) is put back afterwards, byte for byte
   const recipeFile = path.join(ROOT, 'data', 'viral-clips', 'masters', `${ids.a.replace(/[^a-zA-Z0-9_-]+/g, '_')}_9x16_receta.json`);
+  const recipeBefore = exists(recipeFile) ? fs.readFileSync(recipeFile) : null;
   fs.rmSync(recipeFile, { force: true });
   try {
     const st = await ctx.start({ mode: 'on', storeWrites: 'paused' });
@@ -1999,7 +2023,8 @@ async function scPause(ctx) {
     await ctx.waitPushIdle();
     await ctx.stop();
   } finally {
-    fs.rmSync(recipeFile, { force: true });
+    if (recipeBefore) fs.writeFileSync(recipeFile, recipeBefore);
+    else fs.rmSync(recipeFile, { force: true });
   }
 }
 
@@ -2190,7 +2215,7 @@ async function scSigterm(ctx) {
     const logBefore = ctx.server.log.length;
     const s = ctx.server;
     const res = await ctx.stop();
-    await Promise.race([s.closed, sleep(5000)]);
+    await Promise.race([s.closed, sleep(ctx.T(5000))]);
     const shutdownLog = s.log.slice(logBefore);
     ctx.expect(!/guardado al apagar falló/.test(shutdownLog), `el guardado al apagar falló:\n${truncate(shutdownLog.slice(-600), 600)}`);
     return {

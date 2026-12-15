@@ -3294,11 +3294,18 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           // G02 (option 2, `on`): main's newer copy of an unavailable doc, which the J6 drop left out of that write, is
           // kept apart until the first boot that finds the doc again (before the head is recorded as known)
           const keptMainCopies = liveDocs.recordMainCopies(remoteList, latestCommitSha, dataBlobSha);
-          // R76, J35 (`on`): every pulled head is recorded (its blob becomes known), also when the merge changed nothing;
-          // not when a copy of main could not be kept apart (G02): the next tick pulls this head again and retries it
-          if (latestCommitSha && dataBlobSha && !keptMainCopies.failed.length) {
-            liveDocs.recordMainPull(latestCommitSha, dataBlobSha, liveDocs.seq());
+          if (keptMainCopies.failed.length) {
+            // G02: a copy of main that could not be kept apart (a full or failing disk): this head is neither recorded
+            // nor reported as synced, so the tick pulls it again on its backoff (30 s … 15 min, its notice after five
+            // failures) and retries the save
+            return {
+              synced: false,
+              total: mergedList.length,
+              error: `no se pudo guardar aparte la copia de main de ${keptMainCopies.failed.join(', ')} (doc-store/main-copies)`,
+            };
           }
+          // R76, J35 (`on`): every pulled head is recorded (its blob becomes known), also when the merge changed nothing
+          if (latestCommitSha && dataBlobSha) liveDocs.recordMainPull(latestCommitSha, dataBlobSha, liveDocs.seq());
           // Auto-heal GitHub if remote lost authored prompts that local disk still preserves
           const remoteById = new Map<string, any>();
           for (const rd of remoteList) {

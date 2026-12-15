@@ -443,9 +443,9 @@ test('G02 (review of the final fix): a read never merges a kept copy; while degr
     assert.equal(live.notSaved().entries().length, ring0, 'no not-saved entry per poll or gate');
     assert.equal(live.store!.peek('doc-c')?.topic, 'Lima');
     // A restore (docRoutes) or any write still retries first while degraded, so it never lands before main's copy.
-    const before = f.logs.filter((m) => m.includes('doc-c: no se pudo guardar su copia de main guardada')).length;
+    // The retry is attempted: its refused merge write lands in not-saved (the log line is only written once).
     live.applyWritesFlag({ mainCopies: 'write' });
-    assert.ok(before >= 1);
+    assert.ok(live.notSaved().entries().length > ring0, 'a write retries the kept copy while degraded');
     assert.ok(fs.existsSync(recordFile(f)), 'the copy stays while it cannot be saved');
   } finally {
     setFsFaultInjector(null);
