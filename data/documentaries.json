@@ -100,7 +100,8 @@
         "category": "persona",
         "description": "Spanish Fleet Commander 1715",
         "prompt": "Create an image of a 52-year-old Spanish naval captain-general, weathered olive complexion, stern deep-set eyes, graying hair tied beneath a dark wool tricorne hat, wearing an early 1715 Bourbon-era dark navy broadcloth justaucorps coat with brass buttons, linen cravat, crimson silk waist sash, and dark knee breeches. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710727-2",
@@ -108,7 +109,8 @@
         "category": "persona",
         "description": "Surviving Spanish Admiral 1715",
         "prompt": "Create an image of a 46-year-old Spanish fleet admiral, sunburned face, gaunt determined features, salt-crusted stubble, wearing a torn and salt-stained 1715 dark navy wool officer's coat over an open damp linen shirt and weathered leather sea boots. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710728-3",
@@ -116,7 +118,8 @@
         "category": "persona",
         "description": "Spanish Merchant Shipowner 1715",
         "prompt": "Create an image of a 48-year-old Spanish colonial merchant shipowner, sharp exhausted gaze, dark beard flecked with gray, wearing a sweat-stained cream linen waistcoat, unbuttoned brown wool coat, loose breeches, and buckled leather shoes suited for 1715 Havana and the Florida Strait. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710733-4",
@@ -124,7 +127,8 @@
         "category": "persona",
         "description": "Colonial Aristocrat Passenger 1715",
         "prompt": "Create an image of a 55-year-old Flemish-Spanish nobleman passenger, refined pale features, neatly powdered shoulder-length wig, wearing a richly tailored 1715 burgundy silk coat with lace cuffs, embroidered waistcoat, and crisp white cravat. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710734-5",
@@ -132,7 +136,8 @@
         "category": "persona",
         "description": "Spanish Common Sailor 1715",
         "prompt": "Create an image of a 28-year-old Spanish Atlantic seaman, sun-darkened skin, calloused hands, unkempt dark hair under a knit wool cap, wearing a sweat-soaked coarse linen shirt with rolled sleeves, tar-stained canvas slops trousers, leather belt, and bare feet. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710734-6",
@@ -140,7 +145,8 @@
         "category": "persona",
         "description": "French Frigate Captain 1715",
         "prompt": "Create an image of a 40-year-old French Royal Navy frigate captain, alert sharp features, tanned skin, wearing a 1715 French naval dark blue wool coat with wide cuffs, white linen cravat, pale waistcoat, and black tricorne hat. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710742-7",
@@ -148,7 +154,8 @@
         "category": "persona",
         "description": "Caribbean Salvage Diver 1715",
         "prompt": "Create an image of a 30-year-old Afro-Caribbean breath-hold salvage diver, athletic lean build, glistening wet dark skin, intense focused expression, wearing simple wet coarse knee-length linen trousers with a braided hemp cord tied around the waist. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710742-8",
@@ -156,7 +163,8 @@
         "category": "persona",
         "description": "English Privateer Raider 1715",
         "prompt": "Create an image of a 36-year-old English colonial privateer captain from Jamaica, sun-weathered face, sharp confident eyes, wearing a weathered brown wool coat over a loose linen shirt, wide leather cross-belt with flintlock pistol, and battered black felt tricorne hat. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710743-9",
@@ -164,7 +172,8 @@
         "category": "persona",
         "description": "Royal Navy Captain Jamaica 1716",
         "prompt": "Create an image of a 45-year-old British Royal Navy warship captain, stern disciplined features, short powdered wig, wearing a 1716 dark blue wool officer's coat with gold-trimmed buttonholes, crisp white neckcloth, and black tricorne hat. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710743-10",
@@ -172,7 +181,8 @@
         "category": "persona",
         "description": "Florida Treasure Contractor 1961",
         "prompt": "Create an image of a 54-year-old American coastal builder and beachcomber, tanned weathered face, short graying hair, wearing a faded 1961 short-sleeved cotton work shirt, rolled khaki trousers, canvas sneakers, and holding a vintage war-surplus metal detector. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710744-11",
@@ -180,7 +190,8 @@
         "category": "lugar",
         "description": "Havana Colonial Harbor 1715",
         "prompt": "Create an image of the colonial harbor of Havana, Cuba in July 1715, establishing shot of the environment, no people, massive weathered coral-limestone fortifications, red-tiled colonial waterfront warehouses, and eleven deeply laden early eighteenth-century Spanish galleons and store-hulks anchored alongside one sleek French frigate under humid summer skies.",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710745-12",
@@ -188,7 +199,8 @@
         "category": "lugar",
         "description": "Spanish Galleon Stern Cabin 1715",
         "prompt": "Create an image of the aft officer's stern cabin (cámara) inside a 1715 Spanish treasure galleon, establishing shot of the environment, no people, curved dark oak beams, angled stern windows letting in humid tropical light, a bolted wooden table set with tax-stamped silver plates, crystal goblets, and squat green-glass onion bottles.",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710745-13",
@@ -196,7 +208,8 @@
         "category": "lugar",
         "description": "Spanish Galleon Lower Deck 1715",
         "prompt": "Create an image of the cramped, dimly lit lower gun deck and open central waist (combés) of an overloaded 1715 Spanish galleon, establishing shot of the environment, no people, heavy 6-pounder iron cannons lashed with hemp ropes, stacked wooden cargo chests, wooden water casks, wooden sailors' bowls, and slatted wooden livestock pens.",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710745-14",
@@ -204,7 +217,8 @@
         "category": "lugar",
         "description": "Florida Strait Reef Coast 1715",
         "prompt": "Create an image of the shallow jagged coral reefs and uninhabited barrier dunes of Florida's east coast in late July 1715, establishing shot of the environment, no people, dark churning hurricane surf breaking over submerged limestone ledges beneath low violet-black cyclone clouds and wind-bent coastal palmettos.",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710745-15",
@@ -212,7 +226,8 @@
         "category": "lugar",
         "description": "Palmar de Ays Salvage Camp 1715",
         "prompt": "Create an image of the Spanish castaway and salvage camp at Palmar de Ays along Florida's barrier dunes in late 1715, establishing shot of the environment, no people, makeshift lean-to shelters built from splintered ship planks and torn white canvas sails, ironbound wooden silver chests stacked on dry sand, and charred ship timbers half-submerged in the surf.",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710745-16",
@@ -220,7 +235,8 @@
         "category": "lugar",
         "description": "Port Royal Jamaica Waterfront 1715",
         "prompt": "Create an image of the colonial harbor waterfront of Port Royal, Jamaica in late 1715, establishing shot of the environment, no people, timber wharves lined with brick merchant storehouses, coiled rigging, wooden casks, and fast single-masted colonial sloops moored alongside a British Royal Navy warship in bright Caribbean light.",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       },
       {
         "id": "ref-1797365710745-17",
@@ -228,7 +244,8 @@
         "category": "lugar",
         "description": "Florida Treasure Coast Surf 2025",
         "prompt": "Create an image of Florida's Treasure Coast shallow turquoise surf zone and sandy shoreline in 2025, establishing shot of the environment, no people, clear sunlit Atlantic waves rolling over shifting golden sandbars and submerged weathered oak timbers with scattered hammered eighteenth-century silver cobs and gold escudos glinting at the surf edge.",
-        "isCreated": false
+        "isCreated": false,
+        "imageUrl": ""
       }
     ],
     "clip1TextMode": "CAPCUT_MANUAL",
@@ -3593,7 +3610,7 @@
     "timelineSentences": [],
     "timelineFormattedText": "",
     "rawClipsText": "",
-    "operationalHeader": "",
+    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 3), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 3 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nWork in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 3 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 3 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Run every batch back-to-back in ONE continuous run: right after the pre-generation report and right after each batch, start the next step immediately. NEVER pause, stop, ask \"shall I continue?\" or wait for my confirmation, approval, \"go\" or any other reply at any point until every image and clip of the list is done: you already have my approval for the whole list.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
     "masterAudioUrl": "",
     "audioTracks": [],
     "sunoTracks": [
@@ -3711,7 +3728,10 @@
     "geminiChatTitle": "Ep. 03 La Habana antes de 1959",
     "rawSunoText": "Track 1\nTrack Title: Salt Air and Dawn Over 1958 Havana\nDuration: 2:40\nVideo Time Range: 00:00 - 02:40 (Clip 123 through Clip 14 to Clip 18)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Intimate nylon-string Cuban guitar arpeggios and deep bowed contrabass sustain evoking humid late-1958 dawn] [01:10 Subtle melancholic solo cello entering as the city stands before a historical rupture] [01:55 Subtle Emotional Swell with warm felt parlor piano chords and distant muted flugelhorn breath] [02:37 Gentle 3s Fade-Out Outro]\n[End - 2:40]\nStyle Prompt: 1958 Havana historical documentary opening score, warm nylon-string Cuban guitar, resonant upright double bass, expressive low chamber cello, soft felt parlor piano with subtle filin and bolero harmonies, distant muted flugelhorn sustain, humid Caribbean dawn atmosphere, nostalgic and observant, 64 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Abre el documental en el amanecer habanero de finales de 1958 (Clip 123) con guitarra cubana y contrabajo grave que envuelven la reflexión sobre la ruptura histórica (Clip 14) y el olor a sal, gasolina, pan tostado y tabaco seco (Clip 18), retirándose en 02:40 para dejar un silencio musical de 40 segundos.\nTrack 2\nTrack Title: Dark Coffee and Morning Steel\nDuration: 2:40\nVideo Time Range: 03:20 - 06:00 (Post-Clip 60 through Clip 142 and Clip 80)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:22 Gentle acoustic Cuban tres harmonics and warm felt upright piano tracing quiet domestic routine] [01:15 Soft low viola and mellow upright bass sustaining the aroma of brewing coffee] [02:00 Subtle Emotional Swell with delicate classical guitar countermelody during the unhurried morning shave] [02:37 Gentle 3s Fade-Out Outro]\n[End - 2:40]\nStyle Prompt: 1958 Havana intimate domestic chamber score, warm Cuban tres guitar, delicate nylon-string classical guitar, soft felt upright piano, mellow plucked upright double bass, restrained low viola sustain, quiet morning ritual, earthy, warm, and human, 68 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio musical de 40 segundos (02:40 - 03:20) centrado en la presentación sobria de José y su vestimenta limpia pero gastada (Clip 60), esta pieza íntima acompaña el vapor del café en la cocina (Clip 142) y el ritual silencioso del afeitado frente al espejo (Clip 80).\nTrack 3\nTrack Title: Engines, Portals, and the Radio Pause\nDuration: 2:50\nVideo Time Range: 06:50 - 09:40 (Clip 88 through Clip 27 to Clip 31)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Brisk upright double bass pulse and subtle muted Cuban danzón piano syncopation mirroring busy Havana traffic] [01:15 Layered low-mid chamber strings and soft brushed percussion highlighting the city's sharp social contrasts] [02:10 Subtle Emotional Swell shifting into a darker, suspended low cello tone as the radio announcer speaks] [02:47 Gentle 3s Fade-Out Outro]\n[End - 2:50]\nStyle Prompt: 1958 Havana urban movement documentary score, rhythmic plucked upright double bass, muted vintage parlor piano with subtle Cuban son and danzón pulse, warm bowed low strings, very soft brushed snare and muted wooden claves, transitioning from lively street energy to understated political tension, 88 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por una pausa sin música de 50 segundos (06:00 - 06:50) diseñada para que el Foley ambiental de la escoba en el portal y el pregón callejero del Clip 41 respiren sin interferencia, la partitura acelera el pulso con motores y guaguas (Clip 88), subraya el contraste urbano (Clip 27) y oscurece suavemente cuando la voz del locutor de radio detiene la cuchara en la mesa (Clip 31).\nTrack 4\nTrack Title: Chrome, Hardware, and Midday Dreams\nDuration: 2:50\nVideo Time Range: 10:25 - 13:15 (Clip 32 through Clip 56 to Clip 113)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:22 Steady muted acoustic guitar and warm walking upright bass evoking the smell of metal, wood, and paint in the hardware store] [01:15 Warm mid-century jazz-inflected vibraphone and soft felt piano as José boards the crowded midday bus] [02:05 Subtle Emotional Swell with lush warm low strings and subtle muted trumpet reflecting dreams of modern comfort] [02:47 Gentle 3s Fade-Out Outro]\n[End - 2:50]\nStyle Prompt: 1958 Havana mid-century modern and jazz-bolero documentary underscore, warm walking upright double bass, subtle vintage vibraphone, mellow nylon-string guitar, soft felt piano, warm low-mid chamber strings, distant muted jazz trumpet, industrious workday rhythm blended with aspirational 1950s nostalgia, 82 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un respiro sin música de 45 segundos (09:40 - 10:25) que asienta la tensión de la radio y marca la entrada a la jornada laboral, esta pista fusiona el ritmo cotidiano de la ferretería (Clip 32) y la guagua de media mañana (Clip 56) con un matiz cálido de vibráfono y jazz habanero de los años cincuenta para los sueños de cine, electrodomésticos y automóviles (Clip 113).\nTrack 5\nTrack Title: Tobacco Leaves and the Weight of Afternoon\nDuration: 3:55\nVideo Time Range: 14:00 - 17:55 (Post-Clip 143 through Clip 1, Clip 148, and Clip 57)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:25 Precise, unhurried nylon-string Cuban guitar fingerpicking and warm cello sustain accompanying the cigar rollers' hands] [01:35 Contemplative filin-inspired felt piano and soft low viola as afternoon light softens beside María's window] [02:50 Subtle Emotional Swell darkening with deep bowed contrabass and somber low brass reflecting the heavy economic weight on the island] [03:52 Gentle 3s Fade-Out Outro]\n[End - 3:55]\nStyle Prompt: 1958 Havana late-afternoon reflective chamber documentary score, intricate nylon-string Spanish guitar, deep resonant solo cello, melancholic Cuban filin felt piano, warm low violas, bowed contrabass, subtle dark muted trombone sustain, shifting from artisanal precision to twilight contemplation and quiet historical gravity, 66 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio musical de 45 segundos (13:15 - 14:00) que respeta la sobriedad sin dramatismo de María sirviendo la comida en casa (Clip 143), esta composición acompaña primero la precisión artesanal de los torcedores de tabaco y el lector de tabaquería (Clip 1), desciende hacia la luz de la tarde junto a la ventana (Clip 148) y adquiere gravedad histórica sobre el peso económico extranjero (Clip 57).\nTrack 6\nTrack Title: Traces Before the Turning Tide\nDuration: 1:30\nVideo Time Range: 18:45 - 20:15 (Post-Clip 64 through Clip 152 to Clip 154)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:15 Poignant solo cello and tender nylon-string Cuban guitar honoring a city poised on the edge of irreversible change] [00:48 Subtle Emotional Swell with lush warm low-mid chamber strings and sustained felt piano chords carrying timeless historical memory] [01:15 Serene, bittersweet harmonic resolution lingering softly beneath the closing farewell] [01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]\nStyle Prompt: 1958 Havana cinematic documentary finale, expressive solo cello, intimate nylon-string Cuban classical guitar, soft felt upright piano, lush warm low-mid chamber strings, deep resonant upright contrabass, deeply human, bittersweet, dignified nostalgia and timeless historical reflection, 58 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio dramático de 50 segundos (17:55 - 18:45) que deja en primer plano el retrato vivo de las bodegas abiertas, los automóviles brillando bajo el sol y los portales llenos de conversación (Clip 64), este tema final obligatorio de 1:30 envuelve la tensión social y el cansancio de una época hacia el cambio irreversible (Clip 152) hasta la despedida oficial de cierre (Clip 154).",
     "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "langThumbNoCorners": true
+    "langThumbNoCorners": true,
+    "clip1Line1LocationTime": "",
+    "clip1Line2Hook": "",
+    "clip1OptionsRaw": ""
   },
   {
     "id": "doc-1797016208134-26af",
@@ -15697,7 +15717,7 @@
     "timelineSentences": [],
     "timelineFormattedText": "",
     "rawClipsText": "",
-    "operationalHeader": "",
+    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 3), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 3 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nWork in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 3 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 3 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Run every batch back-to-back in ONE continuous run: right after the pre-generation report and right after each batch, start the next step immediately. NEVER pause, stop, ask \"shall I continue?\" or wait for my confirmation, approval, \"go\" or any other reply at any point until every image and clip of the list is done: you already have my approval for the whole list.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
     "masterAudioUrl": "",
     "audioTracks": [],
     "sunoTracks": [
