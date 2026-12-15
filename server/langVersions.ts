@@ -3014,8 +3014,24 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     // The image comes back through the extension (handleCapturedThumbnail); the job waits for it here
     const key = jobKey(doc.id, lang.code, 'thumbnail');
     const deadline = Date.now() + 9 * 60 * 1000;
+    // Gemini can finish the picture while the extension's watch has stopped (Turkish, Cubano 1910, 12/14/2026):
+    // the picture stays in the tab, which keeps this order's chat open while the turn is held. The extension is
+    // asked to take it from there at these minutes, until the outcome arrives.
+    const rescueAtMin = [4, 6, 8];
+    let rescuesSent = 0;
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 1500));
+      if (rescuesSent < rescueAtMin.length && Date.now() - now >= rescueAtMin[rescuesSent] * 60 * 1000) {
+        rescuesSent++;
+        deps.enqueueGeminiOrder({
+          commandId: `${commandId}-rescue${rescuesSent}`,
+          docId: markedId,
+          action: 'SCAN_GEMINI_THUMBNAILS',
+          optionLabel: 'A',
+          createdAt: Date.now(),
+        });
+        job.step = `Gemini está cambiando el texto de la miniatura a ${lang.name}… (buscando la imagen en la pestaña de Gemini)`;
+      }
       if (job.cancel) {
         pendingThumbs.delete(markedId);
         throw new Error('Cancelado.');

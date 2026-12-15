@@ -6206,7 +6206,12 @@
           return wantOrientation === 'VERTICAL_9X16' ? portrait : !portrait;
         };
         let foundUrl = '';
-        for (let i = responses.length - 1; i >= 0 && !foundUrl; i--) {
+        // lastResponseOnly: the server's rescue of a language thumbnail (12/14/2026) only takes the picture of the
+        // chat's last answer, never an older one of another order
+        const firstIndex = msg.lastResponseOnly ? Math.max(0, responses.length - 1) : 0;
+        for (let i = responses.length - 1; i >= firstIndex && !foundUrl; i--) {
+          // A picture still being made is not taken yet (the rescue asks again later)
+          if (msg.lastResponseOnly && hasPendingImageGenerationInResponse(responses[i])) break;
           const extracted = extractCleanResponseFromElement(responses[i]);
           const imgs = (extracted.images || []).filter(fitsOrientation);
           if (imgs.length > 0) foundUrl = imgs[imgs.length - 1];

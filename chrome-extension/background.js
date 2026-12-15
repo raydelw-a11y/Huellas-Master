@@ -7984,6 +7984,28 @@ async function cleanupActiveExternalAskWindow(requestId, fallbackWinId, fallback
 
 async function runPendingGeminiCommandOrder(cmd) {
   if (!cmd || !cmd.action) return;
+  // Rescue of a language thumbnail (12/14/2026): Gemini made the picture but its capture never reached the app
+  // (the watch stopped). The picture is still in the tab that took the order: only that tab is asked, and only
+  // for the image of its last answer.
+  if (cmd.action === 'SCAN_GEMINI_THUMBNAILS') {
+    let tabs = [];
+    try {
+      tabs = await filterOutExternalAskTabs(await chrome.tabs.query({ url: 'https://gemini.google.com/*' }));
+    } catch {}
+    const recent = tabs
+      .filter((t) => t && t.id && Date.now() - Number(huellasGeminiTabAssignedAt.get(t.id) || 0) < 15 * 60 * 1000)
+      .sort((a, b) => Number(huellasGeminiTabAssignedAt.get(b.id) || 0) - Number(huellasGeminiTabAssignedAt.get(a.id) || 0));
+    const tab = recent[0];
+    huellasDebugLog('bg:thumb-rescue', { docId: cmd.docId, tabId: tab ? tab.id : null, candidates: recent.length });
+    if (!tab) return;
+    await ensureScriptInjected(tab.id, 'gemini-content.js');
+    await sleep(150);
+    const r = await chrome.tabs
+      .sendMessage(tab.id, { target: 'GEMINI', ...cmd, quietIfNone: true, lastResponseOnly: true })
+      .catch(() => null);
+    huellasDebugLog('bg:thumb-rescue-result', { docId: cmd.docId, tabId: tab.id, handled: Boolean(r && r.handled) });
+    return;
+  }
   let targetTab = null;
   let finalCmd = cmd;
 
