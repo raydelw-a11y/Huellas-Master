@@ -22708,6 +22708,14 @@ async function searchCommonsArchiveImages(term: string): Promise<ArchiveSearchHi
     iiextmetadatalanguage: 'en',
   });
   const data = await fetchArchiveJson(`https://commons.wikimedia.org/w/api.php?${params.toString()}`);
+  // Commons answers an overloaded search ("cirrussearch-too-busy-error", 12/16/2026) with HTTP 200 and an error
+  // body: it is a failed search, never "no images", so the row stays retryable instead of becoming 'none'
+  if (data?.error) {
+    const code = String(data.error.code || '');
+    const msg = `Commons: ${code || 'error'} ${String(data.error.info || '').slice(0, 80)}`.trim();
+    if (/busy|ratelimit|maxlag|timeout|internal|readonly/i.test(code)) throw new ArchiveNetworkError(msg);
+    throw new Error(msg);
+  }
   const rawPages = data?.query?.pages;
   const pages: any[] = (Array.isArray(rawPages) ? rawPages : Object.values(rawPages || {})).sort(
     (a: any, b: any) => Number(a?.index || 0) - Number(b?.index || 0)
@@ -23920,7 +23928,13 @@ async function runArchiveAutoFill(docId: string, job: ArchiveAutoFillJob): Promi
       try {
         search = await searchArchiveImages(terms, year, 8, doc.historicalLocation);
       } catch {}
-      if (!search || (search.providerCalls > 0 && search.providerErrors === search.providerCalls)) {
+      // Nothing found while a provider failed (Commons busy, loc.gov down) is not a real "no image": kept as
+      // 'error' so the next run searches again
+      if (
+        !search ||
+        (search.providerCalls > 0 && search.providerErrors === search.providerCalls) ||
+        (!search.candidates.length && search.providerErrors > 0)
+      ) {
         patchArchiveClipInDocs(resolvedRoot, docId, docTitle, clipNumber, (c) => {
           if (!termsStillCurrent(c)) return false;
           c.archiveStatus = 'error';
