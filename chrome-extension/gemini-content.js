@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 44) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 44;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 45) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 45;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -1669,6 +1669,10 @@
     }
     if (meta && meta.originalOrder && meta.originalOrder.prodKind === 'VIDEO') {
       watchGeminiVideoOrder(initialCount, meta);
+      return;
+    }
+    if (meta && meta.originalOrder && meta.originalOrder.prodOrder && meta.originalOrder.prodKind === 'IMAGE') {
+      watchGeminiProdImageOrder(meta);
       return;
     }
 
@@ -4295,6 +4299,111 @@
   const VIDEO_REFUSAL_RE =
     /\b(?:limits?|limited|quota|too many requests|a lot of requests|try again (?:later|tomorrow)|reached your|one video at a time|can(?:no|')t (?:create|generate|make)|unable to (?:create|generate)|violat\w*|polic(?:y|ies)|no puedo (?:crear|generar)|l[ií]mites?|demasiadas solicitudes|un v[ií]deo a la vez|already (?:generating|creating) a video|ya (?:est[aá]s|estoy) (?:generando|creando) un v[ií]deo)|\(1155\)/i;
   const VIDEO_LIMIT_RE = /\b(?:limits?|limited|quota|too many requests|a lot of requests|try again (?:later|tomorrow)|reached your|l[ií]mites?|demasiadas solicitudes)|\(1155\)/i;
+  // A picture of the automatic production (initial image of a clip, or a reference). The general watcher waits for
+  // its «new turn» check, which Gemini's switch from /image to /app/<chat> breaks: the picture was there in 1 minute
+  // and only seen at the 8-minute time-out (12/15/2026, clip 21 of Video 35). This one looks only at the page: a new
+  // large picture in Gemini's answer, Gemini no longer generating, the same picture for 3 seconds.
+  function watchGeminiProdImageOrder(meta) {
+    const order = (meta && meta.originalOrder) || {};
+    const startedAt = Date.now();
+    const MAX_MS = 7 * 60 * 1000; // inside the Mac's 8 minutes (counted from the order, ~40 s before this)
+    let finished = false;
+    let busyStep = false;
+    let candidate = '';
+    let candidateSince = 0;
+    let lastText = '';
+    let lastChangeAt = Date.now();
+    let lastStatusAt = 0;
+    const srcOf = (i) => String(i.currentSrc || i.src || '');
+    const bigAnswerPictures = () =>
+      Array.from(document.querySelectorAll('model-response img')).filter(
+        (i) => !i.closest('user-query') && i.complete && i.naturalWidth >= 700 && i.naturalHeight >= 400 && srcOf(i)
+      );
+    const before = new Set(bigAnswerPictures().map(srcOf));
+    const end = (outcome, statusText) => {
+      if (finished) return;
+      finished = true;
+      clearInterval(activeWatchTimer);
+      activeWatchTimer = null;
+      window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = null;
+      isBusyWithOrder = false;
+      try {
+        chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
+      } catch {}
+      try {
+        chrome.runtime.sendMessage({ type: 'GEMINI_MAIN_WORLD_DESELECT_CREATE_IMAGE' }).catch(() => {});
+      } catch {}
+      reportProdOutcome(order, outcome);
+      reportStatus('WORKING', statusText, meta);
+      try {
+        chrome.runtime
+          .sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:prod-image-end', data: { ok: outcome.ok, error: outcome.error || '', ms: Date.now() - startedAt, bytes: outcome.dataUrl ? outcome.dataUrl.length : 0 } })
+          .catch(() => {});
+      } catch {}
+      processNextQueuedPrompt();
+    };
+    reportStatus('GENERATING', '🖼️ Gemini está creando la imagen (Create image)...', meta);
+    activeWatchTimer = setInterval(async () => {
+      if (finished || busyStep) return;
+      const now = Date.now();
+      dismissGeminiBreakReminder('prod-image');
+      const generating = isGeminiStillGenerating();
+      const fresh = bigAnswerPictures().filter((i) => !before.has(srcOf(i)));
+      const pick = fresh.length ? fresh[fresh.length - 1] : null;
+      if (pick && !generating) {
+        const src = srcOf(pick);
+        if (src !== candidate) {
+          candidate = src;
+          candidateSince = now;
+          return;
+        }
+        if (now - candidateSince < 3000) return;
+        busyStep = true;
+        let dataUrl = '';
+        try {
+          dataUrl = await convertGeminiImageUrlToDataUrl(src);
+        } catch {}
+        if (dataUrl && /^data:image\//.test(dataUrl)) {
+          end({ ok: true, dataUrl }, `🖼️ Imagen creada en Gemini Web (${pick.naturalWidth}×${pick.naturalHeight}) y enviada a la Mac.`);
+        } else {
+          end({ ok: false, error: 'No se pudo leer la imagen de Gemini.' }, '⚠️ No se pudo leer la imagen de Gemini.');
+        }
+        return;
+      }
+      // an answer in words and no picture (a refusal, Gemini's usage limit): finished once it stops changing
+      const answers = getModelResponseElements();
+      const last = answers.length ? answers[answers.length - 1] : null;
+      const text = last ? String(last.innerText || '').replace(/\s+/g, ' ').trim() : '';
+      if (text !== lastText) {
+        lastText = text;
+        lastChangeAt = now;
+      }
+      if (
+        !pick &&
+        !generating &&
+        text.length > 40 &&
+        now - lastChangeAt > 12000 &&
+        now - startedAt > 20000 &&
+        !(last && hasPendingImageGenerationInResponse(last))
+      ) {
+        end(
+          { ok: false, error: text.slice(0, 400), rateLimited: VIDEO_LIMIT_RE.test(text) },
+          `⚠️ Gemini no hizo la imagen: "${text.slice(0, 140)}"`
+        );
+        return;
+      }
+      if (now - startedAt > MAX_MS) {
+        end({ ok: false, error: 'Gemini no terminó la imagen en 7 minutos.' }, '⚠️ Gemini no terminó la imagen en 7 minutos.');
+        return;
+      }
+      if (now - lastStatusAt > 30000) {
+        lastStatusAt = now;
+        reportStatus('GENERATING', `🖼️ Gemini sigue creando la imagen (${Math.round((now - startedAt) / 60000)} min)...`, meta);
+      }
+    }, 1000);
+    window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = activeWatchTimer;
+  }
+
   function watchGeminiVideoOrder(initialCount, meta) {
     const order = (meta && meta.originalOrder) || {};
     const startedAt = Date.now();
