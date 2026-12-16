@@ -17,6 +17,12 @@ async function huellasTabIsFlow(tabId) {
   }
 }
 // Hidden Gemini tabs kept awake for an order: tabId -> hold (see huellasEnsureGeminiTabAwake further down)
+// Google Vids production orders (12/15/2026): their driver lives in its own file
+try {
+  importScripts('vids-producer.js');
+} catch (e) {
+  console.warn('[Huellas Bridge] vids-producer.js no cargó:', e);
+}
 const huellasAwakeHolds = new Map();
 let huellasRawDebuggerAttach = null;
 let huellasRawDebuggerDetach = null;
@@ -13268,6 +13274,11 @@ async function checkExtensionAutoReloadFromLocalServer(isStartup = false) {
             hasWorkspace: presence.hasWorkspace,
           }),
         }).catch(() => {});
+        // a clip for Google Vids (production with the «Vids» engine): its own tab and driver (vids-producer.js)
+        if (cmd.vidsOrder) {
+          huellasRunVidsOrder(cmd);
+          continue;
+        }
         runPendingGeminiCommandOrder(cmd).catch((err) => {
           console.warn('[Huellas Bridge] Error ejecutando comando remoto en Gemini:', err);
         });

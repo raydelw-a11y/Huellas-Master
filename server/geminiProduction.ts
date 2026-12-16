@@ -11,7 +11,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 
-export type GeminiProdEngine = 'FLOW' | 'GEMINI';
+export type GeminiProdEngine = 'FLOW' | 'GEMINI' | 'VIDS';
 type StepState = 'pending' | 'working' | 'done' | 'error' | 'skipped';
 type Verdict = 'ok' | 'warn' | 'bad';
 
@@ -64,6 +64,8 @@ interface ProdJob {
   clips: Record<string, ClipJobState>;
   log: string[];
   lastError?: string;
+  /** «Vids» engine: the Google Vids document where this documentary's clips are made (made on the first clip) */
+  vidsDocUrl?: string;
 }
 
 export interface GeminiProdDeps {
@@ -84,13 +86,15 @@ export const GEMINI_PROD_MEDIA_STAGE = 991;
 
 const IMAGE_TIMEOUT_MS = 8 * 60 * 1000;
 const VIDEO_TIMEOUT_MS = 15 * 60 * 1000;
+/** A clip in Google Vids: ~70 s to make it, plus the upload, the settings and a 10-40 MB download. */
+const VIDS_TIMEOUT_MS = 12 * 60 * 1000;
 const REVIEW_TIMEOUT_MS = 7 * 60 * 1000;
 const MAX_IMAGE_ATTEMPTS = 2;
 const MAX_VIDEO_ATTEMPTS = 3;
 // What the user learned on the Video 35 test (12/15/2026): objects change, vanish or multiply, above all the ones a
 // person handles. Every video order carries this.
 const VIDEO_STABILITY_RULES =
-  'Object permanence: no object appears, disappears, changes shape, melts, bends or duplicates at any moment; every object keeps its exact shape, size, position and number from the first frame to the last. Nothing changes state during the clip: ignore any instruction to unfurl, raise, open, close, light, fill, pour or reveal something — show it already in its final state from the first frame (sails already fully set and filled with wind, chests already open, cups already full, fires already burning); only the camera, water, smoke, light and people move. A person never lifts, pours, opens or waves an object: when the action involves one (a bottle, a cup, a document, a tool), the hand rests on it and lets go, and the object never moves. Keep exactly the number of people described and their described posture; everyone visible in the opening frame stays fully visible for the whole clip — nobody walks or climbs out of the frame, is hidden behind something or vanishes, and nobody new enters; add no tables, chairs or furniture the prompt does not mention. Camera: stay inside the framing of the opening frame — no pan, sideways tracking, crane or pull-back that reveals areas not visible in the opening frame, even if the prompt asks for one (objects melt or vanish there); use a locked camera or a very slow, subtle dolly-in toward the center of the frame instead. Hands keep five fingers. No on-screen text, captions or subtitles.';
+  'Object permanence: no object appears, disappears, changes shape, melts, bends or duplicates at any moment; every object keeps its exact shape, size, position and number from the first frame to the last. Nothing changes state during the clip: ignore any instruction to unfurl, raise, open, close, light, fill, pour or reveal something — show it already in its final state from the first frame (sails already fully set and filled with wind, chests already open, cups already full, fires already burning); only the camera, water, smoke, light and people move. A person never lifts, pours, opens or waves an object: when the action involves one (a bottle, a cup, a document, a tool), the hand rests on it and lets go, and the object never moves. Keep exactly the number of people described and their described posture; everyone visible in the opening frame stays fully visible for the whole clip — nobody walks or climbs out of the frame, is hidden behind something or vanishes, and nobody new enters; add no tables, chairs or furniture the prompt does not mention. Camera: stay inside the framing of the opening frame — no pan, sideways tracking, crane or pull-back that reveals areas not visible in the opening frame, even if the prompt asks for one (objects melt or vanish there); use a locked-off tripod camera instead (a very slow, subtle dolly-in only when no group of people is in the frame: with a group, a camera move makes new people appear). Hands keep five fingers. No on-screen text, captions or subtitles.';
 const LIMIT_RE =
   /\b(limits?|limited|quota|too many requests|a lot of requests|try again (?:later|tomorrow)|reached your|l[ií]mites?|demasiadas solicitudes|muchas solicitudes|vuelve a intentarlo (?:m[aá]s tarde|ma[nñ]ana))\b|\(1155\)/i;
 // Gemini makes one video at a time: an order sent while an earlier one still runs (after a stop or a timeout) is
@@ -345,15 +349,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   const findDoc = (docId: string) => deps.readDocumentaries().find((d: any) => d && d.id === docId) || null;
 
   // ---------------------------------------------------------------- orders to Gemini (through the extension)
-  type OrderOutcome = { ok: boolean; dataUrl?: string; text?: string; error?: string; limit?: boolean };
+  type OrderOutcome = { ok: boolean; dataUrl?: string; text?: string; error?: string; limit?: boolean; vidsDocUrl?: string };
+  type OrderKind = 'IMAGE' | 'VIDEO' | 'REVIEW' | 'VIDS';
   const pendingOrders = new Map<string, { resolve: (o: OrderOutcome) => void; timer: NodeJS.Timeout; kind: string }>();
 
   const sendOrder = (
-    kind: 'IMAGE' | 'VIDEO' | 'REVIEW',
+    kind: OrderKind,
     docId: string,
     prompt: string,
     attachPaths: string[],
-    timeoutMs: number
+    timeoutMs: number,
+    extra: Record<string, any> = {}
   ): Promise<OrderOutcome> => {
     const now = Date.now();
     const commandId = `gprod-${kind.toLowerCase()}-${now}-${Math.random().toString(36).slice(2, 7)}`;
@@ -361,7 +367,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const timer = setTimeout(() => {
         pendingOrders.delete(commandId);
         deps.dropGeminiOrder(commandId);
-        resolve({ ok: false, error: `Gemini no terminó en ${Math.round(timeoutMs / 60000)} minutos.` });
+        resolve({ ok: false, error: `${kind === 'VIDS' ? 'Vids' : 'Gemini'} no terminó en ${Math.round(timeoutMs / 60000)} minutos.` });
       }, timeoutMs);
       pendingOrders.set(commandId, { resolve, timer, kind });
       deps.enqueueGeminiOrder({
@@ -406,6 +412,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // the review's text answer comes back through remote-stage-result; images and videos through order-result
         remoteStage: kind === 'REVIEW',
         noReclaim: true,
+        // a Google Vids clip: the extension sends it to its Vids driver, never to a Gemini tab
+        ...(kind === 'VIDS' ? { vidsOrder: true, enableCreateVideo: false } : {}),
+        ...extra,
       });
     });
   };
@@ -495,6 +504,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       : '';
     return `${refsLine}${body}${exactCountLine(body)} No tables, chairs or furniture the prompt does not mention. Landscape 16:9 image, photorealistic, no text.`;
   };
+  // Google Vids «Animate» (one picture, no references): the picture is the opening frame (Video 35, 12/15/2026)
+  const vidsPromptFor = (clip: any, seconds: number) => {
+    const body = cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt).replace(/@/g, '');
+    // Omni sometimes cuts and starts the shot again halfway (Video 35, clips 22 and 23): one take unless the prompt
+    // asks for two shots on purpose
+    const oneTake = /\b(two shots|second shot|hard cut|cuts? to|shot 2)\b/i.test(body) ? '' : ' Single continuous take: no cuts, no jump back, no restart.';
+    return `Animate the attached image: it is the exact opening frame of this ${seconds}-second video, with the same composition, people, costumes, objects and lighting. ${body}${exactCountLine(body)}${oneTake} ${VIDEO_STABILITY_RULES}`;
+  };
   const videoPromptFor = (clip: any, attached: Array<{ tag: string }>) => {
     const body = cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt).replace(/@/g, '');
     const refsLine = attached.length
@@ -541,6 +558,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     fs.mkdirSync(clipsDir, { recursive: true });
     // «Parar» or Gemini's usage limit: both workers stop
     let halted = false;
+    // «Vids» engine: true once Vids says it reached its usage limit (the rest of the videos are made in Gemini)
+    let vidsOff = false;
+    // Vids failing twice in a row for any other reason (its page changed, a setting not taken): the rest in Gemini
+    let vidsFailsInARow = 0;
+    // Vids takes JPG or PNG only: a WebP picture goes as a JPG copy
+    const vidsReadyImage = async (imagePath: string) => {
+      if (!/\.webp$/i.test(imagePath)) return imagePath;
+      const out = path.join(dir, 'vids-tmp', `${path.basename(imagePath, path.extname(imagePath))}.jpg`);
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      const r = await run(deps.ffmpegPath(), ['-hide_banner', '-nostdin', '-y', '-i', imagePath, '-q:v', '2', out]);
+      return r.code === 0 && fs.existsSync(out) ? out : imagePath;
+    };
     const stopNow = () => Boolean(job.stopRequested) || halted;
     // A wait that a stop cuts short
     const pause = async (ms: number) => {
@@ -561,17 +590,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     // An order that waits out «one video at a time» (an earlier video still running after a stop or a time-out)
     // instead of counting it as a failure: up to 5 waits of 3 minutes
     const orderWithPatience = async (
-      kind: 'IMAGE' | 'VIDEO' | 'REVIEW',
+      kind: OrderKind,
       prompt: string,
       attachPaths: string[],
-      timeoutMs: number
+      timeoutMs: number,
+      extra: Record<string, any> = {}
     ): Promise<OrderOutcome> => {
       let out: OrderOutcome = { ok: false, error: 'Parado.' };
       let busyWaits = 0;
       let limitWaits = 0;
       for (;;) {
         if (stopNow()) return { ok: false, error: 'Parado.' };
-        out = await sendOrder(kind, job.docId, prompt, attachPaths, timeoutMs);
+        out = await sendOrder(kind, job.docId, prompt, attachPaths, timeoutMs, extra);
         if (out.ok || stopNow()) return out;
         if (ONE_AT_A_TIME_RE.test(String(out.error || '')) && busyWaits < 5) {
           busyWaits += 1;
@@ -582,7 +612,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // «I'm getting a lot of requests right now. Please try again later» (Video 35, after ~13 videos): Gemini's use
         // is counted in 5-hour windows (each video takes ~4-6 % of one), so the job pauses and asks again every 30
         // minutes for up to 5 hours, the clip's tries untouched; only then it stops as «límite»
-        if (isLimit(out) && limitWaits < 10) {
+        // (Vids at its limit is not waited for: the clip goes to Gemini at once)
+        if (kind !== 'VIDS' && isLimit(out) && limitWaits < 10) {
           limitWaits += 1;
           const at = new Date(Date.now() + 30 * 60 * 1000).toLocaleTimeString('es', {
             hour: '2-digit',
@@ -841,19 +872,49 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               say(job, `⚠️ Clip ${n}: ${st.note}`);
               break;
             }
-            const named = refAttachments(clip.imagePrompt, refsDir);
-            const attached = [...named, ...refsNamedInText(clip.videoPrompt || '', refsDir, named)].slice(0, 3);
+            const imagePath = path.join(clipsDir, imageFile);
+            const useVids = job.engine === 'VIDS' && !vidsOff;
+            let out: OrderOutcome;
             st.video = 'working';
             st.videoAttempts += 1;
             job.current = { kind: 'video', clip: n, since: Date.now() };
-            say(job, `🎬 Clip ${n}: Gemini está creando el video de 10 s (intento ${st.videoAttempts}; tarda 2-4 min)…`);
-            const imagePath = path.join(clipsDir, imageFile);
-            const out = await orderWithPatience('VIDEO', videoPromptFor(clip, attached), [imagePath, ...attached.map((a) => a.file)], VIDEO_TIMEOUT_MS);
+            if (useVids) {
+              say(job, `🎬 Clip ${n}: Vids está creando el video de ${fallbackSec} s a 1080p (intento ${st.videoAttempts}; tarda 1-2 min)…`);
+              out = await orderWithPatience('VIDS', vidsPromptFor(clip, fallbackSec), [await vidsReadyImage(imagePath)], VIDS_TIMEOUT_MS, {
+                durationSec: fallbackSec,
+                vidsDocUrl: job.vidsDocUrl || '',
+                vidsDocTitle: `Huellas · ${String(doc.title || job.docId).slice(0, 80)} · clips`,
+              });
+              if (out.vidsDocUrl && out.vidsDocUrl !== job.vidsDocUrl) {
+                job.vidsDocUrl = out.vidsDocUrl;
+                saveJob(job);
+              }
+              if (stopNow()) return;
+              // Vids at its usage limit: this clip and the next ones in Gemini, the try not counted (the user's choice,
+              // 12/15/2026)
+              if (!out.ok && isLimit(out)) {
+                vidsOff = true;
+                st.videoAttempts -= 1;
+                st.video = 'pending';
+                say(job, `⏸️ Vids llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»); este clip y los siguientes se hacen en Gemini.`);
+                continue;
+              }
+              vidsFailsInARow = out.ok ? 0 : vidsFailsInARow + 1;
+              if (vidsFailsInARow >= 2) {
+                vidsOff = true;
+                say(job, `⚠️ Vids falló dos veces seguidas («${String(out.error || '').slice(0, 120)}»); los videos siguientes se hacen en Gemini.`);
+              }
+            } else {
+              const named = refAttachments(clip.imagePrompt, refsDir);
+              const attached = [...named, ...refsNamedInText(clip.videoPrompt || '', refsDir, named)].slice(0, 3);
+              say(job, `🎬 Clip ${n}: Gemini está creando el video de 10 s (intento ${st.videoAttempts}; tarda 2-4 min)…`);
+              out = await orderWithPatience('VIDEO', videoPromptFor(clip, attached), [imagePath, ...attached.map((a) => a.file)], VIDEO_TIMEOUT_MS);
+            }
             if (stopNow()) return;
             if (!out.ok || !out.dataUrl) {
               if (giveUpOnLimit(out)) return;
               st.video = 'error';
-              st.note = String(out.error || 'Gemini no devolvió el video.').slice(0, 300);
+              st.note = String(out.error || `${useVids ? 'Vids' : 'Gemini'} no devolvió el video.`).slice(0, 300);
               say(job, `⚠️ Clip ${n}: ${st.note}`);
               if (st.videoAttempts < MAX_VIDEO_ATTEMPTS) {
                 await pause(30_000);
@@ -986,7 +1047,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       }
     }
     activeDocId = docId;
-    say(job, '▶️ Empezando en Gemini web…');
+    say(job, job.engine === 'VIDS' ? '▶️ Empezando: imágenes en Gemini web, videos en Google Vids…' : '▶️ Empezando en Gemini web…');
     void (async () => {
       try {
         await runJob(job, opts);
@@ -1071,6 +1132,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       ok: true,
       docId: job.docId,
       engine: job.engine,
+      vidsDocUrl: job.vidsDocUrl || '',
       running: job.running,
       stopRequested: Boolean(job.stopRequested),
       phase: job.phase,
@@ -1096,7 +1158,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
 
   app.post('/api/gemini-prod/engine', (req: any, res: any) => {
     const docId = String(req.body?.docId || '').trim();
-    const engine: GeminiProdEngine = String(req.body?.engine || '').toUpperCase() === 'GEMINI' ? 'GEMINI' : 'FLOW';
+    const rawEngine = String(req.body?.engine || '').toUpperCase();
+    const engine: GeminiProdEngine = rawEngine === 'GEMINI' ? 'GEMINI' : rawEngine === 'VIDS' ? 'VIDS' : 'FLOW';
     if (!docId || !findDoc(docId)) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     const job = loadJob(docId);
     if (job.running && engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Para primero el trabajo en Gemini.' });
@@ -1110,7 +1173,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const doc = docId ? findDoc(docId) : null;
     if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     const job = loadJob(docId);
-    if (job.engine !== 'GEMINI') return res.status(409).json({ ok: false, error: 'Este documental está en «Flow». Cambia a «Gemini» primero.' });
+    if (job.engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Este documental está en «Flow». Cambia a «Gemini» o «Vids» primero.' });
     if (job.running) return res.json(summary(job));
     if (activeDocId && activeDocId !== docId) {
       return res.status(409).json({ ok: false, error: 'Gemini ya está trabajando en otro documental (solo hace un video a la vez). Para ese primero.' });
@@ -1180,11 +1243,22 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const ok = req.body?.ok === true;
     const dataUrl = String(req.body?.dataUrl || '');
     const error = String(req.body?.error || '').trim();
+    // a Vids document made for a clip whose wait already ended: kept for the next clips all the same
+    const lateDoc = String(req.body?.vidsDocUrl || '');
+    const lateDocId = String(req.body?.docId || '').trim();
+    if (lateDocId && /^https:\/\/docs\.google\.com\/videos\/d\/[\w-]{20,}/.test(lateDoc) && !pendingOrders.has(commandId)) {
+      const j = loadJob(lateDocId);
+      if (!j.vidsDocUrl) {
+        j.vidsDocUrl = lateDoc;
+        saveJob(j);
+      }
+    }
     const handled = settle(commandId, {
       ok: ok && /^data:(image|video)\//.test(dataUrl),
       dataUrl: ok ? dataUrl : '',
       error: ok ? (/^data:(image|video)\//.test(dataUrl) ? '' : 'Llegó un archivo vacío.') : error || 'Gemini no lo hizo.',
       limit: req.body?.rateLimited === true || LIMIT_RE.test(error),
+      vidsDocUrl: /^https:\/\/docs\.google\.com\/videos\/d\/[\w-]{20,}/.test(String(req.body?.vidsDocUrl || '')) ? String(req.body.vidsDocUrl) : '',
     });
     res.json({ ok: handled });
   });

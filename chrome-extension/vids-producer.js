@@ -1,0 +1,656 @@
+// Google Vids (docs.google.com/videos) as the video maker of the automatic production (12/15/2026).
+//
+// The Mac (server/geminiProduction.ts) sends one order per clip through the same queue as the Gemini orders, marked
+// `vidsOrder: true`: the initial picture (a file of 05_Clips_Video), the prompt, the length chosen in Etapa 1 and the
+// Vids document of the documentary (empty the first time: a new one is made with «Create AI videos»). This background
+// drives that Vids tab with the debugger (no permission for docs.google.com is needed, the same way pictures are
+// handed to Gemini):
+//   AI video clip panel → «Animate» → «Add image» → the file → «Generation settings» (Omni, 1080p, Landscape, N s,
+//   checked on the button's label) → the prompt → «Generate» → the new <video> of the panel (a usercontent address,
+//   read by the page itself with its cookies) → «Insert» → «Insert in new scene» (only inserted clips stay in the
+//   document) → the MP4 goes to /api/gemini-prod/order-result.
+// A refusal for Vids' usage limit comes back as `rateLimited`: the Mac then makes the rest of the videos in Gemini.
+// Measured on 12/15/2026 (Video 35): 60-80 s per clip, 1920×1080, 9-40 MB; Vids did not notice the automation.
+
+const HUELLAS_VIDS_HOME = 'https://docs.google.com/videos/u/0/';
+// Whole order (tab, picture, settings, making and reading the clip) inside the Mac's 12 minutes
+const HUELLAS_VIDS_MAX_MS = 9 * 60 * 1000;
+// An order older than this was given up by the Mac (its time-out): not started any more
+const HUELLAS_VIDS_STALE_MS = 11 * 60 * 1000;
+// Vids saying no: sentences only (never a bare «policy» or «available»: the panel shows such notices by itself)
+const HUELLAS_VIDS_FAIL_RE =
+  /couldn.?t (?:generate|create|make)|can.?t (?:generate|create|make)|unable to (?:generate|create|make)|wasn.?t able to (?:generate|create|make)|something went wrong|failed to (?:generate|create)|violates?\b|usage limit|limit (?:reached|exceeded)|reached (?:your|the) (?:\w+ )?limit|out of (?:credits|generations)|too many requests|a lot of requests|no se pudo (?:generar|crear)|l[ií]mite de uso/i;
+// …and of those, the ones about its usage limit (then the Mac makes the rest of the videos in Gemini)
+const HUELLAS_VIDS_LIMIT_RE =
+  /usage limit|limit (?:reached|exceeded)|reached (?:your|the) (?:\w+ )?limit|out of (?:credits|generations)|no (?:more )?(?:credits|generations) left|quota|too many requests|a lot of requests|l[ií]mite de uso|cuota/i;
+const huellasVidsQueue = [];
+let huellasVidsBusy = false;
+
+function huellasRunVidsOrder(cmd) {
+  huellasVidsQueue.push(cmd);
+  if (!huellasVidsBusy) huellasVidsDrain().catch(() => {});
+}
+
+async function huellasVidsDrain() {
+  huellasVidsBusy = true;
+  try {
+    while (huellasVidsQueue.length) {
+      const cmd = huellasVidsQueue.shift();
+      if (Number(cmd.createdAt) && Date.now() - Number(cmd.createdAt) > HUELLAS_VIDS_STALE_MS) {
+        huellasDebugLog('vids:order-stale', { commandId: cmd.commandId });
+        continue;
+      }
+      const t0 = Date.now();
+      // the document's address survives a failure (the next clips go to the same document)
+      const ctx = { docUrl: '' };
+      let out;
+      try {
+        out = await huellasVidsMakeClip(cmd, ctx);
+      } catch (e) {
+        out = { ok: false, error: `Vids: ${String((e && e.message) || e).slice(0, 300)}` };
+      }
+      const docUrl = out.docUrl || ctx.docUrl || '';
+      const parts = out.ok && Array.isArray(out.parts) ? out.parts : null;
+      huellasDebugLog('vids:order-end', {
+        commandId: cmd.commandId,
+        ok: Boolean(out.ok),
+        error: String(out.error || '').slice(0, 200),
+        bytes: out.size || 0,
+        inserted: out.inserted,
+        docUrl,
+        ms: Date.now() - t0,
+      });
+      await huellasVidsPostResult(
+        {
+          commandId: String(cmd.commandId || ''),
+          docId: String(cmd.docId || ''),
+          kind: 'VIDS',
+          ok: Boolean(parts && parts.length),
+          error: parts ? '' : String(out.error || 'Vids no hizo el video.'),
+          rateLimited: Boolean(out.rateLimited),
+          vidsDocUrl: docUrl,
+        },
+        parts
+      );
+    }
+  } finally {
+    huellasVidsBusy = false;
+  }
+}
+
+// The clip travels as the base64 pieces read from the page, inside a Blob: never one giant string in memory
+async function huellasVidsPostResult(payload, parts) {
+  const head = JSON.stringify(payload).slice(0, -1);
+  const body = parts && parts.length ? new Blob([head, ',"dataUrl":"data:video/mp4;base64,', ...parts, '"}']) : `${head}}`;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const r = await fetch('http://localhost:4200/api/gemini-prod/order-result', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      if (r.ok) return true;
+    } catch {}
+    await sleep(2000 * (attempt + 1));
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- debugger plumbing
+function huellasVidsCdp(tabId, method, params, timeoutMs = 20000) {
+  return Promise.race([
+    chrome.debugger.sendCommand({ tabId }, method, params || {}),
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`${method}: sin respuesta`)), timeoutMs)),
+  ]);
+}
+async function huellasVidsAttach(tabId) {
+  try {
+    await chrome.debugger.attach({ tabId }, '1.3');
+  } catch (e) {
+    if (!/already attached/i.test(String((e && e.message) || e))) throw new Error(`no se pudo tomar la pestaña de Vids (${String((e && e.message) || e).slice(0, 120)})`);
+  }
+  // drawn and "focused" while it works in the background (a hidden page does not finish its work)
+  await huellasVidsCdp(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }, 5000).catch(() => {});
+  await huellasVidsCdp(tabId, 'Page.enable', {}, 5000).catch(() => {});
+}
+async function huellasVidsDetach(tabId) {
+  await huellasVidsCdp(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: false }, 3000).catch(() => {});
+  await chrome.debugger.detach({ tabId }).catch(() => {});
+}
+async function huellasVidsEval(tabId, fn, arg, awaitPromise = false, timeoutMs = 20000) {
+  const expression = `(${fn.toString()})(${JSON.stringify(arg === undefined ? null : arg)})`;
+  const r = await huellasVidsCdp(tabId, 'Runtime.evaluate', { expression, returnByValue: true, awaitPromise }, timeoutMs);
+  if (r && r.exceptionDetails) {
+    const d = r.exceptionDetails;
+    throw new Error(`página de Vids: ${String((d.exception && d.exception.description) || d.text || 'error').slice(0, 200)}`);
+  }
+  return r && r.result ? r.result.value : undefined;
+}
+async function huellasVidsClickAt(tabId, x, y) {
+  const base = { x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 };
+  await huellasVidsCdp(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: base.x, y: base.y }, 5000);
+  await sleep(60);
+  await huellasVidsCdp(tabId, 'Input.dispatchMouseEvent', { ...base, type: 'mousePressed' }, 5000);
+  await sleep(50);
+  await huellasVidsCdp(tabId, 'Input.dispatchMouseEvent', { ...base, type: 'mouseReleased' }, 5000);
+}
+async function huellasVidsKey(tabId, key, code, vk, modifiers = 0, commands = null) {
+  const p = { key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers };
+  await huellasVidsCdp(tabId, 'Input.dispatchKeyEvent', { ...p, type: 'rawKeyDown', ...(commands ? { commands } : {}) }, 5000);
+  await huellasVidsCdp(tabId, 'Input.dispatchKeyEvent', { ...p, type: 'keyUp' }, 5000);
+}
+
+// ---------------------------------------------------------------- what the page shows (runs in the page)
+// One function for every look at the page: `q.op` says what to find. Element positions come back in CSS pixels.
+function huellasVidsPage(q) {
+  const vis = (e) => {
+    if (!e) return false;
+    const r = e.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    const st = getComputedStyle(e);
+    return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0.05;
+  };
+  const center = (e) => {
+    const r = e.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+  const label = (e) => String(e.getAttribute('aria-label') || '').trim();
+  const text = (e) => String(e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+  const box = () => Array.from(document.querySelectorAll('[role=textbox][contenteditable=true]')).find((e) => /^Add your image|describe/i.test(label(e)) && vis(e));
+  const panel = () => {
+    let e = box();
+    for (let i = 0; i < 14 && e; i++, e = e.parentElement) if (/AI video clip/i.test(text(e).slice(0, 400)) && e.getBoundingClientRect().height > 300) return e;
+    const b = box();
+    return b ? b.parentElement && b.parentElement.parentElement && b.parentElement.parentElement.parentElement : null;
+  };
+  const buttons = (root) => Array.from((root || document).querySelectorAll('button,[role=button],[role=tab],[role=menuitem],[role=menuitemradio],[role=radio],[role=option]')).filter(vis);
+  const panelVideos = () => {
+    const p = panel();
+    const left = p ? p.getBoundingClientRect().x - 5 : window.innerWidth * 0.55;
+    return Array.from(document.querySelectorAll('video'))
+      .filter((v) => String(v.currentSrc || v.src || '') && v.getBoundingClientRect().x >= left)
+      .map((v) => {
+        const r = v.getBoundingClientRect();
+        const card = v.closest('[role=group]');
+        return {
+          src: String(v.currentSrc || v.src),
+          dur: Number(v.duration) || 0,
+          x: r.x + r.width / 2,
+          y: r.y + r.height / 2,
+          w: v.videoWidth || 0,
+          h: v.videoHeight || 0,
+          card: card ? label(card).slice(0, 160) : '',
+        };
+      });
+  };
+  const settingsButton = () => buttons().find((b) => /^Generation settings/i.test(label(b)));
+  const dialog = () => Array.from(document.querySelectorAll('[role=dialog]')).find((d) => /Generation settings/i.test(label(d)) && vis(d));
+
+  switch (q.op) {
+    case 'state': {
+      const b = box();
+      const tabs = buttons().filter((e) => e.getAttribute('role') === 'tab');
+      const mode = tabs.find((t) => t.getAttribute('aria-selected') === 'true' || t.getAttribute('aria-pressed') === 'true');
+      const gen = buttons().find((e) => label(e) === 'Generate');
+      const preview = Array.from(document.querySelectorAll('img')).find((i) => /Uploaded image preview/i.test(i.getAttribute('alt') || '') && vis(i));
+      const sb = settingsButton();
+      return {
+        url: location.href,
+        ready: document.readyState === 'complete',
+        panel: Boolean(b),
+        mode: mode ? text(mode) : '',
+        boxText: b ? text(b) : '',
+        preview: Boolean(preview && preview.complete && preview.naturalWidth > 0),
+        settings: sb ? label(sb) : '',
+        genEnabled: Boolean(gen && !gen.disabled && gen.getAttribute('aria-disabled') !== 'true'),
+        dialog: Boolean(dialog()),
+      };
+    }
+    case 'find': {
+      // q.by: 'label' (exact aria-label), 'labelStart', 'text' (exact text), 'textRe' (regex on text or label); q.role
+      const re = q.re ? new RegExp(q.re, 'i') : null;
+      const scope = q.inDialog ? dialog() : q.inPanel ? panel() : document;
+      if (!scope) return null;
+      const list = buttons(scope).filter((e) => !q.role || e.getAttribute('role') === q.role);
+      const hit = list.find((e) =>
+        q.by === 'label'
+          ? label(e) === q.value
+          : q.by === 'labelStart'
+          ? label(e).toLowerCase().startsWith(String(q.value).toLowerCase())
+          : q.by === 'text'
+          ? text(e) === q.value
+          : re
+          ? re.test(text(e)) || re.test(label(e))
+          : false
+      );
+      if (!hit) return null;
+      return { ...center(hit), label: label(hit), text: text(hit).slice(0, 60), disabled: Boolean(hit.disabled || hit.getAttribute('aria-disabled') === 'true'), checked: hit.getAttribute('aria-checked') || hit.getAttribute('aria-selected') || '' };
+    }
+    case 'homeCreate': {
+      const el = Array.from(document.querySelectorAll('div,span,a,button')).find((e) => text(e) === 'Create AI videos' && vis(e));
+      if (!el) return null;
+      let c = el;
+      for (let i = 0; i < 4 && c.parentElement && c.getBoundingClientRect().height < 120; i++) c = c.parentElement;
+      return center(c.getBoundingClientRect().height < 400 ? c : el);
+    }
+    case 'closePromo': {
+      const b = buttons().find((e) => label(e) === 'Close' && e.closest('[role=dialog],[role=tooltip],[class]') && /avatar|Generate an/i.test(text(e.parentElement && e.parentElement.parentElement ? e.parentElement.parentElement : e)));
+      return b ? center(b) : null;
+    }
+    case 'box':
+      return box() ? center(box()) : null;
+    case 'focusSlider': {
+      const s = document.querySelector('input[type=range][aria-label="Video duration"]');
+      if (!s) return null;
+      s.focus();
+      return { value: Number(s.value), min: Number(s.min), max: Number(s.max), focused: document.activeElement === s };
+    }
+    case 'resolution': {
+      const d = dialog();
+      if (!d) return null;
+      const b = buttons(d).find((e) => /^(720p|1080p|4k)$/i.test(text(e)));
+      return b ? { ...center(b), value: text(b) } : null;
+    }
+    case 'menuItem': {
+      const items = buttons().filter((e) => /menuitemradio|menuitem|option/.test(e.getAttribute('role') || ''));
+      const hit = items.find((e) => text(e).split(' ')[0] === q.value || text(e) === q.value);
+      return hit ? center(hit) : null;
+    }
+    case 'videos':
+      return panelVideos();
+    case 'panelText': {
+      const p = panel();
+      return p ? text(p).slice(0, 20000) : '';
+    }
+    case 'lines': {
+      const p = panel();
+      if (!p) return [];
+      return String(p.innerText || '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l.length > 3)
+        .slice(0, 400);
+    }
+    case 'cards':
+      // the result cards of the panel («4.Shot 1…»: their number, then the prompt)
+      return Array.from(document.querySelectorAll('[role=group]'))
+        .filter((g) => /^\d+\s*\./.test(label(g)))
+        .map((g) => label(g).slice(0, 160));
+    case 'insertFor': {
+      // the «Insert» button of the result card holding the <video> with this src (only inside that card, never
+      // a neighbour's); «Replace» is reported, never returned
+      const v = Array.from(document.querySelectorAll('video')).find((x) => String(x.currentSrc || x.src) === q.src);
+      if (!v) return null;
+      let g = v.closest('[role=group]');
+      if (!g) {
+        g = v;
+        for (let i = 0; i < 8 && g.parentElement && g.parentElement.querySelectorAll('video').length <= 1; i++) g = g.parentElement;
+      }
+      const all = Array.from(g.querySelectorAll('button,[role=button]')).filter(vis);
+      const b = all.find((e) => label(e) === 'Insert' || text(e) === 'Insert');
+      if (b) return center(b);
+      const r = all.find((e) => label(e) === 'Replace' || text(e) === 'Replace');
+      return r ? { replace: true } : null;
+    }
+    case 'addImageMenu': {
+      // the Drive / Photos / Upload card of «Add image» (open: all three shown)
+      const names = buttons().map((e) => text(e));
+      return ['Drive', 'Photos', 'Upload'].every((n) => names.includes(n));
+    }
+    case 'insertNewScene': {
+      const b = buttons().find((e) => /insert in new scene/i.test(text(e)) || /insert in new scene/i.test(label(e)));
+      return b ? center(b) : null;
+    }
+    case 'canvasMargin': {
+      // an empty spot of the editor's grey margin, left of the slide (a real click there lets go of the selected
+      // scene; Escape does not): never a button, a scene, a picture or the timeline
+      const p = panel();
+      const right = p ? p.getBoundingClientRect().x : window.innerWidth * 0.6;
+      const tl = Array.from(document.querySelectorAll('[role=button]')).find((e) => /^New scene/i.test(label(e)));
+      const bottom = tl ? tl.getBoundingClientRect().y - 60 : window.innerHeight * 0.55;
+      const pts = [];
+      for (const fy of [0.45, 0.3, 0.6]) for (const x of [24, 40, right - 24]) pts.push({ x, y: 90 + (bottom - 90) * fy });
+      for (const pt of pts) {
+        const el = document.elementFromPoint(pt.x, pt.y);
+        if (!el) continue;
+        if (el.closest('button,[role=button],[role=tab],[role=textbox],[role=slider],[role=menu],input,img,video,[role=listitem],[role=option]')) continue;
+        return pt;
+      }
+      return null;
+    }
+    case 'activeLabel':
+      return document.activeElement ? label(document.activeElement) : '';
+    case 'rename': {
+      const r = Array.from(document.querySelectorAll('input,[role=textbox]')).find((e) => label(e) === 'Rename' && vis(e));
+      return r ? { ...center(r), value: String(r.value || text(r)) } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+// Reads a video of the page with the page's own cookies and keeps it there for the chunked reading below
+async function huellasVidsHold(src) {
+  const r = await fetch(src, { credentials: 'include' });
+  if (!r.ok) return { ok: false, why: `HTTP ${r.status}` };
+  const u8 = new Uint8Array(await r.arrayBuffer());
+  window.__huellasVidsHeld = u8;
+  return { ok: true, size: u8.length, type: r.headers.get('content-type') || '', ftyp: String.fromCharCode(u8[4], u8[5], u8[6], u8[7]) };
+}
+function huellasVidsChunk(a) {
+  const u8 = window.__huellasVidsHeld;
+  if (!u8) return null;
+  const part = u8.subarray(a.offset, a.offset + a.len);
+  let s = '';
+  for (let i = 0; i < part.length; i += 0x8000) s += String.fromCharCode.apply(null, part.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function huellasVidsDrop() {
+  window.__huellasVidsHeld = null;
+  return true;
+}
+
+// ---------------------------------------------------------------- the Vids tab of the documentary
+async function huellasVidsWindowId() {
+  try {
+    const gem = await chrome.tabs.query({ url: 'https://gemini.google.com/*' });
+    for (const t of gem) {
+      const w = await chrome.windows.get(t.windowId).catch(() => null);
+      if (w && w.type === 'normal') return w.id;
+    }
+    const wins = await chrome.windows.getAll({ windowTypes: ['normal'] });
+    const focused = wins.find((w) => w.focused) || wins[0];
+    return focused ? focused.id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+async function huellasVidsWaitUrl(tabId, re, ms) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    const t = await chrome.tabs.get(tabId).catch(() => null);
+    if (!t) throw new Error('se cerró la pestaña de Vids');
+    if (re.test(String(t.url || '')) && t.status === 'complete') return t;
+    await sleep(700);
+  }
+  throw new Error('la página de Vids no cargó');
+}
+async function huellasVidsTab(docUrl) {
+  const m = String(docUrl || '').match(/\/videos\/d\/([\w-]{20,})/);
+  if (m) {
+    const open = await chrome.tabs.query({ url: 'https://docs.google.com/videos/*' });
+    const same = open.find((t) => String(t.url || '').includes(`/videos/d/${m[1]}`));
+    if (same) return { tabId: same.id, created: false, isNew: false };
+    const windowId = await huellasVidsWindowId();
+    const t = await chrome.tabs.create({ url: `https://docs.google.com/videos/d/${m[1]}/edit`, active: false, ...(windowId ? { windowId } : {}) });
+    await huellasVidsWaitUrl(t.id, /\/videos\/d\//, 60000);
+    return { tabId: t.id, created: true, isNew: false };
+  }
+  // the documentary's first clip in Vids: a document of its own, made from the Vids home page
+  const windowId = await huellasVidsWindowId();
+  const t = await chrome.tabs.create({ url: HUELLAS_VIDS_HOME, active: false, ...(windowId ? { windowId } : {}) });
+  await huellasVidsWaitUrl(t.id, /docs\.google\.com\/videos/, 60000);
+  return { tabId: t.id, created: true, isNew: true };
+}
+
+async function huellasVidsWaitFor(tabId, q, ms, ok = (v) => Boolean(v)) {
+  const until = Date.now() + ms;
+  let v = null;
+  while (Date.now() < until) {
+    v = await huellasVidsEval(tabId, huellasVidsPage, q).catch(() => null);
+    if (ok(v)) return v;
+    await sleep(600);
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- one clip
+async function huellasVidsMakeClip(cmd, ctx = {}) {
+  const imagePath = String((cmd.attachPaths && cmd.attachPaths[0]) || '');
+  if (!/^\/.+\.(jpe?g|png)$/i.test(imagePath)) return { ok: false, error: 'Vids necesita la imagen inicial en JPG o PNG.' };
+  const seconds = Math.min(15, Math.max(3, Math.round(Number(cmd.durationSec) || 8)));
+  const prompt = String(cmd.prompt || '').trim();
+  if (prompt.length < 20) return { ok: false, error: 'Falta el prompt del video.' };
+  const deadline = Date.now() + HUELLAS_VIDS_MAX_MS;
+  const step = (name, data) => huellasDebugLog(`vids:${name}`, { commandId: cmd.commandId, ...(data || {}) });
+
+  const { tabId, isNew } = await huellasVidsTab(cmd.vidsDocUrl);
+  step('tab', { tabId, isNew });
+  await huellasVidsAttach(tabId);
+  try {
+    if (isNew) {
+      const card = await huellasVidsWaitFor(tabId, { op: 'homeCreate' }, 30000);
+      if (!card) return { ok: false, error: 'No encontré «Create AI videos» en la página de Vids.' };
+      await huellasVidsClickAt(tabId, card.x, card.y);
+      await huellasVidsWaitUrl(tabId, /\/videos\/d\/[\w-]{20,}/, 60000);
+      step('doc-created', {});
+    }
+    // the document's address goes back to the Mac with the result (the next clips use the same document)
+    const tab = await chrome.tabs.get(tabId);
+    const docMatch = String(tab.url || '').match(/https:\/\/docs\.google\.com\/videos\/d\/[\w-]{20,}/);
+    const docUrl = docMatch ? `${docMatch[0]}/edit` : '';
+    ctx.docUrl = docUrl;
+
+    // the panel «AI video clip»
+    let st = await huellasVidsWaitFor(tabId, { op: 'state' }, 30000, (v) => v && v.ready);
+    if (isNew) {
+      await sleep(1500);
+      const promo = await huellasVidsEval(tabId, huellasVidsPage, { op: 'closePromo' }).catch(() => null);
+      if (promo) await huellasVidsClickAt(tabId, promo.x, promo.y);
+      // a name the user finds in Drive
+      const title = String(cmd.vidsDocTitle || '').trim();
+      const ren = title ? await huellasVidsEval(tabId, huellasVidsPage, { op: 'rename' }).catch(() => null) : null;
+      if (ren) {
+        await huellasVidsClickAt(tabId, ren.x, ren.y);
+        await sleep(300);
+      }
+      // typed only into the name box itself (select-all elsewhere would take the document's scenes)
+      if (ren && (await huellasVidsEval(tabId, huellasVidsPage, { op: 'activeLabel' }).catch(() => '')) === 'Rename') {
+        await huellasVidsKey(tabId, 'a', 'KeyA', 65, 4, ['selectAll']);
+        await huellasVidsCdp(tabId, 'Input.insertText', { text: title.slice(0, 120) }, 5000);
+        await huellasVidsKey(tabId, 'Enter', 'Enter', 13);
+        await sleep(600);
+      }
+    }
+    st = await huellasVidsEval(tabId, huellasVidsPage, { op: 'state' });
+    if (!st || !st.panel) {
+      const rail =
+        (await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Generate an AI video clip' })) ||
+        (await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'textRe', re: '^AI Video$' }));
+      if (!rail) return { ok: false, error: 'No encontré el panel «AI video clip» de Vids.', docUrl };
+      await huellasVidsClickAt(tabId, rail.x, rail.y);
+      st = await huellasVidsWaitFor(tabId, { op: 'state' }, 15000, (v) => v && v.panel);
+      if (!st) return { ok: false, error: 'No se abrió el panel «AI video clip» de Vids.', docUrl };
+    }
+    // «Animate»
+    if (!/^Animate$/i.test(st.mode)) {
+      const tabBtn = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Animate', role: 'tab' });
+      if (!tabBtn) return { ok: false, error: 'No encontré el modo «Animate» de Vids.', docUrl };
+      await huellasVidsClickAt(tabId, tabBtn.x, tabBtn.y);
+      st = await huellasVidsWaitFor(tabId, { op: 'state' }, 8000, (v) => v && /^Animate$/i.test(v.mode));
+      if (!st) return { ok: false, error: 'Vids no pasó al modo «Animate».', docUrl };
+    }
+    // a clean box (the previous clip's picture and prompt)
+    if (st.preview || st.boxText) {
+      const clear = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'text', value: 'Clear', inPanel: true });
+      if (clear) {
+        await huellasVidsClickAt(tabId, clear.x, clear.y);
+        await huellasVidsWaitFor(tabId, { op: 'state' }, 6000, (v) => v && !v.preview && !v.boxText);
+      }
+    }
+
+    // the initial picture: «Add image» opens Drive / Photos / Upload, each with its hidden file box; the last one
+    // («Upload») takes the file straight from the disk
+    const add = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Add image', inPanel: true });
+    if (!add) return { ok: false, error: 'No encontré «Add image» en Vids.', docUrl };
+    await huellasVidsClickAt(tabId, add.x, add.y);
+    await sleep(900);
+    const docNode = await huellasVidsCdp(tabId, 'DOM.getDocument', { depth: 0 }, 8000);
+    const found = await huellasVidsCdp(tabId, 'DOM.querySelectorAll', { nodeId: docNode.root.nodeId, selector: 'input[type=file]' }, 8000);
+    const nodeIds = (found && found.nodeIds) || [];
+    if (!nodeIds.length) return { ok: false, error: 'Vids no mostró dónde subir la imagen.', docUrl };
+    await huellasVidsCdp(tabId, 'DOM.setFileInputFiles', { files: [imagePath], nodeId: nodeIds[nodeIds.length - 1] }, 15000);
+    st = await huellasVidsWaitFor(tabId, { op: 'state' }, 60000, (v) => v && v.preview);
+    if (!st) return { ok: false, error: 'La imagen inicial no se subió a Vids.', docUrl };
+    // the Drive / Photos / Upload card, if it stayed open
+    if (await huellasVidsEval(tabId, huellasVidsPage, { op: 'addImageMenu' }).catch(() => false)) await huellasVidsKey(tabId, 'Escape', 'Escape', 27);
+    step('image', { file: imagePath.split('/').pop() });
+
+    // settings: Omni, 1080p (Vids goes back to 720p), Landscape, the clip's length
+    const want = (label) => /1080p/i.test(label) && /Landscape/i.test(label) && new RegExp(`\\b${seconds} seconds?\\b`, 'i').test(label);
+    if (!want(st.settings)) {
+      const sb = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'labelStart', value: 'Generation settings' });
+      if (!sb) return { ok: false, error: 'No encontré los ajustes de generación de Vids.', docUrl };
+      await huellasVidsClickAt(tabId, sb.x, sb.y);
+      const dlg = await huellasVidsWaitFor(tabId, { op: 'state' }, 5000, (v) => v && v.dialog);
+      if (!dlg) return { ok: false, error: 'No se abrieron los ajustes de Vids.', docUrl };
+      const res = await huellasVidsEval(tabId, huellasVidsPage, { op: 'resolution' });
+      if (res && res.value !== '1080p') {
+        await huellasVidsClickAt(tabId, res.x, res.y);
+        const item = await huellasVidsWaitFor(tabId, { op: 'menuItem', value: '1080p' }, 4000);
+        if (item) await huellasVidsClickAt(tabId, item.x, item.y);
+        await sleep(500);
+      }
+      const land = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'textRe', re: 'Landscape$', role: 'radio', inDialog: true });
+      if (land && land.checked !== 'true') {
+        await huellasVidsClickAt(tabId, land.x, land.y);
+        await sleep(400);
+      }
+      let slider = await huellasVidsEval(tabId, huellasVidsPage, { op: 'focusSlider' });
+      for (let i = 0; slider && slider.value !== seconds && i < 15; i++) {
+        const right = slider.value < seconds;
+        await huellasVidsKey(tabId, right ? 'ArrowRight' : 'ArrowLeft', right ? 'ArrowRight' : 'ArrowLeft', right ? 39 : 37);
+        await sleep(120);
+        slider = await huellasVidsEval(tabId, huellasVidsPage, { op: 'focusSlider' });
+      }
+      await huellasVidsKey(tabId, 'Escape', 'Escape', 27);
+      await sleep(500);
+      st = await huellasVidsEval(tabId, huellasVidsPage, { op: 'state' });
+      if (!st || !want(st.settings)) {
+        return { ok: false, error: `Vids no quedó en 1080p, horizontal y ${seconds} s (${(st && st.settings) || 'sin ajustes'}).`, docUrl };
+      }
+    }
+
+    // the prompt (one line; the box keeps what is typed into it)
+    const boxAt = await huellasVidsEval(tabId, huellasVidsPage, { op: 'box' });
+    if (!boxAt) return { ok: false, error: 'No encontré el cuadro del prompt en Vids.', docUrl };
+    await huellasVidsClickAt(tabId, boxAt.x, boxAt.y);
+    await sleep(250);
+    await huellasVidsCdp(tabId, 'Input.insertText', { text: prompt }, 10000);
+    st = await huellasVidsWaitFor(tabId, { op: 'state' }, 5000, (v) => v && v.boxText.length >= Math.min(prompt.length, 400) * 0.8);
+    if (!st) return { ok: false, error: 'El prompt no quedó escrito en Vids.', docUrl };
+    if (st.boxText.length < prompt.length * 0.9) step('prompt-short', { typed: st.boxText.length, sent: prompt.length });
+    if (!st.genEnabled) return { ok: false, error: 'El botón «Generate» de Vids no se activó.', docUrl };
+
+    const before = new Set(((await huellasVidsEval(tabId, huellasVidsPage, { op: 'videos' })) || []).map((v) => v.src));
+    const cardsBefore = new Set((await huellasVidsEval(tabId, huellasVidsPage, { op: 'cards' })) || []);
+    const linesBefore = new Set((await huellasVidsEval(tabId, huellasVidsPage, { op: 'lines' })) || []);
+    const gen = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Generate', inPanel: true });
+    if (!gen || gen.disabled) return { ok: false, error: 'El botón «Generate» de Vids no está disponible.', docUrl };
+    await huellasVidsClickAt(tabId, gen.x, gen.y);
+    step('generate', { seconds, promptLen: prompt.length });
+
+    // the new clip, or Vids saying no
+    const t0 = Date.now();
+    let video = null;
+    let seenAt = 0;
+    let lastProgress = '';
+    let lastFail = '';
+    while (Date.now() < deadline) {
+      await sleep(3000);
+      // a made clip plays from a usercontent address (the gallery's sample videos do not)
+      const vids = ((await huellasVidsEval(tabId, huellasVidsPage, { op: 'videos' }).catch(() => [])) || []).filter(
+        (v) => !before.has(v.src) && /usercontent/i.test(v.src)
+      );
+      if (vids.length) {
+        // the video of a result card that was not there before; else the lowest new one (Vids adds results below)
+        const inNewCard = vids.filter((v) => v.card && !cardsBefore.has(v.card));
+        const newest = (inNewCard.length ? inNewCard : vids).sort((a, b) => b.y - a.y)[0];
+        if (!seenAt) seenAt = Date.now();
+        if (newest.dur >= seconds - 1.5 || Date.now() - seenAt > 20000) {
+          video = newest;
+          break;
+        }
+        continue;
+      }
+      // new lines of the panel, never the prompt itself (the result card shows it, and it may say «limit» or «policy»)
+      const flat = prompt.replace(/\s+/g, ' ').toLowerCase();
+      const isPromptText = (l) => {
+        const k = l.replace(/[…\.]+$/, '').replace(/^\d+\.\s*/, '').replace(/\s+/g, ' ').toLowerCase().slice(0, 60);
+        return k.length >= 12 && flat.includes(k);
+      };
+      const lines = ((await huellasVidsEval(tabId, huellasVidsPage, { op: 'lines' }).catch(() => [])) || []).filter(
+        (l) => !linesBefore.has(l) && !isPromptText(l)
+      );
+      const progress = lines.find((l) => /\d+\s*%/.test(l)) || '';
+      if (progress && progress !== lastProgress && Date.now() - t0 > 10000) {
+        lastProgress = progress;
+        step('progress', { text: progress.slice(0, 60) });
+      }
+      const fail = progress ? '' : lines.find((l) => HUELLAS_VIDS_FAIL_RE.test(l) && l.length < 400) || '';
+      if (fail && fail === lastFail && Date.now() - t0 > 4000) {
+        return { ok: false, error: `Vids no hizo el video: «${fail.slice(0, 300)}»`, rateLimited: HUELLAS_VIDS_LIMIT_RE.test(fail), docUrl };
+      }
+      lastFail = fail;
+    }
+    if (!video) return { ok: false, error: `Vids no terminó el video en ${Math.round((Date.now() - t0) / 60000)} minutos.`, docUrl };
+    step('video-ready', { ms: Date.now() - t0, dur: video.dur, w: video.w, h: video.h });
+
+    // the MP4, read by the page (its usercontent address answers the page's cookies), in 3 MB pieces
+    const held = await huellasVidsEval(tabId, huellasVidsHold, video.src, true, 120000).catch((e) => ({ ok: false, why: String((e && e.message) || e) }));
+    if (!held || !held.ok) {
+      await huellasVidsEval(tabId, huellasVidsDrop, null).catch(() => {});
+      return { ok: false, error: `No se pudo leer el video de Vids (${(held && held.why) || 'sin respuesta'}).`, docUrl };
+    }
+    if (held.ftyp !== 'ftyp' || held.size < 200 * 1024) {
+      await huellasVidsEval(tabId, huellasVidsDrop, null).catch(() => {});
+      return { ok: false, error: `Lo que dio Vids no es un MP4 completo (${held.size} bytes, ${held.type}).`, docUrl };
+    }
+    const CHUNK = 3 * 1024 * 1024;
+    const parts = [];
+    try {
+      for (let offset = 0; offset < held.size; offset += CHUNK) {
+        const b64 = await huellasVidsEval(tabId, huellasVidsChunk, { offset, len: CHUNK }, false, 60000);
+        if (typeof b64 !== 'string') return { ok: false, error: 'La pestaña de Vids perdió el video a mitad de lectura.', docUrl };
+        parts.push(b64);
+      }
+    } finally {
+      await huellasVidsEval(tabId, huellasVidsDrop, null).catch(() => {});
+    }
+
+    // kept in the document: only clips inserted in the timeline stay after a reload. With a scene selected in the
+    // timeline the result's button says «Replace» (it would overwrite that scene): a real click on the editor's
+    // empty margin lets go of the selection first (Escape does not), and «Replace» is never pressed
+    let inserted = false;
+    try {
+      let ins = null;
+      for (let i = 0; !(ins && !ins.replace) && i < 3; i++) {
+        if (i > 0 || (ins && ins.replace)) {
+          const margin = await huellasVidsEval(tabId, huellasVidsPage, { op: 'canvasMargin' }).catch(() => null);
+          if (margin) {
+            await huellasVidsClickAt(tabId, margin.x, margin.y);
+            await sleep(600);
+          }
+        }
+        // the card's buttons show on hover
+        await huellasVidsCdp(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(video.x), y: Math.round(video.y) }, 5000).catch(() => {});
+        await sleep(500);
+        ins = await huellasVidsEval(tabId, huellasVidsPage, { op: 'insertFor', src: video.src });
+      }
+      if (!ins || ins.replace) step('insert-missing', { replace: Boolean(ins && ins.replace) });
+      if (ins && !ins.replace) {
+        await huellasVidsClickAt(tabId, ins.x, ins.y);
+        const scene = await huellasVidsWaitFor(tabId, { op: 'insertNewScene' }, 6000);
+        if (scene) {
+          await huellasVidsClickAt(tabId, scene.x, scene.y);
+          inserted = true;
+          await sleep(1500);
+        }
+      }
+    } catch {}
+    step('saved', { bytes: held.size, inserted });
+    return { ok: true, parts, size: held.size, inserted, docUrl };
+  } finally {
+    await huellasVidsDetach(tabId);
+  }
+}

@@ -41,7 +41,8 @@ interface RefRow {
 interface ProdStatus {
   ok: boolean;
   docId: string;
-  engine: 'FLOW' | 'GEMINI';
+  engine: 'FLOW' | 'GEMINI' | 'VIDS';
+  vidsDocUrl?: string;
   running: boolean;
   stopRequested: boolean;
   phase: string;
@@ -139,7 +140,9 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
     );
   }
 
-  const isGemini = status.engine === 'GEMINI';
+  // «Gemini» and «Vids» are both automatic (with Vids, the pictures are still made in Gemini)
+  const isGemini = status.engine === 'GEMINI' || status.engine === 'VIDS';
+  const isVids = status.engine === 'VIDS';
   const extensionAway = status.extensionSeenAgoMs === null || status.extensionSeenAgoMs > 2 * 60 * 1000;
   const clips = status.clips.filter((c) => !c.archive);
   const videoClips = clips.filter((c) => !c.broll);
@@ -160,7 +163,7 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
           {mode === 'refs' ? '🖼️ Dónde se crean las imágenes de referencia' : '🎬 Dónde se crean las imágenes iniciales y los clips'}
         </div>
         <div className="flex rounded-lg overflow-hidden border border-slate-700 text-xs font-bold">
-          {(['FLOW', 'GEMINI'] as const).map((eng) => (
+          {(['FLOW', 'GEMINI', 'VIDS'] as const).map((eng) => (
             <button
               key={eng}
               disabled={busy || (status.running && eng === 'FLOW')}
@@ -169,7 +172,7 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                 status.engine === eng ? 'bg-violet-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
               }`}
             >
-              {eng === 'FLOW' ? 'Flow (a mano)' : 'Gemini (automático)'}
+              {eng === 'FLOW' ? 'Flow (a mano)' : eng === 'GEMINI' ? 'Gemini (automático)' : 'Vids (automático)'}
             </button>
           ))}
         </div>
@@ -183,9 +186,18 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
         <>
           <p className="text-xs text-slate-400">
             {mode === 'refs'
-              ? 'La Mac crea en Gemini web («Create image») la imagen de cada @Referencia que falte y la guarda como @Etiqueta.jpg en 04_Referencias. Los clips la usan después como referencia.'
-              : 'La Mac crea en Gemini web, uno tras otro, la imagen inicial (16:9, con sus @Referencias) y el video de 10 s de cada clip que falte, y Gemini revisa cada clip segundo a segundo (línea «Objetos:»). Lo que sale ❌ se rehace solo (la imagen primero si el fallo viene de ella). Los clips que ya tienen video no se tocan.'}
+              ? `La Mac crea en Gemini web («Create image») la imagen de cada @Referencia que falte y la guarda como @Etiqueta.jpg en 04_Referencias. Los clips la usan después como referencia.${
+                  isVids ? ' (Con «Vids», las imágenes se siguen creando en Gemini: Vids solo hace los videos.)' : ''
+                }`
+              : isVids
+              ? 'La Mac crea en Gemini web la imagen inicial (16:9, con sus @Referencias) de cada clip que falte, y el video en Google Vids («Animate», 1080p, con la duración elegida en la Etapa 1). Gemini revisa cada clip segundo a segundo (líneas «Personas:» y «Objetos:»); lo que sale ❌ se rehace solo. Si Vids llega a su límite de uso, los videos siguientes se hacen en Gemini. Los clips que ya tienen video no se tocan.'
+              : 'La Mac crea en Gemini web, uno tras otro, la imagen inicial (16:9, con sus @Referencias) y el video de 10 s de cada clip que falte, y Gemini revisa cada clip segundo a segundo (líneas «Personas:» y «Objetos:»). Lo que sale ❌ se rehace solo (la imagen primero si el fallo viene de ella). Los clips que ya tienen video no se tocan.'}
           </p>
+          {isVids && mode === 'clips' && status.vidsDocUrl && (
+            <a href={status.vidsDocUrl} target="_blank" rel="noreferrer" className="inline-block text-xs text-violet-300 underline hover:text-violet-200">
+              🎞️ Abrir el documento de Vids de este documental (ahí quedan insertados los clips)
+            </a>
+          )}
           {extensionAway && (
             <p className="text-xs text-amber-300">
               ⚠️ La extensión de Chrome de la Mac no ha respondido en los últimos minutos: Chrome tiene que estar abierto en la Mac.
@@ -210,7 +222,11 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                   }
                   className="px-3 py-1.5 rounded-lg bg-violet-500 hover:bg-violet-400 text-slate-950 font-bold cursor-pointer disabled:opacity-50"
                 >
-                  {status.phase === 'stopped' || status.phase === 'limit' || status.phase === 'error' ? '▶️ Retomar donde se quedó' : '▶️ Empezar en Gemini'}
+                  {status.phase === 'stopped' || status.phase === 'limit' || status.phase === 'error'
+                    ? '▶️ Retomar donde se quedó'
+                    : isVids && mode === 'clips'
+                    ? '▶️ Empezar (Gemini + Vids)'
+                    : '▶️ Empezar en Gemini'}
                 </button>
                 {mode === 'clips' && (
                   <>
