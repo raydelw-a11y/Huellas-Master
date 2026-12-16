@@ -21388,6 +21388,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 <div
                   className="absolute inset-0 bg-black pointer-events-auto flex items-center justify-center"
                   style={{ zIndex: 80, ...(hookPlayerOpen ? {} : { display: 'none' }) }}
+                  // A click on the gancho stays on it: it never selects the documentary's clip underneath
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
                 >
                   <HookLivePlayer
                     ref={hookVideoRef}
