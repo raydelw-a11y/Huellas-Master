@@ -486,7 +486,12 @@ export class GitHubHealth {
     }
   ) {}
 
-  notePushResult(r: { synced: boolean; error?: string }): void {
+  /**
+   * `retry`: server.ts's own retry of a failed push (30 s, doubling up to 15 min). It is not one more push in a row, so a
+   * minute without network never reaches the three-failures alert; a long outage still alerts by the pending marker's
+   * age (15 min). Its error is still kept for the alert's text and logged once per kind.
+   */
+  notePushResult(r: { synced: boolean; error?: string }, opts: { retry?: boolean } = {}): void {
     if (r?.synced) {
       if (this.consecutiveFailures) this.opts.log('[CloudSync] GitHub vuelve a recibir los cambios');
       this.consecutiveFailures = 0;
@@ -494,7 +499,7 @@ export class GitHubHealth {
       this.loggedErrorKinds.clear();
       return;
     }
-    this.consecutiveFailures++;
+    if (!opts.retry) this.consecutiveFailures++;
     this.lastError = String(r?.error || 'sin detalle').slice(0, 300);
     // Logged once per kind of error (digits removed), not on every attempt.
     const kind = this.lastError.replace(/\d+/g, '#');
@@ -2274,8 +2279,9 @@ export class LiveDocs {
     return { list: out, mustPause, fromMain };
   }
 
-  noteGitHubPushResult(r: { synced: boolean; error?: string }): void {
-    this.github.notePushResult(r);
+  /** `retry`: server.ts's own retry of a failed push, never counted as one more failure in a row (GitHubHealth). */
+  noteGitHubPushResult(r: { synced: boolean; error?: string }, opts: { retry?: boolean } = {}): void {
+    this.github.notePushResult(r, opts);
   }
 
   noteGitHubShaRead(sha: string | null, tokenPresent: boolean, httpStatus?: number): void {

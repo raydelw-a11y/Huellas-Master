@@ -736,6 +736,45 @@ test('GitHub health (J20): failing pushes and an unreadable sha alert once per e
   assert.equal((live.status() as any).github.shaNullSince, null);
 });
 
+test('GitHub health (ensayo §20): a retry of a failed push is not one more failure in a row; the marker age still alerts', () => {
+  const f = fixture();
+  const live = f.make();
+  live.bootSync();
+  const marker = path.join(f.storeDir, 'github-push-pending.json');
+  fs.writeFileSync(marker, JSON.stringify({ since: new Date(f.clock.t).toISOString() }));
+  // A save's push fails, then server.ts's own retries fail too (30 s, 60 s, 2 min …): a short outage never alerts.
+  live.noteGitHubPushResult({ synced: false, error: 'fetch failed' });
+  for (let i = 0; i < 5; i++) {
+    f.advance(60_000);
+    live.noteGitHubPushResult({ synced: false, error: 'fetch failed' }, { retry: true });
+    live.runMinuteChecks();
+  }
+  assert.deepEqual(alertKinds(live), [], 'five failed retries in five minutes: no alert');
+  assert.equal((live.status() as any).github.consecutivePushFailures, 1, 'only the save’s own push counts');
+  assert.equal((live.status() as any).github.lastPushError, 'fetch failed');
+  assert.equal(f.logs.filter((m) => m.includes('GitHub no recibió los cambios: fetch failed')).length, 1, 'logged once per kind');
+  // A retry's new kind of error is logged and kept for the alert's text.
+  live.noteGitHubPushResult({ synced: false, error: 'Blob create failed (502)' }, { retry: true });
+  assert.equal(f.logs.filter((m) => m.includes('GitHub no recibió los cambios: Blob create failed')).length, 1);
+  // The outage lasts: the marker passes 15 minutes (the checks run every minute, so it is no sleep) → one alert.
+  for (let i = 0; i < 11; i++) {
+    f.advance(60_000);
+    live.noteGitHubPushResult({ synced: false, error: 'fetch failed' }, { retry: true });
+    live.runMinuteChecks();
+  }
+  assert.deepEqual(alertKinds(live), ['github-push-failing']);
+  assert.match(live.alerts()[0].message, /desde hace 1[56] min: fetch failed/);
+  // Saves still count: three saves' pushes failing in a row alert at once (here a new episode after a success).
+  fs.unlinkSync(marker);
+  live.noteGitHubPushResult({ synced: true });
+  live.runMinuteChecks();
+  assert.ok(f.logs.some((m) => m.includes('GitHub vuelve a recibir los cambios')));
+  for (let i = 0; i < 3; i++) live.noteGitHubPushResult({ synced: false, error: 'HTTP 401 Bad credentials' });
+  live.runMinuteChecks();
+  assert.deepEqual(alertKinds(live), ['github-push-failing', 'github-push-failing']);
+  assert.match(live.alerts().at(-1)!.message, /3 subidas seguidas fallaron/);
+});
+
 test('githubPush flag: absent → the deps default; explicit false wins; test mode needs the fake API base', () => {
   const f = fixture({ config: { githubPush: false } });
   const live = f.make({ githubPushDefault: true });

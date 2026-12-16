@@ -38,7 +38,8 @@
  *
  * Scenarios 18 and 19 come from review 1: the backup and undelete routes' legacy bodies (F36) and the key writers
  * on a torn data/config.json (F37, J17). Scenario 22 (unavailable-order) comes from review 3: orders on an unavailable
- * doc wait until it is repaired (rutas-1, F04); number 21 is the integration branch's thumbnail-race.
+ * doc wait until it is repaired (rutas-1, F04); number 21 is the integration branch's thumbnail-race. Scenario 23
+ * (push-retry, in on and compare) comes from the §20 rehearsal: a failed push is retried on its own.
  *
  * Exit codes: 0 every scenario passed, 1 a scenario failed, 2 refused to start (or stopped by the load: the rest
  * skipped).
@@ -3058,6 +3059,72 @@ async function scConfigTorn(ctx) {
   await ctx.stop();
 }
 
+/**
+ * Ensayo §20 (12/15/2026): a failed automatic push is tried again on its own, with no new save (server.ts: 30 s,
+ * doubling up to 15 min; here HUELLAS_TEST_PUSH_RETRY_MS = T×2 s). Before, a push whose attempts all failed («fetch
+ * failed») stayed pending until the next save or a restart (the rehearsal's unavailable, rollback and thumbnail-race
+ * timed out on it). The fake closes the connection of POST /git/blobs (blob-post-reset), as a network failure would.
+ * Part 1: one push fails, the first retry goes up. Part 2: the first retry fails too, and the second one waits longer.
+ * A retry is not one more failure in a row (GitHubHealth): no github-push-failing for a short outage.
+ */
+async function scPushRetry(ctx, mode) {
+  const { ids, fake } = ctx;
+  const retryMs = ctx.T(2000);
+  // the push gap well under the retry base, so the waits measured below are the retries' own
+  await ctx.start({ mode, env: { HUELLAS_TEST_PUSH_RETRY_MS: String(retryMs), HUELLAS_TEST_PUSH_GAP_MS: String(PUSH_GAP_MS) } });
+  await ctx.expectOutcome(FRESH_OUTCOME[mode], { softWhenMissing: mode !== 'on' });
+  await ctx.waitTickSettled();
+  await ctx.waitPushIdle();
+  const blobPosts = () => fake.requests().filter((r) => r.method === 'POST' && /\/git\/blobs$/.test(r.path));
+  const resets = () => blobPosts().filter((r) => r.status === 0);
+  const logMark = ctx.server.log.length;
+
+  // Part 1: the push's three attempts lose their connection; the retry (no save in between) goes up.
+  fake.failNext('blob-post-reset', 3);
+  const title1 = 'Subida que falla una vez y se reintenta sola';
+  const prev1 = fake.headCommit();
+  await ctx.putOk(ids.a, { title: title1 });
+  await ctx.waitFor(() => resets().length >= 3, { what: 'que fallen los tres intentos de la subida (conexión cerrada)' });
+  await ctx.waitMacPush(prev1, (list) => list.some((d) => d?.id === ids.a && d.title === title1), 'que el reintento suba el cambio sin otro guardado');
+  await ctx.waitPushIdle();
+  const log1 = ctx.server.log.slice(logMark);
+  ctx.expect(/GitHub no recibió los cambios: fetch failed/.test(log1), 'falta la línea «GitHub no recibió los cambios: fetch failed»');
+  ctx.expect(/la subida a GitHub se reintenta sola en/.test(log1), 'falta la línea «la subida a GitHub se reintenta sola en …»');
+  ctx.expect(/GitHub vuelve a recibir los cambios/.test(log1), 'falta la línea «GitHub vuelve a recibir los cambios»');
+  const gh1 = (await ctx.ds()).github;
+  if (gh1) ctx.expectEq([gh1.consecutivePushFailures, gh1.pushPendingSince], [0, null], '/api/status.docStore.github tras el reintento (fallos seguidos, pendiente)');
+
+  // Part 2: the push and its first retry fail (six attempts); the second retry waits about twice as long, then goes up.
+  // (The tick settles first, so no pull of part 1's head runs while the failures are armed.)
+  await ctx.waitTickSettled();
+  const resetsBefore = resets().length;
+  fake.failNext('blob-post-reset', 6);
+  const title2 = 'Subida que falla dos veces';
+  const prev2 = fake.headCommit();
+  await ctx.putOk(ids.b, { title: title2 });
+  await ctx.waitMacPush(prev2, (list) => list.some((d) => d?.id === ids.b && d.title === title2), 'que el segundo reintento suba el cambio');
+  await ctx.waitPushIdle();
+  const failed = resets().slice(resetsBefore);
+  ctx.expectEq(failed.length, 6, 'conexiones cerradas en la parte 2 (la subida y su primer reintento, tres intentos cada uno)');
+  const ok = blobPosts().filter((r) => r.status === 201 && r.at > failed[failed.length - 1].at);
+  ctx.expect(ok.length >= 1, 'el segundo reintento no subió el blob');
+  // the attempts of one push are ≤ 1 s apart (250 and 500 ms, plus the reads); a retry comes ≥ retryMs later
+  const firstRetryGap = failed[3].at - failed[2].at;
+  const secondRetryGap = ok[0].at - failed[5].at;
+  ctx.say(`esperas entre subidas: primer reintento ${fmtSec(firstRetryGap)}, segundo ${fmtSec(secondRetryGap)} (base ${fmtSec(retryMs)})`);
+  ctx.expect(firstRetryGap >= retryMs * 0.9, `el primer reintento llegó a los ${firstRetryGap} ms (base ${retryMs} ms)`);
+  ctx.expect(secondRetryGap >= retryMs * 1.8, `el segundo reintento no esperó el doble: ${secondRetryGap} ms (base ${retryMs} ms)`);
+  // the same reads come before both measured POSTs, so the difference is the growth of the wait itself (about one base)
+  ctx.expect(
+    secondRetryGap - firstRetryGap >= retryMs * 0.7,
+    `la espera no creció entre reintentos: ${firstRetryGap} ms y luego ${secondRetryGap} ms (base ${retryMs} ms)`
+  );
+  const ds = await ctx.ds();
+  ctx.expect(!JSON.stringify(ds.alerts || []).includes('github-push-failing'), 'alerta github-push-failing por un corte corto (un reintento no cuenta como fallo seguido)');
+  if (ds.github) ctx.expectEq(ds.github.consecutivePushFailures, 0, '/api/status.docStore.github.consecutivePushFailures tras la subida');
+  await ctx.stop();
+}
+
 const SCENARIOS = [
   { n: 1, name: 'smoke-legacy', mode: 'legacy', baseline: true, title: 'humo en legacy', run: (c) => scSmoke(c, 'off') },
   { n: 1, name: 'smoke-compare', mode: 'compare', baseline: true, title: 'humo en compare', run: (c) => scSmoke(c, 'compare') },
@@ -3094,6 +3161,9 @@ const SCENARIOS = [
     run: scUnavailableOrder,
     fixture: { remoteRename: 'e2e-renombrar-no-disponible', remoteGemini: 'e2e-gemini-no-disponible' },
   },
+  // Ensayo §20: a failed push is retried on its own (30 s, doubling up to 15 min), in the store and in the Mac's mode
+  { n: 23, name: 'push-retry', mode: 'on', title: 'reintento de una subida fallida', run: (c) => scPushRetry(c, 'on') },
+  { n: 23, name: 'push-retry-compare', mode: 'compare', title: 'reintento de una subida fallida en compare', run: (c) => scPushRetry(c, 'compare') },
   // §20 step 6: meaningful on a real copy only, so it runs by default only with --data
   { n: 20, name: 'r140', mode: 'on', title: 'R140: 50 PUT, mediana y p95', run: scR140, withDataOnly: true },
 ];

@@ -95,7 +95,7 @@ export function testDocStoreMode(env: NodeJS.ProcessEnv): TestDocStoreMode | nul
   return (DOC_STORE_MODES as readonly string[]).includes(mode) ? (mode as TestDocStoreMode) : null;
 }
 
-/** A whole-number knob (HUELLAS_TEST_PUSH_GAP_MS, HUELLAS_TEST_BALLAST_BYTES) in test mode; null when absent. */
+/** A whole-number knob (HUELLAS_TEST_PUSH_GAP_MS, HUELLAS_TEST_PUSH_RETRY_MS, HUELLAS_TEST_BALLAST_BYTES) in test mode; null when absent. */
 export function testModeNumber(env: NodeJS.ProcessEnv, key: string): number | null {
   if (!isTestMode(env)) return null;
   const v = String(env[key] ?? '').trim();
@@ -224,7 +224,7 @@ export function checkTestModeEnv(env: NodeJS.ProcessEnv, cwd: string, tmpDir?: s
   const mode = String(env.HUELLAS_DOC_STORE_MODE || '').trim();
   if (mode && !(DOC_STORE_MODES as readonly string[]).includes(mode))
     problems.push(`HUELLAS_DOC_STORE_MODE=${mode}: debe ser off, compare u on`);
-  for (const key of ['HUELLAS_TEST_PUSH_GAP_MS', 'HUELLAS_TEST_BALLAST_BYTES']) {
+  for (const key of ['HUELLAS_TEST_PUSH_GAP_MS', 'HUELLAS_TEST_PUSH_RETRY_MS', 'HUELLAS_TEST_BALLAST_BYTES']) {
     const value = String(env[key] ?? '').trim();
     if (value && !/^\d+$/.test(value)) problems.push(`${key}=${value}: debe ser un número entero`);
   }

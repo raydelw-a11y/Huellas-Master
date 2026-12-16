@@ -27,13 +27,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export type FailKind = 'blob-get-5xx' | 'patch-409' | 'patch-422' | 'patch-apply-then-502';
-export const FAIL_KINDS: readonly FailKind[] = ['blob-get-5xx', 'patch-409', 'patch-422', 'patch-apply-then-502'];
+/**
+ * `blob-post-reset` (ensayo §20): the next POST /git/blobs gets no answer, its connection is closed, as a network failure
+ * would (the server's fetch throws «fetch failed»); its log entry has status 0.
+ */
+export type FailKind = 'blob-get-5xx' | 'patch-409' | 'patch-422' | 'patch-apply-then-502' | 'blob-post-reset';
+export const FAIL_KINDS: readonly FailKind[] = ['blob-get-5xx', 'patch-409', 'patch-422', 'patch-apply-then-502', 'blob-post-reset'];
 
 export interface FakeRequest {
   method: string;
   /** the URL path without its query string */
   path: string;
+  /** the HTTP status answered; 0 when the connection was closed instead (blob-post-reset) */
   status: number;
   at: number;
 }
@@ -730,6 +735,11 @@ export async function startFakeGithub(opts: FakeGithubOptions = {}): Promise<Fak
           if (!opts.admin) return send([404, { message: 'Not Found' }]);
           return send(admin(method, parts.slice(1).join('/'), url.searchParams, body));
         }
+        if (method === 'POST' && parts[3] === 'git' && parts[4] === 'blobs' && parts.length === 5 && takeFailure('blob-post-reset')) {
+          record(0);
+          req.socket.destroy();
+          return;
+        }
         return send(route(method, parts, url.searchParams, req.headers.accept, body));
       } catch (err) {
         if (err instanceof HttpError) return send([err.status, { message: err.message }]);
@@ -737,6 +747,11 @@ export async function startFakeGithub(opts: FakeGithubOptions = {}): Promise<Fak
       }
     });
   });
+  // Ensayo §20: with Node's 5 s keep-alive the fake closed idle connections that a busy client (a test server or this
+  // process at background priority, a 10 MB list) was about to reuse: «fetch failed» / ECONNRESET at random. A long
+  // keep-alive keeps the fake's own failures to the ones a test asks for (failNext; blob-post-reset for that one).
+  server.keepAliveTimeout = 60_000;
+  server.headersTimeout = 65_000;
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);

@@ -161,6 +161,8 @@ test('test mode refuses a TMPDIR that was not made for the run, or paths and val
   assert.match(problems({ HUELLAS_DOC_STORE_MODE: 'On' }).join('\n'), /HUELLAS_DOC_STORE_MODE/);
   assert.deepEqual(problems({ HUELLAS_TEST_PUSH_GAP_MS: '0', HUELLAS_TEST_BALLAST_BYTES: '1048576' }), []);
   assert.match(problems({ HUELLAS_TEST_PUSH_GAP_MS: '1e3' }).join('\n'), /HUELLAS_TEST_PUSH_GAP_MS/);
+  assert.deepEqual(problems({ HUELLAS_TEST_PUSH_RETRY_MS: '2000' }), []);
+  assert.match(problems({ HUELLAS_TEST_PUSH_RETRY_MS: '2s' }).join('\n'), /HUELLAS_TEST_PUSH_RETRY_MS/);
 });
 
 test('launcher env: a .env file can neither switch test mode on nor move the store or the port (J34)', () => {
