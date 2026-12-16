@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T21:54:44.372Z",
+    "updatedAt": "2026-12-16T21:56:05.542Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797458084372",
+      "PROMPTS_RESTORED_AT": "1797458165542",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]",
       "GANCHO_DURACION_SEG": "56",
       "FIELD_CLEARED_AT_rawSunoText": "0",
@@ -5560,7 +5560,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro - Ominous low contrabass tremor and distant muted timpani roll]\n[00:35 Warm Documentary Underscore Below Voice - Rising storm tension in dark cellos and violas as swells build]\n[01:15 Dramatic Turning Point - Urgent rhythmic cello ostinato as the French frigate breaks northeast]\n[01:55 Climax Surge - Deep orchestral low brass, sweeping storm strings, and rolling bodhran percussion as reefs shatter the fleet]\n[02:40 Aftermath Subsiding - Heavy, solemn low strings settling over the grounded store-hulk]\n[02:57 Gentle 3s Fade-Out Outro - Fading quietly into the receding hurricane surf]\n[End - 3:00]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, featuring dark orchestral cellos and violas, deep contrabass, muted timpani rolls, subtle low French horns, and wooden frame percussion, 92 BPM, dramatic, urgent maritime storm intensity.",
         "explanation": "Tras el espacio sin música de 40 segundos (10:18 - 10:58), entra el bloque climático del documental: construye la tensión desde el retraso en el estrecho de Florida y la fuga del Grifón hasta el impacto del huracán del 30 al 31 de julio; termina en 13:58 para abrir un silencio de 50 segundos (13:58 - 14:48) donde el viento y el oleaje en las dunas dominan el amanecer de los náufragos.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_04_The_Night_of_the_Florida_Reefs.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797448556432-5",
