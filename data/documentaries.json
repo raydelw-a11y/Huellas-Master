@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T04:49:35.759Z",
+    "updatedAt": "2026-12-16T05:04:10.198Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797396575759",
+      "PROMPTS_RESTORED_AT": "1797397450198",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]"
     },
     "compiledMasterPrompt": "",
@@ -1725,12 +1725,14 @@
         "videoPrompt": "Clip 21: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a wide establishing shot at eye-level with a slow dolly-in across shimmering afternoon harbor water in Havana toward six weathered Spanish Tierra Firme galleons sitting motionless at anchor beneath limestone ramparts. Smooth fluid-head camera motion, rigid ship hulls and fortress walls, steady blazing tropical light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of humid stillness, faint lapping water against wooden sterns, distant cicadas from shore. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_21_generate_a_video_in_16_9",
         "narrationSegment": "and Cartagena, his six vessels had sat sweltering in the harbor for nearly ten months. Ubilla added a fifth ship by",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "21_Gemini_Create_image_16_9_4K.mp4",
+        "videoSavedAt": 1797397450197
       },
       {
         "id": "clip-22-1797366684976-22",
@@ -1951,12 +1953,14 @@
         "videoPrompt": "Clip 31: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a close-up at low angle with a slow pan across a velvet-lined eighteenth-century jewel casket filled with glowing Colombian emerald rings and gold presentation coins in warm candlelight. Smooth fluid-head camera motion, rigid casket and stationary jewels, steady warm candlelight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed palace room tone, faint crackle of candle flame. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_31_generate_a_video_in_16_9",
         "narrationSegment": "official mints. Archival records also strip away one famous legend. Salvage lore claims Philip V rushed the convoy to deliver a dowry chest called",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "31_gemini_4K.mp4",
+        "videoSavedAt": 1797397450197
       },
       {
         "id": "clip-32-1797366684981-32",
@@ -1987,12 +1991,14 @@
         "videoPrompt": "Clip 33: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a cowboy shot at eye-level with a lateral tracking shot gliding past the 42-year-old British colonial governor in a powdered wig and dark crimson wool coat pressing a heavy brass signet into red sealing wax on a folded intelligence dispatch in a shuttered Jamaican study. Smooth fluid-head camera motion, fixed subject count of 1, rigid mahogany desk, anonymous historical reenactment actor, steady warm candlelight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft press of brass seal into warm wax, scratching quill set down, distant tropical breeze through shutters. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_33_generate_a_video_in_16_9",
         "narrationSegment": "so the Queen's Jewels remain an unverified legend. What did haunt Spanish commanders was foreign espionage. In April 1715, Jamaica's British",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "33_gemini_4K.mp4",
+        "videoSavedAt": 1797397450197
       },
       {
         "id": "clip-34-1797366684981-34",
@@ -2025,12 +2031,14 @@
         "videoPrompt": "Clip 35: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a close-up at eye-level with a slow dolly-in toward the 40-year-old French Royal Navy frigate captain in a dark blue wool coat, white cravat, and black tricorne hat standing alert at the quarterdeck rail watching the Spanish convoy ahead. Smooth fluid-head camera motion, fixed subject count of 1, rigid wooden ship rail, anonymous historical reenactment actor, steady bright sunlight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of flapping French naval pennant, creaking rigging, steady harbor breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_35_generate_a_video_in_16_9",
         "narrationSegment": "leaking the departure date, Spanish authorities detained a French Royal Navy frigate in Havana, the Grifón, commanded by Captain Antoine d'Aire,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "35_gemini_4K.mp4",
+        "videoSavedAt": 1797397450197
       },
       {
         "id": "clip-36-1797366684981-36",
