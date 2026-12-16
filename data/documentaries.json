@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T18:45:56.991Z",
+    "updatedAt": "2026-12-16T18:50:36.039Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797446756991",
+      "PROMPTS_RESTORED_AT": "1797447036039",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]",
       "GANCHO_DURACION_SEG": "56"
     },
@@ -1253,7 +1253,13 @@
         "reviewedUpdatedAt": 1797387830611,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 34,
+        "reframeFocusXEnd": 34,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.59,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (34%)"
       },
       {
         "id": "clip-2-1797366684968-2",
@@ -1276,7 +1282,38 @@
         "reviewedUpdatedAt": 1797387863909,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.7,
+        "reframeReason": "Clip con corte en 5.00 s: plano 1 al 50% y plano 2 al 73% (ventana fija en cada plano, cambia en el corte)",
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 50
+          },
+          {
+            "t": 4.96,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 50
+          },
+          {
+            "t": 5,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 73,
+            "src": 5
+          }
+        ],
+        "frameTransformAt": 1797447032951
       },
       {
         "id": "clip-3-1797366684969-3",
@@ -1299,7 +1336,38 @@
         "reviewedUpdatedAt": 1797390269632,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.73,
+        "reframeReason": "Clip con corte en 3.96 s: plano 1 al 84% y plano 2 al 49% (ventana fija en cada plano, cambia en el corte)",
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 84
+          },
+          {
+            "t": 3.918,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 84
+          },
+          {
+            "t": 3.958,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 49,
+            "src": 3.958
+          }
+        ],
+        "frameTransformAt": 1797447032951
       },
       {
         "id": "clip-4-1797366684969-4",
@@ -1345,7 +1413,38 @@
         "reviewedUpdatedAt": 1797390312101,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 16,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.58,
+        "reframeReason": "Clip con corte en 4.63 s: plano 1 al 16% y plano 2 al 77% (ventana fija en cada plano, cambia en el corte)",
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 16
+          },
+          {
+            "t": 4.585,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 16
+          },
+          {
+            "t": 4.625,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 77,
+            "src": 4.625
+          }
+        ],
+        "frameTransformAt": 1797447032951
       },
       {
         "id": "clip-6-1797366684970-6",
@@ -1368,7 +1467,13 @@
         "reviewedUpdatedAt": 1797390327925,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-7-1797366684970-7",
@@ -1391,7 +1496,13 @@
         "videoAuditStatus": "approved",
         "reviewedUpdatedAt": 1797390810069,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-8-1797366684970-8",
@@ -1426,7 +1537,13 @@
         "reviewedUpdatedAt": 1797390765389,
         "videoDiscardOverriddenAt": 1797390605576,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-9-1797366684970-9",
@@ -1449,7 +1566,13 @@
         "reviewedUpdatedAt": 1797390522015,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-10-1797366684973-10",
@@ -1472,7 +1595,13 @@
         "videoAuditStatus": "approved",
         "reviewedUpdatedAt": 1797391625764,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 78,
+        "reframeFocusXEnd": 24,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.99,
+        "reframeReason": "Paneo dinámico IA (78% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)"
       },
       {
         "id": "clip-11-1797366684974-11",
@@ -1505,7 +1634,13 @@
         "reviewedUpdatedAt": 1797399219253,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-12-1797366684974-12",
@@ -1528,7 +1663,13 @@
         "reviewedUpdatedAt": 1797391640792,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-13-1797366684974-13",
@@ -1579,7 +1720,13 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reviewedUpdatedAt": 1797392169551,
-        "videoDiscardOverriddenAt": 1797391873553
+        "videoDiscardOverriddenAt": 1797391873553,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-15-1797366684975-15",
@@ -1602,7 +1749,13 @@
         "reviewedUpdatedAt": 1797391710986,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-16-1797366684975-16",
@@ -1625,7 +1778,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1797392188209
+        "reviewedUpdatedAt": 1797392188209,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 39,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Paneo dinámico IA (16% → 39%) siguiendo acción/sujeto"
       },
       {
         "id": "clip-17-1797366684975-17",
@@ -1648,7 +1807,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1797392202553
+        "reviewedUpdatedAt": 1797392202553,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-18-1797366684975-18",
@@ -1671,7 +1836,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1797392213215
+        "reviewedUpdatedAt": 1797392213215,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-19-1797366684976-19",
@@ -1694,7 +1865,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1797392229156
+        "reviewedUpdatedAt": 1797392229156,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-20-1797366684976-20",
@@ -1717,7 +1894,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1797392248888
+        "reviewedUpdatedAt": 1797392248888,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-21-1797366684976-21",
@@ -1740,7 +1923,13 @@
         "reviewedUpdatedAt": 1797397500299,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-22-1797366684976-22",
@@ -1763,7 +1952,13 @@
         "reviewedUpdatedAt": 1797393996045,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 82,
+        "reframeFocusXEnd": 82,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.58,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (82%)"
       },
       {
         "id": "clip-23-1797366684977-23",
@@ -1786,7 +1981,13 @@
         "reviewedUpdatedAt": 1797393967925,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-24-1797366684977-24",
@@ -1809,7 +2010,13 @@
         "reviewedUpdatedAt": 1797394012562,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-25-1797366684977-25",
@@ -1832,7 +2039,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1797395710755
+        "reviewedUpdatedAt": 1797395710755,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 22,
+        "reframeFocusXEnd": 22,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (22%)"
       },
       {
         "id": "clip-26-1797366684978-26",
@@ -1855,7 +2068,13 @@
         "reviewedUpdatedAt": 1797394100643,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 63,
+        "reframeFocusXEnd": 63,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (63%)"
       },
       {
         "id": "clip-27-1797366684978-27",
@@ -1878,7 +2097,13 @@
         "reviewedUpdatedAt": 1797394123115,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-28-1797366684979-28",
@@ -1903,7 +2128,13 @@
         "reviewedUpdatedAt": 1797399223368,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 58,
+        "reframeFocusXEnd": 58,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.88,
+        "reframeReason": "Enfoque inteligente IA en objeto principal (58%)"
       },
       {
         "id": "clip-29-1797366684979-29",
@@ -1926,7 +2157,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1797394515176
+        "reviewedUpdatedAt": 1797394515176,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-30-1797366684980-30",
@@ -1949,7 +2186,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1797394535562
+        "reviewedUpdatedAt": 1797394535562,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-31-1797366684980-31",
@@ -1972,7 +2215,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1797398389875
+        "reviewedUpdatedAt": 1797398389875,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-32-1797366684981-32",
@@ -1995,7 +2244,13 @@
         "reviewedUpdatedAt": 1797443478507,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-33-1797366684981-33",
@@ -2018,7 +2273,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1797398952044
+        "reviewedUpdatedAt": 1797398952044,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-34-1797366684981-34",
@@ -2046,7 +2307,13 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reviewedUpdatedAt": 1797398463318,
-        "videoDiscardOverriddenAt": 1797397758838
+        "videoDiscardOverriddenAt": 1797397758838,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-35-1797366684981-35",
@@ -2069,7 +2336,13 @@
         "reviewedUpdatedAt": 1797397639214,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 28,
+        "reframeFocusXEnd": 80,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.97,
+        "reframeReason": "Paneo dinámico IA (28% → 80%) desde sujeto izquierdo hacia escena derecha (Izq → Der)"
       },
       {
         "id": "clip-36-1797366684981-36",
@@ -2092,7 +2365,13 @@
         "reviewedUpdatedAt": 1797443478507,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-37-1797366684982-37",
@@ -2120,7 +2399,13 @@
         "reviewedUpdatedAt": 1797398491414,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-38-1797366684982-38",
@@ -2143,7 +2428,13 @@
         "reviewedUpdatedAt": 1797398505842,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-39-1797366684982-39",
@@ -2166,7 +2457,13 @@
         "reviewedUpdatedAt": 1797398522003,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-40-1797366684982-40",
@@ -2221,7 +2518,13 @@
         "videoSavedAt": 1797399931758,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 16,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.75,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)"
       },
       {
         "id": "clip-42-1797366684983-42",
@@ -2243,7 +2546,13 @@
         "videoSavedAt": 1797399973463,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 16,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.96,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)"
       },
       {
         "id": "clip-43-1797366684983-43",
@@ -2265,7 +2574,13 @@
         "videoSavedAt": 1797399987419,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 34,
+        "reframeFocusXEnd": 71,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.78,
+        "reframeReason": "Paneo dinámico IA (34% → 71%) entre dos sujetos (Izq → Der)"
       },
       {
         "id": "clip-44-1797366684983-44",
@@ -2287,7 +2602,13 @@
         "videoSavedAt": 1797400015448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 16,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.57,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)"
       },
       {
         "id": "clip-45-1797366684984-45",
@@ -2312,7 +2633,13 @@
         "reviewedUpdatedAt": 1797399374723,
         "videoDiscardOverriddenAt": 1797399374723,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-46-1797366684984-46",
@@ -2356,7 +2683,13 @@
         "videoSavedAt": 1797400079730,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-48-1797366684984-48",
@@ -2386,7 +2719,13 @@
         "videoSavedAt": 1797400102923,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 18,
+        "reframeFocusXEnd": 74,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.78,
+        "reframeReason": "Paneo dinámico IA (18% → 74%) entre dos sujetos (Izq → Der)"
       },
       {
         "id": "clip-49-1797366684984-49",
@@ -2433,7 +2772,13 @@
         "videoSavedAt": 1797400142881,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 78,
+        "reframeFocusXEnd": 28,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.82,
+        "reframeReason": "Paneo dinámico IA (78% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)"
       },
       {
         "id": "clip-51-1797366684985-51",
@@ -2455,7 +2800,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 64,
+        "reframeFocusXEnd": 64,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (64%)"
       },
       {
         "id": "clip-52-1797366684985-52",
@@ -2477,7 +2828,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 78,
+        "reframeFocusXEnd": 28,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.82,
+        "reframeReason": "Paneo dinámico IA (78% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)"
       },
       {
         "id": "clip-53-1797366684985-53",
@@ -2499,7 +2856,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-54-1797366684986-54",
@@ -2521,7 +2884,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-55-1797366684986-55",
@@ -2543,7 +2912,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 24,
+        "reframeFocusXEnd": 24,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.99,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (24%)"
       },
       {
         "id": "clip-56-1797366684987-56",
@@ -2578,7 +2953,13 @@
         "videoDiscardOverriddenAt": 1797403219187,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-57-1797366684987-57",
@@ -2600,7 +2981,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-58-1797366684987-58",
@@ -2622,7 +3009,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.71,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)"
       },
       {
         "id": "clip-59-1797366684987-59",
@@ -2644,7 +3037,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 28,
+        "reframeFocusXEnd": 80,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.84,
+        "reframeReason": "Paneo dinámico IA (28% → 80%) desde sujeto izquierdo hacia escena derecha (Izq → Der)"
       },
       {
         "id": "clip-60-1797366684988-60",
@@ -2666,7 +3065,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 26,
+        "reframeFocusXEnd": 26,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.57,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (26%)"
       },
       {
         "id": "clip-61-1797366684988-61",
@@ -2690,7 +3095,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-62-1797366684988-62",
@@ -2712,7 +3123,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 44,
+        "reframeFocusXEnd": 44,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (44%)"
       },
       {
         "id": "clip-63-1797366685008-63",
@@ -2734,7 +3151,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 16,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.97,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)"
       },
       {
         "id": "clip-64-1797366685008-64",
@@ -2756,7 +3179,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 18,
+        "reframeFocusXEnd": 76,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.82,
+        "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)"
       },
       {
         "id": "clip-65-1797366685009-65",
@@ -2778,7 +3207,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 74,
+        "reframeFocusXEnd": 74,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (74%)"
       },
       {
         "id": "clip-66-1797366685009-66",
@@ -2800,7 +3235,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-67-1797366685010-67",
@@ -2822,7 +3263,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 78,
+        "reframeFocusXEnd": 24,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.99,
+        "reframeReason": "Paneo dinámico IA (78% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)"
       },
       {
         "id": "clip-68-1797366685010-68",
@@ -2844,7 +3291,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 26,
+        "reframeFocusXEnd": 26,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.99,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (26%)"
       },
       {
         "id": "clip-69-1797366685010-69",
@@ -2866,7 +3319,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 63,
+        "reframeFocusXEnd": 63,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (63%)"
       },
       {
         "id": "clip-70-1797366685011-70",
@@ -2896,7 +3355,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 72,
+        "reframeFocusXEnd": 72,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (72%)"
       },
       {
         "id": "clip-71-1797366685011-71",
@@ -2918,7 +3383,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 64,
+        "reframeFocusXEnd": 64,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.58,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (64%)"
       },
       {
         "id": "clip-72-1797366685011-72",
@@ -2940,7 +3411,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 18,
+        "reframeFocusXEnd": 76,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.82,
+        "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)"
       },
       {
         "id": "clip-73-1797366685012-73",
@@ -2962,7 +3439,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 16,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.99,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)"
       },
       {
         "id": "clip-74-1797366685012-74",
@@ -2984,7 +3467,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-75-1797366685015-75",
@@ -3004,6 +3493,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "75_gemini_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -3033,7 +3528,13 @@
         "videoDiscardOverriddenAt": 1797417016205,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-77-1797366685016-77",
@@ -3055,7 +3556,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 68,
+        "reframeFocusXEnd": 68,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.85,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (68%)"
       },
       {
         "id": "clip-78-1797366685016-78",
@@ -3077,7 +3584,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 16,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.68,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)"
       },
       {
         "id": "clip-79-1797366685016-79",
@@ -3099,7 +3612,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-80-1797366685017-80",
@@ -3121,7 +3640,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 18,
+        "reframeFocusXEnd": 76,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.99,
+        "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)"
       },
       {
         "id": "clip-81-1797366685017-81",
@@ -3143,7 +3668,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-82-1797366685017-82",
@@ -3165,7 +3696,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 42,
+        "reframeFocusXEnd": 58,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Paneo dinámico IA (42% → 58%) siguiendo acción/sujeto"
       },
       {
         "id": "clip-83-1797366685017-83",
@@ -3200,7 +3737,13 @@
         "videoDiscardOverriddenAt": 1797418472595,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-84-1797366685018-84",
@@ -3222,7 +3765,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-85-1797366685018-85",
@@ -3244,7 +3793,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 16,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.99,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)"
       },
       {
         "id": "clip-86-1797366685019-86",
@@ -3271,7 +3826,13 @@
         "videoDiscardOverriddenAt": 1797418848751,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-87-1797366685019-87",
@@ -3293,7 +3854,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-88-1797366685019-88",
@@ -3315,7 +3882,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-89-1797366685020-89",
@@ -3337,7 +3910,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 22,
+        "reframeFocusXEnd": 72,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.82,
+        "reframeReason": "Paneo dinámico IA (22% → 72%) desde sujeto izquierdo hacia escena derecha (Izq → Der)"
       },
       {
         "id": "clip-90-1797366685020-90",
@@ -3359,7 +3938,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-91-1797366685020-91",
@@ -3381,7 +3966,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 24,
+        "reframeFocusXEnd": 76,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.84,
+        "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)"
       },
       {
         "id": "clip-92-1797366685021-92",
@@ -3403,7 +3994,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 72,
+        "reframeFocusXEnd": 72,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.99,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (72%)"
       },
       {
         "id": "clip-93-1797366685021-93",
@@ -3425,7 +4022,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 29,
+        "reframeFocusXEnd": 29,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.79,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (29%)"
       },
       {
         "id": "clip-94-1797366685022-94",
@@ -3447,7 +4050,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-95-1797366685022-95",
@@ -3469,7 +4078,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 22,
+        "reframeFocusXEnd": 66,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.78,
+        "reframeReason": "Paneo dinámico IA (22% → 66%) entre dos sujetos (Izq → Der)"
       },
       {
         "id": "clip-96-1797366685022-96",
@@ -3491,7 +4106,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 34,
+        "reframeFocusXEnd": 66,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.78,
+        "reframeReason": "Paneo dinámico IA (34% → 66%) entre dos sujetos (Izq → Der)"
       },
       {
         "id": "clip-97-1797366685022-97",
@@ -3515,7 +4136,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-98-1797366685023-98",
@@ -3537,7 +4164,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-99-1797366685023-99",
@@ -3559,7 +4192,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 28,
+        "reframeFocusXEnd": 28,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.65,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (28%)"
       },
       {
         "id": "clip-100-1797366685023-100",
@@ -3581,7 +4220,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 20,
+        "reframeFocusXEnd": 76,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.78,
+        "reframeReason": "Paneo dinámico IA (20% → 76%) entre dos sujetos (Izq → Der)"
       },
       {
         "id": "clip-101-1797366685024-101",
@@ -3603,7 +4248,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 78,
+        "reframeFocusXEnd": 28,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.82,
+        "reframeReason": "Paneo dinámico IA (78% → 28%) desde sujeto derecho hacia escena izquierda (Der → Izq)"
       },
       {
         "id": "clip-102-1797366685024-102",
@@ -3625,7 +4276,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 34,
+        "reframeFocusXEnd": 66,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.78,
+        "reframeReason": "Paneo dinámico IA (34% → 66%) entre dos sujetos (Izq → Der)"
       },
       {
         "id": "clip-103-1797366685024-103",
@@ -3647,7 +4304,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.99,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)"
       },
       {
         "id": "clip-104-1797366685024-104",
@@ -3677,7 +4340,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)"
       },
       {
         "id": "clip-105-1797366685025-105",
@@ -3699,7 +4368,13 @@
         "videoSavedAt": 1797423088448,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.79,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)"
       },
       {
         "id": "clip-106-1797366685025-106",
@@ -3719,6 +4394,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "106_gemini_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 31,
+        "reframeFocusXEnd": 31,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (31%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -3741,6 +4422,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "107_gemini_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -3763,6 +4450,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "108_gemini_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 18,
+        "reframeFocusXEnd": 18,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.62,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (18%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -3792,7 +4485,13 @@
         "videoDiscardOverriddenAt": 1797423949310,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-110-1797366685026-110",
@@ -3812,6 +4511,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "110_gemini_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 24,
+        "reframeFocusXEnd": 76,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.84,
+        "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -3834,6 +4539,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "111_gemini_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 34,
+        "reframeFocusXEnd": 67,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.78,
+        "reframeReason": "Paneo dinámico IA (34% → 67%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -3856,6 +4567,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "112_gemini_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -3893,7 +4610,13 @@
         "videoDiscardOverriddenAt": 1797425056451,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-114-1797366685027-114",
@@ -3913,6 +4636,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "114_gemini_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.67,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -3935,6 +4664,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "115_gemini_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 34,
+        "reframeFocusXEnd": 66,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.78,
+        "reframeReason": "Paneo dinámico IA (34% → 66%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -3957,6 +4692,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "116_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -3979,6 +4720,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "117_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 17,
+        "reframeFocusXEnd": 17,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.86,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (17%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4001,6 +4748,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "118_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 19,
+        "reframeFocusXEnd": 19,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.91,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (19%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4023,6 +4776,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "119_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 18,
+        "reframeFocusXEnd": 72,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.99,
+        "reframeReason": "Paneo dinámico IA (18% → 72%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4045,6 +4804,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "120_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 18,
+        "reframeFocusXEnd": 72,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.82,
+        "reframeReason": "Paneo dinámico IA (18% → 72%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4067,6 +4832,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "121_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 78,
+        "reframeFocusXEnd": 24,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.93,
+        "reframeReason": "Paneo dinámico IA (78% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4089,6 +4860,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "122_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4111,6 +4888,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "123_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 33,
+        "reframeFocusXEnd": 78,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.78,
+        "reframeReason": "Paneo dinámico IA (33% → 78%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4140,7 +4923,13 @@
         "videoDiscardOverriddenAt": 1797427127527,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-125-1797366685032-125",
@@ -4160,6 +4949,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "125_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 65,
+        "reframeFocusXEnd": 65,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (65%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4182,6 +4977,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "126_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4204,6 +5005,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "127_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4226,6 +5033,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "128_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 34,
+        "reframeFocusXEnd": 78,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.98,
+        "reframeReason": "Paneo dinámico IA (34% → 78%) entre dos sujetos (Izq → Der)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4248,6 +5061,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "129_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4270,6 +5089,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "130_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4299,7 +5124,13 @@
         "videoDiscardOverriddenAt": 1797428210525,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-132-1797366685034-132",
@@ -4319,6 +5150,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "132_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 62,
+        "reframeFocusXEnd": 62,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (62%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4341,6 +5178,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "133_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4363,6 +5206,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "134_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4385,6 +5234,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "135_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4407,6 +5262,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "136_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4444,7 +5305,13 @@
         "videoDiscardOverriddenAt": 1797429038255,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-138-1797366685036-138",
@@ -4464,6 +5331,12 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "138_Gemini_Create_photorealistic_image_16_4K.mp4",
         "videoSavedAt": 1797443478507,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 39,
+        "reframeFocusXEnd": 39,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (39%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -4529,7 +5402,13 @@
         "reviewedUpdatedAt": 1797399249578,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       }
     ],
     "capcutRawSrt": "",
