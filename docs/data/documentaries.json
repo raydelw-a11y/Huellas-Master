@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T02:21:18.519Z",
+    "updatedAt": "2026-12-16T02:21:25.650Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797387678519",
+      "PROMPTS_RESTORED_AT": "1797387685650",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]"
     },
     "compiledMasterPrompt": "",
@@ -1240,13 +1240,15 @@
         "videoPrompt": "Clip 01: Generate a video in 16-9 horizontal aspect ratio across 6 seconds showing a medium shot at eye-level with a slow dolly-in toward the 55-year-old Flemish-Spanish nobleman passenger in a burgundy silk coat with lace cuffs and powdered wig pouring crimson wine from a squat green-glass onion bottle into a golden-amber grains goblet beside tax-stamped silver plates inside a sunlit 1715 Spanish galleon stern cabin. Fixed subject count from 0s to 6s, solid non-deforming oak cabin walls, all table props gravity-locked and stationary, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 6s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle glug of wine pouring into golden-amber grains, creaking oak hull timbers, distant lapping harbor water. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_01_generate_a_video_in_16_9",
         "narrationSegment": "(00:08 - 00:08 Sin Voz Narrativa — La voz entra en 00:08)",
         "pauseNotes": "Sin locución en el tramo inicial (00:08 - 00:08)",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Clip 1 (00:08 - 00:08 sin voz en off, duración Flow 6s; la voz narrativa entra en 00:08).",
-        "isStaticBroll": false
+        "isStaticBroll": false,
+        "videoSavedFileName": "01_gemini_4K.mp4",
+        "videoSavedAt": 1797387685650
       },
       {
         "id": "clip-2-1797366684968-2",
@@ -1258,12 +1260,14 @@
         "videoPrompt": "Clip 02: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing first shot, an extreme wide shot at aerial bird's-eye view with a slow pan across the sunlit colonial harbor of Havana in July 1715 where eleven deeply laden Spanish treasure ships and one sleek French frigate rest at anchor beneath coral-limestone fortifications, then a hard cut to a second shot, a close-up at high angle with a slow tilt down inside a sunlit 1715 Spanish galleon stern cabin as a 55-year-old nobleman passenger in burgundy silk cuffs pours dark wine from a squat green-glass onion bottle beside tax-stamped silver plates. Smooth fluid-head camera motion, fixed subject count of 1 in second shot, rigid oak ship interiors, anonymous historical reenactment actor in second shot, steady warm sunlight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 5, each shot one continuous take, with subtle ambient foley of lapping harbor swells and distant gulls, then gentle wine pouring into golden-amber grains glass and creaking oak timbers. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_02_generate_a_video_in_16_9",
         "narrationSegment": "1715, Havana, Cuba. Inside a sweltering wooden hull anchored in the harbor, an elite passenger pours wine from a squat green-glass onion",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "02_gemini_4K.mp4",
+        "videoSavedAt": 1797387685650
       },
       {
         "id": "clip-3-1797366684969-3",
@@ -1275,12 +1279,14 @@
         "videoPrompt": "Clip 03: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing first shot, an insert shot of hands at work at eye-level with a slow dolly-in as the 55-year-old nobleman passenger in burgundy silk cuffs sets a squat green-glass onion bottle beside tax-stamped silver plates, then a hard cut to a second shot, a full ensemble shot at ground-level with a lateral tracking shot inside a dim 1715 Spanish galleon lower gun deck where 4 sun-darkened 28-year-old Spanish common sailors in sweat-soaked coarse linen shirts sit on bare oak planks eating from wooden bowls squeezed between lashed iron cannons and wooden poultry pens. Smooth fluid-head camera motion, fixed subject counts of 1 and 4, rigid oak ship timbers, anonymous historical reenactment actors, steady lighting, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 5, each shot one continuous take, with subtle ambient foley of glass bottle resting on oak, then wooden spoons scraping bowls, muffled clucking of penned poultry, and creaking gun lashings. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_03_generate_a_video_in_16_9",
         "narrationSegment": "bottle beside tax-stamped silver plates, while decks below, common sailors eat from wooden bowls squeezed between gun carriages, penned",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "03_gemini_4K.mp4",
+        "videoSavedAt": 1797387685650
       },
       {
         "id": "clip-4-1797366684969-4",
@@ -1292,12 +1298,14 @@
         "videoPrompt": "Clip 04: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing first shot, a medium shot at low angle with a slow pan past slatted wooden livestock pens and fouled wooden water casks wedged beside lashed iron cannons below decks, then a hard cut to a second shot, a wide establishing shot at high angle with a crane up over sunlit turquoise Caribbean waters outside Havana as eleven deeply laden 1715 Spanish treasure ships unfurl cream canvas sails in formation. Smooth fluid-head camera motion, rigid 3D hulls and oak decking, steady lighting, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 5, each shot one continuous take, with subtle ambient foley of sloshing wooden water casks and muffled hull groans, then brisk trade wind filling heavy canvas sails. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_04_generate_a_video_in_16_9",
         "narrationSegment": "livestock, and fouled water casks. In the next few minutes you will step aboard the 1715 Spanish Treasure Fleet to witness daily life",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "04_gemini_4K.mp4",
+        "videoSavedAt": 1797387685650
       },
       {
         "id": "clip-5-1797366684970-5",
@@ -1309,12 +1317,14 @@
         "videoPrompt": "Clip 05: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing first shot, an extreme wide shot at eye-level with a handheld immersive movement pitching across violent hurricane breakers softly shifting over jagged the adult historical figure in authentic period attire coral reefs under violet-black storm clouds, then a hard cut to a second shot, a cowboy shot at low angle with a lateral tracking shot along a sunlit 1715 the adult historical figure in authentic period attire barrier dune where 5 armed English privateer raiders in weathered wool coats and black tricorne hats march toward ironbound wooden chests beside canvas lean-to shelters. Controlled motion, fixed subject count of 5 in second shot, rigid coastal geometry, anonymous historical reenactment actors in second shot, steady lighting, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 5, each shot one continuous take, with subtle ambient foley of roaring cyclone surf, then crunching boots on dry beach sand and flapping canvas. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_05_generate_a_video_in_16_9",
         "narrationSegment": "inside eleven overloaded floating cities, the hurricane that shattered them off Florida, the peacetime raid that sparked pirate Nassau, and",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "05_gemini_4K.mp4",
+        "videoSavedAt": 1797387685650
       },
       {
         "id": "clip-6-1797366684970-6",
@@ -1326,12 +1336,14 @@
         "videoPrompt": "Clip 06: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing an extreme close-up at ground-level with a slow dolly-out reveal over wet golden the adult historical figure in authentic period attire beach sand as clear sunlit Atlantic surf washes gently across two hammered eighteenth-century silver cobs and a glinting gold escudo. Smooth fluid-head camera motion, rigid shoreline and stationary coins, steady warm daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft hissing Atlantic surf receding over fine sand and tiny shells, gentle coastal breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_06_generate_a_video_in_16_9",
         "narrationSegment": "why those coins still wash ashore today. If you want to keep crossing the threshold of time to live history from within, like this video,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "06_gemini_4K.mp4",
+        "videoSavedAt": 1797387685650
       },
       {
         "id": "clip-7-1797366684970-7",
@@ -1343,12 +1355,14 @@
         "videoPrompt": "Clip 07: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a medium shot at high angle with a slow dolly-in across a quiet antique wooden historian's desk holding rolled parchment scrolls, feathered quill pens, a brass inkpot, and brass dividers in warm afternoon window light. Smooth fluid-head camera motion, rigid oak desk and stationary artifacts, steady golden lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet room tone, faint distant rustle of parchment in a soft draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_07_generate_a_video_in_16_9",
         "narrationSegment": "share it and subscribe. Every story leaves a trace. Here, we follow its trail.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "07_gemini_4K.mp4",
+        "videoSavedAt": 1797387685650
       },
       {
         "id": "clip-8-1797366684970-8",
@@ -3668,8 +3682,8 @@
         "videoPrompt": "",
         "narrationSegment": "trace. Here, we follow its trail.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
@@ -3713,7 +3727,9 @@
           "width": 1690,
           "height": 814,
           "searchTerm": "New Providence Bahamas map 1700s"
-        }
+        },
+        "videoSavedFileName": "139_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1797387685650
       }
     ],
     "capcutRawSrt": "",
