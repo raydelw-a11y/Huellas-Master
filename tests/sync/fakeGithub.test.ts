@@ -254,7 +254,7 @@ test('refs: 404 before the branch exists; PATCH is a fast-forward only (422 «Up
   });
 });
 
-test('failNext hooks: 409/422 refuse without moving the ref, apply-then-502 moves it, blob GET 5xx; times', async () => {
+test('failNext hooks: 409/422 refuse without moving the ref, apply-then-502 moves it, blob GET 5xx, blob POST reset; times', async () => {
   await withFake(async (fake) => {
     const h0 = fake.seed({ 'data/documentaries.json': '[]' });
     const tree0 = (await gh(fake, 'GET', `git/commits/${h0}`)).json.tree.sha;
@@ -274,8 +274,15 @@ test('failNext hooks: 409/422 refuse without moving the ref, apply-then-502 move
     fake.failNext('blob-get-5xx');
     assert.equal((await gh(fake, 'GET', `git/blobs/${blobSha}`, undefined, { Accept: 'application/vnd.github.raw+json' })).status, 502);
     assert.equal((await gh(fake, 'GET', `git/blobs/${blobSha}`, undefined, { Accept: 'application/vnd.github.raw+json' })).status, 200);
+    // blob-post-reset (ensayo §20): no answer, the connection closed — fetch throws «fetch failed», as on a network
+    // failure; logged with status 0, and the next POST works
+    fake.failNext('blob-post-reset');
+    await assert.rejects(gh(fake, 'POST', 'git/blobs', { content: 'x', encoding: 'utf-8' }), /fetch failed/);
+    assert.equal(fake.requests().at(-1)?.status, 0);
+    assert.equal(fake.requests().at(-1)?.path.endsWith('/git/blobs'), true);
+    assert.equal((await gh(fake, 'POST', 'git/blobs', { content: 'x', encoding: 'utf-8' })).status, 201);
     assert.throws(() => fake.failNext('bogus' as any));
-    assert.deepEqual([...FAIL_KINDS].sort(), ['blob-get-5xx', 'patch-409', 'patch-422', 'patch-apply-then-502']);
+    assert.deepEqual([...FAIL_KINDS].sort(), ['blob-get-5xx', 'blob-post-reset', 'patch-409', 'patch-422', 'patch-apply-then-502']);
   });
 });
 
