@@ -42,6 +42,13 @@ const applyRules = (text: string, rules: Rule[]): string =>
 // 1. Universal on-screen text (new documentaries, any language)
 // ---------------------------------------------------------------------------------------------------------------
 
+/**
+ * Universal text of a THUMBNAIL: letters and digits only. Arrows, crosses, ticks and question marks are left out:
+ * the image model draws them thin and they do not read at thumbnail size (user decision, 12/16/2026).
+ */
+export const THUMBNAIL_UNIVERSAL_TEXT_RULE =
+  'it must read the same in every language: ONLY proper names (people, places, ships, empires), years, numbers and acronyms, written with plain letters and digits; dates as a year or a month abbreviation plus year (e.g., "1513", "SEPT 2001"), thousands as "50 000" or "50K" (never with an ambiguous dot or comma); a currency sign is allowed only glued to its figure ("$14M"); ZERO common words in any language and ZERO symbols: NO arrows ("→"), NO crosses or ticks ("✗", "×", "✓"), NO question or exclamation marks, NO percent sign standing alone';
+
 /** Etapa 3 order: what a thumbnail hook is when the option carries text (classic documentaries, in Spanish). */
 export const THUMBNAIL_TEXT_HOOK_RULE =
   'a DISTINCT Curiosity-Gap hook in UPPERCASE SPANISH (a different one in each option; 2 to 4 words across 1 or 2 lines separated by " / ", specific to THIS documentary and NEVER repeating the video title).';
@@ -52,7 +59,7 @@ export const THUMBNAIL_TEXT_PLACEHOLDER =
 const NEUTRAL_THUMBNAIL_RULES: Rule[] = [
   [
     THUMBNAIL_TEXT_HOOK_RULE,
-    `a DISTINCT UNIVERSAL hook in UPPERCASE (a different one in each option; 1 to 4 tokens across 1 or 2 lines separated by " / ", specific to THIS documentary and NEVER the video title). UNIVERSAL means ${UNIVERSAL_SCREEN_TEXT_RULE}. It must be understood by a viewer of ANY language AND still raise a question by itself: NEVER a bare number or a bare percentage (a lone "2 500?" or "96% → 0%" tells nobody what it counts). Tie every figure to a proper name, a year or a symbol that says what it is about (e.g., "FLORIDA 1715 → ?", "TITANIC / 1912 ?", "$14 000 000 → $0", "HAVANA → ✗"). If no universal text does that for an option, that option is NONE.`,
+    `a DISTINCT UNIVERSAL hook in UPPERCASE (a different one in each option; 1 to 4 tokens across 1 or 2 lines separated by " / ", specific to THIS documentary and NEVER the video title). UNIVERSAL means ${THUMBNAIL_UNIVERSAL_TEXT_RULE}. It must be understood by a viewer of ANY language AND still raise a question by itself: NEVER a bare number or a bare percentage (a lone "2 500" tells nobody what it counts). Tie every figure to a proper name or a year that says what it is about (e.g., "FLORIDA 1715", "TITANIC / 1912", "HAVANA / 11 SHIPS" is FORBIDDEN because SHIPS is a common word, so write "HAVANA / JUL 1715"). If no universal text does that for an option, that option is NONE.`,
   ],
   ['MANDATORY to use these exact Spanish lines across all 6 options', 'MANDATORY to use these exact lines across all 6 options'],
   [
@@ -62,7 +69,7 @@ const NEUTRAL_THUMBNAIL_RULES: Rule[] = [
   ["Include that option's Spanish overlay text using verbatim:", "Include that option's universal overlay text using verbatim:"],
   [
     THUMBNAIL_TEXT_PLACEHOLDER,
-    '<UNIVERSAL UPPERCASE TEXT: a figure tied to a proper name, year or symbol, 1 to 4 tokens (use " / " if 2 lines), or exactly NONE when this option carries no text>',
+    '<UNIVERSAL UPPERCASE TEXT: proper names, years and figures only, NO symbols or arrows or question marks, 1 to 4 tokens (use " / " if 2 lines), or exactly NONE when this option carries no text>',
   ],
 ];
 

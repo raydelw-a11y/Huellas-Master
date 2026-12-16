@@ -78,6 +78,7 @@ import { isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from './
 import {
   BRAND_SAFETY_LEXICAL_RULE_ENGLISH_DOC,
   UNIVERSAL_SCREEN_TEXT_RULE,
+  THUMBNAIL_UNIVERSAL_TEXT_RULE,
   localizeStagePromptToEnglish,
   neutralizeScreenTextInPrompt,
   THUMBNAIL_TEXT_HOOK_RULE,
@@ -5178,7 +5179,7 @@ ${(doc.voiceoverScript || doc.deepResearchResult || doc.deepResearchPrompt || do
 """
 
 Applying the CURIOSITY GAP principle and 13-millisecond visual processing:
-Generate EXACTLY 3 magnetic ON-SCREEN OVERLAY TEXT options for the thumbnail based 100% on the REAL Script above, in UPPERCASE, 1 to 3 tokens each, ZERO exclamation marks. YouTube dubs this video into many languages, so the text must be UNIVERSAL: ${UNIVERSAL_SCREEN_TEXT_RULE} (e.g., "1928", "2 996", "TITANIC 1912", "$0"). Each option must:
+Generate EXACTLY 3 magnetic ON-SCREEN OVERLAY TEXT options for the thumbnail based 100% on the REAL Script above, in UPPERCASE, 1 to 3 tokens each, ZERO exclamation marks. YouTube dubs this video into many languages, so the text must be UNIVERSAL: ${THUMBNAIL_UNIVERSAL_TEXT_RULE} (e.g., "TITANIC 1912", "HAVANA / JUL 1715", "NASSAU 1716"; never a bare number). Each option must:
 1. Trigger an immediate open question in the viewer's mind without giving away the answer.
 2. Complement the video title WITHOUT repeating it.
 3. Be instantly legible in 13 milliseconds on a mobile screen.
