@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 45) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 45;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 46) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 46;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -4370,10 +4370,13 @@
         }
         return;
       }
-      // an answer in words and no picture (a refusal, Gemini's usage limit): finished once it stops changing
+      // an answer in words and no picture (a refusal, Gemini's usage limit): only once Gemini shows its copy/like bar
+      // under it (while the picture is drawn the answer holds just the thought's title and «Gemini said», and Gemini
+      // does not count as generating: 12/15/2026, clip 21 was taken for a refusal after 20 s)
       const answers = getModelResponseElements();
       const last = answers.length ? answers[answers.length - 1] : null;
       const text = last ? String(last.innerText || '').replace(/\s+/g, ' ').trim() : '';
+      const words = text.replace(/\b(?:Gemini said|Gemini dijo|Show thinking|Mostrar razonamiento|Edit|Editar)\b/gi, ' ').replace(/\s+/g, ' ').trim();
       if (text !== lastText) {
         lastText = text;
         lastChangeAt = now;
@@ -4381,10 +4384,12 @@
       if (
         !pick &&
         !generating &&
-        text.length > 40 &&
-        now - lastChangeAt > 12000 &&
-        now - startedAt > 20000 &&
-        !(last && hasPendingImageGenerationInResponse(last))
+        last &&
+        hasResponseFooterActionBar(last) &&
+        !hasPendingImageGenerationInResponse(last) &&
+        words.length > 60 &&
+        now - lastChangeAt > 15000 &&
+        now - startedAt > 45000
       ) {
         end(
           { ok: false, error: text.slice(0, 400), rateLimited: VIDEO_LIMIT_RE.test(text) },

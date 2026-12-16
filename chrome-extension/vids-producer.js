@@ -157,11 +157,14 @@ function huellasVidsPage(q) {
   const label = (e) => String(e.getAttribute('aria-label') || '').trim();
   const text = (e) => String(e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
   const box = () => Array.from(document.querySelectorAll('[role=textbox][contenteditable=true]')).find((e) => /^Add your image|describe/i.test(label(e)) && vis(e));
+  // the panel: the first tall container above the prompt box that also holds the Create / Edit / Animate / Extend
+  // tabs (its «AI video clip» title sits elsewhere: 12/15/2026, the first live order found no «Add image»)
   const panel = () => {
     let e = box();
-    for (let i = 0; i < 14 && e; i++, e = e.parentElement) if (/AI video clip/i.test(text(e).slice(0, 400)) && e.getBoundingClientRect().height > 300) return e;
-    const b = box();
-    return b ? b.parentElement && b.parentElement.parentElement && b.parentElement.parentElement.parentElement : null;
+    for (let i = 0; i < 25 && e; i++, e = e.parentElement) {
+      if (e.getBoundingClientRect().height >= 450 && e.querySelector('[role=tab]')) return e;
+    }
+    return null;
   };
   const buttons = (root) => Array.from((root || document).querySelectorAll('button,[role=button],[role=tab],[role=menuitem],[role=menuitemradio],[role=radio],[role=option]')).filter(vis);
   const panelVideos = () => {
@@ -209,7 +212,7 @@ function huellasVidsPage(q) {
     case 'find': {
       // q.by: 'label' (exact aria-label), 'labelStart', 'text' (exact text), 'textRe' (regex on text or label); q.role
       const re = q.re ? new RegExp(q.re, 'i') : null;
-      const scope = q.inDialog ? dialog() : q.inPanel ? panel() : document;
+      const scope = q.inDialog ? dialog() : q.inPanel ? panel() || document : document;
       if (!scope) return null;
       const list = buttons(scope).filter((e) => !q.role || e.getAttribute('role') === q.role);
       const hit = list.find((e) =>
@@ -296,6 +299,14 @@ function huellasVidsPage(q) {
       // the Drive / Photos / Upload card of «Add image» (open: all three shown)
       const names = buttons().map((e) => text(e));
       return ['Drive', 'Photos', 'Upload'].every((n) => names.includes(n));
+    }
+    case 'onCanvas': {
+      // the clip playing in the editor's canvas (left of the panel): it is in a scene of the timeline
+      const p = panel();
+      const left = p ? p.getBoundingClientRect().x - 5 : window.innerWidth * 0.55;
+      return Array.from(document.querySelectorAll('video')).some(
+        (v) => String(v.currentSrc || v.src) === q.src && v.getBoundingClientRect().x < left && v.getBoundingClientRect().width > 20
+      );
     }
     case 'insertNewScene': {
       const b = buttons().find((e) => /insert in new scene/i.test(text(e)) || /insert in new scene/i.test(label(e)));
@@ -640,11 +651,16 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       if (!ins || ins.replace) step('insert-missing', { replace: Boolean(ins && ins.replace) });
       if (ins && !ins.replace) {
         await huellasVidsClickAt(tabId, ins.x, ins.y);
-        const scene = await huellasVidsWaitFor(tabId, { op: 'insertNewScene' }, 6000);
-        if (scene) {
-          await huellasVidsClickAt(tabId, scene.x, scene.y);
-          inserted = true;
-          await sleep(1500);
+        // with other scenes Vids asks «Insert in new scene»; a new document's empty first scene takes it at once
+        const until = Date.now() + 8000;
+        while (!inserted && Date.now() < until) {
+          await sleep(700);
+          const scene = await huellasVidsEval(tabId, huellasVidsPage, { op: 'insertNewScene' }).catch(() => null);
+          if (scene) {
+            await huellasVidsClickAt(tabId, scene.x, scene.y);
+            await sleep(1500);
+          }
+          if (scene || (await huellasVidsEval(tabId, huellasVidsPage, { op: 'onCanvas', src: video.src }).catch(() => false))) inserted = true;
         }
       }
     } catch {}

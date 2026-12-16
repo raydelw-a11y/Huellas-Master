@@ -94,7 +94,7 @@ const MAX_VIDEO_ATTEMPTS = 3;
 // What the user learned on the Video 35 test (12/15/2026): objects change, vanish or multiply, above all the ones a
 // person handles. Every video order carries this.
 const VIDEO_STABILITY_RULES =
-  'Object permanence: no object appears, disappears, changes shape, melts, bends or duplicates at any moment; every object keeps its exact shape, size, position and number from the first frame to the last. Nothing changes state during the clip: ignore any instruction to unfurl, raise, open, close, light, fill, pour or reveal something — show it already in its final state from the first frame (sails already fully set and filled with wind, chests already open, cups already full, fires already burning); only the camera, water, smoke, light and people move. A person never lifts, pours, opens or waves an object: when the action involves one (a bottle, a cup, a document, a tool), the hand rests on it and lets go, and the object never moves. Keep exactly the number of people described and their described posture; everyone visible in the opening frame stays fully visible for the whole clip — nobody walks or climbs out of the frame, is hidden behind something or vanishes, and nobody new enters; add no tables, chairs or furniture the prompt does not mention. Camera: stay inside the framing of the opening frame — no pan, sideways tracking, crane or pull-back that reveals areas not visible in the opening frame, even if the prompt asks for one (objects melt or vanish there); use a locked-off tripod camera instead (a very slow, subtle dolly-in only when no group of people is in the frame: with a group, a camera move makes new people appear). Hands keep five fingers. No on-screen text, captions or subtitles.';
+  'Object permanence: no object appears, disappears, changes shape, melts, bends or duplicates at any moment; every object keeps its exact shape, size, position and number from the first frame to the last. Nothing changes state during the clip: ignore any instruction to unfurl, raise, open, close, light, fill, pour or reveal something — show it already in its final state from the first frame (sails already fully set and filled with wind, chests already open, cups already full, fires already burning); only the camera, water, smoke, light and people move. A person never lifts, pours, opens or waves an object: when the action involves one (a bottle, a cup, a document, a tool), the hand rests on it and lets go, and the object never moves. Keep exactly the number of people described and their described posture; everyone visible in the opening frame stays fully visible for the whole clip — nobody walks or climbs out of the frame, is hidden behind something or vanishes, and nobody new enters; add no tables, chairs or furniture the prompt does not mention. Camera: stay inside the framing of the opening frame — no pan, sideways tracking, crane or pull-back that reveals areas not visible in the opening frame, even if the prompt asks for one (objects melt or vanish there); use a completely static locked-off tripod camera that never moves or zooms instead (a very slow, subtle dolly-in of only a few centimeters only when no group of people is in the frame: with a group, a camera move makes new people appear). The camera never zooms in and then back out. Hands keep five fingers. No on-screen text, captions or subtitles.';
 const LIMIT_RE =
   /\b(limits?|limited|quota|too many requests|a lot of requests|try again (?:later|tomorrow)|reached your|l[ií]mites?|demasiadas solicitudes|muchas solicitudes|vuelve a intentarlo (?:m[aá]s tarde|ma[nñ]ana))\b|\(1155\)/i;
 // Gemini makes one video at a time: an order sent while an earlier one still runs (after a stop or a timeout) is
@@ -142,8 +142,19 @@ export function tagsInPrompt(raw: string): string[] {
 }
 const humanName = (tag: string) => tag.replace(/^@/, '').replace(/_/g, ' ').trim();
 
+// A clip redone outside the job (by hand, in Flow or Vids): its old states and review no longer describe the folder
+function staleState(st: ClipJobState | undefined, files: string[], n: number): boolean {
+  if (!st) return false;
+  const v = clipVideoOf(files, n);
+  if (!v) return false;
+  const known = st.review?.videoFile || st.videoFile || '';
+  return v !== known;
+}
+
 function slugFor(clip: any): string {
   const base = cleanFlowPrompt(clip?.imagePrompt || clip?.videoPrompt || '')
+    // the stage's opening formula says nothing of the scene («Create an image in 16-9 horizontal aspect ratio the Havana…»)
+    .replace(/^(?:create|generate) an? (?:image|video) in 16[-:]9 (?:horizontal )?(?:aspect ratio)?\s*(?:across \d+ seconds\s*)?(?:showing\s+|of\s+)?(?:the\s+)?/i, '')
     .replace(/^create (?:an? )?(?:cinematic )?(?:\d+-second )?(?:image|video) (?:of|showing)\s+/i, '')
     .replace(/@/g, '');
   const words = base
@@ -509,7 +520,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const body = cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt).replace(/@/g, '');
     // Omni sometimes cuts and starts the shot again halfway (Video 35, clips 22 and 23): one take unless the prompt
     // asks for two shots on purpose
-    const oneTake = /\b(two shots|second shot|hard cut|cuts? to|shot 2)\b/i.test(body) ? '' : ' Single continuous take: no cuts, no jump back, no restart.';
+    const oneTake = /\b(two shots|second shot|hard cut|cuts? to|shot 2)\b/i.test(body) ? '' : ' Single continuous take: no cuts, no jump back, no zoom out, no restart, no loop.';
     return `Animate the attached image: it is the exact opening frame of this ${seconds}-second video, with the same composition, people, costumes, objects and lighting. ${body}${exactCountLine(body)}${oneTake} ${VIDEO_STABILITY_RULES}`;
   };
   const videoPromptFor = (clip: any, attached: Array<{ tag: string }>) => {
@@ -630,8 +641,23 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     // Checked (a real MP4 / picture) and saved with the extension of what it is
     const saveChecked = async (subFolder: string, baseName: string, dataUrl: string, kind: 'video' | 'image') => {
       const m = String(dataUrl || '').match(/^data:([^,]*?);base64,(.+)$/s);
-      const mime = m ? m[1].split(';')[0].trim().toLowerCase() : '';
-      const clean = m ? `data:${mime || (kind === 'video' ? 'video/mp4' : 'image/png')};base64,${m[2]}` : '';
+      let mime = m ? m[1].split(';')[0].trim().toLowerCase() : '';
+      let clean = m ? `data:${mime || (kind === 'video' ? 'video/mp4' : 'image/png')};base64,${m[2]}` : '';
+      // Gemini's pictures may come as WebP: kept as JPG like every other picture of the folder (Vids, the editor)
+      if (kind === 'image' && mime === 'image/webp' && m) {
+        try {
+          const tmpDir = path.join(dir, 'webp-tmp');
+          fs.mkdirSync(tmpDir, { recursive: true });
+          const stem = path.join(tmpDir, `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+          fs.writeFileSync(`${stem}.webp`, Buffer.from(m[2], 'base64'));
+          const r = await run(deps.ffmpegPath(), ['-hide_banner', '-nostdin', '-y', '-i', `${stem}.webp`, '-q:v', '2', `${stem}.jpg`]);
+          if (r.code === 0 && fs.existsSync(`${stem}.jpg`) && fs.statSync(`${stem}.jpg`).size > 20000) {
+            mime = 'image/jpeg';
+            clean = `data:image/jpeg;base64,${fs.readFileSync(`${stem}.jpg`).toString('base64')}`;
+          }
+          for (const f of [`${stem}.webp`, `${stem}.jpg`]) fs.rmSync(f, { force: true });
+        } catch {}
+      }
       const bad = checkMedia(clean, kind);
       if (bad) throw new Error(bad);
       const ext = kind === 'video' ? '.mp4' : mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
@@ -1056,7 +1082,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           say(job, '⏹️ Parado. Pulsa «Retomar» para seguir donde se quedó.');
         } else if (job.phase !== 'limit') {
           job.phase = 'done';
-          const states = Object.values(job.clips);
+          let filesNow: string[] = [];
+          try {
+            const d = findDoc(job.docId);
+            const r = d ? deps.resolveDocFolder(d) : '';
+            filesNow = r ? listDir(path.join(r, '05_Clips_Video')) : [];
+          } catch {}
+          const states = Object.values(job.clips).filter((c) => !staleState(c, filesNow, c.n));
           const withProblems = states.filter((c) => c.image === 'error' || c.video === 'error' || c.review?.verdict === 'bad').length;
           const toDecide = states.filter((c) => c.review?.verdict === 'warn').length;
           const refsFailed = Object.values(job.refs).filter((r) => r.status === 'error').length;
@@ -1106,7 +1138,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       .sort((a: any, b: any) => Number(a.clipNumber) - Number(b.clipNumber))
       .map((c: any) => {
         const n = Number(c.clipNumber);
-        const st = job.clips[String(n)];
+        const raw = job.clips[String(n)];
+        const st = staleState(raw, clipFiles, n) ? undefined : raw;
         return {
           n,
           broll: Boolean(c.isStaticBroll),
