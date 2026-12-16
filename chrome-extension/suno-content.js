@@ -7,8 +7,8 @@
 
 (function () {
   // A newer copy replaces the one already running in an open tab (raise it with every change, as with Gemini's)
-  if (window.__HUELLAS_SUNO_SCRIPT_VERSION__ === 4) return;
-  window.__HUELLAS_SUNO_SCRIPT_VERSION__ = 4;
+  if (window.__HUELLAS_SUNO_SCRIPT_VERSION__ === 5) return;
+  window.__HUELLAS_SUNO_SCRIPT_VERSION__ = 5;
   window.__HUELLAS_SUNO_CONTENT_LOADED__ = true;
 
   const isFlowMusicSite = () => {
@@ -1260,6 +1260,58 @@
     return null;
   }
 
+  // Length of a finished song row, from its play button («2:58»), in seconds (NaN if not shown)
+  function sunoRowSeconds(row) {
+    const btn = Array.from((row && row.querySelectorAll('[role="button"]')) || []).find(
+      (b) => /^Play /.test(b.getAttribute('aria-label') || '') && /^\d{1,2}:\d{2}$/.test((b.innerText || '').trim())
+    );
+    if (!btn) return NaN;
+    const [m, sec] = (btn.innerText || '').trim().split(':').map(Number);
+    return m * 60 + sec;
+  }
+
+  // Suno's v6.1 (its default since 12/14/2026) does not keep the Duration of More Options: its songs came out 10 s
+  // to 1 min short (Video 35: 3:00 → 2:08, 2:30 → 1:28), while every v6 song matched it within 1-2 s (Videos 15, 16,
+  // 32-34, Ep. 13-14). The songs are made with v6. Returns true when the model button shows it.
+  const SUNO_SONG_MODEL = 'v6';
+  async function sunoEnsureModel(want, alive) {
+    const modelBtn = () =>
+      Array.from(document.querySelectorAll('button[aria-label$=" Model"]')).find((b) =>
+        /^v\d/i.test(b.getAttribute('aria-label') || '')
+      ) || null;
+    const current = () =>
+      String((modelBtn() && modelBtn().getAttribute('aria-label')) || '')
+        .replace(/\s+Model$/i, '')
+        .trim()
+        .toLowerCase();
+    if (current() === want) return true;
+    const btn = modelBtn();
+    if (!btn) return false;
+    btn.click();
+    const row = await musicWaitFor(
+      () =>
+        Array.from(document.querySelectorAll('[role="dialog"] [role="row"]')).find(
+          (r) => String((r.innerText || '').trim().split('\n')[0] || '').trim().toLowerCase() === want
+        ),
+      6000,
+      250,
+      alive
+    );
+    if (row) {
+      row.click();
+      await musicWaitFor(() => current() === want, 4000, 250, alive);
+    }
+    // The model list must not stay open over the form
+    const stillOpen = Array.from(document.querySelectorAll('[role="dialog"]')).some(
+      (d) => musicIsVisible(d) && /ALL MODELS/i.test(d.innerText || '')
+    );
+    if (stillOpen) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+      await musicSleep(300);
+    }
+    return current() === want;
+  }
+
   function sunoRowIsDone(row) {
     return Array.from(row.querySelectorAll('[role="button"]')).some(
       (b) => /^Play /.test(b.getAttribute('aria-label') || '') && /^\d{1,2}:\d{2}$/.test((b.innerText || '').trim())
@@ -1940,6 +1992,16 @@
       }
     }
 
+    // 5.5 Model v6: it keeps the Duration (v6.1 makes the songs shorter)
+    if (!(await sunoEnsureModel(SUNO_SONG_MODEL, alive))) {
+      if (!alive()) return;
+      reportStatus(
+        'WORKING',
+        `🎵 ${label}: no pude elegir el modelo ${SUNO_SONG_MODEL} en Suno; sigo con el que tiene (la canción puede salir más corta).`,
+        { trackNumber: trackNum }
+      );
+    }
+
     // 6. Song Title (identifica sin ambigüedad las 2 versiones nuevas)
     const titleInput = document.querySelector('input[placeholder="Song Title (Optional)"]');
     if (titleInput) {
@@ -2001,7 +2063,24 @@
 
     // 9. Suno limits direct downloads: the first version goes to Suno Studio and is exported there as a STUDIO song,
     //    which is already unlocked and downloads without using the monthly count (only a STUDIO song is downloaded as is)
-    const first = doneRows[0];
+    let first = doneRows[0];
+    {
+      const [dm, ds] = (durationLabel || '').split(':').map((x) => Number(x) || 0);
+      const wantSec = durationLabel ? dm * 60 + ds : 0;
+      const plain = doneRows.filter((x) => !sunoRowIsStudio(x.row) && Number.isFinite(sunoRowSeconds(x.row)));
+      if (wantSec > 0 && plain.length > 1) {
+        first = plain
+          .slice()
+          .sort((x, y) => Math.abs(sunoRowSeconds(x.row) - wantSec) - Math.abs(sunoRowSeconds(y.row) - wantSec))[0];
+      }
+      if (wantSec > 0) {
+        sunoDebugLog('suno:version-picked', {
+          want: wantSec,
+          versions: doneRows.map((x) => sunoRowSeconds(x.row)),
+          picked: sunoRowSeconds(first.row),
+        });
+      }
+    }
     const ctx = { trackNum, label, trackTitle: msg.trackTitle || '', songTitle, alive };
     if (sunoRowIsStudio(first.row)) {
       return sunoDownloadRowMp3(first.row, first.id, ctx);
