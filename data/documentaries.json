@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T06:04:25.397Z",
+    "updatedAt": "2026-12-16T06:04:30.280Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797401065397",
+      "PROMPTS_RESTORED_AT": "1797401070280",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]"
     },
     "compiledMasterPrompt": "",
@@ -2155,7 +2155,7 @@
         "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "",
         "videoSavedFileName": "39_gemini_4K.mp4",
         "videoSavedAt": 1797398228143,
         "reviewedUpdatedAt": 1797398522003,
@@ -2178,7 +2178,7 @@
         "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "",
         "videoSavedFileName": "40_gemini_4K.mp4",
         "videoSavedAt": 1797398256089,
         "reviewedUpdatedAt": 1797398537396,
@@ -2201,7 +2201,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "",
         "videoSavedFileName": "41_gemini_4K.mp4",
         "videoSavedAt": 1797399931758,
         "videoAuditStatus": "approved"
@@ -2221,7 +2221,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "",
         "videoSavedFileName": "42_gemini_4K.mp4",
         "videoSavedAt": 1797399973463,
         "videoAuditStatus": "approved"
@@ -2241,7 +2241,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "",
         "videoSavedFileName": "43_gemini_4K.mp4",
         "videoSavedAt": 1797399987419,
         "videoAuditStatus": "approved"
@@ -2261,7 +2261,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "",
         "videoSavedFileName": "44_gemini_4K.mp4",
         "videoSavedAt": 1797400015448,
         "videoAuditStatus": "approved"
@@ -2309,7 +2309,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "",
         "videoSavedFileName": "46_gemini_4K.mp4",
         "videoSavedAt": 1797400064447,
         "videoAuditStatus": "approved"
@@ -2329,7 +2329,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "",
         "videoSavedFileName": "47_gemini_4K.mp4",
         "videoSavedAt": 1797400079730,
         "videoAuditStatus": "approved"
@@ -2379,7 +2379,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "",
         "videoSavedFileName": "49_gemini_4K.mp4",
         "videoSavedAt": 1797400127459,
         "videoAuditStatus": "approved"
@@ -2399,7 +2399,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "",
         "videoSavedFileName": "50_gemini_4K.mp4",
         "videoSavedAt": 1797400142881,
         "videoAuditStatus": "approved"
