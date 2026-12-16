@@ -330,7 +330,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '06:18 PM - 12/16/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '06:33 PM - 12/16/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -590,18 +590,37 @@ function isSameClipVideoFile(a?: string | null, b?: string | null): boolean {
 
 /** YouTube rechaza títulos de más de 100 caracteres: recorta el gancho (no el sufijo) por una frontera natural. */
 const YOUTUBE_TITLE_MAX_CHARS = 100;
+/**
+ * A title line of Etapa 9. When the thumbnails were attached to the order, Gemini writes one title for each and
+ * the line is stored as "B: <title>" (the letter is the thumbnail option of Etapa 3 it was written for).
+ */
+function splitStage9TitleLine(rawLine: string): { option: ThumbnailOptionId | ''; title: string } {
+  const cleaned = String(rawLine || '')
+    .replace(/^\s*(?:(?:Opci[oó]n|Option)\s*\d+\s*[:.-]?|\d+\s*[.)-]|[-•*])\s*/i, '')
+    .trim();
+  const m = cleaned.match(/^(?:(?:miniatura|thumbnail)\s*)?([A-F])\s*:\s+(.+)$/i);
+  const option = m ? normalizeThumbnailOptionId(m[1]) : '';
+  const title = (m ? m[2] : cleaned).replace(/^["«“]+|["»”]+$/g, '').trim();
+  return { option, title };
+}
+
 /** The title options Gemini delivered in Etapa 9 (up to 6; 3 of them go to YouTube's A/B test). */
 function getStage9TitleOptions(doc?: DocumentaryProject | null): string[] {
   return String(doc?.promptConfig?.STAGE9_TITLE_OPTIONS || '')
     .split(/\r?\n/)
-    .map((l) =>
-      l
-        .replace(/^\s*(?:(?:Opci[oó]n|Option)\s*\d+\s*[:.-]?|\d+\s*[.)-]|[-•*])\s*/i, '')
-        .replace(/^["«“]+|["»”]+$/g, '')
-        .trim()
-    )
+    .map((l) => splitStage9TitleLine(l).title)
     .filter((l) => l.length >= 18)
     .slice(0, 6);
+}
+
+/** Thumbnail option (A–F) → the title Gemini wrote looking at that thumbnail (as shown in the lists). */
+function getStage9TitleByThumbnail(doc?: DocumentaryProject | null): Partial<Record<ThumbnailOptionId, string>> {
+  const out: Partial<Record<ThumbnailOptionId, string>> = {};
+  for (const line of String(doc?.promptConfig?.STAGE9_TITLE_OPTIONS || '').split(/\r?\n/)) {
+    const { option, title } = splitStage9TitleLine(line);
+    if (option && title.length >= 18 && !out[option]) out[option] = fitYoutubeTitle(title);
+  }
+  return out;
 }
 
 function fitYoutubeTitle(title: string): string {
@@ -7398,14 +7417,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         .replace(/^```(?:text|plaintext|markdown)?\s*\n?/i, '')
         .replace(/\n?```\s*$/i, '')
         .split(/\r?\n/)
-        .map((l) =>
-          l
-            .replace(/^\s*(?:(?:Opci[oó]n|Option)\s*\d+\s*[:.-]?|\d+\s*[.)-]|[-•*])\s*/i, '')
-            .replace(/^["«“]+|["»”]+$/g, '')
-            .trim()
-        )
-        .filter((l) => l.length >= 18 && !/^(?:aqu[ií]\s+tienes|t[ií]tulos\s+sugeridos)/i.test(l))
-        .map((l) => fitYoutubeTitle(l))
+        .map((l) => splitStage9TitleLine(l))
+        .filter(({ title }) => title.length >= 18 && !/^(?:aqu[ií]\s+tienes|t[ií]tulos\s+sugeridos)/i.test(title))
+        // A title written for one thumbnail keeps its letter ("B: <title>")
+        .map(({ option, title }) => `${option ? `${option}: ` : ''}${fitYoutubeTitle(title)}`)
         .slice(0, 6);
 
       if (cleanedLines.length > 0) {
@@ -16199,7 +16214,23 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         ? stage8PreparedDoc
         : enrichedCurrentDoc;
 
-    const promptText = buildStagePromptText(stageNum, docForPayload, aiCustomInstruction);
+    // Etapa 9 titles: when Etapa 3 already has thumbnails, they travel with the order (prepared by requestTitleOptions)
+    const titleThumbs =
+      stageNum === 115 && stage115ThumbAttachRef.current?.docId === currentDoc.id
+        ? stage115ThumbAttachRef.current.items
+        : [];
+    stage115ThumbAttachRef.current = null;
+    const docForPrompt =
+      titleThumbs.length > 0
+        ? ({
+            ...docForPayload,
+            promptConfig: {
+              ...(docForPayload.promptConfig || {}),
+              STAGE9_TITLE_THUMBNAIL_OPTIONS: titleThumbs.map((t) => t.option).join(','),
+            },
+          } as DocumentaryProject)
+        : docForPayload;
+    const promptText = buildStagePromptText(stageNum, docForPrompt, aiCustomInstruction);
     navigator.clipboard.writeText(promptText).catch(() => {});
 
     // When starting research in Stage 1 (Parte 1 or Parte 2), automatically paste the compiled prompt into its text box and persist the selected library video!
@@ -16474,6 +16505,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       notebookName: 'Huellas de la Humanidad',
       prompt: promptText,
       stageNumber: stageNum,
+      ...(titleThumbs.length > 0 ? { attachPaths: titleThumbs.map((t) => t.path) } : {}),
       ...(stage8ExpectedClipCount > 0 ? { expectedClipCount: stage8ExpectedClipCount } : {}),
       taskType: isStage1Part1Low ? 'STAGE1_PART1_DEFINITION' : 'STAGE_GENERATION',
       // Every stage runs with Thinking level Low (user decision 2026-11-24: High is no longer used anywhere,
@@ -16761,6 +16793,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   // A thumbnail that is being captured, enlarged to 8K and stamped: until it is finished (logo + badge on it)
   // it can be neither downloaded nor saved, and its slot shows a "working" panel instead of the image.
   const [thumbFinalizing, setThumbFinalizing] = useState<'horizontal' | 'vertical' | null>(null);
+  // Thumbnails of Etapa 3 that go attached to the next title order of Etapa 9 (light copies made by the Mac)
+  const stage115ThumbAttachRef = useRef<{
+    docId: string;
+    items: Array<{ option: ThumbnailOptionId; path: string }>;
+  } | null>(null);
   useEffect(() => {
     if (!thumbFinalizing) return;
     // Safety net: never leave the slot locked if the capture never arrives
@@ -24593,6 +24630,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         {(() => {
                           const abPairs = (activeDoc.abTestPairs || []).filter((p) => p && p.option && p.title);
                           const abTitleOptions = getStage9TitleOptions(activeDoc).map((t) => fitYoutubeTitle(t));
+                          // The title Gemini wrote looking at each thumbnail (when they went attached to the title order)
+                          const abTitleByThumb = getStage9TitleByThumbnail(activeDoc);
                           const capturedOptions = THUMBNAIL_OPTION_IDS.filter((opt) => capturedThumbnailsMap[opt]);
                           if (capturedOptions.length === 0 && abPairs.length === 0) return null;
                           const sizeSuffix = currentOrientation === 'VERTICAL_9X16' ? '9x16' : '16x9';
@@ -24608,14 +24647,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               </div>
                               {abTitleOptions.length === 0 && (
                                 <p className="text-[10px] text-slate-400">
-                                  Aún no hay títulos: pide las 6 opciones en la Etapa 9 («Metadata y Subida») y vuelve
-                                  aquí para emparejarlas.
+                                  Aún no hay títulos: pide las 6 opciones en la Etapa 9 («Metadata y Subida»). Estas
+                                  miniaturas se le mandan a Gemini con el pedido y escribe un título para cada una.
                                 </p>
                               )}
                               <div className="space-y-1.5">
                                 {capturedOptions.map((opt) => {
                                   const pair = abPairs.find((p) => p.option === opt);
                                   const pairedTitle = pair ? pair.title : '';
+                                  const geminiTitle = abTitleByThumb[opt] || '';
                                   const titleChoices =
                                     pairedTitle && !abTitleOptions.includes(pairedTitle)
                                       ? [pairedTitle, ...abTitleOptions]
@@ -24649,10 +24689,21 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                           <option value="">— No va en la prueba A/B —</option>
                                           {titleChoices.map((t) => (
                                             <option key={t} value={t}>
-                                              {t}
+                                              {t === geminiTitle ? `★ ${t}` : t}
                                             </option>
                                           ))}
                                         </select>
+                                        {geminiTitle && !pair && (
+                                          <button
+                                            type="button"
+                                            disabled={thumbsLocked}
+                                            onClick={() => setAbTestPair(opt, geminiTitle)}
+                                            className="text-left text-[10px] text-indigo-200 hover:text-indigo-100 underline decoration-dotted cursor-pointer disabled:opacity-50"
+                                            title="Gemini escribió este título mirando esta miniatura: pulsa para llevar la pareja a la prueba A/B"
+                                          >
+                                            ★ Usar el título que Gemini escribió para esta miniatura: «{geminiTitle}»
+                                          </button>
+                                        )}
                                       </div>
                                       {pair && (
                                         <button
@@ -30337,8 +30388,27 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 hasGeminiTitleOptions ? savedTitleOptions : defaultSpecificTitleSuggestions
               ).map((t) => fitYoutubeTitle(t));
               const chosenTitleForRest = currentDetectedTitle.trim();
-              const requestTitleOptions = () => {
+              const requestTitleOptions = async () => {
                 pendingStage11QueueRef.current = [];
+                // With thumbnails already created, Gemini gets them with the order and writes a title for each one
+                stage115ThumbAttachRef.current = null;
+                for (const base of getMacMediaBridgeBases()) {
+                  try {
+                    const resp = await fetch(`${base}/api/thumbnail/title-attachments`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ docId: activeDoc.id }),
+                    });
+                    const data = await resp.json().catch(() => null);
+                    if (resp.ok && data?.ok && Array.isArray(data.items)) {
+                      const items = data.items
+                        .filter((it: any) => it && typeof it.path === 'string' && it.path.startsWith('/'))
+                        .map((it: any) => ({ option: normalizeThumbnailOptionId(it.option), path: String(it.path) }));
+                      if (items.length > 0) stage115ThumbAttachRef.current = { docId: activeDoc.id, items };
+                      break;
+                    }
+                  } catch {}
+                }
                 handleSendStageToGeminiWeb(115, undefined, {
                   enableHighModel: false,
                   enableArgonLow: true,
@@ -30546,6 +30616,19 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             <span className="flex-1 leading-snug">
                               <strong className="text-amber-400 mr-1.5">Opción {idx + 1}:</strong>
                               {sugTitle}
+                              {(() => {
+                                const writtenFor = (Object.entries(getStage9TitleByThumbnail(activeDoc)).find(
+                                  ([, t]) => t === sugTitle
+                                ) || [])[0];
+                                return writtenFor ? (
+                                  <span
+                                    className="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 text-[10px] font-bold whitespace-nowrap"
+                                    title="Gemini escribió este título mirando esa miniatura de la Etapa 3"
+                                  >
+                                    🖼 para la Miniatura {writtenFor}
+                                  </span>
+                                ) : null;
+                              })()}
                             </span>
                             {/* Prueba A/B de YouTube: the thumbnail option (A–F) that goes with this title */}
                             <select

@@ -5427,6 +5427,33 @@ UNBREAKABLE RULES:
 4. ${titleSuffixRule11}
 5. HARD YOUTUBE LIMIT: each complete title line (INCLUDING the suffix) MUST be 100 characters or fewer counting spaces — YouTube rejects longer titles. Aim for 70-95 characters.
 6. DELIVERY FORMAT: Output ONLY the 6 Spanish titles, one per line (6 lines total), with NO numbering ("1.", "Option 1:"), NO bullets, NO quotes, and NO intro or closing text.`;
+      // When the thumbnails of Etapa 3 already exist, the page attaches them to this order (light copies) and names
+      // them here: Gemini looks at each one and writes the title that goes with it in YouTube's A/B test.
+      const titleThumbLetters = String(doc.promptConfig?.STAGE9_TITLE_THUMBNAIL_OPTIONS || '')
+        .split(',')
+        .map((x) => x.trim().toUpperCase())
+        .filter((x, i, arr) => /^[A-F]$/.test(x) && arr.indexOf(x) === i)
+        .slice(0, 6);
+      if (titleThumbLetters.length > 0) {
+        const thumbLines = titleThumbLetters
+          .map((letter, i) => {
+            const trig = (doc.thumbnailPsychTriggers || []).find((t) => t.id === letter);
+            const scene = String(trig?.title || '').replace(/^Opci[oó]n\s*[A-F]\s*:\s*/i, '').trim();
+            const shown = trig?.noText ? '' : String(trig?.suggestedOverlay || '').replace(/\n/g, ' / ').trim();
+            return `   - Attached image ${i + 1} = MINIATURA ${letter}${scene ? `: ${scene}` : ''} — text written on the image: ${
+              shown ? `"${shown}"` : 'none'
+            }`;
+          })
+          .join('\n');
+        const n = titleThumbLetters.length;
+        stagePrompt += `
+7. THE THUMBNAILS ARE ATTACHED (THIS RULE REPLACES THE DELIVERY FORMAT OF RULE 6): ${n} thumbnail image${n === 1 ? '' : 's'} of this video ${n === 1 ? 'is' : 'are'} attached to this message, in this order:
+${thumbLines}
+   LOOK at each attached image before writing. YouTube's A/B test shows each thumbnail together with ITS OWN title, so write ONE title made for EACH attached thumbnail: it must fit what that image shows and sharpen the question that image raises, complete the image WITHOUT repeating the text written on it, and work for a viewer who sees only that thumbnail and that title. The ${n} titles must take clearly different angles from each other, and every one still obeys rules 1 to 5.
+   Output exactly 6 lines and nothing else. The first ${n} line${n === 1 ? '' : 's'} ${n === 1 ? 'is the title of the thumbnail' : 'are the titles of the thumbnails, in the same order'}, each starting with its label exactly like this: "MINIATURA ${titleThumbLetters[0]}: <title>" (the label is not part of the title and does not count toward the 100 characters).${
+          n < 6 ? ` The remaining ${6 - n} line${6 - n === 1 ? ' is an extra title option' : 's are extra title options'} with no label.` : ''
+        } NO numbering, NO bullets, NO quotes, and NO intro or closing text.`;
+      }
     }
   }
 

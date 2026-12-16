@@ -15547,6 +15547,57 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
 // 03_Miniaturas, e.g. the 4K image downloaded from Flow ("Worker_guiding_steel_beam_12c6ef90_4K.jpg"). The app's
 // own stamped copies (Miniatura_*), the logo file and references are never taken. The newest image with the
 // requested shape (16:9 wide or 9:16 tall) wins; it is returned as a data URL so the page stamps it again.
+// Etapa 9: light copies (JPEG, 1280 px) of the thumbnail options already created in Etapa 3, so the title order
+// can attach them and Gemini writes one title for each thumbnail. The 8K files stay untouched.
+app.post('/api/thumbnail/title-attachments', async (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '').trim();
+    const doc = docId ? readDocumentaries().find((d: any) => d && d.id === docId) : null;
+    if (!doc) {
+      res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+      return;
+    }
+    const root = resolveLocalDocumentaryFolder(
+      doc.downloadFolderPath || '',
+      doc.downloadFolderName || '',
+      `${doc.title || ''} ${doc.topic || ''}`.trim()
+    );
+    const thumbsDir = root ? path.join(root, '03_Miniaturas') : '';
+    if (!thumbsDir || !fs.existsSync(thumbsDir)) {
+      res.json({ ok: true, items: [] });
+      return;
+    }
+    const preferVertical = String(doc.thumbnailOrientation || '') === 'VERTICAL_9X16';
+    const outDir = path.join(os.tmpdir(), 'huellas-title-thumbnails', docId.replace(/[^a-zA-Z0-9_-]/g, '_'));
+    fs.mkdirSync(outDir, { recursive: true });
+    const items: Array<{ option: ThumbnailOptionId; path: string }> = [];
+    for (const letter of ['A', 'B', 'C', 'D', 'E', 'F'] as ThumbnailOptionId[]) {
+      const names = preferVertical
+        ? [`Miniatura_Opcion_${letter}_9x16.png`, `Miniatura_Opcion_${letter}_16x9.png`]
+        : [`Miniatura_Opcion_${letter}_16x9.png`, `Miniatura_Opcion_${letter}_9x16.png`];
+      const source = names.map((n) => path.join(thumbsDir, n)).find((f) => fs.existsSync(f) && fs.statSync(f).size >= 60000);
+      if (!source) continue;
+      const target = path.join(outDir, `Miniatura_Opcion_${letter}.jpg`);
+      try {
+        const fresh = fs.existsSync(target) && fs.statSync(target).mtimeMs >= fs.statSync(source).mtimeMs;
+        if (!fresh) {
+          await execFileBuffer(
+            '/usr/bin/sips',
+            ['-s', 'format', 'jpeg', '-s', 'formatOptions', '80', '-Z', '1280', source, '--out', target],
+            { timeout: 60000 }
+          );
+        }
+        if (fs.existsSync(target) && fs.statSync(target).size > 5000) items.push({ option: letter, path: target });
+      } catch (convErr: any) {
+        console.warn(`[Thumbnail] No se pudo preparar la opción ${letter} para el pedido de títulos: ${convErr?.message || convErr}`);
+      }
+    }
+    res.json({ ok: true, items });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudieron preparar las miniaturas.' });
+  }
+});
+
 app.post('/api/thumbnail/find-original', async (req, res) => {
   try {
     const docId = String(req.body?.docId || '').trim();
@@ -40729,10 +40780,12 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
           .map((l: string) =>
             l
               .replace(/^\s*(?:t[ií]tulo\s*\d+[:.)\-\s]*|opci[oó]n\s*\d+[:.)\-\s]*|\d+[:.)\-\s]+|[-•*]\s*)/i, '')
+              // "MINIATURA B: <title>" (a title written for that thumbnail) is stored as "B: <title>"
+              .replace(/^\s*(?:miniatura|thumbnail)\s*([A-F])\s*:\s*/i, (_m: string, letter: string) => `${letter.toUpperCase()}: `)
               .replace(/^["'«»“”]+|["'«»“”]+$/g, '')
               .trim()
           )
-          .filter((l: string) => l.length >= 18)
+          .filter((l: string) => l.replace(/^[A-F]:\s+/, '').length >= 18)
           .slice(0, 6);
         // Etapa 9 en dos pasos: se guardan las opciones; el título lo elige el usuario (ya no se aplica solo el primero)
         if (titleOptions115.length > 0) {
