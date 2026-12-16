@@ -1,0 +1,252 @@
+{
+  "docId": "doc-1797190220439-beac",
+  "savedAt": 1797445880470,
+  "selectedClipId": "vc-1797445877402-0",
+  "selectedClipAt": 1797445877442,
+  "youtubeUrl": "https://youtu.be/FPvbJ3RdC38",
+  "docStyle": {
+    "titleFont": "ultra",
+    "captionFont": "old_standard",
+    "titleColor": "#F4F0E8",
+    "titleAccentColor": "#E65C2E",
+    "captionColor": "#F4F0E8",
+    "captionActiveColor": "#E65C2E",
+    "texture": "lines",
+    "textureAmount": 20,
+    "outline": "thick",
+    "shadow": "halo",
+    "titleAnimation": "zoom",
+    "captionAnimation": "pop",
+    "titleShrink": "drop",
+    "captionEdge": "thick",
+    "source": "gemini",
+    "reason": "La tipografía pesada de prensa decimonónica combinada con serifas científicas de 1883, textura de grabado, tonos de cielo cobrizo volcánico y azul abisal transmite el impacto industrial y cataclísmico de la erupción en el Estrecho de la Sonda."
+  },
+  "clips": [
+    {
+      "id": "vc-1797445877402-0",
+      "rank": 1,
+      "title": "Krakatoa, 10:02 AM: The Sound That Ruptured Eardrums 60 km Away",
+      "viralityScore": 99,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Contiene el dato más viral y visceral de todo el documental: la detonación de 200 megatones que convirtió el sonido en un arma física capaz de dejar sordas a las tripulaciones al instante.",
+      "structureMode": "continuous",
+      "startSec": 277.63,
+      "endSec": 374.39,
+      "durationSec": 88.1,
+      "segments": [
+        {
+          "startSec": 277.63,
+          "endSec": 342.95
+        },
+        {
+          "startSec": 351.56,
+          "endSec": 374.39
+        }
+      ],
+      "hookBannerText": "KRAKATOA, 10:02 AM: THE SOUND THAT BECAME A WEAPON",
+      "socialCaption": "At 10:02 AM on August 27, 1883, Krakatoa's final blast unleashed 200 megatons and obliterated over 70% of the island. Sixty kilometers away, the shockwave slammed into ships like a solid wall of compressed air, instantly rupturing the sailors' eardrums. Blinded by ash and now completely deaf, how could they face what rose from the ocean next?",
+      "hashtags": "#ShockwaveImpact #AcousticTrauma #VolcanicBlast #JavaSumatra #ExtremeHistory",
+      "pinnedComment": "🔊 Did you know a sound wave can carry enough physical pressure to knock sailors off their feet 60 kilometers away?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Krakatoa, 10:02 AM: El sonido que reventó tímpanos a 60 kilómetros",
+          "hookBannerText": "KRAKATOA, 10:02 AM: EL SONIDO QUE SE VOLVIÓ UN ARMA",
+          "socialCaption": "A las 10:02 de la mañana del 27 de agosto de 1883, la detonación final del Krakatoa liberó 200 megatones y desintegró más del 70% de la isla. A sesenta kilómetros de distancia, la onda de choque golpeó los barcos como un muro sólido de aire y reventó instantáneamente los tímpanos de los marineros. Ciegos por la ceniza y completamente sordos, ¿cómo enfrentaron lo que venía desde el fondo del mar?",
+          "hashtags": "#OndaChoque #TraumaAcustico #ExplosionVolcanica #JavaSumatra #HistoriaExtrema",
+          "pinnedComment": "🔊 ¿Sabías que una onda sonora puede tener suficiente presión física para derribar personas a 60 kilómetros de distancia?"
+        },
+        "en": {
+          "title": "Krakatoa, 10:02 AM: The Sound That Ruptured Eardrums 60 km Away",
+          "hookBannerText": "KRAKATOA, 10:02 AM: THE SOUND THAT BECAME A WEAPON",
+          "socialCaption": "At 10:02 AM on August 27, 1883, Krakatoa's final blast unleashed 200 megatons and obliterated over 70% of the island. Sixty kilometers away, the shockwave slammed into ships like a solid wall of compressed air, instantly rupturing the sailors' eardrums. Blinded by ash and now completely deaf, how could they face what rose from the ocean next?",
+          "hashtags": "#ShockwaveImpact #AcousticTrauma #VolcanicBlast #JavaSumatra #ExtremeHistory",
+          "pinnedComment": "🔊 Did you know a sound wave can carry enough physical pressure to knock sailors off their feet 60 kilometers away?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797445877403-1",
+      "rank": 2,
+      "title": "Indonesia, 1883: A 40-Meter Boiling Tsunami Striking in Total Silence",
+      "viralityScore": 98,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Presenta la física brutal del megatsunami generado por el rebote del océano contra el magma y remata con la paradoja más poderosa: el desastre más ruidoso golpeó en absoluto silencio.",
+      "structureMode": "continuous",
+      "startSec": 381.33,
+      "endSec": 457.61,
+      "durationSec": 76.3,
+      "hookBannerText": "KRAKATOA, 1883: A 40-METER BOILING WAVE IN TOTAL SILENCE",
+      "socialCaption": "After Krakatoa collapsed in 1883, the Indian Ocean rushed into the seabed void and rebounded violently off boiling magma. The result was a 40-meter megatsunami—tall as a twelve-story building—racing at express-train speed toward blind, deafened crews. What remained standing in the Sunda Strait when the ash cloud finally cleared?",
+      "hashtags": "#MegaTsunami #IndianOcean #BoilingWater #DeadSilence #HistoricalIrony",
+      "pinnedComment": "🌊 Picture a twelve-story wall of boiling water racing at train speed while you can neither see nor hear it—what strikes you most about this irony?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Indonesia, 1883: Un tsunami hirviendo de 40 metros en total silencio",
+          "hookBannerText": "KRAKATOA, 1883: UNA OLA DE 40 METROS EN TOTAL SILENCIO",
+          "socialCaption": "Tras el colapso del volcán Krakatoa en 1883, el océano Índico se precipitó en el cráter submarino y rebotó contra el magma hirviendo. Así nació un megatsunami de 40 metros de altura, como un edificio de doce pisos, avanzando a la velocidad de un tren expreso hacia tripulaciones ciegas y sordas. ¿Qué quedó en pie en el Estrecho de la Sonda cuando la nube volcánica finalmente se dispersó?",
+          "hashtags": "#MegaTsunami #OceanoIndico #AguaHirviendo #SilencioAbsoluto #ParadojaHistorica",
+          "pinnedComment": "🌊 Imagina un muro de agua de doce pisos avanzando a velocidad de tren sin poder verlo ni escucharlo: ¿qué sensación te genera esta paradoja?"
+        },
+        "en": {
+          "title": "Indonesia, 1883: A 40-Meter Boiling Tsunami Striking in Total Silence",
+          "hookBannerText": "KRAKATOA, 1883: A 40-METER BOILING WAVE IN TOTAL SILENCE",
+          "socialCaption": "After Krakatoa collapsed in 1883, the Indian Ocean rushed into the seabed void and rebounded violently off boiling magma. The result was a 40-meter megatsunami—tall as a twelve-story building—racing at express-train speed toward blind, deafened crews. What remained standing in the Sunda Strait when the ash cloud finally cleared?",
+          "hashtags": "#MegaTsunami #IndianOcean #BoilingWater #DeadSilence #HistoricalIrony",
+          "pinnedComment": "🌊 Picture a twelve-story wall of boiling water racing at train speed while you can neither see nor hear it—what strikes you most about this irony?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797445877403-2",
+      "rank": 3,
+      "title": "Sunda Strait, 1883: Total Darkness Strikes at Two in the Afternoon",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Abre con una imagen inmediata y aterradora (el sol erradicado a las 2:00 PM) y escala con detalles sensoriales extremos: respirar vidrio molido, brújulas enloquecidas y relámpagos verdes sobre los mástiles.",
+      "structureMode": "continuous",
+      "startSec": 159.54,
+      "endSec": 239.65,
+      "durationSec": 80.1,
+      "hookBannerText": "KRAKATOA, 1883: PITCH-BLACK NIGHT AT TWO IN THE AFTERNOON",
+      "socialCaption": "On August 26, 1883, volcanic ash from Krakatoa completely erased the sun at 2:00 PM over the Sunda Strait. Compasses spun wildly in a magnetic storm, green St. Elmo's Fire danced across the masts, and breathing sulfur felt like swallowing ground glass. Blinded in open water, which other human sense were the crews about to lose?",
+      "hashtags": "#ArtificialNight #MagneticStorm #SailingTerror #VolcanicAsh #NineteenthCentury",
+      "pinnedComment": "🧭 What would terrify you more at sea: pitch-black darkness at 2 PM or watching your compass spin out of control?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Estrecho de la Sonda, 1883: La noche artificial a las dos de la tarde",
+          "hookBannerText": "KRAKATOA, 1883: SE HIZO DE NOCHE A LAS DOS DE LA TARDE",
+          "socialCaption": "El 26 de agosto de 1883, la ceniza del volcán Krakatoa borró por completo el sol a las dos de la tarde sobre el Estrecho de la Sonda. Las brújulas giraron sin control por la tormenta magnética, los fuegos de San Telmo iluminaron los mástiles en verde y respirar azufre se sintió como tragar vidrio molido. Tras perder la vista en pleno océano, ¿qué otro sentido estaban a punto de perder los marineros?",
+          "hashtags": "#NocheArtificial #FuegoSanTelmo #TormentaMagnetica #MarinerosPerdidos #SigloDiecinueve",
+          "pinnedComment": "🧭 ¿Qué te daría más pánico en mar abierto: perder la visibilidad a plena luz del día o ver girar tu brújula sin control?"
+        },
+        "en": {
+          "title": "Sunda Strait, 1883: Total Darkness Strikes at Two in the Afternoon",
+          "hookBannerText": "KRAKATOA, 1883: PITCH-BLACK NIGHT AT TWO IN THE AFTERNOON",
+          "socialCaption": "On August 26, 1883, volcanic ash from Krakatoa completely erased the sun at 2:00 PM over the Sunda Strait. Compasses spun wildly in a magnetic storm, green St. Elmo's Fire danced across the masts, and breathing sulfur felt like swallowing ground glass. Blinded in open water, which other human sense were the crews about to lose?",
+          "hashtags": "#ArtificialNight #MagneticStorm #SailingTerror #VolcanicAsh #NineteenthCentury",
+          "pinnedComment": "🧭 What would terrify you more at sea: pitch-black darkness at 2 PM or watching your compass spin out of control?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797445877403-3",
+      "rank": 4,
+      "title": "Krakatoa 1883: The Tourist Sight That Was a Geological Time Bomb",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Contrasta la arrogancia victoriana de los viajeros que observaban el volcán con catalejos frente al instante exacto en que el cielo se vuelve cobrizo y comienza a llover piedra pómez incandescente.",
+      "structureMode": "continuous",
+      "startSec": 78.85,
+      "endSec": 159.34,
+      "durationSec": 80.5,
+      "hookBannerText": "INDONESIA, 1883: THEY WATCHED THE VOLCANO FOR FUN",
+      "socialCaption": "In August 1883, first-class passengers crossing the Sunda Strait watched Krakatoa's white smoke through bronze spyglasses like a harmless show. At 1:00 PM on August 26, that illusion shattered with a deafening roar and a rain of glowing pumice stone. What happened to the crews when the falling ash wiped out the sun?",
+      "hashtags": "#KrakatoaVolcano #SundaStrait #VictorianEra #MaritimeHistory #NaturalDisaster",
+      "pinnedComment": "🔭 If you had sailed past a smoking volcano in 1883, would you have turned the ship around or kept going?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Krakatoa 1883: El espectáculo turístico que era una bomba geológica",
+          "hookBannerText": "INDONESIA, 1883: MIRABAN EL VOLCÁN COMO UN ESPECTÁCULO",
+          "socialCaption": "En agosto de 1883, los pasajeros de primera clase que cruzaban el Estrecho de la Sonda observaban el humo del Krakatoa con catalejos de bronce como si fuera una atracción. A la una de la tarde del 26 de agosto, la ilusión se rompió con un rugido que hizo vibrar el hierro de los barcos y desató una lluvia de piedra pómez ardiente. ¿Qué ocurrió con las tripulaciones cuando esa ceniza borró el sol por completo?",
+          "hashtags": "#VolcanKrakatoa #EstrechoSonda #EraVictoriana #HistoriaMaritima #CatastrofeNatural",
+          "pinnedComment": "🔭 Si hubieras navegado frente a un volcán humeante en 1883, ¿habrías ordenado dar media vuelta o seguido la ruta comercial?"
+        },
+        "en": {
+          "title": "Krakatoa 1883: The Tourist Sight That Was a Geological Time Bomb",
+          "hookBannerText": "INDONESIA, 1883: THEY WATCHED THE VOLCANO FOR FUN",
+          "socialCaption": "In August 1883, first-class passengers crossing the Sunda Strait watched Krakatoa's white smoke through bronze spyglasses like a harmless show. At 1:00 PM on August 26, that illusion shattered with a deafening roar and a rain of glowing pumice stone. What happened to the crews when the falling ash wiped out the sun?",
+          "hashtags": "#KrakatoaVolcano #SundaStrait #VictorianEra #MaritimeHistory #NaturalDisaster",
+          "pinnedComment": "🔭 If you had sailed past a smoking volcano in 1883, would you have turned the ship around or kept going?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797445877404-4",
+      "rank": 5,
+      "title": "Sunda Strait, 1883: The Day Earth Humbled the Industrial Revolution",
+      "viralityScore": 92,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Ofrece un cierre filosófico y demoledor con cifras exactas (165 aldeas borradas, 36.000 almas) que contrastan el orgullo de la Revolución Industrial con la fragilidad humana.",
+      "structureMode": "continuous",
+      "startSec": 457.56,
+      "endSec": 528.04,
+      "durationSec": 70.5,
+      "hookBannerText": "INDONESIA, 1883: 165 VILLAGES ERASED IN A SINGLE DAY",
+      "socialCaption": "Hours after Krakatoa erupted in August 1883, a lead-gray light revealed a coastline altered forever in the Sunda Strait. One hundred sixty-five villages vanished from the map, and the pride of Victorian steam engines and telegraph lines lay twisted in stagnant mud. How did this chain of events unfold hour by hour?",
+      "hashtags": "#IndustrialRevolution #VictorianEngineering #LostVillages #EarthPower #HumanFragility",
+      "pinnedComment": "⚙️ Do you think modern technology truly protects us from a geological event on the scale of Krakatoa?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Estrecho de la Sonda, 1883: El día que la Tierra humilló al vapor",
+          "hookBannerText": "INDONESIA, 1883: 165 ALDEAS BORRADAS DEL MAPA EN HORAS",
+          "socialCaption": "Horas después de la erupción del Krakatoa en agosto de 1883, una luz color plomo reveló una geografía transformada para siempre en el Estrecho de la Sonda. Ciento sesenta y cinco aldeas desaparecieron de los registros y el orgullo de las calderas de vapor y la ingeniería victoriana quedó reducido a madera flotante y metal retorcido. ¿Cómo comenzó paso a paso esta cadena de eventos en apenas veinticuatro horas?",
+          "hashtags": "#RevolucionIndustrial #IngenieriaVictoriana #AldeasDesaparecidas #FuerzaTerrestre #HuellasHistoricas",
+          "pinnedComment": "⚙️ ¿Crees que nuestra tecnología actual nos hace realmente invencibles frente a un fenómeno geológico de la escala del Krakatoa?"
+        },
+        "en": {
+          "title": "Sunda Strait, 1883: The Day Earth Humbled the Industrial Revolution",
+          "hookBannerText": "INDONESIA, 1883: 165 VILLAGES ERASED IN A SINGLE DAY",
+          "socialCaption": "Hours after Krakatoa erupted in August 1883, a lead-gray light revealed a coastline altered forever in the Sunda Strait. One hundred sixty-five villages vanished from the map, and the pride of Victorian steam engines and telegraph lines lay twisted in stagnant mud. How did this chain of events unfold hour by hour?",
+          "hashtags": "#IndustrialRevolution #VictorianEngineering #LostVillages #EarthPower #HumanFragility",
+          "pinnedComment": "⚙️ Do you think modern technology truly protects us from a geological event on the scale of Krakatoa?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
