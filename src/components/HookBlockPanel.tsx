@@ -2,11 +2,8 @@ import { isOfficialIntroShown } from '../utils/brandClips';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
-import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntimeOrigin, subscribeMediaBridge, withTunnelAccessParam } from '../utils/mediaBridge';
-import { ensureViralFont, measureViralTextWidth100, viralFontCssFamily } from '../utils/viralFonts';
-import { VIRAL_FONTS, viralFontById } from '../utils/viralStyle';
-import { docGraphicsDesignOf, docGraphicsFontById } from '../utils/docGraphicsDesign';
-import { hookWordsLook } from '../utils/sharedDocDesign';
+import { isLocalMediaRuntimeOrigin, subscribeMediaBridge } from '../utils/mediaBridge';
+import { HOOK_DECKS, HookDecks, announceHookChange, HookWordsOverlay, hookApi, hookMedia, hookPieceIndexAt, hookSceneBlobUrl, hookServerOrigin, hookUsedClipsKey, loadHookSceneBlob, subscribeHookSceneBlobs, syncHookDecks } from './HookLivePlayer';
 import {
   HOOK_MAX_SEC,
   HOOK_SFX_KINDS,
@@ -39,21 +36,7 @@ const HOOK_GEMINI_STAGE = 970;
 /** Track number of a Suno song that is not one of the documentary's (the Etapa 8 queue ignores it) */
 const HOOK_SONG_TRACK = 971;
 const SONG_WAIT_MS = 10 * 60 * 1000;
-/** Video decks of the player: the scene on screen plus the next ones, loaded ahead (the final run changes shot every 0.4 s) */
-const HOOK_DECKS = 6;
 const SCRIPT_WAIT_MS = 6 * 60 * 1000;
-
-function hookServerOrigin(): string {
-  if (typeof window === 'undefined' || isLocalMediaRuntimeOrigin()) return '';
-  const origin = String(getMediaBridgeSnapshot().activeOrigin || getOrderedMediaBridgeBases()[0] || '').replace(/\/+$/, '');
-  return origin && origin !== window.location.origin ? origin : '';
-}
-const hookApi = (pathname: string) => `${hookServerOrigin()}${pathname}`;
-const hookMedia = (url: string | undefined | null) => {
-  const clean = String(url || '');
-  if (!clean || !clean.startsWith('/')) return clean;
-  return withTunnelAccessParam(`${hookServerOrigin()}${clean}`);
-};
 
 interface HookSceneInfo {
   clip: number;
@@ -362,7 +345,6 @@ export function HookBlockPanel(props: {
   const [songNote, setSongNote] = useState<string>('');
   const [scenePickerFor, setScenePickerFor] = useState<string>('');
   const [sceneFilter, setSceneFilter] = useState<string>('');
-  const [, setFontTick] = useState<number>(0);
 
   const hookRef = useRef<HookBlock | null>(null);
   hookRef.current = hook;
@@ -374,9 +356,8 @@ export function HookBlockPanel(props: {
   const deckPieceRef = useRef<string[]>(Array.from({ length: HOOK_DECKS }, () => ''));
   /** When a deck's scene failed to load: it is given its scene again a moment later */
   const deckRetryAtRef = useRef<number[]>(Array.from({ length: HOOK_DECKS }, () => 0));
-  /** The gancho's scenes, each downloaded once and kept in memory (clip number -> address of that copy): the
-   *  decks play from there, so the fast run changes shot at once and the player keeps no connection open */
-  const sceneBlobRef = useRef<Map<number, string>>(new Map());
+  // The gancho's scenes are downloaded once and kept in the page's memory (HookLivePlayer): this screen and the
+  // editor's viewer play from the same copies
   const [scenesLoaded, setScenesLoaded] = useState<number>(0);
   const clockRef = useRef<number>(0);
   const playingRef = useRef<boolean>(false);
@@ -390,16 +371,6 @@ export function HookBlockPanel(props: {
   const starts = useMemo(() => (hook ? hookVideoStarts(hook.video) : []), [hook]);
   const scenes = server?.scenes || [];
   const sceneByClip = useMemo(() => new Map(scenes.map((s) => [s.clip, s])), [scenes]);
-  // One design per documentary: the words take its poster letters and colours (as the montage on the Mac)
-  const wordsLook = useMemo(() => hookWordsLook(docGraphicsDesignOf(props.doc || null)), [props.doc]);
-  const wordFontId = wordsLook && VIRAL_FONTS.some((f) => f.id === wordsLook.posterFont) ? wordsLook.posterFont : 'league_gothic';
-  const wordFont = useMemo(() => viralFontById(wordFontId), [wordFontId]);
-  // Same capital height as League Gothic (the montage sizes the words the same way)
-  const wordCapScale = useMemo(() => {
-    const lg = docGraphicsFontById('league_gothic');
-    const f = docGraphicsFontById(wordFontId);
-    return lg && f ? lg.capEm / f.capEm : 1;
-  }, [wordFontId]);
   // The documentary notes how long its gancho is (its YouTube chapters run that much later)
   const roundedTotal = Math.round(total);
   const serverKnown = Boolean(server);
@@ -410,9 +381,6 @@ export function HookBlockPanel(props: {
     const timer = window.setTimeout(() => onDurationRef.current?.(roundedTotal), 1500);
     return () => window.clearTimeout(timer);
   }, [roundedTotal, serverKnown, docId]);
-  useEffect(() => {
-    if (open && wordFont) ensureViralFont(wordFont, () => setFontTick((t) => t + 1));
-  }, [open, wordFont]);
 
   // ---------------------------------------------------------------------------------------------------
   // The Mac's copy
@@ -509,6 +477,7 @@ export function HookBlockPanel(props: {
     } else if (job.status === 'done' && job.kind === 'build' && server?.hook) {
       undoRef.current = [];
       setHook(normalizeHookBlock(server.hook));
+      announceHookChange(docId, normalizeHookBlock(server.hook));
       setSelection(null);
       setTab('pieces');
       notify('✅ Gancho montado. Revísalo en «Piezas».');
@@ -585,6 +554,8 @@ export function HookBlockPanel(props: {
         });
         const data = await resp.json().catch(() => null);
         if (!resp.ok || !data?.ok) throw new Error(data?.error || 'sin respuesta');
+        // The editor's viewer and timeline take the change at once
+        announceHookChange(docId, data.hook ? normalizeHookBlock(data.hook) : current);
         void refreshSound();
       } catch (e: any) {
         notify(`⚠️ El gancho no se guardó en la Mac: ${String(e?.message || e)}`);
@@ -674,107 +645,21 @@ export function HookBlockPanel(props: {
   // ---------------------------------------------------------------------------------------------------
   // Player: the Mac's mix is the clock; three video decks take turns (the one showing and the next two, ready)
   // ---------------------------------------------------------------------------------------------------
-  const pieceIndexAt = (t: number): number => {
-    const h = hookRef.current;
-    if (!h) return -1;
-    const st = hookVideoStarts(h.video);
-    for (let i = h.video.length - 1; i >= 0; i--) if (t >= st[i] - 0.0005) return i;
-    return -1;
-  };
+  const pieceIndexAt = (t: number): number => hookPieceIndexAt(hookRef.current, t);
 
-  const syncDecks = useCallback((t: number, isPlaying: boolean) => {
-    const h = hookRef.current;
-    if (!h) return;
-    const st = hookVideoStarts(h.video);
-    const cur = pieceIndexAt(t);
-    // Each scene piece always uses the same deck (its order among the scene pieces, modulo the decks), so the
-    // ones that follow are loading in the other decks while this one plays
-    const clipPieces: number[] = [];
-    h.video.forEach((p, i) => {
-      if (p.type === 'clip' && p.clip) clipPieces.push(i);
-    });
-    const firstOrd = clipPieces.findIndex((i) => i >= Math.max(0, cur));
-    const wanted = new Map<number, number>(); // deck -> index of the piece it holds
-    // A dissolve: while this shot comes in, the one before keeps running underneath in its own deck
-    const curPiece = cur >= 0 ? h.video[cur] : undefined;
-    const mixSec = curPiece && curPiece.type === 'clip' && cur > 0 && h.video[cur - 1].type === 'clip' ? Math.min(curPiece.durSec, Number(curPiece.mixInSec) || 0) : 0;
-    const under = mixSec > 0.03 && t - st[cur] < mixSec ? cur - 1 : -1;
-    if (firstOrd >= 0) {
-      // One deck less ahead, so the deck of the shot before is never taken while it may still be needed
-      for (let k = 0; k < HOOK_DECKS - 1 && firstOrd + k < clipPieces.length; k++) {
-        wanted.set((firstOrd + k) % HOOK_DECKS, clipPieces[firstOrd + k]);
-      }
-      if (under >= 0 && firstOrd > 0 && clipPieces[firstOrd - 1] === under) wanted.set((firstOrd - 1) % HOOK_DECKS, under);
-    }
-    const now = performance.now();
-    for (let deckNo = 0; deckNo < HOOK_DECKS; deckNo++) {
-      const el = deckRefs.current[deckNo];
-      if (!el) continue;
-      const idx = wanted.get(deckNo);
-      const piece = idx !== undefined ? h.video[idx] : undefined;
-      if (!piece || idx === undefined) {
-        el.style.opacity = '0';
-        if (!el.paused) el.pause();
-        continue;
-      }
-      const src = sceneBlobRef.current.get(piece.clip as number) || '';
-      const key = `${piece.id}|${piece.clip}`;
-      if (!src) {
-        // Not downloaded yet: black until it is
-        el.style.opacity = '0';
-        if (!el.paused) el.pause();
-        continue;
-      }
-      if (deckPieceRef.current[deckNo] !== key && now >= deckRetryAtRef.current[deckNo]) {
-        deckPieceRef.current[deckNo] = key;
-        if (el.getAttribute('data-src') !== src || el.error) {
-          el.setAttribute('data-src', src);
-          el.src = src;
-        }
-        try {
-          el.currentTime = Math.max(0, Number(piece.fromSec) || 0);
-        } catch {}
-      }
-      const speed = Number(piece.speed) || 1;
-      if (idx === cur) {
-        const local = (Number(piece.fromSec) || 0) + Math.max(0, t - st[idx]) * speed;
-        el.playbackRate = speed;
-        if (Math.abs(el.currentTime - local) > (isPlaying ? 0.18 : 0.04)) {
-          try {
-            el.currentTime = local;
-          } catch {}
-        }
-        if (isPlaying && el.paused) void el.play().catch(() => {});
-        if (!isPlaying && !el.paused) el.pause();
-        // Fades to and from black are the piece's own
-        const into = t - st[idx];
-        const left = st[idx] + piece.durSec - t;
-        let op = 1;
-        if (under >= 0) op = Math.max(0, Math.min(1, into / mixSec));
-        else if ((piece.fadeInSec || 0) > 0.02 && into < (piece.fadeInSec || 0)) op = Math.max(0, into / (piece.fadeInSec || 1));
-        if ((piece.fadeOutSec || 0) > 0.02 && left < (piece.fadeOutSec || 0)) op = Math.min(op, Math.max(0, left / (piece.fadeOutSec || 1)));
-        el.style.opacity = String(op);
-        el.style.zIndex = '2';
-      } else if (idx === under) {
-        // Still on screen under the shot that is coming in, running on past its own end
-        const local = (Number(piece.fromSec) || 0) + Math.max(0, t - st[idx]) * speed;
-        el.playbackRate = speed;
-        if (Math.abs(el.currentTime - local) > (isPlaying ? 0.25 : 0.04)) {
-          try {
-            el.currentTime = local;
-          } catch {}
-        }
-        if (isPlaying && el.paused) void el.play().catch(() => {});
-        if (!isPlaying && !el.paused) el.pause();
-        el.style.opacity = '1';
-        el.style.zIndex = '1';
-      } else {
-        if (!el.paused) el.pause();
-        el.style.opacity = '0';
-        el.style.zIndex = '1';
-      }
-    }
-  }, []);
+  const syncDecks = useCallback(
+    (t: number, isPlaying: boolean) =>
+      syncHookDecks({
+        hook: hookRef.current,
+        t,
+        playing: isPlaying,
+        decks: deckRefs.current,
+        deckPiece: deckPieceRef.current,
+        deckRetryAt: deckRetryAtRef.current,
+        srcOf: (clip) => hookSceneBlobUrl(docId, clip),
+      }),
+    [docId]
+  );
   const sceneByClipRef = useRef(sceneByClip);
   sceneByClipRef.current = sceneByClip;
 
@@ -909,7 +794,7 @@ export function HookBlockPanel(props: {
   }, [open, pause]);
 
   // The scenes the gancho uses are downloaded one after another and kept in memory while the screen is open
-  const usedClipsKey = hook ? Array.from(new Set(hook.video.filter((p) => p.type === 'clip' && p.clip).map((p) => p.clip as number))).join(',') : '';
+  const usedClipsKey = hookUsedClipsKey(hook);
   useEffect(() => {
     if (!open || !usedClipsKey || scenes.length === 0) return;
     let stopped = false;
@@ -919,24 +804,13 @@ export function HookBlockPanel(props: {
         let missing = 0;
         for (const clip of wanted) {
           if (stopped) return;
-          if (sceneBlobRef.current.has(clip)) continue;
+          if (hookSceneBlobUrl(docId, clip)) continue;
           const scene = sceneByClipRef.current.get(clip);
           if (!scene) continue;
           while (sceneLoadHoldRef.current && !stopped) await new Promise((r) => window.setTimeout(r, 500));
           if (stopped) return;
-          try {
-            const resp = await fetch(hookMedia(scene.url));
-            if (!resp.ok) {
-              missing += 1; // 503: the Mac is still making its small copy
-              continue;
-            }
-            const blob = await resp.blob();
-            if (stopped) return;
-            sceneBlobRef.current.set(clip, URL.createObjectURL(blob));
-            setScenesLoaded(sceneBlobRef.current.size);
-          } catch {
-            missing += 1;
-          }
+          // (false: the Mac is still making its small copy, or it failed; asked again in a moment)
+          if (!(await loadHookSceneBlob(docId, clip, scene.url))) missing += 1;
         }
         if (missing === 0) return;
         await new Promise((r) => window.setTimeout(r, 2000));
@@ -947,15 +821,8 @@ export function HookBlockPanel(props: {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, usedClipsKey, scenes.length]);
-  // Another documentary, or the editor closed: the copies kept in memory are let go
-  useEffect(() => {
-    const kept = sceneBlobRef.current;
-    return () => {
-      for (const url of kept.values()) URL.revokeObjectURL(url);
-      kept.clear();
-      setScenesLoaded(0);
-    };
-  }, [docId]);
+  // A scene arriving (downloaded here or by the editor's viewer) shows at once
+  useEffect(() => subscribeHookSceneBlobs(() => setScenesLoaded((n) => n + 1)), []);
 
   useEffect(() => {
     const el = lanesRef.current;
@@ -1176,6 +1043,7 @@ export function HookBlockPanel(props: {
       if (!resp.ok || !data?.ok) throw String(data?.error || 'La Mac no pudo guardar la canción.');
       const fresh = await load(false);
       if (fresh?.hook) setHook(normalizeHookBlock(fresh.hook));
+      announceHookChange(docId, fresh?.hook ? normalizeHookBlock(fresh.hook) : hookRef.current);
       setSound(null);
       void refreshSound();
       notify('✅ Canción del gancho guardada.');
@@ -1199,6 +1067,7 @@ export function HookBlockPanel(props: {
         body: JSON.stringify({ docId, remove: true }),
       });
       await load(false);
+      announceHookChange(docId, hookRef.current);
       setSound(null);
       void refreshSound();
     } finally {
@@ -1300,7 +1169,6 @@ export function HookBlockPanel(props: {
     seek((e.clientX - rect.left) / scale);
   };
 
-  const activeWords = hook ? hook.words.filter((w) => clock >= w.startSec && clock < w.startSec + w.durSec) : [];
   // The spoken lines as subtitles (the documentary's own look)
   const captionList = useMemo(
     () => (props.captions ? hookCaptions(hook, { maxChars: props.captions.maxChars, textCase: props.captions.textCase }) : []),
@@ -1310,7 +1178,7 @@ export function HookBlockPanel(props: {
   const activeCaption = captionList.find((c) => clock >= c.startSec && clock < c.endSec) || null;
   const usedClipList = usedClipsKey ? usedClipsKey.split(',').map((n) => Number(n)) : [];
   const usedClipsCount = usedClipList.length;
-  const scenesLoadedHere = scenesLoaded >= 0 ? usedClipList.filter((n) => sceneBlobRef.current.has(n)).length : 0;
+  const scenesLoadedHere = scenesLoaded >= 0 ? usedClipList.filter((n) => Boolean(hookSceneBlobUrl(docId, n))).length : 0;
   const curIdx = pieceIndexAt(clock);
 
   const addSfx = (kind: HookSfxKind) =>
@@ -1649,67 +1517,20 @@ export function HookBlockPanel(props: {
                       if (fullView) (playing ? pause() : play());
                     }}
                   >
-                    {Array.from({ length: HOOK_DECKS }, (_, k) => (
-                      <video
-                        key={k}
-                        ref={(el) => {
-                          deckRefs.current[k] = el;
-                        }}
-                        muted
-                        playsInline
-                        preload="auto"
-                        onError={() => {
-                          // Given its scene again in a moment
-                          deckPieceRef.current[k] = '';
-                          deckRetryAtRef.current[k] = performance.now() + 2000;
-                        }}
-                        className="absolute inset-0 w-full h-full object-cover"
-                        style={{ opacity: 0 }}
-                      />
-                    ))}
+                    <HookDecks
+                      decksRef={deckRefs}
+                      onDeckError={(k) => {
+                        // Given its scene again in a moment
+                        deckPieceRef.current[k] = '';
+                        deckRetryAtRef.current[k] = performance.now() + 2000;
+                      }}
+                    />
                     {usedClipsCount > 0 && scenesLoadedHere < usedClipsCount && (
                       <div className="absolute left-2 top-2 z-20 px-2 py-1 rounded bg-black/70 border border-amber-400/50 text-[11px] text-amber-100 pointer-events-none">
                         ⏳ Cargando las escenas para la vista previa… {scenesLoadedHere} de {usedClipsCount}
                       </div>
                     )}
-                    {activeWords.map((w) => {
-                      // As in the export: it fades in and out; the word sits in the middle on one line (60% of the
-                      // frame at most) and a corner label goes small at the top right
-                      const into = clock - w.startSec;
-                      const left = w.startSec + w.durSec - clock;
-                      const corner = w.place === 'corner';
-                      const fadeIn = Math.min(corner ? 0.5 : 0.7, w.durSec / 3);
-                      const fadeOut = Math.min(corner ? 0.5 : 0.9, w.durSec / 3);
-                      const opacity = Math.max(0, Math.min(1, into / Math.max(0.05, fadeIn), left / Math.max(0.05, fadeOut)));
-                      const family = wordFont ? viralFontCssFamily(wordFont) : 'Impact, sans-serif';
-                      if (corner) {
-                        return (
-                          <div key={w.id} className="absolute z-10 pointer-events-none" style={{ right: '4.5cqw', top: '5cqh', opacity }}>
-                            <span style={{ fontFamily: family, fontSize: `${(7.5 * wordCapScale).toFixed(2)}cqh`, letterSpacing: '0.14em', lineHeight: 1, whiteSpace: 'nowrap', color: wordsLook?.yearHex || '#faf8f4', textShadow: '0 0.04em 0.14em rgba(0,0,0,0.85)' }}>
-                              {w.text}
-                            </span>
-                          </div>
-                        );
-                      }
-                      const width100 = Math.max(40, wordFont ? measureViralTextWidth100(wordFont, w.text, 10) : w.text.length * 30);
-                      return (
-                        <div key={w.id} className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none" style={{ opacity }}>
-                          <span
-                            style={{
-                              fontFamily: family,
-                              fontSize: `min(${(15 * wordCapScale).toFixed(2)}cqh, ${(6000 / width100).toFixed(2)}cqw)`,
-                              letterSpacing: '0.1em',
-                              lineHeight: 1,
-                              whiteSpace: 'nowrap',
-                              color: wordsLook?.wordHex || '#faf8f4',
-                              textShadow: '0 0.04em 0.12em rgba(0,0,0,0.85), 0 0 0.02em #101010',
-                            }}
-                          >
-                            {w.text}
-                          </span>
-                        </div>
-                      );
-                    })}
+                    <HookWordsOverlay hook={hook} clock={clock} doc={props.doc} />
                     {activeCaption && props.captions && (
                       // As the editor's viewer draws a subtitle, scaled from its 520 px stage to this frame
                       <div className="absolute z-10 text-center pointer-events-none" style={{ left: '3.08cqh', right: '3.08cqh', bottom: `${props.captions.css.bottomPct}%` }}>
@@ -1788,7 +1609,13 @@ export function HookBlockPanel(props: {
                       />
                       Subtítulos
                     </label>
-                    <button type="button" className={btnDark} onClick={() => void renderVideo()} disabled={Boolean(busy) || Boolean(job)}>
+                    <button
+                      type="button"
+                      className={btnDark}
+                      onClick={() => void renderVideo()}
+                      disabled={Boolean(busy) || Boolean(job)}
+                      title="Opcional: un video del gancho para verlo a pantalla completa en el iPhone o descargarlo. El visor del editor y la exportación del documental no lo necesitan: usan las piezas."
+                    >
                       🎞️ Montar video del gancho
                     </button>
                     {server?.preview?.url && (

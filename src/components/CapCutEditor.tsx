@@ -35,6 +35,7 @@ import {
   SHOW_HOOK_KEY,
   hookSfxSpan,
   hookVideoStarts,
+  hookDurationSec,
   hookLogoAlphaAt,
   hookLogoWindow,
   isHookBlockShown,
@@ -52,6 +53,7 @@ import {
   isRangeHidden,
 } from '../utils/brandClips';
 import { HookBlockPanel } from './HookBlockPanel';
+import { HOOK_CHANGED_EVENT, HookLivePlayer, type HookLiveHandle } from './HookLivePlayer';
 import {
   DocumentaryProject,
   DocumentaryClip,
@@ -12998,11 +13000,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   };
 
   // Synchronous Play/Pause handler to unlock all browser audio/video elements on user click gesture
-  // Opción C: the gancho montado (its own video on the Mac, data/hook-blocks) on its own track at the head of the
-  // timeline (user, 12/06/2026). The documentary's clock does not move: the gancho only joins it in the export.
-  // Clicking the block plays it in the viewer.
+  // Opción C: the gancho (its pieces on the Mac, data/hook-blocks) on its own track at the head of the timeline
+  // (user, 12/06/2026). The documentary's clock does not move: the gancho only joins it in the export, which builds
+  // it from its pieces. Since 12/16/2026 the viewer plays it straight from its pieces too (HookLivePlayer), as the
+  // rest of the documentary: no montage is needed to see it, and a change in its editor shows at once.
   const [hookTrackInfo, setHookTrackInfo] = useState<{ docId: string; url: string; sec: number; builtAt: number; hook: HookBlock | null; captionsOn: boolean; rendering: boolean } | null>(null);
-  const hookVideoRef = useRef<HTMLVideoElement | null>(null);
+  const hookVideoRef = useRef<HookLiveHandle | null>(null);
   /** The gancho's own video is playing in the viewer (Play / Pause then work on it) */
   const [hookVideoPlaying, setHookVideoPlaying] = useState<boolean>(false);
   const [hookPlayerOpen, setHookPlayerOpen] = useState<boolean>(false);
@@ -13048,12 +13051,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         if (!alive || !resp.ok || !data?.ok) return;
         const url = data.preview?.url ? withTunnelAccessParam(`${origin}${String(data.preview.url)}`) : '';
         found = true;
+        const pieces = data.hook && Array.isArray(data.hook.video) ? (data.hook as HookBlock) : null;
         setHookTrackInfo({
           docId,
           url,
-          sec: Number(data.preview?.durationSec) || Number(data.durationSec) || 0,
+          // (the pieces as they are now: a montage made before a change is older)
+          sec: pieces ? hookDurationSec(pieces) : Number(data.preview?.durationSec) || Number(data.durationSec) || 0,
           builtAt: Number(data.preview?.builtAt) || 0,
-          hook: data.hook && Array.isArray(data.hook.video) ? (data.hook as HookBlock) : null,
+          hook: pieces,
           // (a montage saved before this was noted carries its subtitles)
           captionsOn: data.preview?.captionsOn !== false,
           rendering: data.job?.kind === 'render' && data.job?.status === 'running',
@@ -13070,13 +13075,45 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       if (!found || ticks % 5 === 0) void read();
     }, 4_000);
     const unsubscribe = subscribeMediaBridge(() => void read());
+    // The gancho's editor kept a change: the track and the viewer take it at once
+    const onHookChanged = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (!alive || detail?.docId !== docId) return;
+      const next = detail.hook && Array.isArray(detail.hook.video) ? (detail.hook as HookBlock) : null;
+      if (next) {
+        setHookTrackInfo((prev) =>
+          prev && prev.docId === docId
+            ? { ...prev, hook: next, sec: hookDurationSec(next) }
+            : { docId, url: '', sec: hookDurationSec(next), builtAt: 0, hook: next, captionsOn: true, rendering: false }
+        );
+      }
+      void read();
+    };
+    window.addEventListener(HOOK_CHANGED_EVENT, onHookChanged);
     return () => {
       alive = false;
       clearInterval(timer);
       unsubscribe();
+      window.removeEventListener(HOOK_CHANGED_EVENT, onHookChanged);
     };
   }, [isHookDoc, activeDoc?.id]);
   const hookTrack = hookTrackInfo && hookTrackInfo.docId === activeDoc?.id ? hookTrackInfo : null;
+  // The gancho can be seen: switched on and with pieces (no montage needed)
+  const hookPlayable = Boolean(hookShown && hookTrack?.hook && hookTrack.hook.video.length > 0 && hookTrack.sec > 0);
+  // Its player downloads its scenes and asks for its sound the first time it is shown (on the Mac itself, a few
+  // seconds after the documentary opens, so Play from the start finds it ready)
+  const [hookLiveActive, setHookLiveActive] = useState<boolean>(false);
+  useEffect(() => {
+    setHookLiveActive(false);
+  }, [activeDoc?.id]);
+  useEffect(() => {
+    if (hookPlayerOpen && hookPlayable) setHookLiveActive(true);
+  }, [hookPlayerOpen, hookPlayable]);
+  useEffect(() => {
+    if (!hookPlayable || hookLiveActive || !isLocalMediaRuntimeOrigin()) return;
+    const timer = window.setTimeout(() => setHookLiveActive(true), 6000);
+    return () => window.clearTimeout(timer);
+  }, [hookPlayable, hookLiveActive]);
   // The gancho's spoken lines, drawn by the viewer over its montage (which carries no subtitles) as the
   // documentary's own captions are: they follow the editor's captions switch at once (user, 12/06/2026)
   const hookCaptionList = useMemo(
@@ -13121,14 +13158,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const nextPlaying = !isPlaying;
     const skipHookPreroll = skipHookPrerollOnceRef.current;
     skipHookPrerollOnceRef.current = false;
-    // Opción C with the gancho on and montado: Play from the start shows the gancho first, then the documentary
+    // Opción C with the gancho on and with pieces: Play from the start shows the gancho first, then the documentary
     if (
       nextPlaying &&
       !skipHookPreroll &&
       !hookPlayerOpen &&
-      hookShown &&
-      hookTrack?.url &&
-      hookTrack.sec > 0 &&
+      hookPlayable &&
+      hookTrack &&
       // The needle in the gancho's stretch, or "from the start": the documentary's first second on screen (the
       // end of an Intro that is switched off)
       (hookNeedleSecRef.current != null ||
@@ -13137,6 +13173,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     ) {
       if (hookNeedleSecRef.current == null || hookNeedleSecRef.current >= hookTrack.sec - 0.3) hookNeedleSecRef.current = 0;
       syncPlayheadDomImperatively(currentTimeRef.current);
+      // Started inside this click: the phone lets its sound play
+      const hp = hookVideoRef.current;
+      if (hp) {
+        hp.seek(hookNeedleSecRef.current ?? 0);
+        void hp.play();
+      }
       setHookPlayerMode('preroll');
       setHookPlayerOpen(true);
       return;
@@ -13425,7 +13467,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // The tracks are slid left by the hidden intro (not in "see everything" mode, which lays tracks out in percent).
   // An active hook (Opción C) plays before the documentary, so it gets its own stretch at the very start of the
   // timeline: every documentary track (and the ruler and playhead) moves right by the hook's length.
-  const tlHookLeadSec = hookShown && hookTrack?.url && hookTrack.sec > 0 ? hookTrack.sec : 0;
+  const tlHookLeadSec = hookPlayable && hookTrack ? hookTrack.sec : 0;
   const tlShiftSec = isFitEntireProject ? 0 : tlLeadSec - tlHookLeadSec;
   const tlShiftPx = tlShiftSec * timelineZoom;
   // "See everything" mode: the hook takes this fraction of the lane width and the documentary the rest
@@ -21340,53 +21382,34 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   />
                 </div>
               )}
-              {/* Opción C: the gancho montado, played from its track (it goes in front of the documentary in the export) */}
-              {hookPlayerOpen && hookTrack?.url && (
-                <div className="absolute inset-0 bg-black pointer-events-auto flex items-center justify-center" style={{ zIndex: 80 }}>
-                  <video
+              {/* Opción C: the gancho, played straight from its pieces (it goes in front of the documentary in the export).
+                  Always mounted while it can be seen, so Play can start it inside the click; on screen only while open */}
+              {hookPlayable && hookTrack?.hook && activeDoc && (
+                <div
+                  className="absolute inset-0 bg-black pointer-events-auto flex items-center justify-center"
+                  style={{ zIndex: 80, ...(hookPlayerOpen ? {} : { display: 'none' }) }}
+                >
+                  <HookLivePlayer
                     ref={hookVideoRef}
-                    key={`${hookTrack.url}|${hookTrack.builtAt}`}
-                    src={hookTrack.url}
-                    autoPlay
-                    controls
-                    playsInline
-                    className="w-full h-full object-contain"
-                    // Starts as soon as it can (a long load over the tunnel can outlast autoplay); if the browser refuses
-                    // to start with sound, the player's own ▶ is there
-                    onLoadedMetadata={(e) => {
-                      const at = hookNeedleSecRef.current;
-                      if (at != null && at > 0.05 && at < e.currentTarget.duration - 0.3) e.currentTarget.currentTime = at;
-                    }}
-                    onPlay={(e) => {
-                      setHookVideoPlaying(true);
+                    docId={activeDoc.id}
+                    hook={hookTrack.hook}
+                    doc={activeDoc}
+                    active={hookLiveActive}
+                    visible={hookPlayerOpen}
+                    onPlay={() => setHookVideoPlaying(true)}
+                    onTime={(t) => {
                       // The timeline's needle walks through the gancho's stretch while it plays
-                      const v = e.currentTarget;
-                      const step = () => {
-                        if (!v.isConnected || v.paused || v.ended) return;
-                        hookNeedleSecRef.current = v.currentTime;
-                        syncHookCaption(v.currentTime);
-                        syncHookLogo(v.currentTime);
-                        syncPlayheadDomImperatively(currentTimeRef.current);
-                        requestAnimationFrame(step);
-                      };
-                      requestAnimationFrame(step);
+                      hookNeedleSecRef.current = t;
+                      syncHookCaption(t);
+                      syncHookLogo(t);
+                      syncPlayheadDomImperatively(currentTimeRef.current);
                     }}
-                    onTimeUpdate={(e) => {
-                      syncHookCaption(e.currentTarget.currentTime);
-                      syncHookLogo(e.currentTarget.currentTime);
-                    }}
-                    onPause={(e) => {
+                    onPause={() => {
                       setHookVideoPlaying(false);
-                      if (!e.currentTarget.ended) {
-                        hookNeedleSecRef.current = e.currentTarget.currentTime;
+                      const v = hookVideoRef.current;
+                      if (v && !v.ended) {
+                        hookNeedleSecRef.current = v.currentTime;
                         syncPlayheadDomImperatively(currentTimeRef.current);
-                      }
-                    }}
-                    onCanPlay={(e) => {
-                      const v = e.currentTarget;
-                      if (v.paused && v.currentTime < 0.05 && !v.dataset.tried) {
-                        v.dataset.tried = '1';
-                        void v.play().catch(() => {});
                       }
                     }}
                     onEnded={() => {
@@ -21447,6 +21470,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      hookVideoRef.current?.pause();
                       setHookPlayerOpen(false);
                       hookNeedleSecRef.current = null;
                       syncPlayheadDomImperatively(currentTimeRef.current);
@@ -22256,8 +22280,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               doc={activeDoc}
               notify={setStatusMessage}
               onOpenChange={(isOpen) => {
-                // The documentary stops playing under the gancho's own player
+                // The documentary (and the viewer's gancho) stop playing under the gancho's own player
                 if (isOpen && isPlayingRef.current) handleTogglePlayRef.current();
+                if (isOpen) hookVideoRef.current?.pause();
               }}
               captions={
                 burnInCaptions
@@ -25506,18 +25531,25 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       : { width: `${Math.max(300, (totalDurationSec - tlShiftSec) * timelineZoom)}px` }
                   }
                   className={`relative bg-slate-950/80 border border-amber-900/50 rounded overflow-hidden ${
-                    hookShown && hookTrack?.url && hookTrack.sec > 0 && hookTrack.hook ? 'h-[108px]' : 'h-7'
+                    hookPlayable ? 'h-[108px]' : 'h-7'
                   } ${isFitEntireProject ? 'flex-1 min-w-0' : 'shrink-0'}`}
                 >
                   {!hookShown ? (
                     <span className="text-[10px] text-slate-500 px-2 leading-6 truncate block">
                       Gancho desactivado: no se reproduce primero ni va en el video. Márcalo en la casilla de esta pista para ponerlo.
                     </span>
-                  ) : hookTrack?.url && hookTrack.sec > 0 ? (
+                  ) : hookPlayable && hookTrack ? (
+                    <>
                     <button
                       type="button"
                       onClick={() => {
                         if (isPlaying) handleTogglePlay();
+                        // From where the needle is in the gancho (its start otherwise), playing at once
+                        const hp = hookVideoRef.current;
+                        if (hp) {
+                          hp.seek(hookNeedleSecRef.current ?? 0);
+                          void hp.play();
+                        }
                         setHookPlayerMode('view');
                         setHookPlayerOpen(true);
                       }}
@@ -25531,21 +25563,36 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                           ? 'bg-amber-400 border-amber-100 text-black'
                           : 'bg-amber-500/80 hover:bg-amber-400 border-amber-300 text-black'
                       }`}
-                      title="El gancho montado: al dar Play desde el principio se reproduce primero y luego el documental; al exportar va delante. Clic para verlo."
+                      title="El gancho, hecho con sus piezas (no hace falta montarlo): al dar Play desde el principio se reproduce primero y luego el documental; al exportar el documental completo se arma delante. Clic para verlo."
                     >
                       ▶ 🎣 GANCHO · {formatTimeMMSS(hookTrack.sec)} · se reproduce primero
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hookVideoRef.current?.pause();
+                        window.dispatchEvent(new Event('huellas:open-hook-block'));
+                      }}
+                      style={
+                        isFitEntireProject
+                          ? { left: `calc(${(tlFitHookFrac * 100).toFixed(4)}% + 4px)` }
+                          : { left: `${(hookTrack.sec * timelineZoom + 4).toFixed(2)}px` }
+                      }
+                      className="absolute top-0.5 h-[22px] rounded border border-amber-500/70 bg-slate-900 hover:bg-slate-800 px-1.5 text-[10px] font-black text-amber-200 cursor-pointer whitespace-nowrap"
+                      title="Abrir el editor del gancho: cambiar planos, frases, efectos, música y palabras. Los cambios se ven enseguida en el visor y van en la exportación."
+                    >
+                      ✏️ Editar
+                    </button>
+                    </>
                   ) : (
                     <span className="text-[10px] text-slate-500 px-2 leading-6 truncate block">
                       {hookTrack
-                        ? 'Gancho sin montar: créalo y móntalo en «🎣 Gancho de apertura» (panel derecho).'
+                        ? 'Gancho sin piezas: créalo en «🎣 Gancho de apertura» (panel derecho).'
                         : 'Buscando el gancho en la Mac…'}
                     </span>
                   )}
-                  {hookShown &&
-                    hookTrack?.url &&
-                    hookTrack.sec > 0 &&
-                    hookTrack.hook &&
+                  {hookPlayable &&
+                    hookTrack?.hook &&
                     (() => {
                       // The gancho's pieces, on its own clock: shots, spoken lines, sound (music + effects) and words
                       const hook = hookTrack.hook;
@@ -25563,10 +25610,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                         syncPlayheadDomImperatively(currentTimeRef.current);
                         const v = hookVideoRef.current;
                         if (hookPlayerOpen && v) {
-                          try {
-                            v.currentTime = hookNeedleSecRef.current;
-                          } catch {}
+                          v.seek(hookNeedleSecRef.current);
                         } else {
+                          if (v) {
+                            v.seek(hookNeedleSecRef.current);
+                            void v.play();
+                          }
                           setHookPlayerMode('view');
                           setHookPlayerOpen(true);
                         }
