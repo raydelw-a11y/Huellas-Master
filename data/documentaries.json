@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-15T23:59:44.823Z",
+    "updatedAt": "2026-12-16T00:00:25.566Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797379184823",
+      "PROMPTS_RESTORED_AT": "1797379225566",
       "SHOT_PLAN_AUDIT": "✅ Reparto de tomas: 5 de 5 tomas de apoyo, 1 imagen de archivo de época y 14 clips de dos tomas (3, 6, 60, 82, 87, 90, 91, 93, 96, 113, 116, 131, 143, 148).",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":22,\"places\":[\"Veracruz\",\"Havana\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[]"
