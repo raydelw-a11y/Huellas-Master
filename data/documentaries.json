@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T01:35:22.369Z",
+    "updatedAt": "2026-12-16T01:35:23.362Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797384922369",
+      "PROMPTS_RESTORED_AT": "1797384923362",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]"
     },
     "compiledMasterPrompt": "",
@@ -1490,7 +1490,7 @@
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "previousVideoPrompt": "Clip 14: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a medium shot at high angle with a slow tilt down over three open, completely empty ironbound royal treasury coffers resting on cold stone flags beside a flickering tallow candle. Smooth fluid-head camera motion, rigid stone vault and stationary coffers, steady warm candlelight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet cavernous stone silence, soft crackle of tallow candle wick. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_14_generate_a_video_in_16_9",
-        "promptUpdatedAt": 1797384881533
+        "promptUpdatedAt": 1797384881538
       },
       {
         "id": "clip-15-1797366684975-15",
@@ -1836,7 +1836,7 @@
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
         "previousVideoPrompt": "Clip 34: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing an extreme close-up at high angle with a static locked-off tripod shot over a crimson-wax-sealed parchment dispatch resting beside a flickering brass candlestick on a mahogany desk. Perfectly stationary locked-off camera, rigid desk and stationary props, steady warm candlelight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint crackle of candle flame, muffled tropical rain outside wooden shutters. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_34_generate_a_video_in_16_9",
-        "promptUpdatedAt": 1797384881533
+        "promptUpdatedAt": 1797384881538
       },
       {
         "id": "clip-35-1797366684981-35",
@@ -2029,7 +2029,7 @@
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "previousVideoPrompt": "Clip 45: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a smooth, controlled fluid-head camera glide across the historical documentary scene, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_45_generate_a_video_in_16_9",
-        "promptUpdatedAt": 1797384881746
+        "promptUpdatedAt": 1797384881902
       },
       {
         "id": "clip-46-1797366684984-46",
@@ -2890,7 +2890,7 @@
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
         "previousVideoPrompt": "Clip 94: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a smooth, controlled fluid-head camera glide across the historical documentary scene, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_94_generate_a_video_in_16_9",
-        "promptUpdatedAt": 1797384881746
+        "promptUpdatedAt": 1797384881902
       },
       {
         "id": "clip-95-1797366685022-95",
@@ -3125,7 +3125,7 @@
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "previousVideoPrompt": "Clip 107: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a smooth, controlled fluid-head camera glide across the historical documentary scene, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_107_generate_a_video_in_16_9",
-        "promptUpdatedAt": 1797384881746
+        "promptUpdatedAt": 1797384881902
       },
       {
         "id": "clip-108-1797366685025-108",
@@ -3367,7 +3367,7 @@
         "isStaticBroll": true,
         "brollCameraMotion": "tilt_down",
         "previousVideoPrompt": "Clip 121: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a smooth, controlled fluid-head camera glide across the historical documentary scene, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_121_generate_a_video_in_16_9",
-        "promptUpdatedAt": 1797384881746
+        "promptUpdatedAt": 1797384881902
       },
       {
         "id": "clip-122-1797366685031-122",
@@ -3626,7 +3626,7 @@
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "previousVideoPrompt": "Clip 136: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a smooth, controlled fluid-head camera glide across the historical documentary scene, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_136_generate_a_video_in_16_9",
-        "promptUpdatedAt": 1797384881746
+        "promptUpdatedAt": 1797384881902
       },
       {
         "id": "clip-137-1797366685035-137",
