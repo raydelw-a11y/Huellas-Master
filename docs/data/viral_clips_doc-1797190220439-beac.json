@@ -1,6 +1,6 @@
 {
   "docId": "doc-1797190220439-beac",
-  "savedAt": 1797446899567,
+  "savedAt": 1797447717611,
   "selectedClipId": "vc-1797445877402-0",
   "selectedClipAt": 1797445877442,
   "youtubeUrl": "https://youtu.be/FPvbJ3RdC38",
@@ -76,7 +76,8 @@
       "captionStyle": "yellow_white",
       "origin": "gemini",
       "coverSec": 69.15,
-      "coverDocSec": 368.385
+      "coverDocSec": 368.385,
+      "downloaded": true
     },
     {
       "id": "vc-1797445877403-1",
