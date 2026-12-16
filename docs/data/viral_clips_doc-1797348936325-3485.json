@@ -1,9 +1,27 @@
 {
   "docId": "doc-1797348936325-3485",
-  "savedAt": 1797391042191,
+  "savedAt": 1797392776170,
   "selectedClipId": "vc-1797391037849-0",
   "selectedClipAt": 1797391037898,
   "youtubeUrl": "https://youtu.be/qCwGXLfWWuE",
+  "docStyle": {
+    "titleFont": "righteous",
+    "captionFont": "paytone_one",
+    "titleColor": "#FBF6EC",
+    "titleAccentColor": "#2AB7CA",
+    "captionColor": "#FBF6EC",
+    "captionActiveColor": "#2AB7CA",
+    "texture": "grain",
+    "textureAmount": 18,
+    "outline": "thin",
+    "shadow": "long",
+    "titleAnimation": "slide",
+    "captionAnimation": "highlight",
+    "titleShrink": "arc",
+    "captionEdge": "hard_shadow",
+    "source": "gemini",
+    "reason": "La tipografía redondeada de aire moderno de los años 50, el grano de película y la paleta inspirada en el turquesa del Malecón, el café oscuro y la luz cálida evocan la estética cotidiana y retro de La Habana de 1958."
+  },
   "clips": [
     {
       "id": "vc-1797391037849-0",
