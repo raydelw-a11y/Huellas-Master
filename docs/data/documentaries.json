@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T00:03:36.945Z",
+    "updatedAt": "2026-12-16T00:04:10.842Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,8 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797379416945"
+      "PROMPTS_RESTORED_AT": "1797379450842",
+      "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]"
     },
     "compiledMasterPrompt": "",
     "topic": "Life aboard the 1715 Spanish Treasure Fleet—from the long, sweltering wait and treasure loading in Havana, through the crowded voyage north up the Florida Strait, to the late July 1715 hurricane off Florida, the 1716 pirate raid on the Spanish salvage camp, and the coins the sea still returns on Florida's Treasure Coast—explored through the daily spatial, social, and physical reality of the sailors, soldiers, passengers, and enslaved workers packed inside eleven overloaded Spanish ships and the detained French vessel Grifón. The central thesis argues that these vessels operated as tense, multi-class floating cities whose cramped routines, port delays, and heavy contraband left everyone aboard dangerously exposed when the storm struck.",
@@ -4039,8 +4040,8 @@
         "timeRange": "20:00 - 20:08",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 151: Create an image on the sunlit wooden deck of a 1961 Florida salvage boat where a 54-year-old tanned American coastal builder with short graying hair in a faded short-sleeved cotton work shirt and 4 scuba divers in 1961 black wetsuits empty canvas dive bags overflowing with darkened silver pieces of eight onto a wooden sorting table, 35mm lens, clean uncluttered composition, rigid boat perspective, anonymous historical reenactment actors, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 151 (20:00 - 20:08): Create a cinematic 8-second video showing a full ensemble shot at high angle with a crane down toward a sunlit 1961 Florida salvage boat deck where a 54-year-old American coastal builder and 4 scuba divers in black wetsuits pour a glittering heap of darkened eighteenth-century silver pieces of eight from canvas bags onto a wooden sorting table. Smooth fluid-head camera motion, fixed subject count of 5, rigid wooden deck and sorting table, anonymous historical reenactment actors, steady bright coastal sunlight. Ambient Foley: heavy metallic cascade of hundreds of silver coins hitting wood, lapping ocean swells against the boat hull, brisk sea breeze, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Omni 1.2 Flash] fix the name",
+        "imagePrompt": "Image 151: Create an image in 16-9 horizontal aspect ratio on the sunlit wooden deck of a 1961 the 54-year-old American coastal builder and 4 scuba divers in black wetsuits pour a glittering heap of darkened eighteenth-century silver pieces of eight salvage boat where a 54-year-old tanned American coastal builder with short graying hair in a faded short-sleeved cotton work shirt and 4 scuba divers in 1961 black wetsuits empty canvas dive bags overflowing with darkened silver pieces of eight onto a wooden sorting table, 35mm lens, clean uncluttered composition, rigid boat perspective, anonymous historical reenactment actors, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_151_create_an_image_in_16_9",
+        "videoPrompt": "Clip 151: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot at high angle with a crane down toward a sunlit 1961 the adult historical figure in authentic period attire salvage boat deck where a 54-year-old American coastal builder and 4 scuba divers in black wetsuits pour a glittering heap of darkened eighteenth-century silver pieces of eight from canvas bags onto a wooden sorting table. Smooth fluid-head camera motion, fixed subject count of 5, rigid wooden deck and sorting table, anonymous historical reenactment actors, steady bright coastal sunlight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy metallic cascade of hundreds of silver coins hitting wood, lapping ocean swells against the boat hull, brisk sea breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_151_generate_a_video_in_16_9",
         "narrationSegment": "mine detector, he formed the Real Eight Company. On January 8, 1961, his team raised more than 2,000 pieces of",
         "pauseNotes": "",
         "imageReady": false,
@@ -4048,8 +4049,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-152-1797371427462-152",
@@ -4057,8 +4057,8 @@
         "timeRange": "20:08 - 20:16",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 152: Create an image twenty feet underwater in clear sunlit 1964 turquoise Florida reef water where 2 vintage scuba divers in black wetsuits, oval dive masks, and twin steel air tanks hover calmly above a narrow white seabed trench carpeted with gleaming eighteenth-century gold coins, wide-angle lens, clean uncluttered composition, rigid underwater perspective, anonymous historical reenactment actors, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 152 (20:08 - 20:16): Create a cinematic 8-second video showing a wide establishing shot at low angle with a lateral tracking shot gliding underwater past 2 1964 scuba divers in black wetsuits and twin steel tanks hovering smoothly above a narrow Florida seabed trench glittering with hundreds of gold coins. Smooth fluid-head camera motion, fixed subject count of 2, rigid reef trench and stationary coins, anonymous historical reenactment actors, steady shimmering underwater daylight. Ambient Foley: rhythmic bubbling of vintage scuba regulators, muffled ocean current, quiet underwater resonance, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Omni 1.2 Flash] fix the name",
+        "imagePrompt": "Image 152: Create an image in 16-9 horizontal aspect ratio twenty feet underwater in clear sunlit 1964 turquoise the adult historical figure in authentic period attire reef water where 2 vintage scuba divers in black wetsuits, oval dive masks, and twin steel air tanks hover calmly above a narrow white seabed trench carpeted with gleaming eighteenth-century gold coins, wide-angle lens, clean uncluttered composition, rigid underwater perspective, anonymous historical reenactment actors, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_152_create_an_image_in_16_9",
+        "videoPrompt": "Clip 152: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at low angle with a lateral tracking shot gliding underwater past 2 1964 scuba divers in black wetsuits and twin steel tanks hovering smoothly above a narrow the adult historical figure in authentic period attire seabed trench glittering with hundreds of gold coins. Smooth fluid-head camera motion, fixed subject count of 2, rigid reef trench and stationary coins, anonymous historical reenactment actors, steady shimmering underwater daylight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rhythmic bubbling of vintage scuba regulators, muffled ocean current, quiet underwater resonance. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_152_generate_a_video_in_16_9",
         "narrationSegment": "eight in a single day. Working with Mel Fisher's Treasure Salvors, they later uncovered the famed Carpet of Gold,",
         "pauseNotes": "",
         "imageReady": false,
@@ -4066,8 +4066,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-153-1797371427462-153",
@@ -4075,8 +4074,8 @@
         "timeRange": "20:16 - 20:24",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 153: Create an image underwater in clear sunlit Florida coastal water showing a narrow white sandy seabed trench densely carpeted with gleaming hammered eighteenth-century gold coins resting beside coral rubble and dark weathered hull fasteners, macro lens, clean uncluttered composition, rigid seabed perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 153 (20:16 - 20:24): Create a cinematic 8-second video showing an extreme close-up at overhead top-down angle with a slow pan gliding above a sunlit sandy Florida seabed trench densely carpeted with gleaming eighteenth-century gold coins beside weathered coral rubble, with no people present. Smooth fluid-head camera motion, gravity-locked coins and reef sand, steady shimmering underwater sunlight. Ambient Foley: soft underwater surge, delicate drift of fine sand grains, peaceful ocean hum, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 153: Create an image in 16-9 horizontal aspect ratio underwater in clear sunlit the adult historical figure in authentic period attire coastal water showing a narrow white sandy seabed trench densely carpeted with gleaming hammered eighteenth-century gold coins resting beside coral weathered stone fragments and dark weathered hull fasteners, macro lens, clean uncluttered composition, rigid seabed perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_153_create_an_image_in_16_9",
+        "videoPrompt": "Clip 153: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up at overhead top-down angle with a slow pan gliding above a sunlit sandy the adult historical figure in authentic period attire seabed trench densely carpeted with gleaming eighteenth-century gold coins beside weathered coral weathered stone fragments. Smooth fluid-head camera motion, gravity-locked coins and reef sand, steady shimmering underwater sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft underwater surge, delicate drift of fine sand grains, peaceful ocean hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_153_generate_a_video_in_16_9",
         "narrationSegment": "a seabed trench strewn with thousands of gold coins. Those finds gave this coastline its modern name, Florida's",
         "pauseNotes": "",
         "imageReady": false,
@@ -4084,8 +4083,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-154-1797371427462-154",
@@ -4093,7 +4091,7 @@
         "timeRange": "20:24 - 20:32",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 154: Create an image of a quiet sunlit coastal museum building nestled behind swaying green Florida sea oats and golden barrier dunes overlooking turquoise Atlantic surf with zero readable signs and zero people present, wide-angle lens, clean uncluttered composition, rigid architectural perspective, cinematic lighting, historical accuracy, no text. [Time: 20:24 - 20:32] [Duration: 8s] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_ZOOM_OUT] fix the name",
+        "imagePrompt": "Image 154: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing a quiet sunlit coastal museum building nestled behind swaying green Florida sea oats and golden barrier dunes overlooking turquoise Atlantic surf with zero readable signs and, wide-angle lens, clean uncluttered composition, rigid architectural perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_154_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "Treasure Coast, and led to the McLarty Treasure Museum on the old camp ground. [pausa: 1.5s] Today,",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
@@ -4102,7 +4100,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out"
       },
@@ -4112,8 +4110,8 @@
         "timeRange": "20:32 - 20:40",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 155: Create an image from above clear sunlit turquoise Florida coastal waters 200 yards offshore showing the dark weathered oak timbers and encrusted iron cannons of a historic eighteenth-century shipwreck resting peacefully in shallow white sand, wide-angle lens, clean uncluttered composition, rigid coastal perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 155 (20:32 - 20:40): Create a cinematic 8-second video showing a wide establishing shot at aerial bird's-eye view with a crane down toward clear shallow turquoise Florida waters 200 yards offshore revealing the dark preserved oak timbers and encrusted cannons of a sunken eighteenth-century ship resting on white sand, with no people present. Smooth fluid-head camera motion, rigid submerged shipwreck silhouette, steady bright coastal sunlight. Ambient Foley: gentle rolling Atlantic swells, soft coastal breeze, distant ocean surf, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 155: Create an image in 16-9 horizontal aspect ratio from above clear sunlit turquoise the adult historical figure in authentic period attire coastal waters 200 yards offshore showing the dark weathered oak timbers and encrusted iron cannons of a historic eighteenth-century shipwreck resting peacefully in shallow white sand, wide-angle lens, clean uncluttered composition, rigid coastal perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_155_create_an_image_in_16_9",
+        "videoPrompt": "Clip 155: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at aerial bird's-eye view with a crane down toward clear shallow turquoise the adult historical figure in authentic period attire waters 200 yards offshore revealing the dark preserved oak timbers and encrusted cannons of a sunken eighteenth-century ship resting on white sand. Smooth fluid-head camera motion, rigid submerged shipwreck silhouette, steady bright coastal sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle rolling Atlantic swells, soft coastal breeze, distant ocean surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_155_generate_a_video_in_16_9",
         "narrationSegment": "Florida balances public preservation with court-supervised salvage. In 1987, the state dedicated the Urca de Lima",
         "pauseNotes": "",
         "imageReady": false,
@@ -4121,8 +4119,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-156-1797371427462-156",
@@ -4130,8 +4127,8 @@
         "timeRange": "20:40 - 20:48",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 156: Create an image twelve feet underwater in clear sunlit Florida coastal water where a 35-year-old marine archaeologist in a dark wetsuit and dive mask floats gently holding a waterproof survey slate while documenting encrusted eighteenth-century iron cannons and oak ship timbers without touching them, 35mm lens, clean uncluttered composition, rigid seabed perspective, anonymous historical reenactment actor, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 156 (20:40 - 20:48): Create a cinematic 8-second video showing a medium shot at eye-level with a slow dolly-in underwater toward a 35-year-old marine archaeologist in a dark wetsuit floating calmly above preserved eighteenth-century iron cannons and oak timbers while sketching measurements onto a waterproof slate. Smooth fluid-head camera motion, fixed subject count of 1, rigid reef floor and shipwreck timbers, anonymous historical reenactment actor, steady sunlit turquoise water. Ambient Foley: steady rhythmic scuba bubbles, quiet pencil scratching underwater slate, gentle ocean surge, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Omni 1.2 Flash] fix the name",
+        "imagePrompt": "Image 156: Create an image in 16-9 horizontal aspect ratio twelve feet underwater in clear sunlit the adult historical figure in authentic period attire coastal water where a 35-year-old marine archaeologist in a dark wetsuit and dive mask floats gently holding a waterproof survey slate while documenting encrusted eighteenth-century iron cannons and oak ship timbers without touching them, 35mm lens, clean uncluttered composition, rigid seabed perspective, anonymous historical reenactment actor, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_156_create_an_image_in_16_9",
+        "videoPrompt": "Clip 156: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at eye-level with a slow dolly-in underwater toward a 35-year-old marine archaeologist in a dark wetsuit floating calmly above preserved eighteenth-century iron cannons and oak timbers while sketching measurements onto a waterproof slate. Smooth fluid-head camera motion, fixed subject count of 1, rigid reef floor and shipwreck timbers, anonymous historical reenactment actor, steady sunlit turquoise water, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of steady rhythmic scuba bubbles, quiet pencil scratching underwater slate, gentle ocean surge. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_156_generate_a_video_in_16_9",
         "narrationSegment": "as its first Underwater Archaeological Preserve, just 200 yards offshore in 10 to 15 feet of water. Florida owns",
         "pauseNotes": "",
         "imageReady": false,
@@ -4139,8 +4136,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-157-1797371427462-157",
@@ -4148,8 +4144,8 @@
         "timeRange": "20:48 - 20:56",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 157: Create an image of unspoiled golden Florida coastal dunes lined with swaying green sea oats overlooking clear turquoise Atlantic surf under bright morning skies, wide-angle lens, clean uncluttered composition, rigid shoreline perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 157 (20:48 - 20:56): Create a cinematic 8-second video showing an extreme wide shot at ground-level with a slow pan sweeping along pristine golden Florida barrier dunes crowned with swaying green sea oats beside rolling turquoise Atlantic surf, with no people present. Smooth fluid-head camera motion, rigid dune contours and shoreline, steady bright morning sunlight. Ambient Foley: rustling sea oats in warm ocean wind, rhythmic breaking surf, distant shorebirds, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 157: Create an image in 16-9 horizontal aspect ratio unspoiled golden the adult historical figure in authentic period attire coastal dunes lined with swaying green sea oats overlooking clear turquoise Atlantic surf under bright morning skies, wide-angle lens, clean uncluttered composition, rigid shoreline perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_157_create_an_image_in_16_9",
+        "videoPrompt": "Clip 157: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at ground-level with a slow pan sweeping along pristine golden the adult historical figure in authentic period attire barrier dunes crowned with swaying green sea oats beside rolling turquoise Atlantic surf. Smooth fluid-head camera motion, rigid dune contours and shoreline, steady bright morning sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rustling sea oats in warm ocean wind, rhythmic softly shifting surf, distant shorebirds. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_157_generate_a_video_in_16_9",
         "narrationSegment": "historic resources on its seabed near shore, protects the dunes from unauthorized digging, and keeps a share of",
         "pauseNotes": "",
         "imageReady": false,
@@ -4157,8 +4153,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-158-1797371427462-158",
@@ -4166,8 +4161,8 @@
         "timeRange": "20:56 - 21:04",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 158: Create an image inside a bright modern archaeological conservation laboratory showing an insert view of the gloved hands of a 38-year-old museum conservator in a white lab coat using fine stainless calipers to measure a conserved eighteenth-century silver plate resting on a padded archival mat beside glass artifact trays, macro lens, clean uncluttered composition, rigid table perspective, anonymous historical reenactment actor, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 158 (20:56 - 21:04): Create a cinematic 8-second video showing an insert shot of hands at work at high angle with a static locked-off tripod shot as the gloved hands of a 38-year-old museum conservator carefully measure the rim of a conserved eighteenth-century Spanish silver plate with fine stainless calipers on an archival table. Perfectly stationary locked-off camera, fixed subject count of 1, rigid lab bench and stationary trays, anonymous historical reenactment actor, steady clean conservation lighting. Ambient Foley: soft metallic slide of steel calipers, quiet modern laboratory air hum, gentle stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Omni 1.2 Flash] fix the name",
+        "imagePrompt": "Image 158: Create an image in 16-9 horizontal aspect ratio inside a bright modern archaeological conservation laboratory showing an insert view of the gloved hands of a 38-year-old museum conservator in a white lab coat using fine stainless calipers to measure a conserved eighteenth-century silver plate resting on a padded archival mat beside glass artifact trays, macro lens, clean uncluttered composition, rigid table perspective, anonymous historical reenactment actor, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_158_create_an_image_in_16_9",
+        "videoPrompt": "Clip 158: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an insert shot of hands at work at high angle with a static locked-off tripod shot as the gloved hands of a 38-year-old museum conservator carefully measure the rim of a conserved eighteenth-century Spanish silver plate with fine stainless calipers on an archival table. Perfectly stationary locked-off camera, fixed subject count of 1, rigid lab bench and stationary trays, anonymous historical reenactment actor, steady clean conservation lighting, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft metallic slide of steel calipers, quiet modern laboratory air hum, gentle stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_158_generate_a_video_in_16_9",
         "narrationSegment": "recovered artifacts for public museums and research. Even after six decades of modern diving, mysteries remain.",
         "pauseNotes": "",
         "imageReady": false,
@@ -4175,8 +4170,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-159-1797371427462-159",
@@ -4184,8 +4178,8 @@
         "timeRange": "21:04 - 21:12",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 159: Create an image inside a quiet sunlit modern maritime research study where a 50-year-old maritime historian in a pale linen collared shirt leans over a wide oak table comparing an antique Spanish hull diagram against modern underwater seabed survey maps, 50mm lens, clean uncluttered composition, rigid room perspective, anonymous historical reenactment actor, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 159 (21:04 - 21:12): Create a cinematic 8-second video showing a cowboy shot at over-the-shoulder angle with a slow dolly-in past a 50-year-old maritime historian in a collared linen shirt comparing a weathered eighteenth-century ship diagram with modern seabed survey maps across a sunlit oak table. Smooth fluid-head camera motion, fixed subject count of 1, rigid oak desk and stationary charts, anonymous historical reenactment actor, steady warm daylight. Ambient Foley: crisp paper shifting gently on oak, quiet study room tone, faint distant breeze, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Omni 1.2 Flash] fix the name",
+        "imagePrompt": "Image 159: Create an image in 16-9 horizontal aspect ratio inside a quiet sunlit modern maritime research study where a 50-year-old maritime historian in a pale linen collared shirt leans over a wide oak table comparing an antique Spanish hull diagram against modern underwater seabed survey maps, 50mm lens, clean uncluttered composition, rigid room perspective, anonymous historical reenactment actor, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_159_create_an_image_in_16_9",
+        "videoPrompt": "Clip 159: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot at over-the-shoulder angle with a slow dolly-in past a 50-year-old maritime historian in a collared linen shirt comparing a weathered eighteenth-century ship diagram with modern seabed survey maps across a sunlit oak table. Smooth fluid-head camera motion, fixed subject count of 1, rigid oak desk and stationary charts, anonymous historical reenactment actor, steady warm daylight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp paper shifting gently on oak, quiet study room tone, faint distant breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_159_generate_a_video_in_16_9",
         "narrationSegment": "Exact ship identifications are still debated: in 2021, researcher Jorge Proctor argued that the Douglass Beach",
         "pauseNotes": "",
         "imageReady": false,
@@ -4193,8 +4187,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-160-1797371427462-160",
@@ -4202,8 +4195,8 @@
         "timeRange": "21:12 - 21:20",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 160: Create an image underwater in clear sunlit shallow Florida coastal water showing scattered dark oak hull timbers, encrusted iron ballast stones, and broken glazed earthenware shards half-buried in rippled white sand along a limestone reef ledge, wide-angle lens, clean uncluttered composition, rigid seabed perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 160 (21:12 - 21:20): Create a cinematic 8-second video showing a medium shot at low angle with a lateral tracking shot gliding underwater past scattered dark oak hull timbers, encrusted ballast stones, and broken ceramic shards half-buried in rippled Florida reef sand, with no people present. Smooth fluid-head camera motion, gravity-locked timbers and stones, steady shimmering underwater sunlight. Ambient Foley: deep quiet underwater surge, faint rolling sand grains, solemn marine stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 160: Create an image in 16-9 horizontal aspect ratio underwater in clear sunlit shallow the adult historical figure in authentic period attire coastal water showing scattered dark oak hull timbers, encrusted iron ballast stones, and broken glazed earthenware shards half-buried in rippled white sand along a limestone reef ledge, wide-angle lens, clean uncluttered composition, rigid seabed perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_160_create_an_image_in_16_9",
+        "videoPrompt": "Clip 160: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at low angle with a lateral tracking shot gliding underwater past scattered dark oak hull timbers, encrusted ballast stones, and broken ceramic shards half-buried in rippled the adult historical figure in authentic period attire reef sand. Smooth fluid-head camera motion, gravity-locked timbers and stones, steady shimmering underwater sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep quiet underwater surge, faint rolling sand grains, solemn marine stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_160_generate_a_video_in_16_9",
         "narrationSegment": "site was likely the Santa Rita y Las Ánimas rather than Nuestra Señora de las Nieves. The true scale of unrecorded",
         "pauseNotes": "",
         "imageReady": false,
@@ -4211,8 +4204,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-161-1797371427462-161",
@@ -4220,8 +4212,8 @@
         "timeRange": "21:20 - 21:28",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 161: Create an image of @Florida_Treasure_Coast_Surf_2025 under dramatic gray storm clouds as powerful churning turquoise Atlantic waves surge over shallow submerged sandbars stirring up swirling clouds of golden sand, wide-angle lens, clean uncluttered composition, rigid coastal perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 161 (21:20 - 21:28): Create a cinematic 8-second video showing an extreme wide shot at eye-level with a handheld immersive movement watching powerful storm-driven Atlantic waves surge across shallow Florida surf zones, scouring golden sandbars beneath dark gray clouds, with no people present. Controlled storm motion, rigid shoreline and horizon, steady dramatic overcast daylight. Ambient Foley: roaring shallow breakers, rushing undertow churning coastal sand, brisk storm wind, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 161: Create an image in 16-9 horizontal aspect ratio the adult historical figure in authentic period attire the adult historical figure in authentic period attire Coast Surf under dramatic gray storm clouds as powerful churning turquoise Atlantic waves surge over shallow submerged sandbars stirring up swirling clouds of golden sand, wide-angle lens, clean uncluttered composition, rigid coastal perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_161_create_an_image_in_16_9",
+        "videoPrompt": "Clip 161: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at eye-level with a handheld immersive movement watching powerful storm-driven Atlantic waves surge across shallow the adult historical figure in authentic period attire surf zones, scouring golden sandbars beneath dark gray clouds. Controlled storm motion, rigid shoreline and horizon, steady dramatic overcast daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of roaring shallow breakers, rushing undertow churning coastal sand, brisk storm wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_161_generate_a_video_in_16_9",
         "narrationSegment": "contraband remains unknown. And because most wrecks lie in shallow surf zones just 10 to 30 feet deep, storms still",
         "pauseNotes": "",
         "imageReady": false,
@@ -4229,8 +4221,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-162-1797371427463-162",
@@ -4238,8 +4229,8 @@
         "timeRange": "21:28 - 21:36",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 162: Create an image fifteen feet underwater in clear sunlit Florida reef water where a 36-year-old modern salvage diver in a dark wetsuit and dive gloves gently fans white seabed sand away from a tight gleaming cluster of hammered eighteenth-century gold coins, 50mm lens, clean uncluttered composition, rigid seabed perspective, anonymous historical reenactment actor, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 162 (21:28 - 21:36): Create a cinematic 8-second video showing a close-up at high angle with a slow tilt down underwater as a 36-year-old modern salvage diver in dark wetsuit gloves gently fans fine white sand clear of a gleaming cluster of hammered eighteenth-century gold coins on the Florida seabed. Smooth fluid-head camera motion, fixed subject count of 1, gravity-locked coins and reef sand, anonymous historical reenactment actor, steady sunlit turquoise water. Ambient Foley: muffled underwater water sweep, steady scuba bubbles, soft clink of uncovered gold coins, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Omni 1.2 Flash] fix the name",
+        "imagePrompt": "Image 162: Create an image in 16-9 horizontal aspect ratio fifteen feet underwater in clear sunlit the adult historical figure in authentic period attire reef water where a 36-year-old modern salvage diver in a dark wetsuit and dive gloves gently fans white seabed sand away from a tight gleaming cluster of hammered eighteenth-century gold coins, 50mm lens, clean uncluttered composition, rigid seabed perspective, anonymous historical reenactment actor, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_162_create_an_image_in_16_9",
+        "videoPrompt": "Clip 162: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at high angle with a slow tilt down underwater as a 36-year-old modern salvage diver in dark wetsuit gloves gently fans fine white sand clear of a gleaming cluster of hammered eighteenth-century gold coins on the adult historical figure seabed. Smooth fluid-head camera motion, fixed subject count of 1, gravity-locked coins and reef sand, anonymous historical reenactment actor, steady sunlit turquoise water, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of muffled underwater water sweep, steady scuba bubbles, soft clink of uncovered gold coins. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_162_generate_a_video_in_16_9",
         "narrationSegment": "scour away the sand. During the 2015 tercentenary, divers recovered 350 gold coins valued at 4.5 million dollars,",
         "pauseNotes": "",
         "imageReady": false,
@@ -4247,8 +4238,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-163-1797371427463-163",
@@ -4256,7 +4246,7 @@
         "timeRange": "21:36 - 21:44",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 163: Create an image on a sunlit damp wooden boat deck displaying hundreds of freshly recovered eighteenth-century hammered silver cobs and gleaming gold escudos spread neatly across dark wet marine cloth with zero people present, macro lens, clean uncluttered composition, rigid deck perspective, cinematic lighting, historical accuracy, no text. [Time: 21:36 - 21:44] [Duration: 8s] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_ZOOM_IN] fix the name",
+        "imagePrompt": "Image 163: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate on a sunlit damp wooden boat deck displaying hundreds of freshly recovered eighteenth-century hammered silver cobs and gleaming gold escudos spread neatly across dark wet marine cloth, macro lens, clean uncluttered composition, rigid deck perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_163_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "and in 2025, more than 1,000 silver and gold coins worth roughly 1 million dollars. [pausa: 1.5s] Strip",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
@@ -4265,7 +4255,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in"
       },
@@ -4275,8 +4265,8 @@
         "timeRange": "21:44 - 21:52",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 164: Create an image at @Florida_Treasure_Coast_Surf_2025 in crisp morning light where a solitary weathered dark oak shipwreck rib juts dimly through clear shallow turquoise surf beneath bright Atlantic clouds, wide-angle lens, clean uncluttered composition, rigid coastal perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 164 (21:44 - 21:52): Create a cinematic 8-second video showing a wide establishing shot at low angle with a slow dolly-in across clear shallow turquoise Florida surf toward a solitary weathered oak shipwreck timber resting peacefully in rolling morning waves, with no people present. Smooth fluid-head camera motion, rigid timber and shoreline, steady crisp morning sunlight. Ambient Foley: gentle rhythmic Atlantic waves washing over wet oak, soft sea breeze, distant gull, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 164: Create an image in 16-9 horizontal aspect ratio at the adult historical figure in authentic period attire the adult historical figure in authentic period attire Coast Surf in crisp morning light where a solitary weathered dark oak shipwreck rib juts dimly through clear shallow turquoise surf beneath bright Atlantic clouds, wide-angle lens, clean uncluttered composition, rigid coastal perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_164_create_an_image_in_16_9",
+        "videoPrompt": "Clip 164: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at low angle with a slow dolly-in across clear shallow turquoise the adult historical figure in authentic period attire surf toward a solitary weathered oak shipwreck timber resting peacefully in rolling morning waves. Smooth fluid-head camera motion, rigid timber and shoreline, steady crisp morning sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle rhythmic Atlantic waves washing over wet oak, soft sea breeze, distant gull. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_164_generate_a_video_in_16_9",
         "narrationSegment": "away Hollywood piracy and modern treasure folklore, and the true lesson of 1715 stands in sharp",
         "pauseNotes": "",
         "imageReady": false,
@@ -4284,8 +4274,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-165-1797371427463-165",
@@ -4293,8 +4282,8 @@
         "timeRange": "21:52 - 22:00",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 165: Create an image on the sunlit deep blue open ocean of 1715 showing a disciplined line of massive armed Spanish treasure galleons sailing steadily with iron cannon muzzles aligned along dark oak gunports under towering white canvas sails, telephoto lens, clean uncluttered composition, rigid horizon perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 165 (21:52 - 22:00): Create a cinematic 8-second video showing a medium shot at eye-level with a lateral tracking shot gliding parallel to a disciplined line of massive 1715 armed Spanish treasure galleons slicing steadily through deep blue Atlantic swells, with no people present. Smooth fluid-head camera motion, rigid 3D hulls and rigging, steady bright afternoon sunlight. Ambient Foley: steady trade wind filling canvas sails, rhythmic bow wakes, deep creaking oak hulls, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 165: Create an image in 16-9 horizontal aspect ratio on the sunlit deep blue open ocean of 1715 showing a disciplined line of massive armed Spanish treasure galleons sailing steadily with iron cannon muzzles aligned along dark oak gunports under towering white canvas sails, telephoto lens, clean uncluttered composition, rigid horizon perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_165_create_an_image_in_16_9",
+        "videoPrompt": "Clip 165: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot at eye-level with a lateral tracking shot gliding parallel to a disciplined line of massive 1715 armed Spanish treasure galleons slicing steadily through deep blue Atlantic swells. Smooth fluid-head camera motion, rigid 3D hulls and rigging, steady bright afternoon sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of steady trade wind filling canvas sails, rhythmic bow wakes, deep creaking oak hulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_165_generate_a_video_in_16_9",
         "narrationSegment": "relief. Spain's convoy system did not fail because lone bandits outfought its cannons. It broke",
         "pauseNotes": "",
         "imageReady": false,
@@ -4302,8 +4291,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-166-1797371427463-166",
@@ -4311,8 +4299,8 @@
         "timeRange": "22:00 - 22:08",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 166: Create an image inside @Spanish_Galleon_Lower_Deck_1715 in warm afternoon hatch light showing damp worm-scarred oak hull planking, tightly wedged ironbound bullion chests, a carved wooden sailor's bowl, and a wooden companionway climbing toward the sunlit stern gallery above, deep focus, clean uncluttered composition, rigid interior perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 166 (22:00 - 22:08): Create a cinematic 8-second video showing a wide establishing shot at ground-level with a slow tilt up from a carved wooden sailor's bowl and wedged bullion chests on the damp lower deck of a 1715 Spanish galleon up the timber companionway toward the bright elevated stern cabin above, with no people present. Smooth fluid-head camera motion, rigid oak framing and stationary props, steady warm shaft of hatch light. Ambient Foley: deep groaning of overloaded oak timbers, muted sea swells outside the hull, solemn stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 166: Create an image in 16-9 horizontal aspect ratio inside the Spanish Galleon Lower Deck in warm afternoon hatch light showing damp worm-scarred oak hull planking, tightly wedged ironbound bullion chests, a carved wooden sailor's bowl, and a wooden companionway climbing toward the sunlit stern gallery above, deep focus, clean uncluttered composition, rigid interior perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_166_create_an_image_in_16_9",
+        "videoPrompt": "Clip 166: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot at ground-level with a slow tilt up from a carved wooden sailor's bowl and wedged bullion chests on the damp lower deck of a 1715 Spanish galleon up the timber companionway toward the bright elevated stern cabin above. Smooth fluid-head camera motion, rigid oak framing and stationary props, steady warm shaft of hatch light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep groaning of overloaded oak timbers, muted sea swells outside the hull, solemn stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_166_generate_a_video_in_16_9",
         "narrationSegment": "because royal bankruptcy, tropical hull decay, pervasive smuggling, and rigid shipboard hierarchy",
         "pauseNotes": "",
         "imageReady": false,
@@ -4320,8 +4308,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-167-1797371427463-167",
@@ -4329,8 +4316,8 @@
         "timeRange": "22:08 - 22:16",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 167: Create an image of @Florida_Treasure_Coast_Surf_2025 in warm late-afternoon sunlight showing long clear emerald Atlantic swells rolling smoothly over shallow submerged limestone reefs and golden sandbars just offshore, wide-angle lens, clean uncluttered composition, rigid coastal perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 167 (22:08 - 22:16): Create a cinematic 8-second video showing an extreme wide shot at aerial bird's-eye view with a crane down over warm sunlit emerald Atlantic swells rolling smoothly across Florida's shallow submerged limestone reefs and golden sandbars, with no people present. Smooth fluid-head camera motion, rigid coastline and reef contours, steady golden afternoon light. Ambient Foley: long rolling coastal swells, gentle hissing surf over shallow sandbars, warm Atlantic wind, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 167: Create an image in 16-9 horizontal aspect ratio the adult historical figure in authentic period attire the adult historical figure in authentic period attire Coast Surf in warm late-afternoon sunlight showing long clear emerald Atlantic swells rolling smoothly over shallow submerged limestone reefs and golden sandbars just offshore, wide-angle lens, clean uncluttered composition, rigid coastal perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_167_create_an_image_in_16_9",
+        "videoPrompt": "Clip 167: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at aerial bird's-eye view with a crane down over warm sunlit emerald Atlantic swells rolling smoothly across the adult historical figure's shallow submerged limestone reefs and golden sandbars. Smooth fluid-head camera motion, rigid coastline and reef contours, steady golden afternoon light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of long rolling coastal swells, gentle hissing surf over shallow sandbars, warm Atlantic wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_167_generate_a_video_in_16_9",
         "narrationSegment": "turned eleven floating cities into a coastal trap. Today, when Atlantic swells roll over the",
         "pauseNotes": "",
         "imageReady": false,
@@ -4338,8 +4325,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-168-1797371427463-168",
@@ -4347,8 +4333,8 @@
         "timeRange": "22:16 - 22:24",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 168: Create an image twelve feet underwater in golden late-afternoon light beneath @Florida_Treasure_Coast_Surf_2025 showing the protected, coral-dusted dark oak timbers of the historic store-hulk resting peacefully on rippled white sand with a single hammered silver cob glinting nearby, 50mm lens, clean uncluttered composition, rigid seabed perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 168 (22:16 - 22:24): Create a cinematic 8-second video showing a close-up at eye-level with a slow dolly-in underwater toward the protected, coral-dusted dark oak timbers of the sunken 1715 store-hulk resting on rippled Florida sand beside a single glinting hammered silver cob, with no people present. Smooth fluid-head camera motion, gravity-locked timbers and coin, steady golden underwater sunbeams. Ambient Foley: peaceful muffled ocean surge, gentle drifting sand, serene underwater hush, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 168: Create an image in 16-9 horizontal aspect ratio twelve feet underwater in golden late-afternoon light beneath the adult historical figure in authentic period attire the adult historical figure in authentic period attire Coast Surf showing the protected, coral-dusted dark oak timbers of the historic store-hulk resting peacefully on rippled white sand with a single hammered silver cob glinting nearby, 50mm lens, clean uncluttered composition, rigid seabed perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_168_create_an_image_in_16_9",
+        "videoPrompt": "Clip 168: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at eye-level with a slow dolly-in underwater toward the protected, coral-dusted dark oak timbers of the sunken 1715 store-hulk resting on rippled the adult historical figure in authentic period attire sand beside a single glinting hammered silver cob. Smooth fluid-head camera motion, gravity-locked timbers and coin, steady golden underwater sunbeams, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of peaceful muffled ocean surge, gentle drifting sand, serene underwater hush. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_168_generate_a_video_in_16_9",
         "narrationSegment": "protected timbers of the Urca de Lima and wash another hammered silver cob or gold escudo toward the dunes,",
         "pauseNotes": "",
         "imageReady": false,
@@ -4356,8 +4342,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-169-1797371427463-169",
@@ -4365,8 +4350,8 @@
         "timeRange": "22:24 - 22:32",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 169: Create an image on a dark linen museum conservation table in warm raking light showing a carved wooden sailor's bowl, a tax-stamped silver plate, a squat green-glass onion bottle, and three hammered silver and gold coins resting side by side, macro lens, clean uncluttered composition, rigid table perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 169 (22:24 - 22:32): Create a cinematic 8-second video showing an extreme close-up at high angle with a slow pan across a dark linen conservation table holding a carved wooden sailor's bowl, a tax-stamped silver plate, a squat green-glass onion bottle, and hammered eighteenth-century coins in warm raking light, with no people present. Smooth fluid-head camera motion, gravity-locked museum artifacts, steady warm gallery lighting. Ambient Foley: quiet museum room tone, reverent stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 169: Create an image in 16-9 horizontal aspect ratio on a dark linen museum conservation table in warm raking light showing a carved wooden sailor's bowl, a tax-stamped silver plate, a squat green-glass onion bottle, and three hammered silver and gold coins resting side by side, macro lens, clean uncluttered composition, rigid table perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_169_create_an_image_in_16_9",
+        "videoPrompt": "Clip 169: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up at high angle with a slow pan across a dark linen conservation table holding a carved wooden sailor's bowl, a tax-stamped silver plate, a squat green-glass onion bottle, and hammered eighteenth-century coins in warm raking light. Smooth fluid-head camera motion, gravity-locked museum artifacts, steady warm gallery lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet museum room tone, reverent stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_169_generate_a_video_in_16_9",
         "narrationSegment": "it is more than sunken bullion. Every coin, wooden bowl, and tax-stamped silver plate is a surviving",
         "pauseNotes": "",
         "imageReady": false,
@@ -4374,8 +4359,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-170-1797371427463-170",
@@ -4383,8 +4367,8 @@
         "timeRange": "22:32 - 22:40",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 170: Create an image on the sunlit wooden waist of a 1715 Spanish galleon at golden sunset where a small representative group of 6 people—2 common sailors in coarse linen, 1 naval officer in dark wool, @Colonial_Aristocrat_Passenger_1715, 1 colonial woman in a linen shawl, and 1 enslaved domestic servant—stand silently along the timber rail looking out toward the glowing Atlantic horizon, 35mm lens, clean uncluttered composition, rigid ship perspective, anonymous historical reenactment actors, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 170 (22:32 - 22:40): Create a cinematic 8-second video showing a full ensemble shot at backlit silhouette angle with a slow dolly-out reveal pulling gently back from 6 silent passengers and crew standing shoulder to shoulder along the wooden rail of a 1715 Spanish galleon gazing out toward the glowing golden Atlantic horizon. Smooth fluid-head camera motion, fixed subject count of 6, rigid timber rail and rigging, anonymous historical reenactment actors, steady warm golden sunset backlight. Ambient Foley: gentle creaking oak ship timbers, soft ocean swells, calm sunset wind, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Omni 1.2 Flash] fix the name",
+        "imagePrompt": "Image 170: Create an image in 16-9 horizontal aspect ratio on the sunlit wooden waist of a 1715 Spanish galleon at golden sunset where a small representative group of 6 people—2 common sailors in coarse linen, 1 naval officer in dark wool, the adult historical figure in authentic period attire, 1 colonial woman in a linen shawl, and 1 enslaved domestic servant—stand silently along the timber rail looking out toward the glowing Atlantic horizon, 35mm lens, clean uncluttered composition, rigid ship perspective, anonymous historical reenactment actors, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_170_create_an_image_in_16_9",
+        "videoPrompt": "Clip 170: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot at backlit silhouette angle with a slow dolly-out reveal pulling gently back from 6 silent passengers and crew standing shoulder to shoulder along the wooden rail of a 1715 Spanish galleon gazing out toward the glowing golden Atlantic horizon. Smooth fluid-head camera motion, fixed subject count of 6, rigid timber rail and rigging, anonymous historical reenactment actors, steady warm golden sunset backlight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle creaking oak ship timbers, soft ocean swells, calm sunset wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_170_generate_a_video_in_16_9",
         "narrationSegment": "human trace of the 2,500 people whose final week at sea reshaped the Atlantic world. Let us know in",
         "pauseNotes": "",
         "imageReady": false,
@@ -4392,8 +4376,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-171-1797371427463-171",
@@ -4401,7 +4384,7 @@
         "timeRange": "22:40 - 22:48",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 171: Create an image of an authentic eighteenth-century maritime copperplate engraving on aged cream laid paper with plain unlettered margins depicting a grand Spanish treasure fleet of tall galleons under full sail across calm Atlantic swells with zero people present, macro lens, clean uncluttered composition, rigid perspective, historical accuracy, no text. [Real Archive Search: Spanish treasure fleet engraving 1700s | 18th century Spanish galleons painting | Caribbean sea chart map 1715] [Time: 22:40 - 22:48] [Duration: 8s] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_ZOOM_IN] fix the name",
+        "imagePrompt": "Image 171: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing an authentic eighteenth-century maritime copperplate engraving on aged cream laid paper with plain unlettered margins depicting a grand Spanish treasure fleet of tall galleons under full sail across calm Atlantic swells, macro lens, clean uncluttered composition, rigid perspective, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_171_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "the comments which part of the 1715 Treasure Fleet's story surprised you most—life inside those crowded",
         "pauseNotes": "",
@@ -4410,7 +4393,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "archiveSearchTerms": [
@@ -4427,8 +4410,8 @@
         "timeRange": "22:48 - 22:56",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 172: Create an image of @Florida_Treasure_Coast_Surf_2025 at rich golden sunset where gentle sunlit Atlantic waves wash over wet golden beach sand revealing two hammered eighteenth-century silver cobs and a gold escudo glinting in warm amber light, macro lens, clean uncluttered composition, rigid shoreline perspective, with no people present, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 172 (22:48 - 22:56): Create a cinematic 8-second video showing a close-up at ground-level with a static locked-off tripod shot as gentle golden sunset surf washes smoothly over wet Florida beach sand, leaving two hammered eighteenth-century silver cobs and a gold escudo glinting in warm amber light, with no people present. Perfectly stationary locked-off camera, gravity-locked coins and shoreline, steady warm sunset glow. Ambient Foley: soft rhythmic surf receding over fine sand, calm twilight ocean breeze, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 172: Create an image in 16-9 horizontal aspect ratio the adult historical figure in authentic period attire the adult historical figure in authentic period attire Coast Surf at rich golden sunset where gentle sunlit Atlantic waves wash over wet golden beach sand revealing two hammered eighteenth-century silver cobs and a gold escudo glinting in warm amber light, macro lens, clean uncluttered composition, rigid shoreline perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_172_create_an_image_in_16_9",
+        "videoPrompt": "Clip 172: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up at ground-level with a static locked-off tripod shot as gentle golden sunset surf washes smoothly over wet the adult historical figure in authentic period attire beach sand, leaving two hammered eighteenth-century silver cobs and a gold escudo glinting in warm amber light. Perfectly stationary locked-off camera, gravity-locked coins and shoreline, steady warm sunset glow, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft rhythmic surf receding over fine sand, calm twilight ocean breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_172_generate_a_video_in_16_9",
         "narrationSegment": "floating cities, the raid that sparked pirate Nassau, or the coins still washing ashore today.",
         "pauseNotes": "",
         "imageReady": false,
@@ -4436,8 +4419,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       },
       {
         "id": "clip-173-1797371427463-173",
@@ -4445,8 +4427,8 @@
         "timeRange": "22:56 - 23:01",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 173: Create an image of a sweeping wide panoramic vista of @Florida_Treasure_Coast_Surf_2025 at golden sunset showing endless turquoise-and-amber Atlantic waves rolling gently onto miles of unspoiled golden dunes and sea oats stretching toward a glowing horizon with zero people present, wide-angle lens, clean uncluttered composition, rigid coastal perspective, cinematic lighting, historical accuracy, no text. fix the name",
-        "videoPrompt": "Clip 173 (22:56 - 23:01): Create a cinematic 8-second video showing an extreme wide shot at aerial bird's-eye view with a crane up soaring smoothly over a sweeping panoramic vista of Florida's Treasure Coast at golden sunset as endless turquoise-and-amber Atlantic swells roll onto miles of unspoiled dunes toward a glowing horizon, with no people present. Smooth fluid-head camera motion, rigid coastal shoreline and horizon, steady rich golden sunset light. Ambient Foley: broad peaceful Atlantic surf, warm high coastal wind fading softly into stillness, single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name",
+        "imagePrompt": "Image 173: Create an image in 16-9 horizontal aspect ratio a sweeping wide panoramic vista of the adult historical figure in authentic period attire the adult historical figure in authentic period attire Coast Surf at golden sunset showing endless turquoise-and-amber Atlantic waves rolling gently onto miles of unspoiled golden dunes and sea oats stretching toward a glowing horizon, wide-angle lens, clean uncluttered composition, rigid coastal perspective, cinematic lighting, historical accuracy, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_173_create_an_image_in_16_9",
+        "videoPrompt": "Clip 173: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot at aerial bird's-eye view with a crane up soaring smoothly over a sweeping panoramic vista of the adult historical figure's the adult historical figure in authentic period attire Coast at golden sunset as endless turquoise-and-amber Atlantic swells roll onto miles of unspoiled dunes toward a glowing horizon. Smooth fluid-head camera motion, rigid coastal shoreline and horizon, steady rich golden sunset light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of broad peaceful Atlantic surf, warm high coastal wind fading softly into stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_173_generate_a_video_in_16_9",
         "narrationSegment": "Every story leaves a trace. Here, we follow its trail.",
         "pauseNotes": "",
         "imageReady": false,
@@ -4454,8 +4436,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "isStaticBroll": false
+        "auditReason": "Sincronizado con el tramo de voz narrativa."
       }
     ],
     "capcutRawSrt": "",
@@ -17314,7 +17295,7 @@
     "timelineSentences": [],
     "timelineFormattedText": "",
     "rawClipsText": "",
-    "operationalHeader": "",
+    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 3), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 3 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nWork in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 3 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 3 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Run every batch back-to-back in ONE continuous run: right after the pre-generation report and right after each batch, start the next step immediately. NEVER pause, stop, ask \"shall I continue?\" or wait for my confirmation, approval, \"go\" or any other reply at any point until every image and clip of the list is done: you already have my approval for the whole list.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
     "masterAudioUrl": "",
     "audioTracks": [],
     "sunoTracks": [
@@ -17432,7 +17413,10 @@
     "geminiChatTitle": "Ep. 03 La Habana antes de 1959",
     "rawSunoText": "Track 1\nTrack Title: Salt Air and Dawn Over 1958 Havana\nDuration: 2:40\nVideo Time Range: 00:00 - 02:40 (Clip 123 through Clip 14 to Clip 18)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Intimate nylon-string Cuban guitar arpeggios and deep bowed contrabass sustain evoking humid late-1958 dawn] [01:10 Subtle melancholic solo cello entering as the city stands before a historical rupture] [01:55 Subtle Emotional Swell with warm felt parlor piano chords and distant muted flugelhorn breath] [02:37 Gentle 3s Fade-Out Outro]\n[End - 2:40]\nStyle Prompt: 1958 Havana historical documentary opening score, warm nylon-string Cuban guitar, resonant upright double bass, expressive low chamber cello, soft felt parlor piano with subtle filin and bolero harmonies, distant muted flugelhorn sustain, humid Caribbean dawn atmosphere, nostalgic and observant, 64 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Abre el documental en el amanecer habanero de finales de 1958 (Clip 123) con guitarra cubana y contrabajo grave que envuelven la reflexión sobre la ruptura histórica (Clip 14) y el olor a sal, gasolina, pan tostado y tabaco seco (Clip 18), retirándose en 02:40 para dejar un silencio musical de 40 segundos.\nTrack 2\nTrack Title: Dark Coffee and Morning Steel\nDuration: 2:40\nVideo Time Range: 03:20 - 06:00 (Post-Clip 60 through Clip 142 and Clip 80)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:22 Gentle acoustic Cuban tres harmonics and warm felt upright piano tracing quiet domestic routine] [01:15 Soft low viola and mellow upright bass sustaining the aroma of brewing coffee] [02:00 Subtle Emotional Swell with delicate classical guitar countermelody during the unhurried morning shave] [02:37 Gentle 3s Fade-Out Outro]\n[End - 2:40]\nStyle Prompt: 1958 Havana intimate domestic chamber score, warm Cuban tres guitar, delicate nylon-string classical guitar, soft felt upright piano, mellow plucked upright double bass, restrained low viola sustain, quiet morning ritual, earthy, warm, and human, 68 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio musical de 40 segundos (02:40 - 03:20) centrado en la presentación sobria de José y su vestimenta limpia pero gastada (Clip 60), esta pieza íntima acompaña el vapor del café en la cocina (Clip 142) y el ritual silencioso del afeitado frente al espejo (Clip 80).\nTrack 3\nTrack Title: Engines, Portals, and the Radio Pause\nDuration: 2:50\nVideo Time Range: 06:50 - 09:40 (Clip 88 through Clip 27 to Clip 31)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Brisk upright double bass pulse and subtle muted Cuban danzón piano syncopation mirroring busy Havana traffic] [01:15 Layered low-mid chamber strings and soft brushed percussion highlighting the city's sharp social contrasts] [02:10 Subtle Emotional Swell shifting into a darker, suspended low cello tone as the radio announcer speaks] [02:47 Gentle 3s Fade-Out Outro]\n[End - 2:50]\nStyle Prompt: 1958 Havana urban movement documentary score, rhythmic plucked upright double bass, muted vintage parlor piano with subtle Cuban son and danzón pulse, warm bowed low strings, very soft brushed snare and muted wooden claves, transitioning from lively street energy to understated political tension, 88 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por una pausa sin música de 50 segundos (06:00 - 06:50) diseñada para que el Foley ambiental de la escoba en el portal y el pregón callejero del Clip 41 respiren sin interferencia, la partitura acelera el pulso con motores y guaguas (Clip 88), subraya el contraste urbano (Clip 27) y oscurece suavemente cuando la voz del locutor de radio detiene la cuchara en la mesa (Clip 31).\nTrack 4\nTrack Title: Chrome, Hardware, and Midday Dreams\nDuration: 2:50\nVideo Time Range: 10:25 - 13:15 (Clip 32 through Clip 56 to Clip 113)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:22 Steady muted acoustic guitar and warm walking upright bass evoking the smell of metal, wood, and paint in the hardware store] [01:15 Warm mid-century jazz-inflected vibraphone and soft felt piano as José boards the crowded midday bus] [02:05 Subtle Emotional Swell with lush warm low strings and subtle muted trumpet reflecting dreams of modern comfort] [02:47 Gentle 3s Fade-Out Outro]\n[End - 2:50]\nStyle Prompt: 1958 Havana mid-century modern and jazz-bolero documentary underscore, warm walking upright double bass, subtle vintage vibraphone, mellow nylon-string guitar, soft felt piano, warm low-mid chamber strings, distant muted jazz trumpet, industrious workday rhythm blended with aspirational 1950s nostalgia, 82 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un respiro sin música de 45 segundos (09:40 - 10:25) que asienta la tensión de la radio y marca la entrada a la jornada laboral, esta pista fusiona el ritmo cotidiano de la ferretería (Clip 32) y la guagua de media mañana (Clip 56) con un matiz cálido de vibráfono y jazz habanero de los años cincuenta para los sueños de cine, electrodomésticos y automóviles (Clip 113).\nTrack 5\nTrack Title: Tobacco Leaves and the Weight of Afternoon\nDuration: 3:55\nVideo Time Range: 14:00 - 17:55 (Post-Clip 143 through Clip 1, Clip 148, and Clip 57)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:25 Precise, unhurried nylon-string Cuban guitar fingerpicking and warm cello sustain accompanying the cigar rollers' hands] [01:35 Contemplative filin-inspired felt piano and soft low viola as afternoon light softens beside María's window] [02:50 Subtle Emotional Swell darkening with deep bowed contrabass and somber low brass reflecting the heavy economic weight on the island] [03:52 Gentle 3s Fade-Out Outro]\n[End - 3:55]\nStyle Prompt: 1958 Havana late-afternoon reflective chamber documentary score, intricate nylon-string Spanish guitar, deep resonant solo cello, melancholic Cuban filin felt piano, warm low violas, bowed contrabass, subtle dark muted trombone sustain, shifting from artisanal precision to twilight contemplation and quiet historical gravity, 66 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio musical de 45 segundos (13:15 - 14:00) que respeta la sobriedad sin dramatismo de María sirviendo la comida en casa (Clip 143), esta composición acompaña primero la precisión artesanal de los torcedores de tabaco y el lector de tabaquería (Clip 1), desciende hacia la luz de la tarde junto a la ventana (Clip 148) y adquiere gravedad histórica sobre el peso económico extranjero (Clip 57).\nTrack 6\nTrack Title: Traces Before the Turning Tide\nDuration: 1:30\nVideo Time Range: 18:45 - 20:15 (Post-Clip 64 through Clip 152 to Clip 154)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:15 Poignant solo cello and tender nylon-string Cuban guitar honoring a city poised on the edge of irreversible change] [00:48 Subtle Emotional Swell with lush warm low-mid chamber strings and sustained felt piano chords carrying timeless historical memory] [01:15 Serene, bittersweet harmonic resolution lingering softly beneath the closing farewell] [01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]\nStyle Prompt: 1958 Havana cinematic documentary finale, expressive solo cello, intimate nylon-string Cuban classical guitar, soft felt upright piano, lush warm low-mid chamber strings, deep resonant upright contrabass, deeply human, bittersweet, dignified nostalgia and timeless historical reflection, 58 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio dramático de 50 segundos (17:55 - 18:45) que deja en primer plano el retrato vivo de las bodegas abiertas, los automóviles brillando bajo el sol y los portales llenos de conversación (Clip 64), este tema final obligatorio de 1:30 envuelve la tensión social y el cansancio de una época hacia el cambio irreversible (Clip 152) hasta la despedida oficial de cierre (Clip 154).",
     "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "langThumbNoCorners": true
+    "langThumbNoCorners": true,
+    "clip1Line1LocationTime": "",
+    "clip1Line2Hook": "",
+    "clip1OptionsRaw": ""
   },
   {
     "id": "doc-1797016208134-26af",
@@ -29418,7 +29402,7 @@
     "timelineSentences": [],
     "timelineFormattedText": "",
     "rawClipsText": "",
-    "operationalHeader": "",
+    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 3), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 3 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nWork in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 3 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 3 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Run every batch back-to-back in ONE continuous run: right after the pre-generation report and right after each batch, start the next step immediately. NEVER pause, stop, ask \"shall I continue?\" or wait for my confirmation, approval, \"go\" or any other reply at any point until every image and clip of the list is done: you already have my approval for the whole list.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
     "masterAudioUrl": "",
     "audioTracks": [],
     "sunoTracks": [
