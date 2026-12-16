@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T04:01:50.353Z",
+    "updatedAt": "2026-12-16T04:03:00.402Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797393710353",
+      "PROMPTS_RESTORED_AT": "1797393780402",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]"
     },
     "compiledMasterPrompt": "",
@@ -1742,12 +1742,14 @@
         "videoPrompt": "Clip 22: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a full ensemble shot at high angle with a crane down toward the sunlit Havana stone quay as 6 colonial dockworkers and merchants in sweat-stained linen shirts heave hemp ropes to hoist heavy wooden cargo crates onto a waiting 1715 galleon. Smooth fluid-head camera motion, fixed subject count of 6, rigid stone quay and crane boom, anonymous historical reenactment actors, steady bright sunlight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking wooden pulley blocks, grunting effort, heavy wooden crates thudding onto planking. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_22_generate_a_video_in_16_9",
         "narrationSegment": "purchasing a small Cuban frigate, Santa Rita y Las Ánimas, bringing the armada to eleven. Meanwhile, local merchants lobbied",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "22_gemini_4K.mp4",
+        "videoSavedAt": 1797393780402
       },
       {
         "id": "clip-23-1797366684977-23",
@@ -1892,12 +1894,14 @@
         "videoPrompt": "Clip 30: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing an extreme close-up at eye-level with a lateral tracking shot gliding smoothly past a broken, rough-textured high-copper 1715 gold ingot and tax-stamped gold disks on a dark conservation mat. Smooth fluid-head camera motion, gravity-locked museum artifacts, steady soft laboratory lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet museum gallery air hum, pristine stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_30_generate_a_video_in_16_9",
         "narrationSegment": "Resources preserve evidence of that hidden trade, including a high-copper gold ingot apparently formed by melting ornaments together outside",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "30_gemini_4K.mp4",
+        "videoSavedAt": 1797393780402
       },
       {
         "id": "clip-31-1797366684980-31",
