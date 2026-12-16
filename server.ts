@@ -1858,25 +1858,68 @@ function clearGitHubPushPending() {
     fs.unlinkSync(GITHUB_PUSH_PENDING_FILE);
   } catch {}
 }
-function scheduleGitHubPush() {
+// A failed automatic push is tried again on its own (ensayo §20, 12/15/2026: a push that failed once — «fetch failed»,
+// a 5xx — used to wait for the next save or a restart): 30 s, then twice as long each time up to 15 min, never sooner
+// than the gap above. A save meanwhile schedules its own push instead. The wait grows across the whole episode, saves'
+// pushes included, and only a success resets it: an outage with saves now and then does not turn into a full GitHub
+// read every 30 s. A deliberate hold (`hold`: paused, no token, an unavailable doc with no good copy…) is not retried:
+// its own trigger pushes later, and the pending marker still ages into github-push-failing. (Test mode:
+// HUELLAS_TEST_PUSH_RETRY_MS may replace the 30 s, the cap staying 30 times it, §18.)
+const GITHUB_PUSH_RETRY_BASE_MS = testModeNumber(process.env, 'HUELLAS_TEST_PUSH_RETRY_MS') ?? 30000;
+const GITHUB_PUSH_RETRY_MAX_MS = GITHUB_PUSH_RETRY_BASE_MS * 30;
+/** the wait before the next retry of the current episode (0: no push failed since the last success) */
+let githubPushRetryMs = 0;
+/** bumped by every scheduled push: an attempt whose push is no longer the newest one neither retries nor un-marks */
+let githubPushGeneration = 0;
+function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }) {
   // §12: a server without the GitHub sync (sync.githubPush; a worktree by default, test mode without the fake GitHub)
   // neither pushes nor leaves a pending marker
   if (!liveDocs.githubPushEnabled()) return;
   if (githubPushTimer) clearTimeout(githubPushTimer);
   markGitHubPushPending();
-  const waitMs = Math.max(2500, githubLastAutoPushAt + GITHUB_AUTO_PUSH_MIN_GAP_MS - Date.now());
+  const generation = ++githubPushGeneration;
+  const isRetry = retry !== undefined;
+  const waitMs = Math.max(2500, retry?.inMs ?? 0, githubLastAutoPushAt + GITHUB_AUTO_PUSH_MIN_GAP_MS - Date.now());
+  if (retry?.announce) {
+    // once per episode (the later retries are silent; GitHubHealth logs the error once per kind and the recovery)
+    const span = (ms: number) => (ms >= 60000 ? `${Math.round(ms / 60000)} min` : `${Math.round(ms / 1000)} s`);
+    console.log(
+      `[CloudSync] la subida a GitHub se reintenta sola en ${span(waitMs)} (luego cada vez más espaciada, hasta ${span(GITHUB_PUSH_RETRY_MAX_MS)})`
+    );
+  }
   githubPushTimer = setTimeout(() => {
     githubLastAutoPushAt = Date.now();
     syncDocumentariesWithGitHubServer(false)
+      .then(
+        (r) => ({ synced: Boolean(r?.synced), error: r?.error, hold: Boolean(r?.hold) }),
+        (e) => {
+          console.warn('[CloudSync] Auto push warning:', e?.message || e);
+          return { synced: false, error: String(e?.message || e), hold: false };
+        }
+      )
       .then((r) => {
-        // J20: failed pushes are counted (github-push-failing after 3 in a row or a marker older than 15 min)
-        liveDocs.noteGitHubPushResult({ synced: Boolean(r?.synced), error: r?.error });
-        if (r?.synced) clearGitHubPushPending();
+        // J20: failed pushes are counted (github-push-failing after 3 in a row or a marker older than 15 min); a retry
+        // is not one more push in a row (a minute without network must not alert), only the marker's age counts for it
+        try {
+          liveDocs.noteGitHubPushResult({ synced: r.synced, error: r.error }, { retry: isRetry });
+        } catch (e: any) {
+          console.warn('[CloudSync] Auto push warning:', e?.message || e);
+        }
+        if (r.synced) {
+          githubPushRetryMs = 0;
+          clearGitHubPushPending();
+          // a push scheduled while this one ran (a save meanwhile) still has to go up, also after a restart
+          if (generation !== githubPushGeneration) markGitHubPushPending();
+          return;
+        }
+        // a deliberate hold waits for its own trigger; a newer push scheduled meanwhile (a save, the unpause, a pull)
+        // runs instead and retries on its own
+        if (r.hold || generation !== githubPushGeneration) return;
+        const firstRetry = githubPushRetryMs === 0;
+        githubPushRetryMs = firstRetry ? GITHUB_PUSH_RETRY_BASE_MS : Math.min(githubPushRetryMs * 2, GITHUB_PUSH_RETRY_MAX_MS);
+        scheduleGitHubPush({ inMs: githubPushRetryMs, announce: firstRetry });
       })
-      .catch((e) => {
-        liveDocs.noteGitHubPushResult({ synced: false, error: String(e?.message || e) });
-        console.warn('[CloudSync] Auto push warning:', e?.message || e);
-      });
+      .catch((e) => console.warn('[CloudSync] Auto push warning:', e?.message || e));
   }, waitMs);
 }
 
@@ -3254,18 +3297,24 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
   synced: boolean;
   total: number;
   error?: string;
+  /**
+   * a deliberate hold, not a failure to retry (scheduleGitHubPush never retries it on its own): GitHub sync off, no
+   * token, writes paused or the docs file unreadable, an unavailable doc with no good copy (mustPause), an empty local
+   * list against a broken GitHub file. Its own trigger pushes later (the unpause, a save, the boot's pending marker).
+   */
+  hold?: boolean;
 }> {
-  const runCore = async (): Promise<{ synced: boolean; total: number; error?: string }> => {
+  const runCore = async (): Promise<{ synced: boolean; total: number; error?: string; hold?: boolean }> => {
     // §12: without the GitHub sync (sync.githubPush; a worktree by default) no token is read, nothing pulled or pushed
     if (!liveDocs.githubPushEnabled()) {
-      return { synced: false, total: liveDocs.peekAll().length, error: 'sync.githubPush apagado' };
+      return { synced: false, total: liveDocs.peekAll().length, error: 'sync.githubPush apagado', hold: true };
     }
     const token = getLocalGitHubToken();
     // Read only (§4; never mutated): `on` counts the store's cached list; the legacy rows keep their full read, which
     // also refreshes the docs file's health that the gate below checks
     const initialLocalList = liveDocs.storeOn ? (liveDocs.peekAll() as any[]) : readDocumentaries();
     if (!token) {
-      return { synced: false, total: initialLocalList.length, error: 'No GitHub token found' };
+      return { synced: false, total: initialLocalList.length, error: 'No GitHub token found', hold: true };
     }
     // While documentaries.json cannot be read, GitHub is neither merged in nor sent the last good copy (`on`: while
     // writes are paused; liveDocs.docsCanWrite() is the guard's own check in the legacy rows, §5).
@@ -3274,6 +3323,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         synced: false,
         total: initialLocalList.length,
         error: liveDocs.storeOn ? 'escrituras en pausa' : 'documentaries.json unreadable',
+        hold: true,
       };
     }
 
@@ -3358,7 +3408,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         const latestLocalList = readDocumentaries();
         if (remoteUnreadable && latestLocalList.length === 0) {
           // Never replace a broken GitHub file with an empty list.
-          return { synced: false, total: 0, error: 'GitHub data unreadable and the local list is empty' };
+          return { synced: false, total: 0, error: 'GitHub data unreadable and the local list is empty', hold: true };
         }
         // I6 (J14, `on`): GitHub's head is this Mac's own last push, so nothing is merged back; the PATCH below still
         // takes that head as its parent (a concurrent Pages push makes it fail, and the next attempt merges that head).
@@ -3376,7 +3426,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           // GitHub's head as its origin; an unavailable doc is left out of the commit.
           const storedMerged = writeDocumentaries(mergedList, true, { ctx: liveDocs.githubPushMergeCtx(latestCommitSha || '') });
           if (!storedMerged) {
-            return { synced: false, total: latestLocalList.length, error: 'documentaries.json unreadable' };
+            return { synced: false, total: latestLocalList.length, error: 'documentaries.json unreadable', hold: true };
           }
           mergedList = storedMerged;
         }
@@ -3406,6 +3456,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
             synced: false,
             total: mergedList.length,
             error: 'un documental no disponible no tiene copia buena: la subida a GitHub espera',
+            hold: true,
           };
         }
         mergedList = pushPlan.list;
