@@ -2877,6 +2877,10 @@ async function scLegacyRoutes(ctx, mode) {
   await ctx.start({ mode });
   await ctx.expectOutcome(FRESH_OUTCOME[mode], { softWhenMissing: true });
   await ctx.waitTickSettled();
+  // The boot's push and the tick's pull of it (merged back in legacy and compare) write the file: with the real 10 MB
+  // copy that write landed during the backup below (verification of 12/15/2026)
+  await ctx.waitPushIdle();
+  await ctx.waitTickIdle();
   const trackedDocs = () => readJson(paths.tracked) || [];
   // Backups. The docs file gets a final newline the legacy writer never writes: a copy of the file's own bytes keeps
   // it, the list serialized again (JSON.stringify) would not.
@@ -3004,7 +3008,9 @@ async function scLegacyRoutes(ctx, mode) {
       // A writer that had read the file before the tear wrote it again before the undelete read it: the undelete read a
       // good file and saved (the file is now its write, not put back). Deleted again and retried; a server that always
       // saves over a torn file still fails below after 3 attempts.
-      ctx.expect(readJson(paths.tracked)?.some?.((d) => d?.id === ids.c), `recuperar respondió 200 con el archivo cortado y el archivo no tiene ${ids.c}`);
+      const written = readJson(paths.tracked);
+      if (!Array.isArray(written)) writeAtomic(paths.tracked, tornGood);
+      ctx.expect(written?.some?.((d) => d?.id === ids.c), `recuperar respondió 200 con el archivo cortado y el archivo no tiene ${ids.c}`);
       ctx.note(`intento ${attempt} de llegar a la vuelta atrás de recuperar: otra escritura del servidor tapó el archivo cortado antes de que recuperar lo leyera (200); se borra otra vez y se repite`);
       const again = await ctx.http('DELETE', `/api/documentaries/${enc(ids.c)}`);
       ctx.expect(again.status === 200 && again.json?.success === true, `borrar ${ids.c} para repetir: ${again.status} ${truncate(again.text)}`);
