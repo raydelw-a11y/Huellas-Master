@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T03:37:28.888Z",
+    "updatedAt": "2026-12-16T03:41:40.383Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797392248888",
+      "PROMPTS_RESTORED_AT": "1797392500383",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]"
     },
     "compiledMasterPrompt": "",
@@ -3913,6 +3913,323 @@
       "reason": "La caligrafía virreinal y la imprenta antigua sobre pergamino cálido, oro de escudo, azul tormenta atlántico y lacre carmesí evocan los registros marítimos y la vida cotidiana a bordo de la Flota de Indias de 1715.",
       "source": "gemini",
       "editedAt": 1797392129017
+    },
+    "docGraphics": [
+      {
+        "id": "date_card_mxpl34m9_9gtjv",
+        "startSec": 7.96,
+        "durationSec": 6,
+        "editedAt": 1797392499738,
+        "kind": "date_card",
+        "line1": "Año 1715",
+        "line2": "Havana, Cuba",
+        "position": "lower_left",
+        "anchorSpoken": "1715, Havana, Cuba."
+      },
+      {
+        "id": "date_card_mxpl34m7_qpgzh",
+        "startSec": 79.48,
+        "durationSec": 6,
+        "editedAt": 1797392499738,
+        "kind": "date_card",
+        "line1": "1540 – 1650",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "Between 1540 and 1650"
+      },
+      {
+        "id": "name_tag_mxpl34pc_q2zhg",
+        "startSec": 153.31,
+        "durationSec": 7,
+        "editedAt": 1797392499738,
+        "kind": "name_tag",
+        "name": "Juan Esteban de Ubilla",
+        "role": "Captain-General, New Spain Fleet",
+        "target": null,
+        "anchorSpoken": "Captain-General Juan Esteban de Ubilla sailed"
+      },
+      {
+        "id": "date_card_mxpl34m7_6pop6",
+        "startSec": 169.42,
+        "durationSec": 6,
+        "editedAt": 1797392499738,
+        "kind": "date_card",
+        "line1": "May 4, 1715",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "May 4, 1715"
+      },
+      {
+        "id": "thesis_card_mxpl34sa_scbvb",
+        "startSec": 320.34,
+        "durationSec": 8,
+        "editedAt": 1797392499738,
+        "kind": "thesis_card",
+        "oldText": "Fleet carried royal bridal Queen's Jewels chest",
+        "newText": "No Seville manifest confirms any royal dowry",
+        "anchorSpoken": "so the Queen's Jewels remain"
+      },
+      {
+        "id": "name_tag_mxpl34pr_bicb5",
+        "startSec": 330.64,
+        "durationSec": 7,
+        "editedAt": 1797392499738,
+        "kind": "name_tag",
+        "name": "Lord Archibald Hamilton",
+        "role": "British Governor, Jamaica",
+        "target": null,
+        "anchorSpoken": "Governor Lord Archibald Hamilton sent a dispatch"
+      },
+      {
+        "id": "name_tag_mxpl34q6_51h6d",
+        "startSec": 345.75,
+        "durationSec": 7,
+        "editedAt": 1797392499738,
+        "kind": "name_tag",
+        "name": "Antoine d'Aire",
+        "role": "Captain, French frigate Grifón",
+        "target": null,
+        "anchorSpoken": "commanded by Captain Antoine d'Aire, and ordered"
+      },
+      {
+        "id": "quote_card_mxpl34ow_7q8iq",
+        "startSec": 569.01,
+        "durationSec": 6.2,
+        "editedAt": 1797392499738,
+        "kind": "quote_card",
+        "quote": "Dampness is harmful, and sailing is dangerous.",
+        "highlight": "",
+        "source": "Source: Antonio de Guevara, Arte de marear (The Art of Navigation), 16th century",
+        "plainSource": true,
+        "side": "right",
+        "anchorSpoken": "Dampness is harmful, and sailing is dangerous."
+      },
+      {
+        "id": "name_tag_mxpl34qj_baanf",
+        "startSec": 625.82,
+        "durationSec": 7,
+        "editedAt": 1797392499738,
+        "kind": "name_tag",
+        "name": "Miguel de Lima y Melo",
+        "role": "Shipowner, Urca de Lima",
+        "target": null,
+        "anchorSpoken": "Wealthy shipowner Miguel de Lima y Melo"
+      },
+      {
+        "id": "date_card_mxpl34m7_r3kin",
+        "startSec": 708.35,
+        "durationSec": 6,
+        "editedAt": 1797392499738,
+        "kind": "date_card",
+        "line1": "August 31, 1715",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "August 31, 1715"
+      },
+      {
+        "id": "quote_card_mxpl34mp_5jr3y",
+        "startSec": 758.5,
+        "durationSec": 8.4,
+        "editedAt": 1797392499738,
+        "kind": "quote_card",
+        "quote": "The sun disappeared and the wind increased in velocity coming from the east and east northeast.",
+        "highlight": "",
+        "source": "Source: Captain of the Urca de Lima, Deposition preserved in the Florida Bureau of Archaeological Research, 1715",
+        "plainSource": true,
+        "side": "right",
+        "anchorSpoken": "The sun disappeared and the wind increased in velocity coming from the east and east northeast."
+      },
+      {
+        "id": "quote_card_mxpl34n0_4gl3l",
+        "startSec": 783.87,
+        "durationSec": 10.1,
+        "editedAt": 1797392499738,
+        "kind": "quote_card",
+        "quote": "Having then lost all of our masts, all of the ships were wrecked on the shore, and with the exception of mine, broke to pieces.",
+        "highlight": "",
+        "source": "Source: Captain of the Urca de Lima, Deposition preserved in the Florida Bureau of Archaeological Research, 1715",
+        "plainSource": true,
+        "side": "left",
+        "anchorSpoken": "Having then lost all of our masts, all of the ships were wrecked on the shore, and with the exception of mine, broke to pieces."
+      },
+      {
+        "id": "stamp_mxpl34sv_q9vsu",
+        "startSec": 786.25,
+        "durationSec": 4.5,
+        "editedAt": 1797392499738,
+        "kind": "stamp",
+        "text": "WRECKED",
+        "anchorSpoken": "all of the ships were wrecked on"
+      },
+      {
+        "id": "date_card_mxpl34m7_09f8o",
+        "startSec": 808.07,
+        "durationSec": 6,
+        "editedAt": 1797392499738,
+        "kind": "date_card",
+        "line1": "100",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "Around 100"
+      },
+      {
+        "id": "quote_card_mxpl34ne_uj971",
+        "startSec": 887.13,
+        "durationSec": 9.8,
+        "editedAt": 1797392499738,
+        "kind": "quote_card",
+        "quote": "The heat of the sun was insufferable, and the number of mosquitoes was probably greater than the plague of Egypt.",
+        "highlight": "",
+        "source": "Source: Miguel de Lima, Report on the 1715 Disaster, October 19, 1715",
+        "plainSource": true,
+        "side": "right",
+        "anchorSpoken": "The heat of the sun was insufferable, and the number of mosquitoes was probably greater than the plague of Egypt."
+      },
+      {
+        "id": "name_tag_mxpl34qx_hd7ek",
+        "startSec": 901.3,
+        "durationSec": 7,
+        "editedAt": 1797392499738,
+        "kind": "name_tag",
+        "name": "Francisco Salmón",
+        "role": "Admiral, Spanish Treasure Fleet",
+        "target": null,
+        "anchorSpoken": "Command fell to surviving Admiral Francisco Salmón"
+      },
+      {
+        "id": "name_tag_mxpl34rb_ihc0d",
+        "startSec": 1008.41,
+        "durationSec": 7,
+        "editedAt": 1797392499738,
+        "kind": "name_tag",
+        "name": "Henry Jennings",
+        "role": "Privateer captain, Jamaica",
+        "target": null,
+        "anchorSpoken": "shipowner Henry Jennings and Captain John Wills"
+      },
+      {
+        "id": "name_tag_mxpl34rq_g82c1",
+        "startSec": 1019.63,
+        "durationSec": 7,
+        "editedAt": 1797392499738,
+        "kind": "name_tag",
+        "name": "John Balchen",
+        "role": "Captain, HMS Diamond",
+        "target": null,
+        "anchorSpoken": "Royal Navy Captain John Balchen of HMS"
+      },
+      {
+        "id": "quote_card_mxpl34o6_quee9",
+        "startSec": 1035.97,
+        "durationSec": 9.8,
+        "editedAt": 1797392499738,
+        "kind": "quote_card",
+        "quote": "For the generality of the Island think they have right to fish upon the wrecks, although the Spaniards have not quitted them.",
+        "highlight": "",
+        "source": "Source: Captain John Balchen (HMS Diamond), Letter to Admiralty Secretary Josiah Burchet, May 13, 1716",
+        "plainSource": true,
+        "side": "left",
+        "anchorSpoken": "For the generality of the Island think they have right to fish upon the wrecks, although the Spaniards have not quitted them."
+      },
+      {
+        "id": "date_card_mxpl34m7_2y3zk",
+        "startSec": 1047.17,
+        "durationSec": 6,
+        "editedAt": 1797392499738,
+        "kind": "date_card",
+        "line1": "December 27, 1715",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "December 27, 1715"
+      },
+      {
+        "id": "stamp_mxpl34t5_z289s",
+        "startSec": 1092.54,
+        "durationSec": 4.5,
+        "editedAt": 1797392499738,
+        "kind": "stamp",
+        "text": "REMOVED",
+        "anchorSpoken": "London removed Lord Hamilton in 1716"
+      },
+      {
+        "id": "date_card_mxpl34m7_nbo2k",
+        "startSec": 1170.54,
+        "durationSec": 6,
+        "editedAt": 1797392499738,
+        "kind": "date_card",
+        "line1": "1928",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "In 1928"
+      },
+      {
+        "id": "name_tag_mxpl34s1_t2ykq",
+        "startSec": 1182.2,
+        "durationSec": 7,
+        "editedAt": 1797392499738,
+        "kind": "name_tag",
+        "name": "Kip Wagner",
+        "role": "Founder, Real Eight Company",
+        "target": null,
+        "anchorSpoken": "a building contractor named Kip Wagner"
+      },
+      {
+        "id": "date_card_mxpl34m7_ciepq",
+        "startSec": 1206.14,
+        "durationSec": 6,
+        "editedAt": 1797392499738,
+        "kind": "date_card",
+        "line1": "January 8, 1961",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "January 8, 1961"
+      },
+      {
+        "id": "date_card_mxpl34m7_qtnuw",
+        "startSec": 1236.44,
+        "durationSec": 6,
+        "editedAt": 1797392499738,
+        "kind": "date_card",
+        "line1": "1987",
+        "line2": "",
+        "position": "center",
+        "anchorSpoken": "In 1987"
+      },
+      {
+        "id": "thesis_card_mxpl34sk_3g8je",
+        "startSec": 1315.43,
+        "durationSec": 8,
+        "editedAt": 1797392499738,
+        "kind": "thesis_card",
+        "oldText": "Pirates outfought and sank Spanish treasure galleons",
+        "newText": "Bankruptcy, hull rot, smuggling, and storms broke it",
+        "anchorSpoken": "did not fail because lone bandits outfought"
+      }
+    ],
+    "docGraphicsAuto": {
+      "quoteKeys": [
+        "the sun disappeared and the wind increased in velocity coming from the east and ",
+        "having then lost all of our masts all of the ships were wrecked on the shore and",
+        "the heat of the sun was insufferable and the number of mosquitoes was probably g",
+        "for the generality of the island think they have right to fish upon the wrecks a",
+        "dampness is harmful and sailing is dangerous"
+      ],
+      "screenKeys": [
+        "name|captain general juan esteban de ubilla sailed",
+        "name|governor lord archibald hamilton sent a dispatch",
+        "name|commanded by captain antoine d aire and ordered",
+        "name|wealthy shipowner miguel de lima y melo",
+        "name|command fell to surviving admiral francisco salmon",
+        "name|shipowner henry jennings and captain john wills",
+        "name|royal navy captain john balchen of hms",
+        "name|a building contractor named kip wagner",
+        "thesis|so the queen s jewels remain",
+        "thesis|did not fail because lone bandits outfought",
+        "stamp|all of the ships were wrecked on",
+        "stamp|london removed lord hamilton in 1716"
+      ],
+      "datesSig": "v3|18318:jyvlml",
+      "openingDateCard": true
     }
   },
   {
