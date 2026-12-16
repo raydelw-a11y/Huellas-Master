@@ -19,6 +19,7 @@ interface ClipReview {
   verdict: Verdict;
   cause: 'imagen' | 'video' | '';
   objects: string;
+  people?: string;
   summary: string;
   at: number;
   videoFile: string;
@@ -89,7 +90,7 @@ const MAX_VIDEO_ATTEMPTS = 3;
 // What the user learned on the Video 35 test (12/15/2026): objects change, vanish or multiply, above all the ones a
 // person handles. Every video order carries this.
 const VIDEO_STABILITY_RULES =
-  'Object permanence: no object appears, disappears, changes shape, melts, bends or duplicates at any moment; every object keeps its exact shape, size, position and number from the first frame to the last. Nothing changes state during the clip: ignore any instruction to unfurl, raise, open, close, light, fill, pour or reveal something — show it already in its final state from the first frame (sails already fully set and filled with wind, chests already open, cups already full, fires already burning); only the camera, water, smoke, light and people move. A person never lifts, pours, opens or waves an object: when the action involves one (a bottle, a cup, a document, a tool), the hand rests on it and lets go, and the object never moves. Keep exactly the number of people described and their described posture; add no tables, chairs or furniture the prompt does not mention. Hands keep five fingers. No on-screen text, captions or subtitles.';
+  'Object permanence: no object appears, disappears, changes shape, melts, bends or duplicates at any moment; every object keeps its exact shape, size, position and number from the first frame to the last. Nothing changes state during the clip: ignore any instruction to unfurl, raise, open, close, light, fill, pour or reveal something — show it already in its final state from the first frame (sails already fully set and filled with wind, chests already open, cups already full, fires already burning); only the camera, water, smoke, light and people move. A person never lifts, pours, opens or waves an object: when the action involves one (a bottle, a cup, a document, a tool), the hand rests on it and lets go, and the object never moves. Keep exactly the number of people described and their described posture; everyone visible in the opening frame stays fully visible for the whole clip — nobody walks or climbs out of the frame, is hidden behind something or vanishes, and nobody new enters; add no tables, chairs or furniture the prompt does not mention. Camera: stay inside the framing of the opening frame — no pan, sideways tracking, crane or pull-back that reveals areas not visible in the opening frame, even if the prompt asks for one (objects melt or vanish there); use a locked camera or a very slow, subtle dolly-in toward the center of the frame instead. Hands keep five fingers. No on-screen text, captions or subtitles.';
 const LIMIT_RE =
   /\b(limits?|limited|quota|too many requests|a lot of requests|try again (?:later|tomorrow)|reached your|l[ií]mites?|demasiadas solicitudes|muchas solicitudes|vuelve a intentarlo (?:m[aá]s tarde|ma[nñ]ana))\b|\(1155\)/i;
 // Gemini makes one video at a time: an order sent while an earlier one still runs (after a stop or a timeout) is
@@ -227,7 +228,13 @@ function referenceFileOf(files: string[], tag: string): string {
   );
 }
 
-export function parseReview(text: string): { verdict: Verdict; cause: 'imagen' | 'video' | ''; objects: string; summary: string } {
+export function parseReview(text: string): {
+  verdict: Verdict;
+  cause: 'imagen' | 'video' | '';
+  objects: string;
+  people: string;
+  summary: string;
+} {
   const t = String(text || '');
   const last = (re: RegExp) => {
     const all = Array.from(t.matchAll(re));
@@ -238,11 +245,13 @@ export function parseReview(text: string): { verdict: Verdict; cause: 'imagen' |
   const c = last(/CAUSA[*_\s]*:[*_\s]*(imagen|video|ninguna|Imagen|Video|Ninguna|IMAGEN|VIDEO|NINGUNA)/g);
   const cause = c ? (c[1].toLowerCase() === 'imagen' ? 'imagen' : c[1].toLowerCase() === 'video' ? 'video' : '') : '';
   const o = last(/Objetos[\s*_]*:[\s*_]*([^\n]{0,900})/gi);
+  const pe = last(/Personas[\s*_]*:[\s*_]*([^\n]{0,500})/gi);
   const summaryLine = last(/RESUMEN[\s*_]*:[\s*_]*([^\n]{0,500})/gi);
   return {
     verdict,
     cause,
     objects: o ? o[1].trim() : '',
+    people: pe ? pe[1].trim() : '',
     summary: summaryLine ? summaryLine[1].trim() : t.replace(/\s+/g, ' ').trim().slice(0, 400),
   };
 }
@@ -505,7 +514,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       `Adjuntos, en este orden: el video, su imagen inicial${
         frameTimes.length ? ` y ${frameTimes.length} fotogramas sacados del video en los segundos ${frameTimes.map((t) => t.toFixed(1)).join(', ')}` : ''
       }.`,
-      'Primero, para cada toma (un corte de cámara empieza una toma nueva), escribe la lista de objetos y personas del PRIMER fotograma y la del ÚLTIMO, y compáralas: cualquier objeto que aparezca, desaparezca, cambie de forma o de estado (velas que se despliegan, tazas que aparecen, cofres que se abren) es un fallo ❌ aunque el prompt lo pida. Cuenta también las personas de cada toma.',
+      'Primero, para cada toma (un corte de cámara empieza una toma nueva), escribe la lista de objetos y personas del PRIMER fotograma y la del ÚLTIMO, y compáralas: cualquier objeto que aparezca, desaparezca, cambie de forma o de estado (velas que se despliegan, tazas que aparecen, cofres que se abren) es un fallo ❌ aunque el prompt lo pida.',
+      'Después escribe una línea que empiece por «Personas:» con, para cada toma, cuántas personas se ven en el primer fotograma, cuántas en el último y cuántas pide el prompt. Cuéntalas de una en una en los fotogramas adjuntos. Si en algún momento hay menos o más personas de las que pide el prompt, si alguien desaparece, sale del cuadro o queda oculto, o si aparece alguien nuevo, el VEREDICTO es ❌.',
       `Prompt del video: «${cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt).replace(/@/g, '')}»`,
       '1) Describe segundo a segundo (0-1 s, 1-2 s … 9-10 s) lo que se ve.',
       '2) Escribe una sola línea que empiece por «Objetos:» con cada objeto y persona importante y si en algún momento aparece, desaparece, cambia de forma, se deforma o se duplica. Fíjate sobre todo en los objetos que los personajes manipulan, en las manos y en el número de personas.',

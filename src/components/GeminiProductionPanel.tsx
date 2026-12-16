@@ -13,6 +13,7 @@ interface ReviewInfo {
   verdict: 'ok' | 'warn' | 'bad';
   cause: 'imagen' | 'video' | '';
   objects: string;
+  people?: string;
   summary: string;
   at: number;
   videoFile: string;
@@ -293,6 +294,7 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                         {c.videoAttempts > 1 ? ` · ${c.videoAttempts} intentos` : ''}
                       </div>
                       {c.review?.summary && <div>{c.review.summary}</div>}
+                      {c.review?.people && <div className="text-slate-400">Personas: {c.review.people}</div>}
                       {c.review?.objects && <div className="text-slate-400">Objetos: {c.review.objects}</div>}
                       {c.note && <div className="text-amber-300">{c.note}</div>}
                     </div>
