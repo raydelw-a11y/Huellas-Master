@@ -1483,9 +1483,9 @@
         "videoPrompt": "",
         "narrationSegment": "eleven deeply laden Spanish ships, accompanied by one detained French frigate, straight into peak hurricane season. [pausa: 1.5s]",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": true,
-        "videoReady": true,
-        "reviewedForEditor": true,
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
@@ -1498,10 +1498,7 @@
         ],
         "archiveStatus": "none",
         "archiveUpdatedAt": 1797378703497,
-        "archiveCandidates": [],
-        "reviewedUpdatedAt": 1797390858080,
-        "videoSavedFileName": "11_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1797390831187
+        "archiveCandidates": []
       },
       {
         "id": "clip-12-1797366684974-12",
@@ -1750,7 +1747,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "22_gemini_4K.mp4",
         "videoSavedAt": 1797393780402,
-        "reviewedUpdatedAt": 1797393996045
+        "reviewedUpdatedAt": 1797393996045,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-23-1797366684977-23",
@@ -1770,7 +1770,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "23_gemini_4K.mp4",
         "videoSavedAt": 1797393323899,
-        "reviewedUpdatedAt": 1797393967925
+        "reviewedUpdatedAt": 1797393967925,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-24-1797366684977-24",
@@ -1790,7 +1793,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "24_gemini_4K.mp4",
         "videoSavedAt": 1797393323899,
-        "reviewedUpdatedAt": 1797394012562
+        "reviewedUpdatedAt": 1797394012562,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-25-1797366684977-25",
@@ -1809,7 +1815,10 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "25_gemini_4K.mp4",
-        "videoSavedAt": 1797393323899
+        "videoSavedAt": 1797393323899,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-26-1797366684978-26",
@@ -1829,7 +1838,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "26_gemini_4K.mp4",
         "videoSavedAt": 1797393593581,
-        "reviewedUpdatedAt": 1797394100643
+        "reviewedUpdatedAt": 1797394100643,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-27-1797366684978-27",
@@ -1849,35 +1861,29 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "27_gemini_4K.mp4",
         "videoSavedAt": 1797393710352,
-        "reviewedUpdatedAt": 1797394123115
+        "reviewedUpdatedAt": 1797394123115,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-28-1797366684979-28",
         "clipNumber": 28,
         "timeRange": "04:28 - 04:38",
-        "cameraSelection": "🖼️ B-Roll Estático (Zoom Out) — Lámina Documental de Archivo",
+        "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 28: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing a dark oak table holding two contrasting stacks of eighteenth-century hammered silver coins—a small neat official pile on the left beside a towering, overflowing mound of unrecorded silver coins on the right—under warm directional light, macro lens, clean uncluttered composition, rigid perspective, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_28_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "times the officially registered sum. [pausa: 1.5s] Official registers for the 1715 fleet listed millions of pesos, with estimates",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": true,
-        "videoReady": true,
+        "imageReady": false,
+        "videoReady": false,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_out",
-        "videoSavedFileName": "28_Create_an_image_in_16_Broll_4K.mp4",
-        "promptUpdatedAt": 1797394235755,
-        "videoSavedAt": 1797394235755,
-        "videoDiscardOverriddenAt": 1797394235755,
-        "imagePreviewUrl": "/api/flow/serve-folder-file?filePath=%2FUsers%2Fraydelsantana%2FLibrary%2FMobile%20Documents%2Fcom~apple~CloudDocs%2F0YouTube%2FHuellas%20de%20la%20Humanidad%2FVideos%2FVideo%2035%201715%20Treasure%20Fleet%20(Havana%20to%20Florida)%2F05_Clips_Video%2F28_Imagen_Inicial_Create_an_image_in_16.jpg&t=1797394234377&v=1797394235755",
-        "reviewedUpdatedAt": 1797394235755,
-        "videoAuditStatus": "approved",
-        "videoAuditReason": "",
-        "videoAuditIssues": []
+        "brollCameraMotion": "zoom_out"
       },
       {
         "id": "clip-29-1797366684979-29",
@@ -1896,7 +1902,10 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "29_gemini_4K.mp4",
-        "videoSavedAt": 1797393710352
+        "videoSavedAt": 1797393710352,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-30-1797366684980-30",
@@ -1915,7 +1924,10 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "30_gemini_4K.mp4",
-        "videoSavedAt": 1797393780402
+        "videoSavedAt": 1797393780402,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-31-1797366684980-31",
@@ -3818,9 +3830,9 @@
         "videoPrompt": "",
         "narrationSegment": "trace. Here, we follow its trail.",
         "pauseNotes": "",
-        "imageReady": true,
-        "videoReady": true,
-        "reviewedForEditor": true,
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Falta el prompt de Imagen B-Roll para esta escena.",
@@ -3863,10 +3875,7 @@
           "width": 1690,
           "height": 814,
           "searchTerm": "New Providence Bahamas map 1700s"
-        },
-        "reviewedUpdatedAt": 1797390732848,
-        "videoSavedFileName": "139_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1797387685650
+        }
       }
     ],
     "capcutRawSrt": "",
@@ -7746,7 +7755,7 @@
     "timelineSentences": [],
     "timelineFormattedText": "",
     "rawClipsText": "",
-    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 3), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 3 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nWork in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 3 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 3 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Run every batch back-to-back in ONE continuous run: right after the pre-generation report and right after each batch, start the next step immediately. NEVER pause, stop, ask \"shall I continue?\" or wait for my confirmation, approval, \"go\" or any other reply at any point until every image and clip of the list is done: you already have my approval for the whole list.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
+    "operationalHeader": "",
     "masterAudioUrl": "",
     "audioTracks": [],
     "sunoTracks": [
@@ -7907,10 +7916,7 @@
       "reason": "La tipografía redondeada de aire moderno de los años 50, el grano de película y la paleta inspirada en el turquesa del Malecón, el café oscuro y la luz cálida evocan la estética cotidiana y retro de La Habana de 1958.",
       "source": "gemini",
       "editedAt": 1797392689513
-    },
-    "clip1Line1LocationTime": "",
-    "clip1Line2Hook": "",
-    "clip1OptionsRaw": ""
+    }
   },
   {
     "id": "doc-1796782682453-vv0i",
@@ -29397,7 +29403,7 @@
     "timelineSentences": [],
     "timelineFormattedText": "",
     "rawClipsText": "",
-    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 3), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 3 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nWork in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 3 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 3 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Run every batch back-to-back in ONE continuous run: right after the pre-generation report and right after each batch, start the next step immediately. NEVER pause, stop, ask \"shall I continue?\" or wait for my confirmation, approval, \"go\" or any other reply at any point until every image and clip of the list is done: you already have my approval for the whole list.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
+    "operationalHeader": "",
     "masterAudioUrl": "",
     "audioTracks": [],
     "sunoTracks": [
