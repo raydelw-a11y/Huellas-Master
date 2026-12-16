@@ -2276,7 +2276,9 @@
         "promptUpdatedAt": 1797399374723,
         "videoAuditStatus": "approved",
         "reviewedUpdatedAt": 1797399374723,
-        "videoDiscardOverriddenAt": 1797399374723
+        "videoDiscardOverriddenAt": 1797399374723,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-46-1797366684984-46",
