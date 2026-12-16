@@ -32196,6 +32196,9 @@ type ViralRecipeInfo = {
    *  its base keys (baseKeys is Spanish's) */
   voiceStamps: Record<ViralLang, string>;
   baseKeysByLang: Record<ViralLang, Record<ViralTramoQuality, string>>;
+  /** CapCut imports kept with their published sound: the song files of the folder when the other language's songs
+   *  were taken from the Etapa 8 by themselves ('' = not such a documentary) */
+  autoSongsStamp?: string;
 };
 const viralTramos = new Map<string, ViralTramoMeta>();
 let viralTramosLoaded = false;
@@ -32878,7 +32881,8 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     hit.flashRev === viralFlashScanRev &&
     hit.sceneSyncStamp === sceneSyncStamp &&
     hit.spanishStamp === spanishStampOf(hit.rootFolder) &&
-    hit.voiceStamps.en === langStampOf(hit.rootFolder, 'en')
+    hit.voiceStamps.en === langStampOf(hit.rootFolder, 'en') &&
+    (!hit.autoSongsStamp || hit.autoSongsStamp === (viralFolderSongsStamp(hit.rootFolder) || 'sin-canciones'))
   ) {
     return hit;
   }
@@ -32942,6 +32946,30 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     }
   } catch (e) {
     console.warn('[ViralClips] No se pudo rellenar la música de los tramos sin canción:', e);
+  }
+  // A CapCut import kept with its published sound (--no-remix: its music only exists mixed with the original
+  // voice) gets, by itself, the other language's sound (user, 12/15/2026: "que el importador lo haga solo"): the
+  // songs of its Etapa 8 at their places (−18 dB) and each scene's own sound (0.2), as done by hand for Ep. 13,
+  // Ep. 14, Video 15 and Ep. 03. A recipe that already says what to do keeps it.
+  let autoSongsStamp = '';
+  try {
+    const plainCapcut =
+      Boolean(capcutImportDocById(docId)) &&
+      !(Array.isArray(body.musicTracks) && body.musicTracks.length > 0) &&
+      /_mezcla_original\.m4a$/i.test(String(body.voiceoverFilePath || ''));
+    if (plainCapcut && rootFolder) {
+      if (body.otherLangSceneSound === undefined) body.otherLangSceneSound = 0.2;
+      if (!(Array.isArray(body.otherLangMusicTracks) && body.otherLangMusicTracks.length > 0)) {
+        autoSongsStamp = viralFolderSongsStamp(rootFolder) || 'sin-canciones';
+        const auto = capcutAutoOtherLangSongs(docId, rootFolder, slots);
+        if (auto.length > 0) {
+          body.otherLangMusicTracks = auto;
+          console.log(`[ViralClips] Canciones del otro idioma tomadas de la Etapa 8 (${docId}): ${auto.map((t) => `${t.trackNumber}@${t.startSec}s`).join(', ')}`);
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('[ViralClips] No se pudieron tomar las canciones de la Etapa 8 para el otro idioma:', e);
   }
   // Songs only for the documentary's other language (Video 16, 12/11/2026, the user's choice): its Spanish clips keep
   // CapCut's whole sound as published, and the English ones get these songs under the English voice. Same gaps
@@ -33012,6 +33040,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
       es: { final: baseKeyOf('final'), preview: baseKeyOf('preview') },
       en: { final: baseKeyFor('final', 'en'), preview: baseKeyFor('preview', 'en') },
     },
+    ...(autoSongsStamp ? { autoSongsStamp } : {}),
   };
   viralRecipeInfoCache.set(docId, info);
   return info;
@@ -33023,6 +33052,52 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
  * left out (reading it would make the Mac wait for the download).
  */
 const viralSongDurCache = new Map<string, number>();
+/** The song files of a documentary's folder, as a cheap stamp (names, sizes): '' when it has none */
+function viralFolderSongsStamp(rootFolder: string): string {
+  if (!rootFolder) return '';
+  const parts: string[] = [];
+  for (const dir of [path.join(rootFolder, '02_Audio'), path.join(rootFolder, 'Audio')]) {
+    try {
+      for (const f of songFilesFirst(fs.readdirSync(dir))) {
+        if (!Number.isFinite(songNumberOfFile(f))) continue;
+        parts.push(`${f}:${fs.statSync(path.join(dir, f)).size}`);
+      }
+    } catch {}
+  }
+  return parts.join('|');
+}
+/** The Etapa 8 songs of a documentary placed where its cards say ("03:20 - 06:00 (…)"), for the other language */
+function capcutAutoOtherLangSongs(docId: string, rootFolder: string, slots: Array<{ start: number; dur: number }>): any[] {
+  const doc = readDocumentaries().find((d: any) => d && d.id === docId);
+  const cards: any[] = Array.isArray(doc?.sunoTracks) ? doc.sunoTracks : [];
+  if (cards.length === 0) return [];
+  const songDurs = viralSongDurations(rootFolder);
+  const timelineEnd = slots.reduce((m, sl) => (sl.dur > 0 ? Math.max(m, sl.start + sl.dur) : m), 0);
+  const clock = (t: string) => {
+    const m = /^\s*(?:(\d+):)?(\d{1,2}):(\d{2})/.exec(t);
+    return m ? Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : NaN;
+  };
+  const out: any[] = [];
+  for (const card of cards) {
+    const n = Number(card?.trackNumber || 0);
+    const start = clock(String(card?.videoTimeRange || ''));
+    const dur = songDurs.get(n);
+    if (!(n > 0) || !Number.isFinite(start) || !(dur && dur > 0) || (timelineEnd > 0 && start >= timelineEnd)) continue;
+    out.push({
+      trackNumber: n,
+      title: String(card?.title || `Canción ${n}`),
+      startSec: start,
+      durationSec: Math.round(Math.min(dur, timelineEnd > 0 ? timelineEnd - start : dur) * 1000) / 1000,
+      sourceStartSec: 0,
+      volume: 0.12589,
+      fadeInSec: 2.5,
+      fadeOutSec: 3,
+      audioDataUrl: '',
+    });
+  }
+  // Every card must have its song on the Mac (one still in iCloud or not made yet: wait, no half soundtrack)
+  return out.length === cards.length ? out.sort((a, b) => a.startSec - b.startSec) : [];
+}
 function viralSongDurations(rootFolder: string): Map<number, number> {
   const out = new Map<number, number>();
   if (!rootFolder) return out;
