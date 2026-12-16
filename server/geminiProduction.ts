@@ -143,12 +143,19 @@ export function tagsInPrompt(raw: string): string[] {
 const humanName = (tag: string) => tag.replace(/^@/, '').replace(/_/g, ' ').trim();
 
 // A clip redone outside the job (by hand, in Flow or Vids): its old states and review no longer describe the folder
-function staleState(st: ClipJobState | undefined, files: string[], n: number): boolean {
+// (also under the same name: the file changed after this job last looked at it)
+function staleState(st: ClipJobState | undefined, clipsDir: string, files: string[], n: number): boolean {
   if (!st) return false;
   const v = clipVideoOf(files, n);
   if (!v) return false;
   const known = st.review?.videoFile || st.videoFile || '';
-  return v !== known;
+  if (v !== known) return true;
+  try {
+    const seenAt = Math.max(Number(st.review?.at) || 0, Number(st.updatedAt) || 0);
+    return Boolean(seenAt) && fs.statSync(path.join(clipsDir, v)).mtimeMs > seenAt + 2 * 60 * 1000;
+  } catch {
+    return false;
+  }
 }
 
 function slugFor(clip: any): string {
@@ -1083,12 +1090,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         } else if (job.phase !== 'limit') {
           job.phase = 'done';
           let filesNow: string[] = [];
+          let dirNow = '';
           try {
             const d = findDoc(job.docId);
             const r = d ? deps.resolveDocFolder(d) : '';
-            filesNow = r ? listDir(path.join(r, '05_Clips_Video')) : [];
+            dirNow = r ? path.join(r, '05_Clips_Video') : '';
+            filesNow = dirNow ? listDir(dirNow) : [];
           } catch {}
-          const states = Object.values(job.clips).filter((c) => !staleState(c, filesNow, c.n));
+          const states = Object.values(job.clips).filter((c) => !staleState(c, dirNow, filesNow, c.n));
           const withProblems = states.filter((c) => c.image === 'error' || c.video === 'error' || c.review?.verdict === 'bad').length;
           const toDecide = states.filter((c) => c.review?.verdict === 'warn').length;
           const refsFailed = Object.values(job.refs).filter((r) => r.status === 'error').length;
@@ -1139,7 +1148,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       .map((c: any) => {
         const n = Number(c.clipNumber);
         const raw = job.clips[String(n)];
-        const st = staleState(raw, clipFiles, n) ? undefined : raw;
+        const st = staleState(raw, root ? path.join(root, '05_Clips_Video') : '', clipFiles, n) ? undefined : raw;
         return {
           n,
           broll: Boolean(c.isStaticBroll),
