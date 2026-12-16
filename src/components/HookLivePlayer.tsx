@@ -708,6 +708,14 @@ export const HookLivePlayer = forwardRef<
   );
 
   const waiting = want && !ready;
+  // Scenes the gancho uses that are not on this Mac (only in iCloud, or gone): black, here and in the export
+  const missingClips = scenes
+    ? usedKey
+        .split(',')
+        .filter(Boolean)
+        .map((n) => Number(n))
+        .filter((n) => !scenes.some((s) => s.clip === n))
+    : [];
   const note = !visible
     ? ''
     : macDown && !scenes
@@ -718,12 +726,19 @@ export const HookLivePlayer = forwardRef<
     ? `⚠️ Sin sonido: ${soundError}`
     : (waiting || active) && (soundBusy || !soundFresh)
     ? '⏳ La Mac está mezclando el sonido del gancho…'
+    : missingClips.length > 0
+    ? `⚠️ ${missingClips.length === 1 ? 'La escena' : 'Las escenas'} ${missingClips.join(', ')} del gancho no ${
+        missingClips.length === 1 ? 'está' : 'están'
+      } en esta Mac (solo en iCloud): sale${missingClips.length === 1 ? '' : 'n'} en negro hasta descargar${
+        missingClips.length === 1 ? 'la' : 'las'
+      }, también en la exportación.`
     : '';
   return (
     <div
       ref={rootRef}
       className={props.className || 'absolute inset-0 bg-black overflow-hidden'}
-      style={{ containerType: 'size', ...(props.style || {}), ...(visible ? {} : { display: 'none' }) } as React.CSSProperties}
+      // (its own stacking: its decks and words stay under what the editor draws over it, the logo and the subtitles)
+      style={{ containerType: 'size', isolation: 'isolate', ...(props.style || {}), ...(visible ? {} : { display: 'none' }) } as React.CSSProperties}
     >
       <HookDecks
         decksRef={decksRef}
