@@ -53,7 +53,8 @@
 
   // ---- rules for the paths ----
   const badPath = (p) => !p.startsWith('/') || /(^|\/)\.\.?(\/|$)/.test(p);
-  const IMG_IN_RE = /^\/.+\/(05_Clips_Video|04_Referencias)\/[^/]+\.(jpe?g|png|webp)$/i;
+  // (an .mp4 / .mov clip of 05_Clips_Video too, for its review: the connector's upload cuts files over ~6 MB)
+  const IMG_IN_RE = /^\/.+\/(?:(?:05_Clips_Video|04_Referencias)\/[^/]+\.(jpe?g|png|webp)|05_Clips_Video\/[^/]+\.(mp4|mov))$/i;
   const VIDEO_OUT_RE = /^\/.+\/05_Clips_Video\/0*\d+_[^/]+\.mp4$/i;
   const IMG_OUT_RE = /^\/.+\/(?:05_Clips_Video\/0*\d+_[^/]+|04_Referencias\/[^/]+)\.(jpe?g|png)$/i;
   const dirOf = (p) => p.slice(0, p.lastIndexOf('/'));
@@ -126,7 +127,7 @@
       });
     };
     walk(document);
-    const forImages = found.filter((i) => /image\//i.test(i.accept || ''));
+    const forImages = found.filter((i) => /image\/|video\//i.test(i.accept || ''));
     return forImages.length ? forImages[forImages.length - 1] : null;
   }
   const FIND_INPUT_EXPR = `(${findImageFileInput.toString()})()`;
@@ -150,7 +151,7 @@
       });
     };
     walk(document);
-    const forImages = found.filter((i) => /image\//i.test(i.accept || ''));
+    const forImages = found.filter((i) => /image\/|video\//i.test(i.accept || ''));
     const input = forImages.length ? forImages[forImages.length - 1] : null;
     if (!input) return { ok: false, why: 'no-input' };
     const dt = new DataTransfer();
@@ -287,7 +288,7 @@
     if (action === 'attach') {
       const wrong = paths.filter((p) => !IMG_IN_RE.test(p));
       if (wrong.length) {
-        say('ERROR', `ruta no permitida (solo imágenes de 05_Clips_Video o 04_Referencias): ${wrong[0]}`);
+        say('ERROR', `ruta no permitida (solo imágenes de 05_Clips_Video o 04_Referencias, o un .mp4 de 05_Clips_Video): ${wrong[0]}`);
         return;
       }
       say('WORKING', 'entregando las imágenes a Gemini…');
@@ -324,7 +325,7 @@
               return;
             }
             const ext = (p.match(/\.(\w+)$/) || [])[1] || 'jpg';
-            const type = /png/i.test(ext) ? 'image/png' : /webp/i.test(ext) ? 'image/webp' : 'image/jpeg';
+            const type = /mp4/i.test(ext) ? 'video/mp4' : /mov/i.test(ext) ? 'video/quicktime' : /png/i.test(ext) ? 'image/png' : /webp/i.test(ext) ? 'image/webp' : 'image/jpeg';
             files.push({ name: baseOf(p), type, b64: bytesToBase64(got.bytes) });
           }
           const res = await runInTab(tab.id, giveFilesToInput, [files]).catch((e) => ({

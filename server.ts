@@ -230,6 +230,7 @@ import {
   saveLangBaseTiming,
   langMontageKey,
 } from './server/langVersions';
+import { registerGeminiProductionRoutes } from './server/geminiProduction';
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
   readSpanishTrack,
@@ -40196,6 +40197,11 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
     trimmed.length < 400 &&
     /encountering an error|something went wrong|algo sali[oó] mal|se produjo un error|try something else/i.test(trimmed);
   const minValidLen = stageNumber === 101 || stageNumber === 115 ? 6 : 50;
+  // A clip review of the production in Gemini web (server/geminiProduction.ts): never a stage, nothing is written
+  if (geminiProdHandlers.handleRemoteResult(req.body)) {
+    res.json({ ok: true });
+    return;
+  }
   // A question asked in the documentary's chat (other-language versions): never a stage, nothing is written
   // to the documentaries file. The answer goes back to whoever is waiting for it.
   if (stageNumber === DOC_CHAT_ASK_STAGE_NUMBER) {
@@ -41307,6 +41313,29 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
   },
   readHookBlock: (docId) => readHookBlock(docId),
   extensionSeenAgoMs: () => (lastExtensionOrderPollAt ? Date.now() - lastExtensionOrderPollAt : null),
+});
+
+// Production in Gemini web (server/geminiProduction.ts, 12/15/2026): reference images, initial images and clips made
+// one by one in Gemini («Create image» / «Create video»), reviewed by Gemini and saved in the documentary's folder
+const geminiProdHandlers = registerGeminiProductionRoutes(app, {
+  dataDir: HUELLAS_STORE_ROOT,
+  port: PORT,
+  readDocumentaries: () => readDocumentaries(),
+  resolveDocFolder: (doc: any) =>
+    resolveLocalDocumentaryFolder(
+      doc?.downloadFolderPath || '',
+      doc?.downloadFolderName || '',
+      `${doc?.title || ''} ${doc?.topic || ''}`.trim()
+    ),
+  enqueueGeminiOrder: (cmd) => {
+    pendingGeminiCommands.set(String(cmd.commandId), cmd as PendingGeminiCommandItem);
+    if (Date.now() - lastHuellasAppWindowPollAt > 5000) wakeExtensionInHuellasAppBrowser();
+  },
+  dropGeminiOrder: (commandId) => {
+    pendingGeminiCommands.delete(String(commandId));
+  },
+  extensionSeenAgoMs: () => (lastExtensionOrderPollAt ? Date.now() - lastExtensionOrderPollAt : null),
+  ffmpegPath: () => getFfmpegPath(),
 });
 
 // Voice check (server/voiceCheck.ts): the recorded voice against its script, and "Corregir frase"

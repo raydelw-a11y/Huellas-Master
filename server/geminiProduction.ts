@@ -1,0 +1,1197 @@
+// Producción en Gemini web (12/15/2026, pedido del Video 35): las imágenes de referencia (Etapa 4), las imágenes
+// iniciales y los clips (Etapa 6) se crean solos en Gemini web («Create image» 16:9 y «Create video» 10 s), uno tras
+// otro, Gemini revisa cada clip contra su prompt y lo que sale mal se rehace. Todo se guarda en la carpeta del
+// documental con los nombres de siempre, así que la app los encuentra como si vinieran de Flow.
+// Con «Flow» (lo de siempre) nada de esto corre: el usuario pega los prompts en Flow a mano y la extensión no toca Flow.
+//
+// La Mac hace todo el trabajo; la página solo elige Flow/Gemini, pulsa Empezar/Parar y muestra el estado (igual en el
+// iPhone). La elección y el estado viven aquí (data/gemini-production/<docId>.json), fuera del documento, para no
+// tocar el guardado de los documentales.
+import fs from 'fs';
+import path from 'path';
+import { execFile } from 'child_process';
+
+export type GeminiProdEngine = 'FLOW' | 'GEMINI';
+type StepState = 'pending' | 'working' | 'done' | 'error' | 'skipped';
+type Verdict = 'ok' | 'warn' | 'bad';
+
+interface ClipReview {
+  verdict: Verdict;
+  cause: 'imagen' | 'video' | '';
+  objects: string;
+  summary: string;
+  at: number;
+  videoFile: string;
+}
+
+interface ClipJobState {
+  n: number;
+  image: StepState;
+  video: StepState;
+  imageFile?: string;
+  videoFile?: string;
+  imageAttempts: number;
+  videoAttempts: number;
+  review?: ClipReview;
+  reviews?: ClipReview[];
+  note?: string;
+  updatedAt: number;
+}
+
+interface RefJobState {
+  tag: string;
+  status: StepState;
+  file?: string;
+  note?: string;
+  updatedAt: number;
+}
+
+interface ProdJob {
+  docId: string;
+  engine: GeminiProdEngine;
+  running: boolean;
+  stopRequested?: boolean;
+  phase: 'idle' | 'refs' | 'clips' | 'done' | 'stopped' | 'error' | 'limit';
+  step: string;
+  scope?: 'all' | 'refs' | 'clips';
+  review?: boolean;
+  startedAt?: number;
+  finishedAt?: number;
+  updatedAt: number;
+  current?: { kind: 'ref' | 'image' | 'video' | 'review' | 'broll'; clip?: number; tag?: string; since: number };
+  refs: Record<string, RefJobState>;
+  clips: Record<string, ClipJobState>;
+  log: string[];
+  lastError?: string;
+}
+
+export interface GeminiProdDeps {
+  dataDir: string;
+  port: number;
+  readDocumentaries: () => any[];
+  resolveDocFolder: (doc: any) => string;
+  enqueueGeminiOrder: (cmd: Record<string, any>) => void;
+  dropGeminiOrder: (commandId: string) => void;
+  extensionSeenAgoMs: () => number | null;
+  ffmpegPath: () => string;
+}
+
+/** Stage number of the review questions (text answers come back through /api/gemini-web/remote-stage-result). */
+export const GEMINI_PROD_REVIEW_STAGE = 992;
+/** Stage number of the image / video orders (their files come back through /api/gemini-prod/order-result). */
+export const GEMINI_PROD_MEDIA_STAGE = 991;
+
+const IMAGE_TIMEOUT_MS = 8 * 60 * 1000;
+const VIDEO_TIMEOUT_MS = 15 * 60 * 1000;
+const REVIEW_TIMEOUT_MS = 7 * 60 * 1000;
+const MAX_IMAGE_ATTEMPTS = 2;
+const MAX_VIDEO_ATTEMPTS = 3;
+// What the user learned on the Video 35 test (12/15/2026): objects change, vanish or multiply, above all the ones a
+// person handles. Every video order carries this.
+const VIDEO_STABILITY_RULES =
+  'Object permanence: no object appears, disappears, changes shape, melts, bends or duplicates at any moment; every object keeps its exact shape, size, position and number from the first frame to the last. Nothing changes state during the clip: ignore any instruction to unfurl, raise, open, close, light, fill, pour or reveal something — show it already in its final state from the first frame (sails already fully set and filled with wind, chests already open, cups already full, fires already burning); only the camera, water, smoke, light and people move. A person never lifts, pours, opens or waves an object: when the action involves one (a bottle, a cup, a document, a tool), the hand rests on it and lets go, and the object never moves. Keep exactly the number of people described and their described posture; add no tables, chairs or furniture the prompt does not mention. Hands keep five fingers. No on-screen text, captions or subtitles.';
+const LIMIT_RE =
+  /\b(limits?|limited|quota|too many requests|a lot of requests|try again (?:later|tomorrow)|reached your|l[ií]mites?|demasiadas solicitudes|muchas solicitudes|vuelve a intentarlo (?:m[aá]s tarde|ma[nñ]ana))\b|\(1155\)/i;
+// Gemini makes one video at a time: an order sent while an earlier one still runs (after a stop or a timeout) is
+// refused with this; it is waited out, never taken for the usage limit
+const ONE_AT_A_TIME_RE = /one video at a time|un v[ií]deo a la vez|already (?:generating|creating) a video|ya (?:est[aá]s|estoy) (?:generando|creando) un v[ií]deo/i;
+const GEMINI_ERROR_RE = /encountering an error|something went wrong|algo sali[oó] mal|se produjo un error|try something else|having (?:a hard time|trouble)/i;
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+// «four barefoot sailors» → «Exactly four barefoot sailors, no more and no fewer.» (Video 35, clip 3: 3 men at a table
+// instead of 4 sitting on the deck)
+const PEOPLE_COUNT_RE =
+  /\b(two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\s+((?:[a-z-]+\s+){0,2}(?:sailors?|seamen|men|women|people|persons|soldiers|officers|workers|children|kids|figures|passengers|guards|priests|monks|merchants|slaves|crew(?:men)?|rowers|oarsmen|fishermen|nobles|noblemen|ladies|servants|prisoners|riders|horsemen))\b/gi;
+function exactCountLine(text: string): string {
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const m of String(text || '').matchAll(PEOPLE_COUNT_RE)) {
+    const phrase = `${m[1]} ${m[2]}`.toLowerCase();
+    if (seen.has(phrase)) continue;
+    seen.add(phrase);
+    parts.push(`exactly ${phrase}, no more and no fewer`);
+  }
+  return parts.length ? ` Count check: ${parts.slice(0, 3).join('; ')}.` : '';
+}
+
+/** Flow-only bits of a prompt that Gemini must not see: [tags], "fix the name", the "Image 01:" / "Clip 01 (…):" label. */
+export function cleanFlowPrompt(raw: string): string {
+  return String(raw || '')
+    .replace(/\[[^\]]{0,400}\]/g, ' ')
+    .replace(/\bfix the name\b\.?/gi, ' ')
+    .replace(/^\s*(?:image|imagen)\s*0*\d+\s*:\s*/i, '')
+    .replace(/^\s*clip\s*0*\d+\s*(?:\([^)]*\))?\s*:\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const TAG_RE = /@([A-Za-z0-9][A-Za-z0-9_]*)/g;
+export function tagsInPrompt(raw: string): string[] {
+  const out: string[] = [];
+  for (const m of String(raw || '').matchAll(TAG_RE)) {
+    const t = `@${m[1]}`;
+    if (!out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out;
+}
+const humanName = (tag: string) => tag.replace(/^@/, '').replace(/_/g, ' ').trim();
+
+function slugFor(clip: any): string {
+  const base = cleanFlowPrompt(clip?.imagePrompt || clip?.videoPrompt || '')
+    .replace(/^create (?:an? )?(?:cinematic )?(?:\d+-second )?(?:image|video) (?:of|showing)\s+/i, '')
+    .replace(/@/g, '');
+  const words = base
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^A-Za-z0-9 ]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !/^(a|an|the|of|in|at|on|with|and)$/i.test(w))
+    .slice(0, 4);
+  return (words.join('_') || 'Clip').slice(0, 36);
+}
+
+function clipSeconds(clip: any, fallback: number): number {
+  const m = String(clip?.timeRange || '').match(/(\d+):(\d{2})\s*-\s*(\d+):(\d{2})/);
+  if (m) {
+    const d = Number(m[3]) * 60 + Number(m[4]) - (Number(m[1]) * 60 + Number(m[2]));
+    if (d >= 2 && d <= 30) return d;
+  }
+  return Number(clip?.durationSeconds) || fallback;
+}
+
+const isHiddenEntry = (e: string) => e.startsWith('.') || /\.(tmp|part|partial|crdownload)$/i.test(e);
+
+function listDir(dir: string): string[] {
+  try {
+    return fs.readdirSync(dir).filter((e) => !isHiddenEntry(e));
+  } catch {
+    return [];
+  }
+}
+function initialImageOf(files: string[], n: number): string {
+  const re = new RegExp(`^0*${n}_Imagen_Inicial_.*\\.(png|jpe?g|webp)$`, 'i');
+  const hits = files.filter((f) => re.test(f));
+  // ours first (a Flow picture left over is only used when there is no Gemini one)
+  return hits.find((f) => /_Imagen_Inicial_Gemini_/i.test(f)) || hits[0] || '';
+}
+function clipVideoOf(files: string[], n: number): string {
+  const re = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video|scene|escena)[_\\-\\s.]*)?0*${n}[_\\-\\s.(].*\\.(mp4|webm|mov)$`, 'i');
+  return files.find((f) => re.test(f)) || '';
+}
+function clipVideosOf(files: string[], n: number): string[] {
+  const re = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video|scene|escena)[_\\-\\s.]*)?0*${n}[_\\-\\s.(].*\\.(mp4|webm|mov)$`, 'i');
+  return files.filter((f) => re.test(f));
+}
+/** Moves a file out of the documentary's folder; true only when it is no longer there. */
+function moveOut(from: string, toDir: string): boolean {
+  try {
+    fs.mkdirSync(toDir, { recursive: true });
+    const to = path.join(toDir, `${Date.now()}_${path.basename(from)}`);
+    try {
+      fs.renameSync(from, to);
+    } catch (e: any) {
+      if (e && e.code === 'EXDEV') {
+        fs.copyFileSync(from, to);
+        fs.unlinkSync(from);
+      } else throw e;
+    }
+  } catch (e) {
+    console.warn('[GeminiProd] No se pudo apartar', from, e);
+  }
+  return !fs.existsSync(from);
+}
+/** A data URL that really holds an MP4 (or a picture) of a sensible size. */
+function checkMedia(dataUrl: string, kind: 'video' | 'image'): string {
+  const m = String(dataUrl || '').match(/^data:([^,]*?);base64,(.+)$/s);
+  if (!m) return 'el archivo llegó vacío';
+  const head = Buffer.from(m[2].slice(0, 64), 'base64');
+  if (kind === 'video') {
+    if (m[2].length < 200_000) return 'el video llegó demasiado pequeño';
+    if (head.slice(4, 8).toString('latin1') !== 'ftyp') return 'lo que llegó no es un MP4';
+  } else {
+    if (m[2].length < 20_000) return 'la imagen llegó demasiado pequeña';
+    const isJpeg = head[0] === 0xff && head[1] === 0xd8;
+    const isPng = head.slice(1, 4).toString('latin1') === 'PNG';
+    const isWebp = head.slice(8, 12).toString('latin1') === 'WEBP';
+    if (!isJpeg && !isPng && !isWebp) return 'lo que llegó no es una imagen';
+  }
+  return '';
+}
+
+function referenceFileOf(files: string[], tag: string): string {
+  const bare = tag.replace(/^@/, '').toLowerCase();
+  const stem = (f: string) => f.replace(/\.[^.]+$/, '').toLowerCase();
+  return (
+    files.find((f) => /\.(png|jpe?g|webp)$/i.test(f) && (stem(f) === `@${bare}` || stem(f) === bare || stem(f) === `ref_${bare}`)) || ''
+  );
+}
+
+export function parseReview(text: string): { verdict: Verdict; cause: 'imagen' | 'video' | ''; objects: string; summary: string } {
+  const t = String(text || '');
+  const last = (re: RegExp) => {
+    const all = Array.from(t.matchAll(re));
+    return all.length ? all[all.length - 1] : null;
+  };
+  const v = last(/VEREDICTO[*_\s]*:[*_\s]*(✅|⚠️|⚠|❌)/g);
+  const verdict: Verdict = v ? (v[1] === '✅' ? 'ok' : v[1] === '❌' ? 'bad' : 'warn') : /❌/.test(t.slice(-400)) ? 'bad' : 'warn';
+  const c = last(/CAUSA[*_\s]*:[*_\s]*(imagen|video|ninguna|Imagen|Video|Ninguna|IMAGEN|VIDEO|NINGUNA)/g);
+  const cause = c ? (c[1].toLowerCase() === 'imagen' ? 'imagen' : c[1].toLowerCase() === 'video' ? 'video' : '') : '';
+  const o = last(/Objetos[\s*_]*:[\s*_]*([^\n]{0,900})/gi);
+  const summaryLine = last(/RESUMEN[\s*_]*:[\s*_]*([^\n]{0,500})/gi);
+  return {
+    verdict,
+    cause,
+    objects: o ? o[1].trim() : '',
+    summary: summaryLine ? summaryLine[1].trim() : t.replace(/\s+/g, ' ').trim().slice(0, 400),
+  };
+}
+
+const run = (bin: string, args: string[], timeoutMs = 30000) =>
+  new Promise<{ code: number; stderr: string }>((resolve) => {
+    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err: any, _out, stderr) =>
+      resolve({ code: err ? Number(err.code) || 1 : 0, stderr: String(stderr || '') })
+    );
+  });
+
+/** A few frames of a clip for its review: the first and last of each shot (around a cut), saved as JPEG files. */
+async function reviewFrames(ffmpeg: string, video: string, outDir: string): Promise<Array<{ t: number; file: string }>> {
+  try {
+    fs.rmSync(outDir, { recursive: true, force: true });
+    fs.mkdirSync(outDir, { recursive: true });
+    const probe = await run(ffmpeg, ['-hide_banner', '-nostdin', '-i', video, '-vf', "select='gt(scene,0.30)',showinfo", '-an', '-f', 'null', '-'], 60000);
+    const dm = probe.stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+    const dur = dm ? Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]) : 10;
+    const cuts = Array.from(probe.stderr.matchAll(/pts_time:(\d+(?:\.\d+)?)/g))
+      .map((m) => Number(m[1]))
+      .filter((t) => t > 0.8 && t < dur - 0.8);
+    const cut = cuts.length ? cuts[0] : 0;
+    const times = cut ? [0.15, cut - 0.2, cut + 0.2, dur - 0.15] : [0.15, dur / 3, (2 * dur) / 3, dur - 0.15];
+    const out: Array<{ t: number; file: string }> = [];
+    for (const t of times) {
+      const file = path.join(outDir, `fotograma_${t.toFixed(1).replace('.', '_')}s.jpg`);
+      const r = await run(ffmpeg, ['-hide_banner', '-nostdin', '-y', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', file]);
+      if (r.code === 0 && fs.existsSync(file) && fs.statSync(file).size > 2000) out.push({ t, file });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
+  const dir = path.join(deps.dataDir, 'gemini-production');
+  fs.mkdirSync(dir, { recursive: true });
+  const fileFor = (docId: string) => path.join(dir, `${docId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
+  const jobs = new Map<string, ProdJob>();
+
+  const freshJob = (docId: string, engine: GeminiProdEngine = 'FLOW'): ProdJob => ({
+    docId,
+    engine,
+    running: false,
+    phase: 'idle',
+    step: '',
+    updatedAt: Date.now(),
+    refs: {},
+    clips: {},
+    log: [],
+  });
+  const loadJob = (docId: string): ProdJob => {
+    const cached = jobs.get(docId);
+    if (cached) return cached;
+    let job = freshJob(docId);
+    try {
+      const raw = JSON.parse(fs.readFileSync(fileFor(docId), 'utf8'));
+      if (raw && raw.docId === docId) job = { ...job, ...raw };
+    } catch {}
+    // A job left "running" by a server that stopped is not running any more: it is resumed by hand
+    if (job.running) {
+      job.running = false;
+      job.phase = 'stopped';
+      job.step = 'El servidor se reinició a mitad del trabajo. Pulsa «Retomar» para seguir donde se quedó.';
+      job.current = undefined;
+    }
+    jobs.set(docId, job);
+    return job;
+  };
+  const saveJob = (job: ProdJob) => {
+    job.updatedAt = Date.now();
+    try {
+      const f = fileFor(job.docId);
+      const tmp = `${f}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(job, null, 1));
+      fs.renameSync(tmp, f);
+    } catch (e) {
+      console.warn('[GeminiProd] No se pudo guardar el estado:', e);
+    }
+  };
+  const say = (job: ProdJob, step: string) => {
+    job.step = step;
+    const stamp = new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' });
+    job.log = [...job.log, `${stamp} ${step}`].slice(-80);
+    console.log(`[GeminiProd] ${job.docId}: ${step}`);
+    saveJob(job);
+  };
+
+  const findDoc = (docId: string) => deps.readDocumentaries().find((d: any) => d && d.id === docId) || null;
+
+  // ---------------------------------------------------------------- orders to Gemini (through the extension)
+  type OrderOutcome = { ok: boolean; dataUrl?: string; text?: string; error?: string; limit?: boolean };
+  const pendingOrders = new Map<string, { resolve: (o: OrderOutcome) => void; timer: NodeJS.Timeout; kind: string }>();
+
+  const sendOrder = (
+    kind: 'IMAGE' | 'VIDEO' | 'REVIEW',
+    docId: string,
+    prompt: string,
+    attachPaths: string[],
+    timeoutMs: number
+  ): Promise<OrderOutcome> => {
+    const now = Date.now();
+    const commandId = `gprod-${kind.toLowerCase()}-${now}-${Math.random().toString(36).slice(2, 7)}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        pendingOrders.delete(commandId);
+        deps.dropGeminiOrder(commandId);
+        resolve({ ok: false, error: `Gemini no terminó en ${Math.round(timeoutMs / 60000)} minutos.` });
+      }, timeoutMs);
+      pendingOrders.set(commandId, { resolve, timer, kind });
+      deps.enqueueGeminiOrder({
+        commandId,
+        remoteCommandId: commandId,
+        docId,
+        action: 'SEND_PROMPT',
+        // One line, as the page sends it: a line break in Gemini's box would send the order half written
+        prompt: prompt
+          .replace(/\r\n/g, '\n')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .join('   '),
+        prodOrder: true,
+        prodKind: kind,
+        attachPaths,
+        stageNumber: kind === 'REVIEW' ? GEMINI_PROD_REVIEW_STAGE : GEMINI_PROD_MEDIA_STAGE,
+        taskType: kind === 'REVIEW' ? 'GEMINI_PROD_REVIEW' : `GEMINI_PROD_${kind}`,
+        enableCreateImage: kind === 'IMAGE',
+        enableCreateVideo: kind === 'VIDEO',
+        aspectRatio: '16:9',
+        videoDuration: '10',
+        mediaType: kind === 'IMAGE' ? 'GEMINI_PROD_IMAGE' : kind === 'VIDEO' ? 'GEMINI_PROD_VIDEO' : '',
+        enableHighModel: false,
+        enableArgonLow: true,
+        enableCarbonLow: true,
+        preferredModel: 'NEON',
+        thinkingLevel: 'LOW',
+        enableDeepResearch: false,
+        standaloneNewChat: true,
+        noNotebook: true,
+        skipModelSwitch: false,
+        autoSubmit: true,
+        focusTab: false,
+        videoName: '',
+        deepResearchVideoName: '',
+        geminiChatUrl: '',
+        geminiDeepResearchChatUrl: '',
+        notebookName: '',
+        createdAt: now,
+        // the review's text answer comes back through remote-stage-result; images and videos through order-result
+        remoteStage: kind === 'REVIEW',
+        noReclaim: true,
+      });
+    });
+  };
+
+  const settle = (commandId: string, outcome: OrderOutcome): boolean => {
+    const waiting = pendingOrders.get(commandId);
+    if (!waiting) return false;
+    pendingOrders.delete(commandId);
+    clearTimeout(waiting.timer);
+    waiting.resolve(outcome);
+    try {
+      deps.dropGeminiOrder(commandId);
+    } catch {}
+    return true;
+  };
+
+  // ---------------------------------------------------------------- saving files (same routes as Flow's clips)
+  const saveAsset = async (root: string, subFolder: string, fileName: string, dataUrl: string) => {
+    const r = await fetch(`http://127.0.0.1:${deps.port}/api/flow/save-asset-to-folder`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderPath: root, subFolder, fileName, dataUrl }),
+    });
+    const j: any = await r.json().catch(() => ({}));
+    if (!r.ok || !j?.ok) throw new Error(j?.error || `No se pudo guardar ${fileName} (${r.status}).`);
+    return j as { savedPath: string; fileName: string };
+  };
+
+  // ---------------------------------------------------------------- prompts
+  const refAttachments = (prompt: string, refsDir: string) => {
+    const files = listDir(refsDir);
+    const attached: Array<{ tag: string; file: string }> = [];
+    for (const tag of tagsInPrompt(prompt)) {
+      const f = referenceFileOf(files, tag);
+      if (f) attached.push({ tag, file: path.join(refsDir, f) });
+    }
+    return attached;
+  };
+  // A clip with two shots names its @Tag only for the first one (Video 35, clips 3 and 4): the references whose
+  // name is described in the video prompt (the place or person of the second shot) are added for the video
+  const STOP_WORDS = new Set(['the', 'and', 'with', 'from', 'into', 'over', 'under', 'inside', 'outside', 'near']);
+  const refsNamedInText = (text: string, refsDir: string, already: Array<{ tag: string }>) => {
+    const words = new Set(
+      String(text || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean)
+    );
+    const out: Array<{ tag: string; file: string }> = [];
+    for (const f of listDir(refsDir)) {
+      if (!/\.(png|jpe?g|webp)$/i.test(f)) continue;
+      const tag = `@${f.replace(/\.[^.]+$/, '').replace(/^@+|^ref_/i, '')}`;
+      if (already.some((a) => a.tag.toLowerCase() === tag.toLowerCase())) continue;
+      const key = tag
+        .slice(1)
+        .toLowerCase()
+        .split(/[_\s-]+/)
+        .filter((w) => w.length >= 4 && !/^\d+$/.test(w) && !STOP_WORDS.has(w));
+      if (key.length < 2) continue;
+      const hits = key.filter((w) => words.has(w) || words.has(w.replace(/s$/, ''))).length;
+      if (hits < 2 || hits / key.length < 0.6) continue;
+      // the reference of a place drags the scene there (Video 35, clip 4): never when the shot is away from it
+      const away = new RegExp(
+        `\\b(outside|beyond|away from|leaving|left|off the coast of|off|far from|fuera de|lejos de|saliendo de)\\s+(?:the\\s+|de\\s+|del\\s+)?(?:[a-z]+\\s+){0,3}(?:${key.join('|')})\\b`,
+        'i'
+      );
+      if (away.test(String(text || ''))) continue;
+      out.push({ tag, file: path.join(refsDir, f) });
+    }
+    return out;
+  };
+  const replaceTags = (text: string, attached: Array<{ tag: string }>, firstImageNumber: number) =>
+    text.replace(TAG_RE, (_m, name) => {
+      const idx = attached.findIndex((a) => a.tag.toLowerCase() === `@${name}`.toLowerCase());
+      const label = humanName(`@${name}`);
+      return idx >= 0 ? `${label} (reference image ${idx + firstImageNumber})` : label;
+    });
+
+  const imagePromptFor = (clip: any, attached: Array<{ tag: string }>) => {
+    const body = replaceTags(cleanFlowPrompt(clip.imagePrompt), attached, 1);
+    const refsLine = attached.length
+      ? `Attached reference images: ${attached
+          .map((a, i) => `image ${i + 1} = ${humanName(a.tag)}`)
+          .join('; ')}. Keep every person's face, age, hair and costume, and every place's architecture, exactly as in its reference image. `
+      : '';
+    return `${refsLine}${body}${exactCountLine(body)} No tables, chairs or furniture the prompt does not mention. Landscape 16:9 image, photorealistic, no text.`;
+  };
+  const videoPromptFor = (clip: any, attached: Array<{ tag: string }>) => {
+    const body = cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt).replace(/@/g, '');
+    const refsLine = attached.length
+      ? ` Images ${attached.map((_a, i) => i + 2).join(', ')} are references of ${attached
+          .map((a) => humanName(a.tag))
+          .join(', ')}: keep their faces, costumes and architecture identical wherever they appear (also in a second shot).`
+      : '';
+    return `Attached image 1 is the exact opening frame of this video: start from it with the same composition, people, costumes, objects and lighting.${refsLine} ${body}${exactCountLine(body)} ${VIDEO_STABILITY_RULES}`;
+  };
+  const referencePromptFor = (ref: any, prompt: string) =>
+    String(ref?.category || '') === 'persona'
+      ? `${prompt.replace(/@/g, '')} Portrait reference of this one person alone, standing, full figure, on a plain smooth neutral grey studio background: no furniture, no chairs, no windows, no vehicles, no props and no other people. Even light, landscape 16:9, photorealistic, no text.`
+      : `${prompt.replace(/@/g, '')} Reference image of this place: a clear wide establishing view, no people, even daylight, landscape 16:9, photorealistic, no text.`;
+  const reviewPromptFor = (clip: any, frameTimes: number[]) =>
+    [
+      'Revisa el video adjunto (un solo clip de 10 segundos para un documental histórico) contra el prompt con el que se creó.',
+      `Adjuntos, en este orden: el video, su imagen inicial${
+        frameTimes.length ? ` y ${frameTimes.length} fotogramas sacados del video en los segundos ${frameTimes.map((t) => t.toFixed(1)).join(', ')}` : ''
+      }.`,
+      'Primero, para cada toma (un corte de cámara empieza una toma nueva), escribe la lista de objetos y personas del PRIMER fotograma y la del ÚLTIMO, y compáralas: cualquier objeto que aparezca, desaparezca, cambie de forma o de estado (velas que se despliegan, tazas que aparecen, cofres que se abren) es un fallo ❌ aunque el prompt lo pida. Cuenta también las personas de cada toma.',
+      `Prompt del video: «${cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt).replace(/@/g, '')}»`,
+      '1) Describe segundo a segundo (0-1 s, 1-2 s … 9-10 s) lo que se ve.',
+      '2) Escribe una sola línea que empiece por «Objetos:» con cada objeto y persona importante y si en algún momento aparece, desaparece, cambia de forma, se deforma o se duplica. Fíjate sobre todo en los objetos que los personajes manipulan, en las manos y en el número de personas.',
+      '3) Comprueba que la acción, el encuadre y la época coinciden con el prompt.',
+      'Termina con estas tres líneas exactas, en este orden y al final de todo:',
+      'RESUMEN: una frase con lo más importante.',
+      'VEREDICTO: ✅ si está bien, ⚠️ si hay un detalle menor que el usuario debe decidir, ❌ si hay que regenerarlo.',
+      'CAUSA: imagen si el fallo ya está en la imagen inicial, video si aparece al animar, ninguna si no hay fallo.',
+    ].join('\n');
+
+  // ---------------------------------------------------------------- one job
+  const isLimit = (o: OrderOutcome) => Boolean(o.limit || LIMIT_RE.test(String(o.error || '')));
+
+  async function runJob(job: ProdJob, opts: { scope: 'all' | 'refs' | 'clips'; fromClip?: number; onlyClips?: number[]; review: boolean }) {
+    const doc = findDoc(job.docId);
+    if (!doc) throw new Error('No se encontró el documental.');
+    const root = deps.resolveDocFolder(doc);
+    if (!root || !fs.existsSync(root)) throw new Error('No se encontró la carpeta del documental en esta Mac.');
+    const refsDir = path.join(root, '04_Referencias');
+    const clipsDir = path.join(root, '05_Clips_Video');
+    const rejectDir = path.join(dir, 'rechazados', job.docId.replace(/[^a-zA-Z0-9_-]/g, '_'));
+    fs.mkdirSync(refsDir, { recursive: true });
+    fs.mkdirSync(clipsDir, { recursive: true });
+    // «Parar» or Gemini's usage limit: both workers stop
+    let halted = false;
+    const stopNow = () => Boolean(job.stopRequested) || halted;
+    // A wait that a stop cuts short
+    const pause = async (ms: number) => {
+      const until = Date.now() + ms;
+      while (Date.now() < until && !stopNow()) await new Promise((r) => setTimeout(r, 1000));
+    };
+
+    const giveUpOnLimit = (o: OrderOutcome) => {
+      if (!isLimit(o)) return false;
+      if (!halted) {
+        halted = true;
+        job.phase = 'limit';
+        job.lastError = o.error || '';
+        say(job, `⏸️ Gemini llegó a su límite de uso (${String(o.error || '').slice(0, 140)}). Pulsa «Retomar» más tarde.`);
+      }
+      return true;
+    };
+    // An order that waits out «one video at a time» (an earlier video still running after a stop or a time-out)
+    // instead of counting it as a failure: up to 5 waits of 3 minutes
+    const orderWithPatience = async (
+      kind: 'IMAGE' | 'VIDEO' | 'REVIEW',
+      prompt: string,
+      attachPaths: string[],
+      timeoutMs: number
+    ): Promise<OrderOutcome> => {
+      let out: OrderOutcome = { ok: false, error: 'Parado.' };
+      let busyWaits = 0;
+      let limitWaits = 0;
+      for (;;) {
+        if (stopNow()) return { ok: false, error: 'Parado.' };
+        out = await sendOrder(kind, job.docId, prompt, attachPaths, timeoutMs);
+        if (out.ok || stopNow()) return out;
+        if (ONE_AT_A_TIME_RE.test(String(out.error || '')) && busyWaits < 5) {
+          busyWaits += 1;
+          say(job, `⏳ Gemini sigue con otro video; se espera 3 minutos y se vuelve a pedir (${busyWaits}/5).`);
+          await pause(3 * 60 * 1000);
+          continue;
+        }
+        // «I'm getting a lot of requests right now. Please try again later» (Video 35, after ~13 videos): Gemini's use
+        // is counted in 5-hour windows (each video takes ~4-6 % of one), so the job pauses and asks again every 30
+        // minutes for up to 5 hours, the clip's tries untouched; only then it stops as «límite»
+        if (isLimit(out) && limitWaits < 10) {
+          limitWaits += 1;
+          const at = new Date(Date.now() + 30 * 60 * 1000).toLocaleTimeString('es', {
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'America/New_York',
+          });
+          say(job, `⏸️ Gemini pide esperar (${String(out.error || '').slice(0, 90)}); se vuelve a pedir a las ${at} (${limitWaits}/10).`);
+          await pause(30 * 60 * 1000);
+          continue;
+        }
+        return out;
+      }
+    };
+    // Checked (a real MP4 / picture) and saved with the extension of what it is
+    const saveChecked = async (subFolder: string, baseName: string, dataUrl: string, kind: 'video' | 'image') => {
+      const m = String(dataUrl || '').match(/^data:([^,]*?);base64,(.+)$/s);
+      const mime = m ? m[1].split(';')[0].trim().toLowerCase() : '';
+      const clean = m ? `data:${mime || (kind === 'video' ? 'video/mp4' : 'image/png')};base64,${m[2]}` : '';
+      const bad = checkMedia(clean, kind);
+      if (bad) throw new Error(bad);
+      const ext = kind === 'video' ? '.mp4' : mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
+      const saved = await saveAsset(root, subFolder, `${baseName}${ext}`, clean);
+      return { ...saved, fileName: path.basename(saved.savedPath || saved.fileName || `${baseName}${ext}`) };
+    };
+
+    // ---- Etapa 4: reference images ----
+    if (opts.scope !== 'clips') {
+      job.phase = 'refs';
+      const refs: any[] = Array.isArray(doc.references) ? doc.references : [];
+      for (const ref of refs) {
+        if (stopNow()) return;
+        const rawTag = String(ref?.tag || '').trim();
+        const prompt = cleanFlowPrompt(String(ref?.prompt || ''));
+        if (!rawTag || prompt.length < 20) continue;
+        const tagKey = `@${rawTag.replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}`;
+        const st: RefJobState = job.refs[tagKey] || { tag: tagKey, status: 'pending', updatedAt: Date.now() };
+        job.refs[tagKey] = st;
+        const existing = referenceFileOf(listDir(refsDir), tagKey);
+        if (existing) {
+          st.status = 'done';
+          st.file = existing;
+          continue;
+        }
+        st.status = 'working';
+        job.current = { kind: 'ref', tag: tagKey, since: Date.now() };
+        say(job, `🖼️ Referencia ${tagKey}: Gemini está creando la imagen…`);
+        const out = await orderWithPatience('IMAGE', referencePromptFor(ref, prompt), [], IMAGE_TIMEOUT_MS);
+        if (stopNow()) return;
+        if (!out.ok || !out.dataUrl) {
+          if (giveUpOnLimit(out)) return;
+          st.status = 'error';
+          st.note = String(out.error || 'Gemini no devolvió la imagen.').slice(0, 300);
+          say(job, `⚠️ Referencia ${tagKey}: ${st.note}`);
+          continue;
+        }
+        try {
+          const saved = await saveChecked('04_Referencias', tagKey, out.dataUrl, 'image');
+          st.status = 'done';
+          st.file = saved.fileName;
+          st.updatedAt = Date.now();
+          say(job, `✅ Referencia ${tagKey} guardada.`);
+        } catch (e: any) {
+          st.status = 'error';
+          st.note = `No se pudo guardar: ${String(e?.message || e).slice(0, 200)}`;
+          say(job, `⚠️ Referencia ${tagKey}: ${st.note}`);
+        }
+      }
+    }
+
+    if (opts.scope === 'refs') return;
+
+    // ---- Etapa 6: initial images, clips and their review ----
+    job.phase = 'clips';
+    const fallbackSec = String(doc.clipDurationMode || '') === '8_SEGUNDOS' ? 8 : 10;
+    const eligible: any[] = (Array.isArray(doc.clips) ? doc.clips : [])
+      .filter((c: any) => Number(c?.clipNumber) > 0)
+      .sort((a: any, b: any) => Number(a.clipNumber) - Number(b.clipNumber))
+      .filter((c: any) => {
+        const n = Number(c.clipNumber);
+        if (opts.fromClip && n < opts.fromClip) return false;
+        if (opts.onlyClips && opts.onlyClips.length && !opts.onlyClips.includes(n)) return false;
+        // a real archive picture in use is never replaced; a row without a picture prompt cannot be made
+        if (c.brollOrigin === 'archive' && c.archiveStatus === 'found') return false;
+        return cleanFlowPrompt(c.imagePrompt).length > 20;
+      });
+    const stateOf = (clip: any): ClipJobState => {
+      const n = Number(clip.clipNumber);
+      const st: ClipJobState = job.clips[String(n)] || {
+        n,
+        image: 'pending',
+        video: 'pending',
+        imageAttempts: 0,
+        videoAttempts: 0,
+        updatedAt: Date.now(),
+      };
+      job.clips[String(n)] = st;
+      return st;
+    };
+    const picturesOf = (n: number) => listDir(clipsDir).filter((f) => new RegExp(`^0*${n}_Imagen_Inicial_`, 'i').test(f));
+    // A clip whose video is there (from Flow, or made earlier) is finished, unless this job made it and its
+    // review is still owed
+    const clipIsFinished = (clip: any, st: ClipJobState) => {
+      const v = clipVideoOf(listDir(clipsDir), Number(clip.clipNumber));
+      if (!v) return false;
+      if (st.videoFile === v && opts.review && !st.review && !clip.isStaticBroll) return false;
+      if (st.video !== 'done') {
+        st.video = 'done';
+        st.videoFile = v;
+        if (initialImageOf(listDir(clipsDir), Number(clip.clipNumber))) st.image = 'done';
+      }
+      return true;
+    };
+
+    // The initial image of a clip (one retry after a failure); replaceAny: the review found the fault in it
+    const makeImage = async (clip: any, st: ClipJobState, replaceAny = false): Promise<'ok' | 'stop' | 'fail'> => {
+      const n = Number(clip.clipNumber);
+      const slug = slugFor(clip);
+      for (let round = 0; round < 2; round++) {
+        if (round > 0) await pause(30_000);
+        if (stopNow()) return 'stop';
+        const attached = refAttachments(clip.imagePrompt, refsDir).slice(0, 8);
+        st.image = 'working';
+        st.imageAttempts += 1;
+        say(
+          job,
+          `🖼️ Clip ${n}: Gemini está creando la imagen inicial (intento ${st.imageAttempts}${attached.length ? `, con ${attached.length} referencia(s)` : ''})…`
+        );
+        const out = await orderWithPatience('IMAGE', imagePromptFor(clip, attached), attached.map((a) => a.file), IMAGE_TIMEOUT_MS);
+        if (stopNow()) return 'stop';
+        if (!out.ok || !out.dataUrl) {
+          if (giveUpOnLimit(out)) return 'stop';
+          st.image = 'error';
+          st.note = String(out.error || 'Gemini no devolvió la imagen.').slice(0, 300);
+          say(job, `⚠️ Clip ${n}: ${st.note}`);
+          continue;
+        }
+        let savedName = '';
+        try {
+          // saved first; only then the clip's other pictures leave (ours go, a Flow one only when it had the fault)
+          savedName = (await saveChecked('05_Clips_Video', `${pad(n)}_Imagen_Inicial_Gemini_${slug}`, out.dataUrl, 'image')).fileName;
+        } catch (e: any) {
+          st.image = 'error';
+          st.note = `No se pudo guardar la imagen: ${String(e?.message || e).slice(0, 200)}`;
+          say(job, `⚠️ Clip ${n}: ${st.note}`);
+          continue;
+        }
+        for (const f of picturesOf(n)) {
+          if (f === savedName) continue;
+          if (/_Imagen_Inicial_Gemini_/i.test(f)) {
+            try {
+              fs.unlinkSync(path.join(clipsDir, f));
+            } catch {}
+          } else if (replaceAny) moveOut(path.join(clipsDir, f), rejectDir);
+        }
+        st.image = 'done';
+        st.imageFile = savedName;
+        st.note = '';
+        st.updatedAt = Date.now();
+        say(job, `✅ Clip ${n}: imagen inicial guardada.`);
+        return 'ok';
+      }
+      return 'fail';
+    };
+
+    // ---- worker 1: the pictures, up to 3 clips ahead of the videos (Gemini makes pictures in another tab while
+    // a video is being made) ----
+    let videoIndex = 0;
+    let imagesDoneUpTo = -1;
+    let imageWorkerOver = false;
+    const imageWorker = async () => {
+      try {
+        for (let i = 0; i < eligible.length; i++) {
+          while (!stopNow() && i - videoIndex > 3) await new Promise((r) => setTimeout(r, 1500));
+          if (stopNow()) return;
+          const clip = eligible[i];
+          const st = stateOf(clip);
+          if (!clipIsFinished(clip, st)) {
+            const n = Number(clip.clipNumber);
+            if (!initialImageOf(listDir(clipsDir), n)) {
+              const r = await makeImage(clip, st);
+              if (r === 'stop') return;
+            } else if (st.image !== 'done') {
+              st.image = 'done';
+              st.imageFile = initialImageOf(listDir(clipsDir), n);
+            }
+            saveJob(job);
+          }
+          imagesDoneUpTo = i;
+        }
+      } finally {
+        imageWorkerOver = true;
+      }
+    };
+
+    // ---- worker 2: the clips in order (B-Roll, video, review, remakes) ----
+    const videoWorker = async () => {
+      for (let i = 0; i < eligible.length; i++) {
+        videoIndex = i;
+        const clip = eligible[i];
+        const n = Number(clip.clipNumber);
+        const st = stateOf(clip);
+        // its picture first (made by the other worker)
+        while (!stopNow() && imagesDoneUpTo < i && !imageWorkerOver) await new Promise((r) => setTimeout(r, 1500));
+        if (stopNow()) return;
+        if (clipIsFinished(clip, st)) continue;
+        let imageFile = initialImageOf(listDir(clipsDir), n);
+        if (!imageFile) continue; // the picture failed: the clip waits for «Retomar» or «Rehacer»
+
+        if (clip.isStaticBroll) {
+          job.current = { kind: 'broll', clip: n, since: Date.now() };
+          say(job, `🎞️ Clip ${n}: B-Roll con movimiento de cámara a partir de la imagen…`);
+          try {
+            const r = await fetch(`http://127.0.0.1:${deps.port}/api/flow/accept-initial-image-as-broll`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                docId: job.docId,
+                folderPath: root,
+                docTitle: `${doc.title || ''}`,
+                clipNumber: n,
+                motion: clip.brollCameraMotion || '',
+                durationSec: clipSeconds(clip, fallbackSec),
+                imagePrompt: clip.imagePrompt || '',
+                videoPrompt: clip.videoPrompt || '',
+                narrationSegment: clip.narrationSegment || '',
+              }),
+            });
+            const j: any = await r.json().catch(() => ({}));
+            if (!r.ok || !j?.ok) throw new Error(j?.error || `HTTP ${r.status}`);
+            st.video = 'done';
+            st.videoFile = clipVideoOf(listDir(clipsDir), n);
+            say(job, `✅ Clip ${n}: B-Roll listo.`);
+          } catch (e: any) {
+            st.video = 'error';
+            st.note = `B-Roll: ${String(e?.message || e).slice(0, 200)}`;
+            say(job, `⚠️ Clip ${n}: ${st.note}`);
+          }
+          saveJob(job);
+          continue;
+        }
+
+        let finished = false;
+        while (!finished) {
+          if (stopNow()) return;
+          imageFile = initialImageOf(listDir(clipsDir), n);
+          let videoFile = clipVideoOf(listDir(clipsDir), n);
+          if (!videoFile) {
+            if (!imageFile) {
+              const r = await makeImage(clip, st);
+              if (r === 'stop') return;
+              imageFile = initialImageOf(listDir(clipsDir), n);
+              if (r === 'fail' || !imageFile) break;
+            }
+            if (st.videoAttempts >= MAX_VIDEO_ATTEMPTS) {
+              st.note = `Sin video bueno tras ${st.videoAttempts} intentos: revísalo a mano o pulsa «Rehacer».`;
+              say(job, `⚠️ Clip ${n}: ${st.note}`);
+              break;
+            }
+            const named = refAttachments(clip.imagePrompt, refsDir);
+            const attached = [...named, ...refsNamedInText(clip.videoPrompt || '', refsDir, named)].slice(0, 3);
+            st.video = 'working';
+            st.videoAttempts += 1;
+            job.current = { kind: 'video', clip: n, since: Date.now() };
+            say(job, `🎬 Clip ${n}: Gemini está creando el video de 10 s (intento ${st.videoAttempts}; tarda 2-4 min)…`);
+            const imagePath = path.join(clipsDir, imageFile);
+            const out = await orderWithPatience('VIDEO', videoPromptFor(clip, attached), [imagePath, ...attached.map((a) => a.file)], VIDEO_TIMEOUT_MS);
+            if (stopNow()) return;
+            if (!out.ok || !out.dataUrl) {
+              if (giveUpOnLimit(out)) return;
+              st.video = 'error';
+              st.note = String(out.error || 'Gemini no devolvió el video.').slice(0, 300);
+              say(job, `⚠️ Clip ${n}: ${st.note}`);
+              if (st.videoAttempts < MAX_VIDEO_ATTEMPTS) {
+                await pause(30_000);
+                continue;
+              }
+              break;
+            }
+            // Saving the video writes its first frame as NN_Imagen_Inicial_<texto>.jpg: the full-size picture is put
+            // back, and a frame written under another name leaves
+            let keptPicture: Buffer | null = null;
+            try {
+              keptPicture = fs.readFileSync(imagePath);
+            } catch {}
+            const picturesBefore = new Set(picturesOf(n));
+            const videoBase = imageFile.replace(/_Imagen_Inicial_/i, '_').replace(/\.(png|jpe?g|webp)$/i, '');
+            let savedVideo = '';
+            try {
+              savedVideo = (await saveChecked('05_Clips_Video', videoBase, out.dataUrl, 'video')).fileName;
+            } catch (e: any) {
+              st.video = 'error';
+              st.note = `No se pudo guardar el video: ${String(e?.message || e).slice(0, 200)}`;
+              say(job, `⚠️ Clip ${n}: ${st.note}`);
+              if (st.videoAttempts < MAX_VIDEO_ATTEMPTS) {
+                await pause(30_000);
+                continue;
+              }
+              break;
+            }
+            if (keptPicture) {
+              try {
+                const tmp = `${imagePath}.${process.pid}.keep`;
+                fs.writeFileSync(tmp, keptPicture);
+                fs.renameSync(tmp, imagePath);
+              } catch {}
+            }
+            for (const f of picturesOf(n)) {
+              if (f !== imageFile && !picturesBefore.has(f)) {
+                try {
+                  fs.unlinkSync(path.join(clipsDir, f));
+                } catch {}
+              }
+            }
+            videoFile = savedVideo || clipVideoOf(listDir(clipsDir), n);
+            st.video = 'done';
+            st.videoFile = videoFile;
+            st.review = undefined;
+            st.note = '';
+            st.updatedAt = Date.now();
+            say(job, `✅ Clip ${n}: video guardado (${videoFile}).`);
+          }
+          if (!opts.review) break;
+          // ---- review ----
+          job.current = { kind: 'review', clip: n, since: Date.now() };
+          say(job, `🔍 Clip ${n}: Gemini revisa el clip segundo a segundo (con fotogramas del principio y del final de cada toma)…`);
+          const frames = await reviewFrames(
+            deps.ffmpegPath(),
+            path.join(clipsDir, videoFile),
+            path.join(dir, 'fotogramas', job.docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `clip_${n}`)
+          );
+          const reviewFiles = [
+            path.join(clipsDir, videoFile),
+            ...(imageFile ? [path.join(clipsDir, imageFile)] : []),
+            ...frames.map((f) => f.file),
+          ];
+          let rev = await orderWithPatience('REVIEW', reviewPromptFor(clip, frames.map((f) => f.t)), reviewFiles, REVIEW_TIMEOUT_MS);
+          if (!rev.ok && !stopNow() && !isLimit(rev)) {
+            await pause(60_000);
+            if (!stopNow()) rev = await orderWithPatience('REVIEW', reviewPromptFor(clip, frames.map((f) => f.t)), reviewFiles, REVIEW_TIMEOUT_MS);
+          }
+          if (stopNow()) return;
+          if (!rev.ok || !rev.text) {
+            if (giveUpOnLimit(rev)) return;
+            st.note = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 200)}`;
+            say(job, `⚠️ Clip ${n}: no se pudo revisar (${st.note}). Queda para revisarlo a mano.`);
+            break;
+          }
+          const review: ClipReview = { ...parseReview(rev.text), at: Date.now(), videoFile };
+          st.review = review;
+          st.reviews = [...(st.reviews || []), review].slice(-6);
+          const icon = review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌';
+          say(job, `${icon} Clip ${n}: ${review.summary.slice(0, 220)}`);
+          if (review.verdict !== 'bad') break;
+          // ❌ with every video try used: it stays for the user (nothing is thrown away)
+          if (st.videoAttempts >= MAX_VIDEO_ATTEMPTS) {
+            st.note = `❌ sigue mal tras ${st.videoAttempts} intentos: revísalo a mano.`;
+            say(job, `❌ Clip ${n}: ${st.note}`);
+            break;
+          }
+          // the rejected video leaves the folder (kept in the job's «rechazados» folder for comparing)
+          if (!moveOut(path.join(clipsDir, videoFile), rejectDir)) {
+            st.note = '❌ no se pudo apartar el video rechazado de la carpeta: revísalo a mano.';
+            say(job, `⚠️ Clip ${n}: ${st.note}`);
+            break;
+          }
+          st.video = 'pending';
+          // the picture first when the fault was already in it (twice at most), else only the video
+          if (review.cause === 'imagen' && st.imageAttempts < MAX_IMAGE_ATTEMPTS * 2) {
+            say(job, `🔁 Clip ${n}: el fallo viene de la imagen inicial; se rehace la imagen y luego el video.`);
+            const r = await makeImage(clip, st, true);
+            if (r === 'stop') return;
+            if (r === 'fail') break;
+          } else {
+            say(job, `🔁 Clip ${n}: se rehace el video.`);
+          }
+        }
+        finished = true;
+        saveJob(job);
+      }
+    };
+
+    await Promise.all([imageWorker(), videoWorker()]);
+  }
+
+  let activeDocId = '';
+  const startJob = (docId: string, opts: { scope: 'all' | 'refs' | 'clips'; fromClip?: number; onlyClips?: number[]; review: boolean }) => {
+    const job = loadJob(docId);
+    job.running = true;
+    job.stopRequested = false;
+    job.phase = opts.scope === 'clips' ? 'clips' : 'refs';
+    job.scope = opts.scope;
+    job.review = opts.review;
+    job.startedAt = Date.now();
+    job.finishedAt = undefined;
+    job.lastError = undefined;
+    // Every start gives the clips that are not finished their full number of tries again
+    for (const st of Object.values(job.clips)) {
+      if (st.video !== 'done') {
+        st.imageAttempts = 0;
+        st.videoAttempts = 0;
+      }
+    }
+    activeDocId = docId;
+    say(job, '▶️ Empezando en Gemini web…');
+    void (async () => {
+      try {
+        await runJob(job, opts);
+        if (job.stopRequested) {
+          job.phase = 'stopped';
+          say(job, '⏹️ Parado. Pulsa «Retomar» para seguir donde se quedó.');
+        } else if (job.phase !== 'limit') {
+          job.phase = 'done';
+          const states = Object.values(job.clips);
+          const withProblems = states.filter((c) => c.image === 'error' || c.video === 'error' || c.review?.verdict === 'bad').length;
+          const toDecide = states.filter((c) => c.review?.verdict === 'warn').length;
+          const refsFailed = Object.values(job.refs).filter((r) => r.status === 'error').length;
+          say(
+            job,
+            withProblems || toDecide || refsFailed
+              ? `🏁 Terminado. Quedan ${withProblems} clip(s) con ❌ o error, ${toDecide} con ⚠️ para decidir${
+                  refsFailed ? ` y ${refsFailed} referencia(s) sin imagen` : ''
+                }: míralos en la lista.`
+              : '🏁 Terminado: no queda nada por hacer en Gemini para este documental.'
+          );
+        }
+      } catch (e: any) {
+        job.phase = 'error';
+        job.lastError = String(e?.message || e);
+        say(job, `⛔ ${job.lastError}`);
+      } finally {
+        job.running = false;
+        job.current = undefined;
+        job.finishedAt = Date.now();
+        // nothing stays «working» once the job is over
+        for (const st of Object.values(job.clips)) {
+          if (st.image === 'working') st.image = 'pending';
+          if (st.video === 'working') st.video = 'pending';
+        }
+        for (const r of Object.values(job.refs)) if (r.status === 'working') r.status = 'pending';
+        if (activeDocId === docId) activeDocId = '';
+        saveJob(job);
+      }
+    })();
+    return job;
+  };
+
+  // ---------------------------------------------------------------- routes
+  const summary = (job: ProdJob) => {
+    const doc = findDoc(job.docId);
+    const clips: any[] = Array.isArray(doc?.clips) ? doc.clips : [];
+    const refs: any[] = Array.isArray(doc?.references) ? doc.references : [];
+    let root = '';
+    try {
+      root = doc ? deps.resolveDocFolder(doc) : '';
+    } catch {}
+    const clipFiles = root ? listDir(path.join(root, '05_Clips_Video')) : [];
+    const refFiles = root ? listDir(path.join(root, '04_Referencias')) : [];
+    const clipRows = clips
+      .filter((c: any) => Number(c?.clipNumber) > 0)
+      .sort((a: any, b: any) => Number(a.clipNumber) - Number(b.clipNumber))
+      .map((c: any) => {
+        const n = Number(c.clipNumber);
+        const st = job.clips[String(n)];
+        return {
+          n,
+          broll: Boolean(c.isStaticBroll),
+          archive: c.brollOrigin === 'archive' && c.archiveStatus === 'found',
+          hasImage: Boolean(initialImageOf(clipFiles, n)),
+          hasVideo: Boolean(clipVideoOf(clipFiles, n)),
+          image: st?.image || '',
+          video: st?.video || '',
+          imageAttempts: st?.imageAttempts || 0,
+          videoAttempts: st?.videoAttempts || 0,
+          review: st?.review || null,
+          note: st?.note || '',
+        };
+      });
+    const refRows = refs
+      .filter((r: any) => r && r.tag)
+      .map((r: any) => {
+        const tag = `@${String(r.tag).trim().replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}`;
+        const st = job.refs[tag];
+        return { tag, category: r.category || '', hasFile: Boolean(referenceFileOf(refFiles, tag)), status: st?.status || '', note: st?.note || '' };
+      });
+    return {
+      ok: true,
+      docId: job.docId,
+      engine: job.engine,
+      running: job.running,
+      stopRequested: Boolean(job.stopRequested),
+      phase: job.phase,
+      step: job.step,
+      current: job.current || null,
+      startedAt: job.startedAt || 0,
+      finishedAt: job.finishedAt || 0,
+      lastError: job.lastError || '',
+      log: job.log.slice(-25),
+      otherDocRunning: activeDocId && activeDocId !== job.docId ? activeDocId : '',
+      extensionSeenAgoMs: deps.extensionSeenAgoMs(),
+      folderFound: Boolean(root),
+      clips: clipRows,
+      refs: refRows,
+    };
+  };
+
+  app.get('/api/gemini-prod/status', (req: any, res: any) => {
+    const docId = String(req.query?.docId || '').trim();
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta docId.' });
+    res.json(summary(loadJob(docId)));
+  });
+
+  app.post('/api/gemini-prod/engine', (req: any, res: any) => {
+    const docId = String(req.body?.docId || '').trim();
+    const engine: GeminiProdEngine = String(req.body?.engine || '').toUpperCase() === 'GEMINI' ? 'GEMINI' : 'FLOW';
+    if (!docId || !findDoc(docId)) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    const job = loadJob(docId);
+    if (job.running && engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Para primero el trabajo en Gemini.' });
+    job.engine = engine;
+    saveJob(job);
+    res.json(summary(job));
+  });
+
+  app.post('/api/gemini-prod/start', (req: any, res: any) => {
+    const docId = String(req.body?.docId || '').trim();
+    const doc = docId ? findDoc(docId) : null;
+    if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    const job = loadJob(docId);
+    if (job.engine !== 'GEMINI') return res.status(409).json({ ok: false, error: 'Este documental está en «Flow». Cambia a «Gemini» primero.' });
+    if (job.running) return res.json(summary(job));
+    if (activeDocId && activeDocId !== docId) {
+      return res.status(409).json({ ok: false, error: 'Gemini ya está trabajando en otro documental (solo hace un video a la vez). Para ese primero.' });
+    }
+    const scopeRaw = String(req.body?.scope || 'all');
+    const scope: 'all' | 'refs' | 'clips' = scopeRaw === 'refs' || scopeRaw === 'clips' ? scopeRaw : 'all';
+    const fromClip = Number(req.body?.fromClip) || undefined;
+    const onlyClips = Array.isArray(req.body?.onlyClips)
+      ? req.body.onlyClips.map((x: any) => Number(x)).filter((x: number) => x > 0)
+      : undefined;
+    const review = req.body?.review !== false;
+    // «Rehacer» a clip by hand: its video leaves the folder (kept in the job's «rechazados» folder), the picture too
+    // when asked, and its earlier tries are forgotten so it gets its full number of attempts again
+    if (onlyClips && onlyClips.length && req.body?.redo) {
+      const docClips: any[] = Array.isArray(doc.clips) ? doc.clips : [];
+      // every clip is checked before anything is moved
+      for (const n of onlyClips) {
+        const clip = docClips.find((c: any) => Number(c?.clipNumber) === n);
+        if (!clip || cleanFlowPrompt(clip.imagePrompt).length <= 20 || clip.isStaticBroll || (clip.brollOrigin === 'archive' && clip.archiveStatus === 'found')) {
+          return res.status(409).json({ ok: false, error: `El clip ${n} no se puede rehacer en Gemini (sin prompt de imagen, B-Roll o imagen real de archivo).` });
+        }
+      }
+      const root = deps.resolveDocFolder(doc);
+      const clipsDir = root ? path.join(root, '05_Clips_Video') : '';
+      const rejectDir = path.join(dir, 'rechazados', docId.replace(/[^a-zA-Z0-9_-]/g, '_'));
+      for (const n of onlyClips) {
+        delete job.clips[String(n)];
+        if (!clipsDir) continue;
+        const files = listDir(clipsDir);
+        const leaving = [
+          ...clipVideosOf(files, n),
+          ...(req.body?.redoImage ? files.filter((f) => new RegExp(`^0*${n}_Imagen_Inicial_`, 'i').test(f)) : []),
+        ];
+        for (const f of leaving) {
+          if (!moveOut(path.join(clipsDir, f), rejectDir)) {
+            saveJob(job);
+            return res.status(500).json({ ok: false, error: `No se pudo apartar ${f} de la carpeta.` });
+          }
+        }
+      }
+      saveJob(job);
+    }
+    startJob(docId, { scope, fromClip, onlyClips, review });
+    res.json(summary(job));
+  });
+
+  app.post('/api/gemini-prod/stop', (req: any, res: any) => {
+    const docId = String(req.body?.docId || '').trim();
+    const job = loadJob(docId);
+    if (job.running) {
+      job.stopRequested = true;
+      say(job, '⏹️ Parando: termina el paso que está en marcha y se detiene.');
+      // the order waiting for Gemini is let go at once
+      for (const [id, w] of pendingOrders.entries()) {
+        clearTimeout(w.timer);
+        pendingOrders.delete(id);
+        deps.dropGeminiOrder(id);
+        w.resolve({ ok: false, error: 'Parado.' });
+      }
+    }
+    res.json(summary(job));
+  });
+
+  // The extension hands over an image or a video made by Gemini (or says why there is none)
+  app.post('/api/gemini-prod/order-result', (req: any, res: any) => {
+    const commandId = String(req.body?.commandId || '').trim();
+    const ok = req.body?.ok === true;
+    const dataUrl = String(req.body?.dataUrl || '');
+    const error = String(req.body?.error || '').trim();
+    const handled = settle(commandId, {
+      ok: ok && /^data:(image|video)\//.test(dataUrl),
+      dataUrl: ok ? dataUrl : '',
+      error: ok ? (/^data:(image|video)\//.test(dataUrl) ? '' : 'Llegó un archivo vacío.') : error || 'Gemini no lo hizo.',
+      limit: req.body?.rateLimited === true || LIMIT_RE.test(error),
+    });
+    res.json({ ok: handled });
+  });
+
+  return {
+    /** remote-stage-result for the review questions: true when the answer belonged to this module. */
+    handleRemoteResult(body: any): boolean {
+      if (Number(body?.stageNumber) !== GEMINI_PROD_REVIEW_STAGE) return false;
+      const commandId = String(body?.remoteCommandId || '').trim();
+      const text = String(body?.text || '');
+      const t = text.trim();
+      const looksLikeReview = /VEREDICTO/i.test(t) || /Objetos\s*:/i.test(t);
+      if (body?.rateLimited === true) settle(commandId, { ok: false, limit: true, error: 'Gemini cortó por su límite de uso.' });
+      else if (!looksLikeReview && LIMIT_RE.test(t)) settle(commandId, { ok: false, limit: true, error: t.slice(0, 300) });
+      else if (!looksLikeReview && (GEMINI_ERROR_RE.test(t) || t.length < 200)) settle(commandId, { ok: false, error: t.slice(0, 300) || 'Gemini respondió vacío.' });
+      else settle(commandId, { ok: true, text });
+      return true;
+    },
+  };
+}

@@ -5249,6 +5249,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           !Boolean(message.enableArgonLow)));
     const enableDeepResearch = Boolean(message.enableDeepResearch);
     const enableCreateImage = Boolean(message.enableCreateImage);
+    // Production in Gemini web (12/15/2026): «+ → More tools → Create video», 10 s, landscape
+    const enableCreateVideo = Boolean(message.enableCreateVideo) && !enableCreateImage;
+    const videoDuration = String(message.videoDuration || '10').replace(/[^0-9]/g, '') || '10';
     const aspectRatio = String(message.aspectRatio || '').trim();
     const targetLevel = wantQuickAnswers ? 'QUICK_ANSWERS' : wantHigh ? 'HIGH' : 'LOW';
     // Every order runs on Gemini's "Auto" model (user decision 2026-11-25): with 4 Carbon + Thinking level Low a
@@ -5275,7 +5278,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           activeExternalAskTabId === geminiTabId ||
           Array.from(activeExternalAskMap.values()).some((v) => v && v.tabId === geminiTabId);
         await chrome.tabs.update(geminiTabId, { autoDiscardable: false }).catch(() => {});
-        if (!isExternalAskTab && (enableDeepResearch || enableCreateImage)) {
+        if (!isExternalAskTab && (enableDeepResearch || enableCreateImage || enableCreateVideo)) {
           try {
             const gemTab = await chrome.tabs.get(geminiTabId);
             if (gemTab && !gemTab.active && gemTab.windowId) {
@@ -5849,6 +5852,63 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   };
                 }
 
+                // ---- Create video (verified live 12/15/2026): «+ → More tools → Create video»; when on, the composer
+                // shows a «Videos» chip (aria «Deselect Videos») and the buttons «Duration, 10 seconds» and
+                // «Aspect ratio, Landscape (16:9)», each opening a menu of radio items («10 seconds», «15 seconds»…)
+                const VIDEO_TOOL_RE = /\b(create\s*videos?|crear\s*v[ií]deos?)\b/i;
+                if (op === 'CHECK_CREATE_VIDEO_CHIP') {
+                  const chip = Array.from(document.querySelectorAll('button')).find((b) => {
+                    const a = (b.getAttribute('aria-label') || '').trim();
+                    const r = b.getBoundingClientRect();
+                    return (
+                      r.width > 4 &&
+                      /^(deselect|deseleccionar|quitar|desactivar)\s+(videos?|v[ií]deos?)\b/i.test(a) &&
+                      !b.closest('.cdk-overlay-container, .cdk-overlay-popover, bard-sidenav, model-response, user-query')
+                    );
+                  });
+                  return chip ? { active: true, ...triggerAngularElement(chip, false) } : { active: false };
+                }
+                if (op === 'FIND_CREATE_VIDEO_IN_OVERLAY') {
+                  const item = findOverlayItemByText(VIDEO_TOOL_RE);
+                  return item
+                    ? { ...triggerAngularElement(item, false), alreadyChecked: isItemChecked(item) }
+                    : {
+                        found: false,
+                        items: getOverlayMenuItems().map((i) => (i.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 30)),
+                      };
+                }
+                if (op === 'ACTIVATE_CREATE_VIDEO_DOM') {
+                  const row = findOverlayItemByText(VIDEO_TOOL_RE);
+                  if (!row) return { found: false };
+                  if (isItemChecked(row)) return { found: true, alreadyChecked: true };
+                  try {
+                    row.click();
+                  } catch {
+                    return { found: false };
+                  }
+                  return { found: true, clicked: true };
+                }
+                if (op === 'FIND_VIDEO_OPTION_BUTTON') {
+                  const re = argVal === 'ASPECT' ? /^(aspect\s*ratio|relaci[oó]n\s*de\s*aspecto)\s*,/i : /^(duration|duraci[oó]n)\s*,/i;
+                  const btn = Array.from(document.querySelectorAll('button')).find((b) => {
+                    const r = b.getBoundingClientRect();
+                    return (
+                      r.width > 4 &&
+                      re.test((b.getAttribute('aria-label') || '').trim()) &&
+                      !b.closest('.cdk-overlay-container, .cdk-overlay-popover, model-response, user-query')
+                    );
+                  });
+                  return btn ? { ...triggerAngularElement(btn, false), label: btn.getAttribute('aria-label') || '' } : { found: false };
+                }
+                if (op === 'FIND_VIDEO_OPTION_ITEM') {
+                  const re =
+                    argVal === 'LANDSCAPE'
+                      ? /\b(landscape|horizontal|16\s*:\s*9)\b/i
+                      : new RegExp(`\\b${String(argVal).replace(/[^0-9]/g, '')}\\s*(?:seconds?|segundos?|s)\\b`, 'i');
+                  const item = findOverlayItemByText(re);
+                  return item ? { ...triggerAngularElement(item, false), alreadyChecked: isItemChecked(item) } : { found: false };
+                }
+
                 if (op === 'FIND_CREATE_IMAGE_IN_OVERLAY') {
                   const createImgItem = findOverlayItemByText(/\b(create\s*images?|crear\s*im[aá]gen(?:es)?)\b/i);
                   return createImgItem
@@ -6298,6 +6358,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                       /^(deselect|deseleccionar|quitar|desactivar)\b/i.test(a) &&
                       !DR_RE.test(a) &&
                       !(argVal === 'KEEP_IMAGES' && /\b(images?|im[aá]gen(?:es)?)\b/i.test(a)) &&
+                      !(argVal === 'KEEP_VIDEOS' && /\b(videos?|v[ií]deos?)\b/i.test(a)) &&
                       !b.closest('.cdk-overlay-container, .cdk-overlay-popover, bard-sidenav, side-navigation, model-response, user-query')
                     );
                   });
@@ -6848,7 +6909,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // chat, and a script or prompt order sent with it comes back as something else. Deep research and
         // Create image keep their own on/off handling below.
         try {
-          const strayTools = await runMainStep('DESELECT_OTHER_TOOLS_DOM', enableCreateImage ? 'KEEP_IMAGES' : '');
+          const strayTools = await runMainStep(
+            'DESELECT_OTHER_TOOLS_DOM',
+            enableCreateImage ? 'KEEP_IMAGES' : enableCreateVideo ? 'KEEP_VIDEOS' : ''
+          );
           if (strayTools?.count) {
             diag.push(`Herramientas ajenas quitadas: ${strayTools.names.join(', ')}`);
             await sleep(450);
@@ -6956,6 +7020,87 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         await closeMenus();
+
+        // --- PART 2b: CREATE VIDEO (+ -> More tools -> Create video), 10 s, landscape ---
+        let createVideoOk = !enableCreateVideo;
+        if (enableCreateVideo) {
+          const videoChipOn = async (rounds = 10) => {
+            for (let i = 0; i < rounds; i++) {
+              const chk = await runMainStep('CHECK_CREATE_VIDEO_CHIP');
+              if (chk?.active) return true;
+              await sleep(180);
+            }
+            return false;
+          };
+          if ((await runMainStep('CHECK_CREATE_VIDEO_CHIP'))?.active) {
+            createVideoOk = true;
+          } else {
+            for (let attempt = 1; attempt <= 3 && !createVideoOk; attempt++) {
+              await closeMenus();
+              const plusInfo = await runMainStep('FIND_AND_OPEN_PLUS_MENU');
+              if (!plusInfo?.found) {
+                diag.push(`V${attempt}: botón "+" no encontrado`);
+                continue;
+              }
+              await hardwareHoverAndClick(plusInfo.x, plusInfo.y);
+              let videoInfo = await waitFound('FIND_CREATE_VIDEO_IN_OVERLAY', '', 4, 140);
+              if (!videoInfo.found) {
+                const moreTools = await waitFound('FIND_MORE_TOOLS_IN_OVERLAY', '', 8, 140);
+                if (moreTools?.found && !moreTools.directDeepResearch) await hardwareHoverOnly(moreTools.x, moreTools.y);
+                videoInfo = await waitFound('FIND_CREATE_VIDEO_IN_OVERLAY', '', 6, 140);
+                for (const how of ['ENTER', 'CLICK']) {
+                  if (videoInfo.found) break;
+                  const exp = await runMainStep('EXPAND_MORE_TOOLS_DOM', how);
+                  if (!exp?.found) break;
+                  videoInfo = await waitFound('FIND_CREATE_VIDEO_IN_OVERLAY', '', 6, 150);
+                }
+              }
+              if (!videoInfo.found) {
+                diag.push(`V${attempt}: "Create video" no apareció [${(videoInfo.items || []).join(' | ')}]`);
+                continue;
+              }
+              if (videoInfo.alreadyChecked) {
+                createVideoOk = true;
+                break;
+              }
+              const act = await runMainStep('ACTIVATE_CREATE_VIDEO_DOM');
+              if (act?.found && (act.alreadyChecked || (await videoChipOn(10)))) {
+                createVideoOk = true;
+                break;
+              }
+              diag.push(`V${attempt}: fila "Create video" pulsada pero el chip "Videos" no quedó activo`);
+            }
+          }
+          await closeMenus();
+          // Its options: the duration and the landscape frame (Gemini keeps the last ones chosen)
+          if (createVideoOk) {
+            const setOption = async (which, want, okRe) => {
+              const btn = await waitFound('FIND_VIDEO_OPTION_BUTTON', which, 6, 150);
+              if (!btn?.found) {
+                diag.push(`V: botón ${which} no encontrado`);
+                return false;
+              }
+              if (okRe.test(btn.label || '')) return true;
+              await hardwareHoverAndClick(btn.x, btn.y);
+              const item = await waitFound('FIND_VIDEO_OPTION_ITEM', want, 6, 140);
+              if (item?.found && !item.alreadyChecked) {
+                await hardwareHoverAndClick(item.x, item.y);
+                await sleep(260);
+              } else if (!item?.found) {
+                diag.push(`V: opción ${want} no encontrada`);
+              }
+              await closeMenus();
+              const after = await runMainStep('FIND_VIDEO_OPTION_BUTTON', which);
+              const confirmed = Boolean(after?.found && okRe.test(after.label || ''));
+              if (!confirmed) diag.push(`V: ${which} quedó en «${(after && after.label) || '?'}»`);
+              return confirmed;
+            };
+            const durationOk = await setOption('DURATION', videoDuration, new RegExp(`\\b${videoDuration}\\s*(?:seconds?|segundos?|s)\\b`, 'i'));
+            const aspectOk = await setOption('ASPECT', 'LANDSCAPE', /\b(landscape|horizontal|16\s*:\s*9)\b/i);
+            // a clip of the wrong length or frame is never ordered
+            if (!durationOk || !aspectOk) createVideoOk = false;
+          }
+        }
 
         // --- PART 3: CREATE IMAGE (+ -> Create image) with verification & auto-cleanup when disabled ---
         let createImageOk = false;
@@ -7068,6 +7213,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           levelChanged,
           deepResearchOk,
           createImageOk,
+          createVideoOk,
           debuggerAttached,
           diag,
         });
@@ -7225,6 +7371,102 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     huellasRelayFromAiTab(sender, senderWindowId, message);
     sendResponse({ ok: true });
+    return true;
+  }
+
+  // 4A. Production in Gemini web (12/15/2026): files of the documentary's folder given to Gemini's file box straight
+  // from the disk (debugger DOM.setFileInputFiles): pictures and the clip to review, whatever their size
+  if (message.type === 'GEMINI_ATTACH_FILE_PATHS' && sender?.tab?.id) {
+    (async () => {
+      const paths = (Array.isArray(message.paths) ? message.paths : [])
+        .map((x) => String(x || ''))
+        .filter((x) => x.startsWith('/') && !/(^|\/)\.\.?(\/|$)/.test(x) && /\.(jpe?g|png|webp|mp4|mov|webm)$/i.test(x))
+        .slice(0, 10);
+      if (!paths.length) {
+        sendResponse({ ok: false, error: 'ninguna ruta válida' });
+        return;
+      }
+      const target = { tabId: sender.tab.id };
+      let attachedHere = false;
+      try {
+        await chrome.debugger.attach(target, '1.3');
+        attachedHere = true;
+      } catch (e) {
+        // already held by this extension (the tab kept awake): its session is used as it is
+        if (!/already attached/i.test(String((e && e.message) || e))) {
+          sendResponse({ ok: false, error: `depurador: ${String((e && e.message) || e).slice(0, 120)}` });
+          return;
+        }
+      }
+      try {
+        const found = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
+          expression: `(function f(){const all=[];const walk=(r)=>{r.querySelectorAll('input[type=file]').forEach((i)=>all.push(i));r.querySelectorAll('*').forEach((e)=>{if(e.shadowRoot)walk(e.shadowRoot);});};walk(document);const media=all.filter((i)=>/image\\/|video\\//i.test(i.accept||''));return media.length?media[media.length-1]:null;})()`,
+        });
+        const objectId = found && found.result && found.result.objectId;
+        if (!objectId) {
+          sendResponse({ ok: false, error: 'no está la caja para adjuntar imágenes y videos' });
+          return;
+        }
+        await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', { files: paths, objectId });
+        huellasDebugLog('bg:attach-paths', { tabId: sender.tab.id, n: paths.length, names: paths.map((x) => x.split('/').pop()) });
+        sendResponse({ ok: true, count: paths.length });
+      } catch (e) {
+        sendResponse({ ok: false, error: String((e && e.message) || e).slice(0, 160) });
+      } finally {
+        if (attachedHere) await chrome.debugger.detach(target).catch(() => {});
+      }
+    })();
+    return true;
+  }
+
+  // 4A-2. The image or video of a production order (or why there is none) goes to the Mac's queue
+  if (message.type === 'GEMINI_PROD_RESULT') {
+    (async () => {
+      let dataUrl = String(message.dataUrl || '');
+      let error = String(message.error || '');
+      let ok = message.ok === true;
+      if (ok && !dataUrl && message.url) {
+        try {
+          const r = await fetch(String(message.url), { credentials: 'include' });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const blob = await r.blob();
+          if (!/^(video|image)\//i.test(blob.type || '') && blob.size < 150 * 1024) throw new Error(`no es un video (${blob.type || 'sin tipo'})`);
+          if (/^text\//i.test(blob.type || '')) throw new Error(`no es un video (${blob.type})`);
+          const u8 = new Uint8Array(await blob.arrayBuffer());
+          let bin = '';
+          for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+          dataUrl = `data:${blob.type || 'video/mp4'};base64,${btoa(bin)}`;
+        } catch (e) {
+          ok = false;
+          error = `No se pudo descargar el resultado de Gemini (${String((e && e.message) || e).slice(0, 100)}).`;
+        }
+      }
+      const body = JSON.stringify({
+        commandId: String(message.commandId || ''),
+        kind: String(message.kind || ''),
+        ok,
+        dataUrl: ok ? dataUrl : '',
+        error,
+        ...(message.rateLimited ? { rateLimited: true } : {}),
+      });
+      let delivered = false;
+      for (let attempt = 0; attempt < 5 && !delivered; attempt++) {
+        try {
+          const r = await fetch('http://localhost:4200/api/gemini-prod/order-result', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body,
+          });
+          delivered = r.ok;
+        } catch {}
+        if (!delivered) await sleep(2000 * (attempt + 1));
+      }
+      huellasDebugLog('bg:gprod-result', { commandId: message.commandId, kind: message.kind, ok, bytes: dataUrl.length, error: error.slice(0, 160), delivered });
+      // answered only now: the open message keeps the background alive while it downloads and delivers
+      try {
+        sendResponse({ ok: delivered });
+      } catch {}
+    })();
     return true;
   }
 
@@ -7585,7 +7827,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const st = await chrome.storage.local.get(key).catch(() => null);
       const info = st && st[key];
       const stageNumber = Number((info && info.stageNumber) || message.stageNumber || 0);
-      if (!info || !info.commandId || stageNumber !== 980) return { ok: false, skipped: true, stageNumber };
+      if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 992)) return { ok: false, skipped: true, stageNumber };
       const outcome = await forwardRemoteStageResultIfAny({ stageNumber, text: '', rateLimited: true }, sender).catch(() => null);
       huellasDebugLog('bg:rate-limited-reported', { tabId: sender.tab.id, commandId: info.commandId, saved: Boolean(outcome && outcome.saved) });
       return { ok: Boolean(outcome && outcome.saved) };
@@ -7613,6 +7855,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     })
       .then((r) => sendResponse(r))
       .catch((err) => sendResponse({ wasHidden: false, ready: false, error: String(err?.message || err) }));
+    return true;
+  }
+  // Production in Gemini web: the tab of a picture / video / review order stays drawn until the order ends (the
+  // content script asks again every minute; the hold expires by itself 2.5 min after the last ask)
+  if (message.type === 'GEMINI_PROD_KEEP_DRAWN' && sender?.tab?.id) {
+    (async () => {
+      const tabId = sender.tab.id;
+      const hidden = await huellasTabIsHidden(tabId).catch(() => true);
+      if (hidden || huellasAwakeHolds.has(tabId)) {
+        await huellasEnsureGeminiTabAwake(tabId, {
+          stage: message.stage,
+          reason: 'prod-order',
+          requirePicker: false,
+          allowFront: false,
+          maxWaitMs: 4000,
+        }).catch(() => {});
+        const hold = huellasAwakeHolds.get(tabId);
+        if (hold) hold.deadline = Math.max(Number(hold.deadline) || 0, Date.now() + Math.min(Number(message.ms) || 150000, 20 * 60 * 1000));
+      }
+      sendResponse({ ok: true, held: huellasAwakeHolds.has(tabId) });
+    })();
     return true;
   }
   if (message.type === 'GEMINI_RELEASE_AWAKE' && sender?.tab?.id) {

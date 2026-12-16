@@ -238,6 +238,7 @@ const sanitizeEditorialForDoc = (
 ): string => (isDocEnglish(doc) ? text : sanitizeBrandSafeEditorialText(text));
 import Stage1ProposalsPanel from './components/Stage1ProposalsPanel';
 import LanguagesStage from './components/LanguagesStage';
+import GeminiProductionPanel from './components/GeminiProductionPanel';
 import DesignStage from './components/DesignStage';
 import {
   Stage1CheckPanel,
@@ -324,7 +325,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:38 PM - 12/15/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:30 PM - 12/15/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -14994,6 +14995,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             })
           );
         }
+      } else if (msg.type === 'BRIDGE_STATUS' && [991, 992].includes(Number(msg.stageNumber))) {
+        // Production in Gemini web (server/geminiProduction.ts): orders of the Mac, never of this page. Their notices
+        // are shown, but an error or an end never stops this page's own queues (music, languages, a stage).
+        setExtensionInstalled(true);
+        setBridgeStatusMsg(msg.message || '');
       } else if (msg.type === 'BRIDGE_STATUS') {
         setExtensionInstalled(true);
         setBridgeStatusMsg(msg.message || '');
@@ -24630,6 +24636,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             =============================================================== */}
             {activeStage === 6 && (
               <div className="space-y-6">
+                {activeDoc && <GeminiProductionPanel docId={activeDoc.id} mode="refs" />}
                 <div className="bg-[#14120f] border border-slate-800 rounded-2xl p-5 space-y-4">
                   <div className="flex items-start justify-between flex-wrap gap-3">
                     <div className="min-w-0 flex-1">
@@ -25059,6 +25066,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             =============================================================== */}
             {activeStage === 8 && (
               <div className="space-y-6">
+                {activeDoc && <GeminiProductionPanel docId={activeDoc.id} mode="clips" />}
                 {/* Header & Operational 9-Line Order Collapsible Bar */}
                 <div className="bg-[#14120f] border border-amber-500/30 rounded-2xl p-5 space-y-3">
                   <div className="flex items-center justify-between flex-wrap gap-3">

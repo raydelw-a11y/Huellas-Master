@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 42) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 42;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 43) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 43;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -100,8 +100,18 @@
   // Set when an order goes out without the model or its level confirmed: every later status of that order
   // carries it, so the page keeps showing it instead of losing it under the next progress message.
   let currentOrderModelWarning = '';
+  let currentProdOrder = null;
 
   function reportStatus(status, message, extra = {}) {
+    // A production order (Gemini web clips) that ends in an error anywhere tells the Mac's queue at once, instead of
+    // letting it wait out its time
+    if (
+      status === 'ERROR' &&
+      currentProdOrder &&
+      (!(extra && extra.stageNumber) || Number(extra.stageNumber) === Number(currentProdOrder.stageNumber))
+    ) {
+      reportProdOutcome(currentProdOrder, { ok: false, error: String(message || 'Error en Gemini Web.').slice(0, 400) });
+    }
     if (currentOrderModelWarning && status !== 'ERROR' && message && !String(message).includes(currentOrderModelWarning)) {
       message = `${message} — ${currentOrderModelWarning}`;
     }
@@ -1001,8 +1011,10 @@
     enableCreateImage = false,
     aspectRatio = '',
     enableQuickAnswers = false,
-    targetModelName = ''
+    targetModelName = '',
+    extraTools = {}
   ) {
+    const wantCreateVideo = Boolean(extraTools && extraTools.enableCreateVideo);
     const wantQuickAnswers = Boolean(enableQuickAnswers);
     // Every order runs on the Neon model (user decision 2026-11-25), whatever model it asks for; Hydrogen only as
     // the second option when Neon did not answer an order (user decision 2026-12-07)
@@ -1484,6 +1496,7 @@
       levelFound: false,
       levelLabel: '',
       deepResearchOk: !enableDeepResearch,
+      createVideoOk: !wantCreateVideo,
       createImageOk: !enableCreateImage,
       diag: [],
     };
@@ -1498,6 +1511,8 @@
           enableHighModel: wantHigh,
           enableDeepResearch: Boolean(enableDeepResearch),
           enableCreateImage: Boolean(enableCreateImage),
+          enableCreateVideo: wantCreateVideo,
+          videoDuration: String((extraTools && extraTools.videoDuration) || '10'),
           aspectRatio: String(aspectRatio || ''),
           enableArgonLow: !wantQuickAnswers && !wantHigh,
           enableCarbonLow: !wantQuickAnswers && !wantHigh,
@@ -1515,6 +1530,7 @@
         result.levelChanged = Boolean(hwConfig.levelChanged);
         result.deepResearchOk = Boolean(hwConfig.deepResearchOk);
         result.createImageOk = Boolean(hwConfig.createImageOk);
+        result.createVideoOk = wantCreateVideo ? Boolean(hwConfig.createVideoOk) : true;
         result.diag = Array.isArray(hwConfig.diag) ? hwConfig.diag : [];
         result.debuggerAttached = Boolean(hwConfig.debuggerAttached);
         try {
@@ -1651,6 +1667,10 @@
       watchDeepResearchOrder(initialCount, initialLastText, meta);
       return;
     }
+    if (meta && meta.originalOrder && meta.originalOrder.prodKind === 'VIDEO') {
+      watchGeminiVideoOrder(initialCount, meta);
+      return;
+    }
 
     let elapsedMs = 0;
     let stableTicks = 0;
@@ -1751,6 +1771,10 @@
         ? 600000
         : stageNumInit === 10
         ? 900000
+        : stageNumInit === 991
+        ? 480000
+        : stageNumInit === 992
+        ? 420000
         : 180000;
 
     reportStatus(
@@ -2203,6 +2227,24 @@
                 finalLatest.images.length > 0 ? finalLatest.images : latest.images;
               const optLabel = (meta && meta.optionLabel) || 'A';
 
+              if (meta && meta.originalOrder && meta.originalOrder.prodOrder) {
+                if (allImgs.length > 0) {
+                  let dataUrl = '';
+                  try {
+                    dataUrl = await convertGeminiImageUrlToDataUrl(allImgs[allImgs.length - 1]);
+                  } catch {}
+                  isBusyWithOrder = false;
+                  reportProdOutcome(meta.originalOrder, dataUrl ? { ok: true, dataUrl } : { ok: false, error: 'No se pudo leer la imagen de Gemini.' });
+                  reportStatus('WORKING', '🖼️ Imagen creada en Gemini Web y enviada a la Mac.', meta);
+                } else {
+                  isBusyWithOrder = false;
+                  const refusal = (finalLatest.text || latest.text || '').trim();
+                  reportProdOutcome(meta.originalOrder, { ok: false, error: refusal.slice(0, 400) || 'Gemini respondió sin imagen.' });
+                  reportStatus('WORKING', `⚠️ Gemini respondió sin imagen${refusal ? `: "${refusal.slice(0, 140)}"` : ''}`, meta);
+                }
+                processNextQueuedPrompt();
+                return;
+              }
               if (allImgs.length > 0) {
                 const rawImgUrl = allImgs[allImgs.length - 1];
                 const dataUrl = await convertGeminiImageUrlToDataUrl(rawImgUrl);
@@ -2643,6 +2685,22 @@
           chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
         } catch {}
         const finalLatest = extractLatestGeminiResponse();
+        if (isImageOrder && meta && meta.originalOrder && meta.originalOrder.prodOrder) {
+          const freshProd = finalLatest.images.filter((u) => u && u !== initialLastImageUrl);
+          (async () => {
+            if (freshProd.length > 0) {
+              let dataUrl = '';
+              try {
+                dataUrl = await convertGeminiImageUrlToDataUrl(freshProd[freshProd.length - 1]);
+              } catch {}
+              reportProdOutcome(meta.originalOrder, dataUrl ? { ok: true, dataUrl } : { ok: false, error: 'No se pudo leer la imagen de Gemini.' });
+            } else {
+              reportProdOutcome(meta.originalOrder, { ok: false, error: `Tiempo agotado esperando la imagen en Gemini Web. ${String(finalLatest.text || '').slice(0, 200)}` });
+            }
+            processNextQueuedPrompt();
+          })();
+          return;
+        }
         if (isImageOrder) {
           const optLabel = (meta && meta.optionLabel) || 'A';
           const freshImgs = finalLatest.images.filter((u) => u && u !== initialLastImageUrl);
@@ -4129,6 +4187,234 @@
     return false;
   }
 
+  // Production in Gemini web: the outcome of an image / video order (or why there is none) goes to the Mac's queue
+  // A Gemini tab in the background does not finish drawing pictures or videos (Video 35, 12/15/2026: «Creating your
+  // image» for 6 minutes until the tab was brought to the front): the background keeps it drawn (focus emulation,
+  // as since 2.9.40) for the whole order and lets it go at the end
+  let prodKeepDrawnTimer = null;
+  function stopProdKeepDrawn(release) {
+    if (prodKeepDrawnTimer) clearInterval(prodKeepDrawnTimer);
+    prodKeepDrawnTimer = null;
+    if (release) {
+      try {
+        chrome.runtime.sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: 'prod-order-end', delayMs: 3000 }).catch(() => {});
+      } catch {}
+    }
+  }
+  function startProdKeepDrawn(order) {
+    stopProdKeepDrawn(false);
+    const ping = () => {
+      try {
+        chrome.runtime.sendMessage({ type: 'GEMINI_PROD_KEEP_DRAWN', stage: order.stageNumber, ms: 150000 }).catch(() => {});
+      } catch {}
+    };
+    ping();
+    prodKeepDrawnTimer = setInterval(() => {
+      if (!isBusyWithOrder && activeWatchTimer === null) {
+        stopProdKeepDrawn(true);
+        return;
+      }
+      ping();
+    }, 60000);
+  }
+  const prodOutcomesSent = new Set();
+  function reportProdOutcome(order, outcome) {
+    if (!order || !order.prodOrder) return;
+    const id = String(order.remoteCommandId || order.commandId || '');
+    // one outcome per order, whatever path reports it first
+    if (!id || prodOutcomesSent.has(id)) return;
+    prodOutcomesSent.add(id);
+    if (currentProdOrder && String(currentProdOrder.remoteCommandId || currentProdOrder.commandId || '') === id) currentProdOrder = null;
+    stopProdKeepDrawn(true);
+    if (!outcome.ok) {
+      try {
+        chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
+      } catch {}
+    }
+    try {
+      chrome.runtime
+        .sendMessage({
+          type: 'GEMINI_PROD_RESULT',
+          commandId: String(order.remoteCommandId || order.commandId || ''),
+          kind: String(order.prodKind || ''),
+          ...outcome,
+        })
+        .catch(() => {});
+    } catch {}
+  }
+
+  // The files given to the composer are uploaded by Gemini before the order can go: wait until every preview is
+  // there and nothing in the prompt box is still loading
+  async function waitForComposerUploads(expected, timeoutMs) {
+    const started = Date.now();
+    const input = findPromptInput();
+    // the prompt box's own area: the nearest ancestor (up to 7 levels) that also holds the file box
+    let root = null;
+    for (let el = input ? input.parentElement : null, depth = 0; el && depth < 7; el = el.parentElement, depth++) {
+      if (el.querySelector('input[type=file]')) {
+        root = el;
+        break;
+      }
+    }
+    if (!root) root = (input && input.closest('input-area-v2, .input-area-container, .input-area, fieldset, form')) || null;
+    if (!root) return { done: false, previews: 0, ms: 0, why: 'no prompt area' };
+    const busyNow = () =>
+      Boolean(
+        root.querySelector(
+          '[role="progressbar"], mat-progress-spinner, mat-spinner, mat-progress-bar, .mdc-circular-progress, [class*="uploading" i], [class*="loading-spinner" i]'
+        )
+      );
+    const visible = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 8 && r.height > 8 && !el.closest('model-response, user-query');
+    };
+    // pictures and players of the attachments; a chip with a file name counts when there is no picture (a video)
+    const previews = () => {
+      const media = Array.from(root.querySelectorAll('img, video')).filter(visible).length;
+      const cardsWithoutPicture = Array.from(root.querySelectorAll('[data-test-id*="file" i], [class*="file-preview" i]')).filter(
+        (el) => visible(el) && !el.querySelector('img, video') && !el.closest('[data-test-id*="file" i] [data-test-id*="file" i]')
+      ).length;
+      return media + cardsWithoutPicture;
+    };
+    let calmTicks = 0;
+    let seen = 0;
+    while (Date.now() - started < timeoutMs) {
+      await sleep(700);
+      dismissGeminiBreakReminder('upload');
+      seen = previews();
+      if (Date.now() - started > 2500 && !busyNow()) calmTicks += 1;
+      else calmTicks = 0;
+      if (calmTicks >= 3 && seen >= expected) return { done: true, previews: seen, ms: Date.now() - started };
+      // Gemini may draw fewer previews than files (one card for several): enough after 30 s calm with at least one
+      if (calmTicks >= 3 && seen >= 1 && Date.now() - started > 30000) return { done: true, previews: seen, ms: Date.now() - started, partial: true };
+    }
+    return { done: false, previews: seen, ms: Date.now() - started };
+  }
+
+  // A «Create video» order: Gemini answers with a player once the video is ready (2-4 min). Its file goes to the Mac.
+  const VIDEO_REFUSAL_RE =
+    /\b(?:limits?|limited|quota|too many requests|a lot of requests|try again (?:later|tomorrow)|reached your|one video at a time|can(?:no|')t (?:create|generate|make)|unable to (?:create|generate)|violat\w*|polic(?:y|ies)|no puedo (?:crear|generar)|l[ií]mites?|demasiadas solicitudes|un v[ií]deo a la vez|already (?:generating|creating) a video|ya (?:est[aá]s|estoy) (?:generando|creando) un v[ií]deo)|\(1155\)/i;
+  const VIDEO_LIMIT_RE = /\b(?:limits?|limited|quota|too many requests|a lot of requests|try again (?:later|tomorrow)|reached your|l[ií]mites?|demasiadas solicitudes)|\(1155\)/i;
+  function watchGeminiVideoOrder(initialCount, meta) {
+    const order = (meta && meta.originalOrder) || {};
+    const startedAt = Date.now();
+    const MAX_MS = 14 * 60 * 1000;
+    let finished = false;
+    let busyStep = false;
+    let lastText = '';
+    let lastChangeAt = Date.now();
+    let lastStatusAt = 0;
+    const end = (outcome, statusText) => {
+      if (finished) return;
+      finished = true;
+      clearInterval(activeWatchTimer);
+      activeWatchTimer = null;
+      window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = null;
+      isBusyWithOrder = false;
+      try {
+        chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
+      } catch {}
+      reportProdOutcome(order, outcome);
+      reportStatus('WORKING', statusText, meta);
+      try {
+        chrome.runtime
+          .sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:prod-video-end', data: { ok: outcome.ok, error: outcome.error || '', ms: Date.now() - startedAt, bytes: outcome.dataUrl ? outcome.dataUrl.length : 0 } })
+          .catch(() => {});
+      } catch {}
+      processNextQueuedPrompt();
+    };
+    reportStatus('GENERATING', '🎬 Gemini está creando el video de 10 s (tarda 2-4 minutos)...', meta);
+    const srcOf = (v) => String(v.currentSrc || v.src || '');
+    const videosBefore = new Set(Array.from(document.querySelectorAll('video')).map(srcOf).filter(Boolean));
+    activeWatchTimer = setInterval(async () => {
+      if (finished || busyStep) return;
+      const now = Date.now();
+      dismissGeminiBreakReminder('video');
+      const fresh = getModelResponseElements().slice(initialCount);
+      const last = fresh.length ? fresh[fresh.length - 1] : null;
+      const vids = last ? Array.from(last.querySelectorAll('video')).filter((v) => v.currentSrc || v.src) : [];
+      // (the player may also be drawn outside the answer: any new video of the page, never one in the user's message)
+      const pageNew = Array.from(document.querySelectorAll('video')).filter(
+        (v) =>
+          srcOf(v) &&
+          !videosBefore.has(srcOf(v)) &&
+          !v.closest('user-query, bard-sidenav, side-navigation, rich-textarea, input-area-v2, media-gen-template-card') &&
+          fresh.length > 0
+      );
+      const vid = vids.length ? vids[vids.length - 1] : pageNew.length ? pageNew[pageNew.length - 1] : null;
+      if (vid) {
+        busyStep = true;
+        // a finished clip: its length is known (a loading placeholder has none); up to 20 s for it
+        for (let i = 0; i < 20 && !(Number(vid.duration) >= 3); i++) await sleep(1000);
+        const readOnce = async (src) => {
+          const ctl = new AbortController();
+          const timer = setTimeout(() => ctl.abort(), 60000);
+          try {
+            const resp = await fetch(src, /^blob:/.test(src) ? { signal: ctl.signal } : { credentials: 'include', signal: ctl.signal });
+            if (!resp.ok) return '';
+            const blob = await resp.blob();
+            if (blob.size < 150 * 1024) return '';
+            const url = await new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+              reader.onerror = () => resolve('');
+              reader.readAsDataURL(blob);
+            });
+            // a blob without its type is still the MP4 (the Mac checks the file itself)
+            return String(url || '').replace(/^data:(?:application\/octet-stream)?;base64,/, 'data:video/mp4;base64,');
+          } catch {
+            return '';
+          } finally {
+            clearTimeout(timer);
+          }
+        };
+        let src = String(vid.currentSrc || vid.src || '');
+        let dataUrl = '';
+        for (let tryNo = 0; tryNo < 3 && !dataUrl && /^blob:/.test(src); tryNo++) {
+          if (tryNo > 0) {
+            await sleep(3000);
+            // the player may have been drawn again: its newest copy is read
+            const again = getModelResponseElements().slice(initialCount);
+            const lastAgain = again.length ? again[again.length - 1] : null;
+            const v2 = lastAgain ? Array.from(lastAgain.querySelectorAll('video')).filter((v) => srcOf(v)).pop() : null;
+            if (v2) src = srcOf(v2);
+          }
+          if (/^blob:/.test(src)) dataUrl = await readOnce(src);
+        }
+        if (dataUrl && /^data:video\//.test(dataUrl)) {
+          end({ ok: true, dataUrl }, `🎬 Video creado en Gemini Web (${Math.round(dataUrl.length / 1398101)} MB) y enviado a la Mac.`);
+        } else if (/^https?:/.test(src)) {
+          // the background reads a web address with the extension's permission
+          end({ ok: true, url: src }, '🎬 Video creado en Gemini Web; la Mac lo descarga.');
+        } else {
+          end({ ok: false, error: 'No se pudo leer el video de Gemini.' }, '⚠️ No se pudo leer el video de Gemini.');
+        }
+        return;
+      }
+      const text = last ? String(last.innerText || '').replace(/\s+/g, ' ').trim() : '';
+      if (text !== lastText) {
+        lastText = text;
+        lastChangeAt = now;
+      }
+      // A refusal or Gemini's usage limit: said in words, with no video and nothing being made
+      if (text && VIDEO_REFUSAL_RE.test(text) && !isGeminiStillGenerating() && now - lastChangeAt > 8000) {
+        end(
+          { ok: false, error: text.slice(0, 400), rateLimited: VIDEO_LIMIT_RE.test(text) && !/one video at a time|un v[ií]deo a la vez|already (?:generating|creating) a video|ya (?:est[aá]s|estoy) (?:generando|creando)/i.test(text) },
+          `⚠️ Gemini no hizo el video: "${text.slice(0, 140)}"`
+        );
+        return;
+      }
+      if (now - lastStatusAt > 30000) {
+        lastStatusAt = now;
+        reportStatus('GENERATING', `🎬 Gemini sigue creando el video (${Math.round((now - startedAt) / 60000)} min)...`, meta);
+      }
+      if (now - startedAt > MAX_MS) {
+        end({ ok: false, error: `Gemini no terminó el video en 14 minutos. ${text.slice(0, 200)}` }, '⚠️ Gemini no terminó el video a tiempo.');
+      }
+    }, 2500);
+    window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = activeWatchTimer;
+  }
+
   async function clickStartResearch() {
     for (let attempt = 1; attempt <= 3; attempt++) {
       const btn = findStartResearchButtonScoped();
@@ -5179,6 +5465,7 @@
   function executeSinglePromptOrder(payload) {
     isBusyWithOrder = true;
     currentOrderModelWarning = '';
+    currentProdOrder = payload && payload.prodOrder ? payload : null;
     try {
       chrome.storage.local
         .set({
@@ -5262,6 +5549,8 @@
 
         // All Huellas Master app calls run on 4 Carbon · Thinking: Low (Carbon High is reserved exclusively for MODO DUO / MODO TRIO external debate)
         const wantCreateImage = Boolean(payload.enableCreateImage || payload.mediaType === 'THUMBNAILS');
+        // Production in Gemini web (12/15/2026): «Create video» (10 s, landscape) for the clips of a documentary
+        const wantCreateVideo = Boolean(payload.enableCreateVideo);
         // Thinking level High is not used anywhere (user decision 2026-11-24): an order that still asks for it
         // (a page that was not reloaded) runs on Low.
         const wantHighThinking = false;
@@ -5312,6 +5601,8 @@
                 ? ' + Deep Research activo'
                 : wantCreateImage
                 ? ' + herramienta Create image activa'
+                : wantCreateVideo
+                ? ' + herramienta Create video (10 s, horizontal)'
                 : ''
             }...`,
             { stageNumber: payload.stageNumber }
@@ -5324,7 +5615,8 @@
               wantCreateImage,
               String(payload.aspectRatio || ''),
               false,
-              wantNeonModel ? orderModelName.toUpperCase() : ''
+              wantNeonModel ? orderModelName.toUpperCase() : '',
+              { enableCreateVideo: wantCreateVideo, videoDuration: String(payload.videoDuration || '10') }
             );
           const modelConfirmed = (r) => Boolean(r && r.thinkingOk && r.levelOk);
           let cfgResult = await runModelConfig();
@@ -5400,7 +5692,24 @@
             processNextQueuedPrompt();
             return;
           }
+          // A video order is never sent without «Create video» on: it would come back as a text answer
+          if (wantCreateVideo && cfgResult && !cfgResult.createVideoOk) {
+            isBusyWithOrder = false;
+            const errMsg = `⛔ No se pudo activar «Create video» en Gemini (+ → More tools → Create video); no se envió el pedido.${diagText}`;
+            reportProdOutcome(payload, { ok: false, error: errMsg });
+            reportStatus('WORKING', errMsg, { stageNumber: payload.stageNumber });
+            processNextQueuedPrompt();
+            return;
+          }
           // Never send a Thumbnail image order without the Create image tool active
+          if (wantCreateImage && cfgResult && payload.prodOrder && !cfgResult.createImageOk) {
+            isBusyWithOrder = false;
+            const errMsg = `⛔ No se pudo activar «Create image» en Gemini; no se envió el pedido.${diagText}`;
+            reportProdOutcome(payload, { ok: false, error: errMsg });
+            reportStatus('WORKING', errMsg, { stageNumber: payload.stageNumber });
+            processNextQueuedPrompt();
+            return;
+          }
           if (wantCreateImage && cfgResult && !cfgResult.createImageOk) {
             isBusyWithOrder = false;
             const errMsg = `⛔ No se pudo activar la herramienta "Create image" en Gemini (+ → Create image), así que NO se envió el prompt para evitar respuestas de solo texto.${diagText}`;
@@ -5523,6 +5832,62 @@
             return;
           }
           await sleep(450);
+        }
+
+        // 2C. Files of the documentary's folder (reference images, the initial image, the clip to review) are given to
+        // Gemini's file box straight from the Mac's disk by the background (debugger), whatever their size
+        if (Array.isArray(payload.attachPaths) && payload.attachPaths.length) {
+          const n = payload.attachPaths.length;
+          const hasVideo = payload.attachPaths.some((x) => /\.(mp4|mov|webm)$/i.test(String(x)));
+          reportStatus('WORKING', `📎 Adjuntando ${n} archivo(s) del documental en Gemini Web...`, { stageNumber: payload.stageNumber });
+          let attachRes = null;
+          try {
+            attachRes = await chrome.runtime.sendMessage({ type: 'GEMINI_ATTACH_FILE_PATHS', paths: payload.attachPaths });
+          } catch {}
+          const uploaded = attachRes && attachRes.ok ? await waitForComposerUploads(n, hasVideo ? 240000 : 90000) : null;
+          try {
+            chrome.runtime
+              .sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:attach-paths', data: { stage: payload.stageNumber, n, ok: Boolean(attachRes && attachRes.ok), error: (attachRes && attachRes.error) || '', uploaded } })
+              .catch(() => {});
+          } catch {}
+          if (!attachRes || !attachRes.ok || !uploaded || !uploaded.done) {
+            isBusyWithOrder = false;
+            const errAttach = `⛔ No se pudieron adjuntar los archivos en Gemini Web (${
+              (attachRes && attachRes.error) || (uploaded && !uploaded.done ? 'la subida no terminó' : 'sin respuesta')
+            }).`;
+            reportProdOutcome(payload, { ok: false, error: errAttach });
+            reportStatus('WORKING', errAttach, { stageNumber: payload.stageNumber });
+            processNextQueuedPrompt();
+            return;
+          }
+          await sleep(600);
+          // Gemini puts «Aspect ratio» back when a picture is attached (Video 35, 12/15/2026): 16:9 (and for a
+          // video, 10 s landscape) is chosen again after the files
+          if (payload.prodOrder && (wantCreateImage || wantCreateVideo) && !payload.skipModelSwitch) {
+            let again = null;
+            try {
+              again = await configureGeminiModelAndDeepResearch(
+                false,
+                false,
+                true,
+                wantCreateImage,
+                String(payload.aspectRatio || '16:9'),
+                false,
+                orderModelName.toUpperCase(),
+                { enableCreateVideo: wantCreateVideo, videoDuration: String(payload.videoDuration || '10') }
+              );
+            } catch {}
+            if (wantCreateVideo && (!again || !again.createVideoOk)) {
+              isBusyWithOrder = false;
+              const errCfg = `⛔ Tras adjuntar, «Create video» no quedó en 10 s y horizontal; no se envió el pedido.${
+                again && Array.isArray(again.diag) && again.diag.length ? ` [${again.diag.join(' · ').slice(0, 300)}]` : ''
+              }`;
+              reportProdOutcome(payload, { ok: false, error: errCfg });
+              reportStatus('WORKING', errCfg, { stageNumber: payload.stageNumber });
+              processNextQueuedPrompt();
+              return;
+            }
+          }
         }
 
         const initialResponses = getModelResponseElements();
@@ -5773,6 +6138,7 @@
                     : '')
                 : stripDeepResearchSuffix(payload.videoName || ''));
 
+          if (payload.prodOrder) startProdKeepDrawn(payload);
           watchForNewResponse(initialCount, initialLastText, {
             stageNumber: payload.stageNumber,
             taskType: payload.taskType || 'STAGE_GENERATION',
