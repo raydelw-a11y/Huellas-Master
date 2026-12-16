@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T20:49:19.189Z",
+    "updatedAt": "2026-12-16T20:49:20.702Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797454159189",
+      "PROMPTS_RESTORED_AT": "1797454160702",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]",
       "GANCHO_DURACION_SEG": "56",
       "FIELD_CLEARED_AT_rawSunoText": "0"
@@ -5499,11 +5499,7 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro - Solo Spanish baroque guitar arpeggio over warm low cello drone]\n[00:15 Warm Documentary Underscore Below Voice - Subtle harpsichord pulse and soft wooden frame drum]\n[01:08 Transitional Breath - Airy muted strings sustaining a noble Atlantic chord]\n[01:48 Subtle Emotional Swell - Low viola and contrabass underscoring imperial bankruptcy in Madrid]\n[02:30 Steady Maritime Pulse - Plucked lute and soft cello ostinato for the Veracruz delays]\n[02:57 Gentle 3s Fade-Out Outro - Resolving softly on a warm Spanish guitar harmonic]\n[End - 3:00]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, featuring Spanish baroque guitar, warm solo cello, subtle harpsichord, muted orchestral strings, and light wooden frame drum, 78 BPM, stately and intriguing colonial maritime atmosphere.",
         "explanation": "Abre el documental sumergiendo al espectador en el calor de La Habana en 1715 y sosteniendo la transición hacia la crisis financiera de Madrid y los retrasos en Veracruz; cierra en 03:08 para dar paso a un silencio musical de 40 segundos (03:08 - 03:48) donde solo se escuchan la narración y el ambiente portuario mientras se presenta la espera de la escuadra de Tierra Firme.",
-        "isGenerated": true,
-        "audioUrl": "",
-        "ready": true,
-        "audioFileName": "Canción_01_Havanas_Floating_Vaults.mp3",
-        "musicEngine": "SUNO"
+        "isGenerated": false
       },
       {
         "id": "suno-1797448556432-2",
