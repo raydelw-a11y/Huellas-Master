@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T01:22:45.830Z",
+    "updatedAt": "2026-12-16T01:22:48.301Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3645,8 +3645,8 @@
         "videoPrompt": "",
         "narrationSegment": "trace. Here, we follow its trail.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
@@ -3690,7 +3690,9 @@
           "width": 1690,
           "height": 814,
           "searchTerm": "New Providence Bahamas map 1700s"
-        }
+        },
+        "videoSavedFileName": "139_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1797384168301
       }
     ],
     "capcutRawSrt": "",
