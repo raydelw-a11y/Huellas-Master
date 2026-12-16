@@ -32882,7 +32882,10 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     hit.sceneSyncStamp === sceneSyncStamp &&
     hit.spanishStamp === spanishStampOf(hit.rootFolder) &&
     hit.voiceStamps.en === langStampOf(hit.rootFolder, 'en') &&
-    (!hit.autoSongsStamp || hit.autoSongsStamp === (viralFolderSongsStamp(hit.rootFolder) || 'sin-canciones'))
+    (!hit.autoSongsStamp ||
+      (hit.autoSongsStamp.startsWith('reintentar:')
+        ? Date.now() - Number(hit.autoSongsStamp.slice(11)) < 60_000
+        : hit.autoSongsStamp === (viralFolderSongsStamp(hit.rootFolder) || 'sin-canciones')))
   ) {
     return hit;
   }
@@ -32953,8 +32956,9 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
   // Ep. 14, Video 15 and Ep. 03. A recipe that already says what to do keeps it.
   let autoSongsStamp = '';
   try {
+    // (the mix file alone says it: only the importer writes it. Right after a restart the documentaries may not be
+    // read yet, and a recipe read then must not stay without its songs: it is read again a minute later)
     const plainCapcut =
-      Boolean(capcutImportDocById(docId)) &&
       !(Array.isArray(body.musicTracks) && body.musicTracks.length > 0) &&
       /_mezcla_original\.m4a$/i.test(String(body.voiceoverFilePath || ''));
     if (plainCapcut && rootFolder) {
@@ -32962,6 +32966,8 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
       if (!(Array.isArray(body.otherLangMusicTracks) && body.otherLangMusicTracks.length > 0)) {
         autoSongsStamp = viralFolderSongsStamp(rootFolder) || 'sin-canciones';
         const auto = capcutAutoOtherLangSongs(docId, rootFolder, slots);
+        // Songs on the Mac but not taken (the documentary not read yet, a card without its file): look again soon
+        if (auto.length === 0 && autoSongsStamp !== 'sin-canciones') autoSongsStamp = `reintentar:${Date.now()}`;
         if (auto.length > 0) {
           body.otherLangMusicTracks = auto;
           console.log(`[ViralClips] Canciones del otro idioma tomadas de la Etapa 8 (${docId}): ${auto.map((t) => `${t.trackNumber}@${t.startSec}s`).join(', ')}`);
