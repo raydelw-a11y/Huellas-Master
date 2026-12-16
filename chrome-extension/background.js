@@ -91,6 +91,13 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// which copy of the extension is running (a reload can be put off while an order is open)
+setTimeout(() => {
+  try {
+    huellasDebugLog('bg:started', { version: chrome.runtime.getManifest().version });
+  } catch {}
+}, 1500);
+
 async function getConnectedAiTabsInWindow(windowId) {
   try {
     const queryOpts = typeof windowId === 'number' ? { windowId } : { currentWindow: true };
@@ -4740,15 +4747,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'GEMINI_NAVIGATE_AND_RESUME' && sender?.tab?.id) {
     const navTabId = sender.tab.id;
     const navUrl = String(message.url || '');
+    // a picture of the automatic production that stalled is asked again in a new chat (12/16/2026)
+    const prodNewChat =
+      Boolean(message.order && message.order.prodOrder) && /^https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?app$/.test(navUrl);
     (async () => {
       try {
         if (
+          !prodNewChat &&
           !/^https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?(?:notebook\/[a-zA-Z0-9_-]+|app\/[a-zA-Z0-9_-]{6,}|gem\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)?)$/.test(
             navUrl
           )
         ) {
           sendResponse({ ok: false, error: 'URL fuera del Notebook' });
           return;
+        }
+        if (prodNewChat) {
+          huellasGeminiTabAssignedAt.set(navTabId, Date.now());
+          huellasDebugLog('bg:prod-order-new-chat', { tabId: navTabId, commandId: String(message.order.commandId || ''), resend: Number(message.order.__prodImageResends) || 0 });
         }
         await chrome.storage.session.set({
           [huellasGeminiResumeKey(navTabId)]: { order: message.order, createdAt: Date.now(), url: navUrl },
@@ -7869,6 +7884,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       const tabId = sender.tab.id;
       const hidden = await huellasTabIsHidden(tabId).catch(() => true);
+      // A picture is not drawn by Gemini in a hidden tab, even with focus emulation: when the review of the
+      // previous clip (a text answer, fine in the background) takes the front, the picture tab comes back in
+      // front (12/16/2026, clips 62 and 64 of Video 35 stalled 7 min twice)
+      if (hidden && Number(message.stage) === 991) {
+        await huellasShowGeminiOrderTab(tabId, 991).catch(() => false);
+        // the active tab of a window that another window covers is still hidden: raise that window right away
+        // (a minute later Gemini has already stalled: clip 66; the hidden flag lags behind, so no second check)
+        {
+          const tab = await chrome.tabs.get(tabId).catch(() => null);
+          if (tab && tab.active) {
+            await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+            huellasDebugLog('bg:gemini-order-window-raised', { tabId, stage: 991 });
+          }
+        }
+      }
       if (hidden || huellasAwakeHolds.has(tabId)) {
         await huellasEnsureGeminiTabAwake(tabId, {
           stage: message.stage,
@@ -8362,7 +8392,10 @@ async function runPendingGeminiCommandOrder(cmd) {
   // Orders that arrive through the Mac (iPhone, pages without the extension) find the Gemini tab hidden most
   // of the time: keep it awake until the order has been sent, without taking the user's tab away.
   if (finalCmd.action === 'SEND_PROMPT') {
-    await huellasShowGeminiOrderTab(tabId, finalCmd.stageNumber);
+    // a clip review (992) is a text answer that Gemini finishes in the background: it never takes the front,
+    // where it would cover the picture of the next clip being made (12/16/2026, Video 35: every other picture
+    // stalled 7 min)
+    if (Number(finalCmd.stageNumber) !== 992) await huellasShowGeminiOrderTab(tabId, finalCmd.stageNumber);
     await huellasEnsureGeminiTabAwake(tabId, {
       stage: finalCmd.stageNumber,
       reason: 'remote-order',

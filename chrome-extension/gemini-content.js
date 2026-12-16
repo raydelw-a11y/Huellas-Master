@@ -4307,6 +4307,19 @@
     const order = (meta && meta.originalOrder) || {};
     const startedAt = Date.now();
     const MAX_MS = 7 * 60 * 1000; // inside the Mac's 8 minutes (counted from the order, ~40 s before this)
+    // A stalled picture: Gemini makes one in 40-110 s, but about one order in two stayed at «Creating your image»
+    // until the 7 minutes ran out, and the chat kept an empty answer (12/16/2026, Video 35: 5 of 7 stalled chats
+    // were empty in Gemini afterwards; with the tab in front too). Past 2.5 minutes the order is sent again in a
+    // new chat (twice at most), on the first try's clock so that it stays inside the Mac's 8 minutes.
+    const STALL_MS = 150 * 1000;
+    const RESEND_NEEDS_MS = 130 * 1000; // a new chat, the settings, the send and a slow picture
+    const resends = Math.max(0, Number(order.__prodImageResends) || 0);
+    const firstStartedAt = Math.min(startedAt, Number(order.__prodImageFirstAt) || startedAt);
+    // An answer in words is sent again too (Gemini's short failure answers «I'm having a hard time fulfilling your
+    // request», «I encountered an error doing what you asked», or words instead of the picture), never a usage
+    // limit (the Mac waits for that one)
+    const PROD_IMAGE_FAILURE_RE =
+      /(?:having (?:a hard time|trouble) (?:fulfilling|completing|with)|encounter(?:ed|ing) an? (?:error|issue|problem)|something went wrong|an error occurred|could you try again)/i;
     let finished = false;
     let busyStep = false;
     let candidate = '';
@@ -4341,6 +4354,46 @@
           .catch(() => {});
       } catch {}
       processNextQueuedPrompt();
+    };
+    const canResend = (now) => resends < 2 && firstStartedAt + MAX_MS - now > RESEND_NEEDS_MS;
+    const resend = (why, now, text) => {
+      if (finished) return;
+      finished = true;
+      clearInterval(activeWatchTimer);
+      activeWatchTimer = null;
+      window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = null;
+      isBusyWithOrder = false;
+      const retryOrder = { ...order, __prodImageResends: resends + 1, __prodImageFirstAt: firstStartedAt };
+      try {
+        chrome.runtime
+          .sendMessage({
+            type: 'HUELLAS_DEBUG_LOG',
+            event: 'gemini:prod-image-resend',
+            data: { why, resend: resends + 1, ms: now - startedAt, totalMs: now - firstStartedAt, text: String(text || '').slice(0, 120), tabUrl: location.href },
+          })
+          .catch(() => {});
+      } catch {}
+      reportStatus(
+        'WORKING',
+        why === 'stalled'
+          ? `🔁 Gemini se quedó atascado creando la imagen (${Math.round((now - startedAt) / 1000)} s); se pide otra vez en un chat nuevo...`
+          : `🔁 Gemini contestó sin la imagen («${String(text || '').slice(0, 80)}»); se pide otra vez en un chat nuevo...`,
+        meta
+      );
+      const giveUp = (error) => {
+        reportProdOutcome(order, { ok: false, error });
+        processNextQueuedPrompt();
+      };
+      try {
+        chrome.runtime
+          .sendMessage({ type: 'GEMINI_NAVIGATE_AND_RESUME', url: 'https://gemini.google.com/app', order: retryOrder })
+          .then((r) => {
+            if (!r || !r.ok) giveUp(`Gemini se atascó creando la imagen y no se pudo pedir otra vez (${(r && r.error) || 'sin respuesta'}).`);
+          })
+          .catch(() => giveUp('Gemini se atascó creando la imagen y no se pudo pedir otra vez.'));
+      } catch {
+        giveUp('Gemini se atascó creando la imagen y no se pudo pedir otra vez.');
+      }
     };
     reportStatus('GENERATING', '🖼️ Gemini está creando la imagen (Create image)...', meta);
     activeWatchTimer = setInterval(async () => {
@@ -4391,19 +4444,31 @@
         now - lastChangeAt > 15000 &&
         now - startedAt > 45000
       ) {
+        // words and no picture: Gemini's failure answers, or a plain chat order taken as a question
+        if (!VIDEO_LIMIT_RE.test(text) && canResend(now)) {
+          resend(PROD_IMAGE_FAILURE_RE.test(text) ? 'failure' : 'words-only', now, text);
+          return;
+        }
         end(
           { ok: false, error: text.slice(0, 400), rateLimited: VIDEO_LIMIT_RE.test(text) },
           `⚠️ Gemini no hizo la imagen: "${text.slice(0, 140)}"`
         );
         return;
       }
-      if (now - startedAt > MAX_MS) {
-        end({ ok: false, error: 'Gemini no terminó la imagen en 7 minutos.' }, '⚠️ Gemini no terminó la imagen en 7 minutos.');
+      if (!pick && now - startedAt > STALL_MS && canResend(now)) {
+        resend('stalled', now, text);
+        return;
+      }
+      if (now - firstStartedAt > MAX_MS) {
+        end(
+          { ok: false, error: `Gemini no terminó la imagen en 7 minutos${resends ? ` (pedida ${resends + 1} veces)` : ''}.` },
+          '⚠️ Gemini no terminó la imagen en 7 minutos.'
+        );
         return;
       }
       if (now - lastStatusAt > 30000) {
         lastStatusAt = now;
-        reportStatus('GENERATING', `🖼️ Gemini sigue creando la imagen (${Math.round((now - startedAt) / 60000)} min)...`, meta);
+        reportStatus('GENERATING', `🖼️ Gemini sigue creando la imagen (${Math.round((now - firstStartedAt) / 60000)} min)...`, meta);
       }
     }, 1000);
     window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = activeWatchTimer;
@@ -5664,7 +5729,11 @@
         }
 
         // All Huellas Master app calls run on 4 Carbon · Thinking: Low (Carbon High is reserved exclusively for MODO DUO / MODO TRIO external debate)
-        const wantCreateImage = Boolean(payload.enableCreateImage || payload.mediaType === 'THUMBNAILS');
+        // A picture of the automatic production goes as a plain chat order, without «+ → Create image» (Gemini's
+        // /image page): there about one order in two stayed at «Creating your image» and Gemini kept an empty answer,
+        // while the same prompts typed in a plain chat made the picture 40 times in a row (12/16/2026, Video 35)
+        const prodPlainImage = Boolean(payload.prodOrder && String(payload.prodKind || '') === 'IMAGE');
+        const wantCreateImage = !prodPlainImage && Boolean(payload.enableCreateImage || payload.mediaType === 'THUMBNAILS');
         // Production in Gemini web (12/15/2026): «Create video» (10 s, landscape) for the clips of a documentary
         const wantCreateVideo = Boolean(payload.enableCreateVideo);
         // Thinking level High is not used anywhere (user decision 2026-11-24): an order that still asks for it

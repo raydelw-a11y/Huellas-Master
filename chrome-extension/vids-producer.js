@@ -156,7 +156,7 @@ function huellasVidsPage(q) {
   };
   const label = (e) => String(e.getAttribute('aria-label') || '').trim();
   const text = (e) => String(e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
-  const box = () => Array.from(document.querySelectorAll('[role=textbox][contenteditable=true]')).find((e) => /^Add your image|describe/i.test(label(e)) && vis(e));
+  const box = () => Array.from(document.querySelectorAll('[role=textbox][contenteditable=true]')).find((e) => /^Add your image|describe|^Specify how/i.test(label(e)) && vis(e));
   // the panel: the first tall container above the prompt box that also holds the Create / Edit / Animate / Extend
   // tabs (its «AI video clip» title sits elsewhere: 12/15/2026, the first live order found no «Add image»)
   const panel = () => {
@@ -208,6 +208,16 @@ function huellasVidsPage(q) {
         genEnabled: Boolean(gen && !gen.disabled && gen.getAttribute('aria-disabled') !== 'true'),
         dialog: Boolean(dialog()),
       };
+    }
+    case 'removeImages': {
+      // the picture's «Remove image» button only shows on hover (opacity 0): clicked straight in the page
+      const rms = Array.from(document.querySelectorAll('button,[role=button]')).filter((e) => /^Remove image/i.test(label(e)));
+      rms.forEach((e) => e.click());
+      return rms.length;
+    }
+    case 'boxCenter': {
+      const b = box();
+      return b ? center(b) : null;
     }
     case 'find': {
       // q.by: 'label' (exact aria-label), 'labelStart', 'text' (exact text), 'textRe' (regex on text or label); q.role
@@ -464,6 +474,15 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       }
     }
     st = await huellasVidsEval(tabId, huellasVidsPage, { op: 'state' });
+    // the panel can be open with its prompt area folded («Expand»): the box is then not found, and a click on the
+    // «AI Video» rail button would CLOSE the panel (12/16/2026, clip 54 of Video 35). Unfold it first.
+    if (!st || !st.panel) {
+      const unfold = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Expand' });
+      if (unfold) {
+        await huellasVidsClickAt(tabId, unfold.x, unfold.y);
+        st = (await huellasVidsWaitFor(tabId, { op: 'state' }, 5000, (v) => v && v.panel)) || st;
+      }
+    }
     if (!st || !st.panel) {
       const rail =
         (await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Generate an AI video clip' })) ||
@@ -471,6 +490,11 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       if (!rail) return { ok: false, error: 'No encontré el panel «AI video clip» de Vids.', docUrl };
       await huellasVidsClickAt(tabId, rail.x, rail.y);
       st = await huellasVidsWaitFor(tabId, { op: 'state' }, 15000, (v) => v && v.panel);
+      if (!st) {
+        // the click closed a panel that was open: once more opens it
+        await huellasVidsClickAt(tabId, rail.x, rail.y);
+        st = await huellasVidsWaitFor(tabId, { op: 'state' }, 15000, (v) => v && v.panel);
+      }
       if (!st) return { ok: false, error: 'No se abrió el panel «AI video clip» de Vids.', docUrl };
     }
     // «Animate»
@@ -479,6 +503,18 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       if (!tabBtn) return { ok: false, error: 'No encontré el modo «Animate» de Vids.', docUrl };
       await huellasVidsClickAt(tabId, tabBtn.x, tabBtn.y);
       st = await huellasVidsWaitFor(tabId, { op: 'state' }, 8000, (v) => v && /^Animate$/i.test(v.mode));
+      if (!st) {
+        // «Create» holding an ingredient picture («Remove image 1») does not let go: take the pictures out and
+        // try the tab again (12/16/2026, clip 69 of Video 35)
+        const removed = await huellasVidsEval(tabId, huellasVidsPage, { op: 'removeImages' }).catch(() => 0);
+        step('animate-retry', { removed });
+        await sleep(800);
+        const tabBtn2 = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Animate', role: 'tab' });
+        if (tabBtn2) {
+          await huellasVidsClickAt(tabId, tabBtn2.x, tabBtn2.y);
+          st = await huellasVidsWaitFor(tabId, { op: 'state' }, 8000, (v) => v && /^Animate$/i.test(v.mode));
+        }
+      }
       if (!st) return { ok: false, error: 'Vids no pasó al modo «Animate».', docUrl };
     }
     // a clean box (the previous clip's picture and prompt)
@@ -492,7 +528,30 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
 
     // the initial picture: «Add image» opens Drive / Photos / Upload, each with its hidden file box; the last one
     // («Upload») takes the file straight from the disk
-    const add = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Add image', inPanel: true });
+    let add = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Add image', inPanel: true });
+    if (!add) {
+      // after a clip is made Vids folds the prompt area («Expand»): «Add image» only shows once it is open again
+      // (12/16/2026, clip 51 of Video 35)
+      const expand =
+        (await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Expand', inPanel: true })) ||
+        (await huellasVidsEval(tabId, huellasVidsPage, { op: 'boxCenter' }));
+      if (expand) await huellasVidsClickAt(tabId, expand.x, expand.y);
+      step('add-image-retry', { expand: Boolean(expand) });
+      // the previous clip's picture still in the box («Remove image»; not caught by «Clear»): take it out
+      // (12/16/2026, clip 66 of Video 35)
+      for (let k = 0; k < 3; k++) {
+        const removed = await huellasVidsEval(tabId, huellasVidsPage, { op: 'removeImages' }).catch(() => 0);
+        if (!removed) break;
+        step('remove-old-image', { removed });
+        await sleep(800);
+      }
+      add = await huellasVidsWaitFor(
+        tabId,
+        { op: 'find', by: 'label', value: 'Add image', inPanel: true },
+        8000,
+        (v) => Boolean(v)
+      );
+    }
     if (!add) return { ok: false, error: 'No encontré «Add image» en Vids.', docUrl };
     await huellasVidsClickAt(tabId, add.x, add.y);
     await sleep(900);
