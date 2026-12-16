@@ -76,6 +76,134 @@ let huellasRawDebuggerDetach = null;
   };
 })();
 
+// ---- One service at a time in front (2.9.96, 12/16/2026) ----
+// Suno only works with its tab on screen (its list, Studio's export), and a Gemini order that brought its own tab
+// to the front left the Suno song halfway in Studio (Video 35, song 05). Whichever of Suno, Gemini and Google Vids
+// is in front for an order now holds the front: while it does, the extension does not show another tab in that
+// window, nor another service's tab anywhere, nor bring another window over it. Gemini and Vids keep working
+// hidden (the debugger keeps the tab drawn); Suno waits for the front (it asks again every 45 s).
+// The hold ends with the order (answer, song or error), when the tab leaves its site or closes, when a Gemini or
+// Vids tab stops being the one shown in its window, or after a while without news (Suno 12 min, others 15 min).
+const HUELLAS_FRONT_LOCK_KEY = 'huellasFrontLock';
+const HUELLAS_FRONT_LOCK_MAX_MS = { suno: 12 * 60 * 1000, gemini: 15 * 60 * 1000, vids: 15 * 60 * 1000 };
+let huellasFrontLock = null; // { owner: 'suno' | 'gemini' | 'vids', tabId, windowId, at }
+const huellasOrigTabsUpdate = chrome.tabs.update.bind(chrome.tabs);
+const huellasOrigTabsCreate = chrome.tabs.create.bind(chrome.tabs);
+const huellasOrigWindowsUpdate = chrome.windows.update.bind(chrome.windows);
+function huellasFrontServiceOf(url) {
+  const u = String(url || '');
+  if (/^https:\/\/([a-z0-9-]+\.)?suno\.com(\/|$)/i.test(u)) return 'suno';
+  if (/^https:\/\/gemini\.google\.com(\/|$)/i.test(u)) return 'gemini';
+  if (/^https:\/\/docs\.google\.com\/videos(\/|$)/i.test(u) || /^https:\/\/vids\.google\.com(\/|$)/i.test(u)) return 'vids';
+  return '';
+}
+function huellasFrontLockSave() {
+  chrome.storage.session.set({ [HUELLAS_FRONT_LOCK_KEY]: huellasFrontLock }).catch(() => {});
+}
+chrome.storage.session
+  .get(HUELLAS_FRONT_LOCK_KEY)
+  .then((o) => {
+    if (!huellasFrontLock && o && o[HUELLAS_FRONT_LOCK_KEY]) huellasFrontLock = o[HUELLAS_FRONT_LOCK_KEY];
+  })
+  .catch(() => {});
+function huellasFrontLockSet(owner, tab, why) {
+  if (!tab || typeof tab.id !== 'number') return;
+  const same = huellasFrontLock && huellasFrontLock.tabId === tab.id && huellasFrontLock.owner === owner;
+  huellasFrontLock = { owner, tabId: tab.id, windowId: tab.windowId, at: Date.now() };
+  huellasFrontLockSave();
+  if (!same) huellasDebugLog('bg:front-lock', { owner, tabId: tab.id, why: String(why || '') });
+}
+function huellasFrontLockRelease(tabId, why) {
+  if (!huellasFrontLock) return;
+  if (tabId != null && huellasFrontLock.tabId !== tabId) return;
+  huellasDebugLog('bg:front-lock-released', { owner: huellasFrontLock.owner, tabId: huellasFrontLock.tabId, why: String(why || '') });
+  huellasFrontLock = null;
+  huellasFrontLockSave();
+}
+async function huellasFrontLockLive() {
+  const L = huellasFrontLock;
+  if (!L) return null;
+  if (Date.now() - (Number(L.at) || 0) > (HUELLAS_FRONT_LOCK_MAX_MS[L.owner] || 15 * 60 * 1000)) {
+    huellasFrontLockRelease(L.tabId, 'expired');
+    return null;
+  }
+  try {
+    const t = await chrome.tabs.get(L.tabId);
+    if (huellasFrontServiceOf(t.url || t.pendingUrl) !== L.owner) {
+      huellasFrontLockRelease(L.tabId, 'left-site');
+      return null;
+    }
+    L.windowId = t.windowId;
+    return L;
+  } catch {
+    huellasFrontLockRelease(L.tabId, 'tab-gone');
+    return null;
+  }
+}
+// Would showing this tab take the front from the service that holds it?
+async function huellasFrontBlocks(tabId) {
+  const L = await huellasFrontLockLive();
+  if (!L || L.tabId === tabId) return null;
+  const target = await chrome.tabs.get(tabId).catch(() => null);
+  if (!target) return null;
+  const svc = huellasFrontServiceOf(target.url || target.pendingUrl);
+  if (target.windowId === L.windowId || (svc && svc !== L.owner)) return { L, target, svc };
+  return null;
+}
+chrome.tabs.update = async (tabId, props, ...rest) => {
+  try {
+    if (typeof tabId === 'number' && props && props.active === true) {
+      const b = await huellasFrontBlocks(tabId);
+      if (b) {
+        huellasDebugLog('bg:front-lock-blocked', { holder: b.L.owner, holderTab: b.L.tabId, tabId, svc: b.svc });
+        const { active, highlighted, ...others } = props;
+        if (Object.keys(others).length) return huellasOrigTabsUpdate(tabId, others, ...rest);
+        return b.target;
+      }
+      const t = await chrome.tabs.get(tabId).catch(() => null);
+      const svc = t ? huellasFrontServiceOf(t.url || t.pendingUrl) : '';
+      if (svc) huellasFrontLockSet(svc, t, 'shown');
+    }
+  } catch {}
+  return huellasOrigTabsUpdate(tabId, props, ...rest);
+};
+chrome.tabs.create = async (props, ...rest) => {
+  try {
+    if (props && props.active !== false) {
+      const L = await huellasFrontLockLive();
+      const svc = huellasFrontServiceOf(props.url);
+      if (L && (svc ? svc !== L.owner : props.windowId === L.windowId)) {
+        huellasDebugLog('bg:front-lock-blocked', { holder: L.owner, holderTab: L.tabId, create: String(props.url || '').slice(0, 80) });
+        return huellasOrigTabsCreate({ ...props, active: false }, ...rest);
+      }
+    }
+  } catch {}
+  return huellasOrigTabsCreate(props, ...rest);
+};
+chrome.windows.update = async (windowId, props, ...rest) => {
+  try {
+    if (props && props.focused === true) {
+      const L = await huellasFrontLockLive();
+      if (L && windowId !== L.windowId) {
+        huellasDebugLog('bg:front-lock-blocked', { holder: L.owner, holderTab: L.tabId, windowId });
+        const { focused, drawAttention, ...others } = props;
+        if (Object.keys(others).length) return huellasOrigWindowsUpdate(windowId, others, ...rest);
+        return chrome.windows.get(windowId).catch(() => undefined);
+      }
+    }
+  } catch {}
+  return huellasOrigWindowsUpdate(windowId, props, ...rest);
+};
+// A Gemini or Vids tab stops holding the front once another tab is shown in its window (its order returned to
+// the user's tab, or the user moved on); Suno keeps it until its song ends
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+  const L = huellasFrontLock;
+  if (L && L.owner !== 'suno' && L.windowId === windowId && L.tabId !== tabId) {
+    huellasFrontLockRelease(L.tabId, 'other-tab-shown');
+  }
+});
+chrome.tabs.onRemoved.addListener((closedTabId) => huellasFrontLockRelease(closedTabId, 'tab-closed'));
+
 // ============================================================================
 // HUELLAS MASTER — BACKGROUND SERVICE WORKER (v2.5.4)
 // 1. Inyecta el prompt en el editor inferior de Google Flow ANTES de adjuntar debugger
@@ -3147,7 +3275,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       message.type === 'GEMINI_THUMBNAIL_CAPTURED' ||
       (message.type === 'SUNO_AUDIO_CAPTURED' && !message.fromPassiveScan) ||
       (message.type === 'BRIDGE_STATUS' && message.status === 'ERROR');
-    if (orderEnded) huellasReturnToPreviousTab(sender.tab.id, message.type);
+    if (orderEnded) {
+      // The order no longer holds the front (before the return below, which shows the user's tab again)
+      huellasFrontLockRelease(sender.tab.id, `order-ended:${message.type}`);
+      huellasReturnToPreviousTab(sender.tab.id, message.type);
+    } else if (
+      message.type === 'BRIDGE_STATUS' &&
+      message.service === 'SUNO' &&
+      huellasFrontLock &&
+      huellasFrontLock.tabId === sender.tab.id
+    ) {
+      // A Suno song still working keeps the front
+      huellasFrontLock.at = Date.now();
+    }
     // A Suno song ended (its audio, or an error): its tab is no longer kept drawn
     if (orderEnded && (message.type === 'SUNO_AUDIO_CAPTURED' || message.type === 'BRIDGE_STATUS') && huellasSunoDrawOrders.has(sender.tab.id)) {
       void huellasEndSunoTabDrawn(sender.tab.id, message.type);
@@ -3963,6 +4103,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         if (targetService === 'SUNO' && musicEngine === 'SUNO') {
+          // The song holds the front from now on, unless Gemini or Vids already hold it (then Suno waits for it)
+          if (action === 'SEND_PROMPT') {
+            const heldBy = await huellasFrontLockLive();
+            if (!heldBy || heldBy.tabId === targetTab.id) {
+              const st = await chrome.tabs.get(targetTab.id).catch(() => null);
+              if (st) huellasFrontLockSet('suno', st, 'song-order');
+            }
+          }
           await ensureSunoDownloadInterceptorInMainWorld(targetTab.id);
           // Drawn while it makes the song, also with the Mac's screen locked
           if (action === 'SEND_PROMPT') await huellasKeepSunoTabDrawn(targetTab.id);
@@ -7823,6 +7971,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // Suno only loads and refreshes its song list while its tab is really on screen (not in a background tab, not
   // with the Chrome window covered by another app): the music job asks to be put in front while it works.
+  // A song downloaded after the trip through Suno Studio (2.9.95): the page reloaded, so the hook that hands the MP3
+  // over instead of saving it to Downloads is put back first
+  // The Suno script keeps a Studio export's step under its own tab's id (it cannot read that id itself)
+  if (message.type === 'SUNO_TAB_ID') {
+    sendResponse({ tabId: sender?.tab?.id ?? null });
+    return false;
+  }
+
+  if (message.type === 'SUNO_ENSURE_DL_INTERCEPTOR' && sender?.tab?.id) {
+    ensureSunoDownloadInterceptorInMainWorld(sender.tab.id).finally(() => {
+      try {
+        sendResponse({ ok: true });
+      } catch {}
+    });
+    return true;
+  }
+
   if (message.type === 'SUNO_BRING_TO_FRONT' && sender?.tab?.id) {
     const sunoTabId = sender.tab.id;
     const sunoWindowId = sender.tab.windowId;

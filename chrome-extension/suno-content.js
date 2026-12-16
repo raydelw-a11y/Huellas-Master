@@ -7,8 +7,8 @@
 
 (function () {
   // A newer copy replaces the one already running in an open tab (raise it with every change, as with Gemini's)
-  if (window.__HUELLAS_SUNO_SCRIPT_VERSION__ === 2) return;
-  window.__HUELLAS_SUNO_SCRIPT_VERSION__ = 2;
+  if (window.__HUELLAS_SUNO_SCRIPT_VERSION__ === 4) return;
+  window.__HUELLAS_SUNO_SCRIPT_VERSION__ = 4;
   window.__HUELLAS_SUNO_CONTENT_LOADED__ = true;
 
   const isFlowMusicSite = () => {
@@ -65,7 +65,22 @@
     window.addEventListener('playing', stopUnexpectedAutoplay, true);
   }
 
+  // Each copy of this script (one per page load) has its own id in the extension's debug log
+  const SUNO_SCRIPT_COPY_ID = Math.random().toString(36).slice(2, 8);
+  function sunoDebugLog(event, data = {}) {
+    try {
+      chrome.runtime
+        .sendMessage({
+          type: 'HUELLAS_DEBUG_LOG',
+          event,
+          data: { copy: SUNO_SCRIPT_COPY_ID, path: location.pathname, ...data },
+        })
+        .catch(() => {});
+    } catch {}
+  }
+
   function reportStatus(status, message, extra = {}) {
+    sunoDebugLog('suno:status', { status, message: String(message || '').slice(0, 300) });
     try {
       chrome.runtime
         .sendMessage({
@@ -925,7 +940,8 @@
   //              (la principal es la que NO dice "(Take 2)") → .m4a en
   //              storage.googleapis.com/producer-app-public/clips/<id>.m4a (tamaño estable = terminada)
   //   SUNO:      /create → Advanced → Lyrics (editor rico) → Styles → More Options → Duration Custom (M:SS)
-  //              → Song Title → Create song → 2 versiones → More options de la 1.ª → Download → MP3 → Download
+  //              → Song Title → Create song → 2 versiones → More options de la 1.ª → Edit → Open in Studio
+  //              → Single-track → (Studio) Export → Full Song → canción STUDIO → Download → MP3 → Download
   //              (el MP3 llega por el interceptor MAIN world vía postMessage, sin pasar por Descargas)
   // ==========================================================================
   const musicSleep = (ms) =>
@@ -1244,6 +1260,403 @@
     return null;
   }
 
+  function sunoRowIsDone(row) {
+    return Array.from(row.querySelectorAll('[role="button"]')).some(
+      (b) => /^Play /.test(b.getAttribute('aria-label') || '') && /^\d{1,2}:\d{2}$/.test((b.innerText || '').trim())
+    );
+  }
+
+  // A song exported from Suno Studio shows a «STUDIO» badge on its own line where the others show «V6.1»
+  function sunoRowIsStudio(row) {
+    return /(^|\n)\s*STUDIO\s*(\n|$)/.test((row && row.innerText) || '');
+  }
+
+  // ---- Downloads through Suno Studio (12/16/2026) ----
+  // Suno counts direct downloads per month («Out of Downloads», 0 left with the Premier plan until it refreshes).
+  // A song exported from Suno Studio is saved as a new STUDIO song that is already unlocked and downloads without
+  // using that count. Opening Studio reloads the page, so the job keeps its step in the extension's storage, under
+  // this tab's id (the page's own sessionStorage did not keep it: written on /studio, /create still read the old
+  // step), and the copy of this script on the next page carries on:
+  //   /create → More options → Edit → Open in Studio → Single-track → /studio → Export → Full Song («Song Saved!»,
+  //   link to the STUDIO song) → /create → that song → Download → MP3.
+  // Exporting the same source song again updates its STUDIO song (same id); another song gets its own.
+  const SUNO_STUDIO_KEY = 'huellasSunoStudioExport';
+  const SUNO_STUDIO_MAX_AGE_MS = 10 * 60 * 1000;
+  let sunoTabIdCache = null;
+  function sunoTabId() {
+    return new Promise((resolve) => {
+      if (sunoTabIdCache != null) return resolve(sunoTabIdCache);
+      const done = (v) => {
+        if (sunoTabIdCache == null && v != null) sunoTabIdCache = v;
+        resolve(sunoTabIdCache != null ? sunoTabIdCache : 'unknown');
+      };
+      try {
+        chrome.runtime.sendMessage({ type: 'SUNO_TAB_ID' }, (r) => {
+          void chrome.runtime.lastError;
+          done(r && r.tabId != null ? r.tabId : null);
+        });
+      } catch {
+        done(null);
+      }
+      setTimeout(() => done(null), 4000);
+    });
+  }
+  async function sunoStudioKey() {
+    return `${SUNO_STUDIO_KEY}:${await sunoTabId()}`;
+  }
+  async function sunoStudioPendingClear() {
+    try {
+      await chrome.storage.local.remove(await sunoStudioKey());
+    } catch {}
+  }
+  async function sunoStudioPendingGet() {
+    try {
+      const k = await sunoStudioKey();
+      const o = await chrome.storage.local.get(k);
+      const p = o && o[k];
+      if (p && Date.now() - (Number(p.at) || 0) < SUNO_STUDIO_MAX_AGE_MS) return p;
+      if (p) await chrome.storage.local.remove(k);
+    } catch {}
+    return null;
+  }
+  async function sunoStudioPendingSet(p) {
+    try {
+      await chrome.storage.local.set({ [await sunoStudioKey()]: { ...p, at: Date.now() } });
+    } catch {}
+  }
+
+  // The MAIN-world hook that hands the MP3 over instead of saving it to Downloads is lost when the page reloads
+  function sunoEnsureDownloadInterceptor() {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ type: 'SUNO_ENSURE_DL_INTERCEPTOR' }, () => {
+          void chrome.runtime.lastError;
+          resolve();
+        });
+      } catch {
+        resolve();
+      }
+      setTimeout(resolve, 5000);
+    });
+  }
+
+  // Suno Studio's Export menu opens on the pointer press (a plain click() does nothing)
+  function sunoPressLikePointer(el) {
+    const r = el.getBoundingClientRect();
+    const o = {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'mouse',
+      button: 0,
+      isPrimary: true,
+      pointerId: 1,
+      clientX: r.x + r.width / 2,
+      clientY: r.y + r.height / 2,
+    };
+    el.dispatchEvent(new PointerEvent('pointerdown', o));
+    el.dispatchEvent(new MouseEvent('mousedown', o));
+    el.dispatchEvent(new PointerEvent('pointerup', o));
+    el.dispatchEvent(new MouseEvent('mouseup', o));
+  }
+
+  async function sunoOpenInStudioForExport(first, ctx) {
+    const { trackNum, label, alive } = ctx;
+    reportStatus('WORKING', `🎵 ${label}: llevando la canción a Suno Studio para exportarla desde ahí...`, { trackNumber: trackNum });
+    const moreBtn = first.row.querySelector('button[aria-label="More options"]');
+    if (!moreBtn) return musicFail(trackNum, `⚠️ ${label}: no encontré el menú de la canción.`);
+    moreBtn.click();
+    const editItem = await musicWaitFor(
+      () => Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => (i.innerText || '').trim() === 'Edit'),
+      20000,
+      300,
+      alive
+    );
+    if (!alive()) return;
+    if (!editItem) return musicFail(trackNum, `⚠️ ${label}: no apareció la opción Edit en el menú de la canción.`);
+    editItem.click();
+    const studioItem = await musicWaitFor(
+      () =>
+        Array.from(document.querySelectorAll('[role="menuitem"]')).find(
+          (i) => i.getAttribute('aria-label') === 'Open in Studio' || /^Open in Studio\b/.test((i.innerText || '').trim())
+        ),
+      10000,
+      300,
+      alive
+    );
+    if (!alive()) return;
+    if (!studioItem) return musicFail(trackNum, `⚠️ ${label}: no apareció «Open in Studio» dentro de Edit.`);
+    studioItem.click();
+    const singleBtn = await musicWaitFor(
+      () => {
+        const d = Array.from(document.querySelectorAll('[role="dialog"]')).find((x) => /Open in Studio/i.test(x.innerText || ''));
+        return d ? Array.from(d.querySelectorAll('button')).find((b) => /^Single-track/i.test((b.innerText || '').trim())) : null;
+      },
+      15000,
+      300,
+      alive
+    );
+    if (!alive()) return;
+    if (!singleBtn) return musicFail(trackNum, `⚠️ ${label}: no apareció la opción «Single-track» para abrir la canción en Studio.`);
+    await sunoStudioPendingSet({
+      step: 'export',
+      trackNum,
+      label,
+      trackTitle: ctx.trackTitle || '',
+      songTitle: ctx.songTitle || '',
+      sourceId: first.id,
+    });
+    singleBtn.click();
+    // The page goes to /studio and reloads there: that copy of this script carries on. If Suno only changes the
+    // address without reloading, this copy does.
+    const onStudio = await musicWaitFor(() => /^\/studio/.test(location.pathname), 45000, 500, alive);
+    if (!alive()) return;
+    if (!onStudio) {
+      await sunoStudioPendingClear();
+      return musicFail(trackNum, `⚠️ ${label}: Suno no abrió Studio con la canción.`);
+    }
+    await musicSleep(3000);
+    sunoStudioResume();
+  }
+
+  let sunoStudioResumeRunning = false;
+  async function sunoStudioResume() {
+    if (sunoStudioResumeRunning) return;
+    sunoStudioResumeRunning = true;
+    const p = await sunoStudioPendingGet();
+    sunoDebugLog('suno:studio-resume', { step: p && p.step, studioId: p && p.studioId });
+    if (!p) {
+      sunoStudioResumeRunning = false;
+      return;
+    }
+    const jobSeq = ++activeSunoJobSeq;
+    const alive = () => jobSeq === activeSunoJobSeq;
+    const trackNum = Number(p.trackNum) || 1;
+    const label = p.label || `Suno — Canción #${String(trackNum).padStart(2, '0')}`;
+    const fail = (m) => {
+      void sunoStudioPendingClear();
+      musicFail(trackNum, m);
+      // Studio has no «Create» link: the next order (or a retry) has to find the tab back on Create
+      if (/^\/studio/.test(location.pathname)) setTimeout(() => location.assign('/create'), 2000);
+    };
+    musicKeepAwakeStart();
+    try {
+      if (p.step === 'export') {
+        if (!/^\/studio/.test(location.pathname)) return fail(`⚠️ ${label}: Suno no abrió Studio con la canción (${location.pathname}).`);
+        reportStatus('WORKING', `🎵 ${label}: exportando la canción en Suno Studio (Export → Full Song)...`, { trackNumber: trackNum });
+        if (!(await musicEnsureVisible(label, trackNum, alive))) {
+          if (!alive()) return;
+          return fail(SUNO_HIDDEN_FAIL(label));
+        }
+        // Studio is ready once the song's track is on the timeline (its name is shown) and no start screen covers it
+        const titleKey = String(p.songTitle || '').slice(0, 14);
+        const ready = await musicWaitFor(
+          () => {
+            const exp = document.querySelector('button[aria-label="Export menu"]');
+            if (!exp) return null;
+            const startScreen = Array.from(document.querySelectorAll('[role="dialog"]')).some((d) =>
+              /How do you want to start/i.test(d.innerText || '')
+            );
+            if (startScreen) return 'start-screen';
+            if (titleKey && !(document.body.innerText || '').includes(titleKey)) return null;
+            return exp;
+          },
+          90000,
+          500,
+          alive
+        );
+        if (!alive()) return;
+        if (!ready) return fail(`⚠️ ${label}: Suno Studio no cargó la canción a tiempo (90 s).`);
+        if (ready === 'start-screen') return fail(`⚠️ ${label}: Suno Studio abrió su pantalla de inicio en vez de la canción.`);
+        await musicSleep(2500);
+        let fullSong = null;
+        for (let attempt = 0; attempt < 3 && !fullSong && alive(); attempt++) {
+          const exp = document.querySelector('button[aria-label="Export menu"]');
+          if (exp) sunoPressLikePointer(exp);
+          fullSong = await musicWaitFor(
+            () =>
+              Array.from(document.querySelectorAll('button')).find(
+                (b) => /^Full Song$/i.test((b.innerText || '').trim()) && musicIsVisible(b) && !b.disabled
+              ),
+            5000,
+            300,
+            alive
+          );
+        }
+        if (!alive()) return;
+        if (!fullSong) return fail(`⚠️ ${label}: no se abrió el menú Export → Full Song de Suno Studio.`);
+        fullSong.click();
+        const saved = await musicWaitFor(
+          () =>
+            Array.from(document.querySelectorAll('a[href*="/song/"]')).find((a) => /go to song/i.test(a.innerText || '')),
+          180000,
+          500,
+          alive
+        );
+        if (!alive()) return;
+        const m = saved ? String(saved.getAttribute('href') || '').match(/\/song\/([0-9a-f-]{36})/i) : null;
+        if (!m) return fail(`⚠️ ${label}: Suno Studio no confirmó la exportación («Song Saved!») en 3 minutos.`);
+        await sunoStudioPendingSet({ ...p, step: 'download', studioId: m[1].toLowerCase() });
+        reportStatus('WORKING', `🎵 ${label}: canción exportada desde Suno Studio; volviendo a Create para descargarla en MP3...`, {
+          trackNumber: trackNum,
+        });
+        await musicSleep(1500);
+        location.assign('/create');
+        return;
+      }
+
+      // An order that arrived while the tab was still in Studio, carried over to Create
+      if (p.step === 'rerun' && p.msg) {
+        await sunoStudioPendingClear();
+        if (!/^\/create/.test(location.pathname)) return fail(`⚠️ ${label}: Suno no volvió a Create desde Studio.`);
+        setTimeout(() => void runMusicEngineJob(p.msg), 0);
+        return;
+      }
+
+      if (p.step === 'download' && p.studioId) {
+        if (!/^\/create/.test(location.pathname)) {
+          location.assign('/create');
+          return;
+        }
+        if (!(await musicEnsureVisible(label, trackNum, alive))) {
+          if (!alive()) return;
+          return fail(SUNO_HIDDEN_FAIL(label));
+        }
+        const row = await musicWaitFor(
+          () => {
+            const x = musicSongAnchors().find((y) => y.id === p.studioId);
+            const r = x ? sunoRowFor(x.a) : null;
+            return r && sunoRowIsDone(r) ? r : null;
+          },
+          90000,
+          500,
+          alive
+        );
+        if (!alive()) return;
+        if (!row) return fail(`⚠️ ${label}: la canción exportada desde Studio no apareció en la lista de Create.`);
+        await sunoStudioPendingClear();
+        await sunoDownloadRowMp3(row, p.studioId, { trackNum, label, trackTitle: p.trackTitle || '', alive });
+        return;
+      }
+      await sunoStudioPendingClear();
+    } catch (err) {
+      fail(`⚠️ ${label}: error en Suno Studio: ${String((err && err.message) || err)}`);
+    } finally {
+      sunoStudioResumeRunning = false;
+      if (jobSeq === activeSunoJobSeq) musicKeepAwakeStop();
+    }
+  }
+
+  // Download of a song row in MP3, caught by the MAIN-world hook (it never lands in the Downloads folder)
+  async function sunoDownloadRowMp3(row, songId, { trackNum, label, trackTitle, alive }) {
+    await sunoEnsureDownloadInterceptor();
+    if (!(await musicEnsureVisible(label, trackNum, alive))) {
+      if (!alive()) return;
+      return musicFail(trackNum, SUNO_HIDDEN_FAIL(label));
+    }
+    reportStatus('WORKING', `🎵 ${label}: descargando la canción en MP3...`, { trackNumber: trackNum });
+    const moreBtn = row.querySelector('button[aria-label="More options"]');
+    if (!moreBtn) return musicFail(trackNum, `⚠️ ${label}: no encontré el menú de la canción.`);
+    moreBtn.click();
+    const dlItem = await musicWaitFor(
+      () => Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => /^download/i.test((i.innerText || '').trim())),
+      20000,
+      300,
+      alive
+    );
+    if (!dlItem) return musicFail(trackNum, `⚠️ ${label}: no apareció la opción Download.`);
+    dlItem.click();
+    const dialog = await musicWaitFor(
+      () =>
+        Array.from(document.querySelectorAll('[role="dialog"]')).find((d) => /MP3|Out of Downloads/i.test(d.innerText || '')),
+      20000,
+      300,
+      alive
+    );
+    if (!dialog) return musicFail(trackNum, `⚠️ ${label}: no apareció el diálogo de descarga.`);
+    if (/Out of Downloads/i.test(dialog.innerText || '') && !/\bMP3\b/.test(dialog.innerText || '')) {
+      const closeOut = Array.from(dialog.querySelectorAll('button')).find(
+        (b) => (b.getAttribute('aria-label') || b.innerText || '').trim() === 'Close'
+      );
+      if (closeOut) closeOut.click();
+      return musicFail(
+        trackNum,
+        `⚠️ ${label}: Suno dice «Out of Downloads» (sin descargas este mes) también para esta canción.`
+      );
+    }
+
+    // Los formatos del diálogo son toggles multi-selección y M4A viene pre-marcado por defecto:
+    // 1) marcar MP3 si no lo está; 2) desmarcar M4A, WAV y MP4 video asset si estuvieran marcados.
+    const isFmtSelected = (btn) =>
+      Boolean(btn && btn.querySelector('svg')) ||
+      /\bbg-foreground-primary\b/.test(String((btn && btn.className) || '')) ||
+      (btn && btn.getAttribute('aria-checked') === 'true') ||
+      (btn && btn.getAttribute('aria-pressed') === 'true');
+    const fmtBtns = Array.from(dialog.querySelectorAll('button'));
+    const mp3Btn = fmtBtns.find((b) => (b.innerText || '').trim() === 'MP3');
+    if (mp3Btn && !isFmtSelected(mp3Btn)) {
+      mp3Btn.click();
+      await musicSleep(400);
+    }
+    for (const otherLabel of ['M4A', 'WAV', 'MP4 video asset']) {
+      const otherBtn = fmtBtns.find((b) => (b.innerText || '').trim().toLowerCase() === otherLabel.toLowerCase());
+      if (otherBtn && isFmtSelected(otherBtn)) {
+        otherBtn.click();
+        await musicSleep(350);
+      }
+    }
+
+    // En canciones nuevas el botón primario dice "Unlock & Download"; en canciones ya desbloqueadas dice "Download"
+    const goBtn = Array.from(dialog.querySelectorAll('button'))
+      .filter((b) => {
+        if (b.disabled) return false;
+        const txt = (b.innerText || '').trim();
+        if (/^(m4a|mp3|wav|mp4 video asset|manage|close|cancel)$/i.test(txt)) return false;
+        return /\b(unlock\s*&\s*download|download|descargar)\b/i.test(txt);
+      })
+      .pop();
+    if (!goBtn) return musicFail(trackNum, `⚠️ ${label}: no encontré el botón Unlock & Download / Download del diálogo.`);
+    const captured = new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        window.removeEventListener('message', onMsg);
+        resolve(null);
+      }, 300000);
+      function onMsg(ev) {
+        if (ev.source !== window || !ev.data || ev.data.source !== 'HUELLAS_SUNO_DL') return;
+        clearTimeout(timer);
+        window.removeEventListener('message', onMsg);
+        resolve(ev.data);
+      }
+      window.addEventListener('message', onMsg);
+    });
+    document.documentElement.setAttribute('data-huellas-suno-capture', '1');
+    goBtn.click();
+    const got = await captured;
+    document.documentElement.removeAttribute('data-huellas-suno-capture');
+    try {
+      const dlDialogNow = document.contains(dialog)
+        ? dialog
+        : Array.from(document.querySelectorAll('[role="dialog"]')).find((d) => /MP3/.test(d.innerText || ''));
+      const closeBtn = Array.from((dlDialogNow || document).querySelectorAll('button')).find(
+        (b) => (b.getAttribute('aria-label') || b.innerText || '').trim() === 'Close'
+      );
+      if (closeBtn) closeBtn.click();
+    } catch {}
+    if (got && typeof got.dataUrl === 'string' && /^data:(application\/octet-stream|);base64,/i.test(got.dataUrl)) {
+      got.dataUrl = got.dataUrl.replace(/^data:[^;]*;base64,/i, 'data:audio/mpeg;base64,');
+    }
+    if (!got || !isValidAudioDataUrl(got.dataUrl)) {
+      return musicFail(trackNum, `⚠️ ${label}: Suno no entregó el MP3 (descarga vacía o bloqueada).`);
+    }
+    musicSendCaptured({
+      trackNumber: trackNum,
+      trackTitle: trackTitle || '',
+      audioUrl: `https://suno.com/song/${songId}`,
+      audioDataUrl: got.dataUrl,
+      engine: 'SUNO',
+      sourceFormat: /mpeg|mp3/i.test(got.mime || got.dataUrl.slice(0, 30)) ? 'mp3' : 'm4a',
+    });
+  }
+
   function sunoDurationRowButton(label) {
     return (
       Array.from(document.querySelectorAll('button')).find(
@@ -1294,6 +1707,15 @@
 
     if (musicDetectCaptcha()) {
       return musicFail(trackNum, `🛑 ${label}: Suno muestra una verificación humana. Complétala tú en la pestaña y vuelve a intentar.`);
+    }
+    // A new order replaces a Studio export left halfway by an earlier one
+    await sunoStudioPendingClear();
+    // Studio has no «Create» link (a song that failed there leaves the tab on it): go back first and carry the order over
+    if (/^\/studio/.test(location.pathname)) {
+      await sunoStudioPendingSet({ step: 'rerun', trackNum, label, msg });
+      reportStatus('WORKING', `🎵 ${label}: la pestaña de Suno seguía en Studio; volviendo a Create...`, { trackNumber: trackNum });
+      location.assign('/create');
+      return;
     }
 
     // 0. Cerrar cualquier diálogo que hubiera quedado abierto de un intento anterior
@@ -1353,6 +1775,9 @@
         if (row && isRowDone(row)) existingMatches.push({ ...x, row });
       }
       if (existingMatches.length > 0) {
+        // A STUDIO song with the same title may come from either version: the plain version is taken (and taken to
+        // Studio again, which updates its own STUDIO song) unless only STUDIO songs are left
+        existingMatches.sort((x, y) => Number(sunoRowIsStudio(x.row)) - Number(sunoRowIsStudio(y.row)));
         doneRows = existingMatches;
         reportStatus('WORKING', `🎵 ${label}: canción ya creada en Suno ("${songTitle}"), pasando directo a descargar MP3 sin gastar créditos...`, { trackNumber: trackNum });
       }
@@ -1574,104 +1999,14 @@
       await musicSleep(2500);
     }
 
+    // 9. Suno limits direct downloads: the first version goes to Suno Studio and is exported there as a STUDIO song,
+    //    which is already unlocked and downloads without using the monthly count (only a STUDIO song is downloaded as is)
     const first = doneRows[0];
-
-    // 9. Download de la primera versión exclusivamente en MP3 (capturado por el interceptor MAIN world)
-    if (!(await musicEnsureVisible(label, trackNum, alive))) {
-      if (!alive()) return;
-      return musicFail(trackNum, SUNO_HIDDEN_FAIL(label));
+    const ctx = { trackNum, label, trackTitle: msg.trackTitle || '', songTitle, alive };
+    if (sunoRowIsStudio(first.row)) {
+      return sunoDownloadRowMp3(first.row, first.id, ctx);
     }
-    reportStatus('WORKING', `🎵 ${label}: descargando la primera versión en MP3...`, { trackNumber: trackNum });
-    const moreBtn = first.row.querySelector('button[aria-label="More options"]');
-    if (!moreBtn) return musicFail(trackNum, `⚠️ ${label}: no encontré el menú de la canción.`);
-    moreBtn.click();
-    const dlItem = await musicWaitFor(
-      () => Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => /^download/i.test((i.innerText || '').trim())),
-      20000,
-      300,
-      alive
-    );
-    if (!dlItem) return musicFail(trackNum, `⚠️ ${label}: no apareció la opción Download.`);
-    dlItem.click();
-    const dialog = await musicWaitFor(
-      () => Array.from(document.querySelectorAll('[role="dialog"]')).find((d) => /MP3/.test(d.innerText || '')),
-      20000,
-      300,
-      alive
-    );
-    if (!dialog) return musicFail(trackNum, `⚠️ ${label}: no apareció el diálogo de descarga.`);
-
-    // Los formatos del diálogo son toggles multi-selección y M4A viene pre-marcado por defecto:
-    // 1) marcar MP3 si no lo está; 2) desmarcar M4A, WAV y MP4 video asset si estuvieran marcados.
-    const isFmtSelected = (btn) =>
-      Boolean(btn && btn.querySelector('svg')) ||
-      /\bbg-foreground-primary\b/.test(String((btn && btn.className) || '')) ||
-      (btn && btn.getAttribute('aria-checked') === 'true') ||
-      (btn && btn.getAttribute('aria-pressed') === 'true');
-    const fmtBtns = Array.from(dialog.querySelectorAll('button'));
-    const mp3Btn = fmtBtns.find((b) => (b.innerText || '').trim() === 'MP3');
-    if (mp3Btn && !isFmtSelected(mp3Btn)) {
-      mp3Btn.click();
-      await musicSleep(400);
-    }
-    for (const otherLabel of ['M4A', 'WAV', 'MP4 video asset']) {
-      const otherBtn = fmtBtns.find((b) => (b.innerText || '').trim().toLowerCase() === otherLabel.toLowerCase());
-      if (otherBtn && isFmtSelected(otherBtn)) {
-        otherBtn.click();
-        await musicSleep(350);
-      }
-    }
-
-    // En canciones nuevas el botón primario dice "Unlock & Download"; en canciones ya desbloqueadas dice "Download"
-    const goBtn = Array.from(dialog.querySelectorAll('button'))
-      .filter((b) => {
-        if (b.disabled) return false;
-        const txt = (b.innerText || '').trim();
-        if (/^(m4a|mp3|wav|mp4 video asset|manage|close|cancel)$/i.test(txt)) return false;
-        return /\b(unlock\s*&\s*download|download|descargar)\b/i.test(txt);
-      })
-      .pop();
-    if (!goBtn) return musicFail(trackNum, `⚠️ ${label}: no encontré el botón Unlock & Download / Download del diálogo.`);
-    const captured = new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        window.removeEventListener('message', onMsg);
-        resolve(null);
-      }, 300000);
-      function onMsg(ev) {
-        if (ev.source !== window || !ev.data || ev.data.source !== 'HUELLAS_SUNO_DL') return;
-        clearTimeout(timer);
-        window.removeEventListener('message', onMsg);
-        resolve(ev.data);
-      }
-      window.addEventListener('message', onMsg);
-    });
-    document.documentElement.setAttribute('data-huellas-suno-capture', '1');
-    goBtn.click();
-    const got = await captured;
-    document.documentElement.removeAttribute('data-huellas-suno-capture');
-    try {
-      const dlDialogNow = document.contains(dialog)
-        ? dialog
-        : Array.from(document.querySelectorAll('[role="dialog"]')).find((d) => /MP3/.test(d.innerText || ''));
-      const closeBtn = Array.from((dlDialogNow || document).querySelectorAll('button')).find(
-        (b) => (b.getAttribute('aria-label') || b.innerText || '').trim() === 'Close'
-      );
-      if (closeBtn) closeBtn.click();
-    } catch {}
-    if (got && typeof got.dataUrl === 'string' && /^data:(application\/octet-stream|);base64,/i.test(got.dataUrl)) {
-      got.dataUrl = got.dataUrl.replace(/^data:[^;]*;base64,/i, 'data:audio/mpeg;base64,');
-    }
-    if (!got || !isValidAudioDataUrl(got.dataUrl)) {
-      return musicFail(trackNum, `⚠️ ${label}: Suno no entregó el MP3 (descarga vacía o bloqueada).`);
-    }
-    musicSendCaptured({
-      trackNumber: trackNum,
-      trackTitle: msg.trackTitle || '',
-      audioUrl: `https://suno.com/song/${first.id}`,
-      audioDataUrl: got.dataUrl,
-      engine: 'SUNO',
-      sourceFormat: /mpeg|mp3/i.test(got.mime || got.dataUrl.slice(0, 30)) ? 'mp3' : 'm4a',
-    });
+    return sunoOpenInStudioForExport(first, ctx);
   }
 
   async function runMusicEngineJob(msg) {
@@ -1697,6 +2032,14 @@
       // Otra canción que ya empezó (trabajo más nuevo) sigue necesitando la pestaña despierta
       if (jobSeq === activeSunoJobSeq) musicKeepAwakeStop();
     }
+  }
+
+  // A song on its way through Suno Studio carries on after the page reloads (see sunoStudioResume)
+  if (/(^|\.)suno\.com$/i.test(location.hostname || '')) {
+    void sunoStudioPendingGet().then((p) => {
+      sunoDebugLog('suno:script-loaded', { pending: (p && p.step) || '' });
+      if (p) setTimeout(() => void sunoStudioResume(), 1500);
+    });
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
