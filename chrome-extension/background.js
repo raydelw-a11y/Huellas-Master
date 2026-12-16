@@ -3983,6 +3983,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await huellasRememberGeminiOrderOrigin(targetTab.id, sender.tab);
         }
         huellasDebugLog('bg:delivered', { targetService, action, stage: finalDispatchPayload?.stageNumber, deliveredToTab, tabId: targetTab.id, tabUrl: targetTab.url });
+        if (!deliveredToTab && action === 'SEND_PROMPT' && (targetService === 'GEMINI' || targetService === 'SUNO')) {
+          // Video 35 (12/15/2026): the Deep Research order went to a tab that had just been closed; the page got
+          // "ok" and waited forever. Tell the page that sent it, so it shows the error and the order can be repeated.
+          const tabStillThere = await chrome.tabs.get(targetTab.id).catch(() => null);
+          const lostMsg = {
+            type: 'BRIDGE_STATUS',
+            service: targetService,
+            status: 'ERROR',
+            stageNumber: Number(finalDispatchPayload?.stageNumber) || 0,
+            docId: String(finalDispatchPayload?.docId || ''),
+            message: tabStillThere
+              ? `⚠️ La orden no llegó a la pestaña de ${targetService === 'SUNO' ? 'Suno' : 'Gemini'} (no respondió). Vuelve a pulsar el botón.`
+              : `⚠️ La pestaña de ${targetService === 'SUNO' ? 'Suno' : 'Gemini'} se cerró antes de recibir la orden. Vuelve a pulsar el botón.`,
+          };
+          if (sender?.tab?.id && isHuellasUrl(sender.tab.url, sender.tab.title)) {
+            await chrome.tabs.sendMessage(sender.tab.id, lostMsg).catch(() => {});
+          }
+          huellasDebugLog('bg:order-not-delivered', { targetService, stage: lostMsg.stageNumber, tabId: targetTab.id, tabGone: !tabStillThere, toSender: Boolean(sender?.tab?.id) });
+          sendResponse({ ok: false, error: lostMsg.message });
+          return;
+        }
 
         // MAIN-world hooks already installed via ensureFlowMusicAntiAutoplayInMainWorld (no duplicate prompt injector/submitter here)
         if (targetService === 'SUNO') {
@@ -13671,10 +13692,18 @@ async function isGeminiTabCurrentlyBusy(tab) {
 /** When each Gemini tab was last given an order (the tab cleaner never closes one in its first 3 minutes) */
 const huellasGeminiTabAssignedAt = new Map();
 
+let huellasGeminiAcquiringCount = 0;
+let huellasGeminiAcquiringSince = 0;
 async function acquireGeminiTargetTabWithWindowPolicy(payload, senderWindowId = null) {
-  const result = await acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindowId);
-  if (result && result.targetTab && result.targetTab.id) huellasGeminiTabAssignedAt.set(result.targetTab.id, Date.now());
-  return result;
+  huellasGeminiAcquiringCount += 1;
+  huellasGeminiAcquiringSince = Date.now();
+  try {
+    const result = await acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindowId);
+    if (result && result.targetTab && result.targetTab.id) huellasGeminiTabAssignedAt.set(result.targetTab.id, Date.now());
+    return result;
+  } finally {
+    huellasGeminiAcquiringCount = Math.max(0, huellasGeminiAcquiringCount - 1);
+  }
 }
 
 /**
@@ -13686,6 +13715,8 @@ async function acquireGeminiTargetTabWithWindowPolicy(payload, senderWindowId = 
 let huellasGeminiTabCleanerRunning = false;
 async function closeExtraIdleGeminiTabs(reason = 'interval') {
   if (huellasGeminiTabCleanerRunning) return;
+  // An order is choosing or moving its tab right now (it can take ~25 s): closing tabs now can close that one
+  if (huellasGeminiAcquiringCount > 0 && Date.now() - huellasGeminiAcquiringSince < 3 * 60 * 1000) return;
   huellasGeminiTabCleanerRunning = true;
   try {
     const tabs = (await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => [])).filter(
@@ -13921,6 +13952,8 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
       idleDocTabs.find((t) => /^\/notebook\//.test(pathOf(t.url || ''))) ||
       (senderWindowId && idleDocTabs.find((t) => t.windowId === senderWindowId)) ||
       idleDocTabs[0];
+    // Taken from this moment on: neither the cleaner nor another order may take it while it moves to the chat
+    huellasGeminiTabAssignedAt.set(chosenIdleTab.id, Date.now());
 
     const finalPayload =
       payload?.action === 'SEND_PROMPT'

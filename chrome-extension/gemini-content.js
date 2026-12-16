@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 41) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 41;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 42) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 42;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -4058,9 +4058,20 @@
     /\b((?:iniciar|empezar|comenzar)\s+(?:la\s+|a\s+)?investiga(?:ci[oó]n|r)|start\s+(?:the\s+)?research|begin\s+research)\b/i;
 
   function findStartResearchButtonScoped() {
+    // Video 35 (12/15/2026): the Deep Research chat already held the plan of an earlier order with its own
+    // "Start research". Only a button written AFTER the latest prompt belongs to the order being watched; an
+    // older plan's button must never be pressed (it would start a second investigation).
+    const userTurns = document.querySelectorAll('user-query, [data-message-author-role="user"]');
+    const lastUserTurn = userTurns.length ? userTurns[userTurns.length - 1] : null;
     const isUsable = (b) => {
       if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true') return false;
       if (b.closest('bard-sidenav, side-navigation, .cdk-overlay-container')) return false;
+      if (
+        lastUserTurn &&
+        !lastUserTurn.contains(b) &&
+        b.compareDocumentPosition(lastUserTurn) & Node.DOCUMENT_POSITION_FOLLOWING
+      )
+        return false;
       const r = b.getBoundingClientRect();
       return r.width > 4 && r.height > 4;
     };
@@ -4081,6 +4092,41 @@
     // Fallback: the most recent matching button in the conversation (never sidebar/overlays)
     const all = Array.from(document.querySelectorAll('button, [role="button"]')).filter((b) => isUsable(b) && matches(b));
     return all.length ? all[all.length - 1] : null;
+  }
+
+  const GEMINI_BREAK_REMINDER_RE =
+    /try a short break|chatting with gemini for a while|t[oó]mate un (?:breve |peque[nñ]o )?descanso|haz una (?:breve |peque[nñ]a )?pausa|llevas (?:un buen )?rato (?:hablando|chateando)/i;
+  const GEMINI_BREAK_DISMISS_RE = /^(?:got it|ok|okay|entendido|de acuerdo|vale)$/i;
+  let geminiBreakReminderLoggedAt = 0;
+  function dismissGeminiBreakReminder(reason) {
+    try {
+      const buttons = Array.from(document.querySelectorAll('button, [role="button"]')).filter((btn) => {
+        const label = (btn.innerText || btn.textContent || btn.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+        if (!label || !GEMINI_BREAK_DISMISS_RE.test(label)) return false;
+        const r = btn.getBoundingClientRect();
+        return r.width > 4 && r.height > 4;
+      });
+      for (const btn of buttons) {
+        let box = btn.parentElement;
+        for (let depth = 0; box && depth < 8; depth++, box = box.parentElement) {
+          const text = (box.innerText || box.textContent || '').replace(/\s+/g, ' ');
+          if (text.length > 1500) break;
+          if (GEMINI_BREAK_REMINDER_RE.test(text)) {
+            btn.click();
+            if (Date.now() - geminiBreakReminderLoggedAt > 30000) {
+              geminiBreakReminderLoggedAt = Date.now();
+              try {
+                chrome.runtime
+                  .sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:break-reminder-dismissed', data: { reason: reason || '', hidden: document.hidden, text: text.slice(0, 120) } })
+                  .catch(() => {});
+              } catch {}
+            }
+            return true;
+          }
+        }
+      }
+    } catch {}
+    return false;
   }
 
   async function clickStartResearch() {
@@ -4176,8 +4222,11 @@
   function watchDeepResearchOrder(initialCount, initialLastText, meta) {
     const startedAt = Number(meta && meta.resumeStartedAt) || Date.now();
     const MAX_TOTAL_MS = 60 * 60 * 1000;
-    // 12 min: with a long order the plan can take several minutes, and a tab left in the background is painted late
-    const MAX_PLAN_WAIT_MS = 12 * 60 * 1000;
+    // 20 min (12 until 12/15/2026): with a long order the plan can take several minutes, a tab left in the
+    // background is painted late, and on Video 35 the plan showed up after the 12-minute error with no one watching
+    const MAX_PLAN_WAIT_MS = 20 * 60 * 1000;
+    const PLAN_LATE_WARN_MS = 12 * 60 * 1000;
+    let planLateWarned = false;
     const initialUserQueries = Number(meta && meta.initialUserQueries) || 0;
     let phase = 'WAIT_PLAN';
     let planClickedAt = 0;
@@ -4254,8 +4303,11 @@
     };
 
     // Persist the running order so the watcher can resume if this tab reloads/re-injects during the research
-    const persistActiveOrder = () => {
-      const chatPath = /^\/(?:u\/\d+\/)?app\/[a-zA-Z0-9_-]{6,}/.test(window.location.pathname)
+    let returnedToFirstChat = Boolean(meta && meta.returnedToFirstChat);
+    const persistActiveOrder = (chatPathOverride) => {
+      const chatPath = chatPathOverride
+        ? chatPathOverride
+        : /^\/(?:u\/\d+\/)?app\/[a-zA-Z0-9_-]{6,}/.test(window.location.pathname)
         ? window.location.pathname
         : '';
       return chrome.storage.local
@@ -4267,6 +4319,7 @@
             phase,
             planReloads,
             researchReloads,
+            returnedToFirstChat,
             meta: {
               stageNumber: meta && meta.stageNumber,
               taskType: meta && meta.taskType,
@@ -4289,13 +4342,18 @@
       ? window.location.pathname
       : '';
     let chatSwitchReported = false;
+    let firstChatPath = watchedChatPath;
+    let waitTextNow = '';
+    let waitTextChangedAt = Date.now();
     activeWatchTimer = setInterval(async () => {
       if (busyStep) return;
       const now = Date.now();
+      dismissGeminiBreakReminder('deep-research');
       const pathNow = /^\/(?:u\/\d+\/)?app\/[a-zA-Z0-9_-]{6,}/.test(window.location.pathname)
         ? window.location.pathname
         : '';
       if (pathNow && !watchedChatPath) watchedChatPath = pathNow;
+      if (pathNow && !firstChatPath) firstChatPath = pathNow;
       if (pathNow && watchedChatPath && pathNow !== watchedChatPath && !chatSwitchReported) {
         chatSwitchReported = true;
         try {
@@ -4370,6 +4428,42 @@
           return;
         }
         const onChatUrl = /^\/(?:u\/\d+\/)?app\/[a-zA-Z0-9_-]{6,}/.test(window.location.pathname);
+        // Video 35 (12/15/2026): Gemini moved the page to another chat (6f02… → 56c6…) that stayed "generating"
+        // with nothing in it, while the plan was written in the FIRST chat. If the new chat still has no plan a
+        // few minutes after the first wake-up, go back to the first chat once and look for the plan there (the
+        // watcher resumes in WAIT_PLAN after the page loads).
+        if (
+          submitted &&
+          chatSwitchReported &&
+          !returnedToFirstChat &&
+          firstChatPath &&
+          pathNow &&
+          pathNow !== firstChatPath &&
+          planReloads >= 1 &&
+          now - (waitPlanSinceWake || waitPlanSince) >= 120000 &&
+          now - startedAt < MAX_PLAN_WAIT_MS - 60000
+        ) {
+          busyStep = true;
+          returnedToFirstChat = true;
+          try {
+            chrome.runtime
+              .sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:deep-research-back-to-first-chat', data: { stage: meta && meta.stageNumber, from: pathNow, to: firstChatPath } })
+              .catch(() => {});
+          } catch {}
+          reportStatus(
+            'GENERATING',
+            `🔁 El plan no aparece en el chat nuevo (${pathNow.split('/').pop()}); volviendo al primer chat (${firstChatPath.split('/').pop()}) para buscarlo allí...`,
+            meta
+          );
+          clearInterval(activeWatchTimer);
+          activeWatchTimer = null;
+          window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = null;
+          try {
+            await persistActiveOrder(firstChatPath);
+          } catch {}
+          window.location.assign(`${window.location.origin}${firstChatPath}`);
+          return;
+        }
         // The plan is late: wake the tab (focus emulation, or the tab in front) instead of reloading it.
         // Reloading BEFORE the plan exists made Gemini start the order over in a NEW chat (Video 34, 12/08/2026:
         // reload of /app/681a… at 2.5 min, Gemini switched to /app/0be9… and wrote a second plan there, so two
@@ -4410,16 +4504,42 @@
           return;
         }
         const latest = extractLatestGeminiResponse();
-        if (getModelResponseElements().length > initialCount || (latest.text && latest.text !== initialLastText)) {
+        const newResponse = getModelResponseElements().length > initialCount;
+        if (newResponse || (latest.text && latest.text !== initialLastText)) {
           if (!responseSeenAt) responseSeenAt = now;
         }
+        const latestText = String(latest.text || '');
+        if (latestText !== waitTextNow) {
+          waitTextNow = latestText;
+          waitTextChangedAt = now;
+        }
         const generating = isGeminiStillGenerating();
-        if (responseSeenAt && !generating && now - responseSeenAt > 150000) {
+        // "Answered without a plan" only for a real NEW answer whose text stopped changing 150 s ago. Video 35
+        // (12/15/2026): the plan was still being written with no "Stop response" button, the order ended at
+        // 150 s, and the plan appeared minutes later.
+        if (
+          responseSeenAt &&
+          newResponse &&
+          !generating &&
+          latestText.trim().length >= 40 &&
+          latestText !== initialLastText &&
+          now - responseSeenAt > 150000 &&
+          now - waitTextChangedAt > 150000 &&
+          !isDeepResearchActivelyBrowsing()
+        ) {
           finish(false, '', [], '⛔ Gemini respondió sin crear un plan de Deep Research ("Start research" nunca apareció). No se rellenó nada; revisa que Deep research esté activo en el chat.');
           return;
         }
+        if (!planLateWarned && now - startedAt > PLAN_LATE_WARN_MS) {
+          planLateWarned = true;
+          reportStatus(
+            'GENERATING',
+            '⏳ El plan de investigación tarda más de 12 minutos; se sigue vigilando hasta 20 minutos. Si ves el plan en Gemini, puedes pulsar "Start research" a mano y el informe se recogerá igual.',
+            meta
+          );
+        }
         if (now - startedAt > MAX_PLAN_WAIT_MS) {
-          finish(false, '', [], '⛔ Gemini no creó el plan de investigación en 12 minutos. No se rellenó nada.');
+          finish(false, '', [], '⛔ Gemini no creó el plan de investigación en 20 minutos. No se rellenó nada.');
         }
         return;
       }
@@ -6825,6 +6945,10 @@
     });
   })().catch(() => {});
 
+  setInterval(() => {
+    if (isBusyWithOrder || activeWatchTimer) dismissGeminiBreakReminder('order');
+  }, 4000);
+
   // Resume a Deep Research watcher that was interrupted by a reload/re-injection of this tab
   setTimeout(async () => {
     try {
@@ -6846,6 +6970,7 @@
         ...(rec.meta || {}),
         resumeResearching: !resumeWaitPlan,
         resumeWaitPlan,
+        returnedToFirstChat: Boolean(rec.returnedToFirstChat),
         initialUserQueries: 0,
         planReloads: Number(rec.planReloads) || 0,
         researchReloads: Number(rec.researchReloads) || 0,
