@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T11:36:29.329Z",
+    "updatedAt": "2026-12-16T12:11:28.450Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797420989329",
+      "PROMPTS_RESTORED_AT": "1797423088450",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]"
     },
     "compiledMasterPrompt": "",
@@ -2444,12 +2444,14 @@
         "videoPrompt": "Clip 51: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms.; no new people appear. The hanging lantern sways gently on its hook with the ship's slow roll, its small flame flickers softly, and its warm light shifts slightly across the planks. The sea seen through the gunport rises and falls slowly. The four onion bottles stay standing firmly in place on their wide bases and never tip, slide or move. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking hull timbers, soft lantern hook squeak, muffled waves against the hull. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_51_generate_a_video_in_16_9",
         "narrationSegment": "liquor from squat green-glass onion bottles whose wide bases resisted tipping in rolling seas. Surviving 1715 ledgers do not preserve",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "51_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-52-1797366684985-52",
@@ -2461,12 +2463,14 @@
         "videoPrompt": "Clip 52: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The man breathes calmly and slowly writes a short line in the ledger with the quill, which stays in his right hand the whole time. Now and then he glances briefly at the page. The candle flame flickers softly, and the sea beyond the window moves gently. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of quill scratching on paper, creaking timbers, soft distant waves. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_52_generate_a_video_in_16_9",
         "narrationSegment": "exact daily menus or watch schedules, but historians document strong continuity with earlier Spanish provisioning contracts.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "52_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-53-1797366684985-53",
@@ -2478,12 +2482,14 @@
         "videoPrompt": "Clip 53: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly three people; no new people appear. All three stay seated where they are and breathe slowly and wearily; the seaman lowers his head slightly, and the soldier blinks and looks toward the gunport. The lantern sways gently with the ship's roll and its flame flickers. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking beams, muffled waves, faint distant coughing. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_53_generate_a_video_in_16_9",
         "narrationSegment": "Beneath the stern cabins, ordinary seamen, soldiers, and modest passengers endured what historian Pablo Pérez-Mallaína called a floating",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "53_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-54-1797366684986-54",
@@ -2495,12 +2501,14 @@
         "videoPrompt": "Clip 54: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly two people; no new people appear. Both sailors stay lying in place, their chests rising and falling slowly in sleep; one shifts his shoulder slightly. The lantern sways gently and its flame flickers, moving the shadows a little across the gun carriages. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep timber creaks, soft snoring, muffled sea against the hull, gentle lantern squeak. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_54_generate_a_video_in_16_9",
         "narrationSegment": "prison, overcrowded and without privacy, stretching out to sleep on bare planks between gun carriages, cargo bales, and sea",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "54_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-55-1797366684986-55",
@@ -2512,12 +2520,14 @@
         "videoPrompt": "Clip 55: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The sailor breathes calmly and slowly lays one more loop of rope onto the coil with both hands, and the rope stays on the coil. The empty hammock sways slightly with the ship's gentle roll, and calm sea moves softly beyond the gunport. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft rope rustle, gentle hull creak, calm lapping water. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_55_generate_a_video_in_16_9",
         "narrationSegment": "chests. Whether hammocks were yet standard for common sailors aboard these ships remains uncertain. [pausa: 1.5s] Even in calm",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "55_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-56-1797366684987-56",
@@ -2564,12 +2574,14 @@
         "videoPrompt": "Clip 57: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The man breathes heavily and slowly through the cloth, which stays in his right hand against his face, and he closes his eyes briefly with discomfort. Faint haze drifts slowly in the lantern light, and the lantern sways gently. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy breathing, creaking timbers, sloshing bilge water. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_57_generate_a_video_in_16_9",
         "narrationSegment": "quarters airless and stinking like the devil. Bishop Antonio de Guevara offered a warning that still echoed two centuries later: \"Dampness",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "57_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-58-1797366684987-58",
@@ -2581,12 +2593,14 @@
         "videoPrompt": "Clip 58: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The sailor keeps both hands firmly on the rail, breathes steadily and keeps his gaze on the sea. Grey waves roll and heave steadily, the flag ripples in the wind, the rigging ropes sway slightly, and grey clouds drift slowly. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of wind in the rigging, flapping flag, waves softly shifting against the hull, creaking masts. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_58_generate_a_video_in_16_9",
         "narrationSegment": "is harmful, and sailing is dangerous.\" In the July humidity of the Florida Strait, damp pantries quickly turned provisions moldy. Wooden",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "58_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-59-1797366684987-59",
@@ -2598,12 +2612,14 @@
         "videoPrompt": "Clip 59: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. Still pinching his nose with his left hand, the sailor slowly raises the wooden cup to his lips with the same right hand, takes a reluctant sip and slowly lowers it with the same right hand, grimacing. The lantern light flickers softly. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft swallowing, water sloshing inside the casks, creaking hold timbers. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_59_generate_a_video_in_16_9",
         "narrationSegment": "casks of drinking water turned stale and foul within weeks, forcing thirsty men to hold their noses just to swallow. Cattle, horses,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "59_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-60-1797366684988-60",
@@ -2615,12 +2631,14 @@
         "videoPrompt": "Clip 60: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms.; no new people appear. The cow slowly chews and flicks its ear, the horse shifts its weight and swishes its tail, and the hens peck gently at the straw inside the coop. A light breeze stirs a few bits of straw, and the sea moves gently beyond the rail. Object permanence, every object and animal keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft clucking, a cow's low breath, the horse snorting, creaking deck, wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_60_generate_a_video_in_16_9",
         "narrationSegment": "and poultry penned aboard to supply fresh meat for elite cabins added to the stench. Standard rations centered on hard ship's biscuit, often",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "60_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-61-1797366684988-61",
@@ -2632,14 +2650,16 @@
         "videoPrompt": "",
         "narrationSegment": "spoiled and boiled into a coarse gruel called mazamorra, paired with salted beef or pork, or salted cod and rice on Catholic fast days,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoSavedFileName": "61_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-62-1797366684988-62",
@@ -2651,12 +2671,14 @@
         "videoPrompt": "Clip 62: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The steward breathes calmly and looks down into the measuring cup, which he keeps in his right hand, slowly tilting it slightly to check the level. The lantern sways gently and its flame flickers. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking timbers, faint liquid slosh, muffled waves. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_62_generate_a_video_in_16_9",
         "narrationSegment": "plus small measures of wine, vinegar, and olive oil. With no fresh citrus in regular rations, long voyages invited scurvy, dysentery, and",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "62_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-63-1797366685008-63",
@@ -2668,12 +2690,14 @@
         "videoPrompt": "Clip 63: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The shipowner stands still, breathing slowly, his hands resting on the rail, and his gaze slowly settles on the anchored ships. The flags ripple gently, the harbor water ripples softly, and the anchored ships rock slightly. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle harbor water lapping, distant gulls, rigging creaks, light breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_63_generate_a_video_in_16_9",
         "narrationSegment": "fevers. Among those aboard were real figures whose choices in Havana sealed their fates. Wealthy shipowner Miguel de Lima y Melo sailed",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "63_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-64-1797366685008-64",
@@ -2685,12 +2709,14 @@
         "videoPrompt": "Clip 64: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The merchant breathes slowly and keeps studying the painting, tilting his head slightly, with his hands resting on the arms of the chair. The candle flame flickers softly, and the sea outside the windows moves gently. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft creaking of the cabin, gentle waves against the stern, faint candle crackle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_64_generate_a_video_in_16_9",
         "narrationSegment": "on his own store-hulk, the Urca de Lima. Don Pedro de Colarte y Douvers, Marquis of Pedroso, a Flemish-born merchant and art collector,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "64_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-65-1797366685009-65",
@@ -2702,12 +2728,14 @@
         "videoPrompt": "Clip 65: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The former governor stands still, breathing slowly, with the cane resting steadily in his right hand on the deck, and he slowly turns his head a little toward the shore with a thoughtful expression. The flag ripples gently, the rigging sways slightly, and the harbor water moves softly. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of light breeze, flag flutter, gentle water lapping, distant gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_65_generate_a_video_in_16_9",
         "narrationSegment": "traveled elsewhere in the convoy. And Don José de Zúñiga y la Cerda, former governor of Spanish Florida and Cartagena, made a different",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "65_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-66-1797366685009-66",
@@ -2719,12 +2747,14 @@
         "videoPrompt": "Clip 66: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The gentleman breathes slowly, his chest rising and falling gently, and his eyes move slowly toward the window. His hand stays resting on the trunk lid. The unlit lantern sways very slightly. Through the window the sea rises and falls softly, and the distant galleons rock gently in place. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking hull timbers, soft lapping water, faint distant wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_66_generate_a_video_in_16_9",
         "narrationSegment": "choice: he booked his cabin aboard the French frigate Grifón. [pausa: 1.5s] As the convoy threaded the Florida Strait, heavy cargo",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "66_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-67-1797366685010-67",
@@ -2736,12 +2766,14 @@
         "videoPrompt": "Clip 67: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms.; no new people appear. The heavy galleon rocks slowly and ponderously on gentle swells without changing position in the frame. Its reefed sails and the flag flutter softly in a light breeze. The distant ships bob gently in place. Small waves roll steadily across the water. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep hull creaks, water slapping against the planks, soft wind in the rigging. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_67_generate_a_video_in_16_9",
         "narrationSegment": "slowed the formation. Echeverz's deeply laden vessels lagged behind, forcing Ubilla's squadron to shorten sail again and again, costing at",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "67_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-68-1797366685010-68",
@@ -2753,12 +2785,14 @@
         "videoPrompt": "Clip 68: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The pilot breathes slowly and his gaze narrows. Both of his hands stay firmly on the rail the whole time. The hem of his coat stirs slightly in a light breeze. Long swells roll slowly across the water, and waves gently settles softly over the distant reefs. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking rail wood, distant surf on the reef, a soft breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_68_generate_a_video_in_16_9",
         "narrationSegment": "least an extra day along a reef-lined shore Spanish pilots dreaded. Then, on July 29, veteran seamen recognized the harbingers of a hurricane:",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "68_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-69-1797366685010-69",
@@ -2770,12 +2804,14 @@
         "videoPrompt": "Clip 69: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly two people; no new people appear. Both men breathe heavily in the heat. One of them slowly wipes his brow with the back of his own right hand and then returns it to the rail. A sudden brief gust ruffles their shirts and scarves, then fades away away. The long, oily swells roll slowly and heavily toward the ship. The coiled rope stays in place. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of a heavy, slow swell against the hull, a brief gust of wind, creaking timbers. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_69_generate_a_video_in_16_9",
         "narrationSegment": "long, oily swells rolling from the southeast, clammy stagnant heat, and erratic gusts. Only one captain read those swells and refused to stay in",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "69_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-70-1797366685011-70",
@@ -2787,8 +2823,8 @@
         "videoPrompt": "Clip 70: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly two people; no new people appear. The captain breathes steadily and keeps his gaze forward, and his coat flaps in the wind. The helmsman keeps both hands on the wheel, which stays almost still. The full sails ripple, the flag streams, and the deck rises and falls gently on the swell. The distant galleons rock slowly in place. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of strong wind in the sails, creaking rigging, the rushing wash of the bow. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_70_generate_a_video_in_16_9",
         "narrationSegment": "formation. [pausa: 2s] Aboard the faster, unburdened Grifón, Captain d'Aire broke away and tacked hard northeast into",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
@@ -2800,7 +2836,9 @@
         ],
         "archiveStatus": "none",
         "archiveUpdatedAt": 1797379063888,
-        "archiveCandidates": []
+        "archiveCandidates": [],
+        "videoSavedFileName": "70_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-71-1797366685011-71",
@@ -2812,12 +2850,14 @@
         "videoPrompt": "Clip 71: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms.; no new people appear. The frigate stays in the same place in the frame, pitching gently over long ocean waves. Its sails stay full and ripple slightly, and the flag streams in the wind. The waves roll steadily with soft white crests, and the clouds drift slowly. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of open ocean wind, rolling waves, faint distant creaks. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_71_generate_a_video_in_16_9",
         "narrationSegment": "deeper water, clearing Florida's shallow reefs and carrying José de Zúñiga safely across the Atlantic. Grifón reached Brest, France,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "71_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-72-1797366685011-72",
@@ -2829,12 +2869,14 @@
         "videoPrompt": "Clip 72: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms.; no new people appear. The anchored frigate rocks very gently on calm water. The flag stirs lazily, small ripples move across the harbor, and the clouds drift slowly over the castle. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle harbor water lapping, distant seagulls, a soft breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_72_generate_a_video_in_16_9",
         "narrationSegment": "on August 31, 1715, its commander unaware that every Spanish ship behind him had been lost. Back in the strait, Ubilla fired signal",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "72_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-73-1797366685012-73",
@@ -2846,12 +2888,14 @@
         "videoPrompt": "Clip 73: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The gunner breathes steadily, keeps his hand on the rail and looks toward the other ships. The cannon smoke drifts slowly sideways and thins out. The dark clouds roll slowly overhead, the sea heaves, and the distant galleons rock in place. The cannon stays completely still. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of a fading distant cannon echo, rising wind, heavy swells against the hull. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_73_generate_a_video_in_16_9",
         "narrationSegment": "cannons ordering his captains to fight for deep water. It was already too late. By midday on July 30, storm clouds turned noon into",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "73_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-74-1797366685012-74",
@@ -2863,12 +2907,14 @@
         "videoPrompt": "Clip 74: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The officer keeps both hands locked on the rail, his body braced and swaying slightly with the ship, while rain beats on his coat. The lantern swings slightly on its fixed bracket as its flame flickers behind the glass. Heavy rain slants across the frame, the flag snaps in the wind, and dark waves heave behind the stern. Nobody falls and nothing flies away. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of howling wind, pounding rain, softly shifting waves, creaking stern timbers. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_74_generate_a_video_in_16_9",
         "narrationSegment": "night, and officers lit stern lanterns as wind drove blinding rain across the decks. Inside the pitching hulls, heavy chests,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "74_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-75-1797366685015-75",
@@ -2924,12 +2970,14 @@
         "videoPrompt": "Clip 77: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms.; no new people appear. The dark clouds churn and slowly close in further, and the thin band of light on the horizon narrows. The galleon heaves and rolls heavily in place on the huge waves, while spray blows off the crests and rain slants across the frame. The flag thrashes in the wind. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of roaring hurricane wind, softly shifting waves, driving rain, deep hull groans. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_77_generate_a_video_in_16_9",
         "narrationSegment": "\"The sun disappeared and the wind increased in velocity coming from the east and east northeast.\" In the early hours of July 31, trapped between the",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "77_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-78-1797366685016-78",
@@ -2941,12 +2989,14 @@
         "videoPrompt": "Clip 78: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms.; no new people appear. Huge breakers roll in and crash repeatedly over the reefs, sending up white water. The two galleons pitch and roll heavily in place, and their torn flags whip in the wind. The palmettos on shore bend in the gale, and rain sweeps across the scene. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of thundering surf on the reef, howling wind, lashing rain, straining timbers. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_78_generate_a_video_in_16_9",
         "narrationSegment": "Bahama Bank and Florida's lee shore, all eleven Spanish ships were hurled onto reefs and shoals along a corridor stretching from present-day",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "78_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-79-1797366685016-79",
@@ -2958,12 +3008,14 @@
         "videoPrompt": "Clip 79: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person; no new people appear. The captain slowly moves the quill across the page with the same right hand, writing a line, while his left hand rests flat on the table. He breathes slowly and wearily. The candle flame flickers softly. The quill never leaves his right hand. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of quill scratching on paper, faint candle flutter, distant waves, creaking timbers. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_79_generate_a_video_in_16_9",
         "narrationSegment": "Sebastian Inlet to Fort Pierce. The same captain recorded the outcome: \"Having then lost all of our masts, all of the ships were wrecked on the",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "79_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-80-1797366685017-80",
@@ -2975,12 +3027,14 @@
         "videoPrompt": "Clip 80: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms.; no new people appear. Gentle surf washes in and out around the scattered timbers without moving them. The torn sailcloth stirs slightly in the breeze, and the palmetto fronds sway. The clouds drift slowly. The grounded urca in the distance stays perfectly still. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft surf, a light wind, distant seabirds. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_80_generate_a_video_in_16_9",
         "narrationSegment": "shore, and with the exception of mine, broke to pieces.\" Ubilla's flagship, Nuestra Señora de la Regla, had its hull torn open in about 30 feet of",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "80_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-81-1797366685017-81",
@@ -2992,12 +3046,14 @@
         "videoPrompt": "Clip 81: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, seagrass strands sway gently back and forth in the current, fine sand drifts slowly just above the seafloor, the loose end of the rope stirs slightly, and soft light ripples from the moving surface play across the sand without any sparkle., no new people appear, no fish or creatures appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of muffled underwater rumble, soft current hiss, distant surf thump. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_81_generate_a_video_in_16_9",
         "narrationSegment": "water. More than 1,300 chests of silver went to the seafloor, and Captain-General Ubilla and over 200 people were lost. Around 100 died on the",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "81_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-82-1797366685017-82",
@@ -3009,12 +3065,14 @@
         "videoPrompt": "Clip 82: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, rain falls steadily at an angle, the flag and torn sail flutter in the wind, waves gently settles and foam around the grounded hull, and the general keeps both hands firmly on the rail, breathing heavily, his coat tails moving in the wind; he does not let go and does not move his feet. Exactly one person, no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of howling wind, heavy rain, softly shifting surf, creaking timbers, flapping canvas. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_82_generate_a_video_in_16_9",
         "narrationSegment": "Santo Cristo de San Román. Sources disagree on whether General Echeverz survived when his flagship, Nuestra Señora del Carmen, grounded",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "82_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-83-1797366685017-83",
@@ -3061,12 +3119,14 @@
         "videoPrompt": "Clip 84: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, gentle ripples move across the inlet water, the loose ropes sway slowly, the flag stirs in a light breeze, mangrove leaves tremble, and grey clouds drift slowly across the sky. The ship stays exactly in place., no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of lapping water, light wind, creaking hull, distant seabirds. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_84_generate_a_video_in_16_9",
         "narrationSegment": "the outer reefs and drove largely intact into an inlet near Fort Pierce. Across the convoy, more than 1,000 people perished in the hurricane and its aftermath,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "84_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-85-1797366685018-85",
@@ -3078,12 +3138,14 @@
         "videoPrompt": "Clip 85: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, the three survivors sit still, breathing slowly and heavily, the woman's shawl stirs in the breeze, the sea oats sway, soft waves roll onto the sand and pull back, and the dawn light slowly brightens. Exactly three people, no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle surf, soft wind through dune grass, distant gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_85_generate_a_video_in_16_9",
         "narrationSegment": "with estimates ranging from roughly 700 to 1,500. At dawn, roughly 1,500 exhausted castaways had reached more than 40 miles of uninhabited dunes.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "85_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-86-1797366685019-86",
@@ -3122,12 +3184,14 @@
         "videoPrompt": "Clip 87: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, the palmetto fronds sway gently in a warm breeze, dappled shadows shift slightly on the sand, and both men breathe slowly; the sailor slowly wipes his brow with his own right hand and lowers it again. Exactly two people, no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of rustling palmetto fronds, buzzing insects, distant surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_87_generate_a_video_in_16_9",
         "narrationSegment": "rigging, and shattered casks. Without fresh water, food, or medicine, survivors sheltered in palmetto thickets behind",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "87_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-88-1797366685019-88",
@@ -3139,12 +3203,14 @@
         "videoPrompt": "Clip 88: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, the kneeling man slowly lowers the wooden bowl into the shallow well with the same right hand and keeps it there, the standing man slowly pulls the rope taut with both hands, the torn canvas ripples gently in the breeze, and both men breathe. Exactly two people, no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of flapping canvas, soft wind, trickle of water, distant surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_88_generate_a_video_in_16_9",
         "narrationSegment": "the dunes, dug shallow wells for brackish water, and built crude shelters from driftwood and torn canvas. Hunger, thirst, and",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "88_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-89-1797366685020-89",
@@ -3156,12 +3222,14 @@
         "videoPrompt": "Clip 89: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, the captain's right hand slowly moves the quill across the paper, writing, while his left hand rests flat on the page; the candle flame flickers softly, and he breathes calmly. The quill stays in the same right hand the whole time. Exactly one person, no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of quill scratching on paper, faint candle crackle, distant street sounds and crickets. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_89_generate_a_video_in_16_9",
         "narrationSegment": "illness claimed more lives. Writing from Havana that October, Miguel de Lima recalled: \"The heat of the sun was insufferable,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "89_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-90-1797366685020-90",
@@ -3173,12 +3241,14 @@
         "videoPrompt": "Clip 90: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, the tiny mosquitoes drift and hover around the man in the air, he slowly waves his own right hand near his face once and lowers it, he breathes heavily, the sawgrass sways slightly, and the marsh water ripples faintly. Exactly one person, no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of high-pitched mosquito whine, frogs, crickets, faint breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_90_generate_a_video_in_16_9",
         "narrationSegment": "and the number of mosquitoes was probably greater than the plague of Egypt.\" The ruined merchant admitted he lacked the funds even to",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "90_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-91-1797366685020-91",
@@ -3190,12 +3260,14 @@
         "videoPrompt": "Clip 91: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, the flag waves gently, the tent canvas ripples, the palm fronds sway, and the admiral stands still with his hands behind his back, breathing calmly, his coat tails stirring in the breeze. Exactly one person, no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of sea breeze, rustling palm fronds, flapping canvas, distant surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_91_generate_a_video_in_16_9",
         "narrationSegment": "get back home. Command fell to surviving Admiral Francisco Salmón, who set up headquarters at Palmar de Ays near present-day",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "91_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-92-1797366685021-92",
@@ -3207,12 +3279,14 @@
         "videoPrompt": "Clip 92: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, the boat bobs gently in place on the swell, the sail fills and slackens slightly in the wind, small waves pass along the hull, the helmsman keeps his right hand on the tiller, and the sailors breathe and sway with the boat. Exactly three people, no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of water slapping the hull, wind in the sail, creaking wood, distant gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_92_generate_a_video_in_16_9",
         "narrationSegment": "Sebastian Inlet. On August 4, he sent a boat north to alert the Florida governor in St. Augustine. Two days later, he dispatched",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "92_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-93-1797366685021-93",
@@ -3224,12 +3298,14 @@
         "videoPrompt": "Clip 93: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, the launch rises and falls gently on the open swell while staying in place in the frame, the sail ripples in the wind, the pilot keeps his right hand on the tiller and squints ahead, and the two crewmen breathe slowly with their eyes half closed. Exactly three people, no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of open-sea wind, water lapping the hull, creaking timbers, flapping sail. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_93_generate_a_video_in_16_9",
         "narrationSegment": "Ubilla's pilot and 18 men in an open launch some 360 miles south to Havana, a survival run that brought relief sloops, troops,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "93_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-94-1797366685022-94",
@@ -3241,12 +3317,14 @@
         "videoPrompt": "Clip 94: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, the three sloops rock gently at anchor in their fixed positions, the flags wave in the breeze, small waves roll onto the beach and pull back, and a few clouds drift slowly., no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle surf, light wind, creaking anchor cables, distant gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_94_generate_a_video_in_16_9",
         "narrationSegment": "and salvage gear roughly a month after the storm. [pausa: 1.5s] Spain immediately launched a massive recovery operation. While",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "94_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-95-1797366685022-95",
@@ -3258,12 +3336,14 @@
         "videoPrompt": "Clip 95: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Only small, simple motions, the soldier stands still holding the musket upright in both hands, breathing calmly; the diver stands at the waterline breathing deeply, his chest rising and falling, as small waves wash around his ankles; the palm thatch stirs in the breeze. Exactly two people, no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of lapping surf, sea breeze, rustling thatch, distant gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_95_generate_a_video_in_16_9",
         "narrationSegment": "soldiers guarded storehouses of salvaged chests, roughly 300 breath-hold divers, many of them Indigenous and enslaved Afro-Caribbean workers brought",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "95_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-96-1797366685022-96",
@@ -3275,12 +3355,14 @@
         "videoPrompt": "Clip 96: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly two people, and no new people appear. The front diver takes one slow, deep breath; his chest and shoulders rise and fill while both hands keep holding the stone firmly against his chest. The stone never leaves his hands. The second diver breathes calmly, and his hands rest on the coiled line in his lap. The launch rocks gently on small waves, the reef water ripples softly, and the mast stump stays fixed in place. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of water lapping against the hull, gentle wood creak, soft breeze, one deep inhale. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_96_generate_a_video_in_16_9",
         "narrationSegment": "from colonial ports, performed the most grueling work of the disaster. Without breathing gear, each diver gripped a heavy stone, drew one breath, and",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "96_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-97-1797366685022-97",
@@ -3292,14 +3374,16 @@
         "videoPrompt": "",
         "narrationSegment": "dropped 20 to 50 feet into churning reef water to gather loose coins and tie lines to submerged chests and cannons. Through their labor, Spanish officials",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoSavedFileName": "97_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-98-1797366685023-98",
@@ -3311,12 +3395,14 @@
         "videoPrompt": "Clip 98: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person, and no new people appear. The flames on the hull flicker steadily in place, and grey smoke drifts slowly up and away to the right. Small waves wash gently against the hull and onto the sand. The official stands still, breathing slowly, with his hands staying clasped behind his back. The flag stirs slightly in the breeze. The hull keeps its exact shape and does not collapse. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of crackling fire, wood hissing, gentle surf, light wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_98_generate_a_video_in_16_9",
         "narrationSegment": "recovered roughly 5 million pesos, and they burned exposed hulls like the Urca de Lima to the waterline to hide them from English freebooters. Yet",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "98_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-99-1797366685023-99",
@@ -3328,12 +3414,14 @@
         "videoPrompt": "Clip 99: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly two people, and no new people appear. The speaking merchant's lips move slightly as he leans in a little. The listener slowly raises his eyebrows and breathes in, and his hand stays resting on the barrel. The sloop bobs gently at its mooring lines, the lines sway slightly, and the harbour water ripples softly. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of water lapping at the pilings, rope creak, distant gulls, soft harbour murmur. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_99_generate_a_video_in_16_9",
         "narrationSegment": "word of millions in silver lying in shallow Florida water had already crossed the Caribbean. In November 1715, the news reached Port Royal, Jamaica.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "99_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-100-1797366685023-100",
@@ -3345,12 +3433,14 @@
         "videoPrompt": "Clip 100: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly two people, and no new people appear. The first merchant slowly slides his fingertip down a few lines of the ledger with the same hand, then stops. The second merchant, arms still folded, exhales and gives a slow, bitter shake of his head. Dust drifts in the bars of daylight. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint creak of a chair, soft rustle of paper, distant street noise, a breath exhaled. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_100_generate_a_video_in_16_9",
         "narrationSegment": "Britain and Spain were formally at peace, but Jamaican merchants and unemployed privateers resented Spanish patrols that had seized dozens of Jamaican",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "100_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-101-1797366685024-101",
@@ -3362,12 +3452,14 @@
         "videoPrompt": "Clip 101: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person, and no new people appear. The governor slowly moves the quill across the parchment with his right hand, writing his signature, and the quill stays in that same hand the whole time. His left hand rests flat on the desk, holding the parchment steady. He breathes calmly, and the candle flame flickers softly. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of quill scratching on parchment, faint candle flutter, quiet room tone, distant birds. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_101_generate_a_video_in_16_9",
         "narrationSegment": "vessels after the war. On November 21, Governor Hamilton issued privateering commissions, ostensibly to suppress piracy, including to Bermudian",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "101_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-102-1797366685024-102",
@@ -3379,12 +3471,14 @@
         "videoPrompt": "Clip 102: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly two people, and no new people appear. The governor's lips move slightly as he speaks quietly, and his half-smile widens a little. The merchant gives one slow, knowing nod, and his tricorne stays tucked under the same arm. The sheer curtains sway gently in the breeze, and the sloops in the distant harbour rock softly. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft breeze, curtain rustle, distant gulls, faint harbour sounds. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_102_generate_a_video_in_16_9",
         "narrationSegment": "shipowner Henry Jennings and Captain John Wills. Privately, Hamilton told a merchant that the wrecks were free for everybody. [pausa: 1.5s]",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "102_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-103-1797366685024-103",
@@ -3396,12 +3490,14 @@
         "videoPrompt": "Clip 103: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person, and no new people appear. The captain stands with both hands staying on the rail, breathing slowly, and his frown deepens slightly. The distant sloops rock gently on the harbour, and their loose canvas stirs in the breeze. The rigging ropes near the captain sway softly, and the water ripples. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of rigging creak, water lapping against the hull, distant voices across the harbour, wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_103_generate_a_video_in_16_9",
         "narrationSegment": "In Port Royal, Royal Navy Captain John Balchen of HMS Diamond watched discipline collapse as some 20 sloops fitted out for Florida",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "103_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-104-1797366685024-104",
@@ -3413,8 +3509,8 @@
         "videoPrompt": "Clip 104: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly one person, and no new people appear. The captain slowly writes a line with the quill in his right hand, and the quill stays in that same hand. He pauses, lets out a tired sigh, and his shoulders drop slightly. The candle flame flickers, the lantern light shifts subtly as the ship rocks gently, and the distant rowboat drifts slowly on the water. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of quill scratching, timber creak, water against the hull, a weary sigh. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_104_generate_a_video_in_16_9",
         "narrationSegment": "and his own sailors deserted. Jamaicans, he reported, were all mad to go a wrecking: \"For the generality of the Island think",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
@@ -3426,7 +3522,9 @@
         ],
         "archiveStatus": "none",
         "archiveUpdatedAt": 1797379231073,
-        "archiveCandidates": []
+        "archiveCandidates": [],
+        "videoSavedFileName": "104_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-105-1797366685025-105",
@@ -3438,12 +3536,14 @@
         "videoPrompt": "Clip 105: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly two people, and no new people appear. Both sailors lean on the rail, breathing calmly, while the coiled line stays on the same sailor's shoulder. One slowly turns his head toward the distant Spanish launch and then back to the water. The sloop rocks gently, the turquoise water ripples over the wreck shadow, and the distant flag stirs slightly. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of waves lapping, rigging creak, light wind, distant seabirds. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_105_generate_a_video_in_16_9",
         "narrationSegment": "they have right to fish upon the wrecks, although the Spaniards have not quitted them.\" In early January 1716—December 27, 1715, by the",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "105_gemini_4K.mp4",
+        "videoSavedAt": 1797423088448
       },
       {
         "id": "clip-106-1797366685025-106",
