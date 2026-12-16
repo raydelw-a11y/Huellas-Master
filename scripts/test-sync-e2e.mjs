@@ -1406,6 +1406,22 @@ function makeCtx(run) {
         { timeoutMs: 45000, intervalMs: 300, what: 'que no quede ningún push pendiente' }
       );
     },
+    /**
+     * The 4.5 s tick between two runs: the last two GitHub requests are its Contents calls. One run at a time
+     * (isCheckingGitHubDocsSha), so the pull a run started (legacy and compare merge the server's own push back) has
+     * read, merged and written before the next run's Contents call. GitHub quiet alone is not that: a 10 MB list keeps
+     * merging for seconds after its blob came (the rehearsal's real copy).
+     */
+    async waitTickIdle() {
+      const isContents = (r) => r.method === 'GET' && /\/contents\/data$/.test(r.path);
+      await ctx.waitFor(
+        () => {
+          const reqs = fake.requests();
+          return reqs.length >= 2 && isContents(reqs[reqs.length - 1]) && isContents(reqs[reqs.length - 2]);
+        },
+        { timeoutMs: 60000, intervalMs: 200, what: 'que el reloj de 4,5 s acabe la vuelta que empezó (dos consultas seguidas sin bajada)' }
+      );
+    },
 
     // ── CLI (scripts/docs.ts) ──
     async cli(args, { timeoutMs = 120000 } = {}) {
@@ -2965,19 +2981,34 @@ async function scLegacyRoutes(ctx, mode) {
   // pruebas-5: the rollback after a refused write. The up-front check reads the guard's cached health, so a file torn
   // after its last read passes it: the undelete is recorded, the closure's read degrades the guard and the write is
   // refused, so the tombstone must come back (503 «No se pudo guardar…», the doc still deleted, a later undelete works).
-  // Nothing may read the file between the tear and the undelete (no push pending, no request in between).
+  // Nothing may read or write the file between the tear and the undelete (no push pending, the tick between two runs,
+  // no request in between).
   const delC = await ctx.http('DELETE', `/api/documentaries/${enc(ids.c)}`);
   ctx.expect(delC.status === 200 && delC.json?.success === true, `borrar ${ids.c} otra vez: ${delC.status} ${truncate(delC.text)}`);
   let refused = null;
   let tornGood = '';
   for (let attempt = 1; attempt <= 3 && !refused; attempt++) {
     await ctx.waitPushIdle();
+    // The tick's pull of the server's own push (legacy and compare merge it back) reads the file, merges and writes it:
+    // with a 10 MB list it was still merging after GitHub went quiet, and its write put a good file over the tear
+    // (verification of 12/15/2026, real copy)
+    await ctx.waitTickIdle();
     tornGood = readText(paths.tracked);
     writeAtomic(paths.tracked, '[{ "id": "archivo de documentales cortado por el E2E tras su última lectura"');
     const r = await undelete(ids.c);
     if (r.status === 503 && r.json?.ok === false && r.json?.error === MSG_UNDELETE_NOT_SAVED) {
       refused = r;
       break;
+    }
+    if (r.status === 200 && r.json?.ok === true && r.json?.restored === true) {
+      // A writer that had read the file before the tear wrote it again before the undelete read it: the undelete read a
+      // good file and saved (the file is now its write, not put back). Deleted again and retried; a server that always
+      // saves over a torn file still fails below after 3 attempts.
+      ctx.expect(readJson(paths.tracked)?.some?.((d) => d?.id === ids.c), `recuperar respondió 200 con el archivo cortado y el archivo no tiene ${ids.c}`);
+      ctx.note(`intento ${attempt} de llegar a la vuelta atrás de recuperar: otra escritura del servidor tapó el archivo cortado antes de que recuperar lo leyera (200); se borra otra vez y se repite`);
+      const again = await ctx.http('DELETE', `/api/documentaries/${enc(ids.c)}`);
+      ctx.expect(again.status === 200 && again.json?.success === true, `borrar ${ids.c} para repetir: ${again.status} ${truncate(again.text)}`);
+      continue;
     }
     // Anything else: the file goes back first, so the scenario's final checks still read it
     writeAtomic(paths.tracked, tornGood);
