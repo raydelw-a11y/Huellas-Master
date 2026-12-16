@@ -468,7 +468,9 @@ export interface DocumentaryProject {
 
   // Etapa 10: Miniatura Oficial (Nano Banana 3)
   thumbnailOrientation?: 'HORIZONTAL_16X9' | 'VERTICAL_9X16';
-  thumbnailPsychVariant?: 'A' | 'B' | 'C';
+  thumbnailPsychVariant?: ThumbnailOptionId;
+  /** Prueba A/B de YouTube (hasta 3 parejas): cada miniatura elegida va con su título. */
+  abTestPairs?: ThumbnailAbTestPair[];
   thumbnailPsychTriggers?: ThumbnailPsychTriggerOption[];
   thumbnailTextOptions?: string[];
   thumbnailPrompt: string;
@@ -499,8 +501,27 @@ export interface DocumentaryProject {
   flowVideoEngine?: 'HYBRID_PEOPLE_OMNI_REST_LOWER' | 'VEO_3_1_LITE_LOWER_PRIORITY' | 'OMNI_1_1_FLASH';
 }
 
+/** Etapa 3: Gemini propone 6 miniaturas (A–F) y se escogen 3 para la prueba A/B de YouTube. */
+export type ThumbnailOptionId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+export const THUMBNAIL_OPTION_IDS: ThumbnailOptionId[] = ['A', 'B', 'C', 'D', 'E', 'F'];
+/** How many thumbnail + title pairs YouTube's A/B test takes. */
+export const AB_TEST_PAIR_COUNT = 3;
+export function normalizeThumbnailOptionId(raw: unknown): ThumbnailOptionId {
+  const u = String(raw ?? '').trim().toUpperCase();
+  const byNumber: Record<string, ThumbnailOptionId> = { '1': 'A', '2': 'B', '3': 'C', '4': 'D', '5': 'E', '6': 'F' };
+  if (byNumber[u]) return byNumber[u];
+  return (THUMBNAIL_OPTION_IDS as string[]).includes(u) ? (u as ThumbnailOptionId) : 'A';
+}
+
+export interface ThumbnailAbTestPair {
+  option: ThumbnailOptionId;
+  title: string;
+}
+
 export interface ThumbnailPsychTriggerOption {
-  id: 'A' | 'B' | 'C';
+  id: ThumbnailOptionId;
+  /** Gemini decided this option works better with no text on the image. */
+  noText?: boolean;
   title: string;
   description: string;
   prompt: string;

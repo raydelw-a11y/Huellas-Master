@@ -259,7 +259,8 @@ import {
   realArchiveIntervalMin,
   withNewerArchiveFields,
 } from './src/utils/archiveImages';
-import type { ArchiveImageCredit } from './src/types';
+import type { ArchiveImageCredit, ThumbnailOptionId } from './src/types';
+import { normalizeThumbnailOptionId } from './src/types';
 import {
   getHuellasStoreRoot,
   replyWithClientLocalAudio,
@@ -2628,7 +2629,7 @@ function mergeServerDocObjects(winner: any, other: any) {
       const ov = other[k];
       if (k === 'thumbnailPrompt') {
         const isBadThumb = (v: any) =>
-          /\((?:Tema Central|Arco Integral|Ruta Principal|Opci[oó]n\s*\d+|F[oó]rmula Exacta)[^)]*\)\s*:|—\s*(?:Recomendada|Arco hist[oó]rico completo|Escenario hist[oó]rico principal)|\[DISPARADOR_[ABC]\]|\bDESCRIPCI[OÓ]N\s*:|enigmatic forbidden historical detail or shadowy betrayal from this exact story/i.test(
+          /\((?:Tema Central|Arco Integral|Ruta Principal|Opci[oó]n\s*\d+|F[oó]rmula Exacta)[^)]*\)\s*:|—\s*(?:Recomendada|Arco hist[oó]rico completo|Escenario hist[oó]rico principal)|\[DISPARADOR_[A-F]\]|\bDESCRIPCI[OÓ]N\s*:|enigmatic forbidden historical detail or shadowy betrayal from this exact story/i.test(
             String(v || '')
           );
         const wClean = wv && !isBadThumb(wv) ? String(wv) : '';
@@ -15317,7 +15318,7 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
     }
     const docId = String(req.body?.docId || '').trim();
     const rawOpt = String(req.body?.option || req.body?.optionLabel || 'A').trim().toUpperCase();
-    const opt: 'A' | 'B' | 'C' = rawOpt === 'B' ? 'B' : rawOpt === 'C' ? 'C' : 'A';
+    const opt: ThumbnailOptionId = normalizeThumbnailOptionId(rawOpt);
     const imageDataUrl = String(req.body?.imageDataUrl || '').trim();
     if (!imageDataUrl.startsWith('data:image/')) {
       res.status(400).json({ ok: false, error: 'Se requiere imageDataUrl en formato base64.' });
@@ -15399,6 +15400,19 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
         } catch {}
         savedPaths.push(targetFile);
         await keepThumbnailVersion(thumbsDir, name);
+        // YouTube's A/B test takes 3 thumbnails: each option (A–F) also keeps its own finished file, so the
+        // next capture does not replace it. An APFS clone: it takes no extra disk space.
+        try {
+          const optionFile = path.join(
+            thumbsDir,
+            `Miniatura_Opcion_${opt}_${isVerticalCapture ? '9x16' : '16x9'}.png`
+          );
+          try { if (fs.existsSync(optionFile)) fs.unlinkSync(optionFile); } catch {}
+          fs.copyFileSync(targetFile, optionFile, fs.constants.COPYFILE_FICLONE);
+          savedPaths.push(optionFile);
+        } catch (optionErr: any) {
+          console.warn(`[Thumbnail] No se pudo guardar la copia de la opción ${opt}: ${optionErr?.message || optionErr}`);
+        }
       }
     }
 
@@ -40506,7 +40520,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
           stageNumber === 5 &&
           (!Array.isArray(list[idx].thumbnailPsychTriggers) ||
             list[idx].thumbnailPsychTriggers.length === 0 ||
-            /\((?:Tema Central|Arco Integral|Ruta Principal|Opci[oó]n\s*\d+|F[oó]rmula Exacta)[^)]*\)\s*:|—\s*(?:Recomendada|Arco hist[oó]rico completo|Escenario hist[oó]rico principal)|\[DISPARADOR_[ABC]\]|\bDESCRIPCI[OÓ]N\s*:|enigmatic forbidden historical detail or shadowy betrayal from this exact story/i.test(
+            /\((?:Tema Central|Arco Integral|Ruta Principal|Opci[oó]n\s*\d+|F[oó]rmula Exacta)[^)]*\)\s*:|—\s*(?:Recomendada|Arco hist[oó]rico completo|Escenario hist[oó]rico principal)|\[DISPARADOR_[A-F]\]|\bDESCRIPCI[OÓ]N\s*:|enigmatic forbidden historical detail or shadowy betrayal from this exact story/i.test(
               String(existingVal || '')
             ));
         const isAlreadyFilled =
@@ -40579,16 +40593,20 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
 
         const sharedParsed = parseStage5TriggerBlocksShared(text);
         const parsedTriggers: Array<{
-          id: 'A' | 'B' | 'C';
+          id: ThumbnailOptionId;
           title: string;
           description: string;
           prompt: string;
           suggestedOverlay?: string;
+          noText?: boolean;
         }> = [];
         for (const blk of sharedParsed.blocks) {
+          // Gemini decides which options carry text; a text typed by the user always wins
           const triggerOverlay =
             userLockedOv && hasExistingUserOv
               ? existingUserOv
+              : blk.noText
+              ? ''
               : blk.suggestedOverlay || (hasExistingUserOv ? existingUserOv : '');
           const normalizedPrompt = blk.rawPrompt
             ? cleanAndNormalizeStage5ThumbnailPrompt(
@@ -40603,24 +40621,23 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
               title: blk.title,
               description: blk.description,
               prompt: normalizedPrompt,
-              ...(blk.suggestedOverlay ? { suggestedOverlay: blk.suggestedOverlay } : {}),
+              ...(blk.suggestedOverlay && !blk.noText ? { suggestedOverlay: blk.suggestedOverlay } : {}),
+              ...(blk.noText ? { noText: true } : {}),
             });
           }
         }
         parsedTriggers.sort((a, b) => a.id.localeCompare(b.id));
         if (parsedTriggers.length > 0) {
           extraPatch.thumbnailPsychTriggers = parsedTriggers;
-          const selVar: 'A' | 'B' | 'C' =
-            list[idx].thumbnailPsychVariant === 'B'
-              ? 'B'
-              : list[idx].thumbnailPsychVariant === 'C'
-              ? 'C'
-              : 'A';
+          const selVar: ThumbnailOptionId = normalizeThumbnailOptionId(list[idx].thumbnailPsychVariant);
           const chosen = parsedTriggers.find((t) => t.id === selVar) || parsedTriggers[0];
           const overlays = parsedTriggers
             .map((t) => t.suggestedOverlay)
             .filter((v): v is string => Boolean(v));
-          const resolvedActiveOverlay = existingWasAutoOption
+          const chosenHasNoText = Boolean(chosen.noText) && !(userLockedOv && hasExistingUserOv);
+          const resolvedActiveOverlay = chosenHasNoText
+            ? ''
+            : existingWasAutoOption
             ? chosen.suggestedOverlay || overlays[0] || existingUserOv
             : existingUserOv;
           extraPatch.thumbnailPsychVariant = chosen.id;

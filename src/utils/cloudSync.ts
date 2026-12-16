@@ -80,6 +80,8 @@ import {
   UNIVERSAL_SCREEN_TEXT_RULE,
   localizeStagePromptToEnglish,
   neutralizeScreenTextInPrompt,
+  THUMBNAIL_TEXT_HOOK_RULE,
+  THUMBNAIL_TEXT_PLACEHOLDER,
 } from './promptLanguage';
 import { fieldsOwnedByRecordedVoice } from './recordedVoiceGuard';
 import {
@@ -2219,7 +2221,7 @@ function mergeTwoDocumentaryObjects(
     const ov = (oNorm as any)[k];
     if (k === 'thumbnailPrompt') {
       const isBadThumb = (v: any) =>
-        /\((?:Tema Central|Arco Integral|Ruta Principal|Opci[oó]n\s*\d+|F[oó]rmula Exacta)[^)]*\)\s*:|—\s*(?:Recomendada|Arco hist[oó]rico completo|Escenario hist[oó]rico principal)|\[DISPARADOR_[ABC]\]|\bDESCRIPCI[OÓ]N\s*:|enigmatic forbidden historical detail or shadowy betrayal from this exact story/i.test(
+        /\((?:Tema Central|Arco Integral|Ruta Principal|Opci[oó]n\s*\d+|F[oó]rmula Exacta)[^)]*\)\s*:|—\s*(?:Recomendada|Arco hist[oó]rico completo|Escenario hist[oó]rico principal)|\[DISPARADOR_[A-F]\]|\bDESCRIPCI[OÓ]N\s*:|enigmatic forbidden historical detail or shadowy betrayal from this exact story/i.test(
           String(v || '')
         );
       const wClean = wv && !isBadThumb(wv) ? String(wv) : '';
@@ -4690,14 +4692,14 @@ ${COMPOSITE_CHARACTERS_NARRATION_RULE}
             .join(' / ')})`
       : '';
     const overlayInstructionBlock = hasUserOverlay
-      ? `Explicit user-locked on-screen text (MANDATORY to use these exact Spanish lines across all 3 options): ${
+      ? `Explicit user-locked on-screen text (MANDATORY to use these exact Spanish lines across all 6 options): ${
           overlayLines.length === 1
             ? `"${overlayLines[0]}"`
             : `${overlayLines.length} separate lines -> ${overlayLines
                 .map((l, idx) => `Line ${idx + 1}: "${l}"`)
                 .join(' / ')}`
         }`
-      : `On-screen text (TEXTO_PANTALLA): Propose 3 DISTINCT Curiosity-Gap hooks in UPPERCASE SPANISH (one unique hook for A, a different one for B, and a different one for C; 2 to 4 words across 1 or 2 lines separated by " / ", specific to THIS documentary and NEVER repeating the video title).`;
+      : `On-screen text (TEXTO_PANTALLA): text is NOT mandatory. YOU decide, option by option, whether that thumbnail carries text: write a hook ONLY when it adds a question the image alone does not raise, and write exactly NONE when the image is stronger with no text (of the 6 options, at least 2 must be NONE and at least 2 must carry text). When an option carries text: ${THUMBNAIL_TEXT_HOOK_RULE}`;
     const refsContext = Array.isArray(doc.references)
       ? doc.references
           .slice(0, 6)
@@ -4738,23 +4740,23 @@ ${clipsContext}
 Active Orientation: ${isThumbHorizontal ? 'HORIZONTAL (16:9)' : 'VERTICAL (9:16)'}
 ${overlayInstructionBlock}
 
-MANDATORY TASK — 3 DYNAMIC NEUROPSYCHOLOGICAL CLICK TRIGGERS TAILORED TO THIS VIDEO + THEIR 3 PROMPTS 100% IN ENGLISH:
-Design 3 distinct Neuropsychological Click Trigger options ([DISPARADOR_A], [DISPARADOR_B], [DISPARADOR_C]) crafted 100% custom for the real story of THIS documentary.
+MANDATORY TASK — 6 DYNAMIC NEUROPSYCHOLOGICAL CLICK TRIGGERS TAILORED TO THIS VIDEO + THEIR 6 PROMPTS 100% IN ENGLISH (the producer picks 3 of the 6 for YouTube's thumbnail A/B test, so all 6 must be strong and clearly different):
+Design 6 distinct Neuropsychological Click Trigger options ([DISPARADOR_A] to [DISPARADOR_F]) crafted 100% custom for the real story of THIS documentary.
 Strictly FORBIDDEN to use generic fixed labels like "Face + Shock (13ms)", "Curiosity Gap", or "Scale + Danger". Each TITULO and DESCRIPCION (in Spanish for our producer UI) must name the concrete historical moment, physical trigger object, real setting, or exact twist of THIS specific video.
 
-FIRST, read the real script above and find the 3 strongest UNANSWERED QUESTIONS of THIS story (a mystery, a contradiction, a danger, a decision, a hidden detail, a "how was this even possible?"). Each thumbnail must make the viewer ask one of those questions WITHOUT giving the answer: the image shows the question, the video answers it.
+FIRST, read the real script above and find the 6 strongest UNANSWERED QUESTIONS of THIS story (a mystery, a contradiction, a danger, a decision, a hidden detail, a "how was this even possible?"). Each thumbnail must make the viewer ask one of those questions WITHOUT giving the answer: the image shows the question, the video answers it.
 
 Then apply the 5 CTR neuropsychology laws:
-1. 13-MILLISECOND VISUAL PROCESSING (ZERO VISUAL CLUTTER): Ultra-clean composition of maximum 3 visual elements (1 dominant focal subject taken from the story + at most 1 supporting element + the hook overlay text), instantly readable on mobile.
-2. A DIFFERENT VISUAL APPROACH FOR EACH OPTION, CHOSEN FROM THE STORY (NOT A FIXED FORMULA): A, B, and C must each use a DIFFERENT approach from this list, picking the ones that best fit THIS documentary:
+1. 13-MILLISECOND VISUAL PROCESSING (ZERO VISUAL CLUTTER): Ultra-clean composition of maximum 3 visual elements (1 dominant focal subject taken from the story + at most 1 supporting element + the hook overlay text, when that option carries text), instantly readable on mobile.
+2. A DIFFERENT VISUAL APPROACH FOR EACH OPTION, CHOSEN FROM THE STORY (NOT A FIXED FORMULA): each of the 6 options (A to F) must use a DIFFERENT approach from this list, in the order that best fits THIS documentary:
    • THE KEY OBJECT / EVIDENCE: the story's decisive physical object (a document, tool, wound, map, relic, machine part) in dramatic macro close-up, with a hint of something wrong or unexplained about it.
    • SCALE & DANGER: a person tiny against something enormous or deadly from the story (height, fire, sea, crowd, machine, collapse), seen from a vertiginous or low angle.
    • THE MOMENT BEFORE: the instant just before the decisive event of the story, frozen in tension, so the viewer needs to know what happens next.
    • REACTION TO THE UNSEEN: a character reacting with real emotion to something just OFF-FRAME or half-hidden in the shadows (their gaze goes to the story element, NEVER to the camera).
    • CONTRAST / CONTRADICTION: two things from the story that should not coexist (luxury and misery, before and after, the hero and the victim) split across the frame.
    • THE HIDDEN DETAIL: a wide real setting from the story where one small revealing detail (a figure, a mark, a light, an open door) is placed where the eye lands first.
-   UNBREAKABLE: no person may look into the camera lens (FORBIDDEN: "eye contact", "looking at the camera", "staring into the lens", "facing the viewer"); at most ONE of the 3 options may use a human face as the dominant element, and if it does, the face must react to the story element inside the scene. The 3 options must look clearly different from each other at first glance (different subject, framing, and setting).
-3. CURIOSITY GAP: Each of the 3 options must depict a distinct concrete physical scene, period prop, and historical setting from THIS documentary (FORBIDDEN to write vague phrases like "shadowy betrayal" or "enigmatic forbidden historical detail"). The image raises the question; the on-screen hook sharpens it; neither reveals the answer.
+   UNBREAKABLE: no person may look into the camera lens (FORBIDDEN: "eye contact", "looking at the camera", "staring into the lens", "facing the viewer"); at most TWO of the 6 options may use a human face as the dominant element, and if they do, the face must react to the story element inside the scene. The 6 options must look clearly different from each other at first glance (different subject, framing, and setting).
+3. CURIOSITY GAP: Each of the 6 options must depict a distinct concrete physical scene, period prop, and historical setting from THIS documentary (FORBIDDEN to write vague phrases like "shadowy betrayal" or "enigmatic forbidden historical detail"). The image raises the question; the on-screen hook (when there is one) sharpens it; neither reveals the answer.
 4. COLOR PSYCHOLOGY & HIGH CONTRAST: Dramatic but NATURAL chiaroscuro: a warm key light that really exists in the scene (fire, oil lamp, candle, a window, low sun) on the focal subject against deep real shadows, adapted to the real light of the story's setting. FORBIDDEN: neon, glowing, teal-and-orange or video-game color grading, and light with no source in the scene.
 5. UNBREAKABLE TECHNICAL RULES INSIDE EVERY "PROMPT:" (SINGLE LINE, 100% PURE ENGLISH — ZERO SPANISH PROSE):
    - 100% ENGLISH LANGUAGE: Inside "PROMPT:" it is STRICTLY FORBIDDEN to write Spanish prose or copy Spanish topic labels; the ONLY Spanish words allowed inside "PROMPT:" are the quoted on-screen text overlay and the brand logo sub-text "Huellas de la Humanidad".
@@ -4762,7 +4764,7 @@ Then apply the 5 CTR neuropsychology laws:
    - ${
      hasUserOverlay
        ? `Include verbatim: '${userOverlayEnglishClause}'`
-       : `Include that option's Spanish overlay text using verbatim: 'bold high-contrast cinematic documentary typography text overlay ${overlayPositionPhrase} reading "SINGLE LINE"' (or if TEXTO_PANTALLA has 2 lines separated by " / ", use: 'bold high-contrast cinematic documentary typography text overlay ${overlayPositionPhrase} stacked across 2 exact separate lines (Line 1: "FIRST" / Line 2: "SECOND")')`
+       : `Include that option's Spanish overlay text using verbatim: 'bold high-contrast cinematic documentary typography text overlay ${overlayPositionPhrase} reading "SINGLE LINE"' (or if TEXTO_PANTALLA has 2 lines separated by " / ", use: 'bold high-contrast cinematic documentary typography text overlay ${overlayPositionPhrase} stacked across 2 exact separate lines (Line 1: "FIRST" / Line 2: "SECOND")'); when that option's TEXTO_PANTALLA is NONE, write no overlay sentence at all and include instead verbatim: 'strictly no text overlay words anywhere on the image'`
    }
    - Include verbatim: '${HD_BADGE_EMPTY_CORNER_CLAUSE}' (our app stamps the official "${badgeLabel}" badge there afterwards)
    - Include verbatim: '${LOGO_EMPTY_CORNER_CLAUSE}' (our app stamps the official page logo there afterwards)
@@ -4770,24 +4772,16 @@ Then apply the 5 CTR neuropsychology laws:
    - PHOTOGRAPHIC REALISM (MANDATORY): describe the image as a real photograph taken on location (real camera, real lens, natural light from the scene's own sources, real textures), NEVER with words that pull toward a render ("epic", "hyper-detailed", "octane", "unreal", "concept art", "glowing").
    - End verbatim with: 'Shot as a real photograph, not a render: a genuine documentary film still captured on a full-frame cinema camera with a real 35mm lens, natural motivated light coming only from light sources inside the scene, real skin texture with pores and imperfections, real fabric weave, dust and weathered surfaces, subtle film grain, true-to-life muted colors, safe framing composition, 8k resolution, sharp focus, no modern objects. Strictly NOT a 3D render, NOT CGI, NOT a video game or Unreal Engine look, NOT digital painting or illustration, no plastic or waxy skin, no oversaturated colors, no HDR glow, no unintended floating text, no music.'
 
-STRICT DELIVERY FORMAT (output ONLY these 3 exact plain-text blocks WITHOUT ** asterisks around field labels and without greetings or closing remarks):
-[DISPARADOR_A]
-TITULO: Opción A: <Specific 3-to-7 word Spanish title based on a key moment/object of THIS documentary>
-DESCRIPCION: <1 to 2 Spanish sentences naming the visual approach used, the specific scene of THIS story, and the unanswered question it makes the viewer ask>
-TEXTO_PANTALLA: ${hasUserOverlay ? overlayLines.join(' / ') : '<2 TO 4 WORD UPPERCASE SPANISH HOOK (use " / " if 2 lines)>'}
-PROMPT: Thumbnail: Create an image in ${aspectPhrase} ...
-
-[DISPARADOR_B]
-TITULO: Opción B: <Second specific 3-to-7 word Spanish angle based on another real twist/scene of THIS documentary>
-DESCRIPCION: <1 to 2 Spanish sentences explaining this second visual approach (different from A) and the question it raises>
-TEXTO_PANTALLA: ${hasUserOverlay ? overlayLines.join(' / ') : '<SECOND 2 TO 4 WORD UPPERCASE SPANISH HOOK>'}
-PROMPT: Thumbnail: Create an image in ${aspectPhrase} ...
-
-[DISPARADOR_C]
-TITULO: Opción C: <Third specific 3-to-7 word Spanish angle based on another real revelation/scene of THIS documentary>
-DESCRIPCION: <1 to 2 Spanish sentences explaining this third visual approach (different from A and B) and the question it raises>
-TEXTO_PANTALLA: ${hasUserOverlay ? overlayLines.join(' / ') : '<THIRD 2 TO 4 WORD UPPERCASE SPANISH HOOK>'}
-PROMPT: Thumbnail: Create an image in ${aspectPhrase} ...`;
+STRICT DELIVERY FORMAT (output ONLY these 6 exact plain-text blocks, [DISPARADOR_A] to [DISPARADOR_F], WITHOUT ** asterisks around field labels and without greetings or closing remarks):
+${(['A', 'B', 'C', 'D', 'E', 'F'] as const)
+  .map(
+    (letter) => `[DISPARADOR_${letter}]
+TITULO: Opción ${letter}: <Specific 3-to-7 word Spanish title based on a key moment/object of THIS documentary (a different one in each option)>
+DESCRIPCION: <1 to 2 Spanish sentences naming the visual approach used (different in each option), the specific scene of THIS story, and the unanswered question it makes the viewer ask>
+TEXTO_PANTALLA: ${hasUserOverlay ? overlayLines.join(' / ') : THUMBNAIL_TEXT_PLACEHOLDER}
+PROMPT: Thumbnail: Create an image in ${aspectPhrase} ...`
+  )
+  .join('\n\n')}`;
   } else if (stageNumber === 6) {
     const isRefVertical = isVerticalProductionDoc(doc);
     const refAspect = isRefVertical ? '9:16 vertical aspect ratio' : '16:9 horizontal aspect ratio';
@@ -5417,13 +5411,13 @@ Documentary Topic: ${doc.topic || doc.title} (${doc.historicalTime || ''}, ${doc
 Confirmed Final Duration: ${resolvedFinalDuration11}
 Thumbnail Overlay Text: "${doc.thumbnailTextOverlay || ''}"
 Clip 1 Opening Hook (Clip 1 lasts ${clip2StartSec}s; voiceover enters at second ${voiceEntrySec}): "${doc.clip1Line2Hook || ''}"
-REAL Documentary Script (ABSOLUTE PRIORITY — base all 5 titles 100% on the real story narrated here):
+REAL Documentary Script (ABSOLUTE PRIORITY — base all 6 titles 100% on the real story narrated here):
 """
 ${(doc.voiceoverScript || doc.sectionsStructure || '').slice(0, 2400)}
 """
 
-CRITICAL OUTPUT LANGUAGE REQUIREMENT: Write all 5 video title options 100% in SPANISH.
-MANDATORY TASK: Generate EXACTLY 5 HIGH-CTR SPANISH VIDEO TITLE OPTIONS that are ULTRA-SPECIFIC, SUGGESTIVE, MAGNETIC, and faithful to the central story of the script.
+CRITICAL OUTPUT LANGUAGE REQUIREMENT: Write all 6 video title options 100% in SPANISH.
+MANDATORY TASK: Generate EXACTLY 6 HIGH-CTR SPANISH VIDEO TITLE OPTIONS that are ULTRA-SPECIFIC, SUGGESTIVE, MAGNETIC, and faithful to the central story of the script. The producer picks 3 of the 6 for YouTube's title A/B test (each paired with a different thumbnail), so the 6 must take clearly DIFFERENT angles (a different hook, protagonist, object or question each), never six rewordings of one idea.
 
 UNBREAKABLE RULES:
 1. FORBIDDEN VAGUE OR GENERIC TITLES: Never output abstract or poetic titles that hide what concrete story the documentary tells.
@@ -5431,7 +5425,7 @@ UNBREAKABLE RULES:
 3. NO VERBATIM REPETITION: Do not repeat word-for-word the Thumbnail Overlay ("${doc.thumbnailTextOverlay || ''}") or Clip 1 Text ("${doc.clip1Line2Hook || ''}").
 4. ${titleSuffixRule11}
 5. HARD YOUTUBE LIMIT: each complete title line (INCLUDING the suffix) MUST be 100 characters or fewer counting spaces — YouTube rejects longer titles. Aim for 70-95 characters.
-6. DELIVERY FORMAT: Output ONLY the 5 Spanish titles, one per line (5 lines total), with NO numbering ("1.", "Option 1:"), NO bullets, NO quotes, and NO intro or closing text.`;
+6. DELIVERY FORMAT: Output ONLY the 6 Spanish titles, one per line (6 lines total), with NO numbering ("1.", "Option 1:"), NO bullets, NO quotes, and NO intro or closing text.`;
     }
   }
 

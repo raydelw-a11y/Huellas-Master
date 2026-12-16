@@ -42,23 +42,28 @@ const applyRules = (text: string, rules: Rule[]): string =>
 // 1. Universal on-screen text (new documentaries, any language)
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Etapa 3 order: what a thumbnail hook is when the option carries text (classic documentaries, in Spanish). */
+export const THUMBNAIL_TEXT_HOOK_RULE =
+  'a DISTINCT Curiosity-Gap hook in UPPERCASE SPANISH (a different one in each option; 2 to 4 words across 1 or 2 lines separated by " / ", specific to THIS documentary and NEVER repeating the video title).';
+/** Placeholder of the TEXTO_PANTALLA field in the delivery format of the Etapa 3 order. */
+export const THUMBNAIL_TEXT_PLACEHOLDER =
+  '<2 TO 4 WORD UPPERCASE SPANISH HOOK (use " / " if 2 lines), or exactly NONE when this option carries no text>';
+
 const NEUTRAL_THUMBNAIL_RULES: Rule[] = [
   [
-    /On-screen text \(TEXTO_PANTALLA\): Propose 3 DISTINCT Curiosity-Gap hooks in UPPERCASE SPANISH \(one unique hook for A, a different one for B, and a different one for C; 2 to 4 words across 1 or 2 lines separated by " \/ ", specific to THIS documentary and NEVER repeating the video title\)\./,
-    `On-screen text (TEXTO_PANTALLA): Propose 3 DISTINCT UNIVERSAL hooks in UPPERCASE (one for A, a different one for B, and a different one for C; 1 to 3 tokens across 1 or 2 lines separated by " / ", specific to THIS documentary and NEVER the video title). UNIVERSAL means ${UNIVERSAL_SCREEN_TEXT_RULE} (e.g., "1928", "2 996", "TITANIC / 1912", "$0").`,
+    THUMBNAIL_TEXT_HOOK_RULE,
+    `a DISTINCT UNIVERSAL hook in UPPERCASE (a different one in each option; 1 to 4 tokens across 1 or 2 lines separated by " / ", specific to THIS documentary and NEVER the video title). UNIVERSAL means ${UNIVERSAL_SCREEN_TEXT_RULE}. It must be understood by a viewer of ANY language AND still raise a question by itself: NEVER a bare number or a bare percentage (a lone "2 500?" or "96% → 0%" tells nobody what it counts). Tie every figure to a proper name, a year or a symbol that says what it is about (e.g., "FLORIDA 1715 → ?", "TITANIC / 1912 ?", "$14 000 000 → $0", "HAVANA → ✗"). If no universal text does that for an option, that option is NONE.`,
   ],
-  ['MANDATORY to use these exact Spanish lines across all 3 options', 'MANDATORY to use these exact lines across all 3 options'],
+  ['MANDATORY to use these exact Spanish lines across all 6 options', 'MANDATORY to use these exact lines across all 6 options'],
   [
     'the ONLY Spanish words allowed inside "PROMPT:" are the quoted on-screen text overlay and the brand logo sub-text "Huellas de la Humanidad".',
     'the ONLY written text allowed inside "PROMPT:" is the quoted universal on-screen overlay (numbers, years, proper names or acronyms) and the brand logo sub-text "Huellas de la Humanidad".',
   ],
   ["Include that option's Spanish overlay text using verbatim:", "Include that option's universal overlay text using verbatim:"],
   [
-    '<2 TO 4 WORD UPPERCASE SPANISH HOOK (use " / " if 2 lines)>',
-    '<UNIVERSAL UPPERCASE TEXT: numbers, years, proper names or acronyms only, 1 to 3 tokens (use " / " if 2 lines)>',
+    THUMBNAIL_TEXT_PLACEHOLDER,
+    '<UNIVERSAL UPPERCASE TEXT: a figure tied to a proper name, year or symbol, 1 to 4 tokens (use " / " if 2 lines), or exactly NONE when this option carries no text>',
   ],
-  ['<SECOND 2 TO 4 WORD UPPERCASE SPANISH HOOK>', '<SECOND UNIVERSAL UPPERCASE TEXT (numbers, years, proper names or acronyms)>'],
-  ['<THIRD 2 TO 4 WORD UPPERCASE SPANISH HOOK>', '<THIRD UNIVERSAL UPPERCASE TEXT (numbers, years, proper names or acronyms)>'],
 ];
 
 const TRADE_ICON_LIST =
@@ -313,7 +318,7 @@ const ENGLISH_RULES: Rule[] = [
   ['comma-separated Spanish tags', 'comma-separated English tags'],
   ['high-search-volume Spanish keywords', 'high-search-volume English keywords'],
   ['HIGH-CTR SPANISH VIDEO TITLE OPTIONS', 'HIGH-CTR ENGLISH VIDEO TITLE OPTIONS'],
-  ['Output ONLY the 5 Spanish titles', 'Output ONLY the 5 English titles'],
+  ['Output ONLY the 6 Spanish titles', 'Output ONLY the 6 English titles'],
 
   // --- Channel slogan, last: any remaining Spanish slogan in the template -----------------------------------------
   [CHANNEL_SLOGAN.es, CHANNEL_SLOGAN.en],

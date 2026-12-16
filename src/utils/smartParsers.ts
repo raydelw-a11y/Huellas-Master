@@ -9,6 +9,8 @@ import {
   DEFAULT_OPERATIONAL_HEADER,
   sanitizeOperationalHeader,
   isClipDiscardOverridden,
+  ThumbnailOptionId,
+  normalizeThumbnailOptionId,
 } from '../types';
 import { formatMMSS } from './formatTime';
 import { isTwoShotClipText } from './shotCatalogue';
@@ -7290,7 +7292,9 @@ export function autoAssignPeriodicStaticBrollClips(
 }
 
 export interface ParsedStage5TriggerRawBlock {
-  id: 'A' | 'B' | 'C';
+  id: ThumbnailOptionId;
+  /** TEXTO_PANTALLA said this option carries no text ("NONE", "SIN TEXTO"…). */
+  noText?: boolean;
   title: string;
   description: string;
   rawPrompt: string;
@@ -7311,11 +7315,11 @@ export function parseStage5TriggerBlocksShared(rawText: string): {
     .replace(/^```(?:text|markdown|plaintext)?\s*\n?/i, '')
     .replace(/\n?```\s*$/i, '')
     .replace(
-      /\s+\|\s+(?=(?:[-•*# \t]|\d+[.)][ \t]*)*(?:\[?[ \t]*(?:DISPARADOR|OPCI[OÓ]N|OPTION|TRIGGER)[_\s\-]*(?:[ABC]|[123])\b|T[IÍ]TULO\b|TITLE\b|DESCRIPCI[OÓ]N\b|DESCRIPTION\b|EXPLICACI[OÓ]N\b|TEXTO[_\s]*(?:EN[_\s]*)?PANTALLA\b|SCREEN[_\s]*TEXT\b|OVERLAY\b|PROMPT\b))/gi,
+      /\s+\|\s+(?=(?:[-•*# \t]|\d+[.)][ \t]*)*(?:\[?[ \t]*(?:DISPARADOR|OPCI[OÓ]N|OPTION|TRIGGER)[_\s\-]*(?:[A-F]|[1-6])\b|T[IÍ]TULO\b|TITLE\b|DESCRIPCI[OÓ]N\b|DESCRIPTION\b|EXPLICACI[OÓ]N\b|TEXTO[_\s]*(?:EN[_\s]*)?PANTALLA\b|SCREEN[_\s]*TEXT\b|OVERLAY\b|PROMPT\b))/gi,
       '\n'
     )
     // Ensure DOM-concatenated paragraphs from Gemini (`...no music.[DISPARADOR_B] TITULO: ... DESCRIPCION: ...`) always split cleanly onto new lines
-    .replace(/([^\n])(\[\s*(?:DISPARADOR|OPCI[OÓ]N|OPTION|TRIGGER)[_\s\-]*[ABC123]\s*\])/gi, '$1\n$2')
+    .replace(/([^\n])(\[\s*(?:DISPARADOR|OPCI[OÓ]N|OPTION|TRIGGER)[_\s\-]*[A-F1-6]\s*\])/gi, '$1\n$2')
     .replace(
       /([^\n])\s+((?:\*+\s*)?(?:T[IÍ]TULO|TITLE|DESCRIPCI[OÓ]N|DESCRIPTION|EXPLICACI[OÓ]N|TEXTO[_\s]*(?:EN[_\s]*)?PANTALLA|SCREEN[_\s]*TEXT|OVERLAY(?:[_\s]*TEXT)?|(?:IMAGE[ \t]+)?PROMPT(?:[ \t]+(?:T[EÉ]CNICO|EN[ \t]+INGL[EÉ]S|VISUAL))?)(?:\s*\*+)?\s*:)/gi,
       '$1\n$2'
@@ -7326,18 +7330,13 @@ export function parseStage5TriggerBlocksShared(rawText: string): {
     return { blocks: [], directEnglishCandidate: '' };
   }
 
-  const mapTokenToId = (tok: string): 'A' | 'B' | 'C' => {
-    const u = String(tok || '').trim().toUpperCase();
-    if (u === 'B' || u === '2') return 'B';
-    if (u === 'C' || u === '3') return 'C';
-    return 'A';
-  };
+  const mapTokenToId = (tok: string): ThumbnailOptionId => normalizeThumbnailOptionId(tok);
 
   const headerLineRegex =
-    /(?:^|\n)[ \t]*(?:[-•*# \t]|\d+[.)][ \t]*)*\[?[ \t]*(?:DISPARADOR|OPCI[OÓ]N|OPTION|TRIGGER)(?:[ \t]+NEUROPSICOL[OÓ]GICO)?[_\s\-]*([ABC123])\b[ \t]*\]?(?:[ \t]*\*+)?(?:[ \t]*[:\-—–][ \t]*([^\n]*))?/gi;
+    /(?:^|\n)[ \t]*(?:[-•*# \t]|\d+[.)][ \t]*)*\[?[ \t]*(?:DISPARADOR|OPCI[OÓ]N|OPTION|TRIGGER)(?:[ \t]+NEUROPSICOL[OÓ]GICO)?[_\s\-]*([A-F1-6])\b[ \t]*\]?(?:[ \t]*\*+)?(?:[ \t]*[:\-—–][ \t]*([^\n]*))?/gi;
 
   const headerHits: Array<{
-    id: 'A' | 'B' | 'C';
+    id: ThumbnailOptionId;
     inlineTitle: string;
     startIdx: number;
     bodyStartIdx: number;
@@ -7385,7 +7384,7 @@ export function parseStage5TriggerBlocksShared(rawText: string): {
     );
 
     const rawTitleCandidate = stripFieldMd(titleMatch?.[1] || cur.inlineTitle || '')
-      .replace(/^(?:opci[oó]n|option|disparador|trigger)\s*[abc123]\s*[:\-—–.]?\s*/i, '')
+      .replace(/^(?:opci[oó]n|option|disparador|trigger)\s*[a-f1-6]\s*[:\-—–.]?\s*/i, '')
       .trim();
     const safeTitleCore = sanitizeBrandSafeEditorialText(rawTitleCandidate);
     const cleanTitle = safeTitleCore
@@ -7396,7 +7395,10 @@ export function parseStage5TriggerBlocksShared(rawText: string): {
       stripFieldMd(descMatch?.[1] || '').replace(/\s+/g, ' ')
     );
 
-    const rawOverlayStr = stripFieldMd(overlayMatch?.[1] || '');
+    const rawOverlayField = stripFieldMd(overlayMatch?.[1] || '');
+    // Gemini decides which options carry text: "NONE" / "SIN TEXTO" means a thumbnail with no text at all
+    const noText = /^[<\[(]?\s*(?:none|no\s+text|sin\s+texto|ninguno|n\/a|—|-)\s*[>\])]?\.?$/i.test(rawOverlayField);
+    const rawOverlayStr = noText ? '' : rawOverlayField;
     let suggestedOverlay = rawOverlayStr
       .split(/\s*(?:\/|\||\\n)\s*/)
       .map((s) =>
@@ -7431,7 +7433,7 @@ export function parseStage5TriggerBlocksShared(rawText: string): {
       )
       .trim();
 
-    if (!suggestedOverlay) {
+    if (!suggestedOverlay && !noText) {
       suggestedOverlay = extractOverlayFromStage5PromptText(trimmedPromptCandidate);
     }
 
@@ -7444,6 +7446,7 @@ export function parseStage5TriggerBlocksShared(rawText: string): {
         description: cleanDesc,
         rawPrompt,
         suggestedOverlay,
+        ...(noText ? { noText: true } : {}),
       });
     }
   }

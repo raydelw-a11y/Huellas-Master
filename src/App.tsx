@@ -108,6 +108,11 @@ import {
   TTSRecord,
   TTSSegmentTiming,
   ThumbnailPsychTriggerOption,
+  ThumbnailOptionId,
+  ThumbnailAbTestPair,
+  THUMBNAIL_OPTION_IDS,
+  AB_TEST_PAIR_COUNT,
+  normalizeThumbnailOptionId,
   BrollCameraMotion,
   isClipDiscardOverridden,
   getEffectiveClipDiscardedFileName,
@@ -325,7 +330,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '01:06 PM - 12/16/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:24 PM - 12/16/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -585,6 +590,20 @@ function isSameClipVideoFile(a?: string | null, b?: string | null): boolean {
 
 /** YouTube rechaza títulos de más de 100 caracteres: recorta el gancho (no el sufijo) por una frontera natural. */
 const YOUTUBE_TITLE_MAX_CHARS = 100;
+/** The title options Gemini delivered in Etapa 9 (up to 6; 3 of them go to YouTube's A/B test). */
+function getStage9TitleOptions(doc?: DocumentaryProject | null): string[] {
+  return String(doc?.promptConfig?.STAGE9_TITLE_OPTIONS || '')
+    .split(/\r?\n/)
+    .map((l) =>
+      l
+        .replace(/^\s*(?:(?:Opci[oó]n|Option)\s*\d+\s*[:.-]?|\d+\s*[.)-]|[-•*])\s*/i, '')
+        .replace(/^["«“]+|["»”]+$/g, '')
+        .trim()
+    )
+    .filter((l) => l.length >= 18)
+    .slice(0, 6);
+}
+
 function fitYoutubeTitle(title: string): string {
   const t = String(title || '').replace(/\s+/g, ' ').trim();
   if (t.length <= YOUTUBE_TITLE_MAX_CHARS) return t;
@@ -1028,7 +1047,7 @@ function isCorruptedThumbnailPrompt(raw?: string | null): boolean {
   return (
     /\((?:Tema Central|Arco Integral|Ruta Principal|Opci[oó]n\s*\d+|F[oó]rmula Exacta)[^)]*\)\s*:/i.test(s) ||
     /—\s*(?:Recomendada|Arco hist[oó]rico completo|Escenario hist[oó]rico principal)/i.test(s) ||
-    /\[DISPARADOR_[ABC]\]|\bDESCRIPCI[OÓ]N\s*:|\bTEXTO[_\s]*PANTALLA\s*:/i.test(s) ||
+    /\[DISPARADOR_[A-F]\]|\bDESCRIPCI[OÓ]N\s*:|\bTEXTO[_\s]*PANTALLA\s*:/i.test(s) ||
     /enigmatic forbidden historical detail or shadowy betrayal from this exact story/i.test(s)
   );
 }
@@ -1067,7 +1086,14 @@ function extractCleanEnglishThumbnailSceneFromDoc(doc?: DocumentaryProject | nul
 
 // Text-free thumbnail chosen for this documentary: one image that serves every language
 function isThumbnailNoTextDoc(doc?: DocumentaryProject | null): boolean {
-  return doc?.promptConfig?.THUMBNAIL_NO_TEXT === 'SI';
+  if (doc?.promptConfig?.THUMBNAIL_NO_TEXT === 'SI') return true;
+  // Gemini decides which of the 6 options carry text: the selected one may be an option with no text
+  // (a text typed by the user always wins)
+  if (doc?.promptConfig?.THUMBNAIL_OVERLAY_USER_LOCKED === 'SI') return false;
+  const selected = (doc?.thumbnailPsychTriggers || []).find(
+    (t) => t.id === normalizeThumbnailOptionId(doc?.thumbnailPsychVariant)
+  );
+  return Boolean(selected?.noText);
 }
 
 function buildOrUpdateThumbnailPrompt(
@@ -1143,19 +1169,27 @@ function parseStage5TriggersAndPrompts(
       !triggers.some((t) => t.id === blk.id)
     ) {
       // Store each trigger with its own suggestedOverlay by default so selecting A, B, or C brings its matching hook cleanly
-      const triggerOwnOverlay = blk.suggestedOverlay || (hasUserOverlay ? userOverlayText : '');
+      const userLockedOverlay = doc?.promptConfig?.THUMBNAIL_OVERLAY_USER_LOCKED === 'SI' && hasUserOverlay;
+      const optionNoText = Boolean(blk.noText) && !userLockedOverlay;
+      const triggerOwnOverlay = optionNoText
+        ? ''
+        : blk.suggestedOverlay || (hasUserOverlay ? userOverlayText : '');
+      // The previous options are left out: each new prompt keeps or drops its text by its own option
+      const docWithoutOldOptions = doc ? ({ ...doc, thumbnailPsychTriggers: [] } as DocumentaryProject) : doc;
       const normalizedPrompt = buildOrUpdateThumbnailPrompt(
         blk.rawPrompt,
         orientation,
         triggerOwnOverlay,
-        doc
+        docWithoutOldOptions,
+        optionNoText
       );
       triggers.push({
         id: blk.id,
         title: blk.title,
         description: blk.description,
         prompt: normalizedPrompt,
-        ...(blk.suggestedOverlay ? { suggestedOverlay: blk.suggestedOverlay } : {}),
+        ...(blk.suggestedOverlay && !blk.noText ? { suggestedOverlay: blk.suggestedOverlay } : {}),
+        ...(blk.noText ? { noText: true } : {}),
       });
     }
   }
@@ -1191,13 +1225,22 @@ function getDefaultCuriosityGapHooks(doc?: DocumentaryProject | null): string[] 
 }
 
 function buildPsychologicalThumbnailVariantPrompt(
-  variant: 'A' | 'B' | 'C',
+  variant: ThumbnailOptionId,
   orientation: 'HORIZONTAL_16X9' | 'VERTICAL_9X16',
   overlayText: string,
   doc?: DocumentaryProject | null
 ): string {
   const dynamicTrigger = (doc?.thumbnailPsychTriggers || []).find((t) => t.id === variant);
   if (dynamicTrigger && dynamicTrigger.prompt && !isCorruptedThumbnailPrompt(dynamicTrigger.prompt)) {
+    if (dynamicTrigger.noText && doc?.promptConfig?.THUMBNAIL_OVERLAY_USER_LOCKED !== 'SI') {
+      return buildOrUpdateThumbnailPrompt(
+        dynamicTrigger.prompt,
+        orientation,
+        '',
+        { ...(doc as DocumentaryProject), thumbnailPsychVariant: variant },
+        true
+      );
+    }
     const effectiveOverlay =
       parseThumbnailOverlayLines(overlayText).length > 0
         ? overlayText
@@ -4280,7 +4323,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   >({});
   const [thumbnailPsychAuditing, setThumbnailPsychAuditing] = useState<boolean>(false);
   const [thumbnailGeneratingOption, setThumbnailGeneratingOption] = useState<
-    'A' | 'B' | 'C' | null
+    ThumbnailOptionId | null
   >(null);
   // Global Official Logo shared across ALL documentaries (uploaded once)
   const [officialLogoUrl, setOfficialLogoUrl] = useState<string>(() => {
@@ -6792,30 +6835,32 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           curDoc
         );
         if (parsedStage5.triggers.length > 0) {
-          const desiredVariant: 'A' | 'B' | 'C' =
-            curDoc.thumbnailPsychVariant === 'B'
-              ? 'B'
-              : curDoc.thumbnailPsychVariant === 'C'
-              ? 'C'
-              : 'A';
+          const desiredVariant = normalizeThumbnailOptionId(curDoc.thumbnailPsychVariant);
           const selectedTrigger =
             parsedStage5.triggers.find((t) => t.id === desiredVariant) || parsedStage5.triggers[0];
           const suggestedList = parsedStage5.triggers
             .map((t) => (t.suggestedOverlay || '').trim())
             .filter(Boolean);
-          const resolvedOverlay =
-            explicitOverlay ||
-            selectedTrigger.suggestedOverlay ||
-            suggestedList[0] ||
-            curDoc.thumbnailTextOverlay ||
-            '';
+          const selectedHasNoText = Boolean(selectedTrigger.noText) && !isUserLocked;
+          const resolvedOverlay = selectedHasNoText
+            ? ''
+            : explicitOverlay ||
+              selectedTrigger.suggestedOverlay ||
+              suggestedList[0] ||
+              curDoc.thumbnailTextOverlay ||
+              '';
           patch.thumbnailPsychTriggers = parsedStage5.triggers;
           patch.thumbnailPsychVariant = selectedTrigger.id;
           patch.thumbnailPrompt = buildOrUpdateThumbnailPrompt(
             selectedTrigger.prompt,
             curOrientation,
             resolvedOverlay,
-            curDoc
+            {
+              ...curDoc,
+              thumbnailPsychTriggers: parsedStage5.triggers,
+              thumbnailPsychVariant: selectedTrigger.id,
+            } as DocumentaryProject,
+            selectedHasNoText
           );
           // Once a text is chosen, Etapa 5 writes that same text in its three prompts: three equal texts are not
           // three options, so they never replace the real list of suggestions (and repeats are never stored).
@@ -14010,7 +14055,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
   // Audit a Thumbnail against the 5 Neuropsychological CTR Rules (0-100 Score, 100% Local — No API Call)
   const handleAuditThumbnailPsychology = async (
-    optionLabel: 'A' | 'B' | 'C' | 'OFICIAL' | 'HORIZONTAL' | 'VERTICAL' = 'A',
+    optionLabel: ThumbnailOptionId | 'OFICIAL' | 'HORIZONTAL' | 'VERTICAL' = 'A',
     imageDataUrl?: string
   ) => {
     const doc = activeDocRef.current || activeDoc;
@@ -14119,7 +14164,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       if (rawMap) {
         const parsed = JSON.parse(rawMap);
         if (parsed && typeof parsed === 'object') {
-          for (const k of ['A', 'B', 'C']) {
+          for (const k of THUMBNAIL_OPTION_IDS) {
             if (typeof parsed[k] === 'string' && parsed[k].startsWith('data:image/')) {
               syncedMap[k] = parsed[k];
             }
@@ -14220,7 +14265,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
   // ITEM 5: Send Stage 5 Prompt + Official Logo to Logged-In Gemini Web (Create image tool) & Auto-Import into Our Site + 03_Miniaturas Subfolder
   const handleSendThumbnailsToFlowAndCapture = async (
-    optionLabel?: 'A' | 'B' | 'C',
+    optionLabel?: ThumbnailOptionId,
     usePsychVariant: boolean = false
   ) => {
     if (!activeDoc) return;
@@ -14251,13 +14296,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       );
       return;
     }
-    const effectiveOptionLabel: 'A' | 'B' | 'C' =
-      optionLabel ||
-      (activeDoc.thumbnailPsychVariant === 'B'
-        ? 'B'
-        : activeDoc.thumbnailPsychVariant === 'C'
-        ? 'C'
-        : 'A');
+    const effectiveOptionLabel: ThumbnailOptionId =
+      optionLabel || normalizeThumbnailOptionId(activeDoc.thumbnailPsychVariant);
     const currentOrientation = getDefaultThumbnailOrientation(activeDoc);
     const isUserLockedOv = activeDoc.promptConfig?.THUMBNAIL_OVERLAY_USER_LOCKED === 'SI';
     const hasTypedLines = parseThumbnailOverlayLines(activeDoc.thumbnailTextOverlay || '').length > 0;
@@ -14265,13 +14305,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       (t) => t.id === effectiveOptionLabel
     );
     const fallbackHooks = getDefaultCuriosityGapHooks(activeDoc);
-    const effectiveOverlay = isThumbnailNoTextDoc(activeDoc)
+    const effectiveOverlay = isThumbnailNoTextDoc({ ...activeDoc, thumbnailPsychVariant: effectiveOptionLabel })
       ? ''
       : isUserLockedOv && hasTypedLines
         ? activeDoc.thumbnailTextOverlay
         : matchedDynamicTrigger?.suggestedOverlay ||
           (hasTypedLines ? activeDoc.thumbnailTextOverlay : '') ||
-          fallbackHooks[effectiveOptionLabel === 'B' ? 1 : effectiveOptionLabel === 'C' ? 2 : 0] ||
+          fallbackHooks[THUMBNAIL_OPTION_IDS.indexOf(effectiveOptionLabel)] ||
           fallbackHooks[0] ||
           '';
 
@@ -15506,7 +15546,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
         if (msg.mediaType === 'THUMBNAILS') {
           const rawOpt = String(msg.optionLabel || msg.option || 'A').trim().toUpperCase();
-          const opt: 'A' | 'B' | 'C' = rawOpt === 'B' ? 'B' : rawOpt === 'C' ? 'C' : 'A';
+          const opt = normalizeThumbnailOptionId(rawOpt);
           const isSameThumbDoc = !msg.docId || !currentDoc || msg.docId === currentDoc.id;
           if (currentDoc && isSameThumbDoc && nextAttempt <= 3) {
             const rawThumb = String(msg.prompt || currentDoc.thumbnailPrompt || '');
@@ -15666,8 +15706,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           return;
         }
         const rawCapOpt = String(msg.option || msg.optionLabel || 'A').trim().toUpperCase();
-        const opt: 'A' | 'B' | 'C' =
-          rawCapOpt === 'B' ? 'B' : rawCapOpt === 'C' ? 'C' : 'A';
+        const opt = normalizeThumbnailOptionId(rawCapOpt);
         const rawCapturedDataUrl = msg.imageDataUrl || msg.imageUrl || '';
         // Every thumbnail gets the official logo (top-left) and the HD (9:16) / 8K (16:9) badge (top-right)
         // A recapture says which orientation it was asked for; a normal capture uses the documentary's
@@ -16153,12 +16192,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         ? {
             ...enrichedCurrentDoc,
             thumbnailOrientation: orientationForThumb,
-            thumbnailPsychVariant:
-              enrichedCurrentDoc.thumbnailPsychVariant === 'B'
-                ? ('B' as const)
-                : enrichedCurrentDoc.thumbnailPsychVariant === 'C'
-                ? ('C' as const)
-                : ('A' as const),
+            thumbnailPsychVariant: normalizeThumbnailOptionId(enrichedCurrentDoc.thumbnailPsychVariant),
             thumbnailTextOverlay: workingOverlay,
           }
         : stageNum === 8
@@ -16745,7 +16779,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     if (!curDoc || !rawDataUrl.startsWith('data:image/')) return;
     const isVert = orientation === 'vertical';
     const rawVariant = String(curDoc.thumbnailPsychVariant || 'A').toUpperCase();
-    const opt: 'A' | 'B' | 'C' = rawVariant === 'B' ? 'B' : rawVariant === 'C' ? 'C' : 'A';
+    const opt = normalizeThumbnailOptionId(rawVariant);
     const stamped = await stampBrandMarksOnThumbnail(rawDataUrl, orientation, officialLogoUrl);
     if (!stamped || stamped === rawDataUrl) {
       setBridgeStatusType('ERROR');
@@ -16861,7 +16895,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       return;
     }
     const rawVariant = String(curDoc.thumbnailPsychVariant || 'A').toUpperCase();
-    const opt: 'A' | 'B' | 'C' = rawVariant === 'B' ? 'B' : rawVariant === 'C' ? 'C' : 'A';
+    const opt = normalizeThumbnailOptionId(rawVariant);
     if (curDoc.thumbnailOrientation !== slot) updateActiveDoc({ thumbnailOrientation: slot });
     setThumbFinalizing(slot === 'VERTICAL_9X16' ? 'vertical' : 'horizontal');
     setBridgeStatusType('WORKING');
@@ -16874,6 +16908,26 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       optionLabel: opt,
       orientation: slot,
     } as any);
+  };
+
+  // Prueba A/B de YouTube: up to 3 pairs, each chosen thumbnail option (A–F) with its own title.
+  // An empty option removes the title's pair; an empty title removes the option's pair.
+  const setAbTestPair = (option: ThumbnailOptionId | '', title: string) => {
+    if (!activeDoc) return;
+    const cleanTitle = String(title || '').trim();
+    const kept = (activeDoc.abTestPairs || []).filter(
+      (p) => p && p.option !== option && (!cleanTitle || String(p.title || '').trim() !== cleanTitle)
+    );
+    if (option && cleanTitle && kept.length >= AB_TEST_PAIR_COUNT) {
+      alert(
+        `La prueba A/B de YouTube admite ${AB_TEST_PAIR_COUNT} parejas. Quita una antes de añadir otra.`
+      );
+      return;
+    }
+    const next: ThumbnailAbTestPair[] =
+      option && cleanTitle ? [...kept, { option, title: cleanTitle }] : kept;
+    next.sort((a, b) => a.option.localeCompare(b.option));
+    updateActiveDoc({ abTestPairs: next }, { allowClearFields: ['abTestPairs'], source: 'ab-test-pairs' });
   };
 
   const handleGenerateThumbnailTextOptions = async () => {
@@ -23322,12 +23376,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             {activeStage === 5 && (() => {
               const currentOrientation = getDefaultThumbnailOrientation(activeDoc);
               const dynamicTriggers = activeDoc.thumbnailPsychTriggers || [];
-              const selectedPsychVariant: 'A' | 'B' | 'C' =
-                activeDoc.thumbnailPsychVariant === 'B'
-                  ? 'B'
-                  : activeDoc.thumbnailPsychVariant === 'C'
-                  ? 'C'
-                  : 'A';
+              const selectedPsychVariant = normalizeThumbnailOptionId(activeDoc.thumbnailPsychVariant);
               const overlayLineCount = parseThumbnailOverlayLines(
                 activeDoc.thumbnailTextOverlay || ''
               ).length;
@@ -23368,9 +23417,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 });
               };
 
-              const handleSelectThumbnailPsychVariant = (newVariant: 'A' | 'B' | 'C') => {
+              const handleSelectThumbnailPsychVariant = (newVariant: ThumbnailOptionId) => {
                 const matched = dynamicTriggers.find((t) => t.id === newVariant);
-                const variantIdx = newVariant === 'B' ? 1 : newVariant === 'C' ? 2 : 0;
+                const variantIdx = THUMBNAIL_OPTION_IDS.indexOf(newVariant);
+                // The prompt follows the option being selected (it may be one Gemini left without text)
+                const docWithNewVariant = { ...activeDoc, thumbnailPsychVariant: newVariant } as DocumentaryProject;
                 const variantSuggestedOverlay = (
                   matched?.suggestedOverlay ||
                   (activeDoc.thumbnailTextOptions || [])[variantIdx] ||
@@ -23400,20 +23451,22 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       matched.prompt,
                       currentOrientation,
                       effectiveOverlay,
-                      activeDoc
+                      docWithNewVariant
                     )
                   : cleanExisting
                   ? buildOrUpdateThumbnailPrompt(
                       cleanExisting,
                       currentOrientation,
                       effectiveOverlay,
-                      activeDoc
+                      docWithNewVariant
                     )
                   : '';
                 updateActiveDoc({
                   thumbnailPsychVariant: newVariant,
                   thumbnailOrientation: currentOrientation,
-                  ...(effectiveOverlay ? { thumbnailTextOverlay: effectiveOverlay } : {}),
+                  ...(effectiveOverlay && !isThumbnailNoTextDoc(docWithNewVariant)
+                    ? { thumbnailTextOverlay: effectiveOverlay }
+                    : {}),
                   thumbnailPrompt: built,
                 });
               };
@@ -23557,7 +23610,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
                               : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40'
                           }`}
-                          title="Generar los 3 disparadores neuropsicológicos del clic y el prompt técnico en inglés con Gemini"
+                          title="Generar los 6 disparadores neuropsicológicos del clic (para escoger 3 en la prueba A/B) y el prompt técnico en inglés con Gemini"
                         >
                           <Wand2 className="w-3.5 h-3.5" />
                           {aiGenerating
@@ -23842,16 +23895,16 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               handleSendStageToGeminiWeb(5);
                             }}
                             className="px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/40 text-indigo-200 text-[11px] font-extrabold cursor-pointer transition-all disabled:opacity-50"
-                            title="Generar o regenerar en Gemini Web los 3 disparadores neuropsicológicos a medida de este documental"
+                            title="Generar o regenerar en Gemini Web los 6 disparadores neuropsicológicos a medida de este documental (se escogen 3 para la prueba A/B)"
                           >
                             {dynamicTriggers.length > 0
-                              ? '🔄 Regenerar 3 Disparadores'
-                              : '⚡ Generar 3 Disparadores Ahora'}
+                              ? '🔄 Regenerar 6 Disparadores'
+                              : '⚡ Generar 6 Disparadores Ahora'}
                           </button>
                         </div>
                       </div>
                       {dynamicTriggers.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
                           {dynamicTriggers.map((item) => {
                             const isSelectedTrigger = selectedPsychVariant === item.id;
                             return (
@@ -23878,6 +23931,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                 <p className="text-[10px] text-slate-300 leading-snug">
                                   {item.description}
                                 </p>
+                                <span className="text-[10px] font-bold text-slate-400">
+                                  {item.noText
+                                    ? '🚫 Sin texto (lo decidió Gemini)'
+                                    : item.suggestedOverlay
+                                    ? `Texto: ${item.suggestedOverlay.replace(/\n/g, ' / ')}`
+                                    : ''}
+                                </span>
                               </button>
                             );
                           })}
@@ -23886,12 +23946,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         <div className="rounded-xl border border-indigo-500/30 bg-slate-900/70 p-3.5 flex items-center gap-3">
                           <div className="w-5 h-5 rounded-full border-2 border-amber-400 border-t-transparent animate-spin shrink-0" />
                           <p className="text-[11px] text-amber-200 font-semibold leading-snug">
-                            Generando en Gemini Web los 3 disparadores neuropsicológicos exclusivos para «{activeDoc.title || activeDoc.topic}» junto con el prompt...
+                            Generando en Gemini Web los 6 disparadores neuropsicológicos exclusivos para «{activeDoc.title || activeDoc.topic}» junto con el prompt...
                           </p>
                         </div>
                       ) : (
                         <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/50 p-3 text-[11px] text-slate-400 leading-snug">
-                          Los 3 disparadores neuropsicológicos nunca están fijados: se generan a medida para «<strong className="text-amber-300">{activeDoc.title || activeDoc.topic}</strong>» junto con el prompt al pulsar <strong className="text-amber-300">&quot;Generar Prompt con Gemini&quot;</strong>.
+                          Los 6 disparadores neuropsicológicos nunca están fijados: se generan a medida para «<strong className="text-amber-300">{activeDoc.title || activeDoc.topic}</strong>» junto con el prompt al pulsar <strong className="text-amber-300">&quot;Generar Prompt con Gemini&quot;</strong>.
                         </div>
                       )}
                     </div>
@@ -24443,7 +24503,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               {currentOrientation === 'VERTICAL_9X16' ? 'Vertical 9:16' : 'Horizontal 16:9'}):
                             </span>
                             <div className="grid grid-cols-3 gap-2">
-                              {(['A', 'B', 'C'] as const).map((opt) => {
+                              {THUMBNAIL_OPTION_IDS.map((opt) => {
                                 const url = capturedThumbnailsMap[opt];
                                 const audit = thumbnailPsychAudits[opt];
                                 if (!url) return null;
@@ -24528,6 +24588,89 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             </div>
                           </div>
                         )}
+
+                        {/* Prueba A/B de YouTube: 3 parejas miniatura + título */}
+                        {(() => {
+                          const abPairs = (activeDoc.abTestPairs || []).filter((p) => p && p.option && p.title);
+                          const abTitleOptions = getStage9TitleOptions(activeDoc).map((t) => fitYoutubeTitle(t));
+                          const capturedOptions = THUMBNAIL_OPTION_IDS.filter((opt) => capturedThumbnailsMap[opt]);
+                          if (capturedOptions.length === 0 && abPairs.length === 0) return null;
+                          const sizeSuffix = currentOrientation === 'VERTICAL_9X16' ? '9x16' : '16x9';
+                          return (
+                            <div className="bg-slate-950 border border-amber-500/30 rounded-xl p-3 space-y-2">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-[11px] font-bold text-amber-300">
+                                  Prueba A/B de YouTube — {abPairs.length}/{AB_TEST_PAIR_COUNT} parejas (miniatura + título)
+                                </span>
+                                <span className="text-[10px] text-slate-400">
+                                  Cada miniatura se sube con su título
+                                </span>
+                              </div>
+                              {abTitleOptions.length === 0 && (
+                                <p className="text-[10px] text-slate-400">
+                                  Aún no hay títulos: pide las 6 opciones en la Etapa 9 («Metadata y Subida») y vuelve
+                                  aquí para emparejarlas.
+                                </p>
+                              )}
+                              <div className="space-y-1.5">
+                                {capturedOptions.map((opt) => {
+                                  const pair = abPairs.find((p) => p.option === opt);
+                                  const pairedTitle = pair ? pair.title : '';
+                                  const titleChoices =
+                                    pairedTitle && !abTitleOptions.includes(pairedTitle)
+                                      ? [pairedTitle, ...abTitleOptions]
+                                      : abTitleOptions;
+                                  return (
+                                    <div
+                                      key={opt}
+                                      className={`flex items-center gap-2 rounded-lg border p-1.5 ${
+                                        pair ? 'border-amber-400/60 bg-amber-500/10' : 'border-slate-800 bg-slate-900/60'
+                                      }`}
+                                    >
+                                      <img
+                                        src={capturedThumbnailsMap[opt]}
+                                        alt={`Opción ${opt}`}
+                                        className="w-20 aspect-video object-cover rounded shrink-0"
+                                      />
+                                      <div className="flex-1 min-w-0 space-y-1">
+                                        <div className="text-[10px] font-bold text-amber-200">
+                                          Opción {opt}{' '}
+                                          <span className="font-normal text-slate-400">
+                                            · 03_Miniaturas/Miniatura_Opcion_{opt}_{sizeSuffix}.png
+                                          </span>
+                                        </div>
+                                        <select
+                                          value={pairedTitle}
+                                          disabled={thumbsLocked}
+                                          onChange={(e) => setAbTestPair(opt, e.target.value)}
+                                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200"
+                                          title="Título que se sube junto a esta miniatura en la prueba A/B de YouTube"
+                                        >
+                                          <option value="">— No va en la prueba A/B —</option>
+                                          {titleChoices.map((t) => (
+                                            <option key={t} value={t}>
+                                              {t}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                      {pair && (
+                                        <button
+                                          type="button"
+                                          onClick={() => copyText(pair.title, `copy-ab-title-${opt}`)}
+                                          className="px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 bg-slate-800 hover:bg-slate-700 text-amber-200 border border-slate-700 cursor-pointer"
+                                          title="Copiar el título de esta pareja"
+                                        >
+                                          {copiedId === `copy-ab-title-${opt}` ? '✓ Copiado' : '📋 Título'}
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         {/* 5 Neuropsychological CTR Rules Scorecard */}
                         {(() => {
@@ -30188,16 +30331,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     `${(activeDoc.topic || activeDoc.title || 'Historia Oculta').replace(/^Video\s*\d+\s*/i, '').trim()}: La Verdadera Historia Detrás de los Registros de la Época (${activeDoc.historicalTime || 'Siglo XIX'}) | Documental Completo`,
                   ];
 
-              const savedTitleOptions = String(activeDoc.promptConfig?.STAGE9_TITLE_OPTIONS || '')
-                .split(/\r?\n/)
-                .map((l) =>
-                  l
-                    .replace(/^\s*(?:(?:Opci[oó]n|Option)\s*\d+\s*[:.-]?|\d+\s*[.)-]|[-•*])\s*/i, '')
-                    .replace(/^["«“]+|["»”]+$/g, '')
-                    .trim()
-                )
-                .filter((l) => l.length >= 18)
-                .slice(0, 6);
+              const savedTitleOptions = getStage9TitleOptions(activeDoc);
               const hasGeminiTitleOptions = savedTitleOptions.length > 0;
               const displayedTitleSuggestions = (
                 hasGeminiTitleOptions ? savedTitleOptions : defaultSpecificTitleSuggestions
@@ -30327,7 +30461,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         disabled={aiGenerating}
                         onClick={requestTitleOptions}
                         className="px-3.5 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 text-violet-200 border border-violet-500/40 font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                        title="Paso 1: pide a Gemini (modelo Neon) solo las 5 opciones de título. No genera nada más hasta que elijas uno."
+                        title="Paso 1: pide a Gemini (modelo Neon) solo las 6 opciones de título (3 van a la prueba A/B de YouTube). No genera nada más hasta que elijas uno."
                       >
                         🎯 Paso 1: Pedir 5 Opciones de Título
                       </button>
@@ -30413,6 +30547,24 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               <strong className="text-amber-400 mr-1.5">Opción {idx + 1}:</strong>
                               {sugTitle}
                             </span>
+                            {/* Prueba A/B de YouTube: the thumbnail option (A–F) that goes with this title */}
+                            <select
+                              value={(activeDoc.abTestPairs || []).find((p) => p && p.title === sugTitle)?.option || ''}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                e.stopPropagation();
+                                setAbTestPair(e.target.value ? normalizeThumbnailOptionId(e.target.value) : '', sugTitle);
+                              }}
+                              title="Miniatura de la Etapa 3 que se sube con este título en la prueba A/B de YouTube (3 parejas)"
+                              className="bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1 text-[11px] font-bold text-amber-200 shrink-0 cursor-pointer"
+                            >
+                              <option value="">A/B: —</option>
+                              {THUMBNAIL_OPTION_IDS.map((optId) => (
+                                <option key={optId} value={optId}>
+                                  A/B: Miniatura {optId}
+                                </option>
+                              ))}
+                            </select>
                             {/* Copies this option without making it the documentary's title (for YouTube's A/B test) */}
                             <button
                               type="button"
