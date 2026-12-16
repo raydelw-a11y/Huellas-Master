@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T22:08:25.811Z",
+    "updatedAt": "2026-12-16T22:09:38.927Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797458905811",
+      "PROMPTS_RESTORED_AT": "1797458978927",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]",
       "GANCHO_DURACION_SEG": "56",
       "FIELD_CLEARED_AT_rawSunoText": "0",
@@ -5590,7 +5590,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro - Brisk, swaggering low cello and rhythmic acoustic guitar strumming]\n[00:25 Warm Documentary Underscore Below Voice - Driving maritime pulse as Nassau swells into a pirate haven]\n[01:05 Time Passage Shift - Airy, warm piano and soft acoustic guitar bridging from 1719 to 1961 Florida]\n[01:45 Subtle Emotional Swell - Bright, curious chamber strings and warm bass for the Real Eight recovery and Carpet of Gold]\n[02:27 Gentle 3s Fade-Out Outro - Settling peacefully over Florida's protected underwater preserve]\n[End - 2:30]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, featuring rhythmic acoustic guitar, warm cello, light wooden frame drum transitioning to soft felt piano and lush modern documentary strings, 88 BPM, adventurous historical momentum shifting to modern coastal discovery.",
         "explanation": "Tras el silencio de 40 segundos (17:48 - 18:28), esta pista acompaña el auge pirata de Nasáu y evoluciona sonoramente hacia el siglo XX con la incorporación de piano suave para el hallazgo de 1961 y la creación de la reserva arqueológica; finaliza en 20:58 para dejar un último silencio de 33 segundos (20:58 - 21:31) sobre los misterios abiertos y las tormentas recientes.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_06_From_Pirate_Nassau_to_the_Treasure_Coast.mp3",
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1797448556432-7",
