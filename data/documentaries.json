@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T17:51:11.340Z",
+    "updatedAt": "2026-12-16T17:51:18.508Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797443471340",
+      "PROMPTS_RESTORED_AT": "1797443478508",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]"
     },
     "compiledMasterPrompt": "",
@@ -1990,8 +1990,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "32_Gemini_authentic_early_eighteenth_century_4K.mp4",
-        "videoSavedAt": 1797443471339,
-        "reviewedUpdatedAt": 1797443471339,
+        "videoSavedAt": 1797443478507,
+        "reviewedUpdatedAt": 1797443478507,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -2087,8 +2087,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "36_Gemini_narrow_fortified_harbor_channel_4K.mp4",
-        "videoSavedAt": 1797443471339,
-        "reviewedUpdatedAt": 1797443471339,
+        "videoSavedAt": 1797443478507,
+        "reviewedUpdatedAt": 1797443478507,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -3002,7 +3002,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "75_gemini_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-76-1797366685015-76",
@@ -3714,7 +3714,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "106_gemini_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-107-1797366685025-107",
@@ -3733,7 +3733,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "107_gemini_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-108-1797366685025-108",
@@ -3752,7 +3752,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "108_gemini_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-109-1797366685026-109",
@@ -3798,7 +3798,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "110_gemini_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-111-1797366685026-111",
@@ -3817,7 +3817,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "111_gemini_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-112-1797366685027-112",
@@ -3836,7 +3836,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "112_gemini_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-113-1797366685027-113",
@@ -3890,7 +3890,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "114_gemini_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-115-1797366685028-115",
@@ -3909,7 +3909,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "115_gemini_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-116-1797366685028-116",
@@ -3928,7 +3928,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "116_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-117-1797366685029-117",
@@ -3947,7 +3947,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "117_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-118-1797366685029-118",
@@ -3966,7 +3966,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "118_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-119-1797366685029-119",
@@ -3985,7 +3985,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "119_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-120-1797366685030-120",
@@ -4004,7 +4004,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "120_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-121-1797366685031-121",
@@ -4023,7 +4023,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "121_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-122-1797366685031-122",
@@ -4042,7 +4042,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "122_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-123-1797366685031-123",
@@ -4061,7 +4061,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "123_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-124-1797366685031-124",
@@ -4107,7 +4107,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "125_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-126-1797366685032-126",
@@ -4126,7 +4126,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "126_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-127-1797366685033-127",
@@ -4145,7 +4145,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "127_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-128-1797366685033-128",
@@ -4164,7 +4164,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "128_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-129-1797366685033-129",
@@ -4183,7 +4183,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "129_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-130-1797366685033-130",
@@ -4202,7 +4202,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "130_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-131-1797366685034-131",
@@ -4248,7 +4248,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "132_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-133-1797366685034-133",
@@ -4267,7 +4267,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "133_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-134-1797366685035-134",
@@ -4286,7 +4286,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "134_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-135-1797366685035-135",
@@ -4305,7 +4305,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "135_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-136-1797366685035-136",
@@ -4324,7 +4324,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "136_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-137-1797366685035-137",
@@ -4378,7 +4378,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "138_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoSavedAt": 1797443471339
+        "videoSavedAt": 1797443478507
       },
       {
         "id": "clip-139-1797366685036-139",
