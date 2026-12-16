@@ -1502,7 +1502,9 @@
         "videoSavedFileName": "11_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797399180303,
         "reviewedUpdatedAt": 1797399219253,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-12-1797366684974-12",
@@ -1898,7 +1900,9 @@
         "videoSavedFileName": "28_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797399180303,
         "reviewedUpdatedAt": 1797399223368,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-29-1797366684979-29",
@@ -2184,7 +2188,14 @@
         "reviewedUpdatedAt": 1797398537396,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "archiveSearchTerms": [
+          "Spanish galleon cross section engraving",
+          "18th century ship stern cabin engraving",
+          "galleon quarterdeck poop deck drawing"
+        ],
+        "archiveStatus": "pending",
+        "archiveUpdatedAt": 1797401159291
       },
       {
         "id": "clip-41-1797366684983-41",
@@ -2204,7 +2215,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "41_gemini_4K.mp4",
         "videoSavedAt": 1797399931758,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-42-1797366684983-42",
@@ -2224,7 +2237,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "42_gemini_4K.mp4",
         "videoSavedAt": 1797399973463,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-43-1797366684983-43",
@@ -2244,7 +2259,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "43_gemini_4K.mp4",
         "videoSavedAt": 1797399987419,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-44-1797366684983-44",
@@ -2264,7 +2281,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "44_gemini_4K.mp4",
         "videoSavedAt": 1797400015448,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-45-1797366684984-45",
@@ -2312,7 +2331,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "46_gemini_4K.mp4",
         "videoSavedAt": 1797400064447,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-47-1797366684984-47",
@@ -2332,7 +2353,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "47_gemini_4K.mp4",
         "videoSavedAt": 1797400079730,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-48-1797366684984-48",
@@ -2362,7 +2385,10 @@
         "archiveCandidates": [],
         "videoSavedFileName": "48_gemini_4K.mp4",
         "videoSavedAt": 1797400102923,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "previousVideoPrompt": "Clip 48: Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Exactly two people, and no new people appear. The first sailor slowly lifts the wooden spoon to his mouth with the same right hand and lowers it back toward the bowl, which stays in his left hand the whole time. The second sailor keeps the clay pipe in his right hand, draws on it gently and breathes out, and a thin wisp of smoke drifts upward and fades. The rigging sways slightly, and the sea moves gently. Object permanence: every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take: no cuts, no jump back, no restart. Ambient Foley: soft wooden spoon scrape, quiet breathing, creaking timbers, wind in the rigging, gentle waves. No music, no speech, no text. fix the name to Clip_48_generate_a_video_in_16_9",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-49-1797366684984-49",
@@ -2382,7 +2408,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "49_gemini_4K.mp4",
         "videoSavedAt": 1797400127459,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-50-1797366684985-50",
@@ -2402,7 +2430,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "50_gemini_4K.mp4",
         "videoSavedAt": 1797400142881,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-51-1797366684985-51",
@@ -3995,7 +4025,9 @@
         "videoSavedFileName": "139_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797399180303,
         "reviewedUpdatedAt": 1797399249578,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       }
     ],
     "capcutRawSrt": "",
