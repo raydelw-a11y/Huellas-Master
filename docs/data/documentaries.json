@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T22:09:38.927Z",
+    "updatedAt": "2026-12-16T22:10:41.312Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797458978927",
+      "PROMPTS_RESTORED_AT": "1797459041312",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]",
       "GANCHO_DURACION_SEG": "56",
       "FIELD_CLEARED_AT_rawSunoText": "0",
@@ -5605,7 +5605,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro - Warm solo cello and delicate Spanish classical guitar reprise]\n[00:20 Warm Documentary Underscore Below Voice - Expansive, dignified orchestral strings stripping away myth to reveal human truth]\n[00:55 Subtle Emotional Swell - Luminous, bittersweet full string harmony with soft felt piano as coins wash ashore]\n[01:27 Gentle 3s Fade-Out Outro - Long sustained warm major-minor cello and guitar chord fading into Atlantic silence]\n[End - 1:30]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, featuring solo Spanish classical guitar, warm solo cello, lush legato orchestral strings, and soft felt piano, 66 BPM, elegiac, dignified, and deeply reflective documentary finale.",
         "explanation": "Precedida por el último respiro sin música de 33 segundos (20:58 - 21:31), la pista final de exactamente 1:30 retoma la guitarra española y el chelo del inicio con un tono solemne y luminoso para cerrar la reflexión humana sobre los 2,500 viajeros de 1715 y despedir el documental con el lema del canal.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_07_Traces_Returned_by_the_Tide.mp3",
+        "musicEngine": "SUNO"
       }
     ],
     "thumbnailOrientation": "HORIZONTAL_16X9",
