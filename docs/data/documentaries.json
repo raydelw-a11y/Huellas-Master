@@ -1250,7 +1250,9 @@
         "videoSavedFileName": "01_gemini_4K.mp4",
         "videoSavedAt": 1797387685650,
         "reviewedUpdatedAt": 1797387830611,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-2-1797366684968-2",
@@ -1271,7 +1273,9 @@
         "videoSavedFileName": "02_gemini_4K.mp4",
         "videoSavedAt": 1797387685650,
         "reviewedUpdatedAt": 1797387863909,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-3-1797366684969-3",
@@ -1292,7 +1296,9 @@
         "videoSavedFileName": "03_gemini_4K.mp4",
         "videoSavedAt": 1797387685650,
         "reviewedUpdatedAt": 1797390269632,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-4-1797366684969-4",
@@ -1313,7 +1319,9 @@
         "videoSavedFileName": "04_gemini_4K.mp4",
         "videoSavedAt": 1797387685650,
         "reviewedUpdatedAt": 1797390292207,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-5-1797366684970-5",
@@ -1334,7 +1342,9 @@
         "videoSavedFileName": "05_gemini_4K.mp4",
         "videoSavedAt": 1797387685650,
         "reviewedUpdatedAt": 1797390312101,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-6-1797366684970-6",
@@ -1355,7 +1365,9 @@
         "videoSavedFileName": "06_gemini_4K.mp4",
         "videoSavedAt": 1797387685650,
         "reviewedUpdatedAt": 1797390327925,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-7-1797366684970-7",
@@ -1376,7 +1388,9 @@
         "videoSavedFileName": "07_gemini_4K.mp4",
         "videoSavedAt": 1797387685650,
         "videoAuditStatus": "approved",
-        "reviewedUpdatedAt": 1797390810069
+        "reviewedUpdatedAt": 1797390810069,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-8-1797366684970-8",
@@ -1409,7 +1423,9 @@
         "promptUpdatedAt": 1797390605576,
         "videoAuditStatus": "approved",
         "reviewedUpdatedAt": 1797390765389,
-        "videoDiscardOverriddenAt": 1797390605576
+        "videoDiscardOverriddenAt": 1797390605576,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-9-1797366684970-9",
@@ -1430,7 +1446,9 @@
         "videoSavedFileName": "09_gemini_4K.mp4",
         "videoSavedAt": 1797389405870,
         "reviewedUpdatedAt": 1797390522015,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-10-1797366684973-10",
@@ -1450,7 +1468,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "10_gemini_4K.mp4",
         "videoSavedAt": 1797389739412,
-        "videoAuditStatus": "approved"
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-11-1797366684974-11",
@@ -1462,9 +1482,9 @@
         "videoPrompt": "",
         "narrationSegment": "eleven deeply laden Spanish ships, accompanied by one detained French frigate, straight into peak hurricane season. [pausa: 1.5s]",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": true,
-        "videoReady": true,
-        "reviewedForEditor": true,
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
@@ -1477,10 +1497,7 @@
         ],
         "archiveStatus": "none",
         "archiveUpdatedAt": 1797378703497,
-        "archiveCandidates": [],
-        "videoSavedFileName": "11_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1797390831187,
-        "reviewedUpdatedAt": 1797390858080
+        "archiveCandidates": []
       },
       {
         "id": "clip-12-1797366684974-12",
@@ -3712,9 +3729,9 @@
         "videoPrompt": "",
         "narrationSegment": "trace. Here, we follow its trail.",
         "pauseNotes": "",
-        "imageReady": true,
-        "videoReady": true,
-        "reviewedForEditor": true,
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Falta el prompt de Imagen B-Roll para esta escena.",
@@ -3757,10 +3774,7 @@
           "width": 1690,
           "height": 814,
           "searchTerm": "New Providence Bahamas map 1700s"
-        },
-        "videoSavedFileName": "139_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1797387685650,
-        "reviewedUpdatedAt": 1797390732848
+        }
       }
     ],
     "capcutRawSrt": "",
@@ -7118,7 +7132,7 @@
     "timelineSentences": [],
     "timelineFormattedText": "",
     "rawClipsText": "",
-    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 3), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 3 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nWork in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 3 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 3 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Run every batch back-to-back in ONE continuous run: right after the pre-generation report and right after each batch, start the next step immediately. NEVER pause, stop, ask \"shall I continue?\" or wait for my confirmation, approval, \"go\" or any other reply at any point until every image and clip of the list is done: you already have my approval for the whole list.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
+    "operationalHeader": "",
     "masterAudioUrl": "",
     "audioTracks": [],
     "sunoTracks": [
@@ -7236,10 +7250,7 @@
     "geminiChatTitle": "Ep. 03 La Habana antes de 1959",
     "rawSunoText": "Track 1\nTrack Title: Salt Air and Dawn Over 1958 Havana\nDuration: 2:40\nVideo Time Range: 00:00 - 02:40 (Clip 123 through Clip 14 to Clip 18)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Intimate nylon-string Cuban guitar arpeggios and deep bowed contrabass sustain evoking humid late-1958 dawn] [01:10 Subtle melancholic solo cello entering as the city stands before a historical rupture] [01:55 Subtle Emotional Swell with warm felt parlor piano chords and distant muted flugelhorn breath] [02:37 Gentle 3s Fade-Out Outro]\n[End - 2:40]\nStyle Prompt: 1958 Havana historical documentary opening score, warm nylon-string Cuban guitar, resonant upright double bass, expressive low chamber cello, soft felt parlor piano with subtle filin and bolero harmonies, distant muted flugelhorn sustain, humid Caribbean dawn atmosphere, nostalgic and observant, 64 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Abre el documental en el amanecer habanero de finales de 1958 (Clip 123) con guitarra cubana y contrabajo grave que envuelven la reflexión sobre la ruptura histórica (Clip 14) y el olor a sal, gasolina, pan tostado y tabaco seco (Clip 18), retirándose en 02:40 para dejar un silencio musical de 40 segundos.\nTrack 2\nTrack Title: Dark Coffee and Morning Steel\nDuration: 2:40\nVideo Time Range: 03:20 - 06:00 (Post-Clip 60 through Clip 142 and Clip 80)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:22 Gentle acoustic Cuban tres harmonics and warm felt upright piano tracing quiet domestic routine] [01:15 Soft low viola and mellow upright bass sustaining the aroma of brewing coffee] [02:00 Subtle Emotional Swell with delicate classical guitar countermelody during the unhurried morning shave] [02:37 Gentle 3s Fade-Out Outro]\n[End - 2:40]\nStyle Prompt: 1958 Havana intimate domestic chamber score, warm Cuban tres guitar, delicate nylon-string classical guitar, soft felt upright piano, mellow plucked upright double bass, restrained low viola sustain, quiet morning ritual, earthy, warm, and human, 68 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio musical de 40 segundos (02:40 - 03:20) centrado en la presentación sobria de José y su vestimenta limpia pero gastada (Clip 60), esta pieza íntima acompaña el vapor del café en la cocina (Clip 142) y el ritual silencioso del afeitado frente al espejo (Clip 80).\nTrack 3\nTrack Title: Engines, Portals, and the Radio Pause\nDuration: 2:50\nVideo Time Range: 06:50 - 09:40 (Clip 88 through Clip 27 to Clip 31)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:20 Brisk upright double bass pulse and subtle muted Cuban danzón piano syncopation mirroring busy Havana traffic] [01:15 Layered low-mid chamber strings and soft brushed percussion highlighting the city's sharp social contrasts] [02:10 Subtle Emotional Swell shifting into a darker, suspended low cello tone as the radio announcer speaks] [02:47 Gentle 3s Fade-Out Outro]\n[End - 2:50]\nStyle Prompt: 1958 Havana urban movement documentary score, rhythmic plucked upright double bass, muted vintage parlor piano with subtle Cuban son and danzón pulse, warm bowed low strings, very soft brushed snare and muted wooden claves, transitioning from lively street energy to understated political tension, 88 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por una pausa sin música de 50 segundos (06:00 - 06:50) diseñada para que el Foley ambiental de la escoba en el portal y el pregón callejero del Clip 41 respiren sin interferencia, la partitura acelera el pulso con motores y guaguas (Clip 88), subraya el contraste urbano (Clip 27) y oscurece suavemente cuando la voz del locutor de radio detiene la cuchara en la mesa (Clip 31).\nTrack 4\nTrack Title: Chrome, Hardware, and Midday Dreams\nDuration: 2:50\nVideo Time Range: 10:25 - 13:15 (Clip 32 through Clip 56 to Clip 113)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:22 Steady muted acoustic guitar and warm walking upright bass evoking the smell of metal, wood, and paint in the hardware store] [01:15 Warm mid-century jazz-inflected vibraphone and soft felt piano as José boards the crowded midday bus] [02:05 Subtle Emotional Swell with lush warm low strings and subtle muted trumpet reflecting dreams of modern comfort] [02:47 Gentle 3s Fade-Out Outro]\n[End - 2:50]\nStyle Prompt: 1958 Havana mid-century modern and jazz-bolero documentary underscore, warm walking upright double bass, subtle vintage vibraphone, mellow nylon-string guitar, soft felt piano, warm low-mid chamber strings, distant muted jazz trumpet, industrious workday rhythm blended with aspirational 1950s nostalgia, 82 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un respiro sin música de 45 segundos (09:40 - 10:25) que asienta la tensión de la radio y marca la entrada a la jornada laboral, esta pista fusiona el ritmo cotidiano de la ferretería (Clip 32) y la guagua de media mañana (Clip 56) con un matiz cálido de vibráfono y jazz habanero de los años cincuenta para los sueños de cine, electrodomésticos y automóviles (Clip 113).\nTrack 5\nTrack Title: Tobacco Leaves and the Weight of Afternoon\nDuration: 3:55\nVideo Time Range: 14:00 - 17:55 (Post-Clip 143 through Clip 1, Clip 148, and Clip 57)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:25 Precise, unhurried nylon-string Cuban guitar fingerpicking and warm cello sustain accompanying the cigar rollers' hands] [01:35 Contemplative filin-inspired felt piano and soft low viola as afternoon light softens beside María's window] [02:50 Subtle Emotional Swell darkening with deep bowed contrabass and somber low brass reflecting the heavy economic weight on the island] [03:52 Gentle 3s Fade-Out Outro]\n[End - 3:55]\nStyle Prompt: 1958 Havana late-afternoon reflective chamber documentary score, intricate nylon-string Spanish guitar, deep resonant solo cello, melancholic Cuban filin felt piano, warm low violas, bowed contrabass, subtle dark muted trombone sustain, shifting from artisanal precision to twilight contemplation and quiet historical gravity, 66 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio musical de 45 segundos (13:15 - 14:00) que respeta la sobriedad sin dramatismo de María sirviendo la comida en casa (Clip 143), esta composición acompaña primero la precisión artesanal de los torcedores de tabaco y el lector de tabaquería (Clip 1), desciende hacia la luz de la tarde junto a la ventana (Clip 148) y adquiere gravedad histórica sobre el peso económico extranjero (Clip 57).\nTrack 6\nTrack Title: Traces Before the Turning Tide\nDuration: 1:30\nVideo Time Range: 18:45 - 20:15 (Post-Clip 64 through Clip 152 to Clip 154)\nLyrics Prompt: [00:00 Soft 2.5s Fade-In Intro] [Warm Documentary Underscore Below Voice] [00:15 Poignant solo cello and tender nylon-string Cuban guitar honoring a city poised on the edge of irreversible change] [00:48 Subtle Emotional Swell with lush warm low-mid chamber strings and sustained felt piano chords carrying timeless historical memory] [01:15 Serene, bittersweet harmonic resolution lingering softly beneath the closing farewell] [01:27 Gentle 3s Fade-Out Outro]\n[End - 1:30]\nStyle Prompt: 1958 Havana cinematic documentary finale, expressive solo cello, intimate nylon-string Cuban classical guitar, soft felt upright piano, lush warm low-mid chamber strings, deep resonant upright contrabass, deeply human, bittersweet, dignified nostalgia and timeless historical reflection, 58 BPM, 100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range.\nScene Explanation: Precedida por un silencio dramático de 50 segundos (17:55 - 18:45) que deja en primer plano el retrato vivo de las bodegas abiertas, los automóviles brillando bajo el sol y los portales llenos de conversación (Clip 64), este tema final obligatorio de 1:30 envuelve la tensión social y el cansancio de una época hacia el cambio irreversible (Clip 152) hasta la despedida oficial de cierre (Clip 154).",
     "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
-    "langThumbNoCorners": true,
-    "clip1Line1LocationTime": "",
-    "clip1Line2Hook": "",
-    "clip1OptionsRaw": ""
+    "langThumbNoCorners": true
   },
   {
     "id": "doc-1796782682453-vv0i",
@@ -28726,7 +28737,7 @@
     "timelineSentences": [],
     "timelineFormattedText": "",
     "rawClipsText": "",
-    "operationalHeader": "Act as a professional historian, film director, and journalist. Before starting the generation of any images or video clips, first analyze all provided prompts, check scene by scene whether people/human subjects are present or whether the scene is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP], and give me a clear pre-generation report stating: (1) exact total number of initial images (Nano Banana 3), (2) how many video clips will be made with Omni (Omni 1.2 Flash), (3) how many video clips will be made with Lower Priority (Veo 3.1 - Lite [Lower Priority]), and (4) how many scenes are Image-Only Static B-Roll plates ([IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...]) that require ONLY the Nano Banana 3 still image and ZERO video clip generation, and only after delivering that report proceed with generation.\nRename every generated image and video clip using these exact prefixes followed by the 2-digit scene number (01 to 09 for 1 to 9) and the first 6 words of the prompt: start initial clip images with \"Inicial_##_\" (e.g., Inicial_01_create_an_image_in_16_9), start [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates with \"Broll_##_\" (e.g., Broll_18_create_an_image_in_16_9), and start video clips with \"Clip_##_\" (e.g., Clip_01_generate_a_video_in_16_9).\nUse Omni 1.2 Flash exclusively for video clips featuring people and use Veo 3.1 - Lite [Lower Priority] for all remaining video clips without people; use Nano Banana 3 for the initial images of each clip and for all [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] Static B-Roll plates.\nWork in batches of 10 scenes: create the 10 initial images of the batch first, then the video clips of those same 10 scenes ONLY for scenes that include a \"Clip XX:\" prompt (using each corresponding image as the starting frame), and only then move on to the next 10 scenes. STRICT RULE FOR STATIC B-ROLL PLATES: Whenever an \"Image XX:\" prompt is tagged [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] (with no \"Clip XX:\" prompt), generate ONLY the still image with Nano Banana 3 and DO NOT generate any video clip for that scene number (4K 60fps camera motion is applied locally in our video editor).\nUse the reference images of locations and anonymous role sheets ONLY when generating the initial images (\"Inicial_##\") with Nano Banana 3 to maintain visual fidelity; when generating each video clip (\"Clip_##\")—especially with Omni 1.2 Flash—use ONLY its corresponding generated initial image (\"Inicial_##\") as the starting frame and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Reference tags in any image or video prompt (describe people and locations solely by anonymous period role, adult age, attire, and architectural setting).\nNever make shot changes in any clip (except in that specific clip where the prompt explicitly instructs making two 5-second shots each because the narration voice changed scenes) and ensure video clips have no disappearances or transformations; the created initial image will be used as the start of each video clip.\nDivide creation into batches of 10 scenes in this exact order: the initial images of the first 10 scenes of this list, then the video clips of those same 10 scenes, then the initial images of the next 10 scenes, then their video clips, and so on until the last scene of the list. Run every batch back-to-back in ONE continuous run: right after the pre-generation report and right after each batch, start the next step immediately. NEVER pause, stop, ask \"shall I continue?\" or wait for my confirmation, approval, \"go\" or any other reply at any point until every image and clip of the list is done: you already have my approval for the whole list.\nrename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)\nfrom 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)",
+    "operationalHeader": "",
     "masterAudioUrl": "",
     "audioTracks": [],
     "sunoTracks": [
