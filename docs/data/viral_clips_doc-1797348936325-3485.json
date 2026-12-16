@@ -1,0 +1,383 @@
+{
+  "docId": "doc-1797348936325-3485",
+  "savedAt": 1797391042191,
+  "selectedClipId": "vc-1797391037849-0",
+  "selectedClipAt": 1797391037898,
+  "youtubeUrl": "https://youtu.be/qCwGXLfWWuE",
+  "clips": [
+    {
+      "id": "vc-1797391037849-0",
+      "rank": 1,
+      "title": "Havana in Late 1958: The Quiet Before Everything Changed",
+      "viralityScore": 96,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Abre con una inmersión sensorial directa en la capital cubana semanas antes de 1959, combinando la tensión política de Batista y la Sierra Maestra con la calma aparente del amanecer.",
+      "structureMode": "continuous",
+      "startSec": 0,
+      "endSec": 153.3,
+      "durationSec": 83.6,
+      "segments": [
+        {
+          "startSec": 0,
+          "endSec": 38.33
+        },
+        {
+          "startSec": 108.07,
+          "endSec": 153.3
+        }
+      ],
+      "hookBannerText": "HAVANA, 1958: WEEKS BEFORE EVERYTHING CHANGED",
+      "socialCaption": "In late 1958 Havana, Fulgencio Batista was still in power while rebels advanced in the Sierra Maestra. Yet every dawn the capital woke to fresh coffee, toasted bread, and a quiet tension no one named out loud. How did everyday life keep moving in a city already on the edge of a historic rupture?",
+      "hashtags": "#HavanaHistory #OldCuba #LateFifties #DailyLife #CaribbeanHistory",
+      "pinnedComment": "☕ What do you think it felt like waking up in a city knowing everything was about to change?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "La Habana a finales de 1958: el silencio antes del cambio",
+          "hookBannerText": "LA HABANA, 1958: SEMANAS ANTES DE QUE TODO CAMBIARA",
+          "socialCaption": "En La Habana de finales de 1958, Fulgencio Batista aún gobernaba mientras los rebeldes avanzaban en la Sierra Maestra. Sin embargo, cada madrugada la capital despertaba con café recién colado, olor a pan tostado y una tensión silenciosa que nadie nombraba en voz alta. ¿Cómo se sostenía la rutina diaria de una ciudad que ya estaba al borde de una ruptura histórica?",
+          "hashtags": "#HabanaAntigua #CubaHistorica #FinalesCincuenta #VidaCotidiana #HistoriaCaribena",
+          "pinnedComment": "☕ ¿Cómo crees que se sentía despertar en una ciudad sabiendo que todo estaba a punto de cambiar?"
+        },
+        "en": {
+          "title": "Havana in Late 1958: The Quiet Before Everything Changed",
+          "hookBannerText": "HAVANA, 1958: WEEKS BEFORE EVERYTHING CHANGED",
+          "socialCaption": "In late 1958 Havana, Fulgencio Batista was still in power while rebels advanced in the Sierra Maestra. Yet every dawn the capital woke to fresh coffee, toasted bread, and a quiet tension no one named out loud. How did everyday life keep moving in a city already on the edge of a historic rupture?",
+          "hashtags": "#HavanaHistory #OldCuba #LateFifties #DailyLife #CaribbeanHistory",
+          "pinnedComment": "☕ What do you think it felt like waking up in a city knowing everything was about to change?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797391037850-1",
+      "rank": 2,
+      "title": "The Breaking Radio Bulletin That Froze Havana Homes",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Incluye el momento dramático de una transmisión radial de última hora pidiendo calma a la población, mostrando cómo las mujeres leían el pulso real de la crisis desde el hogar.",
+      "structureMode": "continuous",
+      "startSec": 367.55,
+      "endSec": 437.75,
+      "durationSec": 70.2,
+      "hookBannerText": "HAVANA, 1958: THE RADIO ALERT THAT CHANGED THE DAY",
+      "socialCaption": "As street vendors and shop shutters opened the morning in 1958 Centro Habana, a breaking radio bulletin warned that the situation in the capital was critical. Women like María Valdés did not need political speeches to read the shift in rising prices, quiet neighbors, and tense silence at home. What rumors were actually spreading through Havana neighborhoods that day?",
+      "hashtags": "#BreakingNews #CubanWomen #PoliticalCrisis #HavanaStreets #LivingMemory",
+      "pinnedComment": "🎙️ Has a radio or TV bulletin ever completely stopped the morning routine in your home?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "El aviso de última hora que paralizó las casas de La Habana",
+          "hookBannerText": "LA HABANA, 1958: EL AVISO DE RADIO QUE CAMBIÓ EL DÍA",
+          "socialCaption": "Mientras los pregones y las rejas de las bodegas abrían la mañana en Centro Habana en 1958, un boletín de última hora en la radio anunciaba que la situación en la capital era crítica. Mujeres como María Valdés no necesitaban analizar discursos políticos para notar el cambio en los precios, en los vecinos callados y en el aire de la casa. ¿Qué noticias y rumores circulaban realmente por los barrios habaneros ese día?",
+          "hashtags": "#NoticiasAntiguas #MujeresCubanas #CrisisPolitica #BarriosHabaneros #MemoriaViva",
+          "pinnedComment": "🎙️ ¿Alguna vez un anuncio en la radio o la televisión detuvo por completo la rutina en tu casa?"
+        },
+        "en": {
+          "title": "The Breaking Radio Bulletin That Froze Havana Homes",
+          "hookBannerText": "HAVANA, 1958: THE RADIO ALERT THAT CHANGED THE DAY",
+          "socialCaption": "As street vendors and shop shutters opened the morning in 1958 Centro Habana, a breaking radio bulletin warned that the situation in the capital was critical. Women like María Valdés did not need political speeches to read the shift in rising prices, quiet neighbors, and tense silence at home. What rumors were actually spreading through Havana neighborhoods that day?",
+          "hashtags": "#BreakingNews #CubanWomen #PoliticalCrisis #HavanaStreets #LivingMemory",
+          "pinnedComment": "🎙️ Has a radio or TV bulletin ever completely stopped the morning routine in your home?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797391037850-2",
+      "rank": 3,
+      "title": "By Bus Across 1958 Havana: From El Vedado to Centro Habana",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Ofrece un recorrido visual potentísimo desde una guagua llena observando Cadillacs, Chevrolets y la influencia de Nueva York en El Vedado antes de volver a la realidad de Centro Habana.",
+      "structureMode": "continuous",
+      "startSec": 698.7,
+      "endSec": 790.98,
+      "durationSec": 80.8,
+      "segments": [
+        {
+          "startSec": 698.7,
+          "endSec": 704.57
+        },
+        {
+          "startSec": 716.07,
+          "endSec": 790.98
+        }
+      ],
+      "hookBannerText": "EL VEDADO, 1958: MODERNITY BEHIND THE GLASS",
+      "socialCaption": "Through the window of a packed 1958 Havana bus, José Valdés watches gleaming Cadillacs and Chevrolets cruise down the wide avenues of El Vedado. There, New York's influence shaped the cinemas and storefronts, yet just blocks away Centro Habana pulsed with crowded balconies and overlapping lives. Why did this urban divide define the mood of the entire island?",
+      "hashtags": "#ElVedado #ClassicCars #CityBus #UrbanModernity #HavanaLife",
+      "pinnedComment": "🚗 If you could visit 1958 Havana for one day, would you explore El Vedado or Centro Habana first?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "En guagua por La Habana de 1958: de El Vedado a Centro Habana",
+          "hookBannerText": "EL VEDADO, 1958: LA MODERNIDAD DETRÁS DEL CRISTAL",
+          "socialCaption": "Desde la ventanilla de una guagua llena en La Habana de 1958, José Valdés ve pasar relucientes Cadillacs y Chevrolets por las amplias avenidas de El Vedado. Allí la influencia de Nueva York se sentía en los cines, las vitrinas y los anuncios, pero a pocas cuadras Centro Habana mostraba balcones con ropa y vidas sin distancia entre lo público y lo privado. ¿Por qué esa brecha urbana marcaba tanto el pulso de la isla?",
+          "hashtags": "#ElVedado #AutosClasicos #GuaguaCubana #ModernidadUrbana #VidaHabanera",
+          "pinnedComment": "🚗 Si pudieras viajar a 1958, ¿qué barrio de La Habana recorrerías primero: El Vedado o Centro Habana?"
+        },
+        "en": {
+          "title": "By Bus Across 1958 Havana: From El Vedado to Centro Habana",
+          "hookBannerText": "EL VEDADO, 1958: MODERNITY BEHIND THE GLASS",
+          "socialCaption": "Through the window of a packed 1958 Havana bus, José Valdés watches gleaming Cadillacs and Chevrolets cruise down the wide avenues of El Vedado. There, New York's influence shaped the cinemas and storefronts, yet just blocks away Centro Habana pulsed with crowded balconies and overlapping lives. Why did this urban divide define the mood of the entire island?",
+          "hashtags": "#ElVedado #ClassicCars #CityBus #UrbanModernity #HavanaLife",
+          "pinnedComment": "🚗 If you could visit 1958 Havana for one day, would you explore El Vedado or Centro Habana first?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797391037850-3",
+      "rank": 4,
+      "title": "The Two Havanas of 1958 and the Neighborhood Credit Book",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Expone el fuerte contraste social entre las mansiones modernas y los cuartos estrechos, junto al detalle nostálgico y reconocible de la libreta del fiao en las bodegas.",
+      "structureMode": "continuous",
+      "startSec": 474.92,
+      "endSec": 541.55,
+      "durationSec": 66.6,
+      "hookBannerText": "HAVANA, 1958: TWO CITIES UNDER THE SAME SUN",
+      "socialCaption": "In 1950s Havana, two opposite worlds lived side by side: modern homes with American cars and manicured lawns versus cramped rooms with shared kitchens. In working-class neighborhoods, groceries were often bought on credit, written down in the shopkeeper's notebook until payday. How did these two cities coexist just a few blocks apart?",
+      "hashtags": "#SocialContrast #CornerStore #WorkingClass #FiftiesHavana #UrbanHistory",
+      "pinnedComment": "📓 Did your neighborhood ever have a local shop that kept a handwritten credit book for regular customers?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Las dos Habanas de 1958 y la economía del fiao",
+          "hookBannerText": "LA HABANA, 1958: DOS CIUDADES BAJO EL MISMO SOL",
+          "socialCaption": "En La Habana de los años 50 convivían dos realidades opuestas: casas con automóviles americanos y jardines cuidados frente a cuartos estrechos con cocinas compartidas. En los barrios populares, la economía diaria no siempre se pagaba con billetes, sino con el fiao anotado en la libreta del bodeguero hasta el próximo cobro. ¿Cómo convivían estos dos mundos a solo unas cuadras de distancia?",
+          "hashtags": "#ContrasteSocial #BodegaCubana #EconomiaPopular #HabanaCincuenta #HistoriaUrbana",
+          "pinnedComment": "📓 ¿Conociste alguna tienda de barrio donde todavía se apuntaba la compra fiada en una libreta?"
+        },
+        "en": {
+          "title": "The Two Havanas of 1958 and the Neighborhood Credit Book",
+          "hookBannerText": "HAVANA, 1958: TWO CITIES UNDER THE SAME SUN",
+          "socialCaption": "In 1950s Havana, two opposite worlds lived side by side: modern homes with American cars and manicured lawns versus cramped rooms with shared kitchens. In working-class neighborhoods, groceries were often bought on credit, written down in the shopkeeper's notebook until payday. How did these two cities coexist just a few blocks apart?",
+          "hashtags": "#SocialContrast #CornerStore #WorkingClass #FiftiesHavana #UrbanHistory",
+          "pinnedComment": "📓 Did your neighborhood ever have a local shop that kept a handwritten credit book for regular customers?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797391037851-4",
+      "rank": 5,
+      "title": "At the Malecón in 1958: 90 Miles from the United States",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Cierra con una reflexión profunda y emotiva frente al Malecón sobre la cercanía geográfica y la distancia real con Estados Unidos, resumiendo la esencia humana de La Habana pre-1959.",
+      "structureMode": "continuous",
+      "startSec": 996.63,
+      "endSec": 1115.3,
+      "durationSec": 86.4,
+      "segments": [
+        {
+          "startSec": 996.63,
+          "endSec": 1050.38
+        },
+        {
+          "startSec": 1082.61,
+          "endSec": 1115.3
+        }
+      ],
+      "hookBannerText": "THE MALECÓN, 1958: 90 MILES FROM ANOTHER LIFE",
+      "socialCaption": "Standing by Havana's Malecón at dusk in 1958, José Valdés looks toward the United States, too close to feel imaginary yet too far to be simple. Before 1959, the capital was not just a nostalgic postcard, but a modern, unequal, musical city carrying a tension that had not yet revealed its name. What was happening in Havana's glittering nightlife once the hotels and casinos lit up?",
+      "hashtags": "#HavanaMalecon #OldHavana #CubanNostalgia #LatinHistory #OceanHorizon",
+      "pinnedComment": "🌊 What is the very first image that comes to mind when you think of Havana's Malecón?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Frente al Malecón en 1958: a 90 millas de Estados Unidos",
+          "hookBannerText": "EL MALECÓN, 1958: A 90 MILLAS DE OTRA VIDA",
+          "socialCaption": "Al caer la tarde frente al Malecón de La Habana en 1958, José Valdés contempla el horizonte hacia Estados Unidos, un país demasiado cerca para ser imaginario y demasiado lejos para ser simple. Antes de 1959, la capital no era solo una postal de nostalgia, sino una ciudad moderna, desigual, musical y llena de una tensión que aún no mostraba su nombre. ¿Qué escondía la otra cara nocturna de La Habana cuando se encendían sus hoteles y salones?",
+          "hashtags": "#MaleconHabana #CubaAntigua #NostalgiaCubana #HistoriaLatina #HorizonteMarino",
+          "pinnedComment": "🌊 ¿Qué es lo primero que se te viene a la mente cuando piensas en el Malecón de La Habana?"
+        },
+        "en": {
+          "title": "At the Malecón in 1958: 90 Miles from the United States",
+          "hookBannerText": "THE MALECÓN, 1958: 90 MILES FROM ANOTHER LIFE",
+          "socialCaption": "Standing by Havana's Malecón at dusk in 1958, José Valdés looks toward the United States, too close to feel imaginary yet too far to be simple. Before 1959, the capital was not just a nostalgic postcard, but a modern, unequal, musical city carrying a tension that had not yet revealed its name. What was happening in Havana's glittering nightlife once the hotels and casinos lit up?",
+          "hashtags": "#HavanaMalecon #OldHavana #CubanNostalgia #LatinHistory #OceanHorizon",
+          "pinnedComment": "🌊 What is the very first image that comes to mind when you think of Havana's Malecón?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797391037851-5",
+      "rank": 6,
+      "title": "1958 Havana Cafes: Where Words Had to Walk Carefully",
+      "viralityScore": 93,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Captura el ambiente de las cafeterías habaneras con la radio CMQ, el café fuerte y la autocensura cotidiana sobre política, policía y estudiantes.",
+      "structureMode": "continuous",
+      "startSec": 541.34,
+      "endSec": 622.91,
+      "durationSec": 81.6,
+      "hookBannerText": "HAVANA, 1958: WHAT WAS WHISPERED OVER COFFEE",
+      "socialCaption": "Inside 1958 Havana cafes, the voice of CMQ radio blended with clinking cups, cigar smoke, and baseball talk. Yet the moment someone mentioned the government, students, or police, voices dropped because what you said at the counter was never what you said at home. What secrets were hidden inside the city's everyday conversations?",
+      "hashtags": "#HavanaCafe #CubanRadio #CigarSmoke #PoliticalRumors #CubanCulture",
+      "pinnedComment": "🗣️ Which topic do you think was the riskiest to bring up out loud in 1958 Havana?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Cafeterías de La Habana en 1958: palabras que caminaban con cuidado",
+          "hookBannerText": "LA HABANA, 1958: LO QUE SE SUSURRABA EN EL CAFÉ",
+          "socialCaption": "En las cafeterías de La Habana de 1958, la voz de CMQ se mezclaba con el ruido de las tazas, el humo del tabaco y las charlas sobre pelota. Pero cuando alguien mencionaba al gobierno, a los estudiantes o a la policía, el tono bajaba de inmediato porque no todo podía decirse igual en la barra que en casa. ¿Qué secretos guardaban las conversaciones cotidianas de aquella capital?",
+          "hashtags": "#CafeteriaHabana #RadioCMQ #TabacoCubano #RumoresPoliticos #CulturaCubana",
+          "pinnedComment": "🗣️ ¿Qué tema crees que era el más peligroso de comentar en voz alta en La Habana de 1958?"
+        },
+        "en": {
+          "title": "1958 Havana Cafes: Where Words Had to Walk Carefully",
+          "hookBannerText": "HAVANA, 1958: WHAT WAS WHISPERED OVER COFFEE",
+          "socialCaption": "Inside 1958 Havana cafes, the voice of CMQ radio blended with clinking cups, cigar smoke, and baseball talk. Yet the moment someone mentioned the government, students, or police, voices dropped because what you said at the counter was never what you said at home. What secrets were hidden inside the city's everyday conversations?",
+          "hashtags": "#HavanaCafe #CubanRadio #CigarSmoke #PoliticalRumors #CubanCulture",
+          "pinnedComment": "🗣️ Which topic do you think was the riskiest to bring up out loud in 1958 Havana?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797391037851-6",
+      "rank": 7,
+      "title": "A Centro Habana Kitchen in 1958: Coffee and Silence",
+      "viralityScore": 92,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Retrata la historia desde lo íntimo y humano: una pareja común en Centro Habana escuchando la radio al amanecer, conectando emocionalmente con la audiencia.",
+      "structureMode": "continuous",
+      "startSec": 227.22,
+      "endSec": 309.29,
+      "durationSec": 82.1,
+      "hookBannerText": "CENTRO HABANA, 1958: WHAT WENT UNSAID IN THE KITCHEN",
+      "socialCaption": "In a modest Centro Habana home in late 1958, José Valdés and María Valdés start their morning with steaming coffee and a low radio. Inside their kitchen, worries are never spoken at dawn, only felt in the pause after a headline or a long look out the window. What awaited José once he stepped out into the streets of the capital?",
+      "hashtags": "#CentroHabana #CubanFamily #MorningCoffee #VintageRadio #FiftiesLife",
+      "pinnedComment": "📻 Did your family also listen to the radio early in the morning while making coffee?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Una cocina en Centro Habana, 1958: café y silencios",
+          "hookBannerText": "CENTRO HABANA, 1958: LO QUE NO SE DECÍA EN LA COCINA",
+          "socialCaption": "En una vivienda modesta de Centro Habana a finales de 1958, José Valdés y María Valdés comienzan la mañana entre el vapor de la cafetera y una radio encendida a bajo volumen. En esa casa las preocupaciones no se discuten al despertar, sino que se notan en el silencio tras un titular o en una mirada hacia la ventana. ¿Qué ocurría afuera cuando José salía a enfrentar las calles de la capital?",
+          "hashtags": "#CentroHabana #FamiliaCubana #CafeCubano #RadioAntigua #AnosCincuenta",
+          "pinnedComment": "📻 ¿En tu casa también se escuchaba la radio desde temprano mientras se colaba el café?"
+        },
+        "en": {
+          "title": "A Centro Habana Kitchen in 1958: Coffee and Silence",
+          "hookBannerText": "CENTRO HABANA, 1958: WHAT WENT UNSAID IN THE KITCHEN",
+          "socialCaption": "In a modest Centro Habana home in late 1958, José Valdés and María Valdés start their morning with steaming coffee and a low radio. Inside their kitchen, worries are never spoken at dawn, only felt in the pause after a headline or a long look out the window. What awaited José once he stepped out into the streets of the capital?",
+          "hashtags": "#CentroHabana #CubanFamily #MorningCoffee #VintageRadio #FiftiesLife",
+          "pinnedComment": "📻 Did your family also listen to the radio early in the morning while making coffee?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797391037851-7",
+      "rank": 8,
+      "title": "The Docks and Cigar-Factory Readers of 1958 Havana",
+      "viralityScore": 91,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Destaca dos pilares fascinantes del trabajo habanero: el puerto conectado al mundo y la tradición única del lector en voz alta dentro de las fábricas de tabaco.",
+      "structureMode": "continuous",
+      "startSec": 862,
+      "endSec": 932.56,
+      "durationSec": 70.6,
+      "hookBannerText": "HAVANA, 1958: THE READER WHO EDUCATED WORKERS",
+      "socialCaption": "At the docks of 1958 Havana, the sea was not scenery but nonstop labor linking the bay to goods and trends arriving from the United States. Nearby in the cigar factories, rollers worked with precision while a reader sat on a platform reading aloud to educate and accompany the shift. What other trades truly kept the capital running behind its glamorous storefronts?",
+      "hashtags": "#CigarFactory #HistoricTrades #HavanaPort #FactoryReader #DailyWork",
+      "pinnedComment": "📖 Did you know Cuban cigar factories hired a reader to read books and news aloud to workers all day?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Los muelles y el lector de tabaquería en La Habana de 1958",
+          "hookBannerText": "LA HABANA, 1958: EL LECTOR QUE EDUCABA EN LA FÁBRICA",
+          "socialCaption": "En los muelles de La Habana de 1958 el mar no era paisaje, sino trabajo constante conectando la bahía con mercancías e influencias llegadas desde Estados Unidos. Cerca de allí, en las tabaquerías, los torcedores movían sus manos con precisión mientras un lector desde una tarima les leía en voz alta para acompañar y educar la jornada. ¿Qué otros oficios sostenían realmente a la capital lejos de sus vitrinas de lujo?",
+          "hashtags": "#TabaqueriaCubana #OficiosAntiguos #PuertoHabana #LectorTabaqueria #TrabajoDiario",
+          "pinnedComment": "📖 ¿Sabías que en las tabaquerías de Cuba contrataban a un lector para leerles libros y noticias mientras trabajaban?"
+        },
+        "en": {
+          "title": "The Docks and Cigar-Factory Readers of 1958 Havana",
+          "hookBannerText": "HAVANA, 1958: THE READER WHO EDUCATED WORKERS",
+          "socialCaption": "At the docks of 1958 Havana, the sea was not scenery but nonstop labor linking the bay to goods and trends arriving from the United States. Nearby in the cigar factories, rollers worked with precision while a reader sat on a platform reading aloud to educate and accompany the shift. What other trades truly kept the capital running behind its glamorous storefronts?",
+          "hashtags": "#CigarFactory #HistoricTrades #HavanaPort #FactoryReader #DailyWork",
+          "pinnedComment": "📖 Did you know Cuban cigar factories hired a reader to read books and news aloud to workers all day?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
