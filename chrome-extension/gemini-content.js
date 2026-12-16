@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 43) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 43;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 44) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 44;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -4370,7 +4370,9 @@
         };
         let src = String(vid.currentSrc || vid.src || '');
         let dataUrl = '';
-        for (let tryNo = 0; tryNo < 3 && !dataUrl && /^blob:/.test(src); tryNo++) {
+        // blob: and https: both read here: Gemini's https address (contribution.usercontent.google.com) answers the
+        // page with its cookies, never the extension's background (12/15/2026, clip 9 of Video 35: «Failed to fetch»)
+        for (let tryNo = 0; tryNo < 3 && !dataUrl && /^(blob:|https?:)/.test(src); tryNo++) {
           if (tryNo > 0) {
             await sleep(3000);
             // the player may have been drawn again: its newest copy is read
@@ -4379,13 +4381,13 @@
             const v2 = lastAgain ? Array.from(lastAgain.querySelectorAll('video')).filter((v) => srcOf(v)).pop() : null;
             if (v2) src = srcOf(v2);
           }
-          if (/^blob:/.test(src)) dataUrl = await readOnce(src);
+          if (/^(blob:|https?:)/.test(src)) dataUrl = await readOnce(src);
         }
         if (dataUrl && /^data:video\//.test(dataUrl)) {
           end({ ok: true, dataUrl }, `🎬 Video creado en Gemini Web (${Math.round(dataUrl.length / 1398101)} MB) y enviado a la Mac.`);
         } else if (/^https?:/.test(src)) {
-          // the background reads a web address with the extension's permission
-          end({ ok: true, url: src }, '🎬 Video creado en Gemini Web; la Mac lo descarga.');
+          // last resort: the background tries the web address itself
+          end({ ok: true, url: src }, '🎬 Video creado en Gemini Web; la extensión intenta descargarlo.');
         } else {
           end({ ok: false, error: 'No se pudo leer el video de Gemini.' }, '⚠️ No se pudo leer el video de Gemini.');
         }
