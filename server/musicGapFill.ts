@@ -24,13 +24,28 @@ export const MUSIC_MIN_TAIL_GAP_SEC = 30;
 /** Pieces of a song used to fill a gap are never shorter than this */
 export const MUSIC_MIN_FILL_PIECE_SEC = 15;
 export const MUSIC_FILL_CROSSFADE_SEC = 3;
+/**
+ * Viral clips (user, 12/17/2026: "todos los viral clips salen con música de principio a fin… que tomen la canción
+ * más cercana que tienen en el video completo y la pongan desde el principio"): no stretch without music at all —
+ * the opening before the first song, the tail after the last one and the short pauses between songs get music too.
+ */
+export interface MusicFillOptions {
+  /** Fill the opening and any tail (default: only between songs, and a tail of MUSIC_MIN_TAIL_GAP_SEC or more) */
+  edges?: boolean;
+  /** Shortest pause between songs that gets music (default MUSIC_MIN_GAP_SEC) */
+  minGapSec?: number;
+}
+/** An opening up to this long is covered by starting the first song earlier, from its own beginning */
+export const MUSIC_OPENING_SHIFT_MAX_SEC = 30;
 
 /** The stretches without music and the pieces of songs that fill them, in order. */
 export function planMusicGapFills(
   uses: MusicUse[],
   songDurs: Map<number, number>,
-  endSec: number
+  endSec: number,
+  opts: MusicFillOptions = {}
 ): { fills: MusicUse[]; gaps: Array<[number, number]> } {
+  const minGap = Number.isFinite(opts.minGapSec) && Number(opts.minGapSec) > 0 ? Number(opts.minGapSec) : MUSIC_MIN_GAP_SEC;
   const sorted = uses.filter((u) => u.mixEnd > u.mixStart).slice().sort((a, b) => a.mixStart - b.mixStart);
   if (sorted.length === 0 || songDurs.size === 0) return { fills: [], gaps: [] };
   // What of each song is already heard
@@ -56,12 +71,14 @@ export function planMusicGapFills(
   // Only between songs, and after the last one when a long stretch is left: before the first song is the
   // documentary's opening (its title, the first scene), silent or not on purpose; a short tail is its Outro
   const gaps: Array<[number, number]> = [];
+  // (viral clips: the opening too, with the song nearest to it)
+  if (opts.edges && sorted[0].mixStart >= 1) gaps.push([0, sorted[0].mixStart]);
   let cur = sorted[0].mixEnd;
   for (const p of sorted.slice(1)) {
-    if (p.mixStart - cur >= MUSIC_MIN_GAP_SEC) gaps.push([cur, p.mixStart]);
+    if (p.mixStart - cur >= minGap) gaps.push([cur, p.mixStart]);
     cur = Math.max(cur, p.mixEnd);
   }
-  if (endSec - cur >= MUSIC_MIN_TAIL_GAP_SEC) gaps.push([cur, endSec]);
+  if (endSec - cur >= (opts.edges ? Math.min(minGap, 1) : MUSIC_MIN_TAIL_GAP_SEC)) gaps.push([cur, endSec]);
   const fills: MusicUse[] = [];
   for (const [ga, gb] of gaps) {
     const before = sorted.filter((p) => p.mixEnd <= ga + 0.5).pop();
@@ -77,6 +94,12 @@ export function planMusicGapFills(
         const stop = last.srcStart + (last.mixEnd - last.mixStart);
         const next = unusedOf(last.track).find(([a]) => Math.abs(a - stop) < 1);
         if (next) pick = { track: last.track, a: next[0], b: next[1] };
+      }
+      // The opening (nothing before it): the nearest song, the first one — a part of it not heard yet, else from its
+      // own beginning
+      if (!pick && !before && !last && after) {
+        const free = unusedOf(after.track).find(([a, b]) => b - a >= Math.min(need, MUSIC_MIN_FILL_PIECE_SEC));
+        pick = free ? { track: after.track, a: free[0], b: free[1] } : { track: after.track, a: 0, b: songDurs.get(after.track) || 0 };
       }
       // else a part of a song not heard yet: the shortest that covers the whole gap, or the longest that leaves
       // enough for another piece (never a few seconds' scrap after it)
@@ -121,9 +144,24 @@ export function musicTracksWithGapFills(
   tracks: any[],
   songDurs: Map<number, number>,
   endSec: number,
-  defaultVolume: number
+  defaultVolume: number,
+  opts: MusicFillOptions = {}
 ): { tracks: any[]; fills: MusicUse[]; gaps: Array<[number, number]> } {
-  const list = Array.isArray(tracks) ? tracks : [];
+  let list = Array.isArray(tracks) ? tracks : [];
+  // A short opening (the title, the first scene): the first song simply starts there, from its own beginning,
+  // instead of a filler that would play it twice
+  if (opts.edges && list.length > 0) {
+    const startOf = (t: any) => Math.max(0, Number(t?.startSec ?? t?.start ?? 0));
+    const first = list.reduce((m: any, t: any) => (startOf(t) < startOf(m) ? t : m), list[0]);
+    const gap = startOf(first);
+    const dur = songDurs.get(Number(first?.trackNumber));
+    if (gap >= 1 && gap <= MUSIC_OPENING_SHIFT_MAX_SEC && !(Number(first?.sourceStartSec) > 0) && Number(dur) > 0) {
+      const len = Math.max(10, Number(first?.durationSec ?? first?.duration ?? 90));
+      list = list.map((t: any) =>
+        t === first ? { ...t, startSec: 0, durationSec: Number(Math.min(Number(dur), len + gap).toFixed(3)), fadeInSec: 0 } : t
+      );
+    }
+  }
   const uses: MusicUse[] = [];
   for (const t of list) {
     const track = Number(t?.trackNumber);
@@ -136,7 +174,7 @@ export function musicTracksWithGapFills(
     if (len > 0.5) uses.push({ track, mixStart: start, mixEnd: start + len, srcStart: src });
   }
   if (uses.length === 0) return { tracks: list, fills: [], gaps: [] };
-  const { fills, gaps } = planMusicGapFills(uses, songDurs, endSec);
+  const { fills, gaps } = planMusicGapFills(uses, songDurs, endSec, opts);
   if (fills.length === 0) return { tracks: list, fills, gaps };
   const all = [...uses, ...fills].sort((a, b) => a.mixStart - b.mixStart);
   const volumeNear = (f: MusicUse): number => {

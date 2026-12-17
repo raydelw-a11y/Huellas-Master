@@ -32347,6 +32347,8 @@ type ViralRecipeInfo = {
   /** CapCut imports kept with their published sound: the song files of the folder when the other language's songs
    *  were taken from the Etapa 8 by themselves ('' = not such a documentary) */
   autoSongsStamp?: string;
+  /** The folder's song files when it was read (a song coming back from iCloud, or a new one, reads it again) */
+  songsStamp?: string;
 };
 const viralTramos = new Map<string, ViralTramoMeta>();
 let viralTramosLoaded = false;
@@ -33030,6 +33032,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     hit.sceneSyncStamp === sceneSyncStamp &&
     hit.spanishStamp === spanishStampOf(hit.rootFolder) &&
     hit.voiceStamps.en === langStampOf(hit.rootFolder, 'en') &&
+    hit.songsStamp === viralFolderSongsStamp(hit.rootFolder) &&
     (!hit.autoSongsStamp ||
       (hit.autoSongsStamp.startsWith('reintentar:')
         ? Date.now() - Number(hit.autoSongsStamp.slice(11)) < 60_000
@@ -33072,10 +33075,22 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
     slots.push(slot);
   }
   // Music where the documentary has none (this copy only, for its viral clips): the user's rule of 12/08/2026,
-  // server/musicGapFill.ts. A documentary without any song block keeps its silence.
+  // server/musicGapFill.ts; since 12/17/2026 from the first second to the last ("todos los viral clips salen con
+  // música de principio a fin"): the opening, the tail and the short pauses too.
   try {
     const timelineEnd = slots.reduce((m, sl) => (sl.dur > 0 ? Math.max(m, sl.start + sl.dur) : m), 0);
     const songDurs = viralSongDurations(rootFolder);
+    // A recipe without any song block whose documentary has songs (Video 74: its editor montage carries none, its
+    // songs say their place in their names): the songs where the Etapa 8 or their names put them. Not for a
+    // CapCut import kept with its published sound: that mix already has its music.
+    const publishedMix = /_mezcla_original\.m4a$/i.test(String(body.voiceoverFilePath || ''));
+    if (!publishedMix && !(Array.isArray(body.musicTracks) && body.musicTracks.length > 0)) {
+      const placed = viralSongsFromDocument(docId, rootFolder, slots, songDurs);
+      if (placed.length > 0) {
+        body.musicTracks = placed;
+        console.log(`[ViralClips] Canciones de la carpeta puestas en los Viral Clips (${docId}): ${placed.map((t) => `${t.trackNumber}@${t.startSec}s`).join(', ')}`);
+      }
+    }
     // Every song the documentary uses must be readable here (one only in iCloud would look like a gap)
     const usesKnownSongs = (Array.isArray(body.musicTracks) ? body.musicTracks : []).every((t: any) =>
       songDurs.has(Number(t?.trackNumber || 0))
@@ -33085,11 +33100,13 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
           body.musicTracks,
           songDurs,
           timelineEnd,
-          Number(body.sunoMasterVolume) > 0 ? Number(body.sunoMasterVolume) : 0.12589
+          Number(body.sunoMasterVolume) > 0 ? Number(body.sunoMasterVolume) : 0.12589,
+          VIRAL_MUSIC_FILL
         )
       : { tracks: body.musicTracks, fills: [], gaps: [] };
+    // (the first song can also start earlier, at the opening, with no filler at all)
+    body.musicTracks = filled.tracks;
     if (filled.fills.length > 0) {
-      body.musicTracks = filled.tracks;
       console.log(
         `[ViralClips] Música en los tramos sin canción (${docId}): ` +
           filled.fills.map((f) => `canción ${f.track} desde su segundo ${f.srcStart.toFixed(0)} en ${f.mixStart.toFixed(0)}–${f.mixEnd.toFixed(0)} s`).join('; ')
@@ -33134,7 +33151,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
       const timelineEnd = slots.reduce((m, sl) => (sl.dur > 0 ? Math.max(m, sl.start + sl.dur) : m), 0);
       const songDurs = viralSongDurations(rootFolder);
       if (other.every((t: any) => songDurs.has(Number(t?.trackNumber || 0)))) {
-        body.otherLangMusicTracks = musicTracksWithGapFills(other, songDurs, timelineEnd, 0.12589).tracks;
+        body.otherLangMusicTracks = musicTracksWithGapFills(other, songDurs, timelineEnd, 0.12589, VIRAL_MUSIC_FILL).tracks;
       }
     }
   } catch (e) {
@@ -33195,6 +33212,7 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
       en: { final: baseKeyFor('final', 'en'), preview: baseKeyFor('preview', 'en') },
     },
     ...(autoSongsStamp ? { autoSongsStamp } : {}),
+    songsStamp: viralFolderSongsStamp(rootFolder),
   };
   viralRecipeInfoCache.set(docId, info);
   return info;
@@ -33206,6 +33224,48 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
  * left out (reading it would make the Mac wait for the download).
  */
 const viralSongDurCache = new Map<string, number>();
+/** Viral clips: music from the first second to the last (12/17/2026), short pauses between songs filled too */
+const VIRAL_MUSIC_FILL = { edges: true, minGapSec: 3 };
+/**
+ * A documentary's songs where it says they go, for a recipe that has none: the Etapa 8 cards ("03:20 - 06:00 (…)"),
+ * else the times in the songs' own names ("Pista 1 … 00_00 - 03_30.mp3"). [] when any song cannot be placed.
+ */
+function viralSongsFromDocument(docId: string, rootFolder: string, slots: Array<{ start: number; dur: number }>, songDurs: Map<number, number>): any[] {
+  const fromCards = capcutAutoOtherLangSongs(docId, rootFolder, slots);
+  if (fromCards.length > 0) return fromCards;
+  if (!rootFolder || songDurs.size === 0) return [];
+  const timelineEnd = slots.reduce((m, sl) => (sl.dur > 0 ? Math.max(m, sl.start + sl.dur) : m), 0);
+  const out: any[] = [];
+  for (const dir of [path.join(rootFolder, '02_Audio'), path.join(rootFolder, 'Audio')]) {
+    let names: string[] = [];
+    try {
+      names = songFilesFirst(fs.readdirSync(dir));
+    } catch {
+      continue;
+    }
+    for (const f of names) {
+      const n = songNumberOfFile(f);
+      const m = /(\d{1,2})_(\d{2})\s*-\s*(\d{1,2})_(\d{2})/.exec(f);
+      const dur = songDurs.get(n);
+      if (!(n > 0) || !m || !(dur && dur > 0) || out.some((t) => t.trackNumber === n)) continue;
+      const start = Number(m[1]) * 60 + Number(m[2]);
+      const stop = Number(m[3]) * 60 + Number(m[4]);
+      if (timelineEnd > 0 && start >= timelineEnd) continue;
+      out.push({
+        trackNumber: n,
+        title: f.replace(/\.[a-z0-9]+$/i, ''),
+        startSec: start,
+        durationSec: Math.round(Math.min(dur, stop > start ? stop - start : dur, timelineEnd > 0 ? timelineEnd - start : dur) * 1000) / 1000,
+        sourceStartSec: 0,
+        volume: 0.12589,
+        fadeInSec: 2.5,
+        fadeOutSec: 3,
+        audioDataUrl: '',
+      });
+    }
+  }
+  return out.sort((a, b) => a.startSec - b.startSec);
+}
 /** The song files of a documentary's folder, as a cheap stamp (names, sizes): '' when it has none */
 function viralFolderSongsStamp(rootFolder: string): string {
   if (!rootFolder) return '';
@@ -33214,7 +33274,9 @@ function viralFolderSongsStamp(rootFolder: string): string {
     try {
       for (const f of songFilesFirst(fs.readdirSync(dir))) {
         if (!Number.isFinite(songNumberOfFile(f))) continue;
-        parts.push(`${f}:${fs.statSync(path.join(dir, f)).size}`);
+        const st = fs.statSync(path.join(dir, f));
+        // (a song still only in iCloud counts apart: once it is on the Mac the recipe is read again with it)
+        parts.push(`${f}:${st.size}${isDatalessIcloudStub(f, st) ? ':nube' : ''}`);
       }
     } catch {}
   }
@@ -33270,7 +33332,11 @@ function viralSongDurations(rootFolder: string): Map<number, number> {
       const file = path.join(dir, f);
       try {
         const st = fs.statSync(file);
-        if (isDatalessIcloudStub(f, st)) continue;
+        if (isDatalessIcloudStub(f, st)) {
+          // iCloud took it off the Mac (little disk left): asked for at once, used when it is back
+          askIcloudForFiles([file]);
+          continue;
+        }
         const key = `${file}|${st.size}|${Math.round(st.mtimeMs)}`;
         let dur = viralSongDurCache.get(key);
         if (dur === undefined) {
