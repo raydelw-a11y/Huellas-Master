@@ -29627,7 +29627,12 @@ function pickDocVoiceFileIn(dir: string): string {
   }
 }
 async function ensureViralLangVoice(info: ViralRecipeInfo, lang: ViralLang): Promise<{ file: string } | { problem: string }> {
-  const track = readLangTrack(DATA_DIR, info.docId, info.rootFolder, lang);
+  // A preview is being made: a track macOS left only in iCloud is brought back now (up to 2 minutes)
+  let track = readLangTrack(DATA_DIR, info.docId, info.rootFolder, lang, { askIcloud: true });
+  for (let i = 0; 'problem' in track && track.inIcloud && i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    track = readLangTrack(DATA_DIR, info.docId, info.rootFolder, lang, { askIcloud: true });
+  }
   if ('problem' in track) return { problem: track.problem };
   const inName = lang === 'en' ? 'en inglés' : 'en español';
   // The documentary's own voice file, found exactly as the exporter finds it (Video 33 keeps it as

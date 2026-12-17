@@ -131,7 +131,7 @@ export type SpanishTrack =
       /** The montage's clock was saved again after the voice was made (the editor changed since) */
       stale: boolean;
     }
-  | { ok: false; problem: string };
+  | { ok: false; problem: string; /** the track is there, but only in iCloud */ inIcloud?: boolean };
 
 const isLocalFile = (f: string, minBytes: number): boolean => {
   try {
@@ -170,7 +170,14 @@ export function readSpanishTrack(dataDir: string, docId: string, root: string): 
 }
 
 /** A language's Etapa 11 track (voice + subtitles on the finished video's clock), or why it cannot be used yet. */
-export function readLangTrack(dataDir: string, docId: string, root: string, code: 'es' | 'en'): SpanishTrack {
+export function readLangTrack(
+  dataDir: string,
+  docId: string,
+  root: string,
+  code: 'es' | 'en',
+  /** Ask iCloud for a track it keeps only in the cloud: only when a clip preview needs it (12/16/2026) */
+  opts: { askIcloud?: boolean } = {}
+): SpanishTrack {
   if (!root) return { ok: false, problem: 'El documental no tiene su carpeta en esta Mac.' };
   const dir = langTrackDir(root, code);
   const voiceFile = path.join(dir, `Voz_Narrativa_${code}.mp3`);
@@ -180,10 +187,13 @@ export function readLangTrack(dataDir: string, docId: string, root: string, code
     // The track is there but macOS left it only in iCloud (Reel 71, 12/16/2026): it is asked back, not made again
     const inCloud = [voiceFile, srtFile].filter((f) => isIcloudOnly(f));
     if (inCloud.length > 0 && [voiceFile, srtFile].every((f) => isLocalFile(f, f === voiceFile ? 20000 : 50) || inCloud.includes(f))) {
-      for (const f of inCloud) askIcloudFor(f);
+      if (opts.askIcloud) for (const f of inCloud) askIcloudFor(f);
       return {
         ok: false,
-        problem: `La pista ${inName} de la Etapa 11 está solo en iCloud: se está bajando a esta Mac. Vuelve a intentarlo en un minuto (no hace falta crearla otra vez).`,
+        inIcloud: true,
+        problem: opts.askIcloud
+          ? `La pista ${inName} de la Etapa 11 está solo en iCloud y se está bajando a esta Mac: vuelve a pedir la vista previa en un minuto (no hace falta crearla otra vez).`
+          : `La pista ${inName} de la Etapa 11 está solo en iCloud: se baja sola al pedir la vista previa de un clip ${inName} (no hace falta crearla otra vez).`,
       };
     }
     return {
