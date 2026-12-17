@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-16T23:57:41.899Z",
+    "updatedAt": "2026-12-17T00:03:26.601Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -62,7 +62,7 @@
       "FIELD_CLEARED_AT_correctedSrt": "1797369699807",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
-      "PROMPTS_RESTORED_AT": "1797465461899",
+      "PROMPTS_RESTORED_AT": "1797465806601",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"Captain-General Juan Esteban de Ubilla sailed\",\"a\":\"Juan Esteban de Ubilla\",\"b\":\"Captain-General, New Spain Fleet\"},{\"kind\":\"name\",\"spoken\":\"Governor Lord Archibald Hamilton sent a dispatch\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"British Governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"commanded by Captain Antoine d'Aire, and ordered\",\"a\":\"Antoine d'Aire\",\"b\":\"Captain, French frigate Grifón\"},{\"kind\":\"name\",\"spoken\":\"Wealthy shipowner Miguel de Lima y Melo\",\"a\":\"Miguel de Lima y Melo\",\"b\":\"Shipowner, Urca de Lima\"},{\"kind\":\"name\",\"spoken\":\"Command fell to surviving Admiral Francisco Salmón\",\"a\":\"Francisco Salmón\",\"b\":\"Admiral, Spanish Treasure Fleet\"},{\"kind\":\"name\",\"spoken\":\"shipowner Henry Jennings and Captain John Wills\",\"a\":\"Henry Jennings\",\"b\":\"Privateer captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Royal Navy Captain John Balchen of HMS\",\"a\":\"John Balchen\",\"b\":\"Captain, HMS Diamond\"},{\"kind\":\"name\",\"spoken\":\"a building contractor named Kip Wagner\",\"a\":\"Kip Wagner\",\"b\":\"Founder, Real Eight Company\"},{\"kind\":\"thesis\",\"spoken\":\"so the Queen's Jewels remain\",\"a\":\"Fleet carried royal bridal Queen's Jewels chest\",\"b\":\"No Seville manifest confirms any royal dowry\"},{\"kind\":\"thesis\",\"spoken\":\"did not fail because lone bandits outfought\",\"a\":\"Pirates outfought and sank Spanish treasure galleons\",\"b\":\"Bankruptcy, hull rot, smuggling, and storms broke it\"},{\"kind\":\"stamp\",\"spoken\":\"all of the ships were wrecked on\",\"a\":\"WRECKED\"},{\"kind\":\"stamp\",\"spoken\":\"London removed Lord Hamilton in 1716\",\"a\":\"REMOVED\"}]",
       "GANCHO_DURACION_SEG": "56",
       "FIELD_CLEARED_AT_rawSunoText": "0",
