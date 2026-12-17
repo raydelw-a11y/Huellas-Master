@@ -203,6 +203,13 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   }
 });
 chrome.tabs.onRemoved.addListener((closedTabId) => huellasFrontLockRelease(closedTabId, 'tab-closed'));
+// Work tabs (Gemini, Suno, Vids…) close when their job is over and Huellas Master keeps one tab (12/16/2026): its own
+// file, loaded after the wrappers above so that it sees each chrome.tabs.create as the code made it
+try {
+  importScripts('work-tabs.js');
+} catch (e) {
+  console.warn('[Huellas Bridge] work-tabs.js no cargó:', e);
+}
 
 // ============================================================================
 // HUELLAS MASTER — BACKGROUND SERVICE WORKER (v2.5.4)
@@ -4115,6 +4122,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // Drawn while it makes the song, also with the Mac's screen locked
           if (action === 'SEND_PROMPT') await huellasKeepSunoTabDrawn(targetTab.id);
         }
+        // A work tab given an order is not closed until that order ends (work-tabs.js)
+        if (action === 'SEND_PROMPT') huellasWorkTabUsed(targetTab.id);
 
         let deliveredToTab = false;
         for (let sendTry = 0; sendTry < 4 && !deliveredToTab; sendTry++) {
@@ -14178,54 +14187,8 @@ async function acquireGeminiTargetTabWithWindowPolicy(payload, senderWindowId = 
   }
 }
 
-/**
- * One Gemini tab (user request 2026-12-07: "solo debe haber una abierta todo el tiempo", "que se cierren al
- * terminar las pestañas extras"). Every minute, the Gemini tabs that are free are closed except one; while an
- * order runs in a tab, that one is enough. Never closed: a tab working on an order (or given one in the last 12
- * minutes), one still loading, a pinned one, or the one the user is looking at.
- */
-let huellasGeminiTabCleanerRunning = false;
-async function closeExtraIdleGeminiTabs(reason = 'interval') {
-  if (huellasGeminiTabCleanerRunning) return;
-  // An order is choosing or moving its tab right now (it can take ~25 s): closing tabs now can close that one
-  if (huellasGeminiAcquiringCount > 0 && Date.now() - huellasGeminiAcquiringSince < 3 * 60 * 1000) return;
-  huellasGeminiTabCleanerRunning = true;
-  try {
-    const tabs = (await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => [])).filter(
-      (t) => t && t.id && !isGroupedForeignGeminiTab(t)
-    );
-    if (tabs.length <= 1) return;
-    const focusedWin = await chrome.windows.getLastFocused().catch(() => null);
-    const userIsLooking = (t) => Boolean(t.active && focusedWin && focusedWin.focused && t.windowId === focusedWin.id);
-    const idle = [];
-    let busyCount = 0;
-    for (const t of tabs) {
-      // (a tab given an order in the last 12 minutes, or reloading to pick up an answer, counts as working: while
-      // Gemini draws a thumbnail — up to 9 minutes — the page does not say it is busy, and on 12/07/2026 the
-      // Hindi thumbnail's tab was closed under it)
-      const justAssigned = Date.now() - Number(huellasGeminiTabAssignedAt.get(t.id) || 0) < 12 * 60 * 1000;
-      if (t.status !== 'complete' || justAssigned || (await isGeminiTabCurrentlyBusy(t))) busyCount++;
-      else idle.push(t);
-    }
-    // The tab that stays when none is working: the one the user is looking at, else a documentary chat, else the first
-    const keep =
-      busyCount > 0
-        ? null
-        : idle.find(userIsLooking) || idle.find((t) => /\/app\/[a-zA-Z0-9_-]{6,}/.test(String(t.url || ''))) || idle[0];
-    for (const t of idle) {
-      if ((keep && t.id === keep.id) || t.pinned || userIsLooking(t)) continue;
-      await chrome.tabs.remove(t.id).catch(() => {});
-      huellasGeminiTabAssignedAt.delete(t.id);
-      huellasDebugLog('bg:gemini-extra-tab-closed', { tabId: t.id, reason, busyCount, url: String(t.url || '').slice(0, 80) });
-    }
-  } catch {
-  } finally {
-    huellasGeminiTabCleanerRunning = false;
-  }
-}
-setInterval(() => {
-  void closeExtraIdleGeminiTabs('interval');
-}, 60000);
+// The one-Gemini-tab cleaner of 12/07/2026 («solo debe haber una abierta todo el tiempo») gave way on 12/16/2026 to
+// work-tabs.js: every Gemini tab the extension opens closes when its order is over, and the user's own are left alone.
 
 async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindowId = null) {
   const rawGeminiTabs = await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => []);
