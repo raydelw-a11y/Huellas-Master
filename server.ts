@@ -5138,6 +5138,32 @@ function getGcloudTtsClient() {
   return gcloudTtsClient;
 }
 
+/**
+ * One take of the Gemini voice through the REST API, with the direction in speechMetadata.style (not spoken). An error
+ * is thrown with Google's own message and status, as the SDK did, so the quota checks of synthesizeSpeechCore still read it.
+ */
+async function requestGeminiTtsTake(key: string, model: string, text: string, style: string, voiceName: string): Promise<any> {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key, 'User-Agent': 'aistudio-build' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text, ...(style ? { speechMetadata: { style } } : {}) }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+      },
+    }),
+    signal: AbortSignal.timeout(10 * 60 * 1000),
+  });
+  const body = await res.text();
+  if (!res.ok) {
+    const err: any = new Error(`got status: ${res.status} ${res.statusText}. ${body.slice(0, 2000)}`);
+    err.status = res.status;
+    throw err;
+  }
+  return JSON.parse(body);
+}
+
 async function synthesizeSpeechCore({
   text,
   voice = 'Charon',
@@ -5243,16 +5269,13 @@ async function synthesizeSpeechCore({
     throw new Error('Configura tu Gemini API Key en el botón de llave superior para sintetizar voz.');
   }
 
-  const fullPrompt = `[DIRECTOR_INSTRUCTION]
-Vocal Character Profile: "${voice}" (Physical base "${physicalVoice}")
-Mood, Emotion & Delivery: ${styleInstr} ${consistencyMode ? 'Maintain strict vocal consistency and uniform documentary pitch.' : ''}
-Vocal Speed: ${speedInstr}
-Accent & Language Vibe: ${langInstr}
-
-ACTOR INSTRUCTION: Deliver the exact text inside [TEXT] once from beginning to end. Never repeat sentences, never read markup tags or brackets.
-
-[TEXT]
-${cleanText}`;
+  // The direction (style, pace, accent) goes in the part's speechMetadata.style and the text alone in the part: since
+  // 12/17/2026 gemini-3.8-flash-tts reads everything in the text aloud, notes and [tags] included (a 7 s line came back
+  // at 22–62 s). The SDK in use (@google/genai 2.9) drops speechMetadata, so the call goes straight to the REST API.
+  const speechStyle = [styleInstr, consistencyMode ? 'Maintain strict vocal consistency and uniform documentary pitch.' : '', speedInstr, langInstr]
+    .map((x) => String(x || '').trim())
+    .filter(Boolean)
+    .join(' ');
 
   // Usar EXCLUSIVAMENTE el último modelo TTS oficial (gemini-3.8-flash-tts) sin caer en modelos anteriores
   const targetModel = 'gemini-3.8-flash-tts';
@@ -5268,18 +5291,7 @@ ${cleanText}`;
     let slotStamp = 0;
     try {
       slotStamp = await acquireServerTtsRateSlot();
-      generation = await ai.models.generateContent({
-        model: targetModel,
-        contents: [{ parts: [{ text: fullPrompt }] }],
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: physicalVoice as any },
-            },
-          },
-        },
-      });
+      generation = await requestGeminiTtsTake(String(ttsKey?.key || ''), targetModel, cleanText, speechStyle, physicalVoice);
       settleServerTtsRateSlot(slotStamp);
       if (generation?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data) {
         const rawData = generation.candidates[0].content.parts[0].inlineData.data;
@@ -5290,7 +5302,6 @@ ${cleanText}`;
         const primaryDedup = trimDuplicatedTakeInPcm(tempExtracted.pcmBytes, srCheck, wCount);
         const dedupCheck = trimShortTerminalEchoInPcm(primaryDedup.pcmBytes, srCheck);
         const tempSec = dedupCheck.pcmBytes.byteLength / Math.max(16000, srCheck * 2);
-
         if (!primaryDedup.wasTrimmed && !dedupCheck.wasTrimmed && wCount >= 8 && tempSec > 6 && wCount / tempSec < 1.35 && hardAttempt < 2) {
           hardAttempt++;
           console.warn(
