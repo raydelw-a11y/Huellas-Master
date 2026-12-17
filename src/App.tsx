@@ -4639,10 +4639,19 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
   const cloudPushTimerRef = React.useRef<any>(null);
   const lastLocalEditAtRef = React.useRef<number>(0);
+  // True once this page merged its list with the Mac's or GitHub's (fetchAllData, or a later periodic sync). Until
+  // then the page shows this device's cache, which can hold a copy frozen long ago (a backup that no longer fit in
+  // localStorage): nothing is saved or uploaded from it. A save then gives that copy a fresh date, and a fresh date
+  // wins the merge with the real copy (Video 35 was overwritten that way on 12/16 7:44 PM and 12/17 7:26 AM).
+  const docsReconciledRef = React.useRef(false);
   const serverCodeVersionRef = React.useRef<number>(0);
   const serverDocsVersionRef = React.useRef<number>(0);
 
   const triggerDebouncedCloudPush = (nextDocs: DocumentaryProject[]) => {
+    if (!docsReconciledRef.current) {
+      console.warn('[Boot] No se sube la lista: aún no se ha fusionado con la del Mac o la de GitHub');
+      return;
+    }
     lastLocalEditAtRef.current = Date.now();
     saveLocalCachedDocumentaries(nextDocs);
     if (cloudPushTimerRef.current) clearTimeout(cloudPushTimerRef.current);
@@ -4835,6 +4844,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   gitHubSha: '',
                   localSyncDocsText: syncDocsText,
                 };
+                docsReconciledRef.current = true;
                 if (merged === prev) return prev;
                 saveLocalCachedDocumentaries(merged);
                 return merged;
@@ -4871,6 +4881,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             gitHubSha: downloadedSha,
             localSyncDocsText: '',
           };
+          docsReconciledRef.current = true;
           return merged;
         });
       }
@@ -4926,6 +4937,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         const deletedSet = new Set(deletedIds);
         const authoritativeList = mergeDocumentariesLists(cached, normalizedList, deletedIds);
         setDocumentaries(authoritativeList);
+        docsReconciledRef.current = true;
         saveLocalCachedDocumentaries(authoritativeList);
 
         // Push any local-only or newer local documentaries to the server before triggering cloud sync
@@ -5005,6 +5017,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         getLocalDeletedDocIds()
       );
       setDocumentaries(merged);
+      docsReconciledRef.current = true;
       saveLocalCachedDocumentaries(merged);
     }
   };
@@ -5802,6 +5815,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     timer: ReturnType<typeof setTimeout> | null;
     openDocId: string;
     standInId: string;
+    reason: 'stand-in' | 'before-load';
     sources: Set<string>;
     patch: Record<string, unknown>;
   } | null>(null);
@@ -5809,10 +5823,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     openDocId: string,
     standInId: string,
     patch: Partial<DocumentaryProject>,
-    source?: string
+    source?: string,
+    reason: 'stand-in' | 'before-load' = 'stand-in'
   ) => {
     console.warn(
-      `[StandIn] No guardado: ${Object.keys(patch || {}).join(', ')} (${source || 'update'}) mientras cargaba ${openDocId}; se mostraba ${standInId}`
+      `[StandIn] No guardado (${reason}): ${Object.keys(patch || {}).join(', ')} (${source || 'update'}) mientras cargaba ${openDocId}; se mostraba ${standInId}`
     );
     setNotSavedNotice('No se guardó un cambio hecho mientras cargaba el documental.');
     if (isCloudMode) return;
@@ -5827,7 +5842,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           body: JSON.stringify({
             docId: r.standInId,
             openDocId: r.openDocId,
-            reason: 'stand-in',
+            reason: r.reason,
             source: [...r.sources].join(',').slice(0, 80),
             patchKeys: Object.keys(r.patch),
             patch: r.patch,
@@ -5836,11 +5851,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       } catch {}
     };
     const cur = standInReportRef.current;
-    if (cur && (cur.openDocId !== openDocId || cur.standInId !== standInId)) {
+    if (cur && (cur.openDocId !== openDocId || cur.standInId !== standInId || cur.reason !== reason)) {
       if (cur.timer) clearTimeout(cur.timer);
       send();
     }
-    const next = standInReportRef.current || { timer: null, openDocId, standInId, sources: new Set<string>(), patch: {} };
+    const next = standInReportRef.current || {
+      timer: null,
+      openDocId,
+      standInId,
+      reason,
+      sources: new Set<string>(),
+      patch: {},
+    };
     Object.assign(next.patch, patch || {});
     next.sources.add(source || 'update');
     if (next.timer) clearTimeout(next.timer);
@@ -6141,6 +6163,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         reportStandInChange(openDocId, currentBaseDoc.id, patch, options?.source);
         return;
       }
+    }
+    // The list is still this device's cache (not yet merged with the Mac's or GitHub's): an automatic change waits
+    // (it runs again on the merged copy); a change of the user's is not saved and the page says so.
+    if (!docsReconciledRef.current) {
+      if (options?.src === 'user') {
+        reportStandInChange(currentBaseDoc.id, currentBaseDoc.id, patch, options?.source, 'before-load');
+      } else {
+        console.warn(
+          `[Boot] Cambio automático aplazado (${options?.source || 'update'}: ${Object.keys(patch || {}).join(', ')}): la lista aún es la caché`
+        );
+      }
+      return;
     }
 
     const allowedClearSet = new Set(options?.allowClearFields || []);
