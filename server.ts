@@ -33780,13 +33780,22 @@ async function buildViralTramo(req: ViralTramoRequest) {
       }
       spanishVoice = sv.file;
     }
+    // Only the songs this stretch plays reach the exporter (12/17/2026): it opens every song it is given, and one
+    // that iCloud took off the Mac would stop the stretch (only the ones played here were brought down)
+    const otherSongs = Boolean(
+      spanishVoice && Array.isArray(info.recipe.body.otherLangMusicTracks) && info.recipe.body.otherLangMusicTracks.length > 0
+    );
+    const songsHere = ((otherSongs ? info.recipe.body.otherLangMusicTracks : info.recipe.body.musicTracks) || []).filter((t: any) => {
+      const a = Number(t?.startSec ?? t?.start ?? 0);
+      const len = Math.max(10, Number(t?.durationSec ?? t?.duration ?? 90));
+      return windows.some((w) => a < w.end && a + len > w.start);
+    });
     const result = await postInternalJson('/api/editor/render-ffmpeg', {
       ...info.recipe.body,
       ...(spanishVoice ? { voiceoverFilePath: spanishVoice } : {}),
       // (the other language's own songs, when the documentary has them: its sound as published keeps the original)
-      ...(spanishVoice && Array.isArray(info.recipe.body.otherLangMusicTracks) && info.recipe.body.otherLangMusicTracks.length > 0
-        ? { musicTracks: info.recipe.body.otherLangMusicTracks, sunoMasterVolume: 0.12589 }
-        : {}),
+      musicTracks: songsHere,
+      ...(otherSongs ? { sunoMasterVolume: 0.12589 } : {}),
       // (and each scene's own sound, when the published sound cannot be used for that language: a CapCut import
       // whose music only exists mixed with the original voice — Ep. 13, Ep. 14, Video 15, 12/13/2026, the user's
       // choice "música nueva de Suno y los efectos de los clips sueltos"; level 0.2 as in the app)
