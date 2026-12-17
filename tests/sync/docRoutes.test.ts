@@ -1127,7 +1127,7 @@ test('P2.3 reapply: a dropped value goes back on the current doc as checked ops 
   const again = await env.req('POST', '/api/docs/conflicts/cabc123-1/reapply');
   assert.equal(again.body.status, 'noop');
   // a whole clip that the filter kept out comes back at the end
-  list = [entry({ id: 'cabc123-2', path: 'clips/3', p: ['clips', { n: 3 }], reason: 'membership-drop', value: { v: { id: 'c3', clipNumber: 3, videoPrompt: 'v3' } } })];
+  list = [entry({ id: 'cabc123-2', path: 'clips/3', p: ['clips', { n: 3 }], reason: 'membership-drop', value: { v: { id: 'c3', clipNumber: 3, videoPrompt: 'v3' } }, kept: { absent: true } })];
   const clip = await env.req('POST', '/api/docs/conflicts/cabc123-2/reapply');
   assert.equal(clip.status, 200, JSON.stringify(clip.body));
   assert.deepEqual((env.store.peek('doc-a') as any).clips.map((c: any) => c.id), ['c1', 'c2', 'c3']);
@@ -1138,4 +1138,18 @@ test('P2.3 reapply: a dropped value goes back on the current doc as checked ops 
   list = [entry({ id: 'cabc123-5', value: { bytes: 70000, hash: 'x' } })];
   assert.equal((await env.req('POST', '/api/docs/conflicts/cabc123-5/reapply')).status, 422, 'a value too big to have been kept');
   assert.equal((await env.req('POST', '/api/docs/conflicts/cabc123-1/reapply', {}, TUNNEL)).status, 403, 'Mac only');
+  // an absent value (the write lacked the clip): reapply removes it
+  list = [entry({ id: 'cabc123-6', path: 'clips/3', p: ['clips', { n: 3 }], reason: 'membership-reinsert', value: { absent: true }, kept: { v: { id: 'c3', clipNumber: 3, videoPrompt: 'v3' } } })];
+  const gone = await env.req('POST', '/api/docs/conflicts/cabc123-6/reapply');
+  assert.equal(gone.status, 200, JSON.stringify(gone.body));
+  assert.deepEqual((env.store.peek('doc-a') as any).clips.map((c: any) => c.id), ['c1', 'c2']);
+  // the path changed after the drop: refused unless forced
+  list = [entry({ id: 'cabc123-7', path: 'topic', p: ['topic'], value: { v: 'Tema viejo' }, kept: { v: 'Tema que ya no está' } })];
+  const changed = await env.req('POST', '/api/docs/conflicts/cabc123-7/reapply');
+  assert.equal(changed.status, 409);
+  assert.equal(changed.body.error, 'changed-since');
+  assert.equal((env.store.peek('doc-a') as any).topic, 'Roma');
+  const forced = await env.req('POST', '/api/docs/conflicts/cabc123-7/reapply', { force: true });
+  assert.equal(forced.status, 200, JSON.stringify(forced.body));
+  assert.equal((env.store.peek('doc-a') as any).topic, 'Tema viejo');
 });

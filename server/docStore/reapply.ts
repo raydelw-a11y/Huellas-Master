@@ -5,12 +5,13 @@
  * commits as checked ops. Raw-line and order paths are not handled (use restore).
  */
 import { applyOps } from '../../src/sync/core/apply';
+import { canonicalJson } from '../../src/sync/core/canonical';
 import { collectionSlots, diffLeaves, isPlainObject, type LeafOp } from '../../src/sync/core/leaves';
 import { isLineSelector, MAP_FIELDS, ORDER_SEGMENT, segmentKey, type Path } from '../../src/sync/core/paths';
 
 export type ReapplyPlan =
   | { ok: true; ops: LeafOp[] }
-  | { ok: false; why: 'unsupported' | 'gone' | 'skipped' };
+  | { ok: false; why: 'unsupported' | 'gone' | 'exists' | 'skipped' };
 
 type AnyObj = Record<string, unknown>;
 
@@ -35,7 +36,8 @@ export function reapplyOps(current: AnyObj, p: Path, value: unknown): ReapplyPla
         if (i < 0) return { ok: true, ops: [] };
         op = { k: 'remove', p, pv: slots[i].value, after: i > 0 ? slots[i - 1].key : null };
       } else {
-        if (i >= 0 || !isPlainObject(value)) return { ok: false, why: i >= 0 ? 'skipped' : 'unsupported' };
+        if (i >= 0) return canonicalJson(slots[i].value) === canonicalJson(value) ? { ok: true, ops: [] } : { ok: false, why: 'exists' };
+        if (!isPlainObject(value)) return { ok: false, why: 'unsupported' };
         op = { k: 'insert', p, nv: value, after: slots.length ? slots[slots.length - 1].key : null };
       }
     } else if (p.length === 3 && typeof p[2] === 'string') {

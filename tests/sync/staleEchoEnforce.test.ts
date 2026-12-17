@@ -305,3 +305,21 @@ test('enforce, serverOwned: an agent PUT cannot write STATUS or ACK (only the se
   assert.equal(pc.REMOTE_GEMINI_STAGE_STATUS, undefined);
   assert.equal(pc.TEMA_VIDEO, 'Roma (agente)');
 });
+
+
+test('enforce: a dropped value that cannot be kept in the conflict store is not dropped (the write applies as in log mode)', async () => {
+  const { f, live } = await booted({ docStore: 'on', staleEcho: 'enforce' });
+  const k = live.store!.getDoc('doc-a')!.rev;
+  const s0 = JSON.parse(JSON.stringify(live.store!.peek('doc-a')));
+  agentWrite(f, live, (d) => (d.promptConfig.TEMA_VIDEO = 'Roma imperial'));
+  // A file where the conflicts folder should be: nothing can be appended
+  fs.rmSync(path.join(f.storeDir, 'conflicts'), { recursive: true, force: true });
+  fs.writeFileSync(path.join(f.storeDir, 'conflicts'), 'no es una carpeta');
+  const { ctx } = tabPut(f, live, { ...s0, topic: 'Roma antigua' }, k, ['topic', 'promptConfig']);
+  const stored = live.store!.peek('doc-a') as any;
+  assert.equal(stored.promptConfig.TEMA_VIDEO, 'Roma', 'not dropped: its value could not be kept');
+  assert.equal(stored.topic, 'Roma antigua');
+  assert.notEqual(ctx.staleEchoWarning?.mode, 'enforce');
+  const row = rows(f.storeDir).find((r) => r.sender.kind === 'tab');
+  assert.equal(row.mode, 'log');
+});

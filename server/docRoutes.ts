@@ -19,7 +19,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import type { Express, Request, Response } from 'express';
 import { formatPathArg, parsePathArg, PathSyntaxError } from '../src/sync/core/pathParse';
-import { clipSlots, type LeafOp } from '../src/sync/core/leaves';
+import { clipSlots, getLeafValue, type LeafOp } from '../src/sync/core/leaves';
+import { canonicalJson, hashValue } from '../src/sync/core/canonical';
 import { CLIPS_FIELD, isClipSelector, segmentKey, type Path } from '../src/sync/core/paths';
 import type { JournalLine, OriginKind } from './docStore/journal';
 import {
@@ -367,9 +368,13 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
     if (entry.applied !== false) {
       return fail(res, 409, 'already-applied', 'Ese valor se aplicó cuando llegó (el filtro solo lo anotaba): no hay nada que volver a aplicar.');
     }
-    if (!entry.value || typeof entry.value !== 'object' || !('v' in entry.value)) {
+    // keepValue: {v} inline, {absent: true} when the write lacked the leaf (a removal), {bytes, hash} past 64 KB
+    const kept = entry.value as { v?: unknown; absent?: boolean; bytes?: number } | undefined;
+    const inline = !!kept && typeof kept === 'object' && ('v' in kept || kept.absent === true);
+    if (!inline) {
       return fail(res, 422, 'too-big', 'El valor pasaba de 64 KB y no se guardó entero: no se puede volver a aplicar desde aquí.');
     }
+    const value = 'v' in kept! ? kept!.v : undefined;
     const id = entry.docId;
     if (store.tombstones.has(id)) return fail(res, 410, 'deleted', MSG_DELETED);
     if (store.isUnavailable(id)) return fail(res, 503, 'unavailable', MSG_UNAVAILABLE);
@@ -377,17 +382,34 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
     if (!current) return fail(res, 404, 'not-found', MSG_NOT_FOUND);
     applyWritesFlag();
     if (store.writesPaused) return fail(res, 503, 'paused', MSG_PAUSED);
-    const plan = reapplyOps(current as Record<string, unknown>, entry.p, (entry.value as { v: unknown }).v);
+    const plan = reapplyOps(current as Record<string, unknown>, entry.p, value);
     if ('why' in plan) {
       if (plan.why === 'unsupported') {
         return fail(res, 422, 'unsupported-path', `«${entry.path}» (una línea del guion o un orden) no se puede volver a aplicar así: usa restore.`);
       }
-      return fail(res, 409, 'conflict', `«${entry.path}» ya no se puede aplicar sobre el documental actual (${plan.why === 'gone' ? 'el elemento ya no está' : 'ya está así'}).`);
+      const why = plan.why === 'gone' ? 'el elemento ya no está' : plan.why === 'exists' ? 'ya hay un elemento ahí' : 'no encaja';
+      return fail(res, 409, 'conflict', `«${entry.path}» ya no se puede aplicar sobre el documental actual (${why}).`);
     }
     const rev = () => store.getDoc(id)?.rev;
     if (!plan.ops.length) {
       res.json({ ok: true, status: 'noop', rev: rev(), docId: id, path: entry.path });
       return;
+    }
+    // The value kept at the drop must still be there: a later change of the same path is not overwritten unless forced
+    const before = entry.kept as { v?: unknown; absent?: boolean; hash?: string } | undefined;
+    const now = getLeafValue(current as Record<string, unknown>, entry.p);
+    const unchanged =
+      !before || typeof before !== 'object'
+        ? true
+        : 'v' in before
+          ? canonicalJson(now) === canonicalJson(before.v)
+          : before.absent === true
+            ? now === undefined
+            : typeof before.hash === 'string' && before.hash
+              ? hashValue(now) === before.hash
+              : true;
+    if (!unchanged && !isTrue(bodyOf(req).force)) {
+      return fail(res, 409, 'changed-since', `«${entry.path}» cambió después de dejarse fuera ese valor; para aplicarlo igualmente manda force: true (npm run docs -- reapply ${cid} --force).`);
     }
     const ctx = ctxFor('restore');
     let result: OpsCommitResult;

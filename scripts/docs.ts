@@ -59,7 +59,7 @@ const USAGE = `Uso: npm run docs -- <orden> [opciones]
   conflicts [--doc id] [--days N] [--limit N]
                                            lo que el filtro de copias viejas habría dejado fuera (modo registro),
                                            con el valor que llegó y el que se habría conservado (N días: 7; hasta 30)
-  reapply <conflictId>                     vuelve a aplicar un valor que el filtro dejó fuera (modo enforce) sobre el
+  reapply <conflictId> [--force]           vuelve a aplicar un valor que el filtro dejó fuera (modo enforce) sobre el
                                            documental actual (solo desde la Mac)
   export-live --target f [--mirror f] [--store-dir d] [--port n] [--live f]
                                            con el servidor apagado: reconstruye los datos del almacén en f
@@ -101,7 +101,7 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   backup: ['json'],
   'import-foreign': ['doc', 'paths', 'apply', 'force', 'json'],
   conflicts: ['doc', 'days', 'limit', 'json'],
-  reapply: ['json'],
+  reapply: ['force', 'json'],
   'export-live': ['target', 'mirror', 'store-dir', 'port', 'live', 'json'],
 };
 
@@ -537,7 +537,7 @@ async function cmdReapply(base: URL, args: Args): Promise<number> {
   const [id, ...rest] = args.positional;
   if (!id || rest.length) throw new UsageError('reapply <conflictId>');
   const a = await call(base, 'POST', `/api/docs/conflicts/${encodeURIComponent(id)}/reapply`, {
-    body: {},
+    body: args.bools.has('force') ? { force: true } : {},
     timeoutMs: TIMEOUT_WRITE_MS,
   });
   const bad = failed(a, json);
