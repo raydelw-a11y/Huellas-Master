@@ -30034,7 +30034,16 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
       if (imp?.finalVideo9x16 && fs.existsSync(path.join(rootFolder, String(imp.finalVideo9x16)))) {
         masterVideo9x16Path = path.join(rootFolder, String(imp.finalVideo9x16));
       }
+      // Its clips never read that final video (12/17/2026): each 9:16 stretch is made from the rebuilt montage
+      // (its scenes and its sound among the viral masters), so the final can stay only in iCloud. It is not
+      // handed to the page either: as the provisional picture it made a 720p copy of the whole video and read
+      // frames from it (a file only in iCloud cannot be read). Only its subtitles are used, below.
+      if (imp) {
+        masterVideoPath = '';
+        masterVideo9x16Path = '';
+      }
     }
+    const capcutSrtOnly = Boolean(doc.capcutImport?.srt && rootFolder);
 
     // Since 12/09/2026 every documentary's clips can be in Spanish or English: this is the documentary's own
     // narration (English documentaries too); a clip in the other language reads that track from Etapa 11
@@ -30049,7 +30058,8 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
     // The final video's subtitles exist but could not be read (file only in iCloud): the page is told, because
     // the fallback below has estimated times and clips cut with them start and end in the wrong place
     let transcriptSrtUnreadable = false;
-    if (masterVideoPath && rootFolder) {
+    // (an imported CapCut documentary: its corrected subtitles, with or without its final video on this Mac)
+    if ((masterVideoPath || capcutSrtOnly) && rootFolder) {
       const real = await readViralSrtTranscript(doc, rootFolder);
       transcriptSrtUnreadable = real.unreadable;
       if (real.segments.length > 0) {
@@ -34697,7 +34707,10 @@ const viralTrailerIcloudAsked = new Map<string, number>();
  * `waitedMin` is how long the oldest of them has been asked for.
  */
 function viralTrailerSceneFiles(doc: any): { here: Map<number, string>; away: Map<number, string>; waitedMin: number } {
-  const clipsDir = path.join(viralTrailerDocRoot(doc), '05_Clips_Video');
+  const root = viralTrailerDocRoot(doc);
+  // The same folders the exporter looks in, in its order: Reels imported from CapCut (65, 66, 68, 70, 71, 72)
+  // keep their scenes loose in the folder itself, with no 05_Clips_Video (12/17/2026: their trailers found none)
+  const sceneDirs = ['05_Clips_Video', '', 'Clips_Aprobados'].map((sub) => (sub ? path.join(root, sub) : root));
   const here = new Map<number, string>();
   const away = new Map<number, string>();
   for (const c of Array.isArray(doc?.clips) ? doc.clips : []) {
@@ -34706,9 +34719,13 @@ function viralTrailerSceneFiles(doc: any): { here: Map<number, string>; away: Ma
     if (!(n > 0) || !name) continue;
     // A 16:9 title card (a phrase across the whole width) never goes into a 9:16 trailer (12/14/2026)
     if (isViralNoPictureScene(c)) continue;
-    const f = path.join(clipsDir, name);
-    if (viralTrailerFileHere(f)) here.set(n, f);
-    else if (fs.existsSync(f) || fs.existsSync(path.join(clipsDir, `.${name}.icloud`))) away.set(n, f);
+    for (const clipsDir of sceneDirs) {
+      const f = path.join(clipsDir, name);
+      if (viralTrailerFileHere(f)) here.set(n, f);
+      else if (fs.existsSync(f) || fs.existsSync(path.join(clipsDir, `.${name}.icloud`))) away.set(n, f);
+      else continue;
+      break;
+    }
   }
   const now = Date.now();
   let oldest = now;
@@ -37409,15 +37426,17 @@ interface HookScene {
 }
 /** A documentary's scenes whose video is on this Mac, with what each shows and what is said over it. */
 function hookSceneCatalog(doc: any): HookScene[] {
-  const clipsDir = path.join(String(doc?.downloadFolderPath || ''), '05_Clips_Video');
+  const root = String(doc?.downloadFolderPath || '');
+  // (Reels imported from CapCut keep their scenes loose in the folder itself)
+  const sceneDirs = ['05_Clips_Video', '', 'Clips_Aprobados'].map((sub) => (sub ? path.join(root, sub) : root));
   const clean = (t: any) => String(t || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
   const out: HookScene[] = [];
   for (const c of Array.isArray(doc?.clips) ? doc.clips : []) {
     const n = Number(c?.clipNumber);
     const name = String(c?.videoSavedFileName || '');
-    if (!(n > 0) || !name) continue;
-    const file = path.join(clipsDir, name);
-    if (!viralTrailerFileHere(file)) continue;
+    if (!(n > 0) || !name || !root) continue;
+    const file = sceneDirs.map((dir) => path.join(dir, name)).find((f) => viralTrailerFileHere(f));
+    if (!file) continue;
     out.push({
       clip: n,
       file,
