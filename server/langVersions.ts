@@ -2733,7 +2733,14 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         .split(/\r?\n/)
         .map((l) => l.replace(/^[⠀\s]+|[⠀\s]+$/g, ''))
         .find(Boolean) || '';
-    const title = normText(doc?.publishTitle || '') || normText(firstLine(doc?.rawFacebookMetadata));
+    // With a YouTube A/B test, the title of its first pair is the main one: that is the one translated (12/16/2026)
+    const firstAbPair = (Array.isArray(doc?.abTestPairs) ? doc.abTestPairs : []).find(
+      (p: any) => p && p.option && String(p.title || '').trim()
+    );
+    const title =
+      normText(firstAbPair?.title || '') ||
+      normText(doc?.publishTitle || '') ||
+      normText(firstLine(doc?.rawFacebookMetadata));
     // (without the membership closing: it is fixed text added to every language by itself, never translated, and
     // adding it to the original must not make the translations look out of date)
     const description = stripMemberFooter(String(doc?.rawYoutubeMetadata ?? doc?.rawMetadataText ?? '')).trim();

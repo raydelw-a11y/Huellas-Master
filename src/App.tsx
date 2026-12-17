@@ -330,7 +330,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '06:33 PM - 12/16/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:04 PM - 12/16/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -16964,7 +16964,22 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const next: ThumbnailAbTestPair[] =
       option && cleanTitle ? [...kept, { option, title: cleanTitle }] : kept;
     next.sort((a, b) => a.option.localeCompare(b.option));
-    updateActiveDoc({ abTestPairs: next }, { allowClearFields: ['abTestPairs'], source: 'ab-test-pairs' });
+    // The first pair's title is the documentary's main title: the one translated in Etapa 11 and on Facebook's line 1
+    const patch: Partial<DocumentaryProject> = { abTestPairs: next };
+    const mainTitle = String(next[0]?.title || '').trim();
+    if (mainTitle && mainTitle !== String(activeDoc.publishTitle || '').trim()) {
+      patch.publishTitle = mainTitle;
+      const fb = String(activeDoc.rawFacebookMetadata || '');
+      if (fb.trim()) {
+        const lines = fb.split(/\r?\n/);
+        const firstIdx = lines.findIndex((l) => l.replace(/^[⠀\s]+|[⠀\s]+$/g, '').trim().length > 0);
+        if (firstIdx >= 0) {
+          lines[firstIdx] = mainTitle;
+          patch.rawFacebookMetadata = lines.join('\n');
+        }
+      }
+    }
+    updateActiveDoc(patch, { allowClearFields: ['abTestPairs'], source: 'ab-test-pairs' });
   };
 
   const handleGenerateThumbnailTextOptions = async () => {
