@@ -271,6 +271,12 @@ const ENGLISH_RULES: Rule[] = [
     'every title MUST end verbatim with the English suffix " | Full Documentary".',
   ],
   ['a short Spanish topic keyword', 'a short English topic keyword'],
+  // Roman-numeral centuries are a Spanish convention: in English they are ordinals ("XVIII century" slipped into the
+  // Video 35 pinned comment, 12/16/2026)
+  [
+    /centuries\/monarchs in Roman numerals/g,
+    'monarchs in Roman numerals and centuries as ordinals (e.g., the 18th century, never "XVIII century")',
+  ],
   ['UNBREAKABLE SPANISH VIDEO TITLE LAW', 'UNBREAKABLE ENGLISH VIDEO TITLE LAW'],
   [
     '(e.g., forbidden "El Precio del Destino", "Sombras entre Dos Orillas", "Crónicas de un Imperio")',

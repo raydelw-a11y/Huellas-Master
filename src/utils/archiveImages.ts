@@ -209,6 +209,9 @@ export function archiveDisplayYear(img: ArchiveImageCredit | null | undefined): 
   if (!year) return '';
   const n = Number((year.match(/\d{4}/) || [])[0]);
   if (img?.provider === 'wikimedia_commons' && Number.isFinite(n) && n >= 2005) return '';
+  // A modern photo found through Openverse often carries the year of its subject, taken from its own title
+  // ("1715 Treasure fleet" photographed today showed as "1715"): that year is not the image's date
+  if (img?.provider === 'openverse' && Number.isFinite(n) && String(img?.title || '').includes(String(n))) return '';
   return year;
 }
 

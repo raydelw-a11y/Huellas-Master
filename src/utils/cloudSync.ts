@@ -5263,20 +5263,21 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
    - HISTORICAL SPECIFICITY + MAGNETIC HOOK FORMULA: Every Spanish title MUST explicitly name the historical protagonist, human group, emblematic place, or concrete event from the Script (years in digits, centuries/monarchs in Roman numerals, zero exclamation marks) paired with the central paradox, sacrifice, or revelation.
    - SMART NON-REPETITION: Do not copy verbatim the Thumbnail Overlay ("${doc.thumbnailTextOverlay || ''}") or Clip 1 Hook ("${doc.clip1Line2Hook || ''}"), while still naming the real historical subject. ${titleSuffixRule11}
    - HARD YOUTUBE LIMIT: every complete title (INCLUDING any " | Documental Completo" suffix) MUST be 100 characters or fewer counting spaces. Count before answering; shorten the hook if needed (aim for 70-95 characters).`;
+    // Every scene with narration (not a sample): with one line every 11 scenes Gemini put a chapter on each sampled
+    // line, evenly every 1:50, instead of where the story changes topic (Video 35, 12/16/2026)
     const chaptersTimelineGuideBase =
       Array.isArray(doc.clips) && doc.clips.length > 0
-        ? doc.clips
-            .filter(
-              (_, idx, arr) =>
-                idx === 0 ||
-                idx === arr.length - 1 ||
-                idx % Math.max(1, Math.floor(arr.length / 12)) === 0
-            )
+        ? `${doc.clips
+            .filter((c, idx) => idx === 0 || String(c.narrationSegment || '').trim())
             .map(
               (c) =>
-                `${String(c.timeRange || '').split('-')[0]?.trim() || '00:00'} -> "${(c.narrationSegment || c.imagePrompt || '').slice(0, 100)}"`
+                `${String(c.timeRange || '').split('-')[0]?.trim() || '00:00'} -> "${String(c.narrationSegment || c.imagePrompt || '')
+                  .replace(/\[pausa:[^\]]*\]/gi, ' ')
+                  .replace(/\s+/g, ' ')
+                  .trim()
+                  .slice(0, 90)}"`
             )
-            .join('\n')
+            .join('\n')}\nCHAPTER RULE: start each chapter at the exact time of the line above where the narration really moves to a new topic or moment of the story, never at evenly spaced times. Use only times listed above (adjusted as explained below, if anything is explained).`
         : '';
     // Opción C: the published video carries the hook trailer in front, so its chapters run that much later
     const chaptersTimelineGuideWithHook =

@@ -330,7 +330,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:04 PM - 12/16/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:39 PM - 12/16/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -16964,10 +16964,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const next: ThumbnailAbTestPair[] =
       option && cleanTitle ? [...kept, { option, title: cleanTitle }] : kept;
     next.sort((a, b) => a.option.localeCompare(b.option));
-    // The first pair's title is the documentary's main title: the one translated in Etapa 11 and on Facebook's line 1
+    // The main title (the one translated in Etapa 11 and on Facebook's line 1) is always one of the pairs: the one the
+    // user chose by clicking it when it is a pair, else the first pair
     const patch: Partial<DocumentaryProject> = { abTestPairs: next };
-    const mainTitle = String(next[0]?.title || '').trim();
-    if (mainTitle && mainTitle !== String(activeDoc.publishTitle || '').trim()) {
+    const currentMain = String(activeDoc.publishTitle || '').trim();
+    const mainTitle = next.some((p) => String(p.title || '').trim() === currentMain)
+      ? currentMain
+      : String(next[0]?.title || '').trim();
+    if (mainTitle && mainTitle !== currentMain) {
       patch.publishTitle = mainTitle;
       const fb = String(activeDoc.rawFacebookMetadata || '');
       if (fb.trim()) {
@@ -30681,8 +30685,20 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   ? 'bg-emerald-500 text-slate-950'
                                   : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                               }`}
+                              title={
+                                (activeDoc.abTestPairs || []).length > 0
+                                  ? 'El título principal: el de la primera línea de Facebook y el que se traduce en la Etapa 11. Con prueba A/B, haz clic en una de sus parejas para hacerla la principal.'
+                                  : undefined
+                              }
                             >
-                              {isSelected ? '✓ Aplicado' : 'Usar este Título'}
+                              {isSelected
+                                ? (activeDoc.abTestPairs || []).length > 0
+                                  ? '⭐ Principal (se traduce)'
+                                  : '✓ Aplicado'
+                                : (activeDoc.abTestPairs || []).length > 0 &&
+                                  (activeDoc.abTestPairs || []).some((p) => p && p.title === sugTitle)
+                                ? 'Hacer principal'
+                                : 'Usar este Título'}
                             </span>
                           </div>
                         );
