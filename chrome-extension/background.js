@@ -845,12 +845,8 @@ async function createTemporaryTabInAppWindow(targetUrl) {
   if (!presence.hasAppWindow && !presence.hasWorkspace) {
     throw new Error('Este navegador/perfil no contiene la ventana abierta de Huellas Master.');
   }
-  const createOpts = {
-    url: targetUrl,
-    active: false,
-    ...(typeof presence.anchorWindowId === 'number' ? { windowId: presence.anchorWindowId } : {}),
-  };
-  const createdTab = await chrome.tabs.create(createOpts);
+  // (in the work window, never in the Huellas Master one: work-tabs.js, 12/17/2026)
+  const createdTab = await huellasOpenWorkTab(targetUrl);
   if (createdTab && createdTab.id) {
     await chrome.tabs.update(createdTab.id, { autoDiscardable: false }).catch(() => {});
   }
@@ -3092,6 +3088,9 @@ async function huellasReturnToPreviousTab(tabId, reason) {
 // that arrive through the Mac (iPhone) pass no fromWindowId and never raise a window.
 async function huellasShouldRaiseOrderWindow(tab, fromWindowId) {
   if (!tab || typeof fromWindowId !== 'number' || tab.windowId === fromWindowId) return false;
+  // The work window (work-tabs.js, 12/17/2026) stays where it is while someone is at the Mac: the order tab becomes
+  // the one in view there, and the user keeps working in Huellas Master
+  if (tab.windowId === huellasWorkWindow.id && !huellasMacUnattended) return false;
   try {
     const from = await chrome.windows.get(fromWindowId);
     const own = await chrome.windows.get(tab.windowId);
@@ -3461,6 +3460,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           : targetService === 'SUNO'
           ? (sunoTabs || []).filter(isEngineTab)
           : geminiTabs;
+      // A song goes to a Suno tab outside the Huellas Master window (work-tabs.js, 12/17/2026)
+      if (targetService === 'SUNO' && action === 'SEND_PROMPT') serviceTabs = await huellasTabsOutsideAppWindows(serviceTabs);
       const defaultUrl =
         targetService === 'FLOW'
           ? 'https://flow.google.com/'
@@ -3572,11 +3573,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               : 'Gemini Web'
           } en segundo plano...`,
         });
-        const created = await chrome.tabs.create({
-          windowId: senderWindowId,
-          url: defaultUrl,
-          active: false,
-        });
+        // Gemini and Suno open in the work window, never in the Huellas Master one (work-tabs.js, 12/17/2026)
+        const created =
+          targetService === 'GEMINI' || targetService === 'SUNO'
+            ? await huellasOpenWorkTab(defaultUrl)
+            : await chrome.tabs.create({
+                windowId: senderWindowId,
+                url: defaultUrl,
+                active: false,
+              });
         await sleep(4500);
         targetTab = {
           id: created.id,
@@ -8515,7 +8520,8 @@ async function runPendingGeminiCommandOrder(cmd) {
 
   if (!targetTab || !targetTab.id) {
     const rawGeminiTabs = await chrome.tabs.query({ url: 'https://gemini.google.com/*' });
-    const geminiTabs = await filterOutExternalAskTabs(rawGeminiTabs);
+    // (never a Gemini tab of the Huellas Master window: work-tabs.js)
+    const geminiTabs = await huellasTabsOutsideAppWindows(await filterOutExternalAskTabs(rawGeminiTabs));
     const { targetChatId } = await resolveDesiredGeminiChatTarget(cmd);
     targetTab =
       (targetChatId &&
@@ -8526,12 +8532,8 @@ async function runPendingGeminiCommandOrder(cmd) {
       const initialUrl = targetChatId
         ? `https://gemini.google.com/app/${targetChatId}`
         : 'https://gemini.google.com/notebook/5989f0d1-34c7-480e-af01-07f2ef1ee39f';
-      const createdWin = await chrome.windows.create({
-        url: initialUrl,
-        focused: false,
-        type: 'normal',
-      });
-      targetTab = (createdWin && Array.isArray(createdWin.tabs) && createdWin.tabs[0]) || null;
+      // (in the work window: work-tabs.js)
+      targetTab = await huellasOpenWorkTab(initialUrl).catch(() => null);
       if (targetTab && targetTab.id) {
         await waitForGeminiTabLoadComplete(targetTab.id, 16000);
         await sleep(2200);
@@ -14086,31 +14088,8 @@ async function registerStandaloneImageTabId(tabId) {
   } catch {}
 }
 
-/**
- * Window where the Huellas Master page is open: Gemini tabs the app needs are opened there (user request
- * 2026-11-25) instead of in a new Chrome window. The window that sent the order wins; orders from the phone
- * (no sender window) use the window holding a Huellas Master tab, the focused one first. null = none open.
- */
-async function findHuellasHostWindowId(senderWindowId = null) {
-  try {
-    const allTabs = await chrome.tabs.query({});
-    const huellasTabs = allTabs.filter(
-      (t) => t && typeof t.windowId === 'number' && isHuellasUrl(t.url, t.title)
-    );
-    if (typeof senderWindowId === 'number') {
-      if (huellasTabs.some((t) => t.windowId === senderWindowId)) return senderWindowId;
-      const senderWin = await chrome.windows.get(senderWindowId).catch(() => null);
-      if (senderWin && senderWin.type === 'normal') return senderWindowId;
-    }
-    if (huellasTabs.length === 0) return null;
-    const focusedWin = await chrome.windows.getLastFocused().catch(() => null);
-    const inFocused =
-      focusedWin && huellasTabs.find((t) => t.windowId === focusedWin.id);
-    return (inFocused || huellasTabs.find((t) => t.active) || huellasTabs[0]).windowId;
-  } catch {
-    return null;
-  }
-}
+// (findHuellasHostWindowId, which opened Gemini tabs inside the Huellas Master window since 11/25/2026, gave way on
+// 12/17/2026 to the work window of work-tabs.js)
 
 function isStandaloneCreateImageOrder(payload) {
   if (!payload) return false;
@@ -14206,12 +14185,13 @@ async function acquireGeminiTargetTabWithWindowPolicy(payload, senderWindowId = 
 
 async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindowId = null) {
   const rawGeminiTabs = await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => []);
-  const geminiTabs = await filterOutExternalAskTabs(rawGeminiTabs);
+  // An order never takes a Gemini tab of the Huellas Master window (it would become the tab in view there): it gets
+  // one in the work window (work-tabs.js, 12/17/2026)
+  const geminiTabs = await huellasTabsOutsideAppWindows(await filterOutExternalAskTabs(rawGeminiTabs));
   const standaloneImgWinIds = await getStandaloneImageWindowIds();
   const standaloneImgTabIds = await getStandaloneImageTabIds();
   const isStandaloneImageTab = (t) =>
     Boolean(t && ((t.id && standaloneImgTabIds.has(t.id)) || standaloneImgWinIds.has(t.windowId)));
-  const huellasHostWindowId = await findHuellasHostWindowId(senderWindowId);
 
   // Preserve user's active Google account slot (/u/<N>) if present on any open Gemini tab
   let acctPrefix = '';
@@ -14227,18 +14207,8 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
   // in a clean chat, reserved for it until the answer arrives (then the background stores it and closes the tab)
   if (payload && payload.parallelNewTab) {
     const freshUrl = `https://gemini.google.com${acctPrefix}/app`;
-    const hostTab = geminiTabs.find(
-      (t) => t && typeof t.windowId === 'number' && !standaloneImgWinIds.has(t.windowId)
-    );
-    const hostWinId = hostTab ? hostTab.windowId : typeof senderWindowId === 'number' ? senderWindowId : null;
-    let newTab = null;
-    if (hostWinId != null) {
-      newTab = await chrome.tabs.create({ windowId: hostWinId, url: freshUrl, active: false }).catch(() => null);
-    }
-    if (!newTab) {
-      const w = await chrome.windows.create({ url: freshUrl, focused: false, type: 'normal' }).catch(() => null);
-      newTab = (w && Array.isArray(w.tabs) && w.tabs[0]) || null;
-    }
+    // (in the work window, never the Huellas Master one: work-tabs.js, 12/17/2026)
+    let newTab = await huellasOpenWorkTab(freshUrl).catch(() => null);
     if (newTab && newTab.id) {
       await chrome.storage.local
         .set({
@@ -14278,10 +14248,8 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
     const imageTabCandidates = geminiTabs
       .filter((t) => t && t.id && typeof t.windowId === 'number' && isStandaloneImageTab(t))
       .filter((t) => !/\/notebook\//i.test(String(t.url || '')))
-      .sort(
-        (a, b) =>
-          Number(b.windowId === huellasHostWindowId) - Number(a.windowId === huellasHostWindowId)
-      );
+      // (the ones in the work window first: work-tabs.js)
+      .sort((a, b) => Number(b.windowId === huellasWorkWindow.id) - Number(a.windowId === huellasWorkWindow.id));
     for (const t of imageTabCandidates) {
       const busy = await isGeminiTabCurrentlyBusy(t);
       if (!busy) {
@@ -14315,40 +14283,11 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
       };
     }
 
-    if (huellasHostWindowId != null) {
-      let hostTab = await chrome.tabs
-        .create({ windowId: huellasHostWindowId, url: freshUnlinkedUrl, active: false })
-        .catch(() => null);
-      if (hostTab && hostTab.id) {
-        await registerStandaloneImageTabId(hostTab.id);
-        await chrome.tabs.update(hostTab.id, { autoDiscardable: false }).catch(() => {});
-        await waitForGeminiTabLoadComplete(hostTab.id, 16000);
-        await sleep(2200);
-        hostTab = (await chrome.tabs.get(hostTab.id).catch(() => null)) || hostTab;
-        return {
-          targetTab: hostTab,
-          finalPayload: cleanPayload,
-          openedNewWindow: false,
-          skipPrePosition: true,
-        };
-      }
-    }
-
-    const createdWin = await chrome.windows.create({
-      url: freshUnlinkedUrl,
-      focused: false,
-      type: 'normal',
-    });
-    if (createdWin && typeof createdWin.id === 'number') {
-      await registerStandaloneImageWindowId(createdWin.id);
-    }
-    let createdTab =
-      (createdWin && Array.isArray(createdWin.tabs) && createdWin.tabs[0]) || null;
-    if (!createdTab && createdWin && typeof createdWin.id === 'number') {
-      const winTabs = await chrome.tabs.query({ windowId: createdWin.id }).catch(() => []);
-      createdTab = winTabs[0] || null;
-    }
+    // A new image tab opens in the work window, beside the other work tabs and never in the Huellas Master window
+    // (12/17/2026, work-tabs.js); only the tab is marked for pictures, not that window
+    let createdTab = await huellasOpenWorkTab(freshUnlinkedUrl).catch(() => null);
     if (createdTab && createdTab.id) {
+      await registerStandaloneImageTabId(createdTab.id);
       await chrome.tabs.update(createdTab.id, { autoDiscardable: false }).catch(() => {});
       await waitForGeminiTabLoadComplete(createdTab.id, 16000);
       await sleep(2200);
@@ -14357,7 +14296,7 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
     return {
       targetTab: createdTab,
       finalPayload: cleanPayload,
-      openedNewWindow: true,
+      openedNewWindow: false,
       skipPrePosition: true,
     };
   }
@@ -14437,29 +14376,9 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
     ? `https://gemini.google.com${acctPrefix}/app/${targetChatId}`
     : `https://gemini.google.com${acctPrefix}${cleanNbPath}`;
 
-  // A new Gemini tab for the documentary's chat opens inside the Huellas Master window (user request 2026-11-25);
-  // a new Chrome window only when no Huellas Master window is open
-  const createdHostDocTab =
-    huellasHostWindowId != null
-      ? await chrome.tabs
-          .create({ windowId: huellasHostWindowId, url: initialDocUrl, active: false })
-          .catch(() => null)
-      : null;
-  const createdDocWin = createdHostDocTab
-    ? null
-    : await chrome.windows.create({
-        url: initialDocUrl,
-        focused: false,
-        type: 'normal',
-      });
-  let createdDocTab =
-    createdHostDocTab ||
-    (createdDocWin && Array.isArray(createdDocWin.tabs) && createdDocWin.tabs[0]) ||
-    null;
-  if (!createdDocTab && createdDocWin && typeof createdDocWin.id === 'number') {
-    const winTabs = await chrome.tabs.query({ windowId: createdDocWin.id }).catch(() => []);
-    createdDocTab = winTabs[0] || null;
-  }
+  // A new Gemini tab for the documentary's chat opens in the work window, not in the Huellas Master window (user
+  // request 12/17/2026: «para poder seguir trabajando mientras hacen sus trabajos»; before: inside it, 11/25/2026)
+  let createdDocTab = await huellasOpenWorkTab(initialDocUrl).catch(() => null);
   let finalPayload = payload;
   if (createdDocTab && createdDocTab.id) {
     await chrome.tabs.update(createdDocTab.id, { autoDiscardable: false }).catch(() => {});
@@ -14474,7 +14393,7 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
   return {
     targetTab: createdDocTab,
     finalPayload,
-    openedNewWindow: !createdHostDocTab,
+    openedNewWindow: false,
     skipPrePosition: true,
   };
 }

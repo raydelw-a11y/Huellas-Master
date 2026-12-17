@@ -15,6 +15,8 @@
 //   (Gemini, Suno) is still running. When there is none, one is opened in the background in a window of the user's
 //   (never a new window), at the address the last one had. The Huellas tabs that were already open when this rule
 //   first ran are never closed by it (the user closes them).
+// - The work window (12/17/2026): work tabs open in a Chrome window of their own, on a screen without the Huellas
+//   window, never taking the focus while someone is at the Mac (see «the work window» below).
 //
 // Loaded by background.js with importScripts, after its own wrappers of chrome.tabs.create (the front lock): the
 // wrappers here see the call as the code made it. The names used at run time (huellasDebugLog, sleep,
@@ -177,6 +179,221 @@ chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
   huellasWorkTabsSave();
 });
 
+// ---------------------------------------------------------------- the work window (12/17/2026)
+// «es mejor que gemini y suno se abran en una ventana aparte de donde está huellas master, para poder seguir trabajando
+// mientras hacen sus trabajos». Gemini, Suno and Vids tabs open in one Chrome window of their own, never in the Huellas
+// Master window (before, the order tab became the one in view there and the user lost the page). It is opened without
+// focus on a screen where the Huellas window is not (the Mac has three), so nothing covers it: a covered window is not
+// drawn and Gemini stalls on its pictures (Video 35, clips 62-66). It is kept where the user moves it, never raised
+// over the user's window while someone is at the Mac, and it closes by itself with its last work tab (above).
+const HUELLAS_WORK_WINDOW_KEY = 'huellasWorkWindow';
+let huellasWorkWindow = { id: null, bounds: null }; // bounds: where it was last (the user may move it)
+let huellasWorkWindowOpening = null;
+let huellasMacUnattended = false;
+const huellasWorkWindowLoaded = chrome.storage.local
+  .get(HUELLAS_WORK_WINDOW_KEY)
+  .then((o) => {
+    const saved = o && o[HUELLAS_WORK_WINDOW_KEY];
+    if (saved && !huellasWorkTabsChromeStarted) huellasWorkWindow = { id: Number(saved.id) || null, bounds: saved.bounds || null };
+    else if (saved) huellasWorkWindow = { id: null, bounds: saved.bounds || null };
+  })
+  .catch(() => {});
+function huellasSaveWorkWindow() {
+  chrome.storage.local.set({ [HUELLAS_WORK_WINDOW_KEY]: huellasWorkWindow }).catch(() => {});
+}
+chrome.runtime.onStartup.addListener(() => {
+  // window ids of Chrome's last run mean nothing now; the place is kept
+  huellasWorkWindow = { id: null, bounds: huellasWorkWindow.bounds };
+  huellasSaveWorkWindow();
+});
+chrome.windows.onRemoved.addListener((windowId) => {
+  if (windowId === huellasWorkWindow.id) {
+    huellasWorkWindow = { id: null, bounds: huellasWorkWindow.bounds };
+    huellasSaveWorkWindow();
+  }
+});
+
+// The work window as it is now, or null (gone, or the user put Huellas Master in it: then it is theirs)
+async function huellasWorkWindowAlive() {
+  await huellasWorkWindowLoaded;
+  const id = huellasWorkWindow.id;
+  if (typeof id !== 'number') return null;
+  const w = await chrome.windows.get(id, { populate: true }).catch(() => null);
+  if (!w || w.type !== 'normal' || w.incognito || w.state === 'minimized') return null;
+  if ((w.tabs || []).some((t) => huellasIsAppTabUrl(t.pendingUrl || t.url))) return null;
+  // a window whose work tabs are all gone (a tab that would not close, or the user's own tabs) is left as it is
+  if (!(w.tabs || []).some((t) => huellasWorkTabs.has(t.id))) return null;
+  return w;
+}
+
+const huellasRectCenterIn = (r, area) => {
+  if (!r || !area) return false;
+  const cx = Number(r.left) + Number(r.width) / 2;
+  const cy = Number(r.top) + Number(r.height) / 2;
+  return cx >= area.left && cx < area.left + area.width && cy >= area.top && cy < area.top + area.height;
+};
+const huellasRectsOverlap = (a, b) =>
+  Boolean(a && b) && a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+
+// The user's screens (12/17/2026): «queremos trabajar con huellas master en el built-in display de la mac, y suno gemini
+// y vids en el display s2-l». S2-R holds Claude in full screen, where a new window cannot go.
+const HUELLAS_WORK_DISPLAY_NAME = 'S2-L';
+let huellasLastScreens = '';
+
+// Where a new work window goes: on the S2-L screen (where the last one was, if it was there), unless the Huellas window
+// is on it; else where the last one was, if that is still on a screen and not under the Huellas window; else the
+// left-most screen without the Huellas window (S2-L, when Chrome does not give screen names); with a single screen,
+// beside the Huellas window's place
+async function huellasWorkWindowBounds() {
+  const displays = await new Promise((resolve) => {
+    try {
+      chrome.system.display.getInfo((d) => {
+        void chrome.runtime.lastError;
+        resolve(Array.isArray(d) ? d : []);
+      });
+    } catch {
+      resolve([]);
+    }
+  });
+  huellasLastScreens = displays.map((d) => `${d.name || '?'}${d.isInternal ? '(int)' : ''}@${d.workArea ? d.workArea.left : '?'}`).join(' ');
+  const tabs = await chrome.tabs.query({}).catch(() => []);
+  const appTab = tabs.find((t) => !t.incognito && huellasIsAppTabUrl(t.pendingUrl || t.url) && !huellasTabInGroup(t)) || null;
+  const appWin = appTab ? await chrome.windows.get(appTab.windowId).catch(() => null) : null;
+  const appRect = appWin && appWin.state !== 'minimized' ? { left: appWin.left, top: appWin.top, width: appWin.width, height: appWin.height } : null;
+  const appDisplay = appRect ? displays.find((d) => huellasRectCenterIn(appRect, d.workArea)) : null;
+  const last = huellasWorkWindow.bounds;
+  const lastFree = Boolean(last) && !(appRect && huellasRectsOverlap(last, appRect));
+  // S2-L by its name; when Chrome gives the screens other names, the left-most external screen (S2-L is left of the Mac)
+  const freeScreens = displays.filter((d) => d !== appDisplay && d.workArea && d.workArea.width > 600);
+  const named =
+    freeScreens.find((d) => String(d.name || '').trim().toUpperCase() === HUELLAS_WORK_DISPLAY_NAME) ||
+    freeScreens.filter((d) => !d.isInternal).sort((a, b) => a.workArea.left - b.workArea.left)[0] ||
+    null;
+  if (named) {
+    if (lastFree && huellasRectCenterIn(last, named.workArea)) {
+      return { left: last.left, top: last.top, width: last.width, height: last.height, place: 'last' };
+    }
+    const a = named.workArea;
+    return { left: a.left, top: a.top, width: a.width, height: a.height, place: 'work-screen' };
+  }
+  if (lastFree && displays.some((d) => huellasRectCenterIn(last, d.workArea))) {
+    return { left: last.left, top: last.top, width: last.width, height: last.height, place: 'last' };
+  }
+  const others = displays.filter((d) => d !== appDisplay && d.workArea && d.workArea.width > 600);
+  if (others.length) {
+    others.sort((a, b) => a.workArea.left - b.workArea.left);
+    const a = others[0].workArea;
+    return { left: a.left, top: a.top, width: a.width, height: a.height, place: 'other-screen' };
+  }
+  if (last) return { left: last.left, top: last.top, width: last.width, height: last.height, place: 'last-same-screen' };
+  if (appRect) {
+    return { left: appRect.left + 40, top: appRect.top + 40, width: Math.max(900, appRect.width - 80), height: Math.max(650, appRect.height - 80), place: 'same-screen' };
+  }
+  return { place: 'default' };
+}
+
+// A new work tab (Gemini, Suno, Vids, a chat of the external questions): in the work window, opened if there is none.
+// The tab is never shown in the Huellas window and the work window never takes the focus.
+async function huellasOpenWorkTab(url) {
+  if (huellasWorkWindowOpening) await huellasWorkWindowOpening.catch(() => {});
+  let w = await huellasWorkWindowAlive();
+  if (!w) {
+    // a window that only holds work tabs already (the production's Gemini window) becomes the work window, where it is
+    const wins = await chrome.windows.getAll({ windowTypes: ['normal'], populate: true }).catch(() => []);
+    const found = wins.find(
+      (x) =>
+        !x.incognito &&
+        x.state !== 'minimized' &&
+        (x.tabs || []).length > 0 &&
+        (x.tabs || []).every((t) => huellasWorkTabs.has(t.id) && !huellasTabInGroup(t))
+    );
+    if (found) {
+      huellasWorkWindow = { id: found.id, bounds: { left: found.left, top: found.top, width: found.width, height: found.height } };
+      huellasSaveWorkWindow();
+      huellasDebugLog('bg:work-window-adopted', { windowId: found.id, bounds: huellasWorkWindow.bounds });
+      w = found;
+    }
+  }
+  if (w) return chrome.tabs.create({ windowId: w.id, url, active: false });
+  let done;
+  huellasWorkWindowOpening = new Promise((r) => (done = r));
+  try {
+    const before = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
+    const b = await huellasWorkWindowBounds();
+    const { place, ...rect } = b;
+    let win = await chrome.windows.create({ url, focused: false, type: 'normal', ...rect }).catch(() => null);
+    if (!win) win = await chrome.windows.create({ url, focused: false, type: 'normal' });
+    const tab = (win && Array.isArray(win.tabs) && win.tabs[0]) || null;
+    huellasWorkWindow = {
+      id: win.id,
+      bounds: { left: win.left, top: win.top, width: win.width, height: win.height },
+    };
+    huellasSaveWorkWindow();
+    // A window opened without focus may still come out over the user's window on the same screen: that one goes back on top
+    if (before && before.focused && before.id !== win.id && huellasRectsOverlap(huellasWorkWindow.bounds, before)) {
+      // (the untouched chrome.windows.update: the front lock of an order must not keep the user's window behind)
+      await huellasOrigWindowsUpdate(before.id, { focused: true }).catch(() => {});
+    }
+    huellasDebugLog('bg:work-window-opened', {
+      windowId: win.id,
+      place,
+      asked: rect,
+      bounds: huellasWorkWindow.bounds,
+      url: String(url).slice(0, 60),
+      screens: huellasLastScreens,
+    });
+    return tab;
+  } finally {
+    huellasWorkWindowOpening = null;
+    done();
+  }
+}
+
+// Orders do not use Gemini or Suno tabs that live in a window with a Huellas Master tab: the order would become
+// the tab in view there and take the page away from the user; a work tab is opened (or reused) in the work window
+async function huellasTabsOutsideAppWindows(list) {
+  const arr = Array.isArray(list) ? list : [];
+  if (!arr.length) return arr;
+  const all = await chrome.tabs.query({}).catch(() => []);
+  const appWindows = new Set(all.filter((t) => huellasIsAppTabUrl(t.pendingUrl || t.url)).map((t) => t.windowId));
+  if (!appWindows.size) return arr;
+  const winOf = new Map(all.map((t) => [t.id, t.windowId]));
+  return arr.filter((t) => t && !appWindows.has(typeof t.windowId === 'number' ? t.windowId : winOf.get(t.id)));
+}
+
+// The work window is never raised over the user's window while someone is at the Mac (it would take the keyboard
+// from Huellas Master); with the Mac left alone it may be, as before (a covered window is not drawn)
+const huellasPrevWindowsUpdate = chrome.windows.update.bind(chrome.windows);
+chrome.windows.update = async (windowId, props, ...rest) => {
+  try {
+    if (props && (props.focused === true || props.drawAttention === true) && windowId === huellasWorkWindow.id && !huellasMacUnattended) {
+      huellasDebugLog('bg:work-window-focus-held', { windowId });
+      const { focused, drawAttention, ...others } = props;
+      if (Object.keys(others).length) return huellasPrevWindowsUpdate(windowId, others, ...rest);
+      return chrome.windows.get(windowId).catch(() => undefined);
+    }
+  } catch {}
+  return huellasPrevWindowsUpdate(windowId, props, ...rest);
+};
+
+// Kept each sweep: where the user left the work window, and whether the Mac is attended
+async function huellasRememberWorkWindow() {
+  const w = await huellasWorkWindowAlive();
+  if (w && w.state === 'normal') {
+    const b = { left: w.left, top: w.top, width: w.width, height: w.height };
+    const old = huellasWorkWindow.bounds || {};
+    if (b.left !== old.left || b.top !== old.top || b.width !== old.width || b.height !== old.height) {
+      huellasWorkWindow = { id: w.id, bounds: b };
+      huellasSaveWorkWindow();
+    }
+  }
+  try {
+    const r = await fetch('http://localhost:4200/api/extension/mac-unattended', { cache: 'no-store' });
+    const j = await r.json();
+    huellasMacUnattended = Boolean(j && j.unattended);
+  } catch {}
+}
+
 // What the tabs report: the end of a job, a job still working, an order sent from a Huellas tab
 // The last end of an order seen in each tab (also the user's tabs an order used): a reload waits for the open ones
 const huellasTabOrderEndedAt = new Map(); // tabId -> time
@@ -267,6 +484,60 @@ async function huellasWorkTabBusyReason(t, rec, now) {
   return '';
 }
 
+// A page can keep its tab open with a «Leave site?» question (Google Vids while it saves a change). A work tab is closed
+// anyway: its beforeunload handlers are dropped first, and a question that still comes is answered with the debugger, so
+// no tab stays behind in a work window on a screen nobody looks at (12/17/2026: a Vids tab of «Prueba» stayed open).
+// Gives 'closed', 'closed-after-question' or 'still-open'.
+async function huellasCloseWorkTab(id) {
+  const gone = async (ms) => {
+    for (let i = Math.ceil(ms / 300); i > 0; i--) {
+      if (!(await chrome.tabs.get(id).catch(() => null))) return true;
+      await sleep(300);
+    }
+    return !(await chrome.tabs.get(id).catch(() => null));
+  };
+  try {
+    await Promise.race([
+      chrome.scripting.executeScript({
+        target: { tabId: id },
+        world: 'MAIN',
+        func: () => {
+          window.onbeforeunload = null;
+          window.addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), true);
+          return true;
+        },
+      }),
+      sleep(1500),
+    ]);
+  } catch {}
+  await chrome.tabs.remove(id).catch(() => {});
+  if (await gone(3000)) return 'closed';
+  const target = { tabId: id };
+  let attached = false;
+  try {
+    await chrome.debugger.attach(target, '1.3');
+    attached = true;
+  } catch {
+    attached = await cdpSendWithTimeout(target, 'Runtime.evaluate', { expression: '1' }, 900);
+  }
+  if (!attached) return 'still-open';
+  try {
+    await cdpSendWithTimeout(target, 'Page.enable', {}, 1500);
+    // the question already on screen; else the one a second close asks (the debugger receives it this time)
+    if ((await cdpSendWithTimeout(target, 'Page.handleJavaScriptDialog', { accept: true }, 1500)) && (await gone(3000))) {
+      return 'closed-after-question';
+    }
+    await chrome.tabs.remove(id).catch(() => {});
+    for (let i = 0; i < 8; i++) {
+      await cdpSendWithTimeout(target, 'Page.handleJavaScriptDialog', { accept: true }, 800);
+      if (await gone(700)) return 'closed-after-question';
+    }
+    return 'still-open';
+  } finally {
+    await chrome.debugger.detach(target).catch(() => {});
+  }
+}
+
 async function huellasCloseFinishedWorkTabs(now, focusedWin) {
   for (const [id, rec] of Array.from(huellasWorkTabs.entries())) {
     const t = await chrome.tabs.get(id).catch(() => null);
@@ -303,11 +574,20 @@ async function huellasCloseFinishedWorkTabs(now, focusedWin) {
     if (now - quietSince < grace) continue;
     const inView = Boolean(t.active && focusedWin && focusedWin.focused && focusedWin.id === t.windowId);
     if (inView && now - quietSince < HUELLAS_WORK_TAB_IN_VIEW_MAX_MS) continue;
+    // a tab that would not close is tried again every 2 minutes (it stays on the list meanwhile)
+    if (now - (Number(rec.closeFailedAt) || 0) < 2 * 60 * 1000) continue;
+    const how = await huellasCloseWorkTab(id);
+    if (how === 'still-open') {
+      rec.closeFailedAt = now;
+      huellasWorkTabsSave();
+      huellasDebugLog('bg:work-tab-close-failed', { tabId: id, svc: rec.svc, url: url.slice(0, 80) });
+      continue;
+    }
     huellasWorkTabs.delete(id);
     huellasWorkTabsSave();
-    await chrome.tabs.remove(id).catch(() => {});
     huellasDebugLog('bg:work-tab-closed', {
       tabId: id,
+      how,
       svc: rec.svc,
       quietMin: Math.round((now - quietSince) / 6000) / 10,
       afterError: Boolean(rec.endedWithError),
@@ -323,7 +603,8 @@ async function huellasWindowForAppTab(focusedWin) {
   const wins = (await chrome.windows.getAll({ windowTypes: ['normal'], populate: true }).catch(() => [])).filter(
     (w) => w && !w.incognito
   );
-  const onlyWork = (w) => (w.tabs || []).length > 0 && (w.tabs || []).every((t) => huellasWorkTabs.has(t.id));
+  const onlyWork = (w) =>
+    w.id === huellasWorkWindow.id || ((w.tabs || []).length > 0 && (w.tabs || []).every((t) => huellasWorkTabs.has(t.id)));
   const lastId = focusedWin && focusedWin.id;
   return (
     wins.find((w) => w.id === lastId && !onlyWork(w)) ||
@@ -494,6 +775,7 @@ async function huellasWorkTabsSweep() {
     const focusedWin = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
     await huellasCloseFinishedWorkTabs(now, focusedWin).catch(() => {});
     await huellasKeepOneAppTab(now, focusedWin).catch(() => {});
+    await huellasRememberWorkWindow().catch(() => {});
   } finally {
     huellasWorkTabsSweeping = false;
   }

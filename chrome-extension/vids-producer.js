@@ -372,20 +372,7 @@ function huellasVidsDrop() {
 }
 
 // ---------------------------------------------------------------- the Vids tab of the documentary
-async function huellasVidsWindowId() {
-  try {
-    const gem = await chrome.tabs.query({ url: 'https://gemini.google.com/*' });
-    for (const t of gem) {
-      const w = await chrome.windows.get(t.windowId).catch(() => null);
-      if (w && w.type === 'normal') return w.id;
-    }
-    const wins = await chrome.windows.getAll({ windowTypes: ['normal'] });
-    const focused = wins.find((w) => w.focused) || wins[0];
-    return focused ? focused.id : undefined;
-  } catch {
-    return undefined;
-  }
-}
+// (a new one opens in the work window of work-tabs.js, beside Gemini and Suno and never in the Huellas Master window)
 async function huellasVidsWaitUrl(tabId, re, ms) {
   const until = Date.now() + ms;
   while (Date.now() < until) {
@@ -402,14 +389,12 @@ async function huellasVidsTab(docUrl) {
     const open = await chrome.tabs.query({ url: 'https://docs.google.com/videos/*' });
     const same = open.find((t) => String(t.url || '').includes(`/videos/d/${m[1]}`));
     if (same) return { tabId: same.id, created: false, isNew: false };
-    const windowId = await huellasVidsWindowId();
-    const t = await chrome.tabs.create({ url: `https://docs.google.com/videos/d/${m[1]}/edit`, active: false, ...(windowId ? { windowId } : {}) });
+    const t = await huellasOpenWorkTab(`https://docs.google.com/videos/d/${m[1]}/edit`);
     await huellasVidsWaitUrl(t.id, /\/videos\/d\//, 60000);
     return { tabId: t.id, created: true, isNew: false };
   }
   // the documentary's first clip in Vids: a document of its own, made from the Vids home page
-  const windowId = await huellasVidsWindowId();
-  const t = await chrome.tabs.create({ url: HUELLAS_VIDS_HOME, active: false, ...(windowId ? { windowId } : {}) });
+  const t = await huellasOpenWorkTab(HUELLAS_VIDS_HOME);
   await huellasVidsWaitUrl(t.id, /docs\.google\.com\/videos/, 60000);
   return { tabId: t.id, created: true, isNew: true };
 }
