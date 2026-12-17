@@ -387,5 +387,7 @@ test('a rev-less agent that sends a new updatedAt: K never comes from the checke
   const row = rows(f.storeDir).find((r) => r.sender.kind === 'agent');
   assert.ok(row, 'the agent write is listed');
   assert.notEqual(row.kSource, 'updatedAt', 'its own commit set that updatedAt: never its base');
-  assert.ok(decided(row).includes('topic:raw-echo'));
+  // 12/17: with no base (first-boot) a value the doc held before may be a deliberate revert: logged only
+  assert.equal(row.kSource, 'first-boot');
+  assert.ok(decided(row).includes('topic:agent-no-base'));
 });

@@ -93,7 +93,13 @@ export type EchoReason =
   /** L3: a new remote order (different commandId and newer requestedAt): logged with the status the server derives */
   | 'command-new'
   /** L3: an older or already known remote order re-sent: the stored order, STATUS and ACK would be kept */
-  | 'command-echo';
+  | 'command-echo'
+  /**
+   * 12/17/2026: an agent with no base (kSource 'first-boot': no rev, no known updatedAt) sets a value the doc held
+   * before. Its base is only the store start, so a deliberate revert (back to clip 48, thumbnail B) looks like a raw
+   * echo: counted and logged only, never dropped.
+   */
+  | 'agent-no-base';
 
 export type KSource =
   | 'bodyRev'
@@ -472,7 +478,7 @@ export function checkStaleEcho(input: EchoInput): EchoResult {
     }
     const echo = unseen.find((e) => e.ph === valueHash || (e.mids || []).some((m) => m.ph === valueHash || m.nh === valueHash));
     if (echo) {
-      decide('raw-echo', echo);
+      decide(input.sender === 'agent' && kInfo.kSource === 'first-boot' ? 'agent-no-base' : 'raw-echo', echo);
       continue;
     }
     if (!isNormalizerPath(op.p)) continue;

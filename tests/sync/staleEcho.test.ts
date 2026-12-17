@@ -327,3 +327,16 @@ test('through liveDocs.write: index not ready skips the check and counts it', ()
   assert.equal((live.status() as any).counters.staleEcho.skipped, 1);
   assert.equal(filterRows(f.storeDir).length, 0);
 });
+
+test('12/17: a rev-less agent with no known base putting back an older value is agent-no-base; with an updatedAt base it stays raw-echo', () => {
+  const U1 = S0.updatedAt;
+  const S1 = { ...S0, updatedAt: '2026-12-16T10:00:11.000Z', promptConfig: { ...S0.promptConfig, X: 'b' } };
+  const index = indexOf([lineFor(K, { updatedAt: 'x' }, { updatedAt: U1 }), lineFor(K + 1, S0, S1)]);
+  const body = { ...S1, promptConfig: { ...S1.promptConfig, X: 'a' } };
+  const noBase = checkStaleEcho(base({ sender: 'agent', current: S1, incoming: body, index }));
+  assert.equal(noBase.kSource, 'first-boot');
+  assert.deepEqual(reasons(noBase), ['["promptConfig","X"]:agent-no-base']);
+  const withBase = checkStaleEcho(base({ sender: 'agent', current: S1, incoming: { ...body, updatedAt: U1 }, bodyUpdatedAt: U1, index }));
+  assert.equal(withBase.kSource, 'updatedAt');
+  assert.deepEqual(reasons(withBase).filter((x) => x.includes('"X"')), ['["promptConfig","X"]:raw-echo']);
+});

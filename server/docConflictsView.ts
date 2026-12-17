@@ -185,6 +185,7 @@ const REASON_ES: Record<string, string> = {
   'membership-drop': 'traería algo quitado en otro lugar',
   'removed-edited-here': 'quitado en otro lugar, editado aquí',
   'normalizer-mismatch': 'normalizador distinto',
+  'agent-no-base': 'agente sin base (solo registro)',
 };
 
 const SENDER_ES: Record<string, string> = { tab: 'pestaña', agent: 'agente', 'github-pages': 'GitHub Pages' };

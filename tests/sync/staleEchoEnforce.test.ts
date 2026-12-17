@@ -323,3 +323,18 @@ test('enforce: a dropped value that cannot be kept in the conflict store is not 
   const row = rows(f.storeDir).find((r) => r.sender.kind === 'tab');
   assert.equal(row.mode, 'log');
 });
+
+test('12/17: a rev-less agent (no base) that puts back an older value is applied in enforce; logged as agent-no-base, never dropped', async () => {
+  const { f, live } = await booted({ docStore: 'on', staleEcho: 'enforce', serverOwned: 'log' });
+  agentWrite(f, live, (d) => (d.promptConfig.TEMA_VIDEO = 'Roma imperial'));
+  // The same agent goes back on purpose (back to clip 48, thumbnail B): no rev, no updatedAt, so its base is the store start
+  agentWrite(f, live, (d) => (d.promptConfig.TEMA_VIDEO = 'Roma'));
+  const stored = live.store!.peek('doc-a') as any;
+  assert.equal(stored.promptConfig.TEMA_VIDEO, 'Roma', 'the deliberate revert applies');
+  const row = rows(f.storeDir).filter((r) => r.sender.kind === 'agent').pop();
+  assert.equal(row.mode, 'log');
+  assert.equal(row.kSource, 'first-boot');
+  assert.deepEqual(row.decisions.map((d: any) => [d.path, d.reason, !!d.enforced]), [['promptConfig/TEMA_VIDEO', 'agent-no-base', false]]);
+  assert.equal(isEnforced({ reason: 'agent-no-base' }, 'agent', () => 'enforce'), false, 'only counted, in every flag');
+  assert.equal((live.status() as any).counters.staleEcho.enforced, 0);
+});
