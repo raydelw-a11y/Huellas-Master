@@ -178,8 +178,19 @@ chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
 });
 
 // What the tabs report: the end of a job, a job still working, an order sent from a Huellas tab
-chrome.runtime.onMessage.addListener((message, sender) => {
+// The last end of an order seen in each tab (also the user's tabs an order used): a reload waits for the open ones
+const huellasTabOrderEndedAt = new Map(); // tabId -> time
+chrome.tabs.onRemoved.addListener((tabId) => huellasTabOrderEndedAt.delete(tabId));
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   try {
+    if (message && message.type === 'HUELLAS_RELOAD_HOLD') {
+      // reloader.html asks before reloading the extension for new code
+      huellasReloadHeld('')
+        .then((held) => sendResponse({ held, why: huellasReloadHeldWhy }))
+        .catch(() => sendResponse({ held: false }));
+      return true;
+    }
     const tab = sender && sender.tab;
     if (!message || !tab || typeof tab.id !== 'number') return;
     const type = String(message.type || '');
@@ -189,8 +200,6 @@ chrome.runtime.onMessage.addListener((message, sender) => {
       if (action === 'SEND_PROMPT' && huellasIsAppTabUrl(tab.url)) huellasAppOrderAt.set(tab.id, Date.now());
       return;
     }
-    const rec = huellasWorkTabs.get(tab.id);
-    if (!rec) return;
     const failed =
       (type === 'BRIDGE_STATUS' && message.status === 'ERROR') ||
       type === 'FLOW_GENERATION_FAILED' ||
@@ -206,6 +215,9 @@ chrome.runtime.onMessage.addListener((message, sender) => {
       type === 'GEMINI_PROD_RESULT' ||
       (type === 'SUNO_AUDIO_CAPTURED' && !message.fromPassiveScan) ||
       /^EXTERNAL_[A-Z]+_ASK_RESULT$/.test(type);
+    if (ended) huellasTabOrderEndedAt.set(tab.id, Date.now());
+    const rec = huellasWorkTabs.get(tab.id);
+    if (!rec) return;
     if (ended) {
       rec.endedAt = Date.now();
       rec.endedWithError = failed;
@@ -433,6 +445,44 @@ async function huellasKeepOneAppTab(now, focusedWin) {
     await chrome.tabs.remove(t.id).catch(() => {});
     huellasDebugLog('bg:huellas-extra-tab-closed', { tabId: t.id, kept: sorted[0].id, url: String(t.url || '').slice(0, 80) });
   }
+}
+
+// ---------------------------------------------------------------- reloads of the extension wait for the orders
+// A reload for new code cuts every order in the extension's hands (12/16/2026, Video 35: the picture of clip 32 at
+// 4:49 PM and the Vids clip 41 at 10:06 PM; the Mac waited for their time-out). The reload waits while one is open —
+// the Mac's (`serverWhy`, its answer to the fingerprint check) or this background's own — up to an hour.
+const HUELLAS_RELOAD_HOLD_MAX_MS = 60 * 60 * 1000;
+let huellasReloadHeldSince = 0;
+let huellasReloadHeldWhy = '';
+async function huellasLocalReloadHoldReason(now = Date.now()) {
+  if (huellasVidsBusy || huellasVidsQueue.length > 0) return 'un clip de Vids';
+  if (huellasSunoDrawOrders.size > 0) return 'una canción de Suno';
+  if (activeExternalAskMap.size > 0) return 'una pregunta externa';
+  for (const [tabId, at] of Array.from(huellasGeminiTabAssignedAt.entries())) {
+    if (now - at >= HUELLAS_WORK_TAB_ORDER_MAX_MS || (huellasTabOrderEndedAt.get(tabId) || 0) >= at) continue;
+    if (await chrome.tabs.get(tabId).catch(() => null)) return 'un pedido a Gemini';
+  }
+  const front = await huellasFrontLockLive().catch(() => null);
+  if (front) return `un pedido de ${front.owner}`;
+  return '';
+}
+async function huellasReloadHeld(serverWhy) {
+  const why = String(serverWhy || '') || (await huellasLocalReloadHoldReason().catch(() => ''));
+  if (!why) {
+    if (huellasReloadHeldSince) huellasDebugLog('bg:reload-hold-over', { heldMin: Math.round((Date.now() - huellasReloadHeldSince) / 6000) / 10 });
+    huellasReloadHeldSince = 0;
+    huellasReloadHeldWhy = '';
+    return false;
+  }
+  const now = Date.now();
+  if (!huellasReloadHeldSince) huellasReloadHeldSince = now;
+  if (why !== huellasReloadHeldWhy) {
+    huellasReloadHeldWhy = why;
+    huellasDebugLog('bg:reload-held', { why });
+  }
+  if (now - huellasReloadHeldSince < HUELLAS_RELOAD_HOLD_MAX_MS) return true;
+  huellasDebugLog('bg:reload-hold-expired', { why });
+  return false;
 }
 
 async function huellasWorkTabsSweep() {

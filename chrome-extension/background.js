@@ -229,7 +229,7 @@ function sleep(ms) {
 // which copy of the extension is running (a reload can be put off while an order is open)
 setTimeout(() => {
   try {
-    huellasDebugLog('bg:started', { version: chrome.runtime.getManifest().version });
+    huellasDebugLog('bg:started', { version: chrome.runtime.getManifest().version, fresh: huellasSwFresh });
   } catch {}
 }, 1500);
 
@@ -8464,7 +8464,8 @@ async function cleanupActiveExternalAskWindow(requestId, fallbackWinId, fallback
   if (remainingCount === 0) {
     try {
       const st = await chrome.storage.local.get('huellasPendingDeferredReload');
-      if (st && st.huellasPendingDeferredReload) {
+      // (other orders still in hand: the flag stays and the check of the Mac's fingerprint reloads once they end)
+      if (st && st.huellasPendingDeferredReload && !(await huellasReloadHeld(''))) {
         await chrome.storage.local.remove('huellasPendingDeferredReload');
         setTimeout(() => {
           try {
@@ -13428,15 +13429,32 @@ async function runExternalCopilotAskOrder(task) {
   }
 }
 
+// This copy of the background (12/16/2026): the Mac compares its start with the last one to know that the extension
+// restarted, and asks again at once the production orders it had taken (they were waiting for their time-out).
+// `fresh`: the extension was (re)loaded, which cuts off the scripts in its tabs; storage.session is emptied by a
+// reload, not when Chrome puts the background to sleep and wakes it up.
+const HUELLAS_SW_STARTED_AT = Date.now();
+let huellasSwFresh = true;
+const huellasSwFreshReady = chrome.storage.session
+  .get('huellasSwAlive')
+  .then((o) => {
+    huellasSwFresh = !(o && o.huellasSwAlive);
+    // a freshly loaded extension already runs the new code: a reload put off earlier is not needed any more
+    if (huellasSwFresh) chrome.storage.local.remove('huellasPendingDeferredReload').catch(() => {});
+    return chrome.storage.session.set({ huellasSwAlive: HUELLAS_SW_STARTED_AT });
+  })
+  .catch(() => {});
+
 async function checkExtensionAutoReloadFromLocalServer(isStartup = false) {
   if (isCheckingExtFingerprint) return;
   isCheckingExtFingerprint = true;
   try {
     const presence = await getHuellasBrowserProfilePresence();
     await ensureResidentGeminiAndChatGptTabs(presence);
+    await huellasSwFreshReady;
     const qs = `?hasAppWindow=${presence.hasAppWindow ? '1' : '0'}&hasWorkspace=${
       presence.hasWorkspace ? '1' : '0'
-    }${isStartup ? '&ack=1' : ''}`;
+    }${isStartup ? '&ack=1' : ''}&swStart=${HUELLAS_SW_STARTED_AT}&fresh=${huellasSwFresh ? '1' : '0'}`;
     const res = await fetch(`http://localhost:4200/api/extension/fingerprint${qs}`, {
       cache: 'no-store',
     });
@@ -13696,12 +13714,25 @@ async function checkExtensionAutoReloadFromLocalServer(isStartup = false) {
       return;
     }
 
-    if (nextFp !== currentExtFingerprint && !hasRunningExternalAsk) {
+    // a reload put off by reloader.html (an order was in hand) is done here once the orders are over
+    let deferredReload = false;
+    if (nextFp === currentExtFingerprint) {
+      try {
+        const st = await chrome.storage.local.get('huellasPendingDeferredReload');
+        deferredReload = Boolean(st && st.huellasPendingDeferredReload);
+      } catch {}
+    }
+    if ((nextFp !== currentExtFingerprint || deferredReload) && !hasRunningExternalAsk) {
       // Never reload the extension while a Deep Research watcher is running (it would kill the content script)
       try {
         const st = await chrome.storage.local.get('huellasDeepResearchActiveUntil');
         if (Number(st && st.huellasDeepResearchActiveUntil) > Date.now()) return;
       } catch {}
+      // Nor with an order in its hands (12/16/2026: two reloads cut a picture and a Vids clip of Video 35's
+      // production): the Mac says so for its orders (reloadHold), work-tabs.js for the page's (songs, Vids clips,
+      // Gemini answers still coming). After an hour it reloads anyway; a reload asked by hand with force does not wait.
+      if (!data?.reloadForce && (await huellasReloadHeld(String(data?.reloadHold || '')))) return;
+      if (deferredReload) await chrome.storage.local.remove('huellasPendingDeferredReload').catch(() => {});
       currentExtFingerprint = nextFp;
       try {
         await chrome.storage.local.set({ huellasExtFingerprint: nextFp });

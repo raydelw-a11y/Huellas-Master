@@ -25,6 +25,31 @@
 
   try {
     if (window.location.search.includes('force=1')) {
+      // A reload asked by hand with force does not wait for anything
+      if (window.location.search.includes('override=1')) {
+        chrome.runtime.reload();
+        return;
+      }
+      // An order in the extension's hands (a production picture or clip, a song, a Gemini answer) is not cut by the
+      // reload: it is put off, and the background reloads itself once they are over (12/16/2026)
+      const hold = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(null), 3000);
+        try {
+          chrome.runtime.sendMessage({ type: 'HUELLAS_RELOAD_HOLD' }, (resp) => {
+            void chrome.runtime.lastError;
+            clearTimeout(timer);
+            resolve(resp || null);
+          });
+        } catch {
+          clearTimeout(timer);
+          resolve(null);
+        }
+      });
+      if (hold && hold.held) {
+        await chrome.storage.local.set({ huellasPendingDeferredReload: true }).catch(() => {});
+        closeSelfSilently();
+        return;
+      }
       try {
         const st = await chrome.storage.local.get([
           'huellasActiveExternalAsks',

@@ -77,6 +77,8 @@ export interface GeminiProdDeps {
   dropGeminiOrder: (commandId: string) => void;
   extensionSeenAgoMs: () => number | null;
   ffmpegPath: () => string;
+  /** When the extension took an order of the queue (0 = not taken yet) */
+  orderClaimedAt?: (commandId: string) => number;
 }
 
 /** Stage number of the review questions (text answers come back through /api/gemini-web/remote-stage-result). */
@@ -367,7 +369,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   const findDoc = (docId: string) => deps.readDocumentaries().find((d: any) => d && d.id === docId) || null;
 
   // ---------------------------------------------------------------- orders to Gemini (through the extension)
-  type OrderOutcome = { ok: boolean; dataUrl?: string; text?: string; error?: string; limit?: boolean; vidsDocUrl?: string };
+  type OrderOutcome = {
+    ok: boolean;
+    dataUrl?: string;
+    text?: string;
+    error?: string;
+    limit?: boolean;
+    vidsDocUrl?: string;
+    /** the extension restarted while the order was in its hands: it is asked again at once */
+    restarted?: boolean;
+  };
   type OrderKind = 'IMAGE' | 'VIDEO' | 'REVIEW' | 'VIDS';
   const pendingOrders = new Map<string, { resolve: (o: OrderOutcome) => void; timer: NodeJS.Timeout; kind: string }>();
 
@@ -617,10 +628,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       let out: OrderOutcome = { ok: false, error: 'Parado.' };
       let busyWaits = 0;
       let limitWaits = 0;
+      let restartWaits = 0;
       for (;;) {
         if (stopNow()) return { ok: false, error: 'Parado.' };
         out = await sendOrder(kind, job.docId, prompt, attachPaths, timeoutMs, extra);
         if (out.ok || stopNow()) return out;
+        // The extension restarted with the order in its hands (a reload for new code: clip 32 at 4:49 PM and clip 41
+        // at 10:06 PM of Video 35, 12/16/2026, each waited for the time-out until stopped by hand): asked again at
+        // once, the clip's tries untouched
+        if (out.restarted && restartWaits < 5) {
+          restartWaits += 1;
+          say(job, `🔁 La extensión de Chrome se reinició a mitad del pedido; se vuelve a pedir ahora (${restartWaits}/5).`);
+          await pause(15 * 1000);
+          continue;
+        }
         if (ONE_AT_A_TIME_RE.test(String(out.error || '')) && busyWaits < 5) {
           busyWaits += 1;
           say(job, `⏳ Gemini sigue con otro video; se espera 3 minutos y se vuelve a pedir (${busyWaits}/5).`);
@@ -1306,6 +1327,32 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   });
 
   return {
+    /**
+     * The extension's background started again. The orders it had taken before are lost: all of them after a reload
+     * of the extension (`fresh`: the scripts in its tabs are cut off), only the Vids clips after Chrome woke the
+     * background up (their driver lives there). They are settled as `restarted` and asked again at once, instead of
+     * waiting for the time-out. Returns how many.
+     */
+    onExtensionRestart(info: { startedAt: number; fresh: boolean }): number {
+      let n = 0;
+      for (const [commandId, waiting] of Array.from(pendingOrders.entries())) {
+        const claimedAt = Number(deps.orderClaimedAt ? deps.orderClaimedAt(commandId) : 0) || 0;
+        if (!claimedAt || claimedAt > info.startedAt) continue;
+        if (!info.fresh && waiting.kind !== 'VIDS') continue;
+        if (settle(commandId, { ok: false, restarted: true, error: 'La extensión de Chrome se reinició a mitad del pedido.' })) n++;
+      }
+      return n;
+    },
+    /**
+     * Orders of the production in the extension's hands right now ('' = none): a reload of the extension waits for
+     * them. Orders still in the queue are not counted: the reloaded extension takes them.
+     */
+    busyReason(): string {
+      const taken = Array.from(pendingOrders.entries())
+        .filter(([commandId]) => Number(deps.orderClaimedAt ? deps.orderClaimedAt(commandId) : 0) > 0)
+        .map(([, w]) => w.kind);
+      return taken.length ? `producción automática (${taken.join(', ')})` : '';
+    },
     /** remote-stage-result for the review questions: true when the answer belonged to this module. */
     handleRemoteResult(body: any): boolean {
       if (Number(body?.stageNumber) !== GEMINI_PROD_REVIEW_STAGE) return false;

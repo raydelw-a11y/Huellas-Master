@@ -39446,6 +39446,36 @@ app.post('/api/system/rename-doc-folder', (req, res) => {
 let extensionManualReloadCounter = 0;
 let lastExtensionAckAt = 0;
 let lastExtensionAckFingerprint = '';
+// Start time of the extension's background copy that takes the orders (12/16/2026): a newer one means it restarted
+let lastExtensionSwStart = 0;
+// A reload of the extension for new code waits while orders are in its hands, up to an hour (12/16/2026: two reloads
+// cut a picture and a Vids clip of Video 35's production, which then waited for their time-out)
+const EXT_RELOAD_HOLD_MAX_MS = 60 * 60 * 1000;
+let extReloadHeldSince = 0;
+let extReloadHeldReason = '';
+let extReloadForceUntil = 0;
+function extensionReloadHoldReason(now = Date.now()): string {
+  if (now < extReloadForceUntil) return '';
+  try {
+    const prod = geminiProdHandlers.busyReason();
+    if (prod) return prod;
+  } catch {}
+  for (const cmd of pendingGeminiCommands.values()) {
+    if (cmd.claimedAt && (cmd.remoteStage || cmd.action === 'SEND_PROMPT') && now - cmd.claimedAt < 30 * 60 * 1000) {
+      return `un pedido a Gemini (${String(cmd.stageNumber || cmd.taskType || cmd.action)})`;
+    }
+  }
+  for (const asks of [
+    pendingExternalGeminiAsks,
+    pendingExternalChatGptAsks,
+    pendingExternalClaudeAsks,
+    pendingExternalGrokAsks,
+    pendingExternalCopilotAsks,
+  ]) {
+    for (const a of asks.values()) if (a.claimed) return 'una pregunta externa';
+  }
+  return '';
+}
 
 function computeChromeExtensionFingerprint(): string {
   try {
@@ -39535,13 +39565,14 @@ function runAppleScriptInRunningChromiumBrowsers(buildScriptForBrowser: (browser
 }
 
 let lastExtensionWakeAt = 0;
-function wakeExtensionInHuellasAppBrowser(forceReload = false) {
+function wakeExtensionInHuellasAppBrowser(forceReload = false, overrideHold = false) {
   const nowWake = Date.now();
   if (!forceReload && nowWake - lastExtensionWakeAt < 6000) {
     return;
   }
   lastExtensionWakeAt = nowWake;
-  const query = forceReload ? '?force=1' : '?wake=1';
+  // (override: a reload asked by hand with force, which does not wait for the orders in the extension's hands)
+  const query = forceReload ? (overrideHold ? '?force=1&override=1' : '?force=1') : '?wake=1';
   runAppleScriptInRunningChromiumBrowsers(
     (browserApp) => `tell application "${browserApp}"
       repeat with w in windows
@@ -39589,15 +39620,30 @@ function autoReloadChromeExtensionIfChanged() {
     const fp = computeChromeExtensionFingerprint();
     if (!fp) return;
     if (!lastSeenExtFingerprint) {
-      lastSeenExtFingerprint = fp;
       let stored = '';
       try {
         stored = fs.readFileSync(EXT_RELOADED_FP_FILE, 'utf8').trim();
       } catch {}
-      if (stored === fp) return;
+      if (stored === fp) {
+        lastSeenExtFingerprint = fp;
+        return;
+      }
     } else if (fp === lastSeenExtFingerprint) {
       return;
     }
+    // Orders in the extension's hands are not cut: the reload waits (this runs again in 10 s), up to an hour
+    const hold = extensionReloadHoldReason();
+    if (hold) {
+      if (!extReloadHeldSince || hold !== extReloadHeldReason) {
+        if (!extReloadHeldSince) extReloadHeldSince = Date.now();
+        extReloadHeldReason = hold;
+        console.log(`[Extension] Código de la extensión cambió: la recarga espera a que termine ${hold}…`);
+      }
+      if (Date.now() - extReloadHeldSince < EXT_RELOAD_HOLD_MAX_MS) return;
+      console.log('[Extension] La recarga llevaba una hora esperando: se hace ahora (los pedidos de producción se vuelven a pedir solos).');
+    }
+    extReloadHeldSince = 0;
+    extReloadHeldReason = '';
     lastSeenExtFingerprint = fp;
     try {
       fs.mkdirSync(path.dirname(EXT_RELOADED_FP_FILE), { recursive: true });
@@ -39883,6 +39929,26 @@ app.get('/api/extension/fingerprint', (req, res) => {
   const allowWorkspaceFallback = now - lastHuellasAppWindowPollAt > 15000;
   const canDeliverOrdersToCaller = hasAppWindow || (allowWorkspaceFallback && hasWorkspace);
   if (canDeliverOrdersToCaller) lastExtensionOrderPollAt = now;
+  // A new copy of the extension's background (a reload, or Chrome waking it up): the production's orders the old one
+  // had taken are asked again at once (server/geminiProduction.ts). Only the copy that takes the orders counts, and
+  // only a newer one, so two copies polling in turn never look like restarts.
+  const swStart = Number(req.query.swStart) || 0;
+  if (swStart && canDeliverOrdersToCaller && swStart > lastExtensionSwStart) {
+    const firstSeen = lastExtensionSwStart === 0;
+    lastExtensionSwStart = swStart;
+    if (!firstSeen) {
+      const fresh = req.query.fresh !== '0';
+      let n = 0;
+      try {
+        n = geminiProdHandlers.onExtensionRestart({ startedAt: swStart, fresh });
+      } catch {}
+      if (fresh || n) {
+        console.log(
+          `[Extension] El fondo de la extensión arrancó de nuevo (${fresh ? 'recarga' : 'despertar'}): ${n} pedido(s) de la producción se vuelven a pedir.`
+        );
+      }
+    }
+  }
 
   if (req.query.ack === '1' && (canDeliverOrdersToCaller || req.query.hasAppWindow === undefined)) {
     lastExtensionAckAt = now;
@@ -39986,6 +40052,9 @@ app.get('/api/extension/fingerprint', (req, res) => {
     pendingExternalCopilotAsks: unclaimedCopilotAsks,
     activeExternalAskIds,
     pendingGeminiCommands: pendingCommandsList,
+    // why the extension must not reload itself for new code right now ('' = it may)
+    reloadHold: extensionReloadHoldReason(now),
+    reloadForce: now < extReloadForceUntil,
   });
 });
 
@@ -41557,6 +41626,7 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   },
   extensionSeenAgoMs: () => (lastExtensionOrderPollAt ? Date.now() - lastExtensionOrderPollAt : null),
   ffmpegPath: () => getFfmpegPath(),
+  orderClaimedAt: (commandId) => Number(pendingGeminiCommands.get(String(commandId))?.claimedAt) || 0,
 });
 
 // Voice check (server/voiceCheck.ts): the recorded voice against its script, and "Corregir frase"
@@ -42163,10 +42233,12 @@ app.post('/api/copilot-web/ask-external', async (req, res) => {
   res.status(outcome.ok ? 200 : 504).json(outcome);
 });
 
-app.post('/api/extension/reload', (_req, res) => {
+app.post('/api/extension/reload', (req, res) => {
+  // `force`: the reload does not wait for the orders in the extension's hands (they are asked again after it)
+  if (req.query?.force === '1' || req.body?.force === true) extReloadForceUntil = Date.now() + 60 * 1000;
   extensionManualReloadCounter += 1;
   const fp = computeChromeExtensionFingerprint();
-  wakeExtensionInHuellasAppBrowser(true);
+  wakeExtensionInHuellasAppBrowser(true, Date.now() < extReloadForceUntil);
   res.json({
     ok: true,
     fingerprint: fp,
