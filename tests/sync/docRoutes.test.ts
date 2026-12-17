@@ -289,6 +289,7 @@ test('Gate 3: literal paths on a parameter named app, in the order of §23.4', (
     'get /api/docs/conflicts/view',
     'get /api/docs/diagnostics',
     'get /api/docs/conflicts',
+    'post /api/docs/not-saved',
     'get /api/docs/:id',
     'get /api/docs/:id/history',
     'post /api/docs/:id/restore',
@@ -1053,4 +1054,37 @@ test('P2.1 L2: diagnostics and conflicts answer from LiveDocs; values cut to 4 K
   assert.match(view.text, /Roma &lt;imperial&gt;/, 'escaped preview');
   assert.doesNotMatch(view.text, /x{200}/, 'long values cut to a preview');
   assert.match(view.text, /Copias de GitHub ajenas/);
+});
+
+test('P2.2b: POST /api/docs/not-saved keeps a tab\'s unsaved change through LiveDocs.recordNotSaved; bad ids refused; 503 without it', async (t) => {
+  const env = await makeEnv();
+  t.after(env.close);
+  const live = env.deps.live as DocRoutesLive;
+  assert.equal((await env.req('POST', '/api/docs/not-saved', { docId: 'doc-a', patch: { topic: 'x' } })).status, 503);
+  const got: any[] = [];
+  live.recordNotSaved = (entry) => {
+    got.push(entry);
+    return { ok: true, file: '/x/not-saved/2026-12-17.jsonl' };
+  };
+  const r = await env.req('POST', '/api/docs/not-saved', {
+    docId: 'doc-a',
+    openDocId: 'doc-b',
+    reason: 'stand-in',
+    source: 'user-textarea',
+    patchKeys: ['topic', 7],
+    patch: { topic: 'Roma' },
+  });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { ok: true, file: '2026-12-17.jsonl' });
+  assert.deepEqual(got[0], {
+    reason: 'client-stand-in',
+    route: 'POST /api/docs/not-saved',
+    docId: 'doc-a',
+    body: { patch: { topic: 'Roma' }, openDocId: 'doc-b', source: 'user-textarea' },
+    patchKeys: ['topic'],
+  });
+  assert.equal((await env.req('POST', '/api/docs/not-saved', { docId: '../x' })).status, 400);
+  const odd = await env.req('POST', '/api/docs/not-saved', { reason: 'a b c', patch: 1 });
+  assert.equal(odd.status, 200);
+  assert.equal(got[1].reason, 'client-unsaved');
 });

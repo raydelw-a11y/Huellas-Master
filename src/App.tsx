@@ -2155,6 +2155,8 @@ export default function App() {
   activeDocIdRef.current = activeDocId;
   // «Este documental se borró en otro dispositivo» (shown when the open documentary was deleted elsewhere)
   const [deletedElsewhereNotice, setDeletedElsewhereNotice] = useState<string>('');
+  // P2.2b: a change made while the chosen documentary was still loading (on the stand-in shown meanwhile) is not saved
+  const [notSavedNotice, setNotSavedNotice] = useState<string>('');
   const [activeStage, setActiveStage] = useState<number>(() => {
     const saved = parseInt(localStorage.getItem('huellas_master_active_stage') || '1', 10);
     if (saved === 2 || saved === 3) return 1;
@@ -5030,18 +5032,25 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     []
   );
 
+  // P2.2b (§4.12): the 4.5 s poll and the focus handler call the newest render's functions, never the ones of the
+  // render that started the interval (set before the poll effect below runs, in declaration order)
+  const pollFnsRef = useRef<{ sync?: () => unknown; media?: (silent: boolean) => unknown }>({});
+  useEffect(() => {
+    pollFnsRef.current = { sync: silentRealtimeSync, media: handleAutoLoadAllFolderMedia };
+  });
+
   useEffect(() => {
     if (!isAuthenticated) return;
     fetchAllData();
 
     const intervalId = setInterval(() => {
-      silentRealtimeSync();
+      void pollFnsRef.current.sync?.();
     }, 4500);
 
     const onFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
-        silentRealtimeSync();
-        handleAutoLoadAllFolderMedia(true);
+        void pollFnsRef.current.sync?.();
+        void pollFnsRef.current.media?.(true);
       }
     };
     window.addEventListener('focus', onFocusOrVisible);
@@ -5785,6 +5794,88 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     return holds ? (cur as DocumentaryProject) : { ...d, ...patch };
   };
 
+  /**
+   * P2.2b: a change dropped because it was made on the stand-in of a documentary that was still loading. Changes made in
+   * a row are gathered (the newest value of each key) and posted once, 2 s after the last one.
+   */
+  const standInReportRef = useRef<{
+    timer: ReturnType<typeof setTimeout> | null;
+    openDocId: string;
+    standInId: string;
+    sources: Set<string>;
+    patch: Record<string, unknown>;
+  } | null>(null);
+  const reportStandInChange = (
+    openDocId: string,
+    standInId: string,
+    patch: Partial<DocumentaryProject>,
+    source?: string
+  ) => {
+    console.warn(
+      `[StandIn] No guardado: ${Object.keys(patch || {}).join(', ')} (${source || 'update'}) mientras cargaba ${openDocId}; se mostraba ${standInId}`
+    );
+    setNotSavedNotice('No se guardó un cambio hecho mientras cargaba el documental.');
+    if (isCloudMode) return;
+    const send = () => {
+      const r = standInReportRef.current;
+      standInReportRef.current = null;
+      if (!r) return;
+      try {
+        fetch('/api/docs/not-saved', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            docId: r.standInId,
+            openDocId: r.openDocId,
+            reason: 'stand-in',
+            source: [...r.sources].join(',').slice(0, 80),
+            patchKeys: Object.keys(r.patch),
+            patch: r.patch,
+          }),
+        }).catch(() => {});
+      } catch {}
+    };
+    const cur = standInReportRef.current;
+    if (cur && (cur.openDocId !== openDocId || cur.standInId !== standInId)) {
+      if (cur.timer) clearTimeout(cur.timer);
+      send();
+    }
+    const next = standInReportRef.current || { timer: null, openDocId, standInId, sources: new Set<string>(), patch: {} };
+    Object.assign(next.patch, patch || {});
+    next.sources.add(source || 'update');
+    if (next.timer) clearTimeout(next.timer);
+    next.timer = setTimeout(send, 2000);
+    standInReportRef.current = next;
+  };
+
+  /**
+   * P2.2b (§4.12): one read of the doc a remote order runs on, for the wait loops. GitHub Pages merges GitHub's copy
+   * into the list as before; a Mac or tunnel tab only reads its own server's copy (the regular poll brings the data)
+   * and, when that read fails (a new tunnel hostname), GitHub's copy for the check only, never merged into the page.
+   */
+  const readRemoteOrderDoc = async (docId: string): Promise<DocumentaryProject | undefined> => {
+    if (isCloudMode) {
+      const remoteDocs = await fetchRemoteDocumentariesFromGitHub().catch(() => null);
+      if (!remoteDocs || remoteDocs.length === 0) return undefined;
+      let target: DocumentaryProject | undefined;
+      setDocumentaries((prev) => {
+        const merged = mergeDocumentariesLists(prev, remoteDocs, getLocalDeletedDocIds());
+        saveLocalCachedDocumentaries(merged);
+        target = merged.find((d) => d.id === docId);
+        return merged;
+      });
+      return target;
+    }
+    try {
+      const r = await fetch(`/api/documentaries/${encodeURIComponent(docId)}`, { cache: 'no-store' });
+      if (r.ok && (r.headers.get('content-type') || '').includes('application/json')) {
+        return (await r.json()) as DocumentaryProject;
+      }
+    } catch {}
+    const remoteDocs = await fetchRemoteDocumentariesFromGitHub().catch(() => null);
+    return remoteDocs?.find((d) => d.id === docId);
+  };
+
   // Lock / unlock a finished documentary (see PRODUCTION_LOCK_FROZEN_DOC_FIELDS). The newest PRODUCTION_LOCK_AT wins everywhere.
   const setDocProductionLock = async (docId: string, locked: boolean) => {
     const current = documentaries.find((d) => d.id === docId);
@@ -6038,6 +6129,19 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     }
     if (!currentBaseDoc) return;
     if (Object.keys(patch || {}).length === 0) return;
+    // P2.2b (§4.12): while the chosen documentary is still loading, the page shows a stand-in (another documentary). A
+    // change made then would land on the stand-in: it is not saved, the Mac keeps it in not-saved/ and the page says so.
+    const openDocId = activeDocIdRef.current;
+    if (openDocId && currentBaseDoc.id !== openDocId && !options?.docId) {
+      const rendered = latestRenderActiveDocRef.current;
+      if (rendered && rendered.id === openDocId) {
+        // The chosen documentary is already shown; only activeDocRef had not caught up with the switch yet.
+        currentBaseDoc = rendered;
+      } else {
+        reportStandInChange(openDocId, currentBaseDoc.id, patch, options?.source);
+        return;
+      }
+    }
 
     const allowedClearSet = new Set(options?.allowClearFields || []);
     const protectedFieldSet = new Set<string>(PROTECTED_DOC_TEXT_FIELDS);
@@ -8254,7 +8358,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(remoteCmdPayload),
         }).catch(() => null);
-        const ghPromise = pushDocumentariesToGitHub(nextDocsForPush).catch(() => ({ synced: false }));
+        // P2.2b (§4.12): only GitHub Pages pushes the order to GitHub; a tunnel tab's save already reached the Mac
+        const ghPromise = isCloudMode
+          ? pushDocumentariesToGitHub(nextDocsForPush).catch(() => ({ synced: false }))
+          : Promise.resolve({ synced: false });
 
         await Promise.all([relayPromise, ghPromise]);
         setRealtimeRenameStatusMsg(
@@ -12359,23 +12466,27 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               };
             });
             if (clipsChanged && !isStale()) {
+              // P2.2b (§4.12): promptConfig and rawClipsText are read again now, after the awaits above (the copy
+              // taken before them may be minutes old)
+              const freshDoc =
+                (activeDocRef.current?.id === currentDoc.id ? activeDocRef.current : null) || currentDoc;
               let rebuiltRaw = '';
-              if (rescuedPromptsCount > 0 && getRawClipsQualityTier(currentDoc.rawClipsText) < 2) {
+              if (rescuedPromptsCount > 0 && getRawClipsQualityTier(freshDoc.rawClipsText) < 2) {
                 const activeEngine =
-                  currentDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER';
+                  freshDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER';
                 const currentHeader = applyFlowVideoEngineToDirectiveText(
-                  currentDoc.operationalHeader || DEFAULT_OPERATIONAL_HEADER,
+                  freshDoc.operationalHeader || DEFAULT_OPERATIONAL_HEADER,
                   activeEngine
                 );
-                const { clip1Sec, standardClipSec } = getStage1ClipDurations(currentDoc);
+                const { clip1Sec, standardClipSec } = getStage1ClipDurations(freshDoc);
                 rebuiltRaw = safeRebuildRawClipsText({
                   clips: mergedClips,
-                  previousRawText: currentDoc.rawClipsText || '',
+                  previousRawText: freshDoc.rawClipsText || '',
                   operationalHeader: currentHeader,
                   engineMode: activeEngine,
                   clip1Sec,
                   standardClipSec,
-                  references: currentDoc.references || [],
+                  references: freshDoc.references || [],
                 });
               }
               updateActiveDoc({
@@ -12384,7 +12495,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 ...(rescuedPromptsCount > 0
                   ? {
                       promptConfig: {
-                        ...(currentDoc.promptConfig || {}),
+                        ...(freshDoc.promptConfig || {}),
                         PROMPTS_RESTORED_AT: String(Date.now()),
                         FIELD_CLEARED_AT_rawClipsText: '0',
                       },
@@ -14495,7 +14606,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         updatedAt: new Date().toISOString(),
       };
       const targetDocId = activeDoc.id;
-      updateActiveDoc(remotePatch);
+      const remoteSaved = updateActiveDoc(remotePatch);
       setThumbnailGeneratingOption(effectiveOptionLabel);
       setBridgeStatusType('WORKING');
       setBridgeStatusMsg(
@@ -14504,7 +14615,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       const nextDocsForRemote = documentaries.map((d) =>
         d.id === targetDocId ? freshCopyWith(d, remotePatch) : d
       );
-      pushDocumentariesToGitHub(nextDocsForRemote as any)
+      // P2.2b (§4.12): only GitHub Pages pushes the order to GitHub; a Mac or tunnel tab sends the relay once its save
+      // (which carries the order) has reached the Mac
+      (isCloudMode ? pushDocumentariesToGitHub(nextDocsForRemote as any) : remoteSaved)
         .catch(() => null)
         .then(() =>
           fetch(REMOTE_MAC_RELAY_URL, {
@@ -14539,15 +14652,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   } catch {}
                 }
               }
-              const remoteDocs = await fetchRemoteDocumentariesFromGitHub().catch(() => null);
-              if (remoteDocs && remoteDocs.length > 0) {
-                let remoteTarget: DocumentaryProject | undefined;
-                setDocumentaries((prev) => {
-                  const merged = mergeDocumentariesLists(prev, remoteDocs, getLocalDeletedDocIds());
-                  saveLocalCachedDocumentaries(merged);
-                  remoteTarget = merged.find((d) => d.id === targetDocId);
-                  return merged;
-                });
+              // P2.2b (§4.12): Pages merges GitHub's copy as before; a Mac or tunnel tab only reads the doc (no merge)
+              const remoteTarget = await readRemoteOrderDoc(targetDocId);
+              if (ackFailed && !remoteTarget) {
+                setThumbnailGeneratingOption(null);
+                try {
+                  sessionStorage.removeItem('huellas_ai_busy_until');
+                } catch {}
+                setBridgeStatusType('ERROR');
+                setBridgeStatusMsg('⚠️ Gemini Web no pudo crear la miniatura en Mac.');
+                break;
+              }
+              if (remoteTarget) {
                 if (
                   remoteTarget?.promptConfig?.REMOTE_GEMINI_STAGE_STATUS === 'completed' &&
                   remoteTarget?.thumbnailImageUrl
@@ -15304,7 +15420,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           const fieldKey = CROSS_DOC_STAGE_FIELDS[targetStage];
           const otherTitle = documentaries.find((d) => d.id === msgDocId)?.title || msgDocId;
           if (fieldKey && text.trim()) {
-            const isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+            // P2.2b (§4.12): every tab with a server (the Mac or the tunnel) saves through it; only GitHub Pages pushes
+            const isLocalHost = !isCloudMode;
             if (isLocalHost) {
               // Mac local server: persist directly for the right doc (no stale React state), then refresh
               fetch('/api/gemini-web/remote-stage-result', {
@@ -16399,7 +16516,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           },
           updatedAt: new Date().toISOString(),
         };
-        updateActiveDoc(remotePatch);
+        const remoteSaved = updateActiveDoc(remotePatch);
         setStage1StepFailure((prev) => (prev && prev.stage === stageNum ? null : prev));
         setAiGeneratingStage(stageNum);
         setAiGenerating(true);
@@ -16424,7 +16541,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         const nextDocsForRemote = documentaries.map((d) =>
           d.id === currentDoc.id ? freshCopyWith(d, remotePatch) : d
         );
-        pushDocumentariesToGitHub(nextDocsForRemote as any)
+        // P2.2b (§4.12): only GitHub Pages pushes the order to GitHub; a Mac or tunnel tab sends the relay once its
+        // save (which carries the order) has reached the Mac
+        (isCloudMode ? pushDocumentariesToGitHub(nextDocsForRemote as any) : remoteSaved)
           .catch(() => null)
           .then(() =>
             fetch(REMOTE_MAC_RELAY_URL, {
@@ -16473,19 +16592,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     }
                   }
                   if (ackCompleted) ackSeenTicks++;
-                  const remoteDocs = await fetchRemoteDocumentariesFromGitHub().catch(() => null);
-                  if (remoteDocs && remoteDocs.length > 0) {
-                    let remoteTarget: DocumentaryProject | undefined;
-                    setDocumentaries((prev) => {
-                      const merged = mergeDocumentariesLists(
-                        prev,
-                        remoteDocs,
-                        getLocalDeletedDocIds()
-                      );
-                      saveLocalCachedDocumentaries(merged);
-                      remoteTarget = merged.find((d) => d.id === currentDoc.id);
-                      return merged;
-                    });
+                  // P2.2b (§4.12): Pages merges GitHub's copy as before; a Mac or tunnel tab only reads the doc (no
+                  // merge into the page), and the ntfy ACK counts whether or not that read worked
+                  const remoteTarget = await readRemoteOrderDoc(currentDoc.id);
+                  {
                     const completedAckMatch =
                       remoteTarget?.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID === commandId &&
                       remoteTarget?.promptConfig?.REMOTE_GEMINI_STAGE_STATUS === 'completed';
@@ -20269,6 +20379,20 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           <button
             type="button"
             onClick={() => setDeletedElsewhereNotice('')}
+            title="Cerrar aviso"
+            className="shrink-0 w-5 h-5 rounded-md bg-black/30 hover:bg-black/50 cursor-pointer font-bold"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {notSavedNotice && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[270] max-w-[min(28rem,calc(100vw-1.5rem))] rounded-xl border border-amber-500/50 bg-amber-950/95 text-amber-100 shadow-2xl backdrop-blur px-3 py-2 text-xs flex items-center gap-2">
+          <span className="flex-1 font-bold">⚠️ {notSavedNotice}</span>
+          <button
+            type="button"
+            onClick={() => setNotSavedNotice('')}
             title="Cerrar aviso"
             className="shrink-0 w-5 h-5 rounded-md bg-black/30 hover:bg-black/50 cursor-pointer font-bold"
           >
