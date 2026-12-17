@@ -7,6 +7,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { execFile } from 'child_process';
 import { LANG_OUTPUT_FOLDER, langDir, readLangBaseTiming } from './langVersions';
 
 export interface FinalVideoClock {
@@ -142,6 +143,27 @@ const isLocalFile = (f: string, minBytes: number): boolean => {
   }
 };
 
+/** A file that is listed on this Mac but whose content iCloud keeps only in the cloud. */
+const isIcloudOnly = (f: string): boolean => {
+  try {
+    const st = fs.statSync(f);
+    return st.isFile() && st.size > 0 && st.blocks * 512 < st.size * 0.9;
+  } catch {
+    return false;
+  }
+};
+const icloudAskedAt = new Map<string, number>();
+/** Asks iCloud to bring a file back (at most once a minute per file; macOS downloads it in the background). */
+const askIcloudFor = (f: string) => {
+  if (process.platform !== 'darwin') return;
+  const last = icloudAskedAt.get(f) || 0;
+  if (Date.now() - last < 60000) return;
+  icloudAskedAt.set(f, Date.now());
+  try {
+    execFile('/usr/bin/brctl', ['download', f], { timeout: 30000 }, () => {});
+  } catch {}
+};
+
 /** The Spanish track of an English documentary, or why it cannot be used yet. */
 export function readSpanishTrack(dataDir: string, docId: string, root: string): SpanishTrack {
   return readLangTrack(dataDir, docId, root, 'es');
@@ -155,6 +177,15 @@ export function readLangTrack(dataDir: string, docId: string, root: string, code
   const srtFile = path.join(dir, `Subtitulos_${code}.srt`);
   const inName = code === 'en' ? 'en inglés' : 'en español';
   if (!isLocalFile(voiceFile, 20000) || !isLocalFile(srtFile, 50)) {
+    // The track is there but macOS left it only in iCloud (Reel 71, 12/16/2026): it is asked back, not made again
+    const inCloud = [voiceFile, srtFile].filter((f) => isIcloudOnly(f));
+    if (inCloud.length > 0 && [voiceFile, srtFile].every((f) => isLocalFile(f, f === voiceFile ? 20000 : 50) || inCloud.includes(f))) {
+      for (const f of inCloud) askIcloudFor(f);
+      return {
+        ok: false,
+        problem: `La pista ${inName} de la Etapa 11 está solo en iCloud: se está bajando a esta Mac. Vuelve a intentarlo en un minuto (no hace falta crearla otra vez).`,
+      };
+    }
     return {
       ok: false,
       problem: `Falta la voz ${inName} de la Etapa 11 (Idiomas): créala y los clips ${inName} salen con esa voz.`,
