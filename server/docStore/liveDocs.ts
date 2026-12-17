@@ -22,7 +22,7 @@ import * as docsFileModule from '../docsFile';
 import type { DocTombstones } from '../docTombstones';
 import type { DocBackups } from '../docBackups';
 import type { NotSavedRing, NotSavedRingEntry, NotSavedWrite } from '../docsFile';
-import { isPlainObject } from '../../src/sync/core/leaves';
+import { getLeafValue, isPlainObject } from '../../src/sync/core/leaves';
 import { pathLabel } from '../../src/sync/core/paths';
 import {
   BASE,
@@ -56,11 +56,14 @@ import {
   type TempSweepResult,
   type TempSweepTarget,
 } from './fsx';
-import { readBootMode, SyncFlagsReader, type StoreWritesFlag, type SyncFlags } from './flags';
+import { echoMode, readBootMode, SyncFlagsReader, type StoreWritesFlag, type SyncFlags } from './flags';
+import { checkStaleEcho, type EchoReason, type EchoSender } from '../../src/sync/core/staleEcho';
+import { appendFilterLog, filterLogLine } from './filterLog';
 import { MainCopies, type MainCopiesResult, type MainCopyEntry, type MainCopyMerge } from './mainCopies';
 import { originFromCtx, runAsActor, type RequestCtx } from './origin';
 import { RevertDetector } from './revertDetector';
-import { AGENT_ECHO_HINT, appendAgentEchoLog, checkAgentEcho } from './agentEcho';
+import { AGENT_ECHO_HINT, appendAgentEchoLog, checkAgentEcho, type PutInfo } from './agentEcho';
+import type { Origin } from './journal';
 import type { DocStoreMode } from './wiring';
 
 // -------------------------------------------------------------------------------------------------------------------
@@ -78,6 +81,18 @@ export type DocsOutcome =
   | 'legacy-reverted';
 
 export type WriteCtx = CommitCtx & { githubMerge?: true };
+
+/** P2.1: what the stale-echo check needs from before a write's commit (LiveDocs.staleEchoPlan). */
+interface StaleEchoPlan {
+  sender: EchoSender;
+  put?: PutInfo;
+  stamp?: unknown;
+  origin?: Origin;
+  deviceKey?: string;
+  /** the docs as they stood before the commit (references, never copies) */
+  before: Map<string, { rev: number; doc: Readonly<Doc> }>;
+  firstBootSeq: number;
+}
 
 export type OwnerAlertKind =
   | 'seed-refused'
@@ -719,6 +734,16 @@ export class LiveDocs {
     guardRewrites: {} as Record<string, number>,
     agentEchoLogged: 0,
     agentEchoSkipped: 0,
+    staleEcho: {
+      checked: 0,
+      logged: 0,
+      skipped: 0,
+      errors: 0,
+      byReason: {} as Record<string, number>,
+      bySender: {} as Record<string, number>,
+      lastMs: 0,
+      maxMs: 0,
+    },
   };
 
   /** No I/O. */
@@ -1431,7 +1456,9 @@ export class LiveDocs {
       const incoming = guarded.map((doc) => this.canonicalized(store, doc));
       // 5. Commit (the agent half of §2.10 is logged first).
       this.agentEcho(store, incoming, ctx);
+      const echoPlan = this.staleEchoPlan(store, ctx);
       const res = store.commitLegacyList(incoming, ctx);
+      this.staleEchoRun(store, echoPlan, incoming, res.changed);
       const committed = res.changed.length + res.created.length;
       if (committed) {
         this.counters.commits++;
@@ -1482,6 +1509,114 @@ export class LiveDocs {
       this.log(`[DocStore] no se pudo normalizar la cabecera de ${doc.id}: ${errMsg(err)}`);
     }
     return copy;
+  }
+
+  /**
+   * P2.1 (design §1): which senders this write is checked for, and the docs as they stood before it. Taken before the
+   * commit by reference only (no copy); the check itself runs after the commit, on the docs that changed. GitHub
+   * merges are checked from L2, with the remote copies in the context.
+   */
+  private staleEchoPlan(store: DocStore, ctx: WriteCtx): StaleEchoPlan | null {
+    try {
+      if (ctx.githubMerge) return null;
+      const kind = ctx.origin?.kind;
+      if (kind !== 'tab' && kind !== 'agent') return null;
+      if (echoMode(this.flagsReader.read(), 'staleEcho') === 'off') return null;
+      const reqCtx = this.deps.currentCtx();
+      const put = reqCtx?.putInfo && AGENT_PUT_ROUTE.test(ctx.origin?.route || '') ? reqCtx.putInfo : undefined;
+      const before = new Map<string, { rev: number; doc: Readonly<Doc> }>();
+      if (put?.docId) {
+        const cur = store.getDoc(put.docId);
+        if (cur) before.set(put.docId, { rev: cur.rev, doc: cur.doc });
+      } else {
+        for (const d of store.peekAll()) {
+          const id = (d as any)?.id;
+          const cur = typeof id === 'string' ? store.getDoc(id) : null;
+          if (cur) before.set(id, { rev: cur.rev, doc: cur.doc });
+        }
+      }
+      return {
+        sender: kind as EchoSender,
+        put,
+        stamp: reqCtx?.stamp,
+        origin: ctx.origin,
+        deviceKey: reqCtx?.deviceKey,
+        before,
+        firstBootSeq: Number(store.getMeta()?.firstBootSeq) || 0,
+      };
+    } catch (err) {
+      this.counters.staleEcho.errors++;
+      this.log(`[DocStore] filtro de copias viejas (preparación): ${errMsg(err)}`);
+      return null;
+    }
+  }
+
+  /** P2.1, log mode: the decisions for each changed doc go to filter-log/; nothing in the write changes. */
+  private staleEchoRun(
+    store: DocStore,
+    plan: StaleEchoPlan | null,
+    incoming: any[],
+    changed: ReadonlyArray<{ docId: string }>
+  ) {
+    if (!plan || !changed.length) return;
+    const c = this.counters.staleEcho;
+    if (!store.index.ready) {
+      c.skipped += changed.length;
+      return;
+    }
+    for (const { docId } of changed) {
+      const pre = plan.before.get(docId);
+      if (!pre) continue;
+      if (plan.put?.docId && plan.put.docId !== docId) continue;
+      const doc = incoming.find((d) => d?.id === docId);
+      if (!doc) continue;
+      const t0 = performance.now();
+      try {
+        const result = checkStaleEcho({
+          docId,
+          current: pre.doc,
+          incoming: doc,
+          currentRev: pre.rev,
+          firstBootSeq: plan.firstBootSeq,
+          sender: plan.sender,
+          rev: plan.put?.bodyRev,
+          bodyUpdatedAt: plan.put?.bodyUpdatedAt,
+          patchKeys: plan.put?.patchKeys,
+          hasPutInfo: !!plan.put,
+          stamp: plan.stamp,
+          index: store.index,
+          valueAt: (p, rev) => getLeafValue(store.docAtRev(docId, rev, { paths: [p] }).doc as any, p),
+        });
+        const ms = performance.now() - t0;
+        c.checked++;
+        c.lastMs = Math.round(ms * 10) / 10;
+        if (ms > c.maxMs) c.maxMs = c.lastMs;
+        c.bySender[plan.sender] = (c.bySender[plan.sender] || 0) + 1;
+        if (!result.decisions.length) continue;
+        for (const d of result.decisions) c.byReason[d.reason] = (c.byReason[d.reason] || 0) + 1;
+        const ok = appendFilterLog(
+          this.storeDir,
+          filterLogLine({
+            at: this.now(),
+            docId,
+            curRev: pre.rev,
+            mode: 'log',
+            sender: {
+              kind: plan.sender,
+              ...(plan.origin?.actor ? { actor: plan.origin.actor } : {}),
+              ...(plan.deviceKey ? { deviceKey: plan.deviceKey } : {}),
+              ...(plan.origin?.route ? { route: plan.origin.route } : {}),
+            },
+            result,
+            ms,
+          })
+        );
+        if (ok) c.logged++;
+      } catch (err) {
+        c.errors++;
+        this.log(`[DocStore] filtro de copias viejas en ${docId}: ${errMsg(err)}`);
+      }
+    }
   }
 
   /** §16: an agent PUT's would-drops are logged and returned in the reply's _warning; nothing is dropped. */
@@ -2525,6 +2660,11 @@ export class LiveDocs {
         guardRewrites: { ...this.counters.guardRewrites },
         agentEchoLogged: this.counters.agentEchoLogged,
         agentEchoSkipped: this.counters.agentEchoSkipped,
+        staleEcho: {
+          ...this.counters.staleEcho,
+          byReason: { ...this.counters.staleEcho.byReason },
+          bySender: { ...this.counters.staleEcho.bySender },
+        },
         revertsDetected: this.revertDetector?.detected ?? 0,
         revertsSkipped: this.revertDetector?.skipped ?? 0,
       },

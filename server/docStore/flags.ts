@@ -21,6 +21,23 @@ export interface SyncFlags {
   githubPush?: boolean;
   /** true when the file names docStore explicitly as 'off', 'compare' or 'on' (absent means "not said"). */
   explicitDocStore?: boolean;
+  /** P2.1 stale-echo flags, only when the file sets them (absent = 'log', see echoMode). */
+  staleEcho?: EchoFlagMode;
+  staleEchoPages?: EchoFlagMode;
+  serverOwned?: EchoFlagMode;
+  autoVsUser?: EchoFlagMode;
+}
+
+export type EchoFlagMode = 'off' | 'log' | 'enforce';
+export type EchoFlagName = 'staleEcho' | 'staleEchoPages' | 'serverOwned' | 'autoVsUser';
+const ECHO_FLAG_NAMES: EchoFlagName[] = ['staleEcho', 'staleEchoPages', 'serverOwned', 'autoVsUser'];
+
+/**
+ * The mode a P2.1 flag runs in: absent means 'log' (the landing value, no config edit needed). 'enforce' is accepted
+ * but runs as 'log' until P2.3 lands the enforcing code (P2.1 design §6).
+ */
+export function echoMode(flags: SyncFlags | null | undefined, name: EchoFlagName): 'off' | 'log' {
+  return flags?.[name] === 'off' ? 'off' : 'log';
 }
 
 const DEFAULT_FLAGS: SyncFlags = { docStore: 'off', storeWrites: 'on' };
@@ -36,6 +53,10 @@ function flagsFrom(cfg: any): SyncFlags {
   const storeWrites: StoreWritesFlag = sync?.storeWrites === 'paused' ? 'paused' : 'on';
   const out: SyncFlags = { docStore, storeWrites };
   if (typeof sync?.githubPush === 'boolean') out.githubPush = sync.githubPush;
+  for (const name of ECHO_FLAG_NAMES) {
+    const v = sync?.[name];
+    if (v === 'off' || v === 'log' || v === 'enforce') out[name] = v;
+  }
   if (m === 'off' || m === 'compare' || m === 'on') out.explicitDocStore = true;
   return out;
 }

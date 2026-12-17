@@ -136,6 +136,7 @@ test('through liveDocs.write: an agent PUT with a stale value is applied, logged
   const logDir = path.join(f.storeDir, 'filter-log');
   const rows = fs
     .readdirSync(logDir)
+    .filter((n) => n.startsWith('agent-')) // P2.1's filter log (YYYY-MM-DD.jsonl) shares the folder
     .flatMap((n) => fs.readFileSync(path.join(logDir, n), 'utf8').trim().split('\n'))
     .map((l) => JSON.parse(l));
   assert.equal(rows.length, 1);
