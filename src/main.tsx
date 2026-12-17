@@ -3,9 +3,12 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { installTunnelAccessFetch } from './utils/mediaBridge';
+import { installIcloudMediaRetry } from './utils/icloudMediaRetry';
 
 // Acceso remoto (túnel / red local): añade la clave de Acceso Privado a las llamadas a la Mac
 installTunnelAccessFetch();
+// Clips que macOS dejó solo en iCloud: se reintentan solos mientras el servidor los baja
+installIcloudMediaRetry();
 
 class RootErrorBoundary extends React.Component<
   { children: React.ReactNode },
