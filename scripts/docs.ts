@@ -56,6 +56,9 @@ const USAGE = `Uso: npm run docs -- <orden> [opciones]
   backup [etiqueta]                        copia con nombre; con el servidor apagado, copia directa del archivo vivo
   import-foreign <archivo> [--doc id] [--apply] [--force] [--paths ruta…]
                                            guarda una copia en foreign/ y propone los cambios del archivo (a tres bandas)
+  conflicts [--doc id] [--days N] [--limit N]
+                                           lo que el filtro de copias viejas habría dejado fuera (modo registro),
+                                           con el valor que llegó y el que se habría conservado (N días: 7; hasta 30)
   export-live --target f [--mirror f] [--store-dir d] [--port n] [--live f]
                                            con el servidor apagado: reconstruye los datos del almacén en f
                                            (y su copia pública, la de docs/data, en el espejo);
@@ -85,7 +88,7 @@ interface Args {
   paths: string[] | null;
 }
 
-const VALUE_FLAGS = new Set(['rev', 'limit', 'doc', 'target', 'mirror', 'store-dir', 'port', 'live']);
+const VALUE_FLAGS = new Set(['rev', 'limit', 'doc', 'days', 'target', 'mirror', 'store-dir', 'port', 'live']);
 const BOOL_FLAGS = new Set(['dry-run', 'json', 'apply', 'force', 'help']);
 const COMMAND_FLAGS: Record<string, readonly string[]> = {
   list: ['json'],
@@ -95,6 +98,7 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   undelete: ['json'],
   backup: ['json'],
   'import-foreign': ['doc', 'paths', 'apply', 'force', 'json'],
+  conflicts: ['doc', 'days', 'limit', 'json'],
   'export-live': ['target', 'mirror', 'store-dir', 'port', 'live', 'json'],
 };
 
@@ -299,6 +303,68 @@ async function cmdList(base: URL, args: Args): Promise<number> {
   for (const d of docs) {
     print(`${d.id}  rev ${d.rev}  ${fmtDate(d.updatedAt)}  «${d.title || ''}»${d.unavailable ? '  [no disponible]' : ''}`);
   }
+  return EXIT.OK;
+}
+
+const CONFLICT_REASON_ES: Record<string, string> = {
+  'server-owned': 'del servidor',
+  lossy: 'copia recortada',
+  'fill-only': 'solo rellenar',
+  'raw-echo': 'eco de un valor viejo',
+  'membership-reinsert': 'quitaría algo añadido en otro lugar',
+  'membership-drop': 'traería algo quitado en otro lugar',
+  'removed-edited-here': 'quitado en otro lugar, editado aquí',
+};
+
+/** A kept value ({v} | {absent} | {bytes, hash}) as one short line. */
+function keptPreview(k: any, max = 100): string {
+  if (!k || typeof k !== 'object') return '—';
+  if (k.absent) return '(ausente)';
+  if ('bytes' in k && !('v' in k)) return `(${k.bytes} bytes, no guardado entero)`;
+  const v = k.v;
+  if (v && typeof v === 'object' && typeof v.$bytes === 'number') return `(${v.$bytes} bytes)`;
+  const text = typeof v === 'string' ? v : JSON.stringify(v);
+  if (text === undefined) return '—';
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+async function cmdConflicts(base: URL, args: Args): Promise<number> {
+  const json = args.bools.has('json');
+  if (args.positional.length) throw new UsageError('conflicts [--doc id] [--days N] [--limit N]');
+  const q = new URLSearchParams();
+  const doc = args.values.get('doc');
+  if (doc) q.set('doc', doc);
+  const days = args.values.get('days');
+  if (days !== undefined) {
+    if (!/^\d{1,2}$/.test(days) || Number(days) < 1 || Number(days) > 30) {
+      eprint('--days debe ser un número entero entre 1 y 30');
+      return EXIT.VALIDATION;
+    }
+    q.set('days', days);
+  }
+  const limit = args.values.get('limit');
+  if (limit !== undefined) q.set('limit', limit);
+  const qs = q.toString();
+  const a = await call(base, 'GET', `/api/docs/conflicts${qs ? `?${qs}` : ''}`, { timeoutMs: TIMEOUT_GET_MS });
+  const bad = failed(a, json);
+  if (bad !== null || a.kind !== 'answer') return bad ?? EXIT.ERROR;
+  if (json) {
+    print(JSON.stringify(a.body));
+    return EXIT.OK;
+  }
+  const entries: any[] = Array.isArray(a.body.entries) ? a.body.entries : [];
+  if (!entries.length) {
+    print('Nada que el filtro de copias viejas habría dejado fuera.');
+    return EXIT.OK;
+  }
+  print(`${entries.length} valores que el filtro habría dejado fuera (modo registro: todos se aplicaron)`);
+  for (const e of entries) {
+    const who = `${e.sender?.kind || '?'}${e.sender?.actor ? ` ${e.sender.actor}` : ''}`;
+    print(`${fmtDate(e.at)}  ${e.docId}  ${e.path || '(documental entero)'}  ${CONFLICT_REASON_ES[e.reason] || e.reason}  ${who}  K ${e.k ?? '—'} (${e.kSource})  [${e.id}]`);
+    print(`    llegó: ${keptPreview(e.value)}`);
+    print(`    se habría conservado: ${keptPreview(e.kept)}`);
+  }
+  if (a.body.truncated) print('(hay más: usa --limit N o --days N)');
   return EXIT.OK;
 }
 
@@ -875,6 +941,8 @@ async function main(argv: string[]): Promise<number> {
         return await cmdBackup(base, args);
       case 'import-foreign':
         return await cmdImportForeign(base, args);
+      case 'conflicts':
+        return await cmdConflicts(base, args);
       case 'export-live':
         return await cmdExportLive(args, guardRoots);
       default:

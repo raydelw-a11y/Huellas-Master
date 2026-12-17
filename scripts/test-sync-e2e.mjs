@@ -1587,6 +1587,19 @@ async function scR0d(ctx, mode) {
   ctx.rec('POST /api/cloud/sync tras R0d', cs);
   const bs = (cs.json?.documentaries || []).find((d) => d?.id === ids.b);
   ctx.expectEq([bs?.topic, bs?.publishDescription], ['Cambio B desde Pages', 'Cambio A desde Pages'], 'la siguiente consulta del dispositivo (/api/cloud/sync) ve A y B');
+  if (mode === 'on') {
+    // P2.1 L2: both Pages pushes are counted as foreign unstamped heads, and neither edit is a would-drop (C1)
+    const diag = (await ctx.http('GET', '/api/docs/diagnostics?days=1', { ua: 'agent' })).json || {};
+    const gh = diag.sinceBoot?.staleEcho?.github || {};
+    ctx.expect((gh.foreignHeads || 0) >= 2 && (gh.unstampedHeads || 0) >= 2, `las subidas de Pages no se contaron: ${truncate(JSON.stringify(gh))}`);
+    const conf = (await ctx.http('GET', `/api/docs/conflicts?doc=${enc(ids.b)}&days=1`, { ua: 'agent' })).json?.entries || [];
+    // The fake's seeded head carries no rev (the real published copy always does), so its copies run fill-only:
+    // only an echo verdict would be wrong here.
+    const fromPages = conf.filter((e) => e.sender?.kind === 'github-pages' && /topic|publishDescription/.test(String(e.path)));
+    const echoes = fromPages.filter((e) => e.reason !== 'fill-only');
+    ctx.expect(!echoes.length, `ediciones seguidas de Pages marcadas como eco: ${truncate(JSON.stringify(echoes))}`);
+    if (fromPages.length > echoes.length) ctx.say(`${fromPages.length - echoes.length} valores de Pages en solo rellenar (la cabeza sembrada no lleva rev)`);
+  }
   await ctx.waitPushIdle();
   await ctx.stop();
 }
@@ -2786,6 +2799,19 @@ async function scStaleEcho(ctx) {
   ctx.expect(!JSON.stringify(rows).includes('Valor del agente'), 'el registro no guarda valores');
   const counters = (await ctx.ds()).counters?.staleEcho || {};
   ctx.expect((counters.byReason?.['raw-echo'] || 0) >= 1, `contadores sin raw-echo: ${truncate(JSON.stringify(counters))}`);
+  // P2.1 L2: the would-drop is in the conflict store with its values, and the diagnostics count it
+  const conf = await ctx.http('GET', `/api/docs/conflicts?doc=${enc(ids.a)}&days=1`, { ua: 'agent' });
+  ctx.expectEq(conf.status, 200, 'GET /api/docs/conflicts');
+  const kept = (conf.json?.entries || []).find((e) => e.reason === 'raw-echo' && String(e.path).includes('TEMA_VIDEO'));
+  ctx.expect(!!kept, `TEMA_VIDEO no está en la lista de conflictos: ${truncate(conf.text)}`);
+  ctx.expectEq(kept?.kept?.v, 'Valor del agente', 'el valor que el filtro habría conservado');
+  ctx.expectEq(kept?.value?.v, pc.TEMA_VIDEO, 'el valor que llegó');
+  const diag = await ctx.http('GET', '/api/docs/diagnostics?days=1', { ua: 'agent' });
+  ctx.expectEq(diag.status, 200, 'GET /api/docs/diagnostics');
+  ctx.expectEq(diag.json?.flags?.staleEcho?.effective, 'log', 'staleEcho en modo registro');
+  ctx.expect((diag.json?.days?.[0]?.dropsBySender?.tab || 0) >= 1, `diagnóstico sin el eco de la pestaña: ${truncate(diag.text)}`);
+  const view = await ctx.http('GET', '/api/docs/conflicts/view');
+  ctx.expect(view.status === 200 && /Registro técnico/.test(view.text || ''), 'la página de conflictos muestra el registro técnico');
   await ctx.waitPushIdle();
   await ctx.stop();
 }
@@ -2860,6 +2886,9 @@ async function scI6(ctx) {
   ctx.expectEq(pushed.find((d) => d?.id === ids.a)?.publishTitle, '', 'el siguiente push no vuelve a llenar publishTitle');
   ctx.expectEq((await ctx.getDoc(ids.a)).json?.publishTitle, '', 'traer GitHub no vuelve a llenar publishTitle');
   ctx.expectEq(ctx.headDoc(ids.a)?.publishTitle, '', 'GitHub sigue con publishTitle vacío');
+  // P2.1 L2: the own head the tick pulled is counted apart, never as a Pages push
+  const gh = (await ctx.http('GET', '/api/docs/diagnostics?days=1', { ua: 'agent' })).json?.sinceBoot?.staleEcho?.github || {};
+  ctx.expect((gh.ownHeadsSkipped || 0) >= 1, `la cabeza propia no se contó aparte: ${truncate(JSON.stringify(gh))}`);
   await ctx.stop();
 }
 

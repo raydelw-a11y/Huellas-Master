@@ -366,6 +366,18 @@ export interface CommitCtx {
   origin: Origin;
   txId?: string;
   g?: string[];
+  /**
+   * Legacy list commits only (P2.1 L2): a doc's own origin when it differs from the write's (a GitHub copy's lineage
+   * from its copy stamp). Undefined keeps `origin`.
+   */
+  originFor?: (docId: string) => Origin | undefined;
+}
+
+/** The ctx one doc of a legacy list commit is committed with. */
+function docCtx(ctx: CommitCtx, docId: string): CommitCtx {
+  if (!ctx.originFor) return ctx;
+  const origin = ctx.originFor(docId);
+  return origin ? { ...ctx, origin } : ctx;
 }
 
 export interface LegacyCommitResult {
@@ -1681,7 +1693,7 @@ export class DocStore {
         }
         if (!cur) {
           if (!validIsoDate(writer.updatedAt)) writer.updatedAt = new Date(this.now()).toISOString();
-          const r = this.commitDoc(id, undefined, writer, ctx, { mark: 'create', legacy: true });
+          const r = this.commitDoc(id, undefined, writer, docCtx(ctx, id), { mark: 'create', legacy: true });
           out.created.push({ docId: id, rev: r.rev });
           continue;
         }
@@ -1739,7 +1751,7 @@ export class DocStore {
         }
         // Legacy mode keeps the writer's updatedAt (§2.1); now only when it is missing or invalid.
         if (!validIsoDate(next.updatedAt)) next = { ...next, updatedAt: new Date(this.now()).toISOString() };
-        const r = this.commitDoc(id, cur, next, ctx, { notes, legacy: true, canon: next === writer ? writerCanon : undefined });
+        const r = this.commitDoc(id, cur, next, docCtx(ctx, id), { notes, legacy: true, canon: next === writer ? writerCanon : undefined });
         if (r.status === 'applied') out.changed.push({ docId: id, rev: r.rev });
         else out.unchanged++;
       } catch (err) {

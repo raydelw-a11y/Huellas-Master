@@ -287,6 +287,8 @@ test('Gate 3: literal paths on a parameter named app, in the order of §23.4', (
   assert.deepEqual(found, [
     'get /api/docs',
     'get /api/docs/conflicts/view',
+    'get /api/docs/diagnostics',
+    'get /api/docs/conflicts',
     'get /api/docs/:id',
     'get /api/docs/:id/history',
     'post /api/docs/:id/restore',
@@ -996,4 +998,59 @@ test('helpers: doc ids, partial clip selectors, foreign labels, bounded file tai
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('P2.1 L2: diagnostics and conflicts answer from LiveDocs; values cut to 4 KB unless values=1 from the Mac; the view lists the technical log', async (t) => {
+  const env = await makeEnv();
+  t.after(env.close);
+  const live = env.deps.live as DocRoutesLive;
+  // Without the LiveDocs members (an older stub): 503, never a throw.
+  assert.equal((await env.req('GET', '/api/docs/diagnostics')).status, 503);
+  assert.equal((await env.req('GET', '/api/docs/conflicts')).status, 503);
+  const big = 'x'.repeat(5000);
+  const entry = {
+    v: 1 as const,
+    id: 'c1',
+    at: '2026-12-17T10:00:00.000Z',
+    docId: 'doc-a',
+    path: 'promptConfig/TEMA_VIDEO',
+    p: ['promptConfig', 'TEMA_VIDEO'],
+    reason: 'raw-echo' as const,
+    mode: 'log' as const,
+    sender: { kind: 'github-pages' as const, actor: 'server:github-pull' },
+    curRev: 9,
+    k: 3,
+    kSource: 'remoteRev-unstamped' as const,
+    value: { v: big },
+    kept: { v: 'Roma <imperial>' },
+  };
+  const asked: any[] = [];
+  live.diagnostics = (days?: number) => ({ days: [], githubDays: [{ day: '2026-12-17', foreign: 2, unstampedHeads: 1, stamped: 0, unstamped: 6, tombstoned: 0 }], asked: days });
+  live.conflicts = (q) => {
+    asked.push(q);
+    return { entries: [entry], truncated: false };
+  };
+  const d = await env.req('GET', '/api/docs/diagnostics?days=3');
+  assert.equal(d.status, 200);
+  assert.equal(d.body.ok, true);
+  assert.equal(d.body.asked, 3);
+  const c = await env.req('GET', '/api/docs/conflicts?doc=doc-a&days=2&limit=5');
+  assert.equal(c.status, 200);
+  assert.deepEqual(asked.at(-1), { docId: 'doc-a', days: 2, limit: 5 });
+  assert.deepEqual(c.body.entries[0].value, { v: { $bytes: 5002 } }, 'cut to its size');
+  assert.deepEqual(c.body.entries[0].kept, { v: 'Roma <imperial>' });
+  const whole = await env.req('GET', '/api/docs/conflicts?values=1');
+  assert.equal(whole.body.entries[0].value.v.length, 5000);
+  assert.equal((await env.req('GET', '/api/docs/conflicts?doc=../x')).status, 400);
+  assert.equal((await env.req('GET', '/api/docs/conflicts?limit=abc')).status, 400);
+  env.state.local = false;
+  assert.equal((await env.req('GET', '/api/docs/conflicts?values=1')).status, 403, 'whole values only from the Mac');
+  assert.equal((await env.req('GET', '/api/docs/conflicts')).status, 200);
+  const view = await env.req('GET', '/api/docs/conflicts/view');
+  assert.equal(view.status, 200);
+  assert.match(view.text, /Registro técnico: filtro de copias viejas/);
+  assert.match(view.text, /eco de un valor viejo/);
+  assert.match(view.text, /Roma &lt;imperial&gt;/, 'escaped preview');
+  assert.doesNotMatch(view.text, /x{200}/, 'long values cut to a preview');
+  assert.match(view.text, /Copias de GitHub ajenas/);
 });

@@ -37,6 +37,13 @@ export interface FilterLogLine {
   decisions: Array<{ path: string; reason: EchoReason; matchedRev?: number; matchedOriginKey?: string; valueHash: string }>;
   /** decisions past MAX_PATHS (counted above, not listed) */
   more?: number;
+  /**
+   * P2.1 L2, unstamped GitHub copies only: the same check with K = the rev at the copy's updatedAt (§10 item 6), so
+   * the gap between the two bases is measured. Counted, never listed.
+   */
+  alt?: { k: number; kSource: string; counts: Partial<Record<EchoReason, number>> };
+  /** conflict-store entries written for this line (would-drops with their values, P2.1 L2) */
+  kept?: number;
   ms: number;
 }
 
@@ -48,6 +55,8 @@ export function filterLogLine(args: {
   sender: FilterLogSender;
   result: EchoResult;
   ms: number;
+  alt?: FilterLogLine['alt'];
+  kept?: number;
 }): FilterLogLine {
   const { result } = args;
   const counts: Partial<Record<EchoReason, number>> = {};
@@ -75,8 +84,17 @@ export function filterLogLine(args: {
     counts,
     decisions: listed,
     ...(more > 0 ? { more } : {}),
+    ...(args.alt ? { alt: args.alt } : {}),
+    ...(args.kept ? { kept: args.kept } : {}),
     ms: Math.round(args.ms * 10) / 10,
   };
+}
+
+/** Counts by reason of a result (the `alt` form). */
+export function reasonCounts(result: Pick<EchoResult, 'decisions'>): Partial<Record<EchoReason, number>> {
+  const counts: Partial<Record<EchoReason, number>> = {};
+  for (const d of result.decisions) counts[d.reason] = (counts[d.reason] || 0) + 1;
+  return counts;
 }
 
 /** Appends one line; false when it was not written (day cap reached, or an I/O error). */
@@ -93,4 +111,158 @@ export function appendFilterLog(storeDir: string, line: FilterLogLine): boolean 
   } catch {
     return false;
   }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// GitHub heads (P2.1 L2): one line per foreign head merged (a head whose data blob the Mac did not push), so P2.3
+// step 2 can see how many unstamped Pages pushes still arrive. The Mac's own heads are only counted in memory.
+// -------------------------------------------------------------------------------------------------------------------
+
+export interface GithubHeadLine {
+  v: 1;
+  at: string;
+  commit: string;
+  blob: string;
+  actor: string;
+  /** docs in the remote list */
+  docs: number;
+  /** docs carrying a parseable copy stamp `_k` */
+  stamped: number;
+  unstamped: number;
+  /** ids the remote list still carries although they are deleted here (a doc-level stale echo) */
+  tombstoned?: string[];
+}
+
+export function appendGithubHeadLog(storeDir: string, line: GithubHeadLine): boolean {
+  try {
+    const dir = path.join(storeDir, 'filter-log');
+    const file = path.join(dir, `github-${line.at.slice(0, 10)}.jsonl`);
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      if (fs.statSync(file).size > FILTER_LOG_DAY_CAP_BYTES) return false;
+    } catch {}
+    fs.appendFileSync(file, `${JSON.stringify(line)}\n`, 'utf8');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// day summaries for /api/docs/diagnostics (bounded reads: at most SUMMARY_MAX_BYTES from the end of each file)
+// -------------------------------------------------------------------------------------------------------------------
+
+const SUMMARY_MAX_BYTES = 8 * 1024 * 1024;
+
+function readTail(file: string, maxBytes: number): { text: string; cut: boolean } | null {
+  let fd: number;
+  try {
+    fd = fs.openSync(file, 'r');
+  } catch {
+    return null;
+  }
+  try {
+    const size = fs.fstatSync(fd).size;
+    const len = Math.min(size, maxBytes);
+    const buf = Buffer.alloc(len);
+    if (len > 0) fs.readSync(fd, buf, 0, len, size - len);
+    let text = buf.toString('utf8');
+    if (len < size) text = text.slice(text.indexOf('\n') + 1);
+    return { text, cut: len < size };
+  } catch {
+    return null;
+  } finally {
+    try {
+      fs.closeSync(fd);
+    } catch {}
+  }
+}
+
+function lastDays(days: number, nowMs: number): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < days; i++) out.push(new Date(nowMs - i * 24 * 3600 * 1000).toISOString().slice(0, 10));
+  return out;
+}
+
+export interface FilterDaySummary {
+  day: string;
+  lines: number;
+  bySender: Record<string, number>;
+  byReason: Record<string, number>;
+  /** would-drops (DROP reasons) by sender kind */
+  dropsBySender: Record<string, number>;
+  /** rev-less agent writes with decisions, per actor */
+  revLessAgents: Record<string, number>;
+  maxMs: number;
+  cut?: true;
+}
+
+const DROP = new Set(['server-owned', 'lossy', 'fill-only', 'raw-echo', 'membership-reinsert', 'membership-drop', 'removed-edited-here']);
+
+export function summarizeFilterLogs(storeDir: string, days: number, nowMs: number): FilterDaySummary[] {
+  const dir = path.join(storeDir, 'filter-log');
+  return lastDays(days, nowMs).map((day) => {
+    const sum: FilterDaySummary = { day, lines: 0, bySender: {}, byReason: {}, dropsBySender: {}, revLessAgents: {}, maxMs: 0 };
+    const got = readTail(path.join(dir, `${day}.jsonl`), SUMMARY_MAX_BYTES);
+    if (!got) return sum;
+    if (got.cut) sum.cut = true;
+    for (const row of got.text.split('\n')) {
+      if (!row.trim()) continue;
+      let l: FilterLogLine;
+      try {
+        l = JSON.parse(row);
+      } catch {
+        continue;
+      }
+      sum.lines++;
+      const kind = String(l.sender?.kind || '?');
+      sum.bySender[kind] = (sum.bySender[kind] || 0) + 1;
+      for (const [reason, n] of Object.entries(l.counts || {})) {
+        sum.byReason[reason] = (sum.byReason[reason] || 0) + (n || 0);
+        if (DROP.has(reason)) sum.dropsBySender[kind] = (sum.dropsBySender[kind] || 0) + (n || 0);
+      }
+      if (kind === 'agent' && (l.kSource === 'first-boot' || l.kSource === 'updatedAt' || l.kSource === 'updatedAt-time')) {
+        const actor = String(l.sender?.actor || 'agent');
+        sum.revLessAgents[actor] = (sum.revLessAgents[actor] || 0) + 1;
+      }
+      if (typeof l.ms === 'number' && l.ms > sum.maxMs) sum.maxMs = l.ms;
+    }
+    return sum;
+  });
+}
+
+export interface GithubDaySummary {
+  day: string;
+  foreign: number;
+  stamped: number;
+  unstamped: number;
+  /** foreign heads none of whose docs carry a stamp (the P2.3 step 2 count) */
+  unstampedHeads: number;
+  tombstoned: number;
+  last?: string;
+}
+
+export function summarizeGithubHeads(storeDir: string, days: number, nowMs: number): GithubDaySummary[] {
+  const dir = path.join(storeDir, 'filter-log');
+  return lastDays(days, nowMs).map((day) => {
+    const sum: GithubDaySummary = { day, foreign: 0, stamped: 0, unstamped: 0, unstampedHeads: 0, tombstoned: 0 };
+    const got = readTail(path.join(dir, `github-${day}.jsonl`), SUMMARY_MAX_BYTES);
+    if (!got) return sum;
+    for (const row of got.text.split('\n')) {
+      if (!row.trim()) continue;
+      let l: GithubHeadLine;
+      try {
+        l = JSON.parse(row);
+      } catch {
+        continue;
+      }
+      sum.foreign++;
+      sum.stamped += Number(l.stamped) || 0;
+      sum.unstamped += Number(l.unstamped) || 0;
+      if (!(Number(l.stamped) > 0)) sum.unstampedHeads++;
+      sum.tombstoned += Array.isArray(l.tombstoned) ? l.tombstoned.length : 0;
+      if (!sum.last || l.at > sum.last) sum.last = l.at;
+    }
+    return sum;
+  });
 }
