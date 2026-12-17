@@ -10,6 +10,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import type { Origin, OriginKind } from './journal';
 import type { PutInfo } from './agentEcho';
+import { isTrustworthy, parseStamp } from '../../src/sync/core/copyStamp';
 
 export type Transport = 'local' | 'tunnel' | 'lan';
 export type UaKind = 'browser' | 'agent';
@@ -153,5 +154,21 @@ export function originFromCtx(ctx: RequestCtx | undefined, fallbackKind: OriginK
   if (ctx.transport) origin.transport = ctx.transport;
   if (ctx.clientBuild) origin.clientBuild = ctx.clientBuild;
   if (ctx.src) origin.src = ctx.src;
+  // §2.10: a PUT body's copy stamp names the lineage that wrote it, but only when it was written together with the
+  // body's updatedAt (an old bundle may carry a stamp along unchanged). No body carries `_k` before P2.2a.
+  const stamp = ctx.stamp === undefined ? null : parseStamp(ctx.stamp);
+  if (stamp && isTrustworthy(stamp, ctx.putInfo?.bodyUpdatedAt)) {
+    origin.lin = stamp.lin;
+    origin.lseq = stamp.seq;
+  }
   return origin;
+}
+
+/** A GitHub copy's own origin (P2.1 L2): the merge's origin plus the lineage of a trustworthy copy stamp. */
+export function githubCopyOrigin(base: Origin, remoteDoc: unknown): Origin | undefined {
+  const d = remoteDoc && typeof remoteDoc === 'object' ? (remoteDoc as Record<string, unknown>) : null;
+  if (!d) return undefined;
+  const stamp = parseStamp(d._k);
+  if (!stamp || !isTrustworthy(stamp, d.updatedAt)) return undefined;
+  return { ...base, lin: stamp.lin, lseq: stamp.seq };
 }

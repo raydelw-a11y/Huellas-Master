@@ -23,7 +23,7 @@ import type { DocTombstones } from '../docTombstones';
 import type { DocBackups } from '../docBackups';
 import type { NotSavedRing, NotSavedRingEntry, NotSavedWrite } from '../docsFile';
 import { getLeafValue, isPlainObject } from '../../src/sync/core/leaves';
-import { pathLabel } from '../../src/sync/core/paths';
+import { pathLabel, type Path } from '../../src/sync/core/paths';
 import {
   BASE,
   DocStore,
@@ -57,10 +57,21 @@ import {
   type TempSweepTarget,
 } from './fsx';
 import { echoMode, readBootMode, SyncFlagsReader, type StoreWritesFlag, type SyncFlags } from './flags';
-import { checkStaleEcho, type EchoReason, type EchoSender } from '../../src/sync/core/staleEcho';
-import { appendFilterLog, filterLogLine } from './filterLog';
+import { checkStaleEcho, DROP_REASONS, kAtUpdatedAt, type EchoReason, type EchoResult, type EchoSender } from '../../src/sync/core/staleEcho';
+import { hashValue } from '../../src/sync/core/canonical';
+import { parseStamp } from '../../src/sync/core/copyStamp';
+import {
+  appendFilterLog,
+  appendGithubHeadLog,
+  filterLogLine,
+  reasonCounts,
+  summarizeFilterLogs,
+  summarizeGithubHeads,
+  type FilterLogLine,
+} from './filterLog';
+import { appendConflicts, conflictEntry, readConflicts, type ConflictEntry, type ConflictQuery } from './conflictStore';
 import { MainCopies, type MainCopiesResult, type MainCopyEntry, type MainCopyMerge } from './mainCopies';
-import { originFromCtx, runAsActor, type RequestCtx } from './origin';
+import { githubCopyOrigin, originFromCtx, runAsActor, type RequestCtx } from './origin';
 import { RevertDetector } from './revertDetector';
 import { AGENT_ECHO_HINT, appendAgentEchoLog, checkAgentEcho, type PutInfo } from './agentEcho';
 import type { Origin } from './journal';
@@ -80,11 +91,16 @@ export type DocsOutcome =
   | 'legacy-boot-failed'
   | 'legacy-reverted';
 
-export type WriteCtx = CommitCtx & { githubMerge?: true };
+/** P2.1 L2: the remote copies a GitHub merge read, by doc id (each doc's base for the stale-echo check). */
+export type GithubCopies = Map<string, { remote: Readonly<Record<string, unknown>>; rev: unknown; stamp: unknown }>;
+
+export type WriteCtx = CommitCtx & { githubMerge?: true; github?: GithubCopies };
 
 /** P2.1: what the stale-echo check needs from before a write's commit (LiveDocs.staleEchoPlan). */
 interface StaleEchoPlan {
   sender: EchoSender;
+  /** GitHub merges (P2.1 L2): each doc's remote copy, rev and stamp */
+  github?: GithubCopies;
   put?: PutInfo;
   stamp?: unknown;
   origin?: Origin;
@@ -743,8 +759,27 @@ export class LiveDocs {
       bySender: {} as Record<string, number>,
       lastMs: 0,
       maxMs: 0,
+      /** would-drops written to the conflict store (with their values) */
+      kept: 0,
+      /** rev-less agent writes checked, per actor (reviewed in P2.3; 428 from P3) */
+      revLessAgents: {} as Record<string, number>,
+      github: {
+        /** heads whose data blob the Mac pushed itself: never merged, never counted as Pages pushes */
+        ownHeadsSkipped: 0,
+        foreignHeads: 0,
+        foreignStamped: 0,
+        foreignUnstamped: 0,
+        /** foreign heads none of whose docs carries a copy stamp (P2.3 step 2 waits for 24 h of zero) */
+        unstampedHeads: 0,
+        /** deleted docs a foreign head still carried (doc-level stale echoes) */
+        tombstonedDocs: 0,
+        /** would-drops with K = the rev at the copy's updatedAt (measured for unstamped copies, §10 item 6) */
+        altDrops: 0,
+      },
     },
   };
+  /** P2.1 L2: GitHub data blobs already counted by noteGithubHead (this process) */
+  private readonly githubHeadsSeen = new Set<string>();
 
   /** No I/O. */
   constructor(private readonly deps: LiveDocsDeps) {
@@ -1518,7 +1553,23 @@ export class LiveDocs {
    */
   private staleEchoPlan(store: DocStore, ctx: WriteCtx): StaleEchoPlan | null {
     try {
-      if (ctx.githubMerge) return null;
+      if (ctx.githubMerge) {
+        // L2: the pull and push merges pass the remote copies; other GitHub-origin writes (main's kept copies) do not
+        if (!ctx.github?.size) return null;
+        if (echoMode(this.flagsReader.read(), 'staleEchoPages') === 'off') return null;
+        const before = new Map<string, { rev: number; doc: Readonly<Doc> }>();
+        for (const id of ctx.github.keys()) {
+          const cur = store.getDoc(id);
+          if (cur) before.set(id, { rev: cur.rev, doc: cur.doc });
+        }
+        return {
+          sender: 'github-pages',
+          github: ctx.github,
+          origin: ctx.origin,
+          before,
+          firstBootSeq: Number(store.getMeta()?.firstBootSeq) || 0,
+        };
+      }
       const kind = ctx.origin?.kind;
       if (kind !== 'tab' && kind !== 'agent') return null;
       if (echoMode(this.flagsReader.read(), 'staleEcho') === 'off') return null;
@@ -1551,7 +1602,10 @@ export class LiveDocs {
     }
   }
 
-  /** P2.1, log mode: the decisions for each changed doc go to filter-log/; nothing in the write changes. */
+  /**
+   * P2.1, log mode: the decisions for each changed doc go to filter-log/, and each would-drop with its values to the
+   * conflict store (L2); nothing in the write changes.
+   */
   private staleEchoRun(
     store: DocStore,
     plan: StaleEchoPlan | null,
@@ -1570,8 +1624,11 @@ export class LiveDocs {
       if (plan.put?.docId && plan.put.docId !== docId) continue;
       const doc = incoming.find((d) => d?.id === docId);
       if (!doc) continue;
+      const gh = plan.github?.get(docId);
+      if (plan.github && !gh) continue;
       const t0 = performance.now();
       try {
+        const valueAt = (p: Path, rev: number) => getLeafValue(store.docAtRev(docId, rev, { paths: [p] }).doc as any, p);
         const result = checkStaleEcho({
           docId,
           current: pre.doc,
@@ -1579,37 +1636,60 @@ export class LiveDocs {
           currentRev: pre.rev,
           firstBootSeq: plan.firstBootSeq,
           sender: plan.sender,
-          rev: plan.put?.bodyRev,
-          bodyUpdatedAt: plan.put?.bodyUpdatedAt,
-          patchKeys: plan.put?.patchKeys,
+          rev: gh ? gh.rev : plan.put?.bodyRev,
+          bodyUpdatedAt: gh ? undefined : plan.put?.bodyUpdatedAt,
+          patchKeys: gh ? undefined : plan.put?.patchKeys,
           hasPutInfo: !!plan.put,
-          stamp: plan.stamp,
+          stamp: gh ? gh.stamp : plan.stamp,
+          ...(gh ? { remote: gh.remote } : {}),
           index: store.index,
-          valueAt: (p, rev) => getLeafValue(store.docAtRev(docId, rev, { paths: [p] }).doc as any, p),
+          valueAt,
         });
+        // §10 item 6: an unstamped GitHub copy's rev is only the rev its page loaded; K at its updatedAt is measured too
+        let alt: FilterLogLine['alt'];
+        if (gh && (result.kSource === 'remoteRev-unstamped' || result.kSource === 'no-remote-rev')) {
+          const at = kAtUpdatedAt(store.index, docId, gh.remote.updatedAt, pre.rev);
+          if (at && at.k <= pre.rev) {
+            const r2 = checkStaleEcho({
+              docId,
+              current: pre.doc,
+              incoming: doc,
+              currentRev: pre.rev,
+              firstBootSeq: plan.firstBootSeq,
+              sender: plan.sender,
+              rev: at.k,
+              hasPutInfo: false,
+              remote: gh.remote,
+              index: store.index,
+              valueAt,
+            });
+            alt = { k: at.k, kSource: at.source, counts: reasonCounts(r2) };
+            c.github.altDrops += r2.decisions.filter((d) => DROP_REASONS.has(d.reason)).length;
+          }
+        }
         const ms = performance.now() - t0;
         c.checked++;
         c.lastMs = Math.round(ms * 10) / 10;
         if (ms > c.maxMs) c.maxMs = c.lastMs;
         c.bySender[plan.sender] = (c.bySender[plan.sender] || 0) + 1;
-        if (!result.decisions.length) continue;
+        if (plan.sender === 'agent' && /^(first-boot|updatedAt|updatedAt-time)$/.test(result.kSource)) {
+          const actor = plan.origin?.actor || 'agent';
+          if (actor in c.revLessAgents || Object.keys(c.revLessAgents).length < 50) c.revLessAgents[actor] = (c.revLessAgents[actor] || 0) + 1;
+        }
+        const altCount = alt ? Object.values(alt.counts).reduce((a, n) => a + (n || 0), 0) : 0;
+        if (!result.decisions.length && !altCount) continue;
         for (const d of result.decisions) c.byReason[d.reason] = (c.byReason[d.reason] || 0) + 1;
+        const sender = {
+          kind: plan.sender,
+          ...(plan.origin?.actor ? { actor: plan.origin.actor } : {}),
+          ...(plan.deviceKey ? { deviceKey: plan.deviceKey } : {}),
+          ...(plan.origin?.route ? { route: plan.origin.route } : {}),
+          ...(plan.origin?.commit ? { commit: plan.origin.commit } : {}),
+        };
+        const kept = this.keepConflicts(docId, pre, doc, result, sender);
         const ok = appendFilterLog(
           this.storeDir,
-          filterLogLine({
-            at: this.now(),
-            docId,
-            curRev: pre.rev,
-            mode: 'log',
-            sender: {
-              kind: plan.sender,
-              ...(plan.origin?.actor ? { actor: plan.origin.actor } : {}),
-              ...(plan.deviceKey ? { deviceKey: plan.deviceKey } : {}),
-              ...(plan.origin?.route ? { route: plan.origin.route } : {}),
-            },
-            result,
-            ms,
-          })
+          filterLogLine({ at: this.now(), docId, curRev: pre.rev, mode: 'log', sender, result, ms, alt, kept })
         );
         if (ok) c.logged++;
       } catch (err) {
@@ -1617,6 +1697,39 @@ export class LiveDocs {
         this.log(`[DocStore] filtro de copias viejas en ${docId}: ${errMsg(err)}`);
       }
     }
+  }
+
+  /** L2: each would-drop of one write, with the value it carried and the value that would have been kept. */
+  private keepConflicts(
+    docId: string,
+    pre: { rev: number; doc: Readonly<Doc> },
+    doc: any,
+    result: EchoResult,
+    sender: ConflictEntry['sender']
+  ): number {
+    const drops = result.decisions.filter((d) => DROP_REASONS.has(d.reason));
+    if (!drops.length) return 0;
+    const at = this.now();
+    const entries = drops.map((d) =>
+      conflictEntry({
+        atMs: at,
+        docId,
+        p: d.path,
+        reason: d.reason,
+        mode: 'log',
+        sender,
+        curRev: pre.rev,
+        k: result.k,
+        kSource: result.kSource,
+        ...(d.matchedRev !== undefined ? { matchedRev: d.matchedRev } : {}),
+        ...(d.matchedOriginKey !== undefined ? { matchedOriginKey: d.matchedOriginKey } : {}),
+        value: getLeafValue(doc, d.path),
+        kept: getLeafValue(pre.doc as any, d.path),
+      })
+    );
+    const n = appendConflicts(this.storeDir, entries, at);
+    this.counters.staleEcho.kept += n;
+    return n;
   }
 
   /** §16: an agent PUT's would-drops are logged and returned in the reply's _warning; nothing is dropped. */
@@ -2018,12 +2131,176 @@ export class LiveDocs {
   // GitHub (§7)
   // ---------------------------------------------------------------------------------------------------------------
 
-  githubPullCtx(headCommit: string): WriteCtx {
-    return { origin: { kind: 'github-pages', actor: 'server:github-pull', commit: headCommit }, githubMerge: true };
+  /** `remoteList` (P2.1 L2): the list the merge read, so the stale-echo check sees each doc's remote copy. */
+  githubPullCtx(headCommit: string, remoteList?: unknown): WriteCtx {
+    return this.githubCtx({ kind: 'github-pages', actor: 'server:github-pull', commit: headCommit }, remoteList);
   }
 
-  githubPushMergeCtx(headCommit: string): WriteCtx {
-    return { origin: { kind: 'github-pages', actor: 'server:github-push-merge', commit: headCommit }, githubMerge: true };
+  githubPushMergeCtx(headCommit: string, remoteList?: unknown): WriteCtx {
+    return this.githubCtx({ kind: 'github-pages', actor: 'server:github-push-merge', commit: headCommit }, remoteList);
+  }
+
+  /**
+   * A GitHub merge's ctx. With the remote list: each doc's copy (for the check) and, when the copy carries a
+   * trustworthy stamp `_k`, its lineage as that doc's commit origin, so a Pages lineage owns its earlier pushes (R5b).
+   */
+  private githubCtx(origin: Origin, remoteList?: unknown): WriteCtx {
+    const ctx: WriteCtx = { origin, githubMerge: true };
+    if (!Array.isArray(remoteList)) return ctx;
+    const github: GithubCopies = new Map();
+    for (const d of remoteList) {
+      if (isPlainObject(d) && typeof d.id === 'string' && d.id) github.set(d.id, { remote: d, rev: d.rev, stamp: d._k });
+    }
+    ctx.github = github;
+    ctx.originFor = (docId) => {
+      const g = github.get(docId);
+      return g ? githubCopyOrigin(origin, g.remote) : undefined;
+    };
+    return ctx;
+  }
+
+  /**
+   * P2.1 L2: a GitHub head a pull or a push attempt read. Each data blob is counted once: the Mac's own pushes only in
+   * memory (never as Pages pushes, §5.7); a foreign head gets one line in filter-log/github-<day>.jsonl with how many
+   * of its docs carry a copy stamp, and a doc-level line for each deleted doc it still lists. A blob already pulled
+   * before (meta.knownMainBlobs) is not counted again after a restart. Never throws.
+   */
+  noteGithubHead(args: { commit: string; blob: string | null | undefined; remoteList: unknown; actor: string }): void {
+    try {
+      const store = this.storeIfOn();
+      const blob = args.blob || '';
+      if (!store || !blob || !Array.isArray(args.remoteList) || !args.remoteList.length) return;
+      if (this.githubHeadsSeen.has(blob)) return;
+      if (this.githubHeadsSeen.size >= 500) this.githubHeadsSeen.clear();
+      this.githubHeadsSeen.add(blob);
+      const g = this.counters.staleEcho.github;
+      if (this.isOwnPushBlob(blob)) {
+        g.ownHeadsSkipped++;
+        return;
+      }
+      if (this.isKnownMainBlob(blob)) return;
+      if (echoMode(this.flagsReader.read(), 'staleEchoPages') === 'off') return;
+      let stamped = 0;
+      let unstamped = 0;
+      const tombstoned: Array<{ id: string; doc: unknown }> = [];
+      for (const d of args.remoteList) {
+        if (!isPlainObject(d) || typeof d.id !== 'string' || !d.id) continue;
+        if (parseStamp(d._k)) stamped++;
+        else unstamped++;
+        if (this.deps.docTombstones.has(d.id)) tombstoned.push({ id: d.id, doc: d });
+      }
+      g.foreignHeads++;
+      g.foreignStamped += stamped;
+      g.foreignUnstamped += unstamped;
+      if (!stamped) g.unstampedHeads++;
+      g.tombstonedDocs += tombstoned.length;
+      const at = this.now();
+      appendGithubHeadLog(this.storeDir, {
+        v: 1,
+        at: new Date(at).toISOString(),
+        commit: args.commit,
+        blob,
+        actor: args.actor,
+        docs: stamped + unstamped,
+        stamped,
+        unstamped,
+        ...(tombstoned.length ? { tombstoned: tombstoned.map((t) => t.id) } : {}),
+      });
+      // §10 item 11: a deleted doc a copy brings back is a stale echo at the doc's own path (the tombstone keeps it
+      // out already, P0; logged so the review sees which heads still carry it)
+      const c = this.counters.staleEcho;
+      for (const t of tombstoned) {
+        const result: EchoResult = {
+          k: null,
+          kSource: 'no-remote-rev',
+          fillOnly: false,
+          aboveCurrent: false,
+          checked: 1,
+          decisions: [{ path: [], reason: 'membership-drop', valueHash: hashValue(t.doc) }],
+        };
+        c.byReason['membership-drop'] = (c.byReason['membership-drop'] || 0) + 1;
+        const ok = appendFilterLog(
+          this.storeDir,
+          filterLogLine({
+            at,
+            docId: t.id,
+            curRev: -1,
+            mode: 'log',
+            sender: { kind: 'github-pages', actor: args.actor, commit: args.commit },
+            result,
+            ms: 0,
+          })
+        );
+        if (ok) c.logged++;
+      }
+    } catch (err) {
+      this.counters.staleEcho.errors++;
+      this.log(`[DocStore] registro de la copia de GitHub: ${errMsg(err)}`);
+    }
+  }
+
+  /** GET /api/docs/diagnostics (P2.1 L2): the filter's flags, counters since boot and the last days' logs. */
+  diagnostics(days = 7): Record<string, unknown> {
+    const store = this.storeIfOn();
+    const flags = this.safe(() => this.flagsReader.read(), null as SyncFlags | null);
+    const now = this.now();
+    const d = Math.min(Math.max(1, Math.floor(days) || 7), 30);
+    const flagView = (name: 'staleEcho' | 'staleEchoPages' | 'serverOwned' | 'autoVsUser') => ({
+      configured: flags?.[name] ?? null,
+      effective: flags ? echoMode(flags, name) : 'log',
+    });
+    const c = this.counters.staleEcho;
+    return {
+      at: new Date(now).toISOString(),
+      outcome: this.outcomeValue,
+      storeOn: !!store,
+      indexReady: !!store?.index.ready,
+      flags: {
+        staleEcho: flagView('staleEcho'),
+        staleEchoPages: flagView('staleEchoPages'),
+        serverOwned: flagView('serverOwned'),
+        autoVsUser: flagView('autoVsUser'),
+      },
+      sinceBoot: {
+        bootAt: new Date(this.bootAt).toISOString(),
+        staleEcho: {
+          ...c,
+          byReason: { ...c.byReason },
+          bySender: { ...c.bySender },
+          revLessAgents: { ...c.revLessAgents },
+          github: { ...c.github },
+        },
+        agentEchoLogged: this.counters.agentEchoLogged,
+        agentEchoSkipped: this.counters.agentEchoSkipped,
+      },
+      days: this.safe(() => summarizeFilterLogs(this.storeDir, d, now), []),
+      githubDays: this.safe(() => summarizeGithubHeads(this.storeDir, d, now), []),
+      conflictFiles: this.safe(() => this.conflictFiles(), []),
+    };
+  }
+
+  private conflictFiles(): Array<{ day: string; bytes: number }> {
+    const dir = path.join(this.storeDir, 'conflicts');
+    let names: string[];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      return [];
+    }
+    const out: Array<{ day: string; bytes: number }> = [];
+    for (const n of names) {
+      const m = /^(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(n);
+      if (!m) continue;
+      try {
+        out.push({ day: m[1], bytes: fs.statSync(path.join(dir, n)).size });
+      } catch {}
+    }
+    return out.sort((a, b) => (a.day < b.day ? 1 : -1));
+  }
+
+  /** GET /api/docs/conflicts (P2.1 L2): the would-drops kept with their values, newest first. */
+  conflicts(q: Omit<ConflictQuery, 'nowMs'>): { entries: ConflictEntry[]; truncated: boolean } {
+    return readConflicts(this.storeDir, { ...q, nowMs: this.now() });
   }
 
   githubTombstoneCtx(headCommit: string | null): WriteCtx {

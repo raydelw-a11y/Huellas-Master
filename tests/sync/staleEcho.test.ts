@@ -111,7 +111,9 @@ test('K: rev above the current rev counts as missing; a rev-less tab full copy i
   assert.deepEqual(senderK(base({ rev: 99 })), { k: null, kSource: 'no-rev-full', fillOnly: true, aboveCurrent: true });
   assert.deepEqual(senderK(base({ rev: undefined, hasPutInfo: false })), { k: null, kSource: 'no-rev-full', fillOnly: true, aboveCurrent: false });
   assert.deepEqual(senderK(base({ rev: undefined, patchKeys: ['topic'] })), { k: 5, kSource: 'store-start', fillOnly: false, aboveCurrent: false });
-  assert.deepEqual(senderK(base({ sender: 'github-pages', rev: 12 })), { k: 12, kSource: 'remoteRev', fillOnly: false, aboveCurrent: false });
+  assert.deepEqual(senderK(base({ sender: 'github-pages', rev: 12 })), { k: 12, kSource: 'remoteRev-unstamped', fillOnly: false, aboveCurrent: false });
+  const stamp = { lin: 'tP.1', seq: 1, at: '2026-12-16T10:00:00.000Z' };
+  assert.equal(senderK(base({ sender: 'github-pages', rev: 12, stamp })).kSource, 'remoteRev', 'a stamped Pages copy');
   assert.equal(senderK(base({ sender: 'github-pages' })).kSource, 'no-remote-rev');
 });
 

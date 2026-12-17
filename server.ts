@@ -3339,6 +3339,8 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
       let mergedList = initialLocalList;
       try {
         const { latestCommitSha, remoteList, remoteUnreadable, dataBlobSha } = await fetchRemoteDocsBlobFromTree(token, headers);
+        // P2.1 L2: each head counted once (own pushes apart; foreign ones logged with their stamped docs)
+        liveDocs.noteGithubHead({ commit: latestCommitSha || '', blob: dataBlobSha, remoteList, actor: 'server:github-pull' });
         if (remoteUnreadable) {
           // A broken data file on GitHub is replaced by this Mac's list (its bytes are in foreign/), even when
           // this Mac's list did not change since its last push.
@@ -3356,7 +3358,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
           mergedList = mergeServerDocumentariesLists(latestLocalList, remoteList);
           if (JSON.stringify(mergedList) !== JSON.stringify(latestLocalList)) {
             // J23, J6: committed with GitHub's head as its origin; an unavailable doc is left out of the commit
-            if (!writeDocumentaries(mergedList, true, { ctx: liveDocs.githubPullCtx(latestCommitSha || '') })) {
+            if (!writeDocumentaries(mergedList, true, { ctx: liveDocs.githubPullCtx(latestCommitSha || '', remoteList) })) {
               return { synced: false, total: latestLocalList.length, error: 'documentaries.json unreadable' };
             }
           }
@@ -3417,6 +3419,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         // G08 (`on`): the own push main is on moves to the front of the own-push ring (its seq kept), so it never ages
         // out of it however many attempts a long outage records
         if (ownHead) liveDocs.noteOwnMainHead(dataBlobSha);
+        liveDocs.noteGithubHead({ commit: latestCommitSha || '', blob: dataBlobSha, remoteList, actor: 'server:github-push-merge' });
         let mergedList =
           !ownHead && Array.isArray(remoteList) && remoteList.length > 0
             ? mergeServerDocumentariesLists(latestLocalList, remoteList)
@@ -3425,7 +3428,7 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         if (JSON.stringify(mergedList) !== JSON.stringify(latestLocalList)) {
           // GitHub gets the list as stored (after the guards), never values the guards refused. J23, J6: committed with
           // GitHub's head as its origin; an unavailable doc is left out of the commit.
-          const storedMerged = writeDocumentaries(mergedList, true, { ctx: liveDocs.githubPushMergeCtx(latestCommitSha || '') });
+          const storedMerged = writeDocumentaries(mergedList, true, { ctx: liveDocs.githubPushMergeCtx(latestCommitSha || '', remoteList) });
           if (!storedMerged) {
             return { synced: false, total: latestLocalList.length, error: 'documentaries.json unreadable', hold: true };
           }

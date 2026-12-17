@@ -80,6 +80,8 @@ export type EchoReason =
 export type KSource =
   | 'bodyRev'
   | 'remoteRev'
+  /** a GitHub copy with no copy stamp (old Pages bundle): its rev is the rev its page loaded, not a reliable base */
+  | 'remoteRev-unstamped'
   | 'first-boot'
   | 'updatedAt'
   | 'updatedAt-time'
@@ -143,9 +145,22 @@ function lastStringSegment(p: Path): string {
 
 /** The newest rev whose commit set `updatedAt` to the body's value; failing that, the newest one committed by then. */
 function revAtUpdatedAt(input: EchoInput): { k: number; source: KSource } | null {
-  const u = input.bodyUpdatedAt;
+  return kAtUpdatedAt(input.index, input.docId, input.bodyUpdatedAt, input.currentRev);
+}
+
+/**
+ * The rev a copy's `updatedAt` points at: the commit that set `updatedAt` to that value, else the newest commit made by
+ * then. Used for rev-less agents, and (P2.1 L2) as the second K measured for unstamped GitHub copies.
+ */
+export function kAtUpdatedAt(
+  index: EchoIndex,
+  docId: string,
+  u: unknown,
+  /** entries above it are the checked write's own commit (the check runs after it): never a base */
+  maxRev = Infinity
+): { k: number; source: 'updatedAt' | 'updatedAt-time' } | null {
   if (typeof u !== 'string' || !u) return null;
-  const entries = input.index.entries(input.docId, ['updatedAt']);
+  const entries = index.entries(docId, ['updatedAt']).filter((e) => e.rev <= maxRev);
   const h = hashValue(u);
   let best = -1;
   for (const e of entries) if (e.nh === h && e.rev > best) best = e.rev;
@@ -162,7 +177,11 @@ export function senderK(input: EchoInput): Pick<EchoResult, 'k' | 'kSource' | 'f
   const usable = typeof r === 'number' && Number.isFinite(r) && r <= input.currentRev;
   const aboveCurrent = r !== undefined && r !== null && !usable;
   const firstBoot = Number(input.firstBootSeq) || 0;
-  if (usable) return { k: r as number, kSource: input.sender === 'github-pages' ? 'remoteRev' : 'bodyRev', fillOnly: false, aboveCurrent };
+  if (usable) {
+    const kSource: KSource =
+      input.sender !== 'github-pages' ? 'bodyRev' : parseStamp(input.stamp) ? 'remoteRev' : 'remoteRev-unstamped';
+    return { k: r as number, kSource, fillOnly: false, aboveCurrent };
+  }
   if (input.sender === 'agent') {
     const at = revAtUpdatedAt(input);
     // The store-start horizon never turns into fill-only: entries older than the index keeps are simply not there.
