@@ -779,6 +779,8 @@ export class LiveDocs {
       kept: 0,
       /** rev-less agent writes checked, per actor (reviewed in P2.3; 428 from P3) */
       revLessAgents: {} as Record<string, number>,
+      /** P2.2a: containers new bundles saved from another documentary's closure, per key (crossDocDrop, log) */
+      crossDoc: {} as Record<string, number>,
       github: {
         /** heads whose data blob the Mac pushed itself: never merged, never counted as Pages pushes */
         ownHeadsSkipped: 0,
@@ -1712,6 +1714,10 @@ export class LiveDocs {
           const actor = plan.origin?.actor || 'agent';
           if (actor in c.revLessAgents || Object.keys(c.revLessAgents).length < 50) c.revLessAgents[actor] = (c.revLessAgents[actor] || 0) + 1;
         }
+        const crossDoc = gh ? undefined : this.deps.currentCtx()?.crossDoc;
+        if (crossDoc?.length) {
+          for (const k of crossDoc) if (k in c.crossDoc || Object.keys(c.crossDoc).length < 50) c.crossDoc[k] = (c.crossDoc[k] || 0) + 1;
+        }
         const altCount = alt ? Object.values(alt.counts).reduce((a, n) => a + (n || 0), 0) : 0;
         if (!result.decisions.length && !altCount) continue;
         for (const d of result.decisions) c.byReason[d.reason] = (c.byReason[d.reason] || 0) + 1;
@@ -2355,6 +2361,7 @@ export class LiveDocs {
           byReason: { ...c.byReason },
           bySender: { ...c.bySender },
           revLessAgents: { ...c.revLessAgents },
+          crossDoc: { ...c.crossDoc },
           github: { ...c.github },
         },
         agentEchoLogged: this.counters.agentEchoLogged,

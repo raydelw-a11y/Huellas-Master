@@ -3,6 +3,8 @@ import { isLocalRuntimeOrigin, isWorkstationOnlyAudioUrl, isNonPortableAudioUrl,
 // (the graphics' design is no longer asked in Etapa 8: the whole documentary's design is asked after the script is
 // approved, Etapa 12, 12/13/2026)
 import { mergeDocGraphicsDesign } from './docGraphicsDesign';
+import { lowerClipsFloor, stampAfterMerge, type StampFloor } from '../sync/core/copyStamp';
+import { tabId as syncTabId } from '../sync/provenance';
 import { buildShotDirectionClause } from './shotCatalogue';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
@@ -138,6 +140,8 @@ interface StoredClipStatusEntry {
   isStaticBroll?: boolean;
   brollCameraMotion?: BrollCameraMotion;
   updatedAt: number;
+  /** P2.2a: the doc's rev when this entry was saved (entries saved before P2.2a have none: the store's start) */
+  rev?: number;
 }
 
 type StoredClipStatusMap = Record<string, Record<number, StoredClipStatusEntry>>;
@@ -172,7 +176,9 @@ export function hasBackingForVideoReady(
 export function saveClipReviewStateForDoc(
   docId: string,
   clips: DocumentaryProject['clips'],
-  explicitTimestampMs?: number
+  explicitTimestampMs?: number,
+  /** P2.2a: the doc's rev, kept with each entry written (its provenance when the entry is applied to a copy later) */
+  docRev?: number
 ) {
   if (!docId || !Array.isArray(clips) || clips.length === 0) return;
   try {
@@ -264,6 +270,7 @@ export function saveClipReviewStateForDoc(
           ...(effOverrideAt > 0 ? { videoDiscardOverriddenAt: effOverrideAt } : {}),
           ...(nextSavedAt > 0 ? { videoSavedAt: nextSavedAt } : {}),
           updatedAt: now,
+          ...(typeof docRev === 'number' && Number.isFinite(docRev) ? { rev: docRev } : {}),
         };
       }
     }
@@ -286,6 +293,8 @@ export function applyStoredClipReviewStateToDocs(
     const docMap = map[baseDoc.id];
     if (!docMap) return baseDoc;
     let changed = false;
+    // P2.2a: the oldest provenance of the entries that changed a clip of this copy (lowers its _k.c.clips)
+    let overlayFloor: StampFloor | undefined;
     const nextClips = baseDoc.clips.map((c) => {
       const saved = docMap[c.clipNumber];
       if (!saved) return c;
@@ -465,6 +474,11 @@ export function applyStoredClipReviewStateToDocs(
         shouldClearStaleRejectionOnClip
       ) {
         changed = true;
+        const entryFloor: StampFloor = typeof saved.rev === 'number' ? saved.rev : 'store-start';
+        overlayFloor =
+          overlayFloor === undefined || entryFloor === 'store-start' || (overlayFloor !== 'store-start' && entryFloor < overlayFloor)
+            ? entryFloor
+            : overlayFloor;
         return {
           ...c,
           reviewedForEditor: mergedRev,
@@ -508,6 +522,7 @@ export function applyStoredClipReviewStateToDocs(
       return c;
     });
     const updatedDoc = changed ? { ...baseDoc, clips: nextClips } : baseDoc;
+    if (changed && overlayFloor !== undefined) (updatedDoc as any)._k = lowerClipsFloor(baseDoc as any, overlayFloor);
     return updatedDoc;
   });
 
@@ -2330,6 +2345,32 @@ function mergeTwoDocumentaryObjects(
   };
 }
 
+/**
+ * P2.2a (§2.10, revision 3): the copy stamp of a merged doc. Where the merge kept the winner's values the winner's
+ * provenance stays; where a named rule imported the other copy's value the floor of that container goes down to the
+ * other copy's rev. Two copies at the same rev and updatedAt are the same copy: the winner's stamp is kept as is
+ * (this keeps the check off the common poll, where nothing changed).
+ */
+function withMergeStamp(
+  winner: DocumentaryProject,
+  other: DocumentaryProject,
+  merged: DocumentaryProject
+): DocumentaryProject {
+  const w = winner as any;
+  const o = other as any;
+  let stamp: unknown;
+  try {
+    stamp = w.rev === o.rev && w.updatedAt === o.updatedAt ? w._k : stampAfterMerge(w, o, merged as any);
+  } catch {
+    stamp = w._k;
+  }
+  if ((merged as any)._k === stamp) return merged;
+  const out: any = merged === winner || merged === other ? { ...merged } : merged;
+  if (stamp === undefined) delete out._k;
+  else out._k = stamp;
+  return out;
+}
+
 export function mergeDocumentariesLists(
   localList: DocumentaryProject[],
   remoteList: DocumentaryProject[],
@@ -2382,9 +2423,9 @@ export function mergeDocumentariesLists(
       const lTime = parseDocTimeMs((normalized as any).updatedAt || (normalized as any).createdAt);
       const rTime = parseDocTimeMs((existing as any).updatedAt || (existing as any).createdAt);
       if (lTime >= rTime) {
-        byId.set(l.id, mergeTwoDocumentaryObjects(normalized, existing));
+        byId.set(l.id, withMergeStamp(normalized, existing, mergeTwoDocumentaryObjects(normalized, existing)));
       } else {
-        byId.set(l.id, mergeTwoDocumentaryObjects(existing, normalized));
+        byId.set(l.id, withMergeStamp(existing, normalized, mergeTwoDocumentaryObjects(existing, normalized)));
       }
     }
   }
@@ -2750,9 +2791,10 @@ export async function pushDocumentariesToGitHub(
             method: 'POST',
             headers,
             body: JSON.stringify({
+              // P2.2a: the tab token tells this page's pushes apart in the Mac's diagnostics
               message: tombsToPush
-                ? `Sync documentaries.json (${mergedList.length} documentales) — borrado en GitHub Pages (${tombsToPush.added.length})`
-                : `Sync documentaries.json (${mergedList.length} documentales)`,
+                ? `Sync documentaries.json (${mergedList.length} documentales) — borrado en GitHub Pages (${tombsToPush.added.length}) [tab ${syncTabId()}]`
+                : `Sync documentaries.json (${mergedList.length} documentales) [tab ${syncTabId()}]`,
               tree: newTreeSha,
               parents: [latestCommitSha],
             }),

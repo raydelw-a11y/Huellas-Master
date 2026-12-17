@@ -23,6 +23,8 @@ export interface RequestCtx {
   deviceKey?: string;
   /** the body's copy stamp `_k` (provenance only, §2.10) */
   stamp?: unknown;
+  /** P2.2a: containers a new bundle's save carried from another documentary's closure (logged, counted) */
+  crossDoc?: string[];
   /** where the sending page runs (from its Origin, else the transport): the normalized echo's runtime (P2.1 L3) */
   runtime?: { localOrigin: boolean; https: boolean };
   src?: string;
@@ -117,6 +119,9 @@ export function buildRequestCtx(req: {
     deviceKey: deviceKeyOf(uaHeader, transport),
     stamp: body._k,
     runtime: runtimeOf(originHeader, transport),
+    ...(Array.isArray(body._crossDoc) && body._crossDoc.length
+      ? { crossDoc: body._crossDoc.filter((x: unknown) => typeof x === 'string').slice(0, 20).map((x: string) => x.slice(0, 60)) }
+      : {}),
     src: typeof body._src === 'string' ? body._src : undefined,
     clientBuild: typeof body._clientBuild === 'string' ? body._clientBuild : undefined,
     actor: agentName ? `agent:${agentName}` : ua === 'browser' ? 'tab' : 'agent',

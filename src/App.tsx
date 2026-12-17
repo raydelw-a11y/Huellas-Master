@@ -190,6 +190,8 @@ import {
   extractOverlayFromStage5PromptText,
 } from './utils/smartParsers';
 import { nextClipNumber, newClipId } from './sync/core/clipNumbers';
+import { clientBuild, setMinTag, srcFor, stampDoc, stampForSave, tagUntagged } from './sync/provenance';
+import { putWithRetry } from './sync/putRetry';
 import {
   STAGE1_PASO2_SOURCE_KEY,
   STAGE1_PASO3_RESULT_KEY,
@@ -4445,7 +4447,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
   const activeDoc = useMemo(() => {
     const found = documentaries.find((d) => d.id === activeDocId);
-    if (found) return found;
+    // P2.2a (§4.2): tags only the containers that carry none yet, with this copy's rev
+    if (found) return tagUntagged(found);
     // The documentary that was opened is not in this list yet (e.g. the phone has an older copy without it): show
     // the documentaries list instead of silently opening ANOTHER one (a "Limpiar Etapa 1" once hit the wrong one).
     // It opens by itself as soon as it arrives.
@@ -4942,6 +4945,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 ...doc,
                 _clientCodeVersion: serverCodeVersionRef.current,
                 _clientDocsVersion: serverDocsVersionRef.current,
+                _src: 'auto:load-upload',
+                _clientBuild: clientBuild(),
               }),
             }).catch(() => {})
           )
@@ -5755,6 +5760,27 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     );
   };
 
+  /**
+   * P2.2a (§4.12): the copy a remote-order push sends for the doc just saved through updateActiveDoc: the stamped
+   * working copy when it already holds the patch, else the list copy with the patch (as before).
+   */
+  const freshCopyWith = (d: DocumentaryProject, patch: Partial<DocumentaryProject>): DocumentaryProject => {
+    const cur = activeDocRef.current;
+    const holds =
+      !!cur &&
+      cur.id === d.id &&
+      Object.keys(patch).every((k) => {
+        if (k === 'updatedAt') return true;
+        if (k === 'promptConfig') {
+          const want = (patch.promptConfig || {}) as Record<string, unknown>;
+          const have = (cur.promptConfig || {}) as Record<string, unknown>;
+          return Object.keys(want).every((pk) => JSON.stringify(have[pk]) === JSON.stringify(want[pk]));
+        }
+        return JSON.stringify((cur as any)[k]) === JSON.stringify((patch as any)[k]);
+      });
+    return holds ? (cur as DocumentaryProject) : { ...d, ...patch };
+  };
+
   // Lock / unlock a finished documentary (see PRODUCTION_LOCK_FROZEN_DOC_FIELDS). The newest PRODUCTION_LOCK_AT wins everywhere.
   const setDocProductionLock = async (docId: string, locked: boolean) => {
     const current = documentaries.find((d) => d.id === docId);
@@ -5770,12 +5796,22 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     }
     const nowMs = Date.now();
     const lockKeys = { PRODUCTION_LOCKED: locked ? 'YES' : 'NO', PRODUCTION_LOCK_AT: String(nowMs) };
+    // P2.2a: one stamp for this save, from the freshest copy, on every copy it writes (a lock then an unlock from this
+    // tab is its own lineage, never somebody else's stale echo)
+    const lockBase = activeDocRef.current?.id === docId ? activeDocRef.current : current;
+    const lockStamp = (stampDoc(
+      lockBase,
+      { ...lockBase, promptConfig: { ...(lockBase.promptConfig || {}), ...lockKeys }, updatedAt: new Date(nowMs).toISOString() },
+      ['promptConfig'],
+      'user'
+    ) as any)._k;
     const applyLock = (d: DocumentaryProject): DocumentaryProject => ({
       ...d,
       promptConfig: { ...(d.promptConfig || {}), ...lockKeys },
       updatedAt: new Date(nowMs).toISOString(),
+      ...(lockStamp ? ({ _k: lockStamp } as any) : {}),
     });
-    const target = applyLock(current);
+    const target = applyLock(lockBase);
     const nextList = documentaries.map((d) => (d.id === docId ? target : d));
     if (activeDocRef.current?.id === docId) activeDocRef.current = applyLock(activeDocRef.current);
     setDocumentaries((prev) => {
@@ -5791,7 +5827,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       const res = await fetch(`/api/documentaries/${docId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...target, _patchKeys: ['promptConfig'] }),
+        body: JSON.stringify({
+          ...target,
+          _patchKeys: ['promptConfig'],
+          _clientDocsVersion: serverDocsVersionRef.current,
+          _src: 'user',
+          _clientBuild: clientBuild(),
+        }),
       });
       if (!res.ok) triggerDebouncedCloudPush(nextList);
     } catch {
@@ -5973,7 +6015,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
   const updateActiveDoc = async (
     patch: Partial<DocumentaryProject>,
-    options?: { allowClearFields?: string[]; source?: string; docId?: string }
+    // src 'user': a save the user made (P2.2a, §2.10); every other save is automatic, whatever `source` says
+    options?: { allowClearFields?: string[]; source?: string; docId?: string; src?: 'user' }
   ) => {
     let currentBaseDoc = activeDocRef.current || activeDoc;
     // DOC BINDING: a caller that names its documentary (options.docId) only ever writes to that one.
@@ -6175,11 +6218,28 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       ...(mergedPromptConfig ? { promptConfig: mergedPromptConfig } : {}),
       updatedAt: new Date(nowMs).toISOString(),
     };
+    // P2.2a: the copy stamp, written together with updatedAt (§2.10). Only the server's filter log reads it until P2.3.
+    const saveSrc = srcFor(options);
+    let crossDocKeys: string[] = [];
+    try {
+      const pcMerged = mergedPromptConfig && mergedPromptConfig !== currentBaseDoc.promptConfig;
+      if (pcMerged) setMinTag(mergedPromptConfig, [currentBaseDoc.promptConfig, sanitizedPatch.promptConfig]);
+      const stamped = stampForSave(currentBaseDoc as any, updated as any, effectivePatchKeys, {
+        patch,
+        src: saveSrc,
+        ...(pcMerged ? { extra: { promptConfig: [currentBaseDoc.promptConfig, sanitizedPatch.promptConfig] } } : {}),
+      });
+      (updated as any)._k = stamped.stamp;
+      crossDocKeys = stamped.crossDoc;
+      if (crossDocKeys.length) {
+        console.warn(`[CrossDoc] ${updated.id}: ${crossDocKeys.join(', ')} traen valores de otro documental (${options?.source || 'update'})`);
+      }
+    } catch {}
     activeDocRef.current = updated;
 
     // Immediately record clip review status in dedicated lightweight localStorage (< 15KB, never fails quota)
     if (Array.isArray(updated.clips) && updated.clips.length > 0) {
-      saveClipReviewStateForDoc(updated.id, updated.clips, nowMs);
+      saveClipReviewStateForDoc(updated.id, updated.clips, nowMs, (updated as any).rev);
     }
 
     let computedNextList: DocumentaryProject[] = [];
@@ -6205,16 +6265,23 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     }
 
     try {
-      const res = await fetch(`/api/documentaries/${updated.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      // P2.2a: a PUT that fails while the server restarts is retried for about 60 s (only while it is still this
+      // doc's newest local change) before the GitHub fallback below
+      const res = await putWithRetry(
+        `/api/documentaries/${updated.id}`,
+        JSON.stringify({
           ...updated,
           _patchKeys: effectivePatchKeys,
           _clientCodeVersion: serverCodeVersionRef.current,
           _clientDocsVersion: serverDocsVersionRef.current,
+          _src: saveSrc,
+          _clientBuild: clientBuild(),
+          ...(crossDocKeys.length ? { _crossDoc: crossDocKeys } : {}),
         }),
-      });
+        () => mutationSeq === localDocMutationSeqRef.current
+      );
+      // A newer change of this doc took over while this one was retried: that one saves (or falls back) itself.
+      if (res === null) return;
       if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
         const hdrCodeVer = Number(res.headers.get('X-Server-Code-Version') || 0);
         const hdrDocsVer = Number(res.headers.get('X-Server-Docs-Version') || 0);
@@ -8165,7 +8232,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           `📡 Enviando orden en vivo desde tu móvil a tu Mac: renombrando carpeta a "${cleanName}" y los 2 chats en Gemini ("${cleanName}" y "${cleanName}_Deep Research")...`
         );
 
-        const nextDocsForPush = documentaries.map((d) => (d.id === doc.id ? { ...d, ...updatedPatch } : d));
+        const nextDocsForPush = documentaries.map((d) => (d.id === doc.id ? freshCopyWith(d, updatedPatch) : d));
         const relayPromise = fetch(REMOTE_MAC_RELAY_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -14419,7 +14486,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         `📡 Enviando orden desde tu móvil a tu Mac: Gemini Web creará la Miniatura (Opción ${effectiveOptionLabel}) en chat nuevo limpio con Create image + Logo Oficial...`
       );
       const nextDocsForRemote = documentaries.map((d) =>
-        d.id === targetDocId ? { ...d, ...remotePatch } : d
+        d.id === targetDocId ? freshCopyWith(d, remotePatch) : d
       );
       pushDocumentariesToGitHub(nextDocsForRemote as any)
         .catch(() => null)
@@ -15046,7 +15113,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             prev.map((d) => {
               if (d.id !== targetDocId) return d;
               const patch = buildDocChatPatch(d);
-              return patch ? ({ ...d, ...patch, updatedAt: new Date().toISOString() } as DocumentaryProject) : d;
+              return patch
+                ? stampDoc(d, { ...d, ...patch, updatedAt: new Date().toISOString() } as DocumentaryProject, Object.keys(patch), 'auto:gemini-chat-url')
+                : d;
             })
           );
         }
@@ -15240,7 +15309,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             } else {
               // GitHub Pages (no backend): update that doc in state and push to GitHub
               setDocumentaries((prev) => {
-                const next = prev.map((d) =>
+                const unstamped = prev.map((d) =>
                   d.id === msgDocId
                     ? targetStage === STAGE1_PASO3_STAGE || targetStage === STAGE1_PASO4_STAGE
                       ? (() => {
@@ -15280,6 +15349,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         : ({ ...d, [fieldKey]: text, updatedAt: new Date().toISOString() } as DocumentaryProject)
                     : d
                 );
+                // P2.2a: the saved copy carries this tab's stamp, like every copy that sets updatedAt
+                const next = unstamped.map((nd, i) => (nd !== prev[i] ? stampDoc(prev[i], nd, undefined, 'auto:gemini-result') : nd));
                 pushDocumentariesToGitHub(next as any)
                   .then(() => {
                     setBridgeStatusType('SUCCESS');
@@ -16335,7 +16406,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             : '📡 Enviando orden de la etapa a tu Mac (Gemini, modelo Neon)...'
         );
         const nextDocsForRemote = documentaries.map((d) =>
-          d.id === currentDoc.id ? { ...d, ...remotePatch } : d
+          d.id === currentDoc.id ? freshCopyWith(d, remotePatch) : d
         );
         pushDocumentariesToGitHub(nextDocsForRemote as any)
           .catch(() => null)
@@ -20824,7 +20895,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                 'deepResearchPrompt',
                                 'deepResearchResult',
                               ],
-                              source: 'user-clear-stage1',
+                              source: 'user-clear-stage1', src: 'user',
                             }
                           );
                         }}
@@ -22579,7 +22650,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         onChange={(e) =>
                           updateActiveDoc(
                             { sectionsStructure: e.target.value },
-                            { allowClearFields: ['sectionsStructure'], source: 'user-textarea' }
+                            { allowClearFields: ['sectionsStructure'], source: 'user-textarea', src: 'user' }
                           )
                         }
                         placeholder="Al hacer clic en '✨ Comenzar Investigación', aquí se pegará automáticamente todo el Prompt de Investigación compilado (incluyendo la estructura del video seleccionado, dudas ×N de la audiencia, Intro 8s y Outro 8s) por si lo necesitas para NotebookLM o cualquier otra herramienta..."
@@ -22611,7 +22682,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         onChange={(e) =>
                           updateActiveDoc(
                             { deepResearchResult: e.target.value },
-                            { allowClearFields: ['deepResearchResult'], source: 'user-textarea' }
+                            { allowClearFields: ['deepResearchResult'], source: 'user-textarea', src: 'user' }
                           )
                         }
                         placeholder="Aquí se recibirá automáticamente el informe completo de Gemini Deep Research (o puedes pegarlo manualmente) para nutrir el Guion de la Voz en Off en la Etapa 2..."
@@ -22980,7 +23051,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             [VOICEOVER_SCRIPT_EDITED_AT_KEY]: String(Date.now()),
                           },
                         },
-                        { allowClearFields: ['voiceoverScript'], source: 'user-textarea' }
+                        { allowClearFields: ['voiceoverScript'], source: 'user-textarea', src: 'user' }
                       )
                     }
                     onBlur={async (e) => {
@@ -24066,7 +24137,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         onChange={(e) =>
                           updateActiveDoc(
                             { thumbnailPrompt: e.target.value },
-                            { allowClearFields: ['thumbnailPrompt'], source: 'user-textarea' }
+                            { allowClearFields: ['thumbnailPrompt'], source: 'user-textarea', src: 'user' }
                           )
                         }
                         placeholder="Thumbnail: Create an image ..."
@@ -24966,12 +25037,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           );
                           updateActiveDoc(
                             { rawReferencePrompts: nextRaw, references: merged },
-                            { allowClearFields: ['rawReferencePrompts'], source: 'user-textarea' }
+                            { allowClearFields: ['rawReferencePrompts'], source: 'user-textarea', src: 'user' }
                           );
                         } else {
                           updateActiveDoc(
                             { rawReferencePrompts: nextRaw },
-                            { allowClearFields: ['rawReferencePrompts'], source: 'user-textarea' }
+                            { allowClearFields: ['rawReferencePrompts'], source: 'user-textarea', src: 'user' }
                           );
                         }
                       }}
@@ -25070,7 +25141,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   activeDoc.rawReferencePrompts || ''
                                 ).trim();
                               }
-                              updateActiveDoc({ references: remaining });
+                              updateActiveDoc({ references: remaining }, { source: 'reference-card-delete', src: 'user' });
                             }}
                             className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
                           >
@@ -25678,12 +25749,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               {
                                 rawClipsText: ensureOperationalHeaderInRawClips(val, currentHeader),
                               },
-                              { allowClearFields: ['rawClipsText'], source: 'user-textarea' }
+                              { allowClearFields: ['rawClipsText'], source: 'user-textarea', src: 'user' }
                             );
                           } else {
                             updateActiveDoc(
                               { rawClipsText: val },
-                              { allowClearFields: ['rawClipsText'], source: 'user-textarea' }
+                              { allowClearFields: ['rawClipsText'], source: 'user-textarea', src: 'user' }
                             );
                           }
                         }}
@@ -28582,7 +28653,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                 correctedSrt: '',
                                 srtFileName: 'captions_corregidos',
                               },
-                              { allowClearFields: ['correctedSrt'], source: 'user-clear-srt' }
+                              { allowClearFields: ['correctedSrt'], source: 'user-clear-srt', src: 'user' }
                             );
                             setSrtStatsMsg('');
                           }}
@@ -29718,7 +29789,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         onChange={(e) => {
                           updateActiveDoc(
                             { capcutRawSrt: e.target.value, correctedSrt: '' },
-                            { allowClearFields: ['correctedSrt'], source: 'user-textarea-raw-srt' }
+                            { allowClearFields: ['correctedSrt'], source: 'user-textarea-raw-srt', src: 'user' }
                           );
                           setSrtStatsMsg('');
                         }}
@@ -29761,7 +29832,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         onChange={(e) =>
                           updateActiveDoc(
                             { correctedSrt: e.target.value },
-                            { allowClearFields: ['correctedSrt'], source: 'user-textarea' }
+                            { allowClearFields: ['correctedSrt'], source: 'user-textarea', src: 'user' }
                           )
                         }
                         placeholder="Aquí aparecerá tu archivo .SRT corregido..."
@@ -29978,7 +30049,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     FIELD_CLEARED_AT_sunoTracks: String(Date.now()),
                                   } as any,
                                 },
-                                { allowClearFields: ['rawSunoText'], source: 'user-delete-all-suno' }
+                                { allowClearFields: ['rawSunoText'], source: 'user-delete-all-suno', src: 'user' }
                               );
                               setCapturedSunoAudioMap({});
                               if (sunoAutoPilotActiveRef.current) {
@@ -30044,7 +30115,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               }
                             : {}),
                         },
-                        { allowClearFields: ['rawSunoText'], source: 'user-textarea' }
+                        { allowClearFields: ['rawSunoText'], source: 'user-textarea', src: 'user' }
                       );
                     }}
                     placeholder="Pega o genera aquí la entrega de la Etapa 8 — Música (FlowMusic) con sus 6 campos por canción para separarla en tarjetas automáticamente..."
@@ -30167,7 +30238,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       : {}),
                                   },
                                   next.length === 0
-                                    ? { allowClearFields: ['rawSunoText'], source: 'user-delete-suno' }
+                                    ? { allowClearFields: ['rawSunoText'], source: 'user-delete-suno', src: 'user' }
                                     : undefined
                                 );
                                 // Remapear el audio en memoria desde su número viejo (incluye audios cargados desde 02_Audio)
@@ -30776,7 +30847,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               rawYoutubeMetadata: e.target.value,
                               rawMetadataText: e.target.value,
                             },
-                            { allowClearFields: ['rawYoutubeMetadata'], source: 'user-textarea' }
+                            { allowClearFields: ['rawYoutubeMetadata'], source: 'user-textarea', src: 'user' }
                           )
                         }
                         placeholder="Pega o genera aquí la Metadata de YouTube en formato Todo Corrido con líneas braille (⠀): Título, 3 párrafos, sección 'Capítulos:' con 10 capítulos (00:00 como parte de la historia), Nota IA, Slogan y 5 Hashtags de dos palabras..."
@@ -30832,7 +30903,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             {
                               rawFacebookMetadata: e.target.value,
                             },
-                            { allowClearFields: ['rawFacebookMetadata'], source: 'user-textarea' }
+                            { allowClearFields: ['rawFacebookMetadata'], source: 'user-textarea', src: 'user' }
                           )
                         }
                         placeholder="Pega o genera aquí la Metadata de Facebook en formato Todo Corrido con líneas braille (⠀): Título, 3 párrafos, Nota IA, Slogan y 5 Hashtags de dos palabras (sin capítulos ni bloque de tags)..."

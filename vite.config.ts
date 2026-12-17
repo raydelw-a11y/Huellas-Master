@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { normalizerId } from './scripts/normalizerId.mjs';
 
 export default defineConfig(({ command }) => {
   const now = new Date();
@@ -57,6 +58,8 @@ export default defineConfig(({ command }) => {
     ],
     define: {
       __BUILD_TIMESTAMP__: JSON.stringify(`${buildTime} - ${buildDate}`),
+      // P2.2a: the client normalizer's id; the server runs the normalized echo only for bodies of its own build
+      __NORMALIZER_ID__: JSON.stringify(normalizerId(__dirname)),
     },
     resolve: {
       alias: {
