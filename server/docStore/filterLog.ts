@@ -34,7 +34,7 @@ export interface FilterLogLine {
   aboveCurrent: boolean;
   checked: number;
   counts: Partial<Record<EchoReason, number>>;
-  decisions: Array<{ path: string; reason: EchoReason; matchedRev?: number; matchedOriginKey?: string; valueHash: string }>;
+  decisions: Array<{ path: string; reason: EchoReason; matchedRev?: number; matchedOriginKey?: string; valueHash: string; note?: string }>;
   /** decisions past MAX_PATHS (counted above, not listed) */
   more?: number;
   /**
@@ -67,6 +67,7 @@ export function filterLogLine(args: {
     ...(d.matchedRev !== undefined ? { matchedRev: d.matchedRev } : {}),
     ...(d.matchedOriginKey !== undefined ? { matchedOriginKey: d.matchedOriginKey } : {}),
     valueHash: d.valueHash,
+    ...(d.note ? { note: d.note } : {}),
   }));
   const more = result.decisions.length - listed.length;
   return {
@@ -197,7 +198,17 @@ export interface FilterDaySummary {
   cut?: true;
 }
 
-const DROP = new Set(['server-owned', 'lossy', 'fill-only', 'raw-echo', 'membership-reinsert', 'membership-drop', 'removed-edited-here']);
+const DROP = new Set([
+  'server-owned',
+  'lossy',
+  'fill-only',
+  'raw-echo',
+  'membership-reinsert',
+  'membership-drop',
+  'removed-edited-here',
+  'normalized-echo',
+  'command-echo',
+]);
 
 export function summarizeFilterLogs(storeDir: string, days: number, nowMs: number): FilterDaySummary[] {
   const dir = path.join(storeDir, 'filter-log');
