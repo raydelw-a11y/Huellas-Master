@@ -34711,20 +34711,32 @@ function viralTrailerSceneFiles(doc: any): { here: Map<number, string>; away: Ma
   // The same folders the exporter looks in, in its order: Reels imported from CapCut (65, 66, 68, 70, 71, 72)
   // keep their scenes loose in the folder itself, with no 05_Clips_Video (12/17/2026: their trailers found none)
   const sceneDirs = ['05_Clips_Video', '', 'Clips_Aprobados'].map((sub) => (sub ? path.join(root, sub) : root));
+  // An imported CapCut documentary: the file names of its rebuilt montage (the ones its clips are made from).
+  // Reel 72's record names files that are not in its folder; the montage names the real ones.
+  const montageNames = new Map<number, string>();
+  if (doc?.capcutImport && doc?.id) {
+    const body = readJsonSafe(viralMasterFiles(String(doc.id)).recipe)?.body;
+    for (const rc of Array.isArray(body?.clips) ? body.clips : []) {
+      const n = Number(rc?.clipNumber);
+      if (n > 0 && rc?.fileName && !montageNames.has(n)) montageNames.set(n, String(rc.fileName));
+    }
+  }
   const here = new Map<number, string>();
   const away = new Map<number, string>();
   for (const c of Array.isArray(doc?.clips) ? doc.clips : []) {
     const n = Number(c?.clipNumber);
-    const name = String(c?.videoSavedFileName || '');
-    if (!(n > 0) || !name) continue;
+    const names = [String(c?.videoSavedFileName || ''), montageNames.get(n) || ''].filter(Boolean);
+    if (!(n > 0) || names.length === 0) continue;
     // A 16:9 title card (a phrase across the whole width) never goes into a 9:16 trailer (12/14/2026)
     if (isViralNoPictureScene(c)) continue;
-    for (const clipsDir of sceneDirs) {
-      const f = path.join(clipsDir, name);
-      if (viralTrailerFileHere(f)) here.set(n, f);
-      else if (fs.existsSync(f) || fs.existsSync(path.join(clipsDir, `.${name}.icloud`))) away.set(n, f);
-      else continue;
-      break;
+    findScene: for (const name of names) {
+      for (const clipsDir of sceneDirs) {
+        const f = path.join(clipsDir, name);
+        if (viralTrailerFileHere(f)) here.set(n, f);
+        else if (fs.existsSync(f) || fs.existsSync(path.join(clipsDir, `.${name}.icloud`))) away.set(n, f);
+        else continue;
+        break findScene;
+      }
     }
   }
   const now = Date.now();
