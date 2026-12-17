@@ -33224,6 +33224,30 @@ function viralRecipeInfoFor(docId: string): ViralRecipeInfo | null {
  * left out (reading it would make the Mac wait for the download).
  */
 const viralSongDurCache = new Map<string, number>();
+/**
+ * Song lengths kept on disk (12/17/2026): a song iCloud took off the Mac still has its length known, so the music
+ * of the clips can be planned without bringing it down; it comes down only when a clip that plays it is asked for.
+ */
+const VIRAL_SONG_DURS_FILE = path.join(VIRAL_CLIPS_DIR, 'song-durations.json');
+let viralSongDursKept: Record<string, number> | null = null;
+function viralKeptSongDur(key: string): number | undefined {
+  if (!viralSongDursKept) {
+    try {
+      viralSongDursKept = JSON.parse(fs.readFileSync(VIRAL_SONG_DURS_FILE, 'utf8')) || {};
+    } catch {
+      viralSongDursKept = {};
+    }
+  }
+  const v = Number(viralSongDursKept![key]);
+  return v > 0 ? v : undefined;
+}
+function viralKeepSongDur(key: string, dur: number) {
+  if (!(dur > 1) || viralKeptSongDur(key) === dur) return;
+  viralSongDursKept![key] = dur;
+  try {
+    writeFileAtomicUtf8(VIRAL_SONG_DURS_FILE, JSON.stringify(viralSongDursKept));
+  } catch {}
+}
 /** Viral clips: music from the first second to the last (12/17/2026), short pauses between songs filled too */
 const VIRAL_MUSIC_FILL = { edges: true, minGapSec: 3 };
 /**
@@ -33333,8 +33357,10 @@ function viralSongDurations(rootFolder: string): Map<number, number> {
       try {
         const st = fs.statSync(file);
         if (isDatalessIcloudStub(f, st)) {
-          // iCloud took it off the Mac (little disk left): asked for at once, used when it is back
-          askIcloudForFiles([file]);
+          // iCloud took it off the Mac (little disk left): its length as last read, without bringing it down (the
+          // stretch that plays it asks for it, see viralTramoFilesOnlyInIcloud)
+          const kept = viralKeptSongDur(`${file}|${st.size}`);
+          if (kept) out.set(n, kept);
           continue;
         }
         const key = `${file}|${st.size}|${Math.round(st.mtimeMs)}`;
@@ -33344,6 +33370,7 @@ function viralSongDurations(rootFolder: string): Map<number, number> {
           const d = String(r.stderr || '').match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
           dur = d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0;
           viralSongDurCache.set(key, dur);
+          viralKeepSongDur(`${file}|${st.size}`, dur);
         }
         if (dur > 1) out.set(n, dur);
       } catch {}
@@ -33484,7 +33511,7 @@ function findViralTramo(
  * its scenes and the documentary's voice and songs. The exporter cannot read those; they are asked for first.
  */
 const viralIcloudAskedAt = new Map<string, number>();
-function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRange[], padSec: number): string[] {
+function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRange[], padSec: number, lang: ViralLang = 'es'): string[] {
   if (!info.rootFolder) return [];
   const windows = normalizeRenderWindows(parts.map((p) => ({ start: Math.max(0, p.start - padSec), end: p.end + padSec })));
   const candidates: string[] = [];
@@ -33512,13 +33539,46 @@ function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRan
     const byNumber = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
     for (const d of sceneDirs) for (const n of d.files) if (byNumber.test(n)) candidates.push(path.join(d.dir, n));
   }
-  // The voice and the songs: in 02_Audio, or loose in the folder's root in older documentaries
+  // The voice and only the songs this stretch plays (user, 12/17/2026: "solo se baja la canción que necesite ese
+  // viral clip", never every song of the folder): in 02_Audio, or loose in the folder's root in older documentaries
+  const body = info.recipe.body || {};
+  const voice = String(body.voiceoverFilePath || '');
+  if (voice) candidates.push(voice);
+  const otherLang = lang !== viralDocLang(info.docId);
+  if (otherLang) {
+    // (the other language's track follows the clock of the documentary's own voice)
+    for (const sub of ['02_Audio', 'Audio']) {
+      const dir = path.join(info.rootFolder, sub);
+      try {
+        if (!fs.existsSync(dir)) continue;
+        const own = fs.existsSync(path.join(dir, 'Voz_Narrativa.mp3')) ? 'Voz_Narrativa.mp3' : pickDocVoiceFileIn(dir);
+        if (own) candidates.push(path.join(dir, own));
+      } catch {}
+    }
+  }
+  const tracks: any[] =
+    otherLang && Array.isArray(body.otherLangMusicTracks) && body.otherLangMusicTracks.length > 0
+      ? body.otherLangMusicTracks
+      : Array.isArray(body.musicTracks)
+        ? body.musicTracks
+        : [];
+  const played = new Set<number>();
+  for (const t of tracks) {
+    const a = Number(t?.startSec ?? t?.start ?? 0);
+    const len = Math.max(10, Number(t?.durationSec ?? t?.duration ?? 90));
+    if (windows.some((w) => a < w.end && a + len > w.start)) played.add(Number(t?.trackNumber || 0));
+  }
   for (const sub of ['02_Audio', 'Audio', '']) {
     try {
       const dir = sub ? path.join(info.rootFolder, sub) : info.rootFolder;
       if (!fs.existsSync(dir)) continue;
-      for (const name of fs.readdirSync(dir)) {
-        if (/\.(mp3|m4a|wav)(\.icloud)?$/i.test(name)) candidates.push(path.join(dir, name));
+      const seen = new Set<number>();
+      for (const name of songFilesFirst(fs.readdirSync(dir))) {
+        const n = songNumberOfFile(name);
+        // the exporter takes the first file of each number
+        if (!played.has(n) || seen.has(n)) continue;
+        seen.add(n);
+        candidates.push(path.join(dir, name));
       }
     } catch {}
   }
@@ -33852,7 +33912,7 @@ function tickViralTramos() {
   for (const req of pending) {
     // Files that are only in iCloud are asked for; the stretch waits for them and the next one goes meanwhile
     const info = viralRecipeInfoFor(req.docId);
-    const inCloud = info ? viralTramoFilesOnlyInIcloud(info, req.parts, VIRAL_TRAMO_QUALITY[req.quality].padSec) : [];
+    const inCloud = info ? viralTramoFilesOnlyInIcloud(info, req.parts, VIRAL_TRAMO_QUALITY[req.quality].padSec, req.lang === 'en' ? 'en' : 'es') : [];
     req.downloading = inCloud.length;
     if (inCloud.length > 0) {
       askIcloudForFiles(inCloud);
