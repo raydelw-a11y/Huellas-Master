@@ -4,10 +4,10 @@
 
 ## 1. Trabajo Concurrente en Múltiples Conversaciones
 El usuario trabaja simultáneamente con varios agentes/conversaciones en paralelo sobre este mismo repositorio:
-1. **Leer antes de editar**: Lee siempre las líneas exactas del archivo justo antes de modificarlo (especialmente `src/App.tsx`, `src/components/CapCutEditor.tsx`, `src/components/CapCutTimelineEditor.tsx`, `server.ts`, `src/utils/cloudSync.ts` o `data/documentaries.json`).
+1. **Leer antes de editar**: Lee siempre las líneas exactas del archivo justo antes de modificarlo (especialmente `src/App.tsx`, `src/components/CapCutEditor.tsx`, `src/components/CapCutTimelineEditor.tsx`, `server.ts` o `src/utils/cloudSync.ts`). Los datos de los documentales no se editan como archivo: ver la sección 9.
 2. **Ediciones quirúrgicas**: Modifica únicamente el bloque exacto de líneas de tu tarea.
    - **PROHIBIDO** sobrescribir archivos completos de código existente.
-   - **PROHIBIDO** ejecutar `git checkout -- <file>`, `git restore`, `git reset --hard`, `git stash` o comandos que descarten cambios hechos en paralelo.
+   - **PROHIBIDO** ejecutar `git checkout -- <file>`, `git restore`, `git reset --hard`, `git stash` o comandos que descarten cambios hechos en paralelo. **Única excepción**: devolver `data/documentaries.json` o `docs/data/documentaries.json` a `HEAD` (`git checkout HEAD -- <archivo>`) cumpliendo la regla de restauración de la sección 9.
 3. **Git seguro**:
    - Revisa `git status` y `git diff` antes de hacer `git commit`.
    - Si `git push` es rechazado por cambios remotos nuevos, usa `git pull --rebase origin main` conservando ambos cambios y luego `git push origin main`.
@@ -22,16 +22,16 @@ El usuario trabaja simultáneamente con varios agentes/conversaciones en paralel
 ## 3. Blindaje Anti-Regresiones (Matriz de Impacto Cruzado)
 | Si modificas… | Revisa también… | Motivo crítico |
 | :--- | :--- | :--- |
-| `src/types.ts` o `promptConfig` / `productionType` | `src/utils/cloudSync.ts`, `src/utils/smartParsers.ts`, `src/App.tsx`, `server.ts`, `data/documentaries.json` | Ningún enum legado puede romper el selector, Etapa 1/6 ni causar tormentas CAS en `updatedAt`. |
+| `src/types.ts` o `promptConfig` / `productionType` | `src/utils/cloudSync.ts`, `src/utils/smartParsers.ts`, `src/App.tsx`, `server.ts` y los datos vivos (`npm run docs -- get`, solo lectura) | Ningún enum legado puede romper el selector, Etapa 1/6 ni causar tormentas CAS en `updatedAt`. |
 | URLs de media / `serve-folder-file` / Intro / `@References` | `src/App.tsx`, `src/components/CapCutEditor.tsx`, `src/utils/cloudSync.ts`, `server.ts` | La app corre en Mac `:4200`, Render/iPhone (túnel Cloudflare HTTPS) y GitHub Pages (`docs/`). Nunca dejar `localhost:4200` o `trycloudflare.com` crudos. |
 | Transiciones o Split Clip 1 | `src/components/CapCutEditor.tsx`, `server.ts` | La clave canónica es `'dip_black'` (jamás `'fade_black'`). |
-| `data/documentaries.json` o `docs/data/documentaries.json` | `scripts/sync-public-docs-json.mjs` (`npm run sync:public-docs`), `server.ts` (`writeDocumentaries`) | Nunca usar `cp` directo sobre `data/documentaries.json` hacia `docs/data/`. |
+| Datos de documentales (`data/live/`, `data/documentaries.json`, `docs/data/documentaries.json`) | Sección 9 | Desde P1.3b (12/16/2026) los escribe solo el servidor; nunca `cp`, edición a mano ni commits de esos archivos. |
 
 ## 4. Compuerta Obligatoria Antes de Terminar
 Antes de dar por terminado cualquier cambio de código o subir a GitHub/Render, ejecuta siempre:
 1. `npm run verify` (debe pasar los **6/6 gates**: TypeScript, AST JSX/extensión, paridad rutas API, anti-fugas, invariantes JSON J1–J5, UI Global).
 2. `npm run build`
-3. `git add ... && git commit -m "..." && git pull --rebase origin main && git push origin main`
+3. `git commit -m "..." -- <rutas de tu cambio> && git pull --rebase origin main && git push origin main` (lista explícita de archivos; nunca `git add -u data docs`, nunca los dos `documentaries.json`, nunca `-X theirs`).
 
 ## 5. Política de Effort (todas las sesiones, incluidas las de la nube)
 - **Clasificar al empezar cada tarea**: antes de trabajar, indica en una línea el effort que pide la tarea (`medium` / `high` / `extra` / `max`; `low` ya no se usa: `medium` es el mínimo desde el 12/05/2026) y si conviene **Ultracode**:
@@ -53,7 +53,7 @@ Varias sesiones trabajan sobre esta misma carpeta, y un `npm run build` o un `gi
 2. **Si otra sesión tiene el turno, espera**: no edites código, no compiles, no hagas commit ni push. Vuelve a comprobar cada minuto aproximadamente hasta que el archivo desaparezca y no queden cambios ajenos de código sin subir. Mientras tanto puedes leer, investigar y preparar el cambio. Avisa al usuario en una línea de que estás esperando y a qué sesión.
 3. **Al tomar el turno**, crea el archivo con una línea: título o id de tu sesión, hora de Nueva York y qué vas a cambiar. **Bórralo en cuanto termines** (después del push y del reinicio del servidor) o si abandonas el cambio.
 4. **Turno viejo**: si el archivo tiene más de 30 minutos y no cambia, no lo borres por tu cuenta; pregunta al usuario si esa sesión sigue trabajando.
-5. Los archivos de datos que la propia app reescribe (`data/*.json`, `docs/data/*.json`, `docs/index.html`, `docs/tts-files/`) no cuentan como trabajo de otra sesión.
+5. Los archivos de datos que la propia app reescribe (`data/*.json`, `docs/data/*.json`, `docs/index.html`, `docs/tts-files/`) no cuentan como trabajo de otra sesión. Eso no permite subirlos: `data/documentaries.json`, `docs/data/documentaries.json`, el par `doc-tombstones.json` y `data/live/` nunca se commitean (sección 9).
 
 ## 7. Hora de Actualización al Final del Mensaje
 - Cuando una sesión o conversación publique un cambio en la página (build + push), debe **terminar su mensaje con la hora de actualización** que el usuario verá en la esquina, en una línea propia y con el mismo formato: `Actualizado: [hora] - [MM/DD/YYYY]` (hora de Nueva York).
@@ -68,3 +68,12 @@ Varias sesiones trabajan sobre esta misma carpeta, y un `npm run build` o un `gi
 3. **De uno en uno** mientras corre una exportación, un lote de la Etapa 11 o una importación. Nunca dos importaciones de CapCut a la vez. Con la Mac cargada, menos agentes en paralelo.
 4. **Blender**: siempre Cycles con la CPU, en modo `-b` con `taskpolicy -b`, y nunca junto a una exportación o un lote.
 5. **Disco**: queda poco (~15 GB libres el 12/14). Avisar antes de algo que escriba mucho (una exportación 4K de 30 min ocupa unos 15 GB) y no fijar carpetas enteras de iCloud.
+
+## 9. Datos de los documentales (desde P1.3b, 12/16/2026)
+1. **Quién escribe**: los datos vivos los escribe solo el servidor (almacén en `~/Library/Application Support/HuellasMaster/doc-store`). Se leen con `npm run docs -- get <id> [ruta]` o `GET /api/documentaries/:id` (trae el `rev`). `data/live/documentaries.json` es una copia de solo lectura, ignorada por git.
+2. **Los dos archivos del repositorio**: `data/documentaries.json` y `docs/data/documentaries.json` son copias de `main`, a menudo de hace horas. No se leen como datos actuales, no se editan (ni a mano, ni con scripts, ni con git) y no se commitean. Una edición directa se ignora y queda en cuarentena (`foreign/`).
+3. **Cambiar un dato**: `PUT /api/documentaries/:id` con `_patchKeys` (lista de campos), esos campos y el `rev` que leíste. Si la respuesta trae `_notSaved`, no se guardó: avisa al dueño.
+4. **Deshacer y copias**: `npm run docs -- history <id> [ruta]` y `npm run docs -- restore <id> --rev N --dry-run` (luego sin `--dry-run`). Copia antes de un cambio grande: `npm run docs -- backup <motivo>`.
+5. **Rutina de despliegue**: sin «Sync datos locales» y sin `-X theirs`. Commit con lista explícita (`git commit -m "…" -- <rutas>`), luego `git pull --rebase origin main`, build y push. Revisión de trabajos en un comando aparte, y kickstart solo si cambió código del servidor.
+6. **Regla de restauración**: Un archivo de datos del repositorio se restaura desde HEAD solo después de que `npm run docs -- import-foreign <archivo>` termine con código 0 Y `/api/status.docStore.outcome` sea on, off o fallback. Con cualquier otro resultado (script ausente, 404, conexión rechazada, o outcome legacy, compare, legacy-seed-refused, legacy-boot-failed o legacy-reverted) nunca se restaura: el archivo puede ser el vivo; pregunta al dueño.
+7. **Parar el almacén** (solo con permiso del dueño): `sync.docStore: 'off'` explícito en `data/config.json` (edición atómica, nunca imprimir el archivo) y kickstart. Nunca borrar la clave.
