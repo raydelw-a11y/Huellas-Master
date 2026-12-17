@@ -7562,16 +7562,7 @@
         "title": "The Sunrise Raid on Spain's 1715 Salvage Camp That Sparked Pirate Rule | Full Documentary"
       }
     ],
-    "rev": 1797536138364,
-    "_k": {
-      "lin": "teaa69f.2974",
-      "seq": 3,
-      "at": "2026-12-17T21:40:49.782Z",
-      "c": {
-        "clips": 1797536138364,
-        "promptConfig": 1797536138364
-      }
-    }
+    "rev": 1797543679500
   },
   {
     "id": "doc-1795222673241-r5vg",
@@ -7580,7 +7571,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-17T21:40:10.889Z",
+    "updatedAt": "2026-12-17T21:40:29.755Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -7593,7 +7584,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "UBICACION_INTRO_MARCA": "INTRO_POST_GANCHO",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
-      "PROMPTS_RESTORED_AT": "1797543610889",
+      "PROMPTS_RESTORED_AT": "1797543629755",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "GEMINI_CHAT_URL": "https://gemini.google.com/app/bdee564ddf4bf54b",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Se quitó la marca de B-roll antigua de los clips 4, 18, 28, 39, 43, 47: en esta generación Gemini escribió clip de video para ellos.",
@@ -7610,7 +7601,7 @@
       "FIELD_CLEARED_AT_rawYoutubeMetadata": "0",
       "REMOTE_GEMINI_STAGE_ACK_ID": "viral-1796325401535-2kyjk",
       "REMOTE_PRUEBA_SYNC_COMMAND_JSON": "",
-      "CLAUDE_P2_TEST": "a"
+      "CLAUDE_P2_TEST": ""
     },
     "compiledMasterPrompt": "",
     "topic": "El Puente de Londres: la calle que flotó 600 años sobre el Támesis",
@@ -8033,7 +8024,7 @@
         "at": 1796779332425
       }
     },
-    "rev": 1797543679497
+    "rev": 1797543679501
   },
   {
     "id": "doc-1796304464154-ixuz",
