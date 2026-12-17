@@ -7573,16 +7573,7 @@
         "title": "The Sunrise Raid on Spain's 1715 Salvage Camp That Sparked Pirate Rule | Full Documentary"
       }
     ],
-    "rev": 1797543679526,
-    "_k": {
-      "lin": "teaa69f.2978",
-      "seq": 1,
-      "at": "2026-12-17T22:18:44.090Z",
-      "c": {
-        "clips": 1797543679526,
-        "promptConfig": 1797543679526
-      }
-    }
+    "rev": 1797543679527
   },
   {
     "id": "doc-1795222673241-r5vg",
@@ -8044,15 +8035,7 @@
         "at": 1796779332425
       }
     },
-    "rev": 1797543679517,
-    "_k": {
-      "lin": "merge",
-      "seq": 0,
-      "at": "",
-      "c": {
-        "promptConfig": 1797543679516
-      }
-    }
+    "rev": 1797543679520
   },
   {
     "id": "doc-1796304464154-ixuz",
