@@ -89,6 +89,11 @@ export interface DocRoutesLive {
   diagnostics?(days?: number): Record<string, unknown>;
   /** P2.1 L2 (LiveDocs): GET /api/docs/conflicts and the view's «Registro técnico» */
   conflicts?(q: Omit<ConflictQuery, 'nowMs'>): { entries: ConflictEntry[]; truncated: boolean };
+  /** P2.2b (LiveDocs): POST /api/docs/not-saved keeps a tab's unsaved change in not-saved/ (and the ring) */
+  recordNotSaved?(entry: { reason: string; route?: string; docId?: string; body?: unknown; patchKeys?: string[] }): {
+    ok: boolean;
+    file: string | null;
+  };
 }
 
 export interface DocRoutesDeps {
@@ -340,6 +345,30 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       truncated: got.truncated,
       entries: got.entries.map((e) => ({ ...e, value: show(e.value), kept: show(e.kept) })),
     });
+  }));
+
+  // POST /api/docs/not-saved (P2.2b): a tab reports a change it did not save (typed on the stand-in shown while the
+  // chosen documentary was loading). Kept in not-saved/ with its body; listed in the conflicts view. Never applied.
+  app.post('/api/docs/not-saved', guarded('not-saved', (req, res) => {
+    const live = deps.live;
+    if (typeof live.recordNotSaved !== 'function') return fail(res, 503, 'unavailable', 'No disponible en este servidor.');
+    const b = bodyOf(req);
+    const docId = typeof b.docId === 'string' && b.docId ? b.docId : undefined;
+    if (docId !== undefined && !validDocId(docId)) return fail(res, 400, 'invalid-id', `Id de documental inválido: «${docId}»`);
+    const openDocId = typeof b.openDocId === 'string' && validDocId(b.openDocId) ? b.openDocId : undefined;
+    const reason = typeof b.reason === 'string' && /^[\w.-]{1,40}$/.test(b.reason) ? b.reason : 'unsaved';
+    const source = typeof b.source === 'string' ? b.source.slice(0, 80) : undefined;
+    const patchKeys = Array.isArray(b.patchKeys)
+      ? b.patchKeys.filter((k): k is string => typeof k === 'string').slice(0, 100).map((k) => k.slice(0, 80))
+      : undefined;
+    const w = live.recordNotSaved({
+      reason: `client-${reason}`,
+      route: 'POST /api/docs/not-saved',
+      ...(docId ? { docId } : {}),
+      body: { patch: b.patch ?? null, ...(openDocId ? { openDocId } : {}), ...(source ? { source } : {}) },
+      ...(patchKeys?.length ? { patchKeys } : {}),
+    });
+    res.json({ ok: !!w?.ok, ...(w?.file ? { file: path.basename(w.file) } : {}) });
   }));
 
   // GET /api/docs/:id → {ok, rev, docHash, doc}; 404 unknown, 410 deleted, 503 unavailable
