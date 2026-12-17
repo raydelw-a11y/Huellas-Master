@@ -10353,26 +10353,9 @@ async function ensureResidentGeminiAndChatGptTabs(presence) {
   lastResidentTabsCheckAt = now;
   isEnsuringResidentTabs = true;
   try {
-    const winOpt = typeof presence.anchorWindowId === 'number' ? { windowId: presence.anchorWindowId } : {};
-
-    // 1. Always keep at least 1 Gemini tab open and alive (autoDiscardable: false); grouped tabs are not Huellas'
-    const geminiTabs = (await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => [])).filter(
-      (t) => !isGroupedForeignGeminiTab(t)
-    );
-    if (geminiTabs.length === 0) {
-      const createdGem = await chrome.tabs
-        .create({
-          url: 'https://gemini.google.com/app',
-          active: false,
-          ...winOpt,
-        })
-        .catch(() => null);
-      if (createdGem && createdGem.id) {
-        await chrome.tabs.update(createdGem.id, { autoDiscardable: false }).catch(() => {});
-      }
-    } else if (geminiTabs[0] && geminiTabs[0].id && geminiTabs[0].autoDiscardable !== false) {
-      await chrome.tabs.update(geminiTabs[0].id, { autoDiscardable: false }).catch(() => {});
-    }
+    // 1. Gemini is NOT kept resident any more (user decision 12/16/2026: «que cuando se vayan a usar se abran y se
+    // cierren al terminar»): every order opens its tab and work-tabs.js closes it when the order is over. Keeping one
+    // here reopened a Gemini tab seconds after each one was closed.
 
     // 2. ChatGPT is NOT kept resident: its tab is opened on demand by acquireChatGptTabForExternalAsk and closed when the call ends
 

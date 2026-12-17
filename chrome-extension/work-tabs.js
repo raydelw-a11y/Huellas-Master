@@ -21,7 +21,11 @@
 // isGeminiTabCurrentlyBusy, huellasGeminiTabAssignedAt, activeExternalAskMap, huellasSunoDrawOrders, huellasVidsBusy…)
 // live in background.js and vids-producer.js.
 
-const HUELLAS_WORK_TABS_KEY = 'huellasWorkTabs';
+// Kept in storage.local (storage.session is wiped by every reload of the extension, which the Mac does on each code
+// change: on 12/16/2026 a reload right after a question to Gemini forgot the tab). Tab ids only mean something
+// during one run of Chrome: the list is emptied when Chrome starts (runtime.onStartup) and old entries are dropped.
+const HUELLAS_WORK_TABS_KEY = 'huellasWorkTabsV2';
+const HUELLAS_WORK_TABS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const HUELLAS_WORK_TABS_STARTED_AT = Date.now();
 // After a job: the next order of a queue (pictures, songs, clips) reuses the tab in the meantime
 const HUELLAS_WORK_TAB_GRACE_MS = 3 * 60 * 1000;
@@ -34,7 +38,7 @@ const HUELLAS_WORK_TAB_RESEARCH_MAX_MS = 90 * 60 * 1000;
 // The tab the user is looking at waits this long after its job before it is closed anyway (an unattended Mac
 // keeps a raised window in front)
 const HUELLAS_WORK_TAB_IN_VIEW_MAX_MS = 10 * 60 * 1000;
-const HUELLAS_APP_HOME_DEFAULT = 'https://raydelw-a11y.github.io/huellas-master/';
+const HUELLAS_APP_HOME_DEFAULT = 'https://raydelw-a11y.github.io/Huellas-Master/';
 const HUELLAS_APP_HOME_KEY = 'huellasAppHomeUrl';
 const HUELLAS_APP_EXTRA_WAIT_MS = 90 * 1000;
 // A Huellas tab that sent an order a short while ago keeps working with its answer
@@ -45,8 +49,9 @@ const huellasAppExtraSince = new Map(); // Huellas tabId -> first seen as an ext
 const huellasAppOrderAt = new Map(); // Huellas tabId -> last order sent from it
 // The Huellas tabs already open the first time this rule ran (2.9.98) are left for the user to close: one of them
 // had the editor of a documentary under review (Video 35, 12/16/2026). Only extras that appear later are closed.
-const HUELLAS_APP_KEEP_ONE_SINCE_KEY = 'huellasAppKeepOneSince';
-const HUELLAS_APP_PREEXISTING_KEY = 'huellasAppPreexistingTabs';
+// (V2 since 2.9.99: the first list, in storage.session, was lost at the next reload of the extension)
+const HUELLAS_APP_KEEP_ONE_SINCE_KEY = 'huellasAppKeepOneSinceV2';
+const HUELLAS_APP_PREEXISTING_KEY = 'huellasAppPreexistingTabsV2';
 let huellasAppPreexisting = null; // Set of tab ids
 let huellasAppLastCount = -1;
 let huellasAppMissingSince = 0;
@@ -93,20 +98,30 @@ function huellasWorkTabsSave() {
   if (huellasWorkTabsSaveTimer) return;
   huellasWorkTabsSaveTimer = setTimeout(() => {
     huellasWorkTabsSaveTimer = null;
-    chrome.storage.session.set({ [HUELLAS_WORK_TABS_KEY]: Object.fromEntries(huellasWorkTabs) }).catch(() => {});
+    chrome.storage.local.set({ [HUELLAS_WORK_TABS_KEY]: Object.fromEntries(huellasWorkTabs) }).catch(() => {});
   }, 300);
 }
-// Tab ids live as long as the browser session: the list survives the service worker going to sleep
-const huellasWorkTabsLoaded = chrome.storage.session
+let huellasWorkTabsChromeStarted = false;
+const huellasWorkTabsLoaded = chrome.storage.local
   .get(HUELLAS_WORK_TABS_KEY)
   .then((o) => {
+    if (huellasWorkTabsChromeStarted) return;
     const saved = (o && o[HUELLAS_WORK_TABS_KEY]) || {};
+    const now = Date.now();
     for (const [k, rec] of Object.entries(saved)) {
       const id = Number(k);
-      if (Number.isFinite(id) && rec && rec.svc && !huellasWorkTabs.has(id)) huellasWorkTabs.set(id, rec);
+      const age = now - Math.max(Number(rec && rec.openedAt) || 0, Number(rec && rec.usedAt) || 0, Number(rec && rec.endedAt) || 0);
+      if (Number.isFinite(id) && rec && rec.svc && age < HUELLAS_WORK_TABS_MAX_AGE_MS && !huellasWorkTabs.has(id)) huellasWorkTabs.set(id, rec);
     }
   })
   .catch(() => {});
+// Chrome itself started (not a reload of the extension): the tab ids of its last run mean nothing now
+chrome.runtime.onStartup.addListener(() => {
+  huellasWorkTabsChromeStarted = true;
+  huellasWorkTabs.clear();
+  huellasAppPreexisting = new Set();
+  chrome.storage.local.remove([HUELLAS_WORK_TABS_KEY, HUELLAS_APP_PREEXISTING_KEY]).catch(() => {});
+});
 
 function huellasWorkTabOpened(tabId, svc, how) {
   if (typeof tabId !== 'number' || !svc) return;
@@ -309,16 +324,16 @@ async function huellasWindowForAppTab(focusedWin) {
 
 async function huellasAppPreexistingTabs(apps) {
   if (huellasAppPreexisting) return huellasAppPreexisting;
-  const ses = await chrome.storage.session.get(HUELLAS_APP_PREEXISTING_KEY).catch(() => null);
-  if (ses && Array.isArray(ses[HUELLAS_APP_PREEXISTING_KEY])) {
-    huellasAppPreexisting = new Set(ses[HUELLAS_APP_PREEXISTING_KEY]);
+  const loc = await chrome.storage.local.get([HUELLAS_APP_PREEXISTING_KEY, HUELLAS_APP_KEEP_ONE_SINCE_KEY]).catch(() => null);
+  if (huellasAppPreexisting) return huellasAppPreexisting; // (Chrome started meanwhile)
+  if (!huellasWorkTabsChromeStarted && loc && Array.isArray(loc[HUELLAS_APP_PREEXISTING_KEY])) {
+    huellasAppPreexisting = new Set(loc[HUELLAS_APP_PREEXISTING_KEY]);
     return huellasAppPreexisting;
   }
-  const loc = await chrome.storage.local.get(HUELLAS_APP_KEEP_ONE_SINCE_KEY).catch(() => null);
   const firstRun = !(loc && loc[HUELLAS_APP_KEEP_ONE_SINCE_KEY]);
   huellasAppPreexisting = new Set(firstRun ? apps.map((t) => t.id) : []);
   if (firstRun) await chrome.storage.local.set({ [HUELLAS_APP_KEEP_ONE_SINCE_KEY]: Date.now() }).catch(() => {});
-  await chrome.storage.session.set({ [HUELLAS_APP_PREEXISTING_KEY]: Array.from(huellasAppPreexisting) }).catch(() => {});
+  await chrome.storage.local.set({ [HUELLAS_APP_PREEXISTING_KEY]: Array.from(huellasAppPreexisting) }).catch(() => {});
   if (firstRun) huellasDebugLog('bg:huellas-tabs-preexisting', { tabIds: Array.from(huellasAppPreexisting) });
   return huellasAppPreexisting;
 }
@@ -420,19 +435,6 @@ async function huellasKeepOneAppTab(now, focusedWin) {
   }
 }
 
-// Gemini tabs that earlier versions opened for orders are marked as never discarded: they are work tabs too
-async function huellasAdoptEarlierGeminiWorkTabs() {
-  const tabs = await chrome.tabs.query({ url: 'https://gemini.google.com/*' }).catch(() => []);
-  const now = Date.now();
-  for (const t of tabs) {
-    if (!t || typeof t.id !== 'number' || huellasWorkTabs.has(t.id)) continue;
-    if (t.pinned || huellasTabInGroup(t) || t.autoDiscardable !== false) continue;
-    huellasWorkTabs.set(t.id, { svc: 'gemini', openedAt: now, usedAt: 0, endedAt: now, endedWithError: false, touchedAt: 0, busyAt: 0, lookedAt: 0, seeded: true });
-    huellasDebugLog('bg:work-tab-adopted', { tabId: t.id, url: String(t.url || '').slice(0, 80) });
-  }
-  huellasWorkTabsSave();
-}
-
 async function huellasWorkTabsSweep() {
   if (huellasWorkTabsSweeping) return;
   huellasWorkTabsSweeping = true;
@@ -447,9 +449,6 @@ async function huellasWorkTabsSweep() {
   }
 }
 
-setTimeout(() => {
-  huellasWorkTabsLoaded.then(() => huellasAdoptEarlierGeminiWorkTabs()).catch(() => {});
-}, 10 * 1000);
 setInterval(() => {
   void huellasWorkTabsSweep();
 }, 20 * 1000);
