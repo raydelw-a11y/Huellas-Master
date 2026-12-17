@@ -968,7 +968,13 @@ export function saveLocalCachedDocumentaries(list: DocumentaryProject[]) {
       capcutRawSrt: d.correctedSrt ? '' : d.capcutRawSrt,
     }));
     localStorage.setItem(LOCAL_RECENT_DOCS_BACKUP_KEY, JSON.stringify(compactRecent));
-  } catch {}
+  } catch {
+    // A backup that no longer fits is removed, never left behind: an old one would come back as this device's copy
+    // the next time the page opens (Video 35's frozen copy of its Stage 1, 12/16 and 12/17).
+    try {
+      localStorage.removeItem(LOCAL_RECENT_DOCS_BACKUP_KEY);
+    } catch {}
+  }
 
   // La lista completa suele no caber en localStorage (~5 MB por sitio). Una copia que acaba de no caber no se vuelve a
   // preparar durante un minuto: prepararla es serializar toda la lista, y esto se llama en cada edición y cada fusión.
