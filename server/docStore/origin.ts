@@ -23,6 +23,8 @@ export interface RequestCtx {
   deviceKey?: string;
   /** the body's copy stamp `_k` (provenance only, §2.10) */
   stamp?: unknown;
+  /** where the sending page runs (from its Origin, else the transport): the normalized echo's runtime (P2.1 L3) */
+  runtime?: { localOrigin: boolean; https: boolean };
   src?: string;
   clientBuild?: string;
   actor: string;
@@ -68,6 +70,22 @@ export function transportOf(req: { headers?: Record<string, unknown>; socket?: {
   return 'lan';
 }
 
+/**
+ * §2.10 (B7): the sending page's runtime from its Origin header (`.local` hosts and loopback count as local); without
+ * one, from the transport (a local request is the Mac's own page, the tunnel an https page).
+ */
+export function runtimeOf(originHeader: string, transport: Transport): { localOrigin: boolean; https: boolean } {
+  try {
+    if (originHeader && originHeader !== 'null') {
+      const u = new URL(originHeader);
+      const h = u.hostname.replace(/^\[|\]$/g, '');
+      const localOrigin = h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '::1' || h.endsWith('.local');
+      return { localOrigin, https: u.protocol === 'https:' };
+    }
+  } catch {}
+  return transport === 'local' ? { localOrigin: true, https: false } : { localOrigin: false, https: transport === 'tunnel' };
+}
+
 /** sha1(User-Agent) + ':' + transport (logging and the P2.3 disagreement log; never identity, §2.10). */
 export function deviceKeyOf(ua: unknown, transport: Transport): string {
   const s = typeof ua === 'string' ? ua : '';
@@ -98,6 +116,7 @@ export function buildRequestCtx(req: {
     ua,
     deviceKey: deviceKeyOf(uaHeader, transport),
     stamp: body._k,
+    runtime: runtimeOf(originHeader, transport),
     src: typeof body._src === 'string' ? body._src : undefined,
     clientBuild: typeof body._clientBuild === 'string' ? body._clientBuild : undefined,
     actor: agentName ? `agent:${agentName}` : ua === 'browser' ? 'tab' : 'agent',

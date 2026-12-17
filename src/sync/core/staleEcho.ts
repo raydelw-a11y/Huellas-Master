@@ -60,6 +60,15 @@ export interface EchoInput {
   stamp?: unknown;
   /** the normalizer id the body declares (P2.2a); absent for every body today */
   normalizerId?: string;
+  /** L3: the server's own normalizer id; the normalized echo runs only when the body's equals it */
+  serverNormalizerId?: string;
+  /**
+   * L3: the value at `path` of the sender's normalizer applied to the doc as of `rev` (the server's build, the sender's
+   * runtime); 'not-exact' when the journal cannot rebuild that path exactly; null when unknown
+   */
+  normalizedValueAt?: (path: Path, rev: number) => { value: unknown } | 'not-exact' | null;
+  /** L3, remote commands: now (ms), for the enqueue's 2-hour limit */
+  nowMs?: number;
   /** GitHub input: the remote copy; only leaves whose incoming value came from it are checked */
   remote?: unknown;
   index: EchoIndex;
@@ -75,7 +84,15 @@ export type EchoReason =
   | 'membership-reinsert'
   | 'membership-drop'
   | 'removed-edited-here'
-  | 'normalizer-mismatch';
+  | 'normalizer-mismatch'
+  /** L3: the value equals the sender's normalizer applied to the doc at its base */
+  | 'normalized-echo'
+  /** L3: a normalizer path whose base the journal cannot rebuild exactly: not judged (counted) */
+  | 'not-exact-skip'
+  /** L3: a new remote order (different commandId and newer requestedAt): logged with the status the server derives */
+  | 'command-new'
+  /** L3: an older or already known remote order re-sent: the stored order, STATUS and ACK would be kept */
+  | 'command-echo';
 
 export type KSource =
   | 'bodyRev'
@@ -97,6 +114,8 @@ export interface EchoDecision {
   matchedOriginKey?: string;
   /** hash of the incoming value ('-' = absent); values never leave the filter */
   valueHash: string;
+  /** command-new: the status the server would derive ('running', or 'failed: <why>') */
+  note?: string;
 }
 
 export interface EchoResult {
@@ -119,7 +138,73 @@ export const DROP_REASONS: ReadonlySet<EchoReason> = new Set([
   'membership-reinsert',
   'membership-drop',
   'removed-edited-here',
+  'normalized-echo',
+  'command-echo',
 ]);
+
+/** Reasons that follow `sync.serverOwned` rather than the sender's flag. */
+export const SERVER_OWNED_REASONS: ReadonlySet<EchoReason> = new Set(['server-owned', 'command-new', 'command-echo']);
+
+// -------------------------------------------------------------------------------------------------------------------
+// remote orders (§2.6 step 5, critique D5 and M9d): REMOTE_*_COMMAND_JSON
+// -------------------------------------------------------------------------------------------------------------------
+
+export const REMOTE_COMMAND_KEY = /^REMOTE_[A-Z0-9_]+_COMMAND_JSON$/;
+/** the enqueue's limit (server.ts enqueueRemoteGeminiStageFromDoc): an older order never runs */
+export const REMOTE_COMMAND_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+
+export interface ParsedCommand {
+  commandId: string;
+  requestedAt: number;
+  cmd: Record<string, unknown>;
+}
+
+/** A command JSON string (or object) with a commandId; null otherwise. Never throws. */
+export function parseCommand(raw: unknown): ParsedCommand | null {
+  let cmd: unknown = raw;
+  if (typeof raw === 'string') {
+    if (!raw.trim()) return null;
+    try {
+      cmd = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!isPlainObject(cmd)) return null;
+  const c = cmd as Record<string, unknown>;
+  const commandId = typeof c.commandId === 'string' ? c.commandId : '';
+  if (!commandId) return null;
+  const requestedAt = Number(c.requestedAt) || 0;
+  return { commandId, requestedAt, cmd: c };
+}
+
+/** The ACK key of a command key (REMOTE_X_COMMAND_JSON → REMOTE_X_ACK_ID). */
+export function ackKeyOf(commandKey: string): string {
+  return commandKey.replace(/_COMMAND_JSON$/, '_ACK_ID');
+}
+
+/**
+ * A changed REMOTE_*_COMMAND_JSON: `new` only with a different commandId AND a newer requestedAt than the stored one;
+ * anything else is an echo of an order already known. For a new order, the status the server would derive with the
+ * enqueue's own acceptance checks (a refused order gets `failed`, never `running`).
+ */
+export function classifyCommand(
+  key: string,
+  currentRaw: unknown,
+  incomingRaw: unknown,
+  opts: { nowMs: number; ackId?: unknown }
+): { kind: 'new' | 'echo'; derived?: string } | null {
+  const inc = parseCommand(incomingRaw);
+  if (!inc) return null;
+  const cur = parseCommand(currentRaw);
+  const isNew = !cur || (inc.commandId !== cur.commandId && inc.requestedAt > cur.requestedAt);
+  if (!isNew) return { kind: 'echo' };
+  let derived = 'running';
+  if (typeof opts.ackId === 'string' && opts.ackId === inc.commandId) derived = 'failed: ya procesada';
+  else if (!inc.requestedAt || opts.nowMs - inc.requestedAt > REMOTE_COMMAND_MAX_AGE_MS) derived = 'failed: más de 2 h';
+  else if (key === 'REMOTE_GEMINI_STAGE_COMMAND_JSON' && !inc.cmd.prompt) derived = 'failed: sin prompt';
+  return { kind: 'new', derived };
+}
 
 function dataOf(doc: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -229,6 +314,16 @@ function isServerOwnedPath(p: Path): boolean {
   return p[0] === 'promptConfig' && typeof p[1] === 'string' && isServerOwnedPromptKey(p[1]);
 }
 
+/** The normalized echo runs only when the body's normalizer is the server's own build (§2.10 «Same build only»). */
+function normalizerMatches(input: EchoInput): boolean {
+  return (
+    typeof input.normalizerId === 'string' &&
+    !!input.normalizerId &&
+    input.normalizerId === input.serverNormalizerId &&
+    typeof input.normalizedValueAt === 'function'
+  );
+}
+
 function containerOf(p: Path): string {
   return p.length > 1 && typeof p[0] === 'string' ? p[0] : TOP;
 }
@@ -260,6 +355,19 @@ export function checkStaleEcho(input: EchoInput): EchoResult {
     if (isServerOwnedPath(op.p)) {
       decide('server-owned');
       continue;
+    }
+    if (op.p.length === 2 && op.p[0] === 'promptConfig' && typeof op.p[1] === 'string' && REMOTE_COMMAND_KEY.test(op.p[1])) {
+      const pcCur = isPlainObject(current.promptConfig) ? (current.promptConfig as Record<string, unknown>) : {};
+      const cls = classifyCommand(op.p[1], op.pv, op.nv, { nowMs: input.nowMs ?? Date.now(), ackId: pcCur[ackKeyOf(op.p[1])] });
+      if (cls) {
+        decisions.push({
+          path: op.p,
+          reason: cls.kind === 'new' ? 'command-new' : 'command-echo',
+          valueHash,
+          ...(cls.derived ? { note: cls.derived } : {}),
+        });
+        continue;
+      }
     }
     if (isLossyArtifact(op, current, incoming)) {
       decide('lossy');
@@ -298,6 +406,15 @@ export function checkStaleEcho(input: EchoInput): EchoResult {
           /* unknown: classified without it */
         }
       }
+      if (!versions.has(valueHash) && normalizerMatches(input)) {
+        // L3: the sender's view of the element may differ from the stored one only by its normalizer (an engine tag)
+        try {
+          const n = input.normalizedValueAt!(op.p, keff);
+          if (n && n !== 'not-exact' && n.value !== undefined) versions.add(hashValue(n.value));
+        } catch {
+          /* unknown */
+        }
+      }
       decide(versions.has(valueHash) ? 'membership-drop' : 'removed-edited-here', removal);
       continue;
     }
@@ -312,7 +429,20 @@ export function checkStaleEcho(input: EchoInput): EchoResult {
       decide('raw-echo', echo);
       continue;
     }
-    if (!input.normalizerId && isNormalizerPath(op.p)) decide('normalizer-mismatch');
+    if (!isNormalizerPath(op.p)) continue;
+    if (!normalizerMatches(input)) {
+      decide('normalizer-mismatch');
+      continue;
+    }
+    // L3, the normalized echo: the sender's normalizer applied to the doc at its base gives exactly this value
+    let n: { value: unknown } | 'not-exact' | null = null;
+    try {
+      n = input.normalizedValueAt!(op.p, keff);
+    } catch {
+      n = null;
+    }
+    if (n === 'not-exact') decide('not-exact-skip');
+    else if (n && hashValue(n.value) === valueHash) decide('normalized-echo', unseen[unseen.length - 1]);
   }
   return { ...kInfo, checked, decisions };
 }

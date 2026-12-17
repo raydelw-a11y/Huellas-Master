@@ -57,7 +57,18 @@ import {
   type TempSweepTarget,
 } from './fsx';
 import { echoMode, readBootMode, SyncFlagsReader, type StoreWritesFlag, type SyncFlags } from './flags';
-import { checkStaleEcho, DROP_REASONS, kAtUpdatedAt, type EchoReason, type EchoResult, type EchoSender } from '../../src/sync/core/staleEcho';
+import {
+  checkStaleEcho,
+  DROP_REASONS,
+  kAtUpdatedAt,
+  SERVER_OWNED_REASONS,
+  type EchoReason,
+  type EchoResult,
+  type EchoSender,
+} from '../../src/sync/core/staleEcho';
+import { normalizeDocumentaryVoiceoverAudio, type NormalizeRuntime } from '../../src/sync/core/clientNormalize';
+import { segmentKey } from '../../src/sync/core/paths';
+import { normalizerId as computeNormalizerId, normalizerIdOfClientBuild } from '../../scripts/normalizerId.mjs';
 import { hashValue } from '../../src/sync/core/canonical';
 import { parseStamp } from '../../src/sync/core/copyStamp';
 import {
@@ -105,6 +116,9 @@ interface StaleEchoPlan {
   stamp?: unknown;
   origin?: Origin;
   deviceKey?: string;
+  /** L3: the sending page's runtime and the normalizer id its `_clientBuild` declares */
+  runtime?: NormalizeRuntime;
+  normalizerId?: string;
   /** the docs as they stood before the commit (references, never copies) */
   before: Map<string, { rev: number; doc: Readonly<Doc> }>;
   firstBootSeq: number;
@@ -188,6 +202,8 @@ function defaultApi(): LiveDocsApi {
 export interface LiveDocsDeps {
   /** process.cwd() */
   checkoutRoot: string;
+  /** L3: the server's normalizer id (default: computed once from checkoutRoot's sources, scripts/normalizerId.mjs) */
+  normalizerId?: () => string;
   /** HUELLAS_STORE_ROOT (test mode: HUELLAS_STORE_DIR); doc-store/, foreign/, not-saved/ live inside */
   storeRoot: string;
   trackedFile: string;
@@ -780,6 +796,10 @@ export class LiveDocs {
   };
   /** P2.1 L2: GitHub data blobs already counted by noteGithubHead (this process) */
   private readonly githubHeadsSeen = new Set<string>();
+  /** P2.1 L3: the server's normalizer id, computed at first use */
+  private serverNormalizerIdValue: string | null = null;
+  /** P2.1 L3: normalized copies of docs at a rev (LRU; never handed out, never mutated) */
+  private readonly normalizedCache = new Map<string, { doc: unknown; exact: boolean; inexact: Path[] } | null>();
 
   /** No I/O. */
   constructor(private readonly deps: LiveDocsDeps) {
@@ -1586,12 +1606,15 @@ export class LiveDocs {
           if (cur) before.set(id, { rev: cur.rev, doc: cur.doc });
         }
       }
+      const normalizerId = normalizerIdOfClientBuild(reqCtx?.clientBuild);
       return {
         sender: kind as EchoSender,
         put,
         stamp: reqCtx?.stamp,
         origin: ctx.origin,
         deviceKey: reqCtx?.deviceKey,
+        ...(reqCtx?.runtime ? { runtime: reqCtx.runtime } : {}),
+        ...(normalizerId ? { normalizerId } : {}),
         before,
         firstBootSeq: Number(store.getMeta()?.firstBootSeq) || 0,
       };
@@ -1644,7 +1667,20 @@ export class LiveDocs {
           ...(gh ? { remote: gh.remote } : {}),
           index: store.index,
           valueAt,
+          ...(plan.normalizerId
+            ? {
+                normalizerId: plan.normalizerId,
+                serverNormalizerId: this.serverNormalizerId(),
+                normalizedValueAt: (p: Path, rev: number) =>
+                  this.normalizedValueAt(store, docId, rev, p, gh ? { localOrigin: false, https: true } : plan.runtime),
+              }
+            : {}),
+          nowMs: this.now(),
         });
+        // sync.serverOwned: the server-owned and remote-order verdicts follow their own flag (L3)
+        if (echoMode(this.flagsReader.read(), 'serverOwned') === 'off') {
+          result.decisions = result.decisions.filter((d) => !SERVER_OWNED_REASONS.has(d.reason));
+        }
         // §10 item 6: an unstamped GitHub copy's rev is only the rev its page loaded; K at its updatedAt is measured too
         let alt: FilterLogLine['alt'];
         if (gh && (result.kSource === 'remoteRev-unstamped' || result.kSource === 'no-remote-rev')) {
@@ -1697,6 +1733,56 @@ export class LiveDocs {
         this.log(`[DocStore] filtro de copias viejas en ${docId}: ${errMsg(err)}`);
       }
     }
+  }
+
+  /** L3: the server's normalizer id (once per process; 'unknown' matches no body). */
+  private serverNormalizerId(): string {
+    if (this.serverNormalizerIdValue === null) {
+      try {
+        this.serverNormalizerIdValue = this.deps.normalizerId ? this.deps.normalizerId() : computeNormalizerId(this.deps.checkoutRoot);
+      } catch {
+        this.serverNormalizerIdValue = 'unknown';
+      }
+    }
+    return this.serverNormalizerIdValue;
+  }
+
+  /**
+   * L3, the normalized echo: the value at `p` of the client normalizer applied (on a deep clone, with the sender's
+   * runtime) to the doc as of `rev`. A small LRU keeps the normalized docs; a path the journal cannot rebuild exactly
+   * is 'not-exact'; a rev beyond the journal or a history too long to replay is null (unknown).
+   */
+  private normalizedValueAt(
+    store: DocStore,
+    docId: string,
+    rev: number,
+    p: Path,
+    runtime: NormalizeRuntime | undefined
+  ): { value: unknown } | 'not-exact' | null {
+    const rt = runtime ?? { localOrigin: true, https: false };
+    const key = `${docId}@${rev}@${rt.localOrigin ? 1 : 0}${rt.https ? 1 : 0}`;
+    let entry = this.normalizedCache.get(key);
+    if (entry === undefined) {
+      try {
+        const at = store.docAtRev(docId, rev, { budget: { maxLines: 5000, maxBlobBytes: 64 * 1024 * 1024 } });
+        if (!at.doc || at.beyondHorizon) entry = null;
+        else {
+          const clone = JSON.parse(JSON.stringify(at.doc));
+          entry = { doc: normalizeDocumentaryVoiceoverAudio(clone, { runtime: rt }), exact: at.exact, inexact: at.inexactPaths };
+        }
+      } catch {
+        entry = null;
+      }
+      this.normalizedCache.set(key, entry);
+      if (this.normalizedCache.size > 16) this.normalizedCache.delete(this.normalizedCache.keys().next().value as string);
+    } else {
+      // LRU: most recent last
+      this.normalizedCache.delete(key);
+      this.normalizedCache.set(key, entry);
+    }
+    if (!entry) return null;
+    if (!entry.exact && entry.inexact.some((ip) => pathsOverlap(ip, p))) return 'not-exact';
+    return { value: getLeafValue(entry.doc as any, p) };
   }
 
   /** L2: each would-drop of one write, with the value it carried and the value that would have been kept. */
@@ -2255,6 +2341,7 @@ export class LiveDocs {
       outcome: this.outcomeValue,
       storeOn: !!store,
       indexReady: !!store?.index.ready,
+      normalizerId: this.safe(() => this.serverNormalizerId(), 'unknown'),
       flags: {
         staleEcho: flagView('staleEcho'),
         staleEchoPages: flagView('staleEchoPages'),
@@ -2997,4 +3084,11 @@ export class LiveDocs {
   notSaved(): NotSavedRing {
     return this.ring;
   }
+}
+
+/** One path is a prefix of the other (segment by segment). */
+function pathsOverlap(a: Path, b: Path): boolean {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) if (segmentKey(a[i]) !== segmentKey(b[i])) return false;
+  return true;
 }
