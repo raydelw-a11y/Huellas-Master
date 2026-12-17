@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-17T16:52:12.338Z",
+    "updatedAt": "2026-12-17T16:57:05.885Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7512,15 +7512,15 @@
         "title": "Why Spain's 96% Safe Treasure Fleet Shattered in One Catastrophic Night | Full Documentary"
       },
       {
-        "option": "C",
-        "title": "Why Florida's Beaches Still Wash Up 1715 Spanish Gold and Smuggled Bullion | Full Documentary"
-      },
-      {
         "option": "D",
         "title": "Why King Philip V Ordered 11 Overloaded Treasure Ships Into Hurricane Season | Full Documentary"
+      },
+      {
+        "option": "F",
+        "title": "The Sunrise Raid on Spain's 1715 Salvage Camp That Sparked Pirate Rule | Full Documentary"
       }
     ],
-    "rev": 1797519942503
+    "rev": 1797519942504
   },
   {
     "id": "doc-1795222673241-r5vg",
