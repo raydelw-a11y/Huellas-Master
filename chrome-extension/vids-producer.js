@@ -42,12 +42,26 @@ async function huellasVidsDrain() {
       }
       const t0 = Date.now();
       // the document's address survives a failure (the next clips go to the same document)
-      const ctx = { docUrl: '' };
+      let ctx = { docUrl: '' };
       let out;
       try {
         out = await huellasVidsMakeClip(cmd, ctx);
       } catch (e) {
         out = { ok: false, error: `Vids: ${String((e && e.message) || e).slice(0, 300)}` };
+      }
+      // A step before «Generate» failed (nothing was made yet): once more at once, in the same document. The first
+      // order of a freshly opened Vids tab failed 9 times in 13 (the editor was still settling: «Vids no mostró dónde
+      // subir la imagen», «El prompt no quedó escrito»), and the Mac's own retry cost a try and a minute (12/17/2026)
+      if (!out.ok && ctx.tabId && !ctx.generated && !out.rateLimited && Date.now() - t0 < 2 * 60 * 1000) {
+        huellasDebugLog('vids:retry-before-generate', { commandId: cmd.commandId, error: String(out.error || '').slice(0, 120), freshTab: Boolean(ctx.freshTab) });
+        await sleep(5000);
+        const ctx2 = { docUrl: ctx.docUrl || '' };
+        try {
+          out = await huellasVidsMakeClip({ ...cmd, vidsDocUrl: ctx.docUrl || cmd.vidsDocUrl }, ctx2);
+        } catch (e) {
+          out = { ok: false, error: `Vids: ${String((e && e.message) || e).slice(0, 300)}` };
+        }
+        ctx = { ...ctx2, docUrl: ctx2.docUrl || ctx.docUrl };
       }
       const docUrl = out.docUrl || ctx.docUrl || '';
       const parts = out.ok && Array.isArray(out.parts) ? out.parts : null;
@@ -420,8 +434,10 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
   const deadline = Date.now() + HUELLAS_VIDS_MAX_MS;
   const step = (name, data) => huellasDebugLog(`vids:${name}`, { commandId: cmd.commandId, ...(data || {}) });
 
-  const { tabId, isNew } = await huellasVidsTab(cmd.vidsDocUrl);
+  const { tabId, isNew, created } = await huellasVidsTab(cmd.vidsDocUrl);
   step('tab', { tabId, isNew });
+  ctx.tabId = tabId;
+  ctx.freshTab = Boolean(created);
   await huellasVidsAttach(tabId);
   try {
     if (isNew) {
@@ -439,6 +455,19 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
 
     // the panel «AI video clip»
     let st = await huellasVidsWaitFor(tabId, { op: 'state' }, 30000, (v) => v && v.ready);
+    // a freshly opened tab: the editor keeps building itself for a few seconds after the page says it is loaded
+    // (its panel and its file boxes come late, and a prompt typed then was wiped)
+    if (created) {
+      const t0 = Date.now();
+      await huellasVidsWaitFor(
+        tabId,
+        { op: 'find', by: 'label', value: 'Generate an AI video clip' },
+        20000,
+        (v) => Boolean(v)
+      ).catch(() => null);
+      await sleep(4000);
+      step('settled', { ms: Date.now() - t0 });
+    }
     if (isNew) {
       await sleep(1500);
       const promo = await huellasVidsEval(tabId, huellasVidsPage, { op: 'closePromo' }).catch(() => null);
@@ -540,9 +569,19 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
     if (!add) return { ok: false, error: 'No encontré «Add image» en Vids.', docUrl };
     await huellasVidsClickAt(tabId, add.x, add.y);
     await sleep(900);
-    const docNode = await huellasVidsCdp(tabId, 'DOM.getDocument', { depth: 0 }, 8000);
-    const found = await huellasVidsCdp(tabId, 'DOM.querySelectorAll', { nodeId: docNode.root.nodeId, selector: 'input[type=file]' }, 8000);
-    const nodeIds = (found && found.nodeIds) || [];
+    // the file boxes come with the Drive / Photos / Upload card, which can be late (or a click lost): look again,
+    // and press «Add image» once more
+    let nodeIds = [];
+    for (let k = 0; k < 4 && !nodeIds.length; k++) {
+      if (k === 2) {
+        const add2 = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Add image', inPanel: true }).catch(() => null);
+        if (add2) await huellasVidsClickAt(tabId, add2.x, add2.y);
+      }
+      if (k > 0) await sleep(1500);
+      const docNode = await huellasVidsCdp(tabId, 'DOM.getDocument', { depth: 0 }, 8000);
+      const found = await huellasVidsCdp(tabId, 'DOM.querySelectorAll', { nodeId: docNode.root.nodeId, selector: 'input[type=file]' }, 8000);
+      nodeIds = (found && found.nodeIds) || [];
+    }
     if (!nodeIds.length) return { ok: false, error: 'Vids no mostró dónde subir la imagen.', docUrl };
     await huellasVidsCdp(tabId, 'DOM.setFileInputFiles', { files: [imagePath], nodeId: nodeIds[nodeIds.length - 1] }, 15000);
     st = await huellasVidsWaitFor(tabId, { op: 'state' }, 60000, (v) => v && v.preview);
@@ -592,7 +631,29 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
     await huellasVidsClickAt(tabId, boxAt.x, boxAt.y);
     await sleep(250);
     await huellasVidsCdp(tabId, 'Input.insertText', { text: prompt }, 10000);
-    st = await huellasVidsWaitFor(tabId, { op: 'state' }, 5000, (v) => v && v.boxText.length >= Math.min(prompt.length, 400) * 0.8);
+    const promptIn = (v) => v && v.boxText.length >= Math.min(prompt.length, 400) * 0.8;
+    st = await huellasVidsWaitFor(tabId, { op: 'state' }, 5000, promptIn);
+    if (!st) {
+      // the box was redrawn under the typing: empty it and type once more
+      const box2 = await huellasVidsEval(tabId, huellasVidsPage, { op: 'box' }).catch(() => null);
+      if (box2) {
+        await huellasVidsClickAt(tabId, box2.x, box2.y);
+        await sleep(300);
+        // emptied only when the typing goes to the prompt box itself: select-all elsewhere takes the document's scenes
+        const inBox = await huellasVidsEval(tabId, huellasVidsPage, { op: 'activeLabel' }).catch(() => '');
+        if (/^Add your image|describe|^Specify how/i.test(String(inBox || ''))) {
+          await huellasVidsKey(tabId, 'a', 'KeyA', 65, 4, ['selectAll']);
+          await huellasVidsKey(tabId, 'Backspace', 'Backspace', 8);
+          await sleep(200);
+        } else if (String(inBox || '') !== '') {
+          step('prompt-retype-skipped', { focus: String(inBox).slice(0, 40) });
+          return { ok: false, error: 'El prompt no quedó escrito en Vids.', docUrl };
+        }
+        await huellasVidsCdp(tabId, 'Input.insertText', { text: prompt }, 10000);
+        st = await huellasVidsWaitFor(tabId, { op: 'state' }, 6000, promptIn);
+        step('prompt-retyped', { ok: Boolean(st) });
+      }
+    }
     if (!st) return { ok: false, error: 'El prompt no quedó escrito en Vids.', docUrl };
     if (st.boxText.length < prompt.length * 0.9) step('prompt-short', { typed: st.boxText.length, sent: prompt.length });
     if (!st.genEnabled) return { ok: false, error: 'El botón «Generate» de Vids no se activó.', docUrl };
@@ -602,6 +663,7 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
     const linesBefore = new Set((await huellasVidsEval(tabId, huellasVidsPage, { op: 'lines' })) || []);
     const gen = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Generate', inPanel: true });
     if (!gen || gen.disabled) return { ok: false, error: 'El botón «Generate» de Vids no está disponible.', docUrl };
+    ctx.generated = true;
     await huellasVidsClickAt(tabId, gen.x, gen.y);
     step('generate', { seconds, promptLen: prompt.length });
 

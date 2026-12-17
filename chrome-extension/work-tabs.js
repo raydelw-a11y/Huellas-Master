@@ -292,6 +292,36 @@ async function huellasWorkWindowBounds() {
   return { place: 'default' };
 }
 
+// The work window is brought above the other apps' windows that cover it on its screen, without taking the focus: the
+// server does it with the Accessibility permission the user gave node (12/17/2026: «ni siquiera veo las pestañas de
+// trabajo»; two Finder windows covered all of S2-L). When it opens, when a new work tab opens in it, and while it works
+// at most every 5 minutes (the user may be using those Finder windows). Never over a window with Huellas Master.
+const HUELLAS_WORK_WINDOW_RAISE_GAP_MS = 5 * 60 * 1000;
+let huellasWorkWindowRaisedAt = 0;
+async function huellasRaiseWorkWindow(reason, minGapMs = 0) {
+  try {
+    const now = Date.now();
+    if (minGapMs && now - huellasWorkWindowRaisedAt < minGapMs) return;
+    const w = await huellasWorkWindowAlive();
+    if (!w || (w.state !== 'normal' && w.state !== 'maximized')) return;
+    const rect = { left: w.left, top: w.top, width: w.width, height: w.height };
+    const tabs = await chrome.tabs.query({}).catch(() => []);
+    const appWindows = new Set(tabs.filter((t) => huellasIsAppTabUrl(t.pendingUrl || t.url)).map((t) => t.windowId));
+    for (const id of appWindows) {
+      const aw = await chrome.windows.get(id).catch(() => null);
+      if (aw && aw.state !== 'minimized' && huellasRectsOverlap(rect, aw)) return;
+    }
+    huellasWorkWindowRaisedAt = now;
+    const r = await fetch('http://localhost:4200/api/extension/raise-window', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(rect),
+    });
+    const j = await r.json().catch(() => null);
+    huellasDebugLog('bg:work-window-raised', { reason, ok: Boolean(j && j.ok), error: j && j.error ? String(j.error).slice(0, 80) : '' });
+  } catch {}
+}
+
 // A new work tab (Gemini, Suno, Vids, a chat of the external questions): in the work window, opened if there is none.
 // The tab is never shown in the Huellas window and the work window never takes the focus.
 async function huellasOpenWorkTab(url) {
@@ -314,7 +344,11 @@ async function huellasOpenWorkTab(url) {
       w = found;
     }
   }
-  if (w) return chrome.tabs.create({ windowId: w.id, url, active: false });
+  if (w) {
+    const tab = await chrome.tabs.create({ windowId: w.id, url, active: false });
+    setTimeout(() => void huellasRaiseWorkWindow('new-tab'), 1500);
+    return tab;
+  }
   let done;
   huellasWorkWindowOpening = new Promise((r) => (done = r));
   try {
@@ -334,6 +368,7 @@ async function huellasOpenWorkTab(url) {
       // (the untouched chrome.windows.update: the front lock of an order must not keep the user's window behind)
       await huellasOrigWindowsUpdate(before.id, { focused: true }).catch(() => {});
     }
+    setTimeout(() => void huellasRaiseWorkWindow('opened'), 1500);
     huellasDebugLog('bg:work-window-opened', {
       windowId: win.id,
       place,
@@ -776,6 +811,10 @@ async function huellasWorkTabsSweep() {
     await huellasCloseFinishedWorkTabs(now, focusedWin).catch(() => {});
     await huellasKeepOneAppTab(now, focusedWin).catch(() => {});
     await huellasRememberWorkWindow().catch(() => {});
+    // a job going on in the work window: it comes back above covering windows now and then
+    if ([...huellasWorkTabs.values()].some((r) => r.busyAt === now)) {
+      await huellasRaiseWorkWindow('working', HUELLAS_WORK_WINDOW_RAISE_GAP_MS).catch(() => {});
+    }
   } finally {
     huellasWorkTabsSweeping = false;
   }

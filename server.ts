@@ -40098,6 +40098,67 @@ app.get('/api/extension/mac-unattended', (_req, res) => {
   res.json({ ok: true, unattended: macUnattendedCache.value });
 });
 
+// The extension's work window (Gemini, Suno, Vids on the S2-L screen) is brought above the other apps' windows that
+// cover it, WITHOUT making Chrome the app in front: the Accessibility «raise» of that one window (12/17/2026: the
+// user's two Finder windows covered S2-L and the work tabs could not be seen; the user gave node the Accessibility
+// permission for this). The window is found by its place and size, as Chrome gives them (same screen coordinates).
+let raiseWindowBusy = false;
+let raiseWindowNoPermissionLoggedAt = 0;
+app.post('/api/extension/raise-window', (req, res) => {
+  // Only the extension, on this Mac: never through the tunnel, and never from a web page (GitHub Pages or any other
+  // site open in Chrome always sends its own origin with a POST; the extension sends chrome-extension://…, a program
+  // of this Mac none). It takes four numbers and raises one Chrome window; no command or app name comes from the request.
+  const origin = String(req.headers.origin || '');
+  if (!isDirectLocalRequest(req) || (origin !== '' && !/^chrome-extension:\/\/[a-p]{32}$/.test(origin))) {
+    return res.status(403).json({ ok: false, error: 'Solo la extensión de esta Mac.' });
+  }
+  const num = (v: any) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : NaN);
+  const left = num(req.body?.left);
+  const top = num(req.body?.top);
+  const width = num(req.body?.width);
+  const height = num(req.body?.height);
+  if (![left, top, width, height].every((v) => Number.isFinite(v) && Math.abs(v) < 20000) || width < 200 || height < 200) {
+    return res.status(400).json({ ok: false, error: 'Faltan la posición y el tamaño de la ventana.' });
+  }
+  if (process.platform !== 'darwin') return res.json({ ok: false, error: 'Solo en la Mac.' });
+  if (TEST_MODE) {
+    testModeSkip('subir la ventana de trabajo');
+    return res.json({ ok: false, error: 'Modo de prueba.' });
+  }
+  if (raiseWindowBusy) return res.json({ ok: false, error: 'Ocupado.' });
+  raiseWindowBusy = true;
+  const script = `tell application "System Events"
+  set n to 0
+  repeat with p in (every process whose name is "Google Chrome" and background only is false)
+    repeat with w in (every window of p)
+      try
+        set {px, py} to position of w
+        set {sx, sy} to size of w
+        if (px - (${left})) ^ 2 < 25 and (py - (${top})) ^ 2 < 25 and (sx - (${width})) ^ 2 < 25 and (sy - (${height})) ^ 2 < 25 then
+          perform action "AXRaise" of w
+          set n to n + 1
+        end if
+      end try
+    end repeat
+  end repeat
+  return n as text
+end tell`;
+  execFile('osascript', ['-e', script], { timeout: 8000 }, (err, stdout, stderr) => {
+    raiseWindowBusy = false;
+    const raised = Number(String(stdout || '').trim()) || 0;
+    if (err) {
+      const why = String(stderr || err.message || '');
+      const noPermission = /assistive access|-25211|-1719/i.test(why);
+      if (noPermission && Date.now() - raiseWindowNoPermissionLoggedAt > 60 * 60 * 1000) {
+        raiseWindowNoPermissionLoggedAt = Date.now();
+        console.warn('[Extension] No se pudo subir la ventana de trabajo: node no tiene el permiso de Accesibilidad (Ajustes → Privacidad y seguridad → Accesibilidad).');
+      }
+      return res.json({ ok: false, raised: 0, error: noPermission ? 'sin permiso de Accesibilidad' : why.slice(0, 200) });
+    }
+    res.json({ ok: raised > 0, raised });
+  });
+});
+
 app.get('/api/extension/fingerprint', (req, res) => {
   const fp = computeChromeExtensionFingerprint();
   const now = Date.now();
