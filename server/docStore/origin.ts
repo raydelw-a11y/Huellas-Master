@@ -40,7 +40,7 @@ export interface RequestCtx {
   /** PUT /api/documentaries/:id: the body's rev, updatedAt and patch keys as sent (agent half of §2.10, J35) */
   putInfo?: PutInfo;
   /** set by the store write when an agent PUT carries values that look stale; the PUT reply adds it as `_warning` */
-  staleEchoWarning?: { staleEchoDropped: string[]; hint: string; mode: 'log' };
+  staleEchoWarning?: { staleEchoDropped: string[]; conflictIds?: string[]; hint: string; mode: 'log' | 'enforce' };
 }
 
 const als = new AsyncLocalStorage<RequestCtx>();

@@ -19,7 +19,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import type { Express, Request, Response } from 'express';
 import { formatPathArg, parsePathArg, PathSyntaxError } from '../src/sync/core/pathParse';
-import { clipSlots, type LeafOp } from '../src/sync/core/leaves';
+import { clipSlots, getLeafValue, type LeafOp } from '../src/sync/core/leaves';
+import { canonicalJson, hashValue } from '../src/sync/core/canonical';
 import { CLIPS_FIELD, isClipSelector, segmentKey, type Path } from '../src/sync/core/paths';
 import type { JournalLine, OriginKind } from './docStore/journal';
 import {
@@ -35,6 +36,7 @@ import { writeForeignCopy } from './docStore/projection';
 import { type NotSavedRingEntry } from './docsFile';
 import { fmtBytes, renderConflictsView } from './docConflictsView';
 import type { ConflictEntry, ConflictQuery } from './docStore/conflictStore';
+import { reapplyOps } from './docStore/reapply';
 
 // Kept importable from here (tests and earlier callers).
 export { foreignLabel, tailLines } from './docConflictsView';
@@ -68,6 +70,8 @@ export interface DocRoutesStore {
     opts: { paths?: Path[]; dryRun?: boolean },
     ctx: CommitCtx
   ): { ops: LeafOp[]; result?: OpsCommitResult; inexactPaths: Path[] };
+  /** P2.3 reapply: checked ops on the current doc */
+  commitDocOps?(id: string, ops: ReadonlyArray<LeafOp>, ctx: CommitCtx, opts: { mode: 'checked' | 'force'; mark?: 'restore' }): OpsCommitResult;
   proposeForeignImport(text: string, opts?: { mtimeMs?: number; docId?: string }): ForeignProposal;
   applyForeignImport(proposal: ForeignProposal, opts: { paths: Path[]; force?: boolean }, ctx: CommitCtx): Record<string, OpsCommitResult>;
   projectionText(): string;
@@ -345,6 +349,95 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       truncated: got.truncated,
       entries: got.entries.map((e) => ({ ...e, value: show(e.value), kept: show(e.kept) })),
     });
+  }));
+
+  // POST /api/docs/conflicts/:id/reapply (P2.3, design §4): a value the filter dropped (applied: false) is put back on
+  // the CURRENT doc as checked ops, origin restore. Mac only. A raw-line or order path answers 422 (use restore).
+  app.post('/api/docs/conflicts/:id/reapply', guarded('reapply', (req, res) => {
+    if (!deps.isLocal(req)) return localOnly(res);
+    const live = deps.live;
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    if (typeof live.conflicts !== 'function' || typeof store.commitDocOps !== 'function') {
+      return fail(res, 503, 'unavailable', 'Volver a aplicar no está disponible en este servidor.');
+    }
+    const cid = String(req.params.id || '');
+    if (!/^c[0-9a-z]{1,16}-[0-9a-z]{1,8}$/.test(cid)) return fail(res, 400, 'invalid-id', `Id de conflicto inválido: «${cid}»`);
+    const entry = live.conflicts({ days: 30, limit: 1_000_000 }).entries.find((e) => e.id === cid);
+    if (!entry) return fail(res, 404, 'not-found', `No hay ningún conflicto «${cid}» en los últimos 30 días.`);
+    if (entry.applied !== false) {
+      return fail(res, 409, 'already-applied', 'Ese valor se aplicó cuando llegó (el filtro solo lo anotaba): no hay nada que volver a aplicar.');
+    }
+    // keepValue: {v} inline, {absent: true} when the write lacked the leaf (a removal), {bytes, hash} past 64 KB
+    const kept = entry.value as { v?: unknown; absent?: boolean; bytes?: number } | undefined;
+    const inline = !!kept && typeof kept === 'object' && ('v' in kept || kept.absent === true);
+    if (!inline) {
+      return fail(res, 422, 'too-big', 'El valor pasaba de 64 KB y no se guardó entero: no se puede volver a aplicar desde aquí.');
+    }
+    const value = 'v' in kept! ? kept!.v : undefined;
+    const id = entry.docId;
+    if (store.tombstones.has(id)) return fail(res, 410, 'deleted', MSG_DELETED);
+    if (store.isUnavailable(id)) return fail(res, 503, 'unavailable', MSG_UNAVAILABLE);
+    const current = store.peek(id);
+    if (!current) return fail(res, 404, 'not-found', MSG_NOT_FOUND);
+    applyWritesFlag();
+    if (store.writesPaused) return fail(res, 503, 'paused', MSG_PAUSED);
+    const plan = reapplyOps(current as Record<string, unknown>, entry.p, value);
+    if ('why' in plan) {
+      if (plan.why === 'unsupported') {
+        return fail(res, 422, 'unsupported-path', `«${entry.path}» (una línea del guion o un orden) no se puede volver a aplicar así: usa restore.`);
+      }
+      const why = plan.why === 'gone' ? 'el elemento ya no está' : plan.why === 'exists' ? 'ya hay un elemento ahí' : 'no encaja';
+      return fail(res, 409, 'conflict', `«${entry.path}» ya no se puede aplicar sobre el documental actual (${why}).`);
+    }
+    const rev = () => store.getDoc(id)?.rev;
+    if (!plan.ops.length) {
+      res.json({ ok: true, status: 'noop', rev: rev(), docId: id, path: entry.path });
+      return;
+    }
+    // The value kept at the drop must still be there: a later change of the same path is not overwritten unless forced
+    const before = entry.kept as { v?: unknown; absent?: boolean; hash?: string } | undefined;
+    const now = getLeafValue(current as Record<string, unknown>, entry.p);
+    const unchanged =
+      !before || typeof before !== 'object'
+        ? true
+        : 'v' in before
+          ? canonicalJson(now) === canonicalJson(before.v)
+          : before.absent === true
+            ? now === undefined
+            : typeof before.hash === 'string' && before.hash
+              ? hashValue(now) === before.hash
+              : true;
+    if (!unchanged && !isTrue(bodyOf(req).force)) {
+      return fail(res, 409, 'changed-since', `«${entry.path}» cambió después de dejarse fuera ese valor; para aplicarlo igualmente manda force: true (npm run docs -- reapply ${cid} --force).`);
+    }
+    const ctx = ctxFor('restore');
+    let result: OpsCommitResult;
+    try {
+      result = store.commitDocOps(id, plan.ops, ctx, { mode: 'checked', mark: 'restore' });
+    } catch (err) {
+      if (isStoreUnavailable(err)) return fail(res, 503, 'not-saved', `${MSG_NOT_SAVED} (${messageOf(err)})`);
+      throw err;
+    }
+    switch (result.status) {
+      case 'applied':
+        afterDirectCommit(result, ctx);
+        res.json({ ok: true, ...compactResult(result), docId: id, path: entry.path, ops: plan.ops.map(compactOp) });
+        return;
+      case 'noop':
+        res.json({ ok: true, status: 'noop', rev: result.rev ?? rev(), docId: id, path: entry.path });
+        return;
+      case 'rejected':
+        return fail(res, 409, 'conflict', 'Conflicto: el documental cambió mientras se aplicaba; nada se aplicó.', compactResult(result));
+      case 'deleted':
+        return fail(res, 410, 'deleted', MSG_DELETED);
+      case 'unavailable':
+        return fail(res, 503, 'unavailable', MSG_UNAVAILABLE);
+      case 'not-saved':
+        return store.writesPaused ? fail(res, 503, 'paused', MSG_PAUSED) : fail(res, 503, 'not-saved', MSG_NOT_SAVED);
+      default:
+        return fail(res, 500, 'internal', `Resultado inesperado: ${String(result.status)}`);
+    }
   }));
 
   // POST /api/docs/not-saved (P2.2b): a tab reports a change it did not save (typed on the stand-in shown while the

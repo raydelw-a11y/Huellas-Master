@@ -289,6 +289,7 @@ test('Gate 3: literal paths on a parameter named app, in the order of §23.4', (
     'get /api/docs/conflicts/view',
     'get /api/docs/diagnostics',
     'get /api/docs/conflicts',
+    'post /api/docs/conflicts/:id/reapply',
     'post /api/docs/not-saved',
     'get /api/docs/:id',
     'get /api/docs/:id/history',
@@ -1087,4 +1088,68 @@ test('P2.2b: POST /api/docs/not-saved keeps a tab\'s unsaved change through Live
   const odd = await env.req('POST', '/api/docs/not-saved', { reason: 'a b c', patch: 1 });
   assert.equal(odd.status, 200);
   assert.equal(got[1].reason, 'client-unsaved');
+});
+
+
+test('P2.3 reapply: a dropped value goes back on the current doc as checked ops (restore origin); applied entries, line paths and unknown ids are refused; a second call is a no-op', async (t) => {
+  const env = await makeEnv();
+  t.after(env.close);
+  const live = env.deps.live as DocRoutesLive;
+  const entry = (over: Record<string, unknown>) =>
+    ({
+      v: 1,
+      id: 'cabc123-1',
+      at: '2026-12-17T12:00:00.000Z',
+      docId: 'doc-a',
+      path: 'promptConfig/TEMA_VIDEO',
+      p: ['promptConfig', 'TEMA_VIDEO'],
+      reason: 'raw-echo',
+      mode: 'enforce',
+      applied: false,
+      sender: { kind: 'tab' },
+      curRev: 1,
+      k: 1,
+      kSource: 'bodyRev',
+      value: { v: 'tema de la pestaña' },
+      kept: { v: 'tema' },
+      ...over,
+    }) as any;
+  let list: any[] = [entry({})];
+  live.conflicts = () => ({ entries: list, truncated: false });
+  assert.equal((await env.req('POST', '/api/docs/conflicts/no-valido/reapply')).status, 400);
+  assert.equal((await env.req('POST', '/api/docs/conflicts/czz-9/reapply')).status, 404);
+  const r = await env.req('POST', '/api/docs/conflicts/cabc123-1/reapply');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.status, 'applied');
+  assert.equal((env.store.peek('doc-a') as any).promptConfig.TEMA_VIDEO, 'tema de la pestaña');
+  assert.equal(env.calls.after.length, 1, 'a push is scheduled like a restore');
+  assert.equal(env.calls.after[0].ctx.origin.kind, 'restore');
+  const again = await env.req('POST', '/api/docs/conflicts/cabc123-1/reapply');
+  assert.equal(again.body.status, 'noop');
+  // a whole clip that the filter kept out comes back at the end
+  list = [entry({ id: 'cabc123-2', path: 'clips/3', p: ['clips', { n: 3 }], reason: 'membership-drop', value: { v: { id: 'c3', clipNumber: 3, videoPrompt: 'v3' } }, kept: { absent: true } })];
+  const clip = await env.req('POST', '/api/docs/conflicts/cabc123-2/reapply');
+  assert.equal(clip.status, 200, JSON.stringify(clip.body));
+  assert.deepEqual((env.store.peek('doc-a') as any).clips.map((c: any) => c.id), ['c1', 'c2', 'c3']);
+  list = [entry({ id: 'cabc123-3', applied: undefined, mode: 'log' })];
+  assert.equal((await env.req('POST', '/api/docs/conflicts/cabc123-3/reapply')).status, 409, 'applied in log mode');
+  list = [entry({ id: 'cabc123-4', path: 'rawClipsText/1', p: ['rawClipsText', { line: 'clip:1' }] })];
+  assert.equal((await env.req('POST', '/api/docs/conflicts/cabc123-4/reapply')).status, 422, 'a raw line: use restore');
+  list = [entry({ id: 'cabc123-5', value: { bytes: 70000, hash: 'x' } })];
+  assert.equal((await env.req('POST', '/api/docs/conflicts/cabc123-5/reapply')).status, 422, 'a value too big to have been kept');
+  assert.equal((await env.req('POST', '/api/docs/conflicts/cabc123-1/reapply', {}, TUNNEL)).status, 403, 'Mac only');
+  // an absent value (the write lacked the clip): reapply removes it
+  list = [entry({ id: 'cabc123-6', path: 'clips/3', p: ['clips', { n: 3 }], reason: 'membership-reinsert', value: { absent: true }, kept: { v: { id: 'c3', clipNumber: 3, videoPrompt: 'v3' } } })];
+  const gone = await env.req('POST', '/api/docs/conflicts/cabc123-6/reapply');
+  assert.equal(gone.status, 200, JSON.stringify(gone.body));
+  assert.deepEqual((env.store.peek('doc-a') as any).clips.map((c: any) => c.id), ['c1', 'c2']);
+  // the path changed after the drop: refused unless forced
+  list = [entry({ id: 'cabc123-7', path: 'topic', p: ['topic'], value: { v: 'Tema viejo' }, kept: { v: 'Tema que ya no está' } })];
+  const changed = await env.req('POST', '/api/docs/conflicts/cabc123-7/reapply');
+  assert.equal(changed.status, 409);
+  assert.equal(changed.body.error, 'changed-since');
+  assert.equal((env.store.peek('doc-a') as any).topic, 'Roma');
+  const forced = await env.req('POST', '/api/docs/conflicts/cabc123-7/reapply', { force: true });
+  assert.equal(forced.status, 200, JSON.stringify(forced.body));
+  assert.equal((env.store.peek('doc-a') as any).topic, 'Tema viejo');
 });

@@ -2817,6 +2817,47 @@ async function scStaleEcho(ctx) {
 }
 
 /**
+ * P2.3 R2 in enforce (design/p2.3-design.md): the same stale tab write with `sync.staleEcho: 'enforce'` (read per
+ * write, no restart): the tab's topic applies, the agent's TEMA_VIDEO stays, the reply lists the drop with its conflict
+ * id, and `reapply` puts the tab's value back on the current doc.
+ */
+async function scStaleEchoEnforce(ctx) {
+  const { ids } = ctx;
+  await ctx.start({ mode: 'on' });
+  await ctx.waitFor(async () => (await ctx.ds()).indexReady === true, { timeoutMs: 60000, what: 'el índice del diario listo' });
+  ctx.writeConfig({ docStore: 'on', storeWrites: 'on', githubPush: true, staleEcho: 'enforce' });
+  const before = (await ctx.getDoc(ids.a)).json || {};
+  const k = await ctx.revOf(ids.a);
+  ctx.expect(typeof k === 'number', 'sin rev del documental');
+  const pc = before.promptConfig || {};
+  await ctx.putOk(ids.a, { promptConfig: { ...pc, TEMA_VIDEO: 'Valor del agente' } }, { ua: 'agent' });
+  const r = await ctx.putOk(
+    ids.a,
+    { promptConfig: { ...pc }, topic: 'Tema de la pestaña vieja', rev: k },
+    { patchKeys: ['topic', 'promptConfig'] }
+  );
+  ctx.expectEq(r.status, 200, 'PUT de la pestaña');
+  const after = (await ctx.getDoc(ids.a)).json || {};
+  ctx.expectEq(after.topic, 'Tema de la pestaña vieja', 'el tema de la pestaña se aplica');
+  ctx.expectEq(after.promptConfig?.TEMA_VIDEO, 'Valor del agente', 'enforce: el valor viejo no se aplica');
+  const w = r.json?._warning || {};
+  ctx.expectEq(w.mode, 'enforce', '_warning.mode');
+  ctx.expect(JSON.stringify(w.staleEchoDropped || []).includes('TEMA_VIDEO'), `_warning sin TEMA_VIDEO: ${truncate(JSON.stringify(w))}`);
+  const cid = (w.conflictIds || [])[0];
+  ctx.expect(typeof cid === 'string', `_warning sin conflictIds: ${truncate(JSON.stringify(w))}`);
+  const diag = await ctx.http('GET', '/api/docs/diagnostics?days=1', { ua: 'agent' });
+  ctx.expectEq(diag.json?.flags?.staleEcho?.effective, 'enforce', 'staleEcho en enforce');
+  const re = await ctx.http('POST', `/api/docs/conflicts/${enc(cid)}/reapply`, { ua: 'agent', body: {} });
+  ctx.expectEq(re.status, 200, `reapply: ${truncate(re.text)}`);
+  const back = (await ctx.getDoc(ids.a)).json || {};
+  ctx.expectEq(back.promptConfig?.TEMA_VIDEO, pc.TEMA_VIDEO, 'reapply: vuelve el valor de la pestaña');
+  ctx.expectEq(back.topic, 'Tema de la pestaña vieja', 'reapply no toca el resto');
+  ctx.writeConfig({ docStore: 'on', storeWrites: 'on', githubPush: true });
+  await ctx.waitPushIdle();
+  await ctx.stop();
+}
+
+/**
  * G04: whether the server's 4.5 s tick pulled the head whose data blob is `blob`, from the fake's log since the
  * Contents API started reporting an unknown sha: a Contents read, a GET of that blob, then the next Contents read (the
  * tick that pulled has ended, its merge written). Push activity (POST, PATCH) before that makes the blob read
@@ -3313,6 +3354,8 @@ const SCENARIOS = [
   // §20 step 6: meaningful on a real copy only, so it runs by default only with --data
   // P2.1 L1: the stale-echo filter in log mode (R2)
   { n: 24, name: 'stale-echo', mode: 'on', title: 'P2.1 R2: eco viejo de una pestaña (modo registro)', run: scStaleEcho },
+  // P2.3: the same in enforce, with reapply
+  { n: 25, name: 'stale-echo-enforce', mode: 'on', title: 'P2.3 R2: eco viejo de una pestaña (enforce) y reapply', run: scStaleEchoEnforce },
   { n: 20, name: 'r140', mode: 'on', title: 'R140: 50 PUT, mediana y p95', run: scR140, withDataOnly: true },
 ];
 

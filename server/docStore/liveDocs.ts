@@ -23,7 +23,7 @@ import type { DocTombstones } from '../docTombstones';
 import type { DocBackups } from '../docBackups';
 import type { NotSavedRing, NotSavedRingEntry, NotSavedWrite } from '../docsFile';
 import { getLeafValue, isPlainObject } from '../../src/sync/core/leaves';
-import { pathLabel, type Path } from '../../src/sync/core/paths';
+import { pathKey, pathLabel, type Path } from '../../src/sync/core/paths';
 import {
   BASE,
   DocStore,
@@ -41,6 +41,7 @@ import {
   type StoreMeta,
   type StoreOptions,
   type TrackedFileInfo,
+  stripForStore,
 } from './store';
 import * as storeModule from './store';
 import { acquireOwnerLock, releaseOwnerLock, type OwnerInfo, type OwnerLockResult, type OwnerProbes } from './owner';
@@ -60,12 +61,17 @@ import { echoMode, readBootMode, SyncFlagsReader, type StoreWritesFlag, type Syn
 import {
   checkStaleEcho,
   DROP_REASONS,
+  isEnforced,
   kAtUpdatedAt,
+  keepCurrentAt,
   SERVER_OWNED_REASONS,
+  type DecisionFlag,
+  type EchoDecision,
   type EchoReason,
   type EchoResult,
   type EchoSender,
 } from '../../src/sync/core/staleEcho';
+import { sameDoc } from '../../src/sync/core/apply';
 import { normalizeDocumentaryVoiceoverAudio, type NormalizeRuntime } from '../../src/sync/core/clientNormalize';
 import { segmentKey } from '../../src/sync/core/paths';
 import { normalizerId as computeNormalizerId, normalizerIdOfClientBuild } from '../../scripts/normalizerId.mjs';
@@ -104,8 +110,28 @@ export type DocsOutcome =
 
 /** P2.1 L2: the remote copies a GitHub merge read, by doc id (each doc's base for the stale-echo check). */
 export type GithubCopies = Map<string, { remote: Readonly<Record<string, unknown>>; rev: unknown; stamp: unknown }>;
+type GithubCopy = GithubCopies extends Map<string, infer V> ? V : never;
+
+/** P2.3: the reply's hint when a PUT lost values to the filter in enforce mode. */
+export const STALE_ECHO_ENFORCED_HINT =
+  'Estos valores venían de una copia vieja del documental y no se aplicaron (se guardaron en la lista de conflictos). ' +
+  'Vuelve a leer el documental, con su rev, y repite el cambio; o vuelve a aplicarlo con npm run docs -- reapply <id>.';
 
 export type WriteCtx = CommitCtx & { githubMerge?: true; github?: GithubCopies };
+
+/** P2.1/P2.3: one judged doc of a write (LiveDocs.staleEchoJudge), and the decisions enforced on it. */
+interface EchoJudged {
+  docId: string;
+  pre: { rev: number; doc: Readonly<Doc> };
+  doc: any;
+  gh?: GithubCopy;
+  result: EchoResult;
+  alt?: FilterLogLine['alt'];
+  ms: number;
+  enforced: EchoDecision[];
+  /** the conflict ids of the enforced decisions, in order (written before the commit) */
+  enforcedIds: string[];
+}
 
 /** P2.1: what the stale-echo check needs from before a write's commit (LiveDocs.staleEchoPlan). */
 interface StaleEchoPlan {
@@ -777,6 +803,8 @@ export class LiveDocs {
       maxMs: 0,
       /** would-drops written to the conflict store (with their values) */
       kept: 0,
+      /** P2.3: values dropped for real (a flag in enforce) */
+      enforced: 0,
       /** rev-less agent writes checked, per actor (reviewed in P2.3; 428 from P3) */
       revLessAgents: {} as Record<string, number>,
       /** P2.2a: containers new bundles saved from another documentary's closure, per key (crossDocDrop, log) */
@@ -1514,8 +1542,14 @@ export class LiveDocs {
       // 5. Commit (the agent half of §2.10 is logged first).
       this.agentEcho(store, incoming, ctx);
       const echoPlan = this.staleEchoPlan(store, ctx);
-      const res = store.commitLegacyList(incoming, ctx);
-      this.staleEchoRun(store, echoPlan, incoming, res.changed);
+      // P2.3: with a flag of this sender in enforce, the check runs before the commit and keeps the current values
+      // at the paths it drops (design/p2.3-design.md §2); otherwise after the commit, on the changed docs, as in P2.1
+      const enforceFlags = echoPlan ? this.echoEnforcing(echoPlan) : null;
+      const early = echoPlan && enforceFlags ? this.staleEchoJudge(store, echoPlan, incoming, null) : null;
+      const toCommit = echoPlan && enforceFlags && early ? this.staleEchoEnforce(echoPlan, enforceFlags, early, incoming) : incoming;
+      const res = store.commitLegacyList(toCommit, ctx);
+      const judged = early ?? (echoPlan ? this.staleEchoJudge(store, echoPlan, incoming, res.changed) : null);
+      if (echoPlan && judged?.length) this.staleEchoRecord(echoPlan, judged, res.changed);
       const committed = res.changed.length + res.created.length;
       if (committed) {
         this.counters.commits++;
@@ -1628,22 +1662,29 @@ export class LiveDocs {
   }
 
   /**
-   * P2.1, log mode: the decisions for each changed doc go to filter-log/, and each would-drop with its values to the
-   * conflict store (L2); nothing in the write changes.
+   * P2.1/P2.3: which docs of a write the filter judges. After the commit (no governing flag in enforce): the changed
+   * docs, as in P2.1. Before the commit (enforce): the PUT's doc, the GitHub copies' docs, or every doc of the write,
+   * each only when its incoming copy differs from the stored one.
    */
-  private staleEchoRun(
+  private staleEchoJudge(
     store: DocStore,
-    plan: StaleEchoPlan | null,
+    plan: StaleEchoPlan,
     incoming: any[],
-    changed: ReadonlyArray<{ docId: string }>
-  ) {
-    if (!plan || !changed.length) return;
+    changed: ReadonlyArray<{ docId: string }> | null
+  ): EchoJudged[] {
     const c = this.counters.staleEcho;
+    let ids: string[];
+    if (changed) ids = changed.map((x) => x.docId);
+    else if (plan.put?.docId) ids = [plan.put.docId];
+    else if (plan.github) ids = [...plan.github.keys()];
+    else ids = incoming.map((d) => d?.id).filter((id): id is string => typeof id === 'string');
+    if (!ids.length) return [];
     if (!store.index.ready) {
-      c.skipped += changed.length;
-      return;
+      c.skipped += ids.length;
+      return [];
     }
-    for (const { docId } of changed) {
+    const out: EchoJudged[] = [];
+    for (const docId of ids) {
       const pre = plan.before.get(docId);
       if (!pre) continue;
       if (plan.put?.docId && plan.put.docId !== docId) continue;
@@ -1651,6 +1692,7 @@ export class LiveDocs {
       if (!doc) continue;
       const gh = plan.github?.get(docId);
       if (plan.github && !gh) continue;
+      if (!changed && sameDoc(pre.doc, stripForStore(doc))) continue;
       const t0 = performance.now();
       try {
         const valueAt = (p: Path, rev: number) => getLeafValue(store.docAtRev(docId, rev, { paths: [p] }).doc as any, p);
@@ -1705,7 +1747,75 @@ export class LiveDocs {
             c.github.altDrops += r2.decisions.filter((d) => DROP_REASONS.has(d.reason)).length;
           }
         }
-        const ms = performance.now() - t0;
+        out.push({ docId, pre, doc, gh, result, alt, ms: performance.now() - t0, enforced: [], enforcedIds: [] });
+      } catch (err) {
+        c.errors++;
+        this.log(`[DocStore] filtro de copias viejas en ${docId}: ${errMsg(err)}`);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * P2.3: the flags of this write when a flag that governs this sender's decisions is in enforce (the check then runs
+   * before the commit), else null. One read per write: the same snapshot decides what is enforced.
+   */
+  private echoEnforcing(plan: StaleEchoPlan): SyncFlags | null {
+    const flags = this.flagsReader.read();
+    const own = plan.sender === 'github-pages' ? 'staleEchoPages' : 'staleEcho';
+    return echoMode(flags, own) === 'enforce' || echoMode(flags, 'serverOwned') === 'enforce' ? flags : null;
+  }
+
+  /**
+   * P2.3: the write's list with the current value kept at every enforced path (design §2). Returns the same array when
+   * nothing is enforced.
+   */
+  private staleEchoEnforce(plan: StaleEchoPlan, flags: SyncFlags, judged: EchoJudged[], incoming: any[]): any[] {
+    const modeOf = (f: DecisionFlag) => echoMode(flags, f);
+    const sender = this.echoSender(plan);
+    let out = incoming;
+    for (const j of judged) {
+      try {
+        const wanted = j.result.decisions.filter((d) => isEnforced(d, plan.sender, modeOf));
+        if (!wanted.length) continue;
+        // The dropped values go to the conflict store first: a value that could not be kept is not dropped
+        j.enforcedIds = this.keepConflicts(j.docId, j.pre, j.doc, j.result, wanted, sender, 'enforce');
+        const enforced = wanted.slice(0, j.enforcedIds.length);
+        if (!enforced.length) continue;
+        const r = keepCurrentAt(j.pre.doc as any, j.doc, enforced.map((d) => d.path));
+        if (r.skipped) {
+          // A kept change that no longer applies without the dropped ones: the write goes in as it came (log only)
+          this.log(`[DocStore] filtro: ${r.skipped} cambio(s) no se pudieron rehacer en ${j.docId}; se aplica la escritura entera`);
+          this.counters.staleEcho.errors++;
+          continue;
+        }
+        j.enforced = enforced;
+        if (out === incoming) out = incoming.slice();
+        const i = out.findIndex((d) => d?.id === j.docId);
+        if (i >= 0) out[i] = r.doc;
+      } catch (err) {
+        j.enforced = [];
+        this.counters.staleEcho.errors++;
+        this.log(`[DocStore] filtro (enforce) en ${j.docId}: ${errMsg(err)}; se aplica la escritura entera`);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * P2.1/P2.3: the decisions of each judged doc go to filter-log/, and each drop with its values to the conflict store
+   * (applied in log mode, `applied: false` when enforced). A doc whose changes were all dropped is recorded although the
+   * commit did not change it.
+   */
+  private staleEchoRecord(plan: StaleEchoPlan, judged: EchoJudged[], changed: ReadonlyArray<{ docId: string }>) {
+    const c = this.counters.staleEcho;
+    const changedIds = new Set(changed.map((x) => x.docId));
+    const warned: string[] = [];
+    const warnedIds: string[] = [];
+    for (const j of judged) {
+      if (!changedIds.has(j.docId) && !j.enforced.length) continue;
+      const { docId, pre, doc, gh, result, alt, ms } = j;
+      try {
         c.checked++;
         c.lastMs = Math.round(ms * 10) / 10;
         if (ms > c.maxMs) c.maxMs = c.lastMs;
@@ -1721,22 +1831,46 @@ export class LiveDocs {
         const altCount = alt ? Object.values(alt.counts).reduce((a, n) => a + (n || 0), 0) : 0;
         if (!result.decisions.length && !altCount) continue;
         for (const d of result.decisions) c.byReason[d.reason] = (c.byReason[d.reason] || 0) + 1;
-        const sender = {
-          kind: plan.sender,
-          ...(plan.origin?.actor ? { actor: plan.origin.actor } : {}),
-          ...(plan.deviceKey ? { deviceKey: plan.deviceKey } : {}),
-          ...(plan.origin?.route ? { route: plan.origin.route } : {}),
-          ...(plan.origin?.commit ? { commit: plan.origin.commit } : {}),
-        };
-        const kept = this.keepConflicts(docId, pre, doc, result, sender);
+        c.enforced += j.enforced.length;
+        const sender = this.echoSender(plan);
+        const enforcedKeys = new Set(j.enforced.map((d) => pathKey(d.path)));
+        const logged = result.decisions.filter((d) => DROP_REASONS.has(d.reason) && !enforcedKeys.has(pathKey(d.path)));
+        const keptIds = this.keepConflicts(docId, pre, doc, result, logged, sender, 'log');
+        const kept = { n: keptIds.length + (j.enforced.length ? j.enforcedIds.length : 0) };
         const ok = appendFilterLog(
           this.storeDir,
-          filterLogLine({ at: this.now(), docId, curRev: pre.rev, mode: 'log', sender, result, ms, alt, kept })
+          filterLogLine({
+            at: this.now(),
+            docId,
+            curRev: pre.rev,
+            mode: enforcedKeys.size ? 'enforce' : 'log',
+            sender,
+            result,
+            ms,
+            alt,
+            kept: kept.n,
+            ...(enforcedKeys.size ? { enforced: enforcedKeys } : {}),
+          })
         );
         if (ok) c.logged++;
+        if (j.enforced.length && plan.sender !== 'github-pages') {
+          for (const d of j.enforced) warned.push(pathLabel(d.path));
+          warnedIds.push(...j.enforcedIds.slice(0, j.enforced.length));
+        }
       } catch (err) {
         c.errors++;
         this.log(`[DocStore] filtro de copias viejas en ${docId}: ${errMsg(err)}`);
+      }
+    }
+    if (warned.length) {
+      const reqCtx = this.deps.currentCtx();
+      if (reqCtx) {
+        reqCtx.staleEchoWarning = {
+          staleEchoDropped: warned,
+          ...(warnedIds.length ? { conflictIds: warnedIds } : {}),
+          hint: STALE_ECHO_ENFORCED_HINT,
+          mode: 'enforce',
+        };
       }
     }
   }
@@ -1792,15 +1926,20 @@ export class LiveDocs {
   }
 
   /** L2: each would-drop of one write, with the value it carried and the value that would have been kept. */
+  /**
+   * Drop decisions to the conflict store with their values: `log` (applied) after the commit, `enforce` (applied: false)
+   * before it. Returns the ids actually written, in order (the per-write and per-day caps may write fewer).
+   */
   private keepConflicts(
     docId: string,
     pre: { rev: number; doc: Readonly<Doc> },
     doc: any,
     result: EchoResult,
-    sender: ConflictEntry['sender']
-  ): number {
-    const drops = result.decisions.filter((d) => DROP_REASONS.has(d.reason));
-    if (!drops.length) return 0;
+    drops: ReadonlyArray<EchoDecision>,
+    sender: ConflictEntry['sender'],
+    mode: 'log' | 'enforce'
+  ): string[] {
+    if (!drops.length) return [];
     const at = this.now();
     const entries = drops.map((d) =>
       conflictEntry({
@@ -1808,7 +1947,8 @@ export class LiveDocs {
         docId,
         p: d.path,
         reason: d.reason,
-        mode: 'log',
+        mode,
+        ...(mode === 'enforce' ? { applied: false } : {}),
         sender,
         curRev: pre.rev,
         k: result.k,
@@ -1821,7 +1961,17 @@ export class LiveDocs {
     );
     const n = appendConflicts(this.storeDir, entries, at);
     this.counters.staleEcho.kept += n;
-    return n;
+    return entries.slice(0, n).map((e) => e.id);
+  }
+
+  private echoSender(plan: StaleEchoPlan): ConflictEntry['sender'] {
+    return {
+      kind: plan.sender,
+      ...(plan.origin?.actor ? { actor: plan.origin.actor } : {}),
+      ...(plan.deviceKey ? { deviceKey: plan.deviceKey } : {}),
+      ...(plan.origin?.route ? { route: plan.origin.route } : {}),
+      ...(plan.origin?.commit ? { commit: plan.origin.commit } : {}),
+    };
   }
 
   /** §16: an agent PUT's would-drops are logged and returned in the reply's _warning; nothing is dropped. */

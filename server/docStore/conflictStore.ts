@@ -51,6 +51,8 @@ export interface ConflictEntry {
   value: KeptValue;
   /** the value the filter would have kept (the stored value before the write) */
   kept: KeptValue;
+  /** P2.3: false when the filter dropped the value (a flag in enforce); absent = applied (log mode) */
+  applied?: boolean;
 }
 
 export function keepValue(v: unknown): KeptValue {
