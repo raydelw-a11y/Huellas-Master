@@ -2748,6 +2748,49 @@ async function scAgentEcho(ctx) {
 }
 
 /**
+ * P2.1 R2 (design §7, L1): a tab that read rev K re-sends a promptConfig value an agent changed after K. In log mode
+ * the tab's write applies as today, and the filter log (doc-store/filter-log/YYYY-MM-DD.jsonl) lists the leaf as a
+ * raw echo, with no values. Mandatory before every P2.1 kickstart.
+ */
+async function scStaleEcho(ctx) {
+  const { ids, paths } = ctx;
+  await ctx.start({ mode: 'on' });
+  await ctx.waitFor(async () => (await ctx.ds()).indexReady === true, { timeoutMs: 60000, what: 'el índice del diario listo' });
+  const before = (await ctx.getDoc(ids.a)).json || {};
+  const k = await ctx.revOf(ids.a);
+  ctx.expect(typeof k === 'number', 'sin rev del documental');
+  const pc = before.promptConfig || {};
+  await ctx.putOk(ids.a, { promptConfig: { ...pc, TEMA_VIDEO: 'Valor del agente' } }, { ua: 'agent' });
+  const r = await ctx.putOk(
+    ids.a,
+    { promptConfig: { ...pc }, topic: 'Tema de la pestaña vieja', rev: k },
+    { patchKeys: ['topic', 'promptConfig'] }
+  );
+  ctx.expectEq(r.status, 200, 'PUT de la pestaña');
+  const after = (await ctx.getDoc(ids.a)).json || {};
+  ctx.expectEq(after.topic, 'Tema de la pestaña vieja', 'el tema de la pestaña se aplica');
+  ctx.expectEq(after.promptConfig?.TEMA_VIDEO, pc.TEMA_VIDEO, 'modo registro: el valor viejo se aplica como hoy');
+  const logDir = path.join(paths.docStore, 'filter-log');
+  const rows = listFiles(logDir)
+    .filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(path.basename(f)))
+    .flatMap((f) => (readText(path.join(logDir, f)) || '').split('\n'))
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+  const tabRow = rows.find((x) => x.docId === ids.a && x.sender?.kind === 'tab');
+  ctx.expect(!!tabRow, `falta la línea de la pestaña en filter-log: ${truncate(JSON.stringify(rows))}`);
+  ctx.expectEq(tabRow?.k, k, 'K de la pestaña');
+  ctx.expect(
+    (tabRow?.decisions || []).some((d) => d.reason === 'raw-echo' && String(d.path).includes('TEMA_VIDEO')),
+    `TEMA_VIDEO no figura como eco: ${truncate(JSON.stringify(tabRow?.decisions))}`
+  );
+  ctx.expect(!JSON.stringify(rows).includes('Valor del agente'), 'el registro no guarda valores');
+  const counters = (await ctx.ds()).counters?.staleEcho || {};
+  ctx.expect((counters.byReason?.['raw-echo'] || 0) >= 1, `contadores sin raw-echo: ${truncate(JSON.stringify(counters))}`);
+  await ctx.waitPushIdle();
+  await ctx.stop();
+}
+
+/**
  * G04: whether the server's 4.5 s tick pulled the head whose data blob is `blob`, from the fake's log since the
  * Contents API started reporting an unknown sha: a Contents read, a GET of that blob, then the next Contents read (the
  * tick that pulled has ended, its merge written). Push activity (POST, PATCH) before that makes the blob read
@@ -3239,6 +3282,8 @@ const SCENARIOS = [
   { n: 23, name: 'push-retry', mode: 'on', title: 'reintento de una subida fallida', run: (c) => scPushRetry(c, 'on') },
   { n: 23, name: 'push-retry-compare', mode: 'compare', title: 'reintento de una subida fallida en compare', run: (c) => scPushRetry(c, 'compare') },
   // §20 step 6: meaningful on a real copy only, so it runs by default only with --data
+  // P2.1 L1: the stale-echo filter in log mode (R2)
+  { n: 24, name: 'stale-echo', mode: 'on', title: 'P2.1 R2: eco viejo de una pestaña (modo registro)', run: scStaleEcho },
   { n: 20, name: 'r140', mode: 'on', title: 'R140: 50 PUT, mediana y p95', run: scR140, withDataOnly: true },
 ];
 
