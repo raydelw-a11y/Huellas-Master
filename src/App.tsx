@@ -5794,7 +5794,17 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     return holds ? (cur as DocumentaryProject) : { ...d, ...patch };
   };
 
-  /** P2.2b: a change dropped because it was made on the stand-in of a documentary that was still loading. */
+  /**
+   * P2.2b: a change dropped because it was made on the stand-in of a documentary that was still loading. Changes made in
+   * a row are gathered (the newest value of each key) and posted once, 2 s after the last one.
+   */
+  const standInReportRef = useRef<{
+    timer: ReturnType<typeof setTimeout> | null;
+    openDocId: string;
+    standInId: string;
+    sources: Set<string>;
+    patch: Record<string, unknown>;
+  } | null>(null);
   const reportStandInChange = (
     openDocId: string,
     standInId: string,
@@ -5806,20 +5816,36 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     );
     setNotSavedNotice('No se guardó un cambio hecho mientras cargaba el documental.');
     if (isCloudMode) return;
-    try {
-      fetch('/api/docs/not-saved', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          docId: standInId,
-          openDocId,
-          reason: 'stand-in',
-          source: source || 'update',
-          patchKeys: Object.keys(patch || {}),
-          patch,
-        }),
-      }).catch(() => {});
-    } catch {}
+    const send = () => {
+      const r = standInReportRef.current;
+      standInReportRef.current = null;
+      if (!r) return;
+      try {
+        fetch('/api/docs/not-saved', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            docId: r.standInId,
+            openDocId: r.openDocId,
+            reason: 'stand-in',
+            source: [...r.sources].join(',').slice(0, 80),
+            patchKeys: Object.keys(r.patch),
+            patch: r.patch,
+          }),
+        }).catch(() => {});
+      } catch {}
+    };
+    const cur = standInReportRef.current;
+    if (cur && (cur.openDocId !== openDocId || cur.standInId !== standInId)) {
+      if (cur.timer) clearTimeout(cur.timer);
+      send();
+    }
+    const next = standInReportRef.current || { timer: null, openDocId, standInId, sources: new Set<string>(), patch: {} };
+    Object.assign(next.patch, patch || {});
+    next.sources.add(source || 'update');
+    if (next.timer) clearTimeout(next.timer);
+    next.timer = setTimeout(send, 2000);
+    standInReportRef.current = next;
   };
 
   /**
@@ -6107,8 +6133,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     // change made then would land on the stand-in: it is not saved, the Mac keeps it in not-saved/ and the page says so.
     const openDocId = activeDocIdRef.current;
     if (openDocId && currentBaseDoc.id !== openDocId && !options?.docId) {
-      reportStandInChange(openDocId, currentBaseDoc.id, patch, options?.source);
-      return;
+      const rendered = latestRenderActiveDocRef.current;
+      if (rendered && rendered.id === openDocId) {
+        // The chosen documentary is already shown; only activeDocRef had not caught up with the switch yet.
+        currentBaseDoc = rendered;
+      } else {
+        reportStandInChange(openDocId, currentBaseDoc.id, patch, options?.source);
+        return;
+      }
     }
 
     const allowedClearSet = new Set(options?.allowClearFields || []);
@@ -14574,7 +14606,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         updatedAt: new Date().toISOString(),
       };
       const targetDocId = activeDoc.id;
-      updateActiveDoc(remotePatch);
+      const remoteSaved = updateActiveDoc(remotePatch);
       setThumbnailGeneratingOption(effectiveOptionLabel);
       setBridgeStatusType('WORKING');
       setBridgeStatusMsg(
@@ -14583,8 +14615,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       const nextDocsForRemote = documentaries.map((d) =>
         d.id === targetDocId ? freshCopyWith(d, remotePatch) : d
       );
-      // P2.2b (§4.12): only GitHub Pages pushes the order to GitHub; a tunnel tab's save already reached the Mac
-      (isCloudMode ? pushDocumentariesToGitHub(nextDocsForRemote as any) : Promise.resolve(null))
+      // P2.2b (§4.12): only GitHub Pages pushes the order to GitHub; a Mac or tunnel tab sends the relay once its save
+      // (which carries the order) has reached the Mac
+      (isCloudMode ? pushDocumentariesToGitHub(nextDocsForRemote as any) : remoteSaved)
         .catch(() => null)
         .then(() =>
           fetch(REMOTE_MAC_RELAY_URL, {
@@ -14614,8 +14647,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     const msgObj = ev?.message ? JSON.parse(ev.message) : ev;
                     if (msgObj?.commandId === commandId || msgObj?.docId === targetDocId) {
                       if (msgObj.status === 'gemini_stage_completed') ackCompleted = true;
-                      // P2.2b: only this order's failure fails it (an older order of the same doc never does)
-                      if (msgObj.status === 'gemini_stage_failed' && msgObj?.commandId === commandId) ackFailed = true;
+                      if (msgObj.status === 'gemini_stage_failed') ackFailed = true;
                     }
                   } catch {}
                 }
@@ -16484,7 +16516,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           },
           updatedAt: new Date().toISOString(),
         };
-        updateActiveDoc(remotePatch);
+        const remoteSaved = updateActiveDoc(remotePatch);
         setStage1StepFailure((prev) => (prev && prev.stage === stageNum ? null : prev));
         setAiGeneratingStage(stageNum);
         setAiGenerating(true);
@@ -16509,8 +16541,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         const nextDocsForRemote = documentaries.map((d) =>
           d.id === currentDoc.id ? freshCopyWith(d, remotePatch) : d
         );
-        // P2.2b (§4.12): only GitHub Pages pushes the order to GitHub; a tunnel tab's save already reached the Mac
-        (isCloudMode ? pushDocumentariesToGitHub(nextDocsForRemote as any) : Promise.resolve(null))
+        // P2.2b (§4.12): only GitHub Pages pushes the order to GitHub; a Mac or tunnel tab sends the relay once its
+        // save (which carries the order) has reached the Mac
+        (isCloudMode ? pushDocumentariesToGitHub(nextDocsForRemote as any) : remoteSaved)
           .catch(() => null)
           .then(() =>
             fetch(REMOTE_MAC_RELAY_URL, {
