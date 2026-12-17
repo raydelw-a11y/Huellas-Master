@@ -312,15 +312,17 @@ export function renderConflictsView(args: { live: ConflictsViewLive; storeRoot: 
       })
     );
     sections.push(
-      section(`Registro técnico: filtro de copias viejas (modo registro, últimos ${VIEW_CONFLICT_DAYS} días)`, () => {
+      section(`Registro técnico: filtro de copias viejas (últimos ${VIEW_CONFLICT_DAYS} días)`, () => {
         if (typeof live.conflicts !== 'function') return { rows: [], empty: 'No disponible en este servidor.' };
         const got = live.conflicts({ days: VIEW_CONFLICT_DAYS, limit: VIEW_CONFLICT_MAX });
         return {
           note:
-            'En modo registro todo se aplicó: esta lista enseña lo que el filtro habría dejado fuera, con el valor que ' +
-            'llegó y el que se habría conservado (vista recortada). Los valores enteros quedan en doc-store/conflicts/ 30 días.' +
+            'En modo registro todo se aplicó: la lista enseña lo que el filtro habría dejado fuera, con el valor que ' +
+            'llegó y el que se conservó o se habría conservado (vista recortada). «No se aplicó» marca lo que el filtro ' +
+            'dejó fuera de verdad (P2.3, enforce): se vuelve a aplicar con npm run docs -- reapply <id>. Los valores ' +
+            'enteros quedan en doc-store/conflicts/ 30 días.' +
             (got.truncated ? ` Se muestran los ${VIEW_CONFLICT_MAX} más recientes.` : ''),
-          head: ['Fecha', 'Documental', 'Ruta', 'Motivo', 'Quién', 'Base (K)', 'Llegó', 'Se habría conservado'],
+          head: ['Fecha', 'Documental', 'Ruta', 'Motivo', 'Quién', 'Base (K)', 'Llegó', 'Se conservó', 'Estado'],
           rows: got.entries.map((e) => [
             esc(fmtDate(e.at)),
             esc(e.docId),
@@ -330,6 +332,7 @@ export function renderConflictsView(args: { live: ConflictsViewLive; storeRoot: 
             esc(`${e.k ?? '—'} · ${e.kSource}`),
             esc(previewOf(e.value)),
             esc(previewOf(e.kept)),
+            esc(e.applied === false ? `No se aplicó (${e.id})` : 'Aplicado'),
           ]),
           empty: 'Nada que el filtro habría dejado fuera.',
         };

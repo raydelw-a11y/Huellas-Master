@@ -59,6 +59,8 @@ const USAGE = `Uso: npm run docs -- <orden> [opciones]
   conflicts [--doc id] [--days N] [--limit N]
                                            lo que el filtro de copias viejas habría dejado fuera (modo registro),
                                            con el valor que llegó y el que se habría conservado (N días: 7; hasta 30)
+  reapply <conflictId>                     vuelve a aplicar un valor que el filtro dejó fuera (modo enforce) sobre el
+                                           documental actual (solo desde la Mac)
   export-live --target f [--mirror f] [--store-dir d] [--port n] [--live f]
                                            con el servidor apagado: reconstruye los datos del almacén en f
                                            (y su copia pública, la de docs/data, en el espejo);
@@ -99,6 +101,7 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   backup: ['json'],
   'import-foreign': ['doc', 'paths', 'apply', 'force', 'json'],
   conflicts: ['doc', 'days', 'limit', 'json'],
+  reapply: ['json'],
   'export-live': ['target', 'mirror', 'store-dir', 'port', 'live', 'json'],
 };
 
@@ -529,6 +532,23 @@ async function cmdRestore(base: URL, args: Args): Promise<number> {
   return b.status === 'rejected' ? EXIT.CONFLICT : EXIT.OK;
 }
 
+async function cmdReapply(base: URL, args: Args): Promise<number> {
+  const json = args.bools.has('json');
+  const [id, ...rest] = args.positional;
+  if (!id || rest.length) throw new UsageError('reapply <conflictId>');
+  const a = await call(base, 'POST', `/api/docs/conflicts/${encodeURIComponent(id)}/reapply`, {
+    body: {},
+    timeoutMs: TIMEOUT_WRITE_MS,
+  });
+  const bad = failed(a, json);
+  if (bad !== null || a.kind !== 'answer') return bad ?? EXIT.ERROR;
+  const b = a.body;
+  if (json) print(JSON.stringify(b));
+  else if (b.status === 'noop') print(`Nada que aplicar: «${b.path}» ya tiene ese valor (rev ${b.rev ?? '?'}).`);
+  else print(`Aplicado de nuevo: «${b.path}» en ${b.docId} (rev ${b.rev ?? '?'})`);
+  return EXIT.OK;
+}
+
 async function cmdUndelete(base: URL, args: Args): Promise<number> {
   const json = args.bools.has('json');
   const [id, ...rest] = args.positional;
@@ -943,6 +963,8 @@ async function main(argv: string[]): Promise<number> {
         return await cmdImportForeign(base, args);
       case 'conflicts':
         return await cmdConflicts(base, args);
+      case 'reapply':
+        return await cmdReapply(base, args);
       case 'export-live':
         return await cmdExportLive(args, guardRoots);
       default:

@@ -7,7 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathLabel } from '../../src/sync/core/paths';
+import { pathKey, pathLabel } from '../../src/sync/core/paths';
 import type { EchoReason, EchoResult, EchoSender, FilterMode } from '../../src/sync/core/staleEcho';
 
 export const FILTER_LOG_MAX_PATHS = 50;
@@ -34,7 +34,16 @@ export interface FilterLogLine {
   aboveCurrent: boolean;
   checked: number;
   counts: Partial<Record<EchoReason, number>>;
-  decisions: Array<{ path: string; reason: EchoReason; matchedRev?: number; matchedOriginKey?: string; valueHash: string; note?: string }>;
+  decisions: Array<{
+    path: string;
+    reason: EchoReason;
+    matchedRev?: number;
+    matchedOriginKey?: string;
+    valueHash: string;
+    note?: string;
+    /** P2.3: the value was dropped (its flag in enforce) */
+    enforced?: true;
+  }>;
   /** decisions past MAX_PATHS (counted above, not listed) */
   more?: number;
   /**
@@ -57,6 +66,8 @@ export function filterLogLine(args: {
   ms: number;
   alt?: FilterLogLine['alt'];
   kept?: number;
+  /** P2.3: pathKeys of the decisions enforced */
+  enforced?: ReadonlySet<string>;
 }): FilterLogLine {
   const { result } = args;
   const counts: Partial<Record<EchoReason, number>> = {};
@@ -68,6 +79,7 @@ export function filterLogLine(args: {
     ...(d.matchedOriginKey !== undefined ? { matchedOriginKey: d.matchedOriginKey } : {}),
     valueHash: d.valueHash,
     ...(d.note ? { note: d.note } : {}),
+    ...(args.enforced?.has(pathKey(d.path)) ? { enforced: true as const } : {}),
   }));
   const more = result.decisions.length - listed.length;
   return {

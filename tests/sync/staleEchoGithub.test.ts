@@ -292,7 +292,7 @@ test('diagnostics: flags as configured and effective, counters since boot, the l
   const d = live.diagnostics(3) as any;
   assert.equal(d.storeOn, true);
   assert.equal(d.indexReady, true);
-  assert.deepEqual(d.flags.staleEcho, { configured: 'enforce', effective: 'log' });
+  assert.deepEqual(d.flags.staleEcho, { configured: 'enforce', effective: 'enforce' });
   assert.deepEqual(d.flags.staleEchoPages, { configured: null, effective: 'log' });
   assert.equal(d.sinceBoot.staleEcho.bySender['github-pages'], 1);
   assert.equal(d.sinceBoot.staleEcho.github.foreignHeads, 1);

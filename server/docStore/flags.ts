@@ -33,11 +33,12 @@ export type EchoFlagName = 'staleEcho' | 'staleEchoPages' | 'serverOwned' | 'aut
 const ECHO_FLAG_NAMES: EchoFlagName[] = ['staleEcho', 'staleEchoPages', 'serverOwned', 'autoVsUser'];
 
 /**
- * The mode a P2.1 flag runs in: absent means 'log' (the landing value, no config edit needed). 'enforce' is accepted
- * but runs as 'log' until P2.3 lands the enforcing code (P2.1 design §6).
+ * The mode a P2.1 flag runs in: absent means 'log' (the landing value, no config edit needed). 'enforce' drops the
+ * values the filter judges stale (P2.3, design/p2.3-design.md); it is set by hand, never by default.
  */
-export function echoMode(flags: SyncFlags | null | undefined, name: EchoFlagName): 'off' | 'log' {
-  return flags?.[name] === 'off' ? 'off' : 'log';
+export function echoMode(flags: SyncFlags | null | undefined, name: EchoFlagName): EchoFlagMode {
+  const v = flags?.[name];
+  return v === 'off' || v === 'enforce' ? v : 'log';
 }
 
 const DEFAULT_FLAGS: SyncFlags = { docStore: 'off', storeWrites: 'on' };

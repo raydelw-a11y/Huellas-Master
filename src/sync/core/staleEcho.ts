@@ -11,7 +11,8 @@
  */
 import { hashValue, ABSENT_HASH } from './canonical';
 import { diffLeaves, getLeafValue, isPlainObject, type LeafOp } from './leaves';
-import { isServerOwnedPromptKey, type Path } from './paths';
+import { isServerOwnedPromptKey, segmentKey, type Path } from './paths';
+import { alignKeyOrder, applyOps } from './apply';
 import { isOwnEntry, keffFor, knownLineages, parseStamp, TOP, type CopyStamp } from './copyStamp';
 
 export type FilterMode = 'off' | 'log' | 'enforce';
@@ -144,6 +145,51 @@ export const DROP_REASONS: ReadonlySet<EchoReason> = new Set([
 
 /** Reasons that follow `sync.serverOwned` rather than the sender's flag. */
 export const SERVER_OWNED_REASONS: ReadonlySet<EchoReason> = new Set(['server-owned', 'command-new', 'command-echo']);
+
+// -------------------------------------------------------------------------------------------------------------------
+// P2.3: enforcing (design/p2.3-design.md)
+// -------------------------------------------------------------------------------------------------------------------
+
+export type DecisionFlag = 'staleEcho' | 'staleEchoPages' | 'serverOwned';
+
+/** The flag a decision follows: server-owned and remote-order verdicts `serverOwned`, GitHub copies `staleEchoPages`. */
+export function decisionFlag(reason: EchoReason, sender: EchoSender): DecisionFlag {
+  if (SERVER_OWNED_REASONS.has(reason)) return 'serverOwned';
+  return sender === 'github-pages' ? 'staleEchoPages' : 'staleEcho';
+}
+
+/** A decision is dropped for real when it is a drop reason and the flag it follows is in `enforce`. */
+export function isEnforced(
+  d: Pick<EchoDecision, 'reason'>,
+  sender: EchoSender,
+  modeOf: (flag: DecisionFlag) => FilterMode
+): boolean {
+  return DROP_REASONS.has(d.reason) && modeOf(decisionFlag(d.reason, sender)) === 'enforce';
+}
+
+function pathStartsWith(p: Path, prefix: Path): boolean {
+  if (prefix.length > p.length) return false;
+  for (let i = 0; i < prefix.length; i++) if (segmentKey(p[i]) !== segmentKey(prefix[i])) return false;
+  return true;
+}
+
+/**
+ * The incoming doc with the current value kept at every given path: the leaf ops from `current` to `incoming`, minus
+ * the ops at or under one of `paths`, applied to `current` (copy-on-write), with incoming's key order. A membership
+ * path keeps or leaves out the whole element; an `@order` op stays (keys of elements that are not there are ignored).
+ * Ops that cannot apply are counted in `skipped` and change nothing.
+ */
+export function keepCurrentAt<T extends Record<string, unknown>>(
+  current: T,
+  incoming: T,
+  paths: ReadonlyArray<Path>
+): { doc: T; dropped: number; skipped: number } {
+  if (!paths.length) return { doc: incoming, dropped: 0, skipped: 0 };
+  const ops = diffLeaves(current, incoming);
+  const kept = ops.filter((op) => !paths.some((p) => pathStartsWith(op.p, p)));
+  const res = applyOps(current, kept);
+  return { doc: alignKeyOrder(res.doc, incoming), dropped: ops.length - kept.length, skipped: res.skipped.length };
+}
 
 // -------------------------------------------------------------------------------------------------------------------
 // remote orders (§2.6 step 5, critique D5 and M9d): REMOTE_*_COMMAND_JSON

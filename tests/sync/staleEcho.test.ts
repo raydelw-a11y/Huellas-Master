@@ -249,7 +249,7 @@ test('flags: absent means log; off stops; enforce runs as log until P2.3', () =>
   assert.equal(echoMode(undefined, 'staleEcho'), 'log');
   assert.equal(echoMode({ docStore: 'on', storeWrites: 'on' }, 'staleEcho'), 'log');
   assert.equal(echoMode({ docStore: 'on', storeWrites: 'on', staleEcho: 'off' }, 'staleEcho'), 'off');
-  assert.equal(echoMode({ docStore: 'on', storeWrites: 'on', staleEcho: 'enforce' }, 'staleEcho'), 'log');
+  assert.equal(echoMode({ docStore: 'on', storeWrites: 'on', staleEcho: 'enforce' }, 'staleEcho'), 'enforce');
 });
 
 function filterRows(storeDir: string): any[] {
