@@ -1,8 +1,8 @@
 {
   "docId": "doc-1796695135390-103f",
-  "savedAt": 1796842648286,
-  "selectedClipId": "vc-1796699977901-0",
-  "selectedClipAt": 1796791347712,
+  "savedAt": 1797545235652,
+  "selectedClipId": "vc-1796699977902-1",
+  "selectedClipAt": 1796815382710,
   "youtubeUrl": "https://youtu.be/O-ewFhxFahk",
   "docStyle": {
     "titleFont": "marcellus_sc",
@@ -74,7 +74,7 @@
     {
       "id": "vc-1796699977902-1",
       "rank": 2,
-      "title": "Así eran las casas excavadas en cuevas de Nazaret en el 7 a. C.",
+      "title": "Inside the Cave Homes of Nazareth in 7 BC",
       "viralityScore": 96,
       "scoreBreakdown": {
         "hook": 95,
@@ -85,12 +85,12 @@
       "viralityReason": "Revela un detalle arquitectónico poco conocido —viviendas integradas en cuevas naturales de roca caliza— que rompe la imagen convencional de las casas antiguas.",
       "structureMode": "continuous",
       "startSec": 118.63,
-      "endSec": 194.67,
-      "durationSec": 76,
-      "hookBannerText": "NAZARET, AÑO 7 A. C.: CASAS DENTRO DE CUEVAS",
-      "socialCaption": "En la Nazaret del año 7 a. C., las familias no construían sus hogares sobre terreno plano, sino que aprovechaban cuevas y cavidades excavadas en la roca caliza. Sobre esas bases subterráneas levantaban muros de piedra y barro, iluminaban la noche con candiles de aceite de oliva y horneaban pan en patios compartidos. ¿Qué otras soluciones cotidianas permitían a varias generaciones convivir en espacios tan reducidos?",
-      "hashtags": "#ArquitecturaAntigua #CasasCueva #VidaDomestica #HistoriaArqueologica #HornosAntiguos",
-      "pinnedComment": "🏠 ¿Sabías que muchas viviendas de la antigua Nazaret usaban cuevas naturales como almacenes frescos y establos?",
+      "endSec": 266.39,
+      "durationSec": 147.8,
+      "hookBannerText": "NAZARETH, 7 BC: HOMES BUILT INTO CAVES",
+      "socialCaption": "In Nazareth around 7 BC, families didn't build on flat ground. They used caves and hollows carved into the limestone, then raised stone and mud walls on top, lit the night with olive oil lamps, and baked bread in shared courtyards. What other everyday tricks let several generations live together in such tight spaces?",
+      "hashtags": "#CaveDwellings #AncientArchitecture #DomesticLife #BiblicalArchaeology #StoneHouses",
+      "pinnedComment": "🏠 Did you know many homes in ancient Nazareth used natural caves as cool storerooms and stables?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -111,7 +111,8 @@
           "hashtags": "#CaveDwellings #AncientArchitecture #DomesticLife #BiblicalArchaeology #StoneHouses",
           "pinnedComment": "🏠 Did you know many homes in ancient Nazareth used natural caves as cool storerooms and stables?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796699977903-2",
