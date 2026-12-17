@@ -1,8 +1,8 @@
 {
   "docId": "doc-1796692321074-6d98",
-  "savedAt": 1797538262534,
+  "savedAt": 1797541662988,
   "selectedClipId": "vc-1796743107880-1",
-  "selectedClipAt": 1796791141749,
+  "selectedClipAt": 1797541662084,
   "youtubeUrl": "https://youtu.be/muZvqVzTTQ4",
   "docStyle": {
     "titleFont": "bebas_neue",
@@ -132,7 +132,7 @@
     {
       "id": "vc-1796743107881-2",
       "rank": 3,
-      "title": "Torres Gemelas 1999: Por qué sus ascensores no subían directo",
+      "title": "Twin Towers 1999: Why the Elevators Didn't Go Straight Up",
       "viralityScore": 95,
       "scoreBreakdown": {
         "hook": 95,
@@ -143,12 +143,12 @@
       "viralityReason": "Abre con un dato de ingeniería sorprendente que rompe la intuición del espectador y culmina con una experiencia sensorial muy vívida sobre la presión en los oídos.",
       "structureMode": "continuous",
       "startSec": 115.39,
-      "endSec": 183.29,
-      "durationSec": 67.9,
-      "hookBannerText": "TORRES GEMELAS, 1999: EL SECRETO DE SUS ASCENSORES",
-      "socialCaption": "En la Nueva York de 1999, subir a las oficinas de las Torres Gemelas era un reto de ingeniería que pocos conocen. Los cables de acero no soportaban su propio peso a lo largo de 110 pisos, por lo que los trabajadores debían hacer transbordos en vestíbulos aéreos mientras la velocidad les destapaba los oídos. ¿Cómo lograban los oficinistas soportar el resto de la jornada a más de 300 metros de altura?",
-      "hashtags": "#TorresGemelas #AscensoresRapidos #IngenieriaCivil #NuevaYorkNoventa #VestibulosAereos",
-      "pinnedComment": "🛗 ¿Te habría dado vértigo subir a 40 kilómetros por hora en un ascensor hasta el piso 78?",
+      "endSec": 230.19,
+      "durationSec": 114.8,
+      "hookBannerText": "TWIN TOWERS, 1999: THE SECRET OF THEIR ELEVATORS",
+      "socialCaption": "In 1999 New York, getting up to the Twin Towers offices was an engineering feat few people know about. Steel cables couldn't hold their own weight over 110 floors, so workers had to switch elevators at sky lobbies while the speed made their ears pop. How did office workers get through the rest of the day nearly 1,000 feet up?",
+      "hashtags": "#TwinTowers #FastElevators #CivilEngineering #RetroManhattan #SkyLobbies",
+      "pinnedComment": "🛗 Would an elevator ride at 25 miles per hour up to the 78th floor have made you dizzy?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -169,7 +169,8 @@
           "hashtags": "#TwinTowers #FastElevators #CivilEngineering #RetroManhattan #SkyLobbies",
           "pinnedComment": "🛗 Would an elevator ride at 25 miles per hour up to the 78th floor have made you dizzy?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796743107881-3",
