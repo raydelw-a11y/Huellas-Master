@@ -4,7 +4,7 @@ import { isLocalRuntimeOrigin, isWorkstationOnlyAudioUrl, isNonPortableAudioUrl,
 // approved, Etapa 12, 12/13/2026)
 import { mergeDocGraphicsDesign } from './docGraphicsDesign';
 import { lowerClipsFloor, stampAfterMerge, type StampFloor } from '../sync/core/copyStamp';
-import { tabId as syncTabId } from '../sync/provenance';
+import { retagLikeServer, tabId as syncTabId } from '../sync/provenance';
 import { buildShotDirectionClause } from './shotCatalogue';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
@@ -2359,10 +2359,18 @@ function withMergeStamp(
   const w = winner as any;
   const o = other as any;
   let stamp: unknown;
+  const same = w.rev === o.rev && w.updatedAt === o.updatedAt;
   try {
-    stamp = w.rev === o.rev && w.updatedAt === o.updatedAt ? w._k : stampAfterMerge(w, o, merged as any);
+    stamp = same ? w._k : stampAfterMerge(w, o, merged as any);
   } catch {
     stamp = w._k;
+  }
+  if (!same) {
+    // The copy with the higher rev is the server's newer one: containers equal to it hold its values at its rev.
+    const server = Number(w.rev) >= Number(o.rev) ? w : o;
+    try {
+      retagLikeServer(merged as any, server);
+    } catch {}
   }
   if ((merged as any)._k === stamp) return merged;
   const out: any = merged === winner || merged === other ? { ...merged } : merged;

@@ -5063,6 +5063,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
   // Update active documentary in state + persist to local backend OR GitHub Cloud
   const localDocMutationSeqRef = useRef(0);
+  // P2.2a: per doc, the newest local change and the keys its PUTs still owe (a save that was superseded while it was
+  // retried, or that failed: the next PUT of the same doc sends those keys too, with the newest values)
+  const latestDocSeqRef = useRef(new Map<string, number>());
+  const owedPatchKeysRef = useRef(new Map<string, Map<string, number>>());
   // A clip whose file is still being upscaled to 4K must not be approved yet: what you would review
   // (the 1080p original) is not the file the editor and the export will end up using.
   const isClipUpscalingTo4K = (clipNumber: number): boolean =>
@@ -6223,7 +6227,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     let crossDocKeys: string[] = [];
     try {
       const pcMerged = mergedPromptConfig && mergedPromptConfig !== currentBaseDoc.promptConfig;
-      if (pcMerged) setMinTag(mergedPromptConfig, [currentBaseDoc.promptConfig, sanitizedPatch.promptConfig]);
+      if (pcMerged) setMinTag(mergedPromptConfig, [currentBaseDoc.promptConfig, sanitizedPatch.promptConfig], updated.id);
       const stamped = stampForSave(currentBaseDoc as any, updated as any, effectivePatchKeys, {
         patch,
         src: saveSrc,
@@ -6264,6 +6268,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       return;
     }
 
+    // P2.2a: this save owes its keys until a PUT of this doc carrying them succeeds
+    latestDocSeqRef.current.set(updated.id, mutationSeq);
+    let owedKeys = owedPatchKeysRef.current.get(updated.id);
+    if (!owedKeys) {
+      owedKeys = new Map<string, number>();
+      owedPatchKeysRef.current.set(updated.id, owedKeys);
+    }
+    for (const k of effectivePatchKeys) owedKeys.set(k, mutationSeq);
+    const sendPatchKeys = [...owedKeys.keys()];
     try {
       // P2.2a: a PUT that fails while the server restarts is retried for about 60 s (only while it is still this
       // doc's newest local change) before the GitHub fallback below
@@ -6271,17 +6284,20 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         `/api/documentaries/${updated.id}`,
         JSON.stringify({
           ...updated,
-          _patchKeys: effectivePatchKeys,
+          _patchKeys: sendPatchKeys,
           _clientCodeVersion: serverCodeVersionRef.current,
           _clientDocsVersion: serverDocsVersionRef.current,
           _src: saveSrc,
           _clientBuild: clientBuild(),
           ...(crossDocKeys.length ? { _crossDoc: crossDocKeys } : {}),
         }),
-        () => mutationSeq === localDocMutationSeqRef.current
+        () => latestDocSeqRef.current.get(updated.id) === mutationSeq
       );
-      // A newer change of this doc took over while this one was retried: that one saves (or falls back) itself.
+      // A newer change of this doc took over while this one was retried: it sends these keys too (owed above).
       if (res === null) return;
+      if (res.ok) {
+        for (const [k, seq] of [...owedKeys]) if (seq <= mutationSeq) owedKeys.delete(k);
+      }
       if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
         const hdrCodeVer = Number(res.headers.get('X-Server-Code-Version') || 0);
         const hdrDocsVer = Number(res.headers.get('X-Server-Docs-Version') || 0);

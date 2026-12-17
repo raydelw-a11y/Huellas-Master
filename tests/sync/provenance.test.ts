@@ -13,6 +13,7 @@ import {
   isMyLineage,
   newLineage,
   patchFloors,
+  retagLikeServer,
   setMinTag,
   srcFor,
   SRC,
@@ -147,8 +148,26 @@ test('setMinTag gives a merged container the lowest tag of its sources', () => {
   const stale: any = tagUntagged({ id: 'a', rev: 8, promptConfig: { X: 0 } });
   const merged: any = { ...base.promptConfig, ...stale.promptConfig, T: 1 };
   merged[SRC] = { docId: 'a', rev: 12 };
-  setMinTag(merged, [base.promptConfig, stale.promptConfig]);
+  setMinTag(merged, [base.promptConfig, stale.promptConfig], 'a');
   assert.equal(tagOf(merged)!.rev, 8);
+  // Another doc's tag never wins.
+  const foreign: any = tagUntagged({ id: 'z', rev: 1, promptConfig: { Q: 1 } });
+  const m2: any = { ...foreign.promptConfig, ...base.promptConfig };
+  setMinTag(m2, [foreign.promptConfig, base.promptConfig], 'a');
+  assert.deepEqual(tagOf(m2), { docId: 'a', rev: 12 });
+});
+
+test('retagLikeServer: containers and elements equal to the server copy take its rev; the rest keep their tag', () => {
+  const local: any = tagUntagged({ id: 'a', rev: 10, promptConfig: { X: 1 }, timelineSettings: { z: 1 }, clips: [{ id: 'c1', v: 1 }, { id: 'c2', v: 2 }] });
+  const server: any = { id: 'a', rev: 50, promptConfig: { X: 1 }, timelineSettings: { z: 2 }, clips: [{ id: 'c2', v: 2 }, { id: 'c1', v: 9 }] };
+  const merged: any = { ...local, rev: 50, promptConfig: { ...local.promptConfig }, clips: [...local.clips] };
+  retagLikeServer(merged, server);
+  assert.equal(tagOf(merged.promptConfig)!.rev, 50, 'equal to the server: raised');
+  assert.equal(tagOf(merged.timelineSettings)!.rev, 10, 'different: kept');
+  assert.equal(tagOf(merged.clips[1])!.rev, 50, 'c2 equals the server\'s c2 (matched by id)');
+  assert.equal(tagOf(merged.clips[0])!.rev, 10, 'c1 differs');
+  retagLikeServer(merged, { ...server, id: 'other' });
+  retagLikeServer(merged, { ...server, rev: undefined });
 });
 
 test('src labels: user only for src user or inside userIntent; source is only a label', () => {
@@ -194,7 +213,7 @@ test('putWithRetry: retries a refused connection or a tunnel 502/530 while still
   const flaky = async () => {
     calls++;
     if (calls === 1) throw new TypeError('Failed to fetch');
-    if (calls === 2) return resp(530);
+    if (calls === 2) return resp(502);
     return resp(200);
   };
   const r = await putWithRetry('/x', '{}', () => true, { fetchImpl: flaky as any, sleep });
@@ -216,6 +235,8 @@ test('putWithRetry: retries a refused connection or a tunnel 502/530 while still
   await assert.rejects(putWithRetry('/x', '{}', () => true, { fetchImpl: (async () => { throw new TypeError('down'); }) as any, sleep, delays: [1] }));
   assert.equal(isRetryableStatus(502), true);
   assert.equal(isRetryableStatus(404), false);
+  assert.equal(isRetryableStatus(530), false, 'the tunnel cannot reach the Mac (asleep): fall back at once');
+  assert.equal((await putWithRetry('/x', '{}', () => true, { fetchImpl: (async () => resp(530)) as any, sleep }))!.status, 530);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -250,7 +271,7 @@ test('R1b (laundering): a handler closed over the copy at rev r saves its result
   // 1. The handler's save: {promptConfig: {...pcR, RESULT}} merged into the working copy, as updateActiveDoc does.
   const patch1 = { promptConfig: { ...atR.promptConfig, RESULT: 'ok' } };
   const pc1: any = { ...work.promptConfig, ...patch1.promptConfig };
-  setMinTag(pc1, [work.promptConfig, patch1.promptConfig]);
+  setMinTag(pc1, [work.promptConfig, patch1.promptConfig], 'd');
   const body1: any = { ...work, promptConfig: pc1, updatedAt: 'u2' };
   body1._k = stampForSave(work, body1, ['promptConfig'], { src: 'auto:h', patch: patch1, extra: { promptConfig: [work.promptConfig, patch1.promptConfig] } }).stamp;
   assert.equal(body1._k.c.promptConfig, r);
@@ -259,7 +280,7 @@ test('R1b (laundering): a handler closed over the copy at rev r saves its result
   // 2. A keystroke before the reply: {...activeDoc.promptConfig, TEMA} from the first save's copy.
   const patch2 = { promptConfig: { ...body1.promptConfig, TEMA: 't1' } };
   const pc2: any = { ...body1.promptConfig, ...patch2.promptConfig };
-  setMinTag(pc2, [body1.promptConfig, patch2.promptConfig]);
+  setMinTag(pc2, [body1.promptConfig, patch2.promptConfig], 'd');
   const body2: any = { ...body1, promptConfig: pc2, updatedAt: 'u3' };
   body2._k = stampForSave(body1, body2, ['promptConfig'], { src: 'user', patch: patch2, extra: { promptConfig: [body1.promptConfig, patch2.promptConfig] } }).stamp;
   assert.equal(body2._k.c.promptConfig, r, 'still r on the second body');

@@ -280,16 +280,61 @@ export function stampDoc<T extends object>(prev: T, next: T, keys: readonly stri
   }
 }
 
-/** Gives a merged container the lowest tag of its sources (spread copies only the last one, §4.2). */
-export function setMinTag(target: unknown, sources: unknown[]): void {
+/** Gives a merged container the lowest tag of its sources of `docId` (spread copies only the last one, §4.2). */
+export function setMinTag(target: unknown, sources: unknown[], docId: string): void {
   if (!isObj(target) || Object.isFrozen(target)) return;
   let best: SrcTag | undefined;
   for (const s of sources) {
     const t = tagOf(s);
-    if (t && (!best || (t.docId === best.docId && t.rev < best.rev))) best = t;
+    if (t && t.docId === docId && (!best || t.rev < best.rev)) best = t;
   }
   if (!best) return;
   try {
     Object.defineProperty(target, SRC, { value: best, enumerable: true, writable: true, configurable: true });
   } catch {}
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
+function forceTag(v: unknown, tag: SrcTag): void {
+  if (!isObj(v) || Object.isFrozen(v)) return;
+  try {
+    Object.defineProperty(v, SRC, { value: tag, enumerable: true, writable: true, configurable: true });
+  } catch {}
+}
+
+/**
+ * §4.2: a container whose content equals the server copy's (a merge the server side won, or one that kept equal
+ * values) holds exactly the server's values at its rev: its tag goes up to that rev. Spread copies of the local
+ * container would otherwise keep its old tag for the rest of the session. Elements of the clips and keyed
+ * collections are matched by id (else by position).
+ */
+export function retagLikeServer(merged: Record<string, unknown>, server: Record<string, unknown>): void {
+  const rev = server?.rev;
+  const docId = String(merged?.id || '');
+  if (typeof rev !== 'number' || !docId || server?.id !== docId) return;
+  const tag: SrcTag = { docId, rev };
+  for (const k of TAGGED_MAPS) {
+    const v = merged[k];
+    if (isObj(v) && !Array.isArray(v) && sameJson(v, server[k])) forceTag(v, tag);
+  }
+  for (const k of ['clips', ...KEYED_FIELDS]) {
+    const arr = merged[k];
+    const sarr = server[k];
+    if (!Array.isArray(arr) || !Array.isArray(sarr)) continue;
+    const byId = new Map<string, unknown>();
+    for (const el of sarr) if (isObj(el) && typeof el.id === 'string') byId.set(el.id, el);
+    arr.forEach((el, i) => {
+      if (!isObj(el)) return;
+      const twin = typeof el.id === 'string' ? byId.get(el.id) : sarr[i];
+      if (twin !== undefined && sameJson(el, twin)) forceTag(el, tag);
+    });
+  }
 }
