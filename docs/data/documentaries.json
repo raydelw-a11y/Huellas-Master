@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-18T01:52:10.675Z",
+    "updatedAt": "2026-12-18T01:52:44.456Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -19,7 +19,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "UBICACION_INTRO_MARCA": "INTRO_POST_GANCHO",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
-      "PROMPTS_RESTORED_AT": "1797558730675",
+      "PROMPTS_RESTORED_AT": "1797558764456",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "GEMINI_CHAT_URL": "https://gemini.google.com/app/bdee564ddf4bf54b",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Se quitó la marca de B-roll antigua de los clips 4, 18, 28, 39, 43, 47: en esta generación Gemini escribió clip de video para ellos.",
@@ -38,7 +38,7 @@
       "REMOTE_PRUEBA_SYNC_COMMAND_JSON": "",
       "CLAUDE_P2_TEST": "",
       "TEMA_VIDEO": "Prueba AB",
-      "MOSTRAR_INTRO": false
+      "MOSTRAR_INTRO": true
     },
     "compiledMasterPrompt": "",
     "topic": "Prueba AB",
@@ -475,8 +475,8 @@
     "rev": 1797556970213,
     "_k": {
       "lin": "td8fe2a.554",
-      "seq": 13,
-      "at": "2026-12-18T01:52:10.675Z",
+      "seq": 14,
+      "at": "2026-12-18T01:52:44.456Z",
       "c": {
         "clips": 1797556970213,
         "promptConfig": 1797556970213
@@ -2387,7 +2387,7 @@
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -2396,7 +2396,7 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reviewedUpdatedAt": 1797546672953,
+        "reviewedUpdatedAt": 1797558811586,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
@@ -8094,7 +8094,7 @@
         "td8fe2a.553": 1
       },
       "c": {
-        "clips": 1797556970222
+        "clips": "store-start"
       }
     }
   },
