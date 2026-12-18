@@ -72,7 +72,7 @@ export interface StoreMeta {
   /** P4: the ingestion cursor (newest commit of main ingested or skipped past) */
   lastIngestedMainCommit: string | null;
   /** P4: set on the first canonical tick (the head then, mapped through pulledMainHeads/ownMainPushes to its seq) */
-  canonicalSwitch: { head: string; seq: number; at: number } | null;
+  canonicalSwitch: { anchor: string | null; anchorSeq: number | null; head: string; at: number } | null;
   /** the projection the legacy writer started from after an `off` boot (three-way re-`on` import) */
   legacyBase?: { hash: string; seq: number };
   /** git blob shas of tracked data files already quarantined (ring 200): never reported twice (§8, P1.3 §9.21) */
@@ -102,10 +102,14 @@ function normalizeIngestedMain(raw: unknown): Array<{ commit: string; blob: stri
   return [];
 }
 
-function normalizeCanonicalSwitch(raw: any): { head: string; seq: number; at: number } | null {
+function normalizeCanonicalSwitch(raw: any): { anchor: string | null; anchorSeq: number | null; head: string; at: number } | null {
   if (!raw || typeof raw !== 'object' || typeof raw.head !== 'string' || !raw.head) return null;
-  if (typeof raw.seq !== 'number' || !Number.isFinite(raw.seq)) return null;
-  return { head: raw.head, seq: raw.seq, at: typeof raw.at === 'number' && Number.isFinite(raw.at) ? raw.at : 0 };
+  return {
+    anchor: typeof raw.anchor === 'string' && raw.anchor ? raw.anchor : null,
+    anchorSeq: typeof raw.anchorSeq === 'number' && Number.isFinite(raw.anchorSeq) ? raw.anchorSeq : null,
+    head: raw.head,
+    at: typeof raw.at === 'number' && Number.isFinite(raw.at) ? raw.at : 0,
+  };
 }
 /** journal rows parsed per event-loop step by the async index build (J27: < 100 ms a step on the loaded Mac) */
 const INDEX_ROWS_PER_STEP = 4000;
@@ -2650,11 +2654,32 @@ export class DocStore {
     this.metaDirty = true;
   }
 
+  /** P4: the first canonical tick's head and its seq (D7); null clears. Callers persist with saveMeta(). */
+  setCanonicalSwitch(v: { anchor: string | null; anchorSeq: number | null; head: string; at: number } | null) {
+    if (!this.meta) return;
+    this.meta.canonicalSwitch = v ? { anchor: v.anchor, anchorSeq: v.anchorSeq, head: v.head, at: v.at } : null;
+    this.metaDirty = true;
+  }
+
+  /** P4 shadow mode: its own cursor, so the canonical one is never moved by a dry run (null: none). */
+  setShadowCursor(commit: string | null) {
+    if (!this.meta) return;
+    const next = commit || null;
+    if ((this.meta as any).shadowLastCommit === next) return;
+    (this.meta as any).shadowLastCommit = next;
+    this.metaDirty = true;
+  }
+
+  /** P4 shadow mode: the dry ingestion's cursor. */
+  shadowCursor(): string | null {
+    return ((this.meta as any)?.shadowLastCommit as string | null) || null;
+  }
+
   /** P4: the store seq right after commit `commit` was ingested (canonical rev(P)); undefined: not in the ring. */
-  ingestedSeqOf(commit: string): number | undefined {
-    if (!this.meta || !commit) return undefined;
+  ingestedSeqOf(commit: string): number | null {
+    if (!this.meta || !commit) return null;
     const r = this.meta.ingestedMainCommits.find((x) => x.commit === commit);
-    return r ? r.seq : undefined;
+    return r ? r.seq : null;
   }
 
   /** P4: moves the ingestion cursor (null: none yet / restart at head). Callers persist with saveMeta(). */
@@ -2671,18 +2696,18 @@ export class DocStore {
    * date, ms). Bounded scan (REV_AT_TIME_MAX_SCAN lines). Undefined: no such line in what was read (unknown doc,
    * history compacted away, or older than the scan reached).
    */
-  revAtTime(id: string, t: number): number | undefined {
-    if (!id || typeof t !== 'number' || !Number.isFinite(t)) return undefined;
+  revAtTime(id: string, t: number): number | null {
+    if (!id || typeof t !== 'number' || !Number.isFinite(t)) return null;
     let lines: JournalLine[];
     try {
       lines = this.historyScan(id, { limit: REV_AT_TIME_MAX_SCAN, maxScan: REV_AT_TIME_MAX_SCAN }).lines;
     } catch {
-      return undefined;
+      return null;
     }
     for (const l of lines) {
       if (typeof l.at === 'number' && l.at <= t && typeof l.rev === 'number' && Number.isFinite(l.rev)) return l.rev;
     }
-    return undefined;
+    return null;
   }
 
   /** A tracked data file's blob quarantined by the watcher (§8): remembered with meta (ring 200), never reported twice. */

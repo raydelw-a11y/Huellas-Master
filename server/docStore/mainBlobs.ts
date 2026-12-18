@@ -348,7 +348,7 @@ export interface OwnPushEntry {
   blob: string;
   seq: number;
   at: number;
-  by: 'legacy' | 'canonical';
+  by: 'legacy' | 'canonical' | 'voice';
 }
 
 function fsyncDirQuiet(dir: string) {
