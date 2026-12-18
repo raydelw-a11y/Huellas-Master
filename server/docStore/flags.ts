@@ -26,11 +26,13 @@ export interface SyncFlags {
   staleEchoPages?: EchoFlagMode;
   serverOwned?: EchoFlagMode;
   autoVsUser?: EchoFlagMode;
+  /** P3: a non-browser PUT without `_patchKeys` or without `rev` (log: counted; enforce: 428 use-docs-cli) */
+  agentFullPut?: EchoFlagMode;
 }
 
 export type EchoFlagMode = 'off' | 'log' | 'enforce';
-export type EchoFlagName = 'staleEcho' | 'staleEchoPages' | 'serverOwned' | 'autoVsUser';
-const ECHO_FLAG_NAMES: EchoFlagName[] = ['staleEcho', 'staleEchoPages', 'serverOwned', 'autoVsUser'];
+export type EchoFlagName = 'staleEcho' | 'staleEchoPages' | 'serverOwned' | 'autoVsUser' | 'agentFullPut';
+const ECHO_FLAG_NAMES: EchoFlagName[] = ['staleEcho', 'staleEchoPages', 'serverOwned', 'autoVsUser', 'agentFullPut'];
 
 /**
  * The mode a P2.1 flag runs in: absent means 'log' (the landing value, no config edit needed). 'enforce' drops the

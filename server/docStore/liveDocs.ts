@@ -730,6 +730,8 @@ export class LiveDocs {
   /** main's newer copies of unavailable docs, kept until merged: at the boot that finds the doc again, or later (G02) */
   private readonly mainCopies: MainCopies;
   private flagsReader: SyncFlagsReader;
+  /** P3: non-browser PUTs without _patchKeys or rev, per program and kind (diagnostics; 428 once enforced) */
+  private agentFullPutSeen: Record<string, number> = {};
 
   private outcomeValue: DocsOutcome = 'legacy';
   private configuredMode: DocStoreMode = 'off';
@@ -2487,6 +2489,25 @@ export class LiveDocs {
   }
 
   /** GET /api/docs/diagnostics (P2.1 L2): the filter's flags, counters since boot and the last days' logs. */
+
+  /**
+   * P3 (§6.4 hard stops): a PUT from a non-browser that sends a whole doc (no `_patchKeys`) or no `rev`. Counted per
+   * program; 'refuse' only while `sync.agentFullPut` is 'enforce' and the store is on (then the route answers 428
+   * before writing). Browsers never come here.
+   */
+  agentFullPutVerdict(info: { docId: string; program: string; fullPut: boolean; noRev: boolean }): 'ok' | 'log' | 'refuse' {
+    if (!info.fullPut && !info.noRev) return 'ok';
+    const mode = this.safe(() => echoMode(this.flagsReader.read(), 'agentFullPut'), 'log' as const);
+    if (mode === 'off') return 'ok';
+    const kind = info.fullPut && info.noRev ? 'completo-sin-rev' : info.fullPut ? 'completo' : 'sin-rev';
+    const key = `${String(info.program || 'desconocido').slice(0, 40)} ${kind}`;
+    if (key in this.agentFullPutSeen || Object.keys(this.agentFullPutSeen).length < 50) {
+      this.agentFullPutSeen[key] = (this.agentFullPutSeen[key] || 0) + 1;
+    }
+    if (mode === 'enforce' && this.storeOn) return 'refuse';
+    this.log(`[agentFullPut] ${mode === 'enforce' ? 'rechazaría' : 'anotado'}: ${key} en ${info.docId}`);
+    return 'log';
+  }
   diagnostics(days = 7): Record<string, unknown> {
     const store = this.storeIfOn();
     const flags = this.safe(() => this.flagsReader.read(), null as SyncFlags | null);
@@ -2508,6 +2529,7 @@ export class LiveDocs {
         staleEchoPages: flagView('staleEchoPages'),
         serverOwned: flagView('serverOwned'),
         autoVsUser: flagView('autoVsUser'),
+        agentFullPut: flagView('agentFullPut'),
       },
       sinceBoot: {
         bootAt: new Date(this.bootAt).toISOString(),
@@ -2521,6 +2543,7 @@ export class LiveDocs {
         },
         agentEchoLogged: this.counters.agentEchoLogged,
         agentEchoSkipped: this.counters.agentEchoSkipped,
+        agentFullPut: { ...this.agentFullPutSeen },
       },
       days: this.safe(() => summarizeFilterLogs(this.storeDir, d, now), []),
       githubDays: this.safe(() => summarizeGithubHeads(this.storeDir, d, now), []),

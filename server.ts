@@ -4031,6 +4031,25 @@ app.put('/api/documentaries/:id', (req, res) => {
       patchKeys,
     };
   }
+  // P3 (§6.4 hard stops): a non-browser that sends a whole documentary (no _patchKeys) or no rev. Logged and counted
+  // (sync.agentFullPut 'log', the default); in 'enforce' it gets 428 before anything is written. Browsers never.
+  if (putCtx?.ua === 'agent') {
+    const verdict = liveDocs.agentFullPutVerdict({
+      docId: String(req.params.id),
+      program: String(req.get('user-agent') || '').split(/[\s/]/)[0] || 'desconocido',
+      fullPut: !patchKeys,
+      noRev: typeof incomingBody.rev !== 'number',
+    });
+    if (verdict === 'refuse') {
+      res.status(428).json({
+        error: 'use-docs-cli',
+        hint:
+          'Cambia los datos con npm run docs -- set <id> <ruta> <json> --base-rev <rev> (o POST /api/docs/:id/tx). ' +
+          'Si usas PUT, manda _patchKeys con solo los campos que cambias y el rev que leíste.',
+      });
+      return;
+    }
+  }
   const clientDocsVersion = Number(incomingBody._clientDocsVersion || 0);
   const clientCodeVersion = Number(incomingBody._clientCodeVersion || 0);
   const isBackgroundCacheSync = Boolean(incomingBody._isBackgroundCacheSync);
