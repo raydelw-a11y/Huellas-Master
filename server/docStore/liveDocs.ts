@@ -57,7 +57,7 @@ import {
   type TempSweepResult,
   type TempSweepTarget,
 } from './fsx';
-import { echoMode, readBootMode, SyncFlagsReader, type StoreWritesFlag, type SyncFlags } from './flags';
+import { echoMode, readBootMode, SyncFlagsReader, type EchoFlagName, type StoreWritesFlag, type SyncFlags } from './flags';
 import {
   checkStaleEcho,
   DROP_REASONS,
@@ -2513,7 +2513,7 @@ export class LiveDocs {
     const flags = this.safe(() => this.flagsReader.read(), null as SyncFlags | null);
     const now = this.now();
     const d = Math.min(Math.max(1, Math.floor(days) || 7), 30);
-    const flagView = (name: 'staleEcho' | 'staleEchoPages' | 'serverOwned' | 'autoVsUser') => ({
+    const flagView = (name: EchoFlagName) => ({
       configured: flags?.[name] ?? null,
       effective: flags ? echoMode(flags, name) : 'log',
     });

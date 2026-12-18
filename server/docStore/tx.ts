@@ -127,7 +127,7 @@ export function planGroup(
       continue;
     }
     const resolved = resolveClipPath(working, p, op.op === 'set' && p.length === 2);
-    if (!resolved.ok) {
+    if ('reason' in resolved) {
       reasons.add(resolved.reason);
       continue;
     }
@@ -168,7 +168,7 @@ export function planGroup(
       }
     } else {
       const plan = reapplyOps(working, p, target);
-      if (!plan.ok) return { status: 'invalid', error: `operación ${i}: no se puede escribir en esa ruta (${plan.why})` };
+      if ('why' in plan) return { status: 'invalid', error: `operación ${i}: no se puede escribir en esa ruta (${plan.why})` };
       const res = applyOps(working, plan.ops);
       if (res.skipped.length) return { status: 'invalid', error: `operación ${i}: no se pudo aplicar` };
       working = res.doc as AnyObj;
