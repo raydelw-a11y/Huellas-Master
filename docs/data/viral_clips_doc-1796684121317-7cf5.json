@@ -1,7 +1,7 @@
 {
   "docId": "doc-1796684121317-7cf5",
-  "savedAt": 1797601214856,
-  "selectedClipId": "vc-1796685425013-1",
+  "savedAt": 1797601781014,
+  "selectedClipId": "vc-1796685425013-2",
   "selectedClipAt": 1796685425048,
   "youtubeUrl": "https://youtu.be/rJdAGfxEYkw",
   "docStyle": {
@@ -132,7 +132,7 @@
     {
       "id": "vc-1796685425013-2",
       "rank": 3,
-      "title": "El donjon del Louvre en 1200: frío de 8 grados y humo",
+      "title": "Inside the Louvre's Keep in 1200: Bitter Cold and Smoke",
       "viralityScore": 96,
       "scoreBreakdown": {
         "hook": 95,
@@ -143,12 +143,12 @@
       "viralityReason": "Combina datos arquitectónicos concretos con el sufrimiento físico cotidiano del frío y el humo atrapado dentro de la torre principal.",
       "structureMode": "continuous",
       "startSec": 145.01,
-      "endSec": 229.42,
-      "durationSec": 84.4,
-      "hookBannerText": "LOUVRE, SIGLO XIII: ASÍ SE VIVÍA EN SU TORRE HELADA",
-      "socialCaption": "En el siglo XIII, la torre maestra del Louvre en París contaba con muros de piedra caliza de más de cuatro metros de espesor para resistir ataques. Sin embargo, esa misma piedra retenía la humedad a menos de ocho grados en invierno y las chimeneas devolvían el humo de la leña hacia las salas. ¿Qué otros sacrificios exigía la seguridad militar a quienes custodiaban el castillo?",
-      "hashtags": "#TorreMaestra #ArquitecturaMedieval #InviernoMedieval #CastillosAntiguos #VidaCotidiana",
-      "pinnedComment": "❄️ ¿Crees que soportarías pasar un invierno completo a 8 grados y con humo constante dentro de estos muros de piedra?",
+      "endSec": 235.1,
+      "durationSec": 90.1,
+      "hookBannerText": "LOUVRE, 13TH CENTURY: LIFE IN ITS FREEZING TOWER",
+      "socialCaption": "In the 13th century, the great tower of the Louvre in Paris had limestone walls more than 13 feet thick to withstand attacks. Yet that same stone trapped the damp, keeping rooms below about 46°F in winter, while the chimneys pushed wood smoke back inside. What other sacrifices did military security demand from those who guarded the castle?",
+      "hashtags": "#CastleKeep #MedievalArchitecture #WinterHardship #StoneWalls #DailyLife",
+      "pinnedComment": "❄️ Could you make it through a whole winter at 46°F with constant smoke inside these stone walls?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -169,7 +169,8 @@
           "hashtags": "#CastleKeep #MedievalArchitecture #WinterHardship #StoneWalls #DailyLife",
           "pinnedComment": "❄️ Could you make it through a whole winter at 46°F with constant smoke inside these stone walls?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796685425013-3",
