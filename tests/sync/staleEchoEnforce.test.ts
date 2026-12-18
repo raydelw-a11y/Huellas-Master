@@ -204,20 +204,25 @@ test('enforce, membership: a clip removed by the agent after K comes back in the
   assert.ok(row.decisions.some((d: any) => d.reason === 'membership-drop' && d.enforced));
 });
 
-test('enforce, fill-only: a rev-less list upload cannot overwrite a value, it may only fill an empty one', async () => {
+test('enforce, fill-only: a rev-less full-copy PUT cannot overwrite a value, it may only fill an empty one; a server-computed route applies whole', async () => {
   const { f, live } = await booted({ docStore: 'on', staleEcho: 'enforce' });
-  f.ctx.current = requestCtx({ method: 'POST', route: '/api/documentaries' });
+  f.ctx.current = requestCtx({ route: '/api/documentaries/doc-b', putInfo: { docId: 'doc-b' } });
   const list = live.readClones();
   const b = list.find((d: any) => d.id === 'doc-b');
   b.topic = 'Paris viejo';
-  const c = list.find((d: any) => d.id === 'doc-c');
-  c.operationalHeader = 'HEADER C nuevo';
+  b.subtitle = 'Subtitulo nuevo';
   assert.ok(live.write(list));
   f.ctx.current = undefined;
   assert.equal((live.store!.peek('doc-b') as any).topic, 'Paris', 'a value is not overwritten');
-  assert.equal((live.store!.peek('doc-c') as any).operationalHeader, 'HEADER C nuevo', 'an empty field is filled');
+  assert.equal((live.store!.peek('doc-b') as any).subtitle, 'Subtitulo nuevo', 'an empty field is filled');
+  // 12/18/2026: a clip discard (purge-discarded-clip) from a tab is the server's own change: applied whole
+  f.ctx.current = requestCtx({ method: 'POST', route: '/api/flow/purge-discarded-clip' });
+  const list2 = live.readClones();
+  list2.find((d: any) => d.id === 'doc-b').topic = 'Paris (descarte)';
+  assert.ok(live.write(list2));
+  f.ctx.current = undefined;
+  assert.equal((live.store!.peek('doc-b') as any).topic, 'Paris (descarte)');
 });
-
 test('enforce on GitHub input: staleEchoPages drops a stale leaf of a Pages copy, the Pages edit and updatedAt apply; staleEcho alone does not touch GitHub input', async () => {
   for (const [config, dropped] of [
     [{ docStore: 'on', staleEchoPages: 'enforce' }, true],

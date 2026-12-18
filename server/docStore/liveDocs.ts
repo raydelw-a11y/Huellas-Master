@@ -1631,6 +1631,11 @@ export class LiveDocs {
       if (echoMode(this.flagsReader.read(), 'staleEcho') === 'off') return null;
       const reqCtx = this.deps.currentCtx();
       const put = reqCtx?.putInfo && AGENT_PUT_ROUTE.test(ctx.origin?.route || '') ? reqCtx.putInfo : undefined;
+      // 12/18/2026: only a PUT of the doc carries a copy the sender held. Any other route a tab or agent calls
+      // (purge-discarded-clip, archive-images/use, …) computes its change on the stored doc, like the server's own
+      // writers, which are not checked (P2.1 §1): judged as a rev-less full copy it was all «fill-only», and
+      // staleEcho in enforce would have dropped a clip's own discard.
+      if (!put) return null;
       const before = new Map<string, { rev: number; doc: Readonly<Doc> }>();
       if (put?.docId) {
         const cur = store.getDoc(put.docId);

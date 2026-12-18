@@ -295,12 +295,19 @@ test('through liveDocs.write: a stale tab PUT after an agent change is applied a
   assert.ok(st.checked >= 2);
 });
 
-test('through liveDocs.write: a rev-less list upload (no PUT information) runs fill-only; flag off writes nothing', async () => {
+test('through liveDocs.write: a rev-less full-copy PUT runs fill-only; another route (server-computed) is not judged; flag off writes nothing', async () => {
   const f = fixture({ config: { docStore: 'on' } });
   const live = f.make();
   live.bootSync();
   await live.store!.buildIndexAsync();
-  f.ctx.current = requestCtx({ method: 'POST', route: '/api/documentaries' });
+  // 12/18/2026: a route other than the doc's PUT computes its change on the stored doc: not a copy, not judged
+  f.ctx.current = requestCtx({ method: 'POST', route: '/api/flow/purge-discarded-clip' });
+  const viaRoute = live.readClones();
+  viaRoute.find((d) => d.id === 'doc-b').topic = 'Paris (ruta)';
+  assert.ok(live.write(viaRoute));
+  assert.equal(filterRows(f.storeDir).length, 0, 'a server-computed route write is not judged');
+  // a tab PUT of the whole doc with no rev: fill-only
+  f.ctx.current = requestCtx({ route: '/api/documentaries/doc-b', putInfo: { docId: 'doc-b' } });
   const list = live.readClones();
   list.find((d) => d.id === 'doc-b').topic = 'Paris viejo';
   assert.ok(live.write(list));
@@ -315,7 +322,6 @@ test('through liveDocs.write: a rev-less list upload (no PUT information) runs f
   assert.ok(live.write(list2));
   assert.equal(filterRows(f.storeDir).length, 1, 'off: no new line');
 });
-
 test('through liveDocs.write: index not ready skips the check and counts it', () => {
   const f = fixture({ config: { docStore: 'on' } });
   const live = f.make();
