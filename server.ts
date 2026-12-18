@@ -31700,6 +31700,8 @@ async function renderViralClipMp4Internal(params: {
         totalDurSec: totalClipDurSec,
         topSpans,
         topFrac: titleTopY / outH,
+        // No graphic while the big title is on screen (12/18/2026)
+        graphicsFromSec: titleWordsArt ? bigEndSec + 0.45 : 0,
         captionBottomFrac,
         captionTopFrac: captionBottomFrac - viralCaptionHeightFrac(look916.captionEmOfHeight, fontSizeScale),
       };

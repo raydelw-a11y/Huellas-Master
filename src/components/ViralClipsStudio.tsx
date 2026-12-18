@@ -3974,6 +3974,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         totalDurSec: total,
         topSpans,
         topFrac,
+        // No graphic while the big title is on screen (12/18/2026)
+        graphicsFromSec: titleStyle === 'poster_gold' && tl.big ? tl.big.endSec + 0.45 : 0,
         captionBottomFrac,
         captionTopFrac: captionBottomFrac - viralCaptionHeightFrac(look916?.captionEmOfHeight ?? 17 / 551, fontSizeScale),
       },

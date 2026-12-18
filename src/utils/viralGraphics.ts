@@ -34,6 +34,8 @@ export interface ViralGraphicsFrame {
   topSpans: Array<{ startSec: number; endSec: number; bottomFrac: number }>;
   /** Top limit when nothing else is there (just under the logo) */
   topFrac: number;
+  /** No graphic before this second (the big title's time, until it rises: 12/18/2026); archive credits excepted */
+  graphicsFromSec?: number;
   /** Top and bottom edges of the captions */
   captionTopFrac: number;
   captionBottomFrac: number;
@@ -320,16 +322,26 @@ export function planViralClipGraphics(input: {
       plan.skipped.push({ graphic: g, reason: at.skip });
       continue;
     }
+    // While the big title is on screen no graphic comes in (12/18/2026): it waits until the title has risen,
+    // if enough of its time is left to read it. An archive credit keeps its time (the picture needs it).
+    const titleFrom = g.kind === 'source_credit' ? 0 : Math.max(0, Number(frame.graphicsFromSec) || 0);
+    const atEnd = at.startSec + at.durationSec;
+    const atStart = Math.max(at.startSec, titleFrom);
+    if (atStart > at.startSec && atEnd - atStart < Math.min(at.durationSec, Math.max(2.2, at.durationSec * 0.6))) {
+      plan.skipped.push({ graphic: g, reason: 'no_room' });
+      continue;
+    }
+    const atDur = atEnd - atStart;
     // Its place among other name tags is worked out here, never taken from the documentary's layout
     const base = { ...(g as any) } as DocGraphic;
     if (base.kind === 'name_tag') delete (base as any).slot;
-    const box = floatingBox({ ...(base as any), startSec: at.startSec, durationSec: at.durationSec } as DocGraphic, input.measure);
+    const box = floatingBox({ ...(base as any), startSec: atStart, durationSec: atDur } as DocGraphic, input.measure);
     if (!box) {
       plan.placed.push({
-        graphic: { ...(base as any), startSec: at.startSec, durationSec: at.durationSec } as DocGraphic,
+        graphic: { ...(base as any), startSec: atStart, durationSec: atDur } as DocGraphic,
         dyFrac: 0,
         timelineSec: g.startSec,
-        lateSec: 0,
+        lateSec: Number((atStart - at.startSec).toFixed(3)),
       });
       continue;
     }
@@ -349,13 +361,13 @@ export function planViralClipGraphics(input: {
         base.kind === 'name_tag' ? Math.min(box.top, bandBottom - h) : Math.max(bandTop, Math.min(bandBottom - h, box.top));
       return placeInBand(desiredTop, h, bandTop, bandBottom, placedBoxes.filter((b) => shares(b.start, b.end)));
     };
-    let start = at.startSec;
-    const end = at.startSec + at.durationSec;
+    let start = atStart;
+    const end = atEnd;
     let top = tryAt(start, end);
     if (top === null) {
       // Something above it (the big title, a notice) leaves within a few seconds: the graphic waits for it and
       // comes in as soon as the place is free, if enough of its time is left to read it
-      const minDur = Math.min(at.durationSec, Math.max(2.2, at.durationSec * 0.6));
+      const minDur = Math.min(atDur, Math.max(2.2, atDur * 0.6));
       const waits = (frame.topSpans || [])
         .map((sp) => sp.endSec)
         .filter((e) => e > start && e - start <= MAX_LATE_SEC && end - e >= minDur)
