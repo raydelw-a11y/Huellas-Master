@@ -471,16 +471,7 @@
         "at": 1796779332425
       }
     },
-    "rev": 1797560235209,
-    "_k": {
-      "lin": "teaa69f.6157",
-      "seq": 4,
-      "at": "2026-12-18T02:17:45.373Z",
-      "c": {
-        "clips": 1797560235209,
-        "promptConfig": 1797560235209
-      }
-    }
+    "rev": 1797560235215
   },
   {
     "id": "doc-1797317860301-2lxy",
@@ -5146,7 +5137,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 107: Create an image in 16-9 horizontal aspect ratio Create a photorealistic image in 16-9 widescreen landscape format, The Spanish salvage camp at Palmar de Ays, the adult historical figure in authentic period attire, in early morning in 1716. Exactly two people are present. The first is a mature adult Spanish commander, a historical reenactment actor in a long dark coat, waistcoat, breeches, riding boots and a black tricorne, with a sword at his hip. He stands beside a closed iron-banded wooden chest on the sand, resting one hand on its lid with a grave, diplomatic expression. The second is a mature adult Spanish soldier in a plain coat, holding a flintlock musket at his side. He stands just behind the commander. Behind them, a white flag with the red Cross of Burgundy hangs on a pole. Along the shoreline in the distance, many empty English longboats are beached in a long row. Morning sunlight falls on the scene. cinematic lighting, historical accuracy, cinematic documentary realism, sharp focus, no modern objects, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_107_create_an_image_in_16_9",
-        "videoPrompt": "Clip 107: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Natural, lively, purposeful movement throughout the whole 10 seconds, real people actively doing things, never frozen or posing. Exactly two people, and no new people appear. The commander pats the closed chest lid with his left hand, straightens, turns his head and raises his right arm to point clearly toward the RIGHT side of the frame, along the beach toward the row of beached longboats, while speaking. The soldier looks where he points, nods, and walks quickly toward the RIGHT side of the frame, in exactly that same direction toward the longboats, the musket held in both hands across his body. The commander keeps pointing to the right. The flag ripples. Background stays exactly as in the first frame, the same number of longboats on the beach, the same huts, crates, barrels and flagpole, nothing appears or disappears. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of surf, flag fluttering, wind over the sand, distant gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_107_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 107: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Completely static locked-off tripod camera that never moves, pans, tilts or zooms. Natural, lively, purposeful movement throughout the whole 10 seconds, real people actively doing things, never frozen or posing. Exactly two people, and no new people appear. The commander pats the closed chest lid with his left hand, straightens, turns his head and raises his right arm to point clearly toward the RIGHT side of the frame, along the beach toward the row of beached longboats, while speaking. The soldier looks where he points, nods, and walks quickly toward the RIGHT side of the frame, in exactly that same direction toward the longboats, the musket held in both hands across his body. The commander keeps pointing to the right. The flag ripples. Background stays exactly as in the first frame: the same number of longboats on the beach, the same huts, crates, barrels and flagpole, nothing appears or disappears. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of surf, flag fluttering, wind over the sand, distant gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_107_generate_a_video_in_16_9",
         "narrationSegment": "150 to 300 armed men against about 65 lightly armed guards. The Spanish commander offered 25,000 pieces of eight to persuade them",
         "pauseNotes": "",
         "imageReady": true,
@@ -8085,15 +8076,7 @@
         "title": "The Sunrise Raid on Spain's 1715 Salvage Camp That Sparked Pirate Rule | Full Documentary"
       }
     ],
-    "rev": 1797560235210,
-    "_k": {
-      "lin": "overlay",
-      "seq": 0,
-      "at": "",
-      "c": {
-        "clips": 1797556970253
-      }
-    }
+    "rev": 1797560235214
   },
   {
     "id": "doc-1796304464154-ixuz",
