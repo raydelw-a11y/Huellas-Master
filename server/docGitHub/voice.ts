@@ -83,19 +83,19 @@ export async function listRemoteTts(
 ): Promise<GhResult<RemoteTtsListing>> {
   if (prev && prev.commit === commit) return ok(prev);
   const top = await api.getTree(headTree, false);
-  if (!top.ok) return top;
+  if ((top.ok === false)) return top;
   const docs = findEntry(top.data, 'docs', 'tree');
   if (!docs || !docs.sha) return ok({ commit, docsTreeSha: null, treeSha: null, names: new Set<string>() });
   if (prev && prev.docsTreeSha === docs.sha) return ok({ ...prev, commit });
   const docsTree = await api.getTree(docs.sha, false);
-  if (!docsTree.ok) return docsTree;
+  if ((docsTree.ok === false)) return docsTree;
   const tts = findEntry(docsTree.data, 'tts-files', 'tree');
   if (!tts || !tts.sha) return ok({ commit, docsTreeSha: docs.sha, treeSha: null, names: new Set<string>() });
   if (prev && prev.treeSha === tts.sha) {
     return ok({ commit, docsTreeSha: docs.sha, treeSha: tts.sha, names: prev.names });
   }
   const ttsTree = await api.getTree(tts.sha, false);
-  if (!ttsTree.ok) return ttsTree;
+  if ((ttsTree.ok === false)) return ttsTree;
   return ok({ commit, docsTreeSha: docs.sha, treeSha: tts.sha, names: blobNamesOf(ttsTree.data) });
 }
 
@@ -154,7 +154,7 @@ export async function uploadVoiceBlobs(api: GithubApi, v: VoiceDeps, files: Voic
         continue;
       }
       const r = await api.postBlob(bytes);
-      if (!r.ok) {
+      if ((r.ok === false)) {
         failed.push({ name: f.name, error: `GitHub rechazó la subida (${describeFail(r)})` });
         continue;
       }
@@ -174,13 +174,13 @@ export async function uploadVoiceBlobs(api: GithubApi, v: VoiceDeps, files: Voic
 /** Blob sha of data/documentaries.json in a root tree (2 tree reads); null when unknown. */
 async function dataBlobAt(api: GithubApi, rootTree: string): Promise<string | null> {
   const top = await api.getTree(rootTree, false);
-  if (!top.ok) return null;
+  if ((top.ok === false)) return null;
   const direct = findEntry(top.data, 'data/documentaries.json', 'blob');
   if (direct?.sha) return direct.sha;
   const data = findEntry(top.data, 'data', 'tree');
   if (!data?.sha) return null;
   const sub = await api.getTree(data.sha, false);
-  if (!sub.ok) return null;
+  if ((sub.ok === false)) return null;
   return findEntry(sub.data, 'documentaries.json', 'blob')?.sha || null;
 }
 
@@ -242,18 +242,18 @@ async function commitVoiceEntries(ctx: PushCtx, up: VoiceUploadResult): Promise<
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     if (!head) {
       const r = await api.getRefSha();
-      if (!r.ok) return fail(attempt, r);
+      if ((r.ok === false)) return fail(attempt, r);
       head = r.data;
       headTree = null;
     }
     if (!headTree) {
       const c = await api.getCommit(head);
-      if (!c.ok) return fail(attempt, c);
+      if ((c.ok === false)) return fail(attempt, c);
       headTree = c.data.tree;
       if (!headTree) return fail(attempt, 'commit sin árbol');
     }
     const t = await api.postTree(headTree, up.entries);
-    if (!t.ok) return fail(attempt, t);
+    if ((t.ok === false)) return fail(attempt, t);
     if (t.data.sha === headTree) {
       // Every entry is already on main: nothing to commit.
       finishBookkeeping(ctx, up.uploaded);
@@ -261,7 +261,7 @@ async function commitVoiceEntries(ctx: PushCtx, up: VoiceUploadResult): Promise<
     }
     const message = `Sync audio de voz (${n} archivo(s))`;
     const c = await api.postCommit(message, t.data.sha, [head]);
-    if (!c.ok) return fail(attempt, c);
+    if ((c.ok === false)) return fail(attempt, c);
     const commit = c.data.sha;
 
     // Record before the PATCH (as the legacy pusher does), so an echo of this commit is never foreign.
@@ -280,7 +280,7 @@ async function commitVoiceEntries(ctx: PushCtx, up: VoiceUploadResult): Promise<
     });
 
     const p = await api.patchRef(commit);
-    if (p.ok) {
+    if (p.ok === true) {
       state.head = commit;
       state.headTree = t.data.sha;
       const prevNames = state.ttsListing?.names ?? new Set<string>();

@@ -221,7 +221,7 @@ export function createGithubApi(cfg: GithubApiConfig): GithubApi {
 
   async function checkRef(etag: string | null): Promise<GhResult<RefCheck>> {
     const r = await call({ route: 'ref', method: 'GET', url: refUrl, etag });
-    if (!r.ok) return r;
+    if ((r.ok === false)) return r;
     const newEtag = r.data.headers.get('etag');
     if (r.status === 304) return { ok: true, status: 304, data: { notModified: true, etag: newEtag ?? etag } };
     const sha = isObj(r.data.json) && isObj(r.data.json.object) ? shaOf(r.data.json.object.sha) : null;
@@ -231,8 +231,8 @@ export function createGithubApi(cfg: GithubApiConfig): GithubApi {
 
   async function getRefSha(): Promise<GhResult<string>> {
     const r = await checkRef(null);
-    if (!r.ok) return r;
-    if (r.data.notModified) return fail('ref', 304, true, 'unexpected-304');
+    if ((r.ok === false)) return r;
+    if (r.data.notModified === true) return fail('ref', 304, true, 'unexpected-304');
     return { ok: true, status: r.status, data: r.data.sha };
   }
 
@@ -242,7 +242,7 @@ export function createGithubApi(cfg: GithubApiConfig): GithubApi {
     const pg = Math.max(1, Math.floor(page) || 1);
     const url = `${base}/commits?sha=${encodeURIComponent(sha.toLowerCase())}&path=${encodeURIComponent(path)}&per_page=${pp}&page=${pg}`;
     const r = await call({ route: 'commits', method: 'GET', url });
-    if (!r.ok) return r;
+    if ((r.ok === false)) return r;
     if (!Array.isArray(r.data.json)) return badShape('commits', r.status, 'array');
     const out: CommitListEntry[] = [];
     for (const it of r.data.json) {
@@ -260,7 +260,7 @@ export function createGithubApi(cfg: GithubApiConfig): GithubApi {
   async function getCommit(sha: string): Promise<GhResult<CommitInfo>> {
     if (!SHA_RE.test(String(sha).toLowerCase())) return badSha('commit', sha);
     const r = await call({ route: 'commit', method: 'GET', url: `${base}/commits/${sha.toLowerCase()}` });
-    if (!r.ok) return r;
+    if ((r.ok === false)) return r;
     const j = r.data.json;
     if (!isObj(j)) return badShape('commit', r.status, 'object');
     const s = shaOf(j.sha);
@@ -296,7 +296,7 @@ export function createGithubApi(cfg: GithubApiConfig): GithubApi {
     if (!SHA_RE.test(String(sha).toLowerCase())) return badSha('blob:get', sha);
     const want = sha.toLowerCase();
     const r = await call({ route: 'blob:get', method: 'GET', url: `${base}/git/blobs/${want}` });
-    if (!r.ok) return r;
+    if ((r.ok === false)) return r;
     const j = r.data.json;
     if (!isObj(j) || typeof j.content !== 'string') return badShape('blob:get', r.status, 'content');
     const enc = str(j.encoding) ?? 'base64';
@@ -316,7 +316,7 @@ export function createGithubApi(cfg: GithubApiConfig): GithubApi {
       route: 'blob:post', method: 'POST', url: `${base}/git/blobs`,
       body: { content: bytes.toString('base64'), encoding: 'base64' },
     });
-    if (!r.ok) return r;
+    if ((r.ok === false)) return r;
     const s = isObj(r.data.json) ? shaOf(r.data.json.sha) : null;
     if (!s) return badShape('blob:post', r.status, 'sha');
     const local = gitBlobSha(bytes);
@@ -328,7 +328,7 @@ export function createGithubApi(cfg: GithubApiConfig): GithubApi {
     if (!SHA_RE.test(String(sha).toLowerCase())) return badSha('tree:get', sha);
     const url = `${base}/git/trees/${sha.toLowerCase()}${recursive ? '?recursive=1' : ''}`;
     const r = await call({ route: 'tree:get', method: 'GET', url });
-    if (!r.ok) return r;
+    if ((r.ok === false)) return r;
     const j = r.data.json;
     if (!isObj(j) || !Array.isArray(j.tree)) return badShape('tree:get', r.status, 'tree');
     const s = shaOf(j.sha) ?? sha.toLowerCase();
@@ -355,7 +355,7 @@ export function createGithubApi(cfg: GithubApiConfig): GithubApi {
     const body: Obj = { tree };
     if (baseTree) body.base_tree = baseTree.toLowerCase();
     const r = await call({ route: 'tree:post', method: 'POST', url: `${base}/git/trees`, body });
-    if (!r.ok) return r;
+    if ((r.ok === false)) return r;
     const s = isObj(r.data.json) ? shaOf(r.data.json.sha) : null;
     if (!s) return badShape('tree:post', r.status, 'sha');
     return { ok: true, status: r.status, data: { sha: s } };
@@ -368,7 +368,7 @@ export function createGithubApi(cfg: GithubApiConfig): GithubApi {
       route: 'commit:post', method: 'POST', url: `${base}/git/commits`,
       body: { message, tree: tree.toLowerCase(), parents: parents.map((p) => p.toLowerCase()) },
     });
-    if (!r.ok) return r;
+    if ((r.ok === false)) return r;
     const s = isObj(r.data.json) ? shaOf(r.data.json.sha) : null;
     if (!s) return badShape('commit:post', r.status, 'sha');
     return { ok: true, status: r.status, data: { sha: s } };
@@ -378,7 +378,7 @@ export function createGithubApi(cfg: GithubApiConfig): GithubApi {
     if (!SHA_RE.test(String(sha).toLowerCase())) return badSha('ref:patch', sha);
     // force:false always; 422/409 are permanent here (non-fast-forward → caller rebuilds).
     const r = await call({ route: 'ref:patch', method: 'PATCH', url: refsUrl, body: { sha: sha.toLowerCase(), force: false } });
-    if (!r.ok) return r;
+    if ((r.ok === false)) return r;
     const s = isObj(r.data.json) && isObj(r.data.json.object) ? shaOf(r.data.json.object.sha) : null;
     return { ok: true, status: r.status, data: { sha: s ?? sha.toLowerCase() } };
   }

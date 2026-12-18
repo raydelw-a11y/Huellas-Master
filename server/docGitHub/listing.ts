@@ -158,7 +158,7 @@ async function chainCheck(
     const own = h.ownByCommit.has(cur);
     if (!own && paid >= limit) return false;
     const r = await get(cur);
-    if (!r.ok) return r;
+    if ((r.ok === false)) return r;
     counter.hops++;
     if (!own) paid++;
     const ci = r.data;
@@ -332,7 +332,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
     if (hit) return { ok: true, status: 200, data: hit };
     fetches++;
     const r = await api.getCommit(sha);
-    if (r.ok) infoCache.set(sha, r.data);
+    if (r.ok === true) infoCache.set(sha, r.data);
     return r;
   };
   const listPage = (p: GhListedPath, page: number, perPage: number) => { plan.pagesFetched++; return api.listCommits(p, head, page, perPage); };
@@ -346,7 +346,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
       return done();
     }
     const r = await getInfo(head);
-    if (!r.ok) return fail(r, head);
+    if ((r.ok === false)) return fail(r, head);
     const cls = classifyCommit(r.data, h);
     if (cls.class === 'own' || cls.class === 'own-by-message') {
       if (cls.anomaly) plan.anomalies.push(`own-by-message:${head}`);
@@ -359,7 +359,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
       const sha = firsts[p];
       if (!sha) continue;
       const ri = await getInfo(sha);
-      if (!ri.ok) { if (ri.transient) return fail(ri, sha); plan.anomalies.push(`blob-unknown:${sha}:${p}`); continue; }
+      if ((ri.ok === false)) { if (ri.transient) return fail(ri, sha); plan.anomalies.push(`blob-unknown:${sha}:${p}`); continue; }
       blobs[p] = ri.data.files.find((f) => f.path === p)?.blob ?? null;
     }
     const touchesTombs = r.data.files.some((f) => isListed(f.path) && f.path !== DATA_PATH);
@@ -385,7 +385,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
     const firsts = nullBlobs();
     for (const p of LISTED) {
       const r = await listPage(p, 1, 1);
-      if (!r.ok) return fail(r);
+      if ((r.ok === false)) return fail(r);
       firsts[p] = r.data[0]?.sha ?? null;
     }
     return approxHead(firsts);
@@ -395,7 +395,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
   const st = new Map<GhListedPath, PathState>();
   for (const p of LISTED) {
     const r = await listPage(p, 1, PER_PAGE);
-    if (!r.ok) return fail(r);
+    if ((r.ok === false)) return fail(r);
     st.set(p, { page1: r.data, entries: [], boundary: null, ended: false, truncated: false });
   }
   let stopDate: string | null = null;
@@ -408,7 +408,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
   }
   if (!stopDate) {
     const r = await getInfo(stopAt);
-    if (!r.ok) { if (r.transient) return fail(r, stopAt); stopMissing = true; }
+    if ((r.ok === false)) { if (r.transient) return fail(r, stopAt); stopMissing = true; }
     else { stopInfo = r.data; stopDate = r.data.committerDate; }
   }
   const stopMs = stopDate ? Date.parse(stopDate) : NaN;
@@ -429,7 +429,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
       if (stopMissing || page >= pageCap) { s.truncated = true; break; }
       page++;
       const r = await listPage(p, page, PER_PAGE);
-      if (!r.ok) return fail(r);
+      if ((r.ok === false)) return fail(r);
       batch = r.data;
     }
   }
@@ -488,7 +488,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
       if (needsInfo) {
         if (fetches >= MAX_COMMIT_FETCHES) { plan.anomalies.push('commit-fetch-cap'); break; }
         const r = await getInfo(e.sha);
-        if (!r.ok) {
+        if ((r.ok === false)) {
           if (r.transient) return fail(r, e.sha);
           for (const p of touched) cur[p] = null;
           plan.anomalies.push(`blob-unknown:${e.sha}`);
@@ -499,7 +499,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
     }
     if (fetches >= MAX_COMMIT_FETCHES) { plan.anomalies.push('commit-fetch-cap'); break; }
     const r = await getInfo(e.sha);
-    if (!r.ok) return fail(r, e.sha);
+    if ((r.ok === false)) return fail(r, e.sha);
     const info = r.data;
     const cls = classifyCommit(info, h);
     const snapshot: WalkBlobs = { ...cur };
@@ -531,7 +531,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
     const b = st.get(p)?.boundary ?? null;
     if (b) {
       const r = await getInfo(b);
-      if (!r.ok) { if (r.transient) return r; plan.anomalies.push(`blob-unknown:${b}:${p}`); }
+      if ((r.ok === false)) { if (r.transient) return r; plan.anomalies.push(`blob-unknown:${b}:${p}`); }
       else v = r.data.files.find((f) => f.path === p)?.blob ?? null;
     }
     boundaryCache.set(p, v);
@@ -544,7 +544,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
       if (v !== undefined) { out[p] = v; continue; }
       const r = await resolveBoundary(p);
       if (r !== null && typeof r === 'object') return r;
-      out[p] = r;
+      out[p] = r as string;
     }
     return out;
   };

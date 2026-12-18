@@ -361,8 +361,8 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
         bytes.set(sha, r.data.bytes);
         continue;
       }
-      const transient = r.ok ? true : r.transient;
-      const error = r.ok ? 'blob-sha-mismatch' : r.error;
+      const transient = r.ok === true ? true : r.transient;
+      const error = r.ok === true ? 'blob-sha-mismatch' : r.error;
       if (transient) {
         fail(error);
         return 'stop';
@@ -414,7 +414,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       if (!dry) {
         await applyOutput(unit, out, docs, remote, dataBlob ? bytes.get(dataBlob) ?? null : null, store, readCurrent, res);
         // D18: after success only, in this order
-        const seq = store.seq();
+        const seq = store.seq;
         if (dataBlob) {
           deps.live.noteGithubHead({ commit: unit.last, blob: dataBlob, remoteList: deviceList, actor: ACTOR });
           deps.live.addKnownBlob(dataBlob);
@@ -428,7 +428,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       } else {
         store.setShadowCursor(unit.last);
         saveMeta(store);
-        chainSeq.set(unit.last, store.seq());
+        chainSeq.set(unit.last, store.seq);
       }
     } catch (e) {
       fail(`aplicar: ${errMsg(e)}`);
@@ -474,7 +474,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       } catch (e) {
         lr = { ok: false, transient: true, error: errMsg(e) };
       }
-      if (!lr.ok) {
+      if ((lr.ok === false)) {
         const key = lr.sha ?? state.head;
         m.noteFailure(state.backoff, key, lr.transient ? 'transient' : 'permanent', lr.error, now);
         noteRunFailure(lr.error, dry);
@@ -517,7 +517,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       }
       pendingAdvance = null;
     }
-    if (res.ok) noteRunSuccess();
+    if (res.ok === true) noteRunSuccess();
     if (res.heal && !dry) deps.schedulePush();
     return res;
   }
@@ -526,7 +526,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
     if (!state.head) return null;
     if (state.headTree && headTreeCommit === state.head) return state.headTree;
     const r = await api.getCommit(state.head);
-    if (!r.ok) return null;
+    if ((r.ok === false)) return null;
     state.headTree = r.data.tree;
     headTreeCommit = state.head;
     return state.headTree;
@@ -561,7 +561,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       const tree = await headTree();
       if (!tree) return null;
       const l = await m.listRemoteTts(api, state.head, tree, state.ttsListing);
-      if (!l.ok) return { ok: false, files: 0, attempts: 0, error: l.error };
+      if ((l.ok === false)) return { ok: false, files: 0, attempts: 0, error: l.error };
       state.ttsListing = l.data;
       const files = m.collectMissingVoice(deps.voice, m.wantedVoiceNames(deps.live.peekAll()), l.data, state.voiceQueued);
       if (!files.length) return { ok: true, files: 0, attempts: 0, skipped: 'none-missing' };
@@ -583,13 +583,13 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
     state.lastTickAt = now;
     if (!deps.ready() || !deps.live.store) return { ...base, ok: false, error: 'el almacén de documentales no está listo' };
     const ref = await api.checkRef(state.etag);
-    if (!ref.ok) {
+    if ((ref.ok === false)) {
       noteRunFailure(ref.error, dry);
       log(`[GitHub] tick ${reason}: ${ref.error}`);
       return { ...base, ok: false, error: ref.error };
     }
     let notModified = false;
-    if (ref.data.notModified) {
+    if (ref.data.notModified === true) {
       notModified = true;
       if (ref.data.etag) state.etag = ref.data.etag;
     } else {
@@ -599,7 +599,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       if (changed && !dry) {
         // D19: the ref gives a commit; the ring matches on blob
         const store = deps.live.store;
-        const rec = safe(() => m.buildHeadsView(store, false).ownByCommit.get(ref.data.sha as string), undefined);
+        const rec = safe(() => m.buildHeadsView(store, false).ownByCommit.get((ref.data as { sha?: string }).sha as string), undefined);
         if (rec?.blob) safe(() => deps.live.noteOwnMainHead(rec.blob), undefined);
       }
     }

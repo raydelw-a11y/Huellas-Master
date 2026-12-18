@@ -36,10 +36,10 @@ function makeApi(fake: ReturnType<typeof createFakeGithub>) {
     const text = await res.text();
     let data: any = null;
     try { data = text ? JSON.parse(text) : null; } catch {}
-    if (!res.ok) return { ok: false, status: res.status, transient: res.status >= 500, error: text || String(res.status) };
+    if ((res.ok === false)) return { ok: false, status: res.status, transient: res.status >= 500, error: text || String(res.status) };
     return { ok: true, status: res.status, data };
   };
-  const map = <T>(r: GhResult<any>, f: (d: any) => T): GhResult<T> => (r.ok ? { ok: true, status: r.status, data: f(r.data) } : r);
+  const map = <T>(r: GhResult<any>, f: (d: any) => T): GhResult<T> => (r.ok === true ? { ok: true, status: r.status, data: f(r.data) } : r);
   const api: GithubApi = {
     async checkRef() { throw new Error('no usado'); },
     async getRefSha() { return map(await req('getRefSha', 'GET', 'git/ref/heads/main'), (d) => d.object.sha); },

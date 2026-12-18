@@ -54,7 +54,7 @@ function harness(o: { mode?: string; token?: string | null; refs?: any[]; pendin
     stats: () => ({ total: 3, notModified: 1, failures: 0, byRoute: {}, lastStatus: 200, lastCallAt: null }),
   };
   const store: any = {
-    seq: () => 42,
+    seq: 42,
     getMeta: () => ({ lastIngestedMainCommit: ctl.cursor, shadowLastCommit: ctl.shadow }),
     peek: (id: string) => (id === 'a' ? { id: 'a', title: 'a', rev: 7 } : null),
     getDoc: () => null, unavailableDocs: () => [], docAtRev: () => ({ id: 'a', title: 'a' }), revAtTime: () => null,

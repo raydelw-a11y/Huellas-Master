@@ -86,7 +86,7 @@ export async function buildPushTree(
   for (const e of extra || []) if (e && typeof e.path === 'string' && e.path) byPath.set(e.path, e);
   for (const p of DATA_PATHS) byPath.set(p, { path: p, mode: '100644', type: 'blob', sha: blobSha });
   const r = await ctx.api.postTree(headTree, [...byPath.values()]);
-  if (!r.ok) return r;
+  if ((r.ok === false)) return r;
   const sha = r.data?.sha;
   if (!sha) return failOf(r.status, false, 'Crear el árbol no devolvió SHA');
   return { ok: true, status: r.status, data: String(sha) };
@@ -122,7 +122,7 @@ async function headTreeOf(ctx: PushCtx, head: string): Promise<GhResult<string>>
   // index.ts keeps headTree in step with head after its ref check; reuse it when it is for this head
   if (s.head === head && s.headTree) return { ok: true, status: 200, data: s.headTree };
   const c = await ctx.api.getCommit(head);
-  if (!c.ok) return c;
+  if ((c.ok === false)) return c;
   if (!c.data?.tree) return failOf(c.status, false, 'El commit de main no tiene árbol');
   return { ok: true, status: c.status, data: c.data.tree };
 }
@@ -147,7 +147,7 @@ async function headAddsForeign(ctx: PushCtx, oldHead: string, newHead: string): 
   let sha = newHead;
   for (let i = 0; i < MAX_FOREIGN_HOPS && sha !== oldHead; i++) {
     const c = await ctx.api.getCommit(sha);
-    if (!c.ok) return c;
+    if ((c.ok === false)) return c;
     const info = c.data;
     if (info.filesTruncated || info.parents.length !== 1) return true;
     if (touchesListed(info) && !isOwnCommit(info, ctx.deps.live)) return true;
@@ -164,7 +164,7 @@ type RefusalStep =
 /** After a 422/409 PATCH: decide between rebuilding on the new head, ingesting first, or deferring (D4). */
 async function afterRefusal(ctx: PushCtx, opts: PushOpts, oldHead: string): Promise<RefusalStep> {
   const ref = await ctx.api.getRefSha();
-  if (!ref.ok) return { kind: 'error', transient: ref.transient, error: `Leer main tras el rechazo (${ref.status}): ${ref.error}`, retryAfterMs: ref.retryAfterMs };
+  if ((ref.ok === false)) return { kind: 'error', transient: ref.transient, error: `Leer main tras el rechazo (${ref.status}): ${ref.error}`, retryAfterMs: ref.retryAfterMs };
   if (ref.data === oldHead) return { kind: 'rebuild' };
   const foreign = await headAddsForeign(ctx, oldHead, ref.data);
   if (typeof foreign !== 'boolean') {
@@ -286,10 +286,10 @@ async function runPush(ctx: PushCtx, opts: PushOpts): Promise<PushResult> {
 
     // ── head ──
     const ref = await api.getRefSha();
-    if (!ref.ok) { const r = await onFail(ref, 'Leer main'); if (r) return r; continue; }
+    if ((ref.ok === false)) { const r = await onFail(ref, 'Leer main'); if (r) return r; continue; }
     const head = ref.data;
     const headTree = await headTreeOf(ctx, head);
-    if (!headTree.ok) { const r = await onFail(headTree, 'Leer el árbol de main'); if (r) return r; continue; }
+    if ((headTree.ok === false)) { const r = await onFail(headTree, 'Leer el árbol de main'); if (r) return r; continue; }
 
     // ── tombstone and voice entries (once per push) ──
     if (tomb === null) {
@@ -311,7 +311,7 @@ async function runPush(ctx: PushCtx, opts: PushOpts): Promise<PushResult> {
     const skippedBlob = !forcePostBlob && blobKnownRemote(deps, blob);
     if (!skippedBlob) {
       const b = await api.postBlob(bytes);
-      if (!b.ok) { const r = await onFail(b, 'Crear el blob'); if (r) return r; continue; }
+      if ((b.ok === false)) { const r = await onFail(b, 'Crear el blob'); if (r) return r; continue; }
       if (b.data?.sha && b.data.sha !== blob) {
         return { synced: false, total, error: `El SHA del blob no coincide (${b.data.sha} ≠ ${blob})`, attempts: attempt };
       }
@@ -320,7 +320,7 @@ async function runPush(ctx: PushCtx, opts: PushOpts): Promise<PushResult> {
     // ── tree ──
     const extra = [...tomb, ...(voice?.entries ?? [])];
     const tree = await buildPushTree(ctx, blob, headTree.data, extra);
-    if (!tree.ok) {
+    if ((tree.ok === false)) {
       if (skippedBlob && !tree.transient && tree.status >= 400 && tree.status < 500 && attempt < MAX_ATTEMPTS) {
         // the blob we assumed GitHub holds may be gone: post it on the next attempt
         forcePostBlob = true;
@@ -338,7 +338,7 @@ async function runPush(ctx: PushCtx, opts: PushOpts): Promise<PushResult> {
 
     // ── commit ──
     const c = await api.postCommit(commitMessage(seqAtBuild), tree.data, [head]);
-    if (!c.ok) { const r = await onFail(c, 'Crear el commit'); if (r) return r; continue; }
+    if ((c.ok === false)) { const r = await onFail(c, 'Crear el commit'); if (r) return r; continue; }
     const commit = c.data?.sha ? String(c.data.sha) : '';
     if (!commit) return { synced: false, total, error: 'Crear el commit no devolvió SHA', attempts: attempt };
 
@@ -353,7 +353,7 @@ async function runPush(ctx: PushCtx, opts: PushOpts): Promise<PushResult> {
 
     // ── PATCH (force:false) ──
     const p = await api.patchRef(commit);
-    if (p.ok) {
+    if (p.ok === true) {
       afterLanded(ctx, tomb, voice ?? null, commit);
       return { synced: true, total, commit, attempts: attempt };
     }

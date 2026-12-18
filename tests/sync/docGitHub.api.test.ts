@@ -91,7 +91,7 @@ test('bucket vacío: bucket-empty transitorio, sin llamada de red', async () => 
   assert.ok((await api.getRefSha()).ok);
   const r = await api.getRefSha();
   assert.equal(r.ok, false);
-  if (!r.ok) assert.deepEqual({ ...r }, { ok: false, status: 0, transient: true, error: 'bucket-empty' });
+  if ((r.ok === false)) assert.deepEqual({ ...r }, { ok: false, status: 0, transient: true, error: 'bucket-empty' });
   assert.equal(calls.length, 1);
 });
 
@@ -99,7 +99,7 @@ test('sin token: falla sin llamar a la red', async () => {
   const { api, calls } = setup(() => json(200, {}), { token: null });
   const r = await api.getRefSha();
   assert.equal(r.ok, false);
-  if (!r.ok) { assert.equal(r.error, 'no-token'); assert.equal(r.transient, false); }
+  if ((r.ok === false)) { assert.equal(r.error, 'no-token'); assert.equal(r.transient, false); }
   assert.equal(calls.length, 0);
 });
 
@@ -126,7 +126,7 @@ test('error de red: status 0 transitorio y consume token', async () => {
   const { api, bucket } = setup(() => { throw new Error('ECONNRESET'); });
   const r = await api.getCommit(A);
   assert.equal(r.ok, false);
-  if (!r.ok) { assert.equal(r.status, 0); assert.equal(r.transient, true); assert.match(r.error, /ECONNRESET/); }
+  if ((r.ok === false)) { assert.equal(r.status, 0); assert.equal(r.transient, true); assert.match(r.error, /ECONNRESET/); }
   assert.equal(bucket.available(), 59);
   assert.equal(api.stats().failures, 1);
 });
@@ -139,9 +139,9 @@ test('límite de tasa: 429/403 con retry-after o reset son transitorios', async 
     return json(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '60' });
   });
   const r1 = await api.getCommit(A);
-  assert.ok(!r1.ok && r1.transient && r1.retryAfterMs === 7000);
+  assert.ok((r1.ok === false) && r1.transient && r1.retryAfterMs === 7000);
   const r2 = await api.getCommit(A);
-  assert.ok(!r2.ok && r2.transient && r2.retryAfterMs === 60000);
+  assert.ok((r2.ok === false) && r2.transient && r2.retryAfterMs === 60000);
 });
 
 test('listCommits: parámetros de URL y forma', async () => {
@@ -185,7 +185,7 @@ test('getCommit: fecha del committer, archivos con blob y removed → null', asy
 test('sha inválido: falla sin red', async () => {
   const { api, calls } = setup(() => json(200, {}));
   const r = await api.getCommit('../../etc');
-  assert.ok(!r.ok && !r.transient);
+  assert.ok((r.ok === false) && !r.transient);
   assert.equal(calls.length, 0);
 });
 
@@ -200,7 +200,7 @@ test('getBlob: decodifica base64 con saltos y verifica el sha', async () => {
   assert.equal(r.data.bytes.toString('utf8'), text);
   assert.equal(r.data.sha, sha);
   const bad = await api.getBlob(A);
-  assert.ok(!bad.ok && bad.transient && bad.error === 'blob-sha-mismatch');
+  assert.ok((bad.ok === false) && bad.transient && bad.error === 'blob-sha-mismatch');
 });
 
 test('postBlob/postTree/postCommit/patchRef: cuerpos enviados', async () => {
@@ -258,7 +258,7 @@ test('getTree: recursive opcional y entradas', async () => {
 test('JSON inválido en 200 → transitorio', async () => {
   const { api } = setup(() => new Response('<html>', { status: 200 }));
   const r = await api.getCommit(A);
-  assert.ok(!r.ok && r.transient && r.error === 'bad-json');
+  assert.ok((r.ok === false) && r.transient && r.error === 'bad-json');
 });
 
 // Integration against the shared fake. Its base URL is not part of the given API excerpt,
@@ -271,16 +271,16 @@ test('integración con fakeGithub', async (t) => {
     bucket: createTokenBucket({ capacity: 60, perHour: 600, now: () => now }), now: () => now, log: () => {},
   });
   const ref = await api.checkRef(null);
-  if (!ref.ok) { t.skip('la URL base del fake no coincide'); return; }
+  if ((ref.ok === false)) { t.skip('la URL base del fake no coincide'); return; }
   assert.equal(ref.data.notModified, false);
-  if (!ref.data.notModified) assert.equal(ref.data.sha, fake.head());
+  if ((ref.data.notModified === false)) assert.equal(ref.data.sha, fake.head());
   const again = await api.checkRef(ref.data.etag);
-  if (ref.data.etag) assert.ok(again.ok && again.data.notModified);
+  if (ref.data.etag) assert.ok(again.ok && again.data.notModified === true);
   const blob = fake.blobOf('data/documentaries.json');
   if (blob) {
     const b = await api.getBlob(blob);
     assert.ok(b.ok);
-    if (b.ok) assert.equal(b.data.bytes.toString('utf8'), '[]');
+    if (b.ok === true) assert.equal(b.data.bytes.toString('utf8'), '[]');
   }
   now += 1;
 });
