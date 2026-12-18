@@ -4432,11 +4432,19 @@ app.put('/api/documentaries/:id', (req, res) => {
       );
     }
 
+    // 12/18/2026: only prompts that actually change restore them; a save that re-sends the same clips (the Stage-6
+    // sync on every open) no longer stamps PROMPTS_RESTORED_AT anew.
+    const promptSigOf = (cs: unknown) =>
+      Array.isArray(cs)
+        ? JSON.stringify(cs.map((c: any) => [c?.clipNumber, c?.id, c?.imagePrompt || '', c?.videoPrompt || '']))
+        : '';
     const patchBringsAuthoredPrompts =
-      getServerRawClipsQualityTier(surgicalPatch.rawClipsText) === 2 ||
+      (getServerRawClipsQualityTier(surgicalPatch.rawClipsText) === 2 &&
+        surgicalPatch.rawClipsText !== currentDiskDoc.rawClipsText) ||
       ('clips' in surgicalPatch &&
         countServerRealAuthoredClips(surgicalPatch.clips) > 0 &&
-        !hasValidExplicitPromptClear);
+        !hasValidExplicitPromptClear &&
+        promptSigOf(surgicalPatch.clips) !== promptSigOf(currentDiskDoc.clips));
     if (patchBringsAuthoredPrompts) {
       surgicalPatch.promptConfig = {
         ...(currentDiskDoc.promptConfig || {}),

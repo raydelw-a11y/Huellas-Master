@@ -6369,7 +6369,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       countRealAuthoredClips(sanitizedPatch.clips) > 0 &&
       !allowedClearSet.has('clips') &&
       !allowedClearSet.has('rawClipsText');
-    if (writingTier2Raw || writingAuthoredClips) {
+    // 12/18/2026: only a real change of the prompts restores them. Re-sending the same clips (the Stage-6 sync does it
+    // on every open) used to stamp PROMPTS_RESTORED_AT anew: every GitHub Pages reload wrote it into the doc.
+    const promptSig = (cs: unknown) =>
+      Array.isArray(cs)
+        ? JSON.stringify(cs.map((c: any) => [c?.clipNumber, c?.id, c?.imagePrompt || '', c?.videoPrompt || '']))
+        : '';
+    const rawPromptsChanged = writingTier2Raw && sanitizedPatch.rawClipsText !== currentBaseDoc.rawClipsText;
+    const clipPromptsChanged = writingAuthoredClips && promptSig(sanitizedPatch.clips) !== promptSig(currentBaseDoc.clips);
+    if (rawPromptsChanged || clipPromptsChanged) {
       tombstonePatch.PROMPTS_RESTORED_AT = String(nowMs);
       tombstonePatch.FIELD_CLEARED_AT_rawClipsText = '0';
     }
