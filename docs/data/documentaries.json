@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-18T02:56:09.687Z",
+    "updatedAt": "2026-12-18T02:59:07.843Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4673,7 +4673,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "107_gemini_4K.mp4",
-        "videoSavedAt": 1797562569687,
+        "videoSavedAt": 1797562747843,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -4684,7 +4684,7 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Encuadre central simétrico IA (50%)",
         "reviewedUpdatedAt": 1797558027871,
-        "videoDiscardOverriddenAt": 1797562569687
+        "videoDiscardOverriddenAt": 1797562747843
       },
       {
         "id": "clip-108-1797366685025-108",
@@ -7610,7 +7610,7 @@
         "title": "The Sunrise Raid on Spain's 1715 Salvage Camp That Sparked Pirate Rule | Full Documentary"
       }
     ],
-    "rev": 1797560235237
+    "rev": 1797560235238
   },
   {
     "id": "doc-1795222673241-r5vg",
