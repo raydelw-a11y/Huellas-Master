@@ -9,6 +9,8 @@
 // la primera vez a partir del guion. El reloj del documental (voz, subtítulos, canciones, capítulos) no cuenta
 // el gancho: el gancho va delante y su duración se suma solo al video final.
 
+import { spellOutViralCaptionNumbers } from './viralClipCuts';
+
 /** Valor de `promptConfig.UBICACION_INTRO_MARCA` para la Opción C. */
 export const INTRO_PLACEMENT_HOOK = 'INTRO_POST_GANCHO';
 
@@ -361,6 +363,14 @@ export function normalizeHookBlock(raw: any): HookBlock {
   };
 }
 
+/** 'en' when the gancho's lines read as English, else 'es' (counted by their most common short words). */
+function hookLinesLang(text: string): 'es' | 'en' {
+  const words = String(text || '').toLowerCase().match(/\p{L}+/gu) || [];
+  const en = words.filter((w) => /^(the|and|of|in|on|to|an|was|were|is|their|they|with|before|while|what|into|still)$/.test(w)).length;
+  const es = words.filter((w) => /^(el|la|los|las|de|del|que|y|en|un|una|por|con|se|su|sus|al|como|qué)$/.test(w)).length;
+  return en > es ? 'en' : 'es';
+}
+
 export interface HookCaption {
   startSec: number;
   endSec: number;
@@ -375,16 +385,26 @@ export interface HookCaption {
  */
 export function hookCaptions(
   hook: Pick<HookBlock, 'audio' | 'captionsOff'> | null | undefined,
-  opts: { maxChars?: number; textCase?: string; plain?: boolean } = {}
+  opts: { maxChars?: number; textCase?: string; plain?: boolean; /** 'es' | 'en'; absent, read from the lines */ lang?: string } = {}
 ): HookCaption[] {
   if (!hook || hook.captionsOff) return [];
   const maxChars = Math.max(12, Math.round(num(opts.maxChars, 54)));
   const out: HookCaption[] = [];
+  // Numbers go in words, as the documentary's captions (user, 12/18/2026: Video 35 showed "11 Spanish"):
+  // years, the day of a date and money stay in digits. The language comes from the spoken lines.
+  const lang = opts.lang || hookLinesLang(hook.audio.map((p) => (p.kind === 'voice' ? p.text : '')).join(' '));
   for (const p of hook.audio) {
     if (p.kind !== 'voice' || !(p.volume > 0.001)) continue;
     const dur = num(p.durSec, 0);
     if (!(dur > 0.2)) continue;
     let text = String(p.display || p.text || '').replace(/\s+/g, ' ').trim();
+    if (/\d/.test(text)) {
+      text = spellOutViralCaptionNumbers(text.split(' ').map((word) => ({ word, start: 0, end: 0 })), lang)
+        .map((w) => w.word)
+        .join(' ')
+        // A sentence that opened with a figure opens with a capital ("Two thousand five hundred people…")
+        .replace(/(^|[.!?…]\s+)(\p{Ll})/gu, (_m, a: string, b: string) => a + b.toLocaleUpperCase(lang === 'en' ? 'en-US' : 'es-ES'));
+    }
     if (opts.plain) {
       text = text
         .split(' ')
