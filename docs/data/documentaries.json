@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-25T22:15:59.273Z",
-    "updatedAt": "2026-12-18T17:54:09.156Z",
+    "updatedAt": "2026-12-18T18:07:00.582Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -42,7 +42,7 @@
       "FIELD_CLEARED_AT_clip1OptionsRaw": "0",
       "FIELD_CLEARED_AT_clip1Line1LocationTime": "0",
       "FIELD_CLEARED_AT_clip1Line2Hook": "0",
-      "PROMPTS_RESTORED_AT": "1797616449156",
+      "PROMPTS_RESTORED_AT": "1797617220582",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "CAPTION_BOTTOM_PCT_16X9": 11,
       "CAPTION_SETTINGS_UPDATED_AT": "1795837262006",
@@ -3858,7 +3858,16 @@
       "source": "hand",
       "editedAt": 1797211436705
     },
-    "rev": 1797605045954
+    "rev": 1797605045954,
+    "_k": {
+      "lin": "t631827.148",
+      "seq": 1,
+      "at": "2026-12-18T18:07:00.582Z",
+      "c": {
+        "clips": 1797605045954,
+        "promptConfig": 1797605045954
+      }
+    }
   },
   {
     "id": "doc-1797317860301-2lxy",
@@ -11571,7 +11580,20 @@
         "title": "The Sunrise Raid on Spain's 1715 Salvage Camp That Sparked Pirate Rule | Full Documentary"
       }
     ],
-    "rev": 1797604296741
+    "rev": 1797599057683,
+    "_k": {
+      "lin": "teaa69f.11973",
+      "seq": 1,
+      "at": "2026-12-18T14:39:56.877Z",
+      "known": {
+        "teaa69f.10192": 1,
+        "teaa69f.11078": 1
+      },
+      "c": {
+        "clips": 1797599057683,
+        "promptConfig": 1797599057683
+      }
+    }
   },
   {
     "id": "doc-1795222673241-r5vg",
