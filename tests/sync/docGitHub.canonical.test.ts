@@ -241,3 +241,44 @@ test('5. Pages commit adding doc A to data/doc-tombstones.json records tombstone
   assert.equal(res.ok, true);
   assert.equal(docTombstones.has('doc-a'), true);
 });
+
+// 12/18: an own push skipped before a Pages unit must not pull the cursor back behind that unit once it is processed
+for (const mode of ['canonical', 'shadow'] as const) {
+  test(`6. ${mode}: own push then a Pages push → the cursor ends on the Pages push, not on the own push`, async (t) => {
+    const { live, fake, gh } = setup({ mode });
+    t.after(() => gh.stop());
+    const dry = mode === 'shadow';
+    const cursor = () => {
+      const m: any = live.store!.getMeta();
+      return dry ? m.shadowLastCommit : m.lastIngestedMainCommit;
+    };
+    // a first tick with nothing new puts the cursor on the anchor head
+    await gh.tick('watcher', dry ? { dry: true } : {});
+    // an own push on the data path (canonical push, or a legacy push recorded the way the server records it)
+    const list = live.readClones();
+    list.find((d: any) => d.id === 'doc-b').topic = 'Lyon';
+    assert.ok(live.write(list));
+    live.store!.flushSync();
+    if (dry) {
+      const own = JSON.parse(fake.read('data/documentaries.json')!);
+      own.find((d: any) => d.id === 'doc-b').topic = 'Lyon';
+      const text = JSON.stringify(own);
+      const c = fake.commit({ 'data/documentaries.json': text }, `Sync documentaries.json (${own.length} documentales)`);
+      live.recordPushedHead(c, fake.blobOf('data/documentaries.json')!, live.seq());
+    } else {
+      const r = await gh.push();
+      assert.equal(r.synced, true);
+    }
+    const ownHead = fake.head();
+    // then a Pages push on top
+    const next = JSON.parse(fake.read('data/documentaries.json')!);
+    const a = next.find((d: any) => d.id === 'doc-a');
+    a.topic = 'Sevilla';
+    a.updatedAt = '2026-12-18T15:00:00.000Z';
+    const pages = fake.commit({ 'data/documentaries.json': JSON.stringify(next) }, `Sync documentaries.json (${next.length} documentales) [tab tabc123]`);
+    const res = await gh.tick('watcher', dry ? { dry: true } : {});
+    assert.equal(res.ok, true);
+    assert.notEqual(cursor(), ownHead);
+    assert.equal(cursor(), pages);
+  });
+}

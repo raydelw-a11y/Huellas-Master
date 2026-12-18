@@ -510,14 +510,10 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       backlogHead = state.head;
       backlogDry = dry;
     }
-    const chainSeq = new Map<string, number>();
-    let i = 0;
-    for (; i < units.length; i++) if ((await processUnit(units[i], dry, store, res, chainSeq)) !== 'done') break;
-    state.backlog = units.slice(i);
-    state.backlogSince = state.backlog.length ? state.backlogSince ?? now : null;
-    res.backlog = state.backlog.length;
-    // listing's cursorAdvanceTo is past every planned unit (trailing own/ingested commits): only once all are done
-    if (!state.backlog.length && pendingAdvance) {
+    // listing's cursorAdvanceTo: the own/ingested commits skipped BEFORE the first planned unit (or the head when
+    // nothing is planned). It never lies past a unit, so it is applied before the units: applied after them it moved
+    // the cursor back past a unit just processed (12/18: shadow re-read a Pages push and logged a false conflict).
+    if (pendingAdvance) {
       try {
         if (dry) store.setShadowCursor(pendingAdvance);
         else store.setIngestCursor(pendingAdvance);
@@ -527,6 +523,12 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       }
       pendingAdvance = null;
     }
+    const chainSeq = new Map<string, number>();
+    let i = 0;
+    for (; i < units.length; i++) if ((await processUnit(units[i], dry, store, res, chainSeq)) !== 'done') break;
+    state.backlog = units.slice(i);
+    state.backlogSince = state.backlog.length ? state.backlogSince ?? now : null;
+    res.backlog = state.backlog.length;
     // a run stopped by a waiting unit is not a success: D10's consecutive-failure alert must still be able to fire
     if (res.ok === true && (res.units > 0 || state.backlog.length === 0)) noteRunSuccess();
     if (res.heal && !dry) deps.schedulePush();
