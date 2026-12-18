@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793459858927-xld0",
-  "savedAt": 1797602225270,
+  "savedAt": 1797603126650,
   "selectedClipId": "vc-1796095910677-3",
   "selectedClipAt": 1796307768332,
   "youtubeUrl": "https://youtu.be/Iswv7f6AoCU",
@@ -205,7 +205,8 @@
           "pinnedComment": "🌊 Third-class passengers traveled below the waterline with no cabins. Could you have lasted 20 days like that?"
         }
       },
-      "lang": "en"
+      "lang": "en",
+      "downloaded": true
     },
     {
       "id": "vc-1796095910677-4",
