@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-18T19:12:09.574Z",
+    "updatedAt": "2026-12-18T19:12:23.309Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -19,7 +19,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "UBICACION_INTRO_MARCA": "INTRO_POST_GANCHO",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
-      "PROMPTS_RESTORED_AT": "1797621129574",
+      "PROMPTS_RESTORED_AT": "1797621143309",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "GEMINI_CHAT_URL": "https://gemini.google.com/app/bdee564ddf4bf54b",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Se quitó la marca de B-roll antigua de los clips 4, 18, 28, 39, 43, 47: en esta generación Gemini escribió clip de video para ellos.",
@@ -210,7 +210,13 @@
         "archiveUpdatedAt": 1796777646454,
         "videoSavedAt": 1797569674668,
         "videoSavedFileName": "02_B_Roll_STATIC_PAN_LEFT_Broll_4K.mp4",
-        "videoAttempts": 2
+        "videoAttempts": 2,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.9,
+        "reframeReason": "El clip ya trae paneo de cámara hacia la izquierda (10% del ancho): encuadre central fijo, sin paneo añadido"
       },
       {
         "id": "clip-48-1795229017002-48",
@@ -476,7 +482,7 @@
         "at": 1797568570117
       }
     },
-    "rev": 1797621162263
+    "rev": 1797621162264
   },
   {
     "id": "doc-1797317860301-2lxy",
