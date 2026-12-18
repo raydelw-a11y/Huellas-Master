@@ -67,8 +67,12 @@ export interface StoreMeta {
   ownMainPushes: Array<{ commit: string; blob: string; seq: number }>;
   pulledMainHeads: Array<{ commit: string; blob: string; seq: number }>;
   knownMainBlobs: string[];
-  ingestedMainCommits: Record<string, number>;
-  lastIngestedMainCommit?: string;
+  /** P4: commits of main ingested in canonical mode (ring 500, newest first); `seq` = store seq right after its ingestion (a no-op included): the canonical rev(P) source */
+  ingestedMainCommits: Array<{ commit: string; blob: string; seq: number }>;
+  /** P4: the ingestion cursor (newest commit of main ingested or skipped past) */
+  lastIngestedMainCommit: string | null;
+  /** P4: set on the first canonical tick (the head then, mapped through pulledMainHeads/ownMainPushes to its seq) */
+  canonicalSwitch: { head: string; seq: number; at: number } | null;
   /** the projection the legacy writer started from after an `off` boot (three-way re-`on` import) */
   legacyBase?: { hash: string; seq: number };
   /** git blob shas of tracked data files already quarantined (ring 200): never reported twice (§8, P1.3 §9.21) */
@@ -76,6 +80,33 @@ export interface StoreMeta {
 }
 
 const RING_QUARANTINED_SHAS = 200;
+const RING_INGESTED_MAIN = 500;
+/** revAtTime (D25): journal lines read at most */
+const REV_AT_TIME_MAX_SCAN = 20_000;
+
+/** Older metas kept ingestedMainCommits as {commit: seq} (no blob): converted newest first, ring 500. */
+function normalizeIngestedMain(raw: unknown): Array<{ commit: string; blob: string; seq: number }> {
+  if (Array.isArray(raw)) {
+    return raw
+      .filter((r: any) => r && typeof r.commit === 'string' && !!r.commit && typeof r.seq === 'number' && Number.isFinite(r.seq))
+      .map((r: any) => ({ commit: r.commit as string, blob: typeof r.blob === 'string' ? (r.blob as string) : '', seq: r.seq as number }))
+      .slice(0, RING_INGESTED_MAIN);
+  }
+  if (raw && typeof raw === 'object') {
+    return Object.entries(raw as Record<string, unknown>)
+      .filter(([c, s]) => !!c && typeof s === 'number' && Number.isFinite(s))
+      .map(([commit, s]) => ({ commit, blob: '', seq: s as number }))
+      .sort((a, b) => b.seq - a.seq)
+      .slice(0, RING_INGESTED_MAIN);
+  }
+  return [];
+}
+
+function normalizeCanonicalSwitch(raw: any): { head: string; seq: number; at: number } | null {
+  if (!raw || typeof raw !== 'object' || typeof raw.head !== 'string' || !raw.head) return null;
+  if (typeof raw.seq !== 'number' || !Number.isFinite(raw.seq)) return null;
+  return { head: raw.head, seq: raw.seq, at: typeof raw.at === 'number' && Number.isFinite(raw.at) ? raw.at : 0 };
+}
 /** journal rows parsed per event-loop step by the async index build (J27: < 100 ms a step on the loaded Mac) */
 const INDEX_ROWS_PER_STEP = 4000;
 
@@ -1273,7 +1304,9 @@ export class DocStore {
         ownMainPushes: [],
         pulledMainHeads: [],
         knownMainBlobs: [...new Set((known || []).filter((s) => typeof s === 'string' && !!s))].slice(0, RING_KNOWN_BLOBS),
-        ingestedMainCommits: {},
+        ingestedMainCommits: [],
+        lastIngestedMainCommit: null,
+        canonicalSwitch: null,
         quarantinedTrackedShas: [],
       };
       // data/live in the store's format (each doc carries its rev), then meta.json last: without meta.json nothing
@@ -1337,7 +1370,10 @@ export class DocStore {
       ownMainPushes: meta.ownMainPushes || [],
       pulledMainHeads: meta.pulledMainHeads || [],
       knownMainBlobs: meta.knownMainBlobs || [],
-      ingestedMainCommits: meta.ingestedMainCommits || {},
+      ingestedMainCommits: normalizeIngestedMain((meta as any).ingestedMainCommits),
+      lastIngestedMainCommit:
+        typeof meta.lastIngestedMainCommit === 'string' && meta.lastIngestedMainCommit ? meta.lastIngestedMainCommit : null,
+      canonicalSwitch: normalizeCanonicalSwitch((meta as any).canonicalSwitch),
       quarantinedTrackedShas: meta.quarantinedTrackedShas || [],
     };
     this.ownPushCache = null;
@@ -2599,6 +2635,54 @@ export class DocStore {
   ownPushBlobs(): ReadonlySet<string> {
     if (!this.ownPushCache) this.ownPushCache = new Set((this.meta?.ownMainPushes || []).map((r) => r.blob));
     return this.ownPushCache;
+  }
+
+  /**
+   * P4: commit `commit` of main (data blob `blob`) was ingested; `seq` is the store seq right after it (a no-op
+   * included). Deduped by commit, the newest record first (ring 500). Callers persist with saveMeta().
+   */
+  recordIngestedMain(commit: string, blob: string, seq: number) {
+    if (!this.meta || !commit || typeof seq !== 'number' || !Number.isFinite(seq)) return;
+    const b = blob || '';
+    const ring = this.meta.ingestedMainCommits;
+    if (ring[0] && ring[0].commit === commit && ring[0].blob === b && ring[0].seq === seq) return;
+    this.meta.ingestedMainCommits = [{ commit, blob: b, seq }, ...ring.filter((r) => r.commit !== commit)].slice(0, RING_INGESTED_MAIN);
+    this.metaDirty = true;
+  }
+
+  /** P4: the store seq right after commit `commit` was ingested (canonical rev(P)); undefined: not in the ring. */
+  ingestedSeqOf(commit: string): number | undefined {
+    if (!this.meta || !commit) return undefined;
+    const r = this.meta.ingestedMainCommits.find((x) => x.commit === commit);
+    return r ? r.seq : undefined;
+  }
+
+  /** P4: moves the ingestion cursor (null: none yet / restart at head). Callers persist with saveMeta(). */
+  setIngestCursor(commit: string | null) {
+    if (!this.meta) return;
+    const next = commit || null;
+    if (this.meta.lastIngestedMainCommit === next) return;
+    this.meta.lastIngestedMainCommit = next;
+    this.metaDirty = true;
+  }
+
+  /**
+   * D25: the approximate rev(P) for one doc: the rev of its newest journal line with `at <= t` (t = P's committer
+   * date, ms). Bounded scan (REV_AT_TIME_MAX_SCAN lines). Undefined: no such line in what was read (unknown doc,
+   * history compacted away, or older than the scan reached).
+   */
+  revAtTime(id: string, t: number): number | undefined {
+    if (!id || typeof t !== 'number' || !Number.isFinite(t)) return undefined;
+    let lines: JournalLine[];
+    try {
+      lines = this.historyScan(id, { limit: REV_AT_TIME_MAX_SCAN, maxScan: REV_AT_TIME_MAX_SCAN }).lines;
+    } catch {
+      return undefined;
+    }
+    for (const l of lines) {
+      if (typeof l.at === 'number' && l.at <= t && typeof l.rev === 'number' && Number.isFinite(l.rev)) return l.rev;
+    }
+    return undefined;
   }
 
   /** A tracked data file's blob quarantined by the watcher (§8): remembered with meta (ring 200), never reported twice. */
