@@ -269,9 +269,12 @@ const VIRAL_WEBSITE_COMMENT =
 // back. If GitHub cannot be reached at that moment, the mark waits on this device and is sent later.
 // A mark only replaces what a clip has when it is newer than the clip's own last change (`publishedChangedAt`).
 const VIRAL_PUBLISHED_QUEUE_KEY = 'huellas_viral_published_queue_v1';
-/** Reserved clip id under which each of the documentary's two trailers is marked (they are not in the clip list). */
-const viralTrailerMarkId = (slot: TrailerSlot): string => (slot === 2 ? '__trailer__2' : '__trailer__');
-const TRAILER_SLOTS: TrailerSlot[] = [1, 2];
+/** Reserved clip id under which each of the documentary's trailers is marked (they are not in the clip list). */
+const viralTrailerMarkId = (slot: TrailerSlot): string => (slot === 1 ? '__trailer__' : `__trailer__${slot}`);
+// (12/18/2026) four trailers: 3 «Tú estás ahí» and 4 «El misterio» join the two of before
+const TRAILER_SLOTS: TrailerSlot[] = [1, 2, 3, 4];
+const TRAILER_TAB_NAME: Record<TrailerSlot, string> = { 1: '', 2: '', 3: 'Tú estás ahí', 4: 'El misterio' };
+const TRAILER_TEMPLATE_LABEL: Record<string, string> = { epic: 'Épico', timeline: 'Línea del tiempo', pov: 'Tú estás ahí', mystery: 'El misterio' };
 interface ViralPublishedMark {
   published: boolean;
   publishedAt?: string;
@@ -331,9 +334,11 @@ function writeViralLastClip(docId: string, id: string, at: number) {
 }
 // Where Viral Clips was left in each documentary (12/10/2026): its clips or one of its two trailers. Kept on this
 // device (for when the Mac is off) and on the Mac (/api/viral-clips/last-view, for the other devices); the newest wins.
-type ViralView = 'clips' | 'trailer-1' | 'trailer-2';
+type ViralView = 'clips' | 'trailer-1' | 'trailer-2' | 'trailer-3' | 'trailer-4';
 const VIRAL_LAST_VIEW_KEY = 'huellas_viral_last_view_v1';
-const isViralView = (v: unknown): v is ViralView => v === 'clips' || v === 'trailer-1' || v === 'trailer-2';
+const isViralView = (v: unknown): v is ViralView =>
+  v === 'clips' || v === 'trailer-1' || v === 'trailer-2' || v === 'trailer-3' || v === 'trailer-4';
+const trailerViewOf = (slot: TrailerSlot): ViralView => `trailer-${slot}` as ViralView;
 function readViralLastView(docId: string): { view: ViralView; at: number } | null {
   try {
     const entry = JSON.parse(localStorage.getItem(VIRAL_LAST_VIEW_KEY) || '{}')?.[docId];
@@ -1468,17 +1473,28 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       alive = false;
     };
   }, [macBackTick, exportedDocsTick, documentaries.length]);
+  // Viral Clips or Tráileres: each shows only its own options (12/10/2026)
+  const [viralSection, setViralSection] = useState<'clips' | 'trailers'>('clips');
+  // A documentary that is not exported yet has no viral clips, but its trailers can be made (12/18/2026, the user's
+  // choice): the trailers section lists every documentary, the not exported ones last
+  const isDocExported = (docId: string) => !exportedDocIds || exportedDocIds.size === 0 || exportedDocIds.has(docId);
   const docsForSelector = useMemo(
-    () => (exportedDocIds && exportedDocIds.size > 0 ? docsByLastPublished.filter((d) => exportedDocIds.has(d.id)) : docsByLastPublished),
-    [docsByLastPublished, exportedDocIds]
+    () =>
+      exportedDocIds && exportedDocIds.size > 0
+        ? viralSection === 'trailers'
+          ? [...docsByLastPublished.filter((d) => exportedDocIds.has(d.id)), ...docsByLastPublished.filter((d) => !exportedDocIds.has(d.id))]
+          : docsByLastPublished.filter((d) => exportedDocIds.has(d.id))
+        : docsByLastPublished,
+    [docsByLastPublished, exportedDocIds, viralSection]
   );
-  // A documentary not exported yet (the page's active one, say) is not shown here: the first one listed is
+  // A documentary not exported yet (the page's active one, say) is not shown among the clips: the first one listed is
   // (only on this page: the page's active documentary is not changed)
   useEffect(() => {
+    if (viralSection !== 'clips') return;
     if (docsForSelector.length > 0 && selectedDocId && !docsForSelector.some((d) => d.id === selectedDocId)) {
       setSelectedDocId(docsForSelector[0].id);
     }
-  }, [docsForSelector, selectedDocId]);
+  }, [docsForSelector, selectedDocId, viralSection]);
   useEffect(() => {
     const docId = viralShownDocIdRef.current;
     if (sourceMode !== 'doc' || !docId || docId !== selectedDocId) return;
@@ -1560,12 +1576,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const [trailerRemoteMarks, setTrailerRemoteMarks] = useState<{ docId: string; marks: Partial<Record<TrailerSlot, TrailerPublishedMark>> } | null>(null);
   // The documentary's two trailers: the one shown in the panel, and each finished one (its own row in the clip list)
   const [trailerSlot, setTrailerSlot] = useState<TrailerSlot>(1);
-  // Viral Clips or Tráileres: each shows only its own options (12/10/2026)
-  const [viralSection, setViralSection] = useState<'clips' | 'trailers'>('clips');
   const trailersView = sourceMode === 'doc' && viralSection === 'trailers';
   const applyViralView = (view: ViralView) => {
-    setViralSection(view === 'clips' ? 'clips' : 'trailers');
-    if (view !== 'clips') setTrailerSlot(view === 'trailer-2' ? 2 : 1);
+    // A documentary not exported yet only has its trailers
+    const v: ViralView = view === 'clips' && selectedDocId && !isDocExported(selectedDocId) ? 'trailer-1' : view;
+    setViralSection(v === 'clips' ? 'clips' : 'trailers');
+    if (v !== 'clips') setTrailerSlot((Number(v.slice(-1)) || 1) as TrailerSlot);
   };
   /** The user moves to a section (or to one of the trailers): remembered here and on the Mac for this documentary */
   const chooseViralView = (view: ViralView) => {
@@ -4303,7 +4319,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             {(
               [
                 ['clips', '⚡ Viral Clips', 'Los clips del documental: elegirlos, ajustarlos y guardarlos'],
-                ['trailers', '🎬 Tráileres', 'Los dos tráileres del documental: guion, vista previa y guardar'],
+                ['trailers', '🎬 Tráileres', 'Los cuatro tráileres del documental: guion, vista previa y guardar'],
               ] as const
             ).map(([section, label, tip]) => (
               <button
@@ -4311,8 +4327,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 type="button"
                 role="tab"
                 aria-selected={viralSection === section}
-                title={tip}
-                onClick={() => chooseViralView(section === 'clips' ? 'clips' : trailerSlot === 2 ? 'trailer-2' : 'trailer-1')}
+                disabled={section === 'clips' && Boolean(selectedDocId) && !isDocExported(selectedDocId)}
+                title={section === 'clips' && selectedDocId && !isDocExported(selectedDocId) ? 'Este documental aún no está exportado: por ahora solo sus tráileres' : tip}
+                onClick={() => chooseViralView(section === 'clips' ? 'clips' : trailerViewOf(trailerSlot))}
                 className={`py-2.5 rounded-xl text-sm font-black cursor-pointer transition ${
                   viralSection === section
                     ? 'bg-amber-500 text-slate-950 shadow'
@@ -4393,6 +4410,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         {viralDoneDocIds.has(d.id) ? '✅ ' : ''}
                         {d.title} ({(d.clips || []).length} clips)
                         {viralDoneDocIds.has(d.id) ? ' — Virales publicados' : ''}
+                        {!isDocExported(d.id) ? ' — sin exportar (solo tráileres)' : ''}
                       </option>
                     ))}
                   </select>
@@ -4896,14 +4914,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       type="button"
                       role="tab"
                       aria-selected={trailerSlot === s}
-                      onClick={() => chooseViralView(s === 2 ? 'trailer-2' : 'trailer-1')}
+                      onClick={() => chooseViralView(trailerViewOf(s))}
                       className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                         trailerSlot === s ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
                       }`}
                       title={done ? `${done.title || 'Tráiler'} · ${done.durationSec}s` : 'Sin montar todavía'}
                     >
                       Tráiler {s}
-                      {done ? ` · ${done.template === 'timeline' ? 'Línea del tiempo' : 'Épico'}` : ''}
+                      {done ? ` · ${TRAILER_TEMPLATE_LABEL[done.template] || 'Épico'}` : TRAILER_TAB_NAME[s] ? ` · ${TRAILER_TAB_NAME[s]}` : ''}
                       {done?.published ? ' ✓' : ''}
                     </button>
                   );

@@ -7,7 +7,7 @@ import fs from 'fs';
 
 export const TRAILER_SR = 48000;
 
-export type TrailerSfxKind = 'boom' | 'hit' | 'riser' | 'whoosh' | 'braam' | 'subdrop' | 'tick' | 'toll';
+export type TrailerSfxKind = 'boom' | 'hit' | 'riser' | 'whoosh' | 'braam' | 'subdrop' | 'tick' | 'toll' | 'pulse';
 
 export interface TrailerSfxEvent {
   kind: TrailerSfxKind;
@@ -425,6 +425,35 @@ function addToll(out: Stereo, t: number, gain: number, rnd: () => number) {
   }
 }
 
+/**
+ * Heartbeat («El misterio», 12/18/2026): the «lub-dub» of a heart, two soft low thumps a quarter of a second apart.
+ * The low sine is felt; its knock (80–140 Hz) is what a phone speaker plays.
+ */
+function addPulse(out: Stereo, t: number, gain: number) {
+  const beats = [
+    { at: 0, a: 1 },
+    { at: 0.26, a: 0.7 },
+  ];
+  for (const b of beats) {
+    const start = Math.round((t + b.at) * TRAILER_SR);
+    const len = Math.round(0.42 * TRAILER_SR);
+    let phase = 0;
+    let knockPhase = 0;
+    for (let n = 0; n < len; n++) {
+      const i = start + n;
+      if (i < 0) continue;
+      if (i >= out[0].length) break;
+      const tt = n / TRAILER_SR;
+      phase += (46 + 22 * Math.exp(-tt / 0.03)) / TRAILER_SR;
+      knockPhase += (90 + 50 * Math.exp(-tt / 0.012)) / TRAILER_SR;
+      const env = (1 - Math.exp(-tt / 0.004)) * Math.exp(-tt / 0.09);
+      const v = Math.tanh(1.8 * (0.85 * Math.sin(2 * Math.PI * phase) + 0.35 * Math.sin(2 * Math.PI * knockPhase) * Math.exp(-tt / 0.04)) * env) * 0.7;
+      out[0][i] += gain * b.a * v;
+      out[1][i] += gain * b.a * v;
+    }
+  }
+}
+
 /** Sub drop: the floor falls away. */
 function addSubDrop(out: Stereo, t: number, dur: number, gain: number) {
   const start = Math.round(t * TRAILER_SR);
@@ -786,6 +815,7 @@ export function renderTrailerSound(opts: {
       addTick(opts.accentFile ? clock : sfx, t, g, Boolean(e.tock), rnd, opts.tickVoice);
     }
     else if (e.kind === 'toll') addToll(sfx, t, g, rnd);
+    else if (e.kind === 'pulse') addPulse(sfx, t, g);
   }
   addReverb(sfx, 0.5);
   applySilences(sfx, opts.silences);

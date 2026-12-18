@@ -74,6 +74,35 @@ interface ProdJob {
   vidsDocUrl?: string;
 }
 
+/** One first-person shot of a «Tú estás ahí» trailer (12/18/2026): its own picture and video, not a documentary clip. */
+export interface PovShotOrder {
+  n: number;
+  /** English: the opening frame, seen through the person's eyes */
+  imagePrompt: string;
+  /** English: what happens during the shot */
+  videoPrompt: string;
+  /** Length to ask for (Vids: any whole second from 3 to 15; Gemini makes its own length) */
+  seconds: number;
+}
+export interface PovRunSpec {
+  /** The trailer ("<docId>~3"): its state and its Vids document are its own */
+  tid: string;
+  docId: string;
+  engine: 'GEMINI' | 'VIDS';
+  /** Folder of the shots (the documentary's 07_Viral_Clips/Trailer3_POV) */
+  outDir: string;
+  /** JSON file where the shots' state is kept between montages */
+  stateFile: string;
+  /** English: the reference picture of the person's own hands, sleeves and clothes, seen from their eyes */
+  refPrompt: string;
+  /** English: who the person is (for the review) */
+  person: string;
+  shots: PovShotOrder[];
+  progress: (step: string, pct: number) => void;
+  cancelled: () => boolean;
+}
+export type PovRunResult = { ok: true; files: Record<number, string> } | { ok: false; error: string };
+
 export interface GeminiProdDeps {
   dataDir: string;
   port: number;
@@ -1288,6 +1317,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const docId = String(req.body?.docId || '').trim();
     const doc = docId ? findDoc(docId) : null;
     if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    if (povActiveTid) {
+      return res.status(409).json({ ok: false, error: 'Gemini está haciendo las escenas de un Tráiler 3 «Tú estás ahí» (solo hace un video a la vez): espera a que termine.' });
+    }
     const job = loadJob(docId);
     if (job.engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Este documental está en «Flow». Cambia a «Gemini» o «Vids» primero.' });
     if (job.running) return res.json(summary(job));
@@ -1385,7 +1417,250 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     res.json({ ok: handled });
   });
 
+  // ---------------------------------------------------------------- «Tú estás ahí» (Tráiler 3, 12/18/2026)
+  // Its own first-person shots: one reference picture of the person's hands and clothes, then for each shot its
+  // opening frame (made in Gemini with the reference attached) and its video (Vids with the exact length the montage
+  // needs, or Gemini), each one reviewed with frames. A shot that is still wrong after 3 tries stops the whole run.
+  let povActiveTid = '';
+  const POV_MAX_VIDEO_ATTEMPTS = 3;
+  const POV_RULES =
+    'First-person point of view: the camera IS the eyes of the person, at their eye height, moving with their head and breathing (a slight natural handheld sway, never a tripod, never a drone). Their own hands, forearms, sleeves, body and feet are seen from their eyes, exactly as in the reference picture: same skin, same sleeves and clothes, same objects carried. Their face is never seen: no mirrors, no reflections, no shadows showing the face. Hands keep exactly five fingers each and never melt, multiply or change. Object permanence: every object keeps its shape, size and number. Other people never look into the lens for long and never speak clear words: only murmurs, shouts without words, breathing and the sound of the place. No on-screen text, captions or subtitles.';
+  const povReviewPrompt = (shot: PovShotOrder, person: string, frameTimes: number[], seconds: number) =>
+    [
+      `Revisa el video adjunto: una toma en primera persona (la cámara son los ojos de ${person}) de unos ${seconds} segundos para el tráiler de un documental histórico, contra el prompt con el que se creó.`,
+      `Adjuntos, en este orden: el video, su imagen inicial, la imagen de referencia de las manos y la ropa de la persona${
+        frameTimes.length ? ` y ${frameTimes.length} fotogramas sacados del video en los segundos ${frameTimes.map((t) => t.toFixed(1)).join(', ')}` : ''
+      }.`,
+      'Comprueba, toma por toma: 1) que se ve como si fueran los ojos de la persona (sus manos, brazos o cuerpo desde su mirada; nunca su cara, ni espejos); 2) que las manos y las mangas son las de la referencia (misma piel, misma ropa) y tienen cinco dedos, sin deformarse ni duplicarse; 3) que ningún objeto aparece, desaparece, cambia de forma o se duplica; 4) que nadie habla con palabras claras; 5) que la acción, el lugar y la época coinciden con el prompt.',
+      `Prompt del video: «${cleanFlowPrompt(shot.videoPrompt)}»`,
+      'Escribe una línea que empiece por «Objetos:» con cada objeto importante y las manos, y si en algún momento cambian.',
+      'Escribe una línea que empiece por «Personas:» con quién aparece aparte de la persona que mira y si alguien aparece, desaparece o cambia.',
+      'Termina con estas tres líneas exactas, en este orden y al final de todo:',
+      'RESUMEN: una frase con lo más importante.',
+      'VEREDICTO: ✅ si está bien, ⚠️ si hay un detalle menor, ❌ si hay que regenerarlo.',
+      'CAUSA: imagen si el fallo ya está en la imagen inicial, video si aparece al animar, ninguna si no hay fallo.',
+    ].join('\n');
+  const writeMedia = async (outDir: string, baseName: string, dataUrl: string, kind: 'video' | 'image'): Promise<string> => {
+    const m = String(dataUrl || '').match(/^data:([^,]*?);base64,(.+)$/s);
+    const bad = checkMedia(dataUrl, kind);
+    if (bad || !m) throw new Error(bad || 'el archivo llegó vacío');
+    const mime = m[1].split(';')[0].trim().toLowerCase();
+    const buf = Buffer.from(m[2], 'base64');
+    fs.mkdirSync(outDir, { recursive: true });
+    if (kind === 'video') {
+      const f = path.join(outDir, `${baseName}.mp4`);
+      fs.writeFileSync(`${f}.nuevo`, buf);
+      fs.renameSync(`${f}.nuevo`, f);
+      return f;
+    }
+    // pictures always as JPG (Vids takes JPG or PNG only; Gemini may answer WebP)
+    const f = path.join(outDir, `${baseName}.jpg`);
+    const tmp = path.join(outDir, `.${baseName}.${mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg'}`);
+    fs.writeFileSync(tmp, buf);
+    if (/\.jpg$/.test(tmp)) fs.renameSync(tmp, f);
+    else {
+      const r = await run(deps.ffmpegPath(), ['-hide_banner', '-nostdin', '-y', '-i', tmp, '-q:v', '2', f]);
+      fs.rmSync(tmp, { force: true });
+      if (r.code !== 0 || !fs.existsSync(f)) throw new Error('no se pudo convertir la imagen a JPG');
+    }
+    return f;
+  };
+  const videoSeconds = async (file: string): Promise<number> => {
+    const r = await run(deps.ffmpegPath(), ['-hide_banner', '-nostdin', '-i', file]);
+    const dm = r.stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+    return dm ? Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]) : 0;
+  };
+  const povKey = (shot: PovShotOrder, engine: string) => `${engine}|${shot.seconds}|${cleanFlowPrompt(shot.imagePrompt)}|${cleanFlowPrompt(shot.videoPrompt)}`;
+
+  async function runPovShots(spec: PovRunSpec): Promise<PovRunResult> {
+    if (povActiveTid && povActiveTid !== spec.tid) return { ok: false, error: 'Gemini ya está haciendo las escenas de otro Tráiler 3: espera a que termine.' };
+    if (activeDocId) return { ok: false, error: 'La producción automática de un documental está usando Gemini (solo hace un video a la vez): espera a que termine o párala, y vuelve a pedir el Tráiler 3.' };
+    povActiveTid = spec.tid;
+    let state: any = {};
+    try {
+      state = JSON.parse(fs.readFileSync(spec.stateFile, 'utf8')) || {};
+    } catch {}
+    state.shots = state.shots && typeof state.shots === 'object' ? state.shots : {};
+    const save = () => {
+      try {
+        fs.mkdirSync(path.dirname(spec.stateFile), { recursive: true });
+        fs.writeFileSync(`${spec.stateFile}.tmp`, JSON.stringify(state, null, 1));
+        fs.renameSync(`${spec.stateFile}.tmp`, spec.stateFile);
+      } catch {}
+    };
+    // An order that waits out «one video at a time» and Gemini's pauses, as the documentary's production does
+    const ask = async (kind: OrderKind, prompt: string, attach: string[], timeoutMs: number, extra: Record<string, any> = {}): Promise<OrderOutcome> => {
+      let busy = 0;
+      let limit = 0;
+      let restarted = 0;
+      for (;;) {
+        if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+        const out = await sendOrder(kind, spec.docId, prompt, attach, timeoutMs, extra);
+        if (out.ok || spec.cancelled()) return out;
+        if (out.restarted && restarted < 5) {
+          restarted++;
+          await new Promise((r) => setTimeout(r, 15000));
+          continue;
+        }
+        if (ONE_AT_A_TIME_RE.test(String(out.error || '')) && busy < 5) {
+          busy++;
+          spec.progress('Gemini sigue con otro video: se espera 3 minutos y se vuelve a pedir…', -1);
+          await new Promise((r) => setTimeout(r, 3 * 60 * 1000));
+          continue;
+        }
+        if (kind !== 'VIDS' && isLimit(out) && limit < 4) {
+          limit++;
+          spec.progress(`Gemini pide esperar (${String(out.error || '').slice(0, 80)}); se vuelve a pedir en 30 minutos (${limit}/4)…`, -1);
+          const until = Date.now() + 30 * 60 * 1000;
+          while (Date.now() < until && !spec.cancelled()) await new Promise((r) => setTimeout(r, 2000));
+          continue;
+        }
+        return out;
+      }
+    };
+    try {
+      const outDir = spec.outDir;
+      fs.mkdirSync(outDir, { recursive: true });
+      const total = spec.shots.length;
+      // 1. The reference picture of the person's hands and clothes
+      const refFile = path.join(outDir, 'POV_Referencia.jpg');
+      if (!fs.existsSync(refFile) || state.refPrompt !== spec.refPrompt) {
+        spec.progress('Tráiler 3: Gemini dibuja las manos y la ropa de la persona (referencia)…', 1);
+        const out = await ask(
+          'IMAGE',
+          `${cleanFlowPrompt(spec.refPrompt)} First-person point of view looking down at their own hands, forearms, sleeves, clothes and what they carry, at their eye height; their face is never seen. Hands with exactly five fingers. Landscape 16:9, photorealistic, cinematic natural light, no text.`,
+          [],
+          IMAGE_TIMEOUT_MS
+        );
+        if (!out.ok || !out.dataUrl) return { ok: false, error: `No se pudo crear la imagen de referencia de la persona: ${String(out.error || 'Gemini no la devolvió').slice(0, 200)}` };
+        await writeMedia(outDir, 'POV_Referencia', out.dataUrl, 'image');
+        state.refPrompt = spec.refPrompt;
+        // a new person: every shot is made again
+        state.shots = {};
+        save();
+      }
+      const files: Record<number, string> = {};
+      let vidsDocUrl = String(state.vidsDocUrl || '');
+      for (let i = 0; i < total; i++) {
+        const shot = spec.shots[i];
+        const key = povKey(shot, spec.engine);
+        const base = `POV_${pad(shot.n)}`;
+        const st: any = state.shots[String(shot.n)] || {};
+        const videoFile = path.join(outDir, `${base}.mp4`);
+        const imageFile = path.join(outDir, `${base}_Imagen.jpg`);
+        if (st.key === key && st.done && fs.existsSync(videoFile)) {
+          files[shot.n] = videoFile;
+          continue;
+        }
+        if (st.key !== key) {
+          // another prompt or length: a fresh shot (its picture too when the picture's prompt changed)
+          if (st.imagePrompt !== cleanFlowPrompt(shot.imagePrompt)) fs.rmSync(imageFile, { force: true });
+          state.shots[String(shot.n)] = { key, imagePrompt: cleanFlowPrompt(shot.imagePrompt), attempts: 0, imageAttempts: 0, reviews: [] };
+        }
+        const s2: any = state.shots[String(shot.n)];
+        save();
+        const pctBase = 2 + Math.round((i / total) * 96);
+        for (;;) {
+          if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+          if (!fs.existsSync(imageFile)) {
+            s2.imageAttempts = (s2.imageAttempts || 0) + 1;
+            spec.progress(`Tráiler 3 · escena ${i + 1} de ${total}: Gemini dibuja su primer fotograma…`, pctBase);
+            const out = await ask(
+              'IMAGE',
+              `Attached image 1 is the reference of the person whose eyes this is: keep their hands, skin, sleeves, clothes and carried objects identical. ${cleanFlowPrompt(shot.imagePrompt)} First-person point of view from their eyes; their face is never seen. Hands with exactly five fingers. Landscape 16:9, photorealistic, cinematic, no text.`,
+              [refFile],
+              IMAGE_TIMEOUT_MS
+            );
+            if (!out.ok || !out.dataUrl) {
+              if (isLimit(out) || s2.imageAttempts >= 3) return { ok: false, error: `Escena ${i + 1} del Tráiler 3: no se pudo crear su primer fotograma (${String(out.error || 'Gemini no lo devolvió').slice(0, 160)}).` };
+              continue;
+            }
+            await writeMedia(outDir, `${base}_Imagen`, out.dataUrl, 'image');
+            save();
+          }
+          if (s2.attempts >= POV_MAX_VIDEO_ATTEMPTS) {
+            const last = (s2.reviews || [])[s2.reviews.length - 1];
+            return {
+              ok: false,
+              error: `La escena ${i + 1} del Tráiler 3 sigue mal tras ${s2.attempts} intentos${last?.summary ? ` («${String(last.summary).slice(0, 160)}»)` : ''}. Se paró el tráiler: revísala en 07_Viral_Clips/Trailer3_POV y vuelve a pulsar «Vista previa» para intentarlo de nuevo.`,
+            };
+          }
+          s2.attempts += 1;
+          save();
+          const useVids = spec.engine === 'VIDS';
+          const secs = Math.max(3, Math.min(15, Math.round(shot.seconds)));
+          spec.progress(`Tráiler 3 · escena ${i + 1} de ${total}: ${useVids ? `Vids crea el video de ${secs} s` : 'Gemini crea el video'} (intento ${s2.attempts})…`, pctBase + 1);
+          const motion = `${cleanFlowPrompt(shot.videoPrompt)} ${POV_RULES}`;
+          const out = useVids
+            ? await ask('VIDS', `Animate the attached image: it is the exact opening frame of this ${secs}-second first-person video. ${motion} Single continuous take: no cuts, no restart, no loop.`, [imageFile], VIDS_TIMEOUT_MS, {
+                durationSec: secs,
+                vidsDocUrl,
+                vidsDocTitle: `Huellas · Tráiler 3 · ${spec.docId}`.slice(0, 90),
+              })
+            : await ask('VIDEO', `Attached image 1 is the exact opening frame of this first-person video; image 2 is the reference of the person's own hands and clothes. ${motion}`, [imageFile, refFile], VIDEO_TIMEOUT_MS);
+          if (out.vidsDocUrl && out.vidsDocUrl !== vidsDocUrl) {
+            vidsDocUrl = out.vidsDocUrl;
+            state.vidsDocUrl = vidsDocUrl;
+            save();
+          }
+          if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+          if (!out.ok || !out.dataUrl) {
+            if (useVids && isLimit(out)) return { ok: false, error: `Vids llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»). Cambia el Tráiler 3 a Gemini o vuelve a intentarlo más tarde.` };
+            if (isLimit(out)) return { ok: false, error: `Gemini llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»). Vuelve a intentarlo más tarde.` };
+            s2.reviews = [...(s2.reviews || []), { verdict: 'bad', summary: String(out.error || 'no devolvió el video').slice(0, 200), at: Date.now() }].slice(-6);
+            save();
+            continue;
+          }
+          await writeMedia(outDir, `${base}.nuevo`, out.dataUrl, 'video');
+          const fresh = path.join(outDir, `${base}.nuevo.mp4`);
+          // ---- review with frames ----
+          spec.progress(`Tráiler 3 · escena ${i + 1} de ${total}: Gemini revisa el video (manos, objetos, mirada)…`, pctBase + 2);
+          const dur = await videoSeconds(fresh);
+          const frames = await reviewFrames(deps.ffmpegPath(), fresh, path.join(dir, 'fotogramas', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_'), `pov_${shot.n}`));
+          const rev = await ask('REVIEW', povReviewPrompt(shot, spec.person, frames.map((f) => f.t), Math.round(dur || secs)), [fresh, imageFile, refFile, ...frames.map((f) => f.file)], REVIEW_TIMEOUT_MS);
+          if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+          const review = rev.ok && rev.text ? { ...parseReview(rev.text), at: Date.now() } : { verdict: 'warn' as Verdict, cause: '' as const, objects: '', people: '', summary: `sin revisión (${String(rev.error || 'sin respuesta').slice(0, 120)})`, at: Date.now() };
+          s2.reviews = [...(s2.reviews || []), review].slice(-6);
+          if (review.verdict === 'bad') {
+            // kept apart for comparing; the picture is made again when the fault was already in it
+            const rejectDir = path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_'));
+            keepCopyOut(fresh, rejectDir);
+            fs.rmSync(fresh, { force: true });
+            if (review.cause === 'imagen') fs.rmSync(imageFile, { force: true });
+            save();
+            continue;
+          }
+          fs.renameSync(fresh, videoFile);
+          s2.done = true;
+          s2.seconds = dur;
+          s2.verdict = review.verdict;
+          save();
+          files[shot.n] = videoFile;
+          break;
+        }
+      }
+      spec.progress('Tráiler 3: todas las escenas listas.', 99);
+      return { ok: true, files };
+    } catch (e: any) {
+      return { ok: false, error: `Tráiler 3: ${String(e?.message || e).slice(0, 300)}` };
+    } finally {
+      if (povActiveTid === spec.tid) povActiveTid = '';
+    }
+  }
+
   return {
+    /** Makes (or finds already made) the first-person shots of a «Tú estás ahí» trailer. */
+    runPovShots,
+    /** Stops the shots of a «Tú estás ahí» trailer: the order in Gemini's hands is let go at once. */
+    stopPovShots(tid: string) {
+      if (!povActiveTid || povActiveTid !== tid) return;
+      for (const [id, w] of pendingOrders.entries()) {
+        clearTimeout(w.timer);
+        pendingOrders.delete(id);
+        deps.dropGeminiOrder(id);
+        w.resolve({ ok: false, error: 'Parado.' });
+      }
+    },
     /**
      * The extension's background started again. The orders it had taken before are lost: all of them after a reload
      * of the extension (`fresh`: the scripts in its tabs are cut off), only the Vids clips after Chrome woke the

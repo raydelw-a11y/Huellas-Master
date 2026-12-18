@@ -30,15 +30,25 @@ interface TrailerLine {
  * The two kinds of trailer: 'epic' (black cards, burst, question) and 'timeline' (the story told by its dates,
  * a counter that runs to the key year and freezes, the climax and «HOY»). Documentaries take turns.
  */
-type TrailerTemplate = 'epic' | 'timeline';
+type TrailerTemplate = 'epic' | 'timeline' | 'pov' | 'mystery';
 /**
  * Each documentary has two trailers at once: 1 starts «Épico»; 2 starts «Línea del tiempo» when the narration
  * has the dates for it, else a second «Épico» told differently (another title, hook, scenes and song).
  */
-export type TrailerSlot = 1 | 2;
-const TEMPLATE_NAME: Record<TrailerTemplate, string> = { epic: 'Épico', timeline: 'Línea del tiempo' };
+// (12/18/2026) Trailer 3 is always «Tú estás ahí» (its own first-person scenes) and trailer 4 «El misterio»
+export type TrailerSlot = 1 | 2 | 3 | 4;
+const TEMPLATE_NAME: Record<TrailerTemplate, string> = { epic: 'Épico', timeline: 'Línea del tiempo', pov: 'Tú estás ahí', mystery: 'El misterio' };
+/** The template a trailer always is ('' for 1 and 2, which can be either «Épico» or «Línea del tiempo») */
+const fixedTemplateOf = (slot: TrailerSlot): TrailerTemplate | '' => (slot === 3 ? 'pov' : slot === 4 ? 'mystery' : '');
+interface TrailerPovShot {
+  n: number;
+  image: string;
+  motion: string;
+}
 interface TrailerRecipe {
   template?: TrailerTemplate;
+  /** «Tú estás ahí»: the person whose eyes the camera is, and the trailer's own shots */
+  pov?: { person: string; personEn?: string; sheet: string; refPrompt: string; place?: string; year?: string; shots: TrailerPovShot[] };
   title: string;
   /** The end card's title in English */
   titleEn?: string;
@@ -67,10 +77,13 @@ interface TrailerInfo {
     voiceYears?: number[];
     timelineMinYears?: number;
   } | null;
+  /** Tráiler 3: its own scenes, made in Vids or Gemini (each one done, its tries, its last review) */
+  povShots?: Array<{ n: number; done: boolean; attempts: number; verdict: string; last: string }>;
 }
 /** TikTok only pays for videos longer than one minute: the Mac never makes a trailer shorter than this */
 const TIKTOK_MIN_SEC = 62;
-const templateOf = (r: { template?: string } | null | undefined): TrailerTemplate => (r?.template === 'timeline' ? 'timeline' : 'epic');
+const templateOf = (r: { template?: string } | null | undefined): TrailerTemplate =>
+  r?.template === 'timeline' || r?.template === 'pov' || r?.template === 'mystery' ? r.template : 'epic';
 /** Publication texts of the trailer, as every viral clip has them */
 interface TrailerTexts {
   title: string;
@@ -121,6 +134,13 @@ const wordsOf = (text: string): number => String(text || '').trim().split(/\s+/)
 
 /** Length of the trailer a script gives, in seconds (the voice at trailer pace plus cards, burst and end card). */
 function estimateTrailerSec(r: TrailerRecipe): number {
+  if (templateOf(r) === 'pov' || templateOf(r) === 'mystery') {
+    // A slower voice with room around each line (the Mac never makes it shorter than one minute)
+    const n = r.lines.length;
+    const words = r.lines.reduce((sum, l) => sum + wordsOf(l.text), 0);
+    const cards = templateOf(r) === 'mystery' ? r.cards.filter((c) => c.text.trim()).length * 2.2 + 1.2 : 0;
+    return Math.round(words / 2.2 + Math.max(0, n - 1) * 2.2 + cards + 4);
+  }
   if (templateOf(r) === 'timeline') {
     // As the Mac lays it out: the first year on black, each date with its air, the run of years, the frozen
     // counter, the climax and its burst, «HOY» and the end card
@@ -250,13 +270,13 @@ export function ViralTrailerPanel(props: {
   const [editTexts, setEditTexts] = useState(false);
   const [offline, setOffline] = useState(false);
   // The trailer's own switches, kept on the Mac (captions on or off); they count from the next montage
-  const [settings, setSettings] = useState<{ captionsOff: boolean; lang: ViralLang } | null>(null);
+  const [settings, setSettings] = useState<{ captionsOff: boolean; lang: ViralLang; povEngine?: 'VIDS' | 'GEMINI' } | null>(null);
   // The language of the next montage (12/09/2026): its voice, captions, cards, title and publication texts
   // (English by default since 12/10/2026)
   const trailerLang: ViralLang = settings?.lang || 'en';
   const tapHereShown = trailerLang === 'en' ? props.tapHereTextEn || VIRAL_TAP_HERE_TEXTS_EN[0] : props.tapHereText;
   const websiteCommentShown = trailerLang === 'en' ? VIRAL_WEBSITE_COMMENT_BY_LANG.en : props.websiteComment;
-  const saveSettings = async (patch: { captionsOff?: boolean; lang?: ViralLang }) => {
+  const saveSettings = async (patch: { captionsOff?: boolean; lang?: ViralLang; povEngine?: 'VIDS' | 'GEMINI' }) => {
     setSettings((prev) => ({ captionsOff: false, lang: 'en' as ViralLang, ...(prev || {}), ...patch }));
     try {
       const r = await fetch(api('/api/viral-clips/trailer/settings'), {
@@ -266,7 +286,12 @@ export function ViralTrailerPanel(props: {
       });
       const data = r.ok ? await r.json() : null;
       if (!data?.ok) throw new Error(data?.error || 'sin respuesta');
-      if (docId === docIdRef.current) setSettings({ captionsOff: data.settings?.captionsOff === true, lang: viralLangOf(data.settings?.lang) });
+      if (docId === docIdRef.current)
+        setSettings({
+          captionsOff: data.settings?.captionsOff === true,
+          lang: viralLangOf(data.settings?.lang),
+          povEngine: data.settings?.povEngine === 'GEMINI' ? 'GEMINI' : 'VIDS',
+        });
       // The publication texts on screen are the chosen language's
       if (patch.lang) {
         textsDirtyRef.current = false;
@@ -284,7 +309,7 @@ export function ViralTrailerPanel(props: {
   // Video 30 all happens in 1200) can only go «Épico»
   const voiceYears = info?.template?.voiceYears;
   const timelineFits = !Array.isArray(voiceYears) || voiceYears.length >= (info?.template?.timelineMinYears || 4);
-  const nextTemplate: TrailerTemplate = (timelineFits ? chosenTemplate : '') || info?.template?.suggested || 'epic';
+  const nextTemplate: TrailerTemplate = fixedTemplateOf(slot) || (timelineFits ? chosenTemplate : '') || info?.template?.suggested || 'epic';
   const [pub, setPub] = useState<TrailerPublishedMark>({ published: false, at: 0 });
   // The newest mark wins, wherever it comes from
   const takeMark = (m: TrailerPublishedMark) => setPub((prev) => (m.at > prev.at ? m : prev));
@@ -309,7 +334,7 @@ export function ViralTrailerPanel(props: {
       if (!textsDirtyRef.current) setTexts(textsOf(shownLang === 'en' ? data.textsEn || {} : data.texts));
       takeMark(markOf(data.published));
       if (data.settings && typeof data.settings === 'object') {
-        setSettings({ captionsOff: data.settings.captionsOff === true, lang: shownLang });
+        setSettings({ captionsOff: data.settings.captionsOff === true, lang: shownLang, povEngine: data.settings.povEngine === 'GEMINI' ? 'GEMINI' : 'VIDS' });
       }
       const next: TrailerInfo = {
         trailer: data.trailer || null,
@@ -317,6 +342,7 @@ export function ViralTrailerPanel(props: {
         draft: data.draft || null,
         song: String(data.song || ''),
         template: data.template && typeof data.template === 'object' ? data.template : null,
+        povShots: Array.isArray(data.povShots) ? data.povShots : undefined,
       };
       setInfo(next);
       // The script on screen follows the saved one unless it is being edited
@@ -332,7 +358,7 @@ export function ViralTrailerPanel(props: {
       // The Mac does not answer: the copy of the texts kept on GitHub is shown meanwhile
       if (!infoRef.current) {
         try {
-          const safeId = `${docId.replace(/[^a-zA-Z0-9_-]+/g, '_')}${slot === 2 ? '_2' : ''}`;
+          const safeId = `${docId.replace(/[^a-zA-Z0-9_-]+/g, '_')}${slot > 1 ? `_${slot}` : ''}`;
           const resp = await fetch(`${import.meta.env.BASE_URL}data/viral_trailer_${safeId}.json?t=${Date.now()}`, { cache: 'no-store' });
           const copy = resp.ok ? await resp.json() : null;
           if (copy && String(copy.docId || '') === docIdRef.current && (copy.socialCaption || copy.pinnedComment)) {
@@ -927,7 +953,11 @@ export function ViralTrailerPanel(props: {
         <b className="text-slate-300">Épico</b> (pantallas negras, ráfaga y pregunta) y el <b className="text-slate-300">Tráiler 2</b>,{' '}
         <b className="text-slate-300">Línea del tiempo</b> (la historia por sus fechas, un contador que corre hasta el año clave, el
         clímax y «HOY», o el epílogo con su año) si la narración tiene fechas suficientes; si no, un segundo Épico con otro título,
-        otro gancho, otras escenas y otra canción. Primero el guion, para que lo revises; después <b className="text-slate-300">Vista
+        otro gancho, otras escenas y otra canción. El <b className="text-slate-300">Tráiler 3</b> es{' '}
+        <b className="text-slate-300">Tú estás ahí</b>: escenas propias en primera persona (la cámara son los ojos de alguien de la
+        historia), hechas en Vids o Gemini, con una voz que te habla a ti. El <b className="text-slate-300">Tráiler 4</b> es{' '}
+        <b className="text-slate-300">El misterio</b>: un enigma, pistas en pantallas negras y una pregunta que nunca se responde.
+        Primero el guion, para que lo revises; después <b className="text-slate-300">Vista
         previa</b> para verlo montado y elegir idioma, subtítulos y portada; y <b className="text-slate-300">Guardar el tráiler</b>,
         que lo deja en 07_Viral_Clips.
       </p>
@@ -1118,8 +1148,60 @@ export function ViralTrailerPanel(props: {
         </div>
       )}
 
+      {/* Trailers 3 and 4 are always the same kind; 3 makes its own scenes in Vids (default) or Gemini */}
+      {!offline && info && fixedTemplateOf(slot) && (
+        <div className="space-y-1.5">
+          <p className="text-[11px] text-slate-300">
+            <b>🎞️ Plantilla: {TEMPLATE_NAME[fixedTemplateOf(slot) as TrailerTemplate]}.</b>{' '}
+            <span className="text-slate-500">
+              {slot === 3
+                ? 'Gemini elige a una persona corriente de la historia y escribe lo que ve con sus ojos; cada escena se crea con la duración justa, se revisa con fotogramas y, si sale mal, se rehace sola (hasta 3 intentos). Si una sigue mal, el tráiler se para y te avisa.'
+                : 'Gemini busca el misterio del documental; las pistas van en pantallas negras sobre escenas lentas y oscuras, con un latido que crece, un segundo de silencio y la pregunta sin respuesta.'}
+            </span>
+          </p>
+          {slot === 3 && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-bold text-slate-300">🎥 Escenas en:</span>
+              {(['VIDS', 'GEMINI'] as const).map((eng) => (
+                <button
+                  key={eng}
+                  type="button"
+                  onClick={() => void saveSettings({ povEngine: eng })}
+                  disabled={busy || working}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold disabled:opacity-50 ${
+                    (settings?.povEngine || 'VIDS') === eng ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
+                  }`}
+                  title={eng === 'VIDS' ? 'Google Vids: cada escena con la duración exacta que necesita el montaje (3 a 15 s)' : 'Gemini: escenas de 10 s (una frase larga usa dos)'}
+                >
+                  {eng === 'VIDS' ? 'Google Vids' : 'Gemini'}
+                </button>
+              ))}
+            </div>
+          )}
+          {slot === 3 && info.povShots && info.povShots.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {info.povShots.map((sh) => (
+                <span
+                  key={sh.n}
+                  title={sh.last || (sh.done ? 'Lista' : 'Pendiente')}
+                  className={`px-1.5 py-0.5 rounded border text-[10px] ${
+                    sh.done
+                      ? 'border-emerald-500/40 text-emerald-200'
+                      : sh.attempts >= 3
+                        ? 'border-rose-500/50 text-rose-200'
+                        : 'border-slate-700 text-slate-400'
+                  }`}
+                >
+                  {sh.done ? (sh.verdict === 'warn' ? '⚠️' : '✅') : sh.attempts >= 3 ? '❌' : '⏳'} {sh.n}
+                  {sh.attempts > 1 ? ` (${sh.attempts})` : ''}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {/* The template of the next script: the documentary's turn (they alternate), or the one chosen here */}
-      {!offline && info && (
+      {!offline && info && !fixedTemplateOf(slot) && (
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[11px] font-bold text-slate-300">🎞️ Plantilla:</span>
@@ -1247,11 +1329,29 @@ export function ViralTrailerPanel(props: {
           </label>
           {recipe.lines.map((line, i) => {
             const timeline = templateOf(recipe) === 'timeline';
+            const pov = templateOf(recipe) === 'pov';
+            const mystery = templateOf(recipe) === 'mystery';
             const n = recipe.lines.length;
             const last = i === n - 1;
             const question = i === n - 2;
             const climax = timeline && i === n - 3;
-            const name = timeline
+            const name = mystery
+              ? i === 0
+                ? 'El enigma'
+                : last
+                  ? 'Cierre'
+                  : question
+                    ? 'La pregunta (sin respuesta)'
+                    : `Pista ${i}`
+              : pov
+                ? i === 0
+                  ? 'Abres los ojos'
+                  : last
+                    ? 'Cierre'
+                    : question
+                      ? 'Pregunta'
+                      : `Frase ${i + 1}`
+                : timeline
               ? last
                 ? 'Cierre'
                 : question
@@ -1270,7 +1370,7 @@ export function ViralTrailerPanel(props: {
                     : `Frase ${i + 1}`;
             const cardIdx = recipe.cards.findIndex((c) => Number(c.afterLine) === i + 1);
             // A date can be taken out while three remain; the climax, «HOY» (or the epilogue) and the closing line always stay
-            const removable = timeline ? i < n - 3 && n > 6 : !last && n > 4;
+            const removable = timeline ? i < n - 3 && n > 6 : (pov || mystery) ? !last && !question && i > 0 && n > 5 : !last && n > 4;
             return (
               <div key={i} className="space-y-1 border-l-2 border-amber-500/30 pl-2">
                 <div className="flex items-center justify-between gap-2">
@@ -1335,13 +1435,13 @@ export function ViralTrailerPanel(props: {
                       className={`${field} font-mono sm:col-span-2`}
                       value={line.clips.join(', ')}
                       onChange={(e) => edit((r) => void (r.lines[i].clips = numbersOf(e.target.value)))}
-                      placeholder="Escenas (números de clip), la más fuerte primero"
+                      placeholder={pov ? 'Escenas propias (números de la lista de abajo): la principal y la de continuación' : 'Escenas (números de clip), la más fuerte primero'}
                     />
                   </div>
                 )}
-                {!last && !question && templateOf(recipe) !== 'timeline' && (
+                {!last && !question && !timeline && !pov && (
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] text-slate-500 shrink-0">Pantalla negra después:</span>
+                    <span className="text-[10px] text-slate-500 shrink-0">{mystery ? 'Pista en pantalla negra después:' : 'Pantalla negra después:'}</span>
                     <input
                       className={`${field} uppercase`}
                       maxLength={28}
@@ -1416,13 +1516,37 @@ export function ViralTrailerPanel(props: {
               />
             </label>
           )}
+          {templateOf(recipe) === 'pov' && recipe.pov && (
+            <div className="space-y-1.5 border border-slate-800 rounded-lg p-2">
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-400">Quién eres (la persona cuyos ojos son la cámara)</span>
+                <input className={field} value={recipe.pov.person} onChange={(e) => edit((r) => void (r.pov!.person = e.target.value))} />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-400">Cómo se ve a sí misma (manos, ropa, lo que lleva; en inglés, para Vids y Gemini)</span>
+                <textarea className={`${field} leading-snug`} rows={2} value={recipe.pov.sheet} onChange={(e) => edit((r) => void (r.pov!.sheet = e.target.value))} />
+              </label>
+              <span className="block text-[11px] text-slate-400">
+                Escenas propias ({recipe.pov.shots.length}): primer fotograma y lo que pasa, en inglés. Solo se crean las que usa el montaje.
+              </span>
+              {recipe.pov.shots.map((sh, k) => (
+                <div key={sh.n} className="grid grid-cols-1 sm:grid-cols-2 gap-1 border-l-2 border-sky-500/30 pl-2">
+                  <span className="sm:col-span-2 text-[10px] font-bold text-sky-300">Escena {sh.n}</span>
+                  <textarea className={`${field} leading-snug`} rows={2} value={sh.image} onChange={(e) => edit((r) => void (r.pov!.shots[k].image = e.target.value))} />
+                  <textarea className={`${field} leading-snug`} rows={2} value={sh.motion} onChange={(e) => edit((r) => void (r.pov!.shots[k].motion = e.target.value))} />
+                </div>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            {templateOf(recipe) !== 'pov' && templateOf(recipe) !== 'mystery' && (
             <label className="block space-y-1">
               <span className="text-[11px] text-slate-400">
                 {templateOf(recipe) === 'timeline' ? 'Ráfaga después del clímax (6 escenas)' : 'Ráfaga del clímax (12 a 14 escenas)'}
               </span>
               <input className={`${field} font-mono`} value={recipe.burst.join(', ')} onChange={(e) => edit((r) => void (r.burst = numbersOf(e.target.value)))} />
             </label>
+            )}
             <label className="block space-y-1">
               <span className="text-[11px] text-slate-400">Escena de la pantalla final (la primera que esté en la Mac)</span>
               <input className={`${field} font-mono`} value={recipe.hero.join(', ')} onChange={(e) => edit((r) => void (r.hero = numbersOf(e.target.value)))} />
@@ -1579,6 +1703,21 @@ export function ViralTrailerPanel(props: {
                 ))}
               </div>
               {stepLabel && <p className="text-[11px] text-amber-200">{stepLabel}</p>}
+              {slot === 3 && jobRunning && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void fetch(api('/api/viral-clips/trailer/stop'), {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ docId, slot }),
+                    }).then(() => notify('⏹️ Parando el Tráiler 3: las escenas ya hechas se guardan y se usan la próxima vez.'))
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200 text-[11px] font-bold"
+                >
+                  ⏹️ Parar
+                </button>
+              )}
               {jobRunning && (
                 <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
                   <div className="h-full bg-amber-400 transition-all" style={{ width: `${Math.max(2, Math.min(100, Number(job?.pct) || 0))}%` }} />

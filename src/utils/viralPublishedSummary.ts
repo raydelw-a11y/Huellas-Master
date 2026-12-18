@@ -23,21 +23,27 @@ const counts = new Map<string, ViralPublishedCount>();
 // "<docId>#<1|2>". A published trailer moves its documentary up the list as a clip does; it is not counted
 // among the clips.
 const trailerMarks = new Map<string, number>();
-const trailerKey = (docId: string, slot: 1 | 2) => `${docId}#${slot}`;
+type TrailerSlotN = 1 | 2 | 3 | 4;
+// (12/18/2026) four trailers per documentary; 3 and 4 count for the "all published" label only once they are made
+const TRAILER_SLOT_LIST: TrailerSlotN[] = [1, 2, 3, 4];
+const trailerKey = (docId: string, slot: TrailerSlotN) => `${docId}#${slot}`;
 // What the Mac says of each trailer ("<docId>#<slot>": published), for the ones this device has not marked itself
 const macTrailers = new Map<string, boolean>();
-const trailerIsPublished = (docId: string, slot: 1 | 2) => {
+// Trailers 3 and 4 that exist (made), as the Mac (or GitHub's copy) says
+const trailerMade = new Set<string>();
+const trailerIsPublished = (docId: string, slot: TrailerSlotN) => {
   const key = trailerKey(docId, slot);
   return (trailerMarks.get(key) || 0) > 0 || (!reportedHere.has(key) && macTrailers.get(key) === true);
 };
-const trailerMarkOf = (docId: string) => Math.max(trailerMarks.get(trailerKey(docId, 1)) || 0, trailerMarks.get(trailerKey(docId, 2)) || 0);
+const trailerNeeded = (docId: string, slot: TrailerSlotN) => slot <= 2 || trailerMade.has(trailerKey(docId, slot));
+const trailerMarkOf = (docId: string) => Math.max(...TRAILER_SLOT_LIST.map((slot) => trailerMarks.get(trailerKey(docId, slot)) || 0));
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
 // Documentaries (and trailers) whose numbers this device reported itself: newer than GitHub's copy with the Mac off
 const reportedHere = new Set<string>();
 
 /** Viral Clips tells when one of the trailers on screen was marked as published (0: it is not), so the list moves at once. */
-export function reportViralTrailerPublished(docId: string, at: number, slot: 1 | 2 = 1): void {
+export function reportViralTrailerPublished(docId: string, at: number, slot: TrailerSlotN = 1): void {
   if (!docId) return;
   const v = Math.max(0, Number(at) || 0);
   const key = trailerKey(docId, slot);
@@ -95,8 +101,12 @@ async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
       for (const [docId, c] of Object.entries(fromMac)) {
         counts.set(docId, { total: Number(c?.total) || 0, published: Number(c?.published) || 0, lastPublishedAt: Number(c?.lastPublishedAt) || 0 });
         const tr: any = (c as any)?.trailers;
-        macTrailers.set(trailerKey(docId, 1), Array.isArray(tr) && tr[0] === true);
-        macTrailers.set(trailerKey(docId, 2), Array.isArray(tr) && tr[1] === true);
+        const needed: any = (c as any)?.trailersNeeded;
+        for (const slot of TRAILER_SLOT_LIST) {
+          macTrailers.set(trailerKey(docId, slot), Array.isArray(tr) && tr[slot - 1] === true);
+          if (Array.isArray(needed) && needed[slot - 1] === true) trailerMade.add(trailerKey(docId, slot));
+          else if (slot > 2) trailerMade.delete(trailerKey(docId, slot));
+        }
       }
     } else if (!isLocalMediaRuntimeOrigin()) {
       // Mac off: the copies of the texts on GitHub Pages carry each clip's "published" mark (and the trailer's)
@@ -116,15 +126,16 @@ async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
               counts.set(docId, { total: clips.length, published: clips.filter((c) => c?.published).length, lastPublishedAt: viralLastPublishedAt(clips) });
             }
           } catch {}
-          for (const slot of [1, 2] as const) {
+          for (const slot of TRAILER_SLOT_LIST) {
             try {
               const key = trailerKey(docId, slot);
               if (reportedHere.has(key)) continue;
-              const resp = await fetch(`${import.meta.env.BASE_URL}data/viral_trailer_${safeId}${slot === 2 ? '_2' : ''}.json?t=${Date.now()}`, {
+              const resp = await fetch(`${import.meta.env.BASE_URL}data/viral_trailer_${safeId}${slot > 1 ? `_${slot}` : ''}.json?t=${Date.now()}`, {
                 cache: 'no-store',
               });
               if (!resp.ok) continue;
               const copy = await resp.json();
+              if (slot > 2) trailerMade.add(key);
               trailerMarks.set(key, copy?.published ? Number(copy.publishedChangedAt) || Date.parse(String(copy.publishedAt || '')) || 0 : 0);
             } catch {}
           }
@@ -168,9 +179,9 @@ export function useViralFullyPublishedDocIds(docIds: string[]): Set<string> {
     };
   }, [key]);
   const done = new Set<string>();
-  // Every viral clip AND the two trailers (12/07/2026)
+  // Every viral clip AND every trailer (12/07/2026; trailers 3 and 4 once they are made)
   for (const [docId, c] of counts) {
-    if (c.total > 0 && c.published >= c.total && trailerIsPublished(docId, 1) && trailerIsPublished(docId, 2)) done.add(docId);
+    if (c.total > 0 && c.published >= c.total && TRAILER_SLOT_LIST.every((slot) => !trailerNeeded(docId, slot) || trailerIsPublished(docId, slot))) done.add(docId);
   }
   return done;
 }

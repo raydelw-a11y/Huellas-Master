@@ -20,7 +20,11 @@ export function trailerSongStyles(recipe: { musicPrompt?: string; template?: str
     String(recipe?.musicPrompt || '').trim() ||
     (recipe?.template === 'timeline'
       ? 'Cinematic documentary trailer score, instrumental, no vocals, 100 BPM, soft sparse opening over a ticking clock pulse, steady build, long riser from 0:38, one huge orchestral swell of strings, brass and choir peaking at 0:50, calm melancholic ending'
-      : 'Epic cinematic trailer score, instrumental, no vocals, 100 BPM, tense sparse intro, strings, brass and choir rising to a huge climax, ending on a long sustained chord');
+      : recipe?.template === 'mystery'
+        ? 'Dark ambient mystery score, instrumental, no vocals, no rhythm, no clear melody, deep sustained drones, distant eerie textures, very slow growing tension, low unresolved final chord'
+        : recipe?.template === 'pov'
+          ? 'Intimate cinematic score, instrumental, no vocals, starts almost silent with one sustained low note and breath-like textures, grows slowly into tension, ends suspended'
+          : 'Epic cinematic trailer score, instrumental, no vocals, 100 BPM, tense sparse intro, strings, brass and choir rising to a huge climax, ending on a long sustained chord');
   return /no drums/i.test(asked)
     ? asked
     : `${asked.replace(/[.\s]+$/, '').replace(/,?\s*(and\s+)?(war\s+)?drums?\b/gi, '').replace(/\b(massive|huge|one)?\s*(brass and )?(percussion|drum)\s+hits?\b/gi, 'sustained chord')}. ${NO_HITS}`;
@@ -34,7 +38,7 @@ export function trailerSongTitle(docTitle: string, slot: number): string {
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 40);
-  return `Trailer${slot === 2 ? '2' : ''}_${safeName}_${String(Date.now()).slice(-6)}`;
+  return `Trailer${slot > 1 ? String(slot) : ''}_${safeName}_${String(Date.now()).slice(-6)}`;
 }
 
 /** Sends the order to Suno through the extension (this page must have it). */

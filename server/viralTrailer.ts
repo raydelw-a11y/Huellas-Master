@@ -36,11 +36,37 @@ export interface TrailerRecipeLine {
  * story told by its dates, a counter that runs to the key year and freezes there, the climax and «HOY».
  * Documentaries take turns, so two in a row never get the same one.
  */
-export type TrailerTemplate = 'epic' | 'timeline';
+export type TrailerTemplate = 'epic' | 'timeline' | 'pov' | 'mystery';
+
+/**
+ * «Tú estás ahí» (Tráiler 3, 12/18/2026): the person whose eyes the camera is, and the trailer's own first-person
+ * shots. The lines' `clips` and `hero` name these shots by their number, not the documentary's scenes.
+ */
+export interface TrailerPov {
+  /** Who the viewer is, in Spanish, as a card would say it ("Pescador de Anjer, 34 años") */
+  person: string;
+  personEn?: string;
+  /** English: how the person looks from their own eyes (hands, skin, sleeves, clothes, what they carry) */
+  sheet: string;
+  /** English: the reference picture of their hands and clothes */
+  refPrompt: string;
+  /** Place and year where the viewer wakes up */
+  place?: string;
+  year?: string;
+  shots: Array<{
+    n: number;
+    /** English: the opening frame, seen through the person's eyes */
+    image: string;
+    /** English: what happens during the shot (camera = their eyes) */
+    motion: string;
+  }>;
+}
 
 export interface TrailerRecipe {
   /** Which kind of trailer this script is for (none: 'epic', the scripts made before there were two) */
   template?: TrailerTemplate;
+  /** «Tú estás ahí» only: the person and the trailer's own shots */
+  pov?: TrailerPov;
   /** «Línea del tiempo» only: scenes of the run of years before the climax, in story order */
   rush?: number[];
   /** Title of the end card */
@@ -123,6 +149,10 @@ export interface TrailerTimeline {
   climaxSec?: number;
   /** Stretches of total silence (no effect, no score, not even a reverb tail): the frozen counter */
   silences?: Array<{ startSec: number; endSec: number }>;
+  /** «El misterio»: darker, less saturated pictures */
+  look?: 'dark';
+  /** «Tú estás ahí»: the music comes in slowly from silence (seconds when it is at its full level) */
+  musicFadeInSec?: number;
   /** Seconds the shots were lengthened so the trailer reaches its minimum length */
   stretchedSec?: number;
 }
@@ -321,6 +351,242 @@ function planEpicTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extra
     endCard: { startSec: endStart, durSec: endDur, titleAtSec: endStart + 0.1, noticeAtSec: endStart + endLead },
     template: 'epic',
   };
+}
+
+// ---------------------------------------------------------------------------------------------------
+// «El misterio» (Tráiler 4, 12/18/2026)
+// A teaser that never answers: the enigma over slow, dark shots; then four or five clues, each with its black card
+// and two or three slow shots, under a low drone with a heartbeat that grows; one second of total silence; the
+// question, landing with a boom; and the end card («La respuesta, en el documental completo»).
+// ---------------------------------------------------------------------------------------------------
+export function planMysteryTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLine[], opts: { minTotalSec?: number } = {}): TrailerTimeline {
+  const first = planMystery(recipe, voice, []);
+  const min = Number(opts.minTotalSec) || 0;
+  if (!(min > 0) || first.totalSec >= min - 1e-6) return first;
+  const nBody = recipe.lines.length - 2;
+  const deficit = Math.ceil((min - first.totalSec) / first.beatSec - 1e-6);
+  const extra: number[] = new Array(nBody).fill(0);
+  for (let k = 0; k < deficit; k++) extra[k % nBody]++;
+  const longer = planMystery(recipe, voice, extra);
+  return { ...longer, stretchedSec: Number((longer.totalSec - first.totalSec).toFixed(3)) };
+}
+
+function planMystery(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeats: number[]): TrailerTimeline {
+  // Slower than the other trailers: 84 BPM
+  const beat = trailerBeatSec(Math.min(88, Number(recipe.bpm) || 84));
+  const bpm = 60 / beat;
+  const lines = recipe.lines;
+  if (lines.length < 5) throw new Error('El tráiler «El misterio» necesita el enigma, al menos dos pistas, la pregunta y el cierre.');
+  if (voice.length !== lines.length) throw new Error('Falta la voz de alguna línea del tráiler.');
+  const closing = lines.length - 1;
+  const question = lines.length - 2;
+  const nBody = question;
+  const segments: TrailerSegment[] = [];
+  const voiceAt: TrailerTimeline['voice'] = [];
+  const sfx: TrailerSfxEvent[] = [];
+  const sections: TrailerScoreSection[] = [];
+  const silences: Array<{ startSec: number; endSec: number }> = [];
+  const used = new Set<number>();
+  const hero = uniqueClips(recipe.hero, used)[0];
+  if (hero !== undefined) used.add(hero);
+  let t = 0;
+  const spread = (beats: number, n: number): number[] => {
+    const base = Math.floor(beats / n);
+    const extra = beats - base * n;
+    return Array.from({ length: n }, (_, k) => base + (k < extra ? 1 : 0));
+  };
+  // The opening: no boom, only the floor falling away under the first picture
+  sfx.push({ kind: 'subdrop', t: 0.05, dur: 2.2, gain: 0.55 });
+  for (let i = 0; i < nBody; i++) {
+    // The black card that opens this clue (the enigma has none: a trailer never opens on a still picture)
+    const card = i > 0 ? (recipe.cards || []).find((c) => Number(c.afterLine) === i && String(c.text || '').trim()) : undefined;
+    if (card) {
+      const dur = 3 * beat;
+      segments.push({ type: 'black', startSec: t, durSec: dur, text: String(card.text).trim().toLocaleUpperCase('es-ES') });
+      sfx.push({ kind: 'toll', t, gain: 0.5 }, { kind: 'subdrop', t: t + 0.02, dur: 1.8, gain: 0.45 });
+      sections.push({ startSec: t, endSec: t + dur, level: 1 });
+      t = Number((t + dur).toFixed(6));
+    }
+    const blockStart = t;
+    const lead = i === 0 ? 0.7 : 0.45;
+    const beats = Math.max(i === 0 ? 9 : 7, Math.ceil((lead + voice[i].durSec + 0.9) / beat - 1e-6)) + Math.max(0, Math.round(extraBeats[i] || 0));
+    const clips = uniqueClips(lines[i].clips, used);
+    if (clips.length === 0) throw new Error(`La línea ${i + 1} del tráiler no tiene escenas disponibles.`);
+    // Slow shots: about five beats each (three and a half seconds), never more than three per block
+    const n = Math.max(1, Math.min(clips.length, 3, Math.floor(beats / 5)));
+    const beatsList = spread(beats, n);
+    clips.slice(0, n).forEach((clip, k) => {
+      const durSec = beatsList[k] * beat;
+      // a slight push in, alternating, so the picture creeps
+      segments.push({ type: 'shot', clip, startSec: t, durSec, role: 'body', zoom: k % 2 === 0 ? 1.06 : 1.1 });
+      used.add(clip);
+      t = Number((t + durSec).toFixed(6));
+    });
+    voiceAt.push({ line: i, startSec: blockStart + lead, durSec: voice[i].durSec });
+    // The heartbeat: from the first clue, every two beats, then every beat in the last clue; louder clue by clue
+    if (i > 0) {
+      const every = i === nBody - 1 ? 1 : 2;
+      const g = 0.32 + 0.38 * ((i - 1) / Math.max(1, nBody - 2));
+      for (let b = 0; b * beat < t - blockStart - 0.2; b += every) sfx.push({ kind: 'pulse', t: blockStart + b * beat, gain: g });
+    }
+    sections.push({ startSec: blockStart, endSec: t, level: i < nBody / 2 ? 1 : 2 });
+  }
+  // One second of total silence on black, then the question lands with a boom on its first word
+  {
+    const hush = Number((1.2).toFixed(6));
+    segments.push({ type: 'black', startSec: t, durSec: hush, text: '' });
+    sections.push({ startSec: t, endSec: t + hush, level: 0 });
+    silences.push({ startSec: t + 0.03, endSec: t + hush });
+    t = Number((t + hush).toFixed(6));
+  }
+  {
+    const blockStart = t;
+    sfx.push({ kind: 'boom', t: blockStart, gain: 1.05, accent: true }, { kind: 'hit', t: blockStart, gain: 0.6, accent: true });
+    const beats = Math.max(7, Math.ceil((voice[question].durSec + 1.2) / beat - 1e-6));
+    const clips = uniqueClips(lines[question].clips, used);
+    if (clips.length === 0) throw new Error('La pregunta del tráiler no tiene escenas disponibles.');
+    const n = Math.max(1, Math.min(clips.length, 2, Math.round(beats / 5)));
+    const beatsList = spread(beats, n);
+    clips.slice(0, n).forEach((clip, k) => {
+      const durSec = beatsList[k] * beat;
+      segments.push({ type: 'shot', clip, startSec: t, durSec, role: 'question', zoom: 1.08 });
+      used.add(clip);
+      t = Number((t + durSec).toFixed(6));
+    });
+    voiceAt.push({ line: question, startSec: blockStart, durSec: voice[question].durSec });
+    sections.push({ startSec: blockStart, endSec: t, level: 1 });
+  }
+  // End card: the title, and «La respuesta, en el documental completo»
+  const endStart = t;
+  const endLead = 1.5;
+  const endBeats = Math.ceil((endLead + voice[closing].durSec + 1.6) / beat - 1e-6);
+  const endDur = endBeats * beat;
+  if (hero === undefined) throw new Error('El tráiler no tiene escena para la pantalla final.');
+  segments.push({ type: 'shot', clip: hero, startSec: endStart, durSec: endDur, role: 'end', zoom: 1 });
+  voiceAt.push({ line: closing, startSec: endStart + endLead, durSec: voice[closing].durSec });
+  sfx.push({ kind: 'braam', t: endStart, dur: 2.6, gain: 0.75 }, { kind: 'boom', t: Math.min(endStart + endDur - 1.3, endStart + endLead + voice[closing].durSec + 0.15), gain: 0.85 });
+  sections.push({ startSec: endStart, endSec: endStart + endDur, level: 1 });
+  t = Number((endStart + endDur).toFixed(6));
+  return {
+    bpm,
+    beatSec: beat,
+    totalSec: t,
+    segments,
+    voice: voiceAt,
+    sfx,
+    sections,
+    endCard: { startSec: endStart, durSec: endDur, titleAtSec: endStart + 0.1, noticeAtSec: endStart + endLead },
+    template: 'mystery',
+    silences,
+    look: 'dark',
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------
+// «Tú estás ahí» (Tráiler 3, 12/18/2026)
+// The viewer is someone of the documentary: first-person shots (made for this trailer), a voice that speaks to
+// them in the present («Es 1883. Abres los ojos.»), the place's own sound loud, the music coming in slowly from
+// silence, no booms until one at the end card. Each line has one shot (two when it does not fit in one).
+// ---------------------------------------------------------------------------------------------------
+export function planPovTrailer(
+  recipe: TrailerRecipe,
+  voice: TrailerVoiceLine[],
+  opts: { minTotalSec?: number; maxShotSec?: number } = {}
+): TrailerTimeline {
+  const first = planPov(recipe, voice, [], opts.maxShotSec);
+  const min = Number(opts.minTotalSec) || 0;
+  if (!(min > 0) || first.totalSec >= min - 1e-6) return first;
+  const nBody = recipe.lines.length - 2;
+  const deficit = Math.ceil((min - first.totalSec) / first.beatSec - 1e-6);
+  const extra: number[] = new Array(nBody).fill(0);
+  for (let k = 0; k < deficit; k++) extra[k % nBody]++;
+  const longer = planPov(recipe, voice, extra, opts.maxShotSec);
+  return { ...longer, stretchedSec: Number((longer.totalSec - first.totalSec).toFixed(3)) };
+}
+
+function planPov(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeats: number[], maxShotSecIn?: number): TrailerTimeline {
+  const beat = trailerBeatSec(Math.min(96, Number(recipe.bpm) || 90));
+  const bpm = 60 / beat;
+  const lines = recipe.lines;
+  const maxShot = Math.max(4, Number(maxShotSecIn) || 14);
+  if (lines.length < 5) throw new Error('El tráiler «Tú estás ahí» necesita al menos tres líneas, la pregunta y el cierre.');
+  if (voice.length !== lines.length) throw new Error('Falta la voz de alguna línea del tráiler.');
+  const closing = lines.length - 1;
+  const question = lines.length - 2;
+  const nBody = question;
+  const segments: TrailerSegment[] = [];
+  const voiceAt: TrailerTimeline['voice'] = [];
+  const sfx: TrailerSfxEvent[] = [];
+  const sections: TrailerScoreSection[] = [];
+  let t = 0;
+  const shotsOfLine = (i: number, beats: number, role: 'body' | 'question') => {
+    const clips = (lines[i].clips || []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    if (clips.length === 0) throw new Error(`La línea ${i + 1} del tráiler no tiene escenas.`);
+    const total = beats * beat;
+    const n = Math.min(clips.length, Math.max(1, Math.ceil(total / maxShot - 1e-6)));
+    if (total / n > maxShot + 1e-6) throw new Error(`La línea ${i + 1} del tráiler dura ${total.toFixed(1)} s y necesita otra escena (cada escena dura como mucho ${maxShot} s).`);
+    const base = Math.floor(beats / n);
+    clips.slice(0, n).forEach((clip, k) => {
+      const durSec = (base + (k < beats - base * n ? 1 : 0)) * beat;
+      segments.push({ type: 'shot', clip, startSec: t, durSec, role, zoom: 1 });
+      t = Number((t + durSec).toFixed(6));
+    });
+  };
+  for (let i = 0; i < nBody; i++) {
+    const blockStart = t;
+    // The first shot breathes before the voice: the place is heard first
+    const lead = i === 0 ? 1.6 : 0.55;
+    const beats = Math.max(i === 0 ? 8 : 6, Math.ceil((lead + voice[i].durSec + 1.3) / beat - 1e-6)) + Math.max(0, Math.round(extraBeats[i] || 0));
+    shotsOfLine(i, beats, 'body');
+    voiceAt.push({ line: i, startSec: blockStart + lead, durSec: voice[i].durSec });
+    const p = nBody > 1 ? i / (nBody - 1) : 0;
+    sections.push({ startSec: blockStart, endSec: t, level: p < 0.35 ? 1 : p < 0.7 ? 2 : 3 });
+  }
+  {
+    const blockStart = t;
+    const lead = 0.6;
+    const beats = Math.max(6, Math.ceil((lead + voice[question].durSec + 1.8) / beat - 1e-6));
+    shotsOfLine(question, beats, 'question');
+    voiceAt.push({ line: question, startSec: blockStart + lead, durSec: voice[question].durSec });
+    sections.push({ startSec: blockStart, endSec: t, level: 2 });
+  }
+  // End card: its one boom, and the title
+  const endStart = t;
+  const endLead = 1.5;
+  const endBeats = Math.ceil((endLead + voice[closing].durSec + 1.6) / beat - 1e-6);
+  const endDur = endBeats * beat;
+  const hero = (recipe.hero || []).map(Number).find((n) => Number.isFinite(n) && n > 0);
+  if (hero === undefined) throw new Error('El tráiler no tiene escena para la pantalla final.');
+  segments.push({ type: 'shot', clip: hero, startSec: endStart, durSec: endDur, role: 'end', zoom: 1 });
+  voiceAt.push({ line: closing, startSec: endStart + endLead, durSec: voice[closing].durSec });
+  sfx.push({ kind: 'boom', t: endStart, gain: 1 });
+  sections.push({ startSec: endStart, endSec: endStart + endDur, level: 1 });
+  t = Number((endStart + endDur).toFixed(6));
+  return {
+    bpm,
+    beatSec: beat,
+    totalSec: t,
+    segments,
+    voice: voiceAt,
+    sfx,
+    sections,
+    endCard: { startSec: endStart, durSec: endDur, titleAtSec: endStart + 0.1, noticeAtSec: endStart + endLead },
+    template: 'pov',
+    musicFadeInSec: 9,
+  };
+}
+
+/**
+ * How long each of a «Tú estás ahí» trailer's shots must be (its longest use, plus the margins the montage trims
+ * off its ends): the length each one is asked for.
+ */
+export function povShotSecondsNeeded(timeline: TrailerTimeline): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const sg of timeline.segments) {
+    if (sg.type !== 'shot') continue;
+    out.set(sg.clip, Math.max(out.get(sg.clip) || 0, sg.durSec));
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -1140,7 +1406,10 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
           seg.role === 'end'
             ? // The end card is darkened so the title reads on any picture
               `,eq=contrast=1.06:saturation=0.9:brightness=-0.05,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.42:t=fill`
-            : `,eq=contrast=1.06:saturation=0.94`;
+            : timeline.look === 'dark'
+              ? // «El misterio»: darker and colder, the corners sinking into black
+                `,eq=contrast=1.1:saturation=0.62:brightness=-0.06,vignette=angle=PI/4.2`
+              : `,eq=contrast=1.06:saturation=0.94`;
         parts.push(
           `[${idx}:v]setpts=${slow > 1.01 ? `${slow.toFixed(4)}*` : ''}(PTS-STARTPTS),fps=${TRAILER_FPS},` +
             `scale=${w2}:${h2}:force_original_aspect_ratio=increase:flags=lanczos,` +
