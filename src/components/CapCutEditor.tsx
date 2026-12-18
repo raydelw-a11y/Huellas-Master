@@ -13009,6 +13009,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   /** The gancho's own video is playing in the viewer (Play / Pause then work on it) */
   const [hookVideoPlaying, setHookVideoPlaying] = useState<boolean>(false);
   const [hookPlayerOpen, setHookPlayerOpen] = useState<boolean>(false);
+  // For the ruler's drag, which outlives the render it started in
+  const hookPlayerOpenRef = useRef<boolean>(false);
+  hookPlayerOpenRef.current = hookPlayerOpen;
+  // The gancho's stretch of the ruler (dragging over it moves the needle through the gancho)
+  const hookRulerRef = useRef<HTMLDivElement | null>(null);
   // 'preroll': Play from the start with the gancho on shows it first and then the documentary; 'view': opened from its track
   const [hookPlayerMode, setHookPlayerMode] = useState<'preroll' | 'view'>('view');
   const skipHookPrerollOnceRef = useRef<boolean>(false);
@@ -14241,11 +14246,47 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     isScrubbingRulerRef.current = true;
     const pointerId = e.pointerId;
 
+    // Opción C: the gancho's stretch (before the documentary) is scrubbed on the gancho's own clock, as the
+    // documentary is on its own; the needle crosses from one to the other while held
+    let hookEntered = false;
+    const scrubHookTo = (t: number) => {
+      const H = tlHookLeadSecRef.current;
+      const v = hookVideoRef.current;
+      if (!hookEntered) {
+        hookEntered = true;
+        if (isPlayingRef.current) handleTogglePlayRef.current();
+        if (v && !v.paused) v.pause();
+      }
+      const at = Math.max(0, Math.min(H - 0.05, t));
+      hookNeedleSecRef.current = at;
+      // seek() reports the second back (needle, caption and logo follow it)
+      if (v) v.seek(at);
+      syncPlayheadDomImperatively(currentTimeRef.current);
+      if (!hookPlayerOpenRef.current) {
+        hookPlayerOpenRef.current = true;
+        setHookPlayerMode('view');
+        setHookPlayerOpen(true);
+      }
+    };
+
     const updateFromClientX = (clientX: number) => {
       const rect = rulerEl.getBoundingClientRect();
       if (rect.width <= 0) return;
+      const hookRect = tlHookLeadSecRef.current > 0 ? hookRulerRef.current?.getBoundingClientRect() : null;
+      if (hookRect && hookRect.width > 0 && clientX < hookRect.right) {
+        scrubHookTo(Math.max(0, Math.min(1, (clientX - hookRect.left) / hookRect.width)) * tlHookLeadSecRef.current);
+        return;
+      }
+      // Into the documentary: the gancho's player steps aside
+      if (hookPlayerOpenRef.current) {
+        hookVideoRef.current?.pause();
+        hookPlayerOpenRef.current = false;
+        setHookPlayerOpen(false);
+      }
+      // Right after the gancho: the documentary's first second on screen
+      const minT = hookRect && hookRect.width > 0 ? Math.max(0, tlLeadSec) : 0;
       const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-      seekToTime(ratio * totalDurationSec);
+      seekToTime(Math.max(minT, ratio * totalDurationSec));
     };
 
     updateFromClientX(e.clientX);
@@ -25421,14 +25462,39 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   const hookW = isFitEntireProject
                     ? `((100% - var(--tl-lane-start, 9.5rem)) * ${tlFitHookFrac.toFixed(6)})`
                     : `${(tlHookLeadSec * timelineZoom).toFixed(2)}px`;
-                  // Takes no room in the row: it sits over the stretch the documentary tracks leave free for the hook
+                  // Takes no room in the row: it sits over the stretch the documentary tracks leave free for the hook.
+                  // Same scale as the documentary's ruler (seconds per pixel), counted on the gancho's own clock.
+                  const H = tlHookLeadSec;
+                  const hookStep = Math.max(1, timelineRulerData.majorStepSec);
+                  const hookTicks: number[] = [];
+                  for (let t = 0; t < H - 0.5 && hookTicks.length < 400; t += hookStep) hookTicks.push(t);
+                  const minorPct = Math.max(0.5, (Math.max(0.1, timelineRulerData.minorStepSec) / H) * 100);
                   return (
                     <div
-                      style={{ width: `calc(${hookW})`, marginRight: `calc(-1 * ${hookW} - 0.5rem)` }}
-                      className="relative z-[1] h-6 shrink-0 rounded border border-amber-700/70 bg-amber-950/60 text-[9px] font-black text-amber-300 leading-[22px] px-1 truncate select-none"
-                      title="El gancho va antes del documental: su tiempo no cuenta en el reloj del video"
+                      ref={hookRulerRef}
+                      onPointerDown={handleStartRulerScrub}
+                      style={{ width: `calc(${hookW})`, marginRight: `calc(-1 * ${hookW} - 0.5rem)`, touchAction: 'none' }}
+                      className="relative z-[1] h-6 shrink-0 rounded border border-amber-700/70 bg-amber-950/60 cursor-ew-resize select-none overflow-hidden"
+                      title={`Gancho (${formatTimeMMSS(H)}): haz clic o arrastra para moverte por él. Va antes del documental: su tiempo no cuenta en el reloj del video`}
                     >
-                      🎣 {formatTimeMMSS(tlHookLeadSec)}
+                      <div
+                        style={{
+                          backgroundImage: `repeating-linear-gradient(to right, rgba(252,211,77,0.3) 0px, rgba(252,211,77,0.3) 1px, transparent 1px, transparent ${minorPct.toFixed(4)}%)`,
+                        }}
+                        className="absolute inset-x-0 bottom-0 h-2.5 pointer-events-none"
+                      />
+                      {hookTicks.map((t) => (
+                        <div
+                          key={`hook-tick-${t}`}
+                          style={{ left: `${((t / H) * 100).toFixed(4)}%` }}
+                          className="absolute top-0 bottom-0 flex flex-col justify-between pointer-events-none"
+                        >
+                          <span className="pl-1 pt-0.5 text-[9px] font-mono font-bold whitespace-nowrap leading-none text-amber-300">
+                            {t === 0 ? `🎣 ${formatTimeMMSS(0)}` : formatTimeMMSS(t)}
+                          </span>
+                          <div className="w-[1.5px] h-3 bg-amber-400/80" />
+                        </div>
+                      ))}
                     </div>
                   );
                 })()}
