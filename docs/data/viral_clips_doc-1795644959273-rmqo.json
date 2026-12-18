@@ -1,7 +1,7 @@
 {
   "docId": "doc-1795644959273-rmqo",
-  "savedAt": 1797621805690,
-  "selectedClipId": "vc-1795905309433-2",
+  "savedAt": 1797623557217,
+  "selectedClipId": "vc-1795905309433-3",
   "selectedClipAt": 1796321145664,
   "youtubeUrl": "https://youtu.be/XiJYAztvZSQ",
   "docStyle": {
@@ -212,7 +212,7 @@
     {
       "id": "vc-1795905309433-3",
       "rank": 4,
-      "title": "Tenochtitlan 1325: por qué fundaron un imperio en un lago salado",
+      "title": "Tenochtitlan, 1325: Why an Empire Was Founded on a Salt Lake",
       "viralityScore": 96,
       "scoreBreakdown": {
         "hook": 95,
@@ -225,10 +225,10 @@
       "startSec": 53.7,
       "endSec": 136,
       "durationSec": 82.3,
-      "hookBannerText": "TENOCHTITLAN, 1325: EL PEOR TERRENO DEL VALLE",
-      "socialCaption": "En 1325, los mexicas fundaron Tenochtitlan sobre un islote pantanoso del lago de Texcoco que ningún señorío vecino quería. Al estar en el fondo de una cuenca volcánica cerrada sin salida al mar, el agua concentró sales durante milenios hasta alcanzar un pH de 9.8 y volverse imbebible. ¿Cómo lograron alimentar a cientos de miles de habitantes sobre un lago que quemaba las raíces?",
-      "hashtags": "#LagoTexcoco #ImperioMexica #CuencaMexico #AguaSalada #HistoriaPrehispanica",
-      "pinnedComment": "💧 ¿Sabías que el agua del lago de Texcoco era salobre y alcalina? ¿Habrías elegido un terreno así para fundar una ciudad?",
+      "hookBannerText": "TENOCHTITLAN, 1325: THE WORST LAND IN THE VALLEY",
+      "socialCaption": "In 1325, the Mexica founded Tenochtitlan on a swampy islet in Lake Texcoco that no neighboring lordship wanted. Lying at the bottom of a closed volcanic basin with no outlet to the sea, the lake had built up salts for millennia, reaching a pH of 9.8 and becoming undrinkable. How did they feed hundreds of thousands of people on a lake that burned plant roots?",
+      "hashtags": "#AztecEmpire #SaltLake #VolcanicBasin #AncientMexico #CityFounding",
+      "pinnedComment": "💧 Did you know Lake Texcoco's water was salty and alkaline? Would you have picked that spot to build a city?",
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
@@ -249,7 +249,8 @@
           "hashtags": "#AztecEmpire #SaltLake #VolcanicBasin #AncientMexico #CityFounding",
           "pinnedComment": "💧 Did you know Lake Texcoco's water was salty and alkaline? Would you have picked that spot to build a city?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1795905309433-4",
