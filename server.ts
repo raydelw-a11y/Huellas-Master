@@ -29873,9 +29873,9 @@ async function viralLangTranscript(
   doc: any,
   rootFolder: string,
   lang: ViralLang
-): Promise<{ segments: TranscriptSegmentItem[]; aligned: boolean; stale: boolean; problem: string }> {
+): Promise<{ segments: TranscriptSegmentItem[]; aligned: boolean; stale: boolean; problem: string; inIcloud?: boolean }> {
   const track = readLangTrack(DATA_DIR, String(doc?.id || ''), rootFolder, lang);
-  if ('problem' in track) return { segments: [], aligned: false, stale: false, problem: track.problem };
+  if ('problem' in track) return { segments: [], aligned: false, stale: false, problem: track.problem, inIcloud: Boolean(track.inIcloud) };
   let srtText = '';
   try {
     srtText = await readTextFileAskingIcloud(track.srtFile);
@@ -30260,6 +30260,31 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
 
 // A documentary's narration in the other language (12/09/2026): the Etapa 11 track's sentences and words on the
 // documentary's clock, for its clips in that language. `missing` says what Etapa 11 still has to make.
+// Documentaries whose final video is exported (an .mp4 in 06_Video_Final, also one iCloud keeps only in the cloud):
+// only those are listed in Viral Clips (12/17/2026)
+app.get('/api/viral-clips/exported-docs', (_req, res) => {
+  try {
+    const icloudVideosBase = path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube', 'Huellas de la Humanidad', 'Videos');
+    const ids: string[] = [];
+    for (const doc of readDocumentaries() || []) {
+      if (!doc?.id) continue;
+      const root =
+        [String(doc.downloadFolderPath || ''), doc.downloadFolderName ? path.join(icloudVideosBase, String(doc.downloadFolderName)) : ''].find(
+          (f) => f && fs.existsSync(f)
+        ) || '';
+      if (!root) continue;
+      let names: string[] = [];
+      try {
+        names = fs.readdirSync(path.join(root, '06_Video_Final'));
+      } catch {}
+      if (names.some((n) => !n.startsWith('.') && /\.(mp4|mov)$/i.test(n))) ids.push(String(doc.id));
+    }
+    res.json({ ok: true, ids });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudo leer qué documentales están exportados.' });
+  }
+});
+
 app.get('/api/viral-clips/lang-transcript', async (req, res) => {
   try {
     const docId = String(req.query.docId || '').trim();
@@ -30276,7 +30301,8 @@ app.get('/api/viral-clips/lang-transcript', async (req, res) => {
         viralRecipeInfoFor(docId)?.rootFolder || '',
       ].find((f) => f && fs.existsSync(f)) || '';
     const tr = await viralLangTranscript(doc, rootFolder, lang);
-    res.json({ ok: true, lang, original: false, segments: tr.segments, aligned: tr.aligned, stale: tr.stale, missing: tr.problem });
+    // inIcloud: the track exists (only in iCloud), so the page offers no «Crear la voz» button
+    res.json({ ok: true, lang, original: false, segments: tr.segments, aligned: tr.aligned, stale: tr.stale, missing: tr.problem, inIcloud: Boolean(tr.inIcloud) });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudo leer la pista de ese idioma.' });
   }

@@ -866,6 +866,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     aligned: boolean;
     stale: boolean;
     missing: string;
+    /** the voice exists but only in iCloud: nothing to create */
+    inIcloud?: boolean;
     loading: boolean;
   } | null>(null);
   // The transcript loaded now has estimated times (the Mac did not answer, or the documentary has no final
@@ -1125,7 +1127,17 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
               !prev.loading;
             return same
               ? prev
-              : { docId, lang, segments, aligned: Boolean(data.aligned), stale: Boolean(data.stale), missing: String(data.missing || ''), loading: false };
+              : {
+                  docId,
+                  lang,
+                  segments,
+                  aligned: Boolean(data.aligned),
+                  stale: Boolean(data.stale),
+                  missing: String(data.missing || ''),
+                  // (a server from before this field says it only in its message)
+                  inIcloud: Boolean(data.inIcloud) || /no hace falta crearla/i.test(String(data.missing || '')),
+                  loading: false,
+                };
           });
           // Words still being placed, or the track still being made: look again later
           if (data.missing) again = 45000;
@@ -1444,7 +1456,34 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // Documentaries whose viral clips are all published: a label in the selector (here and in the page's header)
   const viralDoneDocIds = useViralFullyPublishedDocIds(documentaries.map((d) => d.id));
   // The documentary whose clip was marked as published last goes first in the selector
-  const docsForSelector = useDocsByLastViralPublished(documentaries);
+  const docsByLastPublished = useDocsByLastViralPublished(documentaries);
+  // Only documentaries already exported (an .mp4 in 06_Video_Final) are listed (12/17/2026); null: the Mac did not
+  // answer (GitHub Pages with the Mac off), and then the whole list is shown
+  const [exportedDocIds, setExportedDocIds] = useState<Set<string> | null>(null);
+  const [exportedDocsTick, setExportedDocsTick] = useState<number>(0);
+  useEffect(() => {
+    let alive = true;
+    fetch(viralApi('/api/viral-clips/exported-docs'), { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (alive && data?.ok && Array.isArray(data.ids)) setExportedDocIds(new Set<string>(data.ids.map(String)));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [macBackTick, exportedDocsTick, documentaries.length]);
+  const docsForSelector = useMemo(
+    () => (exportedDocIds && exportedDocIds.size > 0 ? docsByLastPublished.filter((d) => exportedDocIds.has(d.id)) : docsByLastPublished),
+    [docsByLastPublished, exportedDocIds]
+  );
+  // A documentary not exported yet (the page's active one, say) is not shown here: the first one listed is
+  // (only on this page: the page's active documentary is not changed)
+  useEffect(() => {
+    if (docsForSelector.length > 0 && selectedDocId && !docsForSelector.some((d) => d.id === selectedDocId)) {
+      setSelectedDocId(docsForSelector[0].id);
+    }
+  }, [docsForSelector, selectedDocId]);
   useEffect(() => {
     const docId = viralShownDocIdRef.current;
     if (sourceMode !== 'doc' || !docId || docId !== selectedDocId) return;
@@ -4341,7 +4380,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <select
                     value={selectedDocId}
                     // (touching the list asks for the latest order first)
-                    onFocus={() => refreshViralPublishedNow()}
+                    onFocus={() => {
+                      refreshViralPublishedNow();
+                      setExportedDocsTick((t) => t + 1);
+                    }}
                     onPointerDown={() => refreshViralPublishedNow()}
                     onChange={(e) => {
                       setSelectedDocId(e.target.value);
@@ -4497,7 +4539,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             {langTrackJob.error ? `⚠️ No se pudo crear la voz: ${langTrackJob.error}` : `⚙️ ${langTrackJob.text}`}
                           </p>
                         ) : null}
-                        {(!langTrackJob || langTrackJob.docId !== selectedDocId || langTrackJob.lang !== selectedClipLang || langTrackJob.error) && (
+                        {!langTranscript.inIcloud &&
+                          (!langTrackJob || langTrackJob.docId !== selectedDocId || langTrackJob.lang !== selectedClipLang || langTrackJob.error) && (
                           <button
                             type="button"
                             onClick={() => void startLangTrack(selectedClipLang)}
