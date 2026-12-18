@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createDocGitHubWith, writeShadowLine, sameUpdatedAtViolations } from '../../server/docGitHub/index.ts';
-import { gitBlobSha } from './fakeGithub.ts';
+import { gitBlobSha } from './fakeGithubMem.ts';
 
 const DATA_TEXT = JSON.stringify([{ id: 'a', title: 'A', updatedAt: '2026-12-17T10:00:00.000Z' }]);
 const PARENT_TEXT = JSON.stringify([{ id: 'a', title: 'a', updatedAt: '2026-12-17T09:00:00.000Z' }]);

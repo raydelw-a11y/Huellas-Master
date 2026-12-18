@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { canonicalPush, commitMessage } from '../../server/docGitHub/push.ts';
-import { createFakeGithub, gitBlobSha } from './fakeGithub.ts';
+import { createFakeGithub, gitBlobSha } from './fakeGithubMem.ts';
 import type {
   GithubApi, GhResult, GhFail, LiveDocsPort, DocGitHubDeps, DocGitHubState, PushCtx, IngestRunResult, Unit,
 } from '../../server/docGitHub/types.ts';

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGithubApi, createTokenBucket, gitBlobSha } from '../../server/docGitHub/api.ts';
 import type { GithubApi, TokenBucket } from '../../server/docGitHub/types.ts';
-import { createFakeGithub, gitBlobSha as fakeBlobSha } from './fakeGithub.ts';
+import { createFakeGithub, gitBlobSha as fakeBlobSha } from './fakeGithubMem.ts';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);

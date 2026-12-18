@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { createFakeGithub, gitBlobSha } from './fakeGithub.ts';
+import { createFakeGithub, gitBlobSha } from './fakeGithubMem.ts';
 import {
   wantedVoiceNames, listRemoteTts, collectMissingVoice, uploadVoiceBlobs, pushVoiceOnly,
 } from '../../server/docGitHub/voice.ts';
