@@ -64,6 +64,11 @@ export function subjectCenterX(frame: VisionFrame): number | null {
   const items = (faces.length ? faces : humans).map((b) => ({ cx: b[0] + b[2] / 2, w: b[2] * b[3] * (b[4] ?? 1) }));
   if (!items.length) return null;
   const main = items.reduce((a, b) => (b.w > a.w ? b : a));
+  // A crowd (a full dining room, Reel 68 scene 51): several people spread across the frame and nobody clearly
+  // bigger than the rest. There is no one to follow, so the frame counts as having nobody
+  const others = items.filter((it) => it !== main).sort((a, b) => b.w - a.w);
+  const xsAll = items.map((it) => it.cx);
+  if (items.length >= 4 && Math.max(...xsAll) - Math.min(...xsAll) > 0.45 && (others[0]?.w || 0) > main.w * 0.5) return null;
   // The main person and whoever stands close enough to share the 9:16 window with them (a small figure far in
   // the background, Video 32 scene 56, does not pull the window away)
   const group = items.filter((it) => Math.abs(it.cx - main.cx) <= 0.22 && it.w >= main.w * 0.15);
@@ -148,6 +153,12 @@ export function reframeFromPeople(xs: Array<number | null>): { start: number; en
     const s = [...a].sort((p, q) => p - q);
     return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
   };
+  // Places that jump from one side to the other (a different face in each frame) are not one person to follow; a
+  // single odd frame (someone else for a moment) is left out
+  const mid = median(seen);
+  const steady = seen.filter((x) => Math.abs(x - mid) <= 0.2);
+  if (steady.length < Math.max(2, Math.ceil(seen.length * 0.7))) return null;
+  seen.splice(0, seen.length, ...steady);
   const half = Math.ceil(seen.length / 2);
   const start = focusPctForCenter(median(seen.slice(0, half)));
   const end = focusPctForCenter(median(seen.slice(seen.length - half)));

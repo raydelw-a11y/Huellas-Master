@@ -13946,9 +13946,11 @@ app.post('/api/editor/auto-reframe-9x16', async (req, res) => {
         // v5: shots without people are kept centred (v4 chose their window by texture)
         // v6: a clip with a cut gets one window per shot (v5 gave it one window or one pan across both)
         // v7: people found with Vision (12/18/2026); v6 guessed them from skin tones and edges
+        // v8: a crowd or faces that jump around are not followed (Reel 68 scene 51)
         const peopleFree = peopleFreeByClipNum.get(clipNum) === true;
-        const cacheKey = `v7_${clipNum}_${info.fileName}`;
+        const cacheKey = `v8_${clipNum}_${info.fileName}`;
         const legacyKeys = [
+          `v7_${clipNum}_${info.fileName}`,
           `v6_${clipNum}_${info.fileName}`,
           `v5_${clipNum}_${info.fileName}`,
           `v4_${clipNum}_${info.fileName}`,
@@ -32562,7 +32564,8 @@ function postInternalJson(pathname: string, body: any): Promise<{ status: number
 const VIRAL_TRAMOS_DIR = path.join(VIRAL_MASTERS_DIR, 'tramos');
 /** Bump when the window render changes what a stretch looks or sounds like (older stretches are then remade). */
 // 2 (12/18/2026): each scene's 9:16 window on the people Vision finds in it (viralClipsFramedOnPeople)
-const VIRAL_TRAMO_VERSION = 2;
+// 3: a crowd or faces that jump around are not followed (Reel 68 scene 51)
+const VIRAL_TRAMO_VERSION = 3;
 type ViralTramoQuality = 'final' | 'preview';
 const VIRAL_TRAMO_QUALITY: Record<ViralTramoQuality, { resolution: string; bitrateMbps: number; padSec: number }> = {
   // What a saved clip is cut from (the clip itself comes out in 2K)
@@ -34093,7 +34096,7 @@ async function viralClipsFramedOnPeople(info: ViralRecipeInfo, windows: RenderTi
       continue;
     }
     if (!(st.blocks > 0)) continue; // only in iCloud: left as it was
-    const key = `v7_${num}_${path.basename(file)}`;
+    const key = `v8_${num}_${path.basename(file)}`;
     let res: SmartReframeClipResult | null = cache[key];
     if (!res || res.mtimeMs !== Math.round(st.mtimeMs) || res.sizeBytes !== st.size) {
       res = await analyzeClipSmartReframeByShots(ffmpegBin, file, num, path.basename(file), '', '', '', false);
