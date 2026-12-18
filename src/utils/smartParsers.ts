@@ -7878,6 +7878,37 @@ export function cleanAndNormalizeStage5ThumbnailPrompt(
 }
 
 /**
+ * The documentary's length (from Clip 1, after the Intro, to the end of the narration) read from its Stage 8
+ * table, but only when that table was made from the voice it has now (the narration in the table lasts as long
+ * as the voice track, within 2 s). The clips' own times come from the table the prompts were written with and
+ * stay as they were when the voice is replaced: Video 35's new voice (5.9 s shorter, 12/18/2026) kept showing
+ * 22:53 instead of 22:47. null when the table is missing or belongs to another voice.
+ */
+export function contentDurationFromTimelineRows(
+  rows: Array<{ text?: string; start?: number; end?: number }> | undefined | null,
+  voiceSec: number | undefined | null
+): string | null {
+  const v = Number(voiceSec) || 0;
+  if (!Array.isArray(rows) || rows.length === 0 || !(v > 0)) return null;
+  const valid = rows.filter((r) => r && Number.isFinite(Number(r.start)) && Number.isFinite(Number(r.end)));
+  const isSilent = (r: { text?: string }) => /^\s*\[sin voz/i.test(String(r.text || ''));
+  const isIntro = (r: { text?: string }) => /intro oficial/i.test(String(r.text || ''));
+  const narrated = valid.filter((r) => !isSilent(r));
+  const content = valid.filter((r) => !isIntro(r));
+  if (narrated.length === 0 || content.length === 0) return null;
+  const firstVoice = Number(narrated[0].start);
+  const lastVoiceEnd = Number(narrated[narrated.length - 1].end);
+  // Opción B: the Intro's 8 s sit inside the narration's stretch, not in the voice
+  const introInside = valid
+    .filter((r) => isIntro(r) && Number(r.start) >= firstVoice && Number(r.end) <= lastVoiceEnd)
+    .reduce((acc, r) => acc + (Number(r.end) - Number(r.start)), 0);
+  if (Math.abs(lastVoiceEnd - firstVoice - introInside - v) > 2) return null;
+  const sec = Math.round(lastVoiceEnd - Number(content[0].start));
+  if (!(sec > 0)) return null;
+  return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+/**
  * Auto-calcula la duración real del documental desde el Clip 1 (después del intro)
  * hasta el último clip antes del outro oficial, combinando timestamps de clips y voz narrativa.
  */

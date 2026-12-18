@@ -142,6 +142,7 @@ import {
   normalizeReferenceTagSlug,
   parseSunoTracksFromRawText,
   computeDocumentaryContentDuration,
+  contentDurationFromTimelineRows,
   ensureLyricsEndDurationTag,
   fixCapcutSrtWithVoiceover,
   normalizeQuantitiesToMil,
@@ -334,7 +335,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:11 PM - 12/18/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '05:31 PM - 12/18/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -18839,11 +18840,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   // Auto-ajustar automáticamente la Duración Total del Documental desde el Clip 1 (después del intro) hasta el último antes del outro
   useEffect(() => {
     if (!activeDoc || !Array.isArray(activeDoc.clips) || activeDoc.clips.length === 0) return;
-    const computedDuration = computeDocumentaryContentDuration(
-      activeDoc.clips,
-      activeDoc.audioTracks,
-      activeDoc.confirmedFinalDuration || '02:00'
-    );
+    // The Stage 8 table when it belongs to the voice the documentary has now (a replaced voice leaves the clips'
+    // times as they were), else the clips' times
+    const computedDuration =
+      contentDurationFromTimelineRows(activeDoc.timelineSentences, activeDoc.audioTracks?.[0]?.duration) ||
+      computeDocumentaryContentDuration(
+        activeDoc.clips,
+        activeDoc.audioTracks,
+        activeDoc.confirmedFinalDuration || '02:00'
+      );
     if (
       computedDuration &&
       computedDuration !== activeDoc.confirmedFinalDuration &&
@@ -18854,7 +18859,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     ) {
       updateActiveDoc({ confirmedFinalDuration: computedDuration });
     }
-  }, [activeDoc?.id, activeDoc?.clips, activeDoc?.audioTracks]);
+  }, [activeDoc?.id, activeDoc?.clips, activeDoc?.audioTracks, activeDoc?.timelineSentences]);
 
   // (Eliminado) Auto-scan pasivo de FlowMusic cada 7s/20s y al enfocar la ventana: asignaba canciones de la galería
   // o de otras sesiones a tarjetas equivocadas y disparaba la cola. La captura ahora la hace solo el vigilante de cada pista.
