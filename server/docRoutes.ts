@@ -574,6 +574,10 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
         });
         continue;
       }
+      if (body.dryRun === true) {
+        results.push({ g, status: 'would-apply', ops: plan.ops.map(compactOp) });
+        continue;
+      }
       const src = typeof group.src === 'string' && /^[\w:.-]{1,60}$/.test(group.src) ? group.src : 'agent:cli';
       const ctx: CommitCtx = {
         origin: { ...origin, kind: 'agent', src: group.force ? `${src}+force` : src, lin: clientId, lseq: clientSeq },
@@ -601,6 +605,10 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       } else {
         return fail(res, 503, result.status === 'not-saved' ? 'not-saved' : 'unavailable', MSG_NOT_SAVED, { results, retryAfterMs: 5000 });
       }
+    }
+    if (body.dryRun === true) {
+      res.json({ ok: true, docId: id, rev: store.getDoc(id)?.rev, dryRun: true, results, ...(allDropped.length ? { dropped: allDropped } : {}) });
+      return;
     }
     lastSeq.set(clientId, Math.max(clientSeq, lastSeq.get(clientId) ?? 0));
     const reply = { ok: true, docId: id, rev: store.getDoc(id)?.rev, applied, results, ...(allDropped.length ? { dropped: allDropped } : {}) };

@@ -59,6 +59,15 @@ const USAGE = `Uso: npm run docs -- <orden> [opciones]
   conflicts [--doc id] [--days N] [--limit N]
                                            lo que el filtro de copias viejas habría dejado fuera (modo registro),
                                            con el valor que llegó y el que se habría conservado (N días: 7; hasta 30)
+  set <id> <ruta> <json> --base-rev N      cambia UN dato; N es el rev que leíste con get (si alguien lo cambió
+                                           después, sale con conflicto, código 2). --prev-current: contra el valor
+                                           de ahora. --force: sin comprobar (queda anotado)
+  del <id> <ruta> --base-rev N             quita una clave (por ejemplo promptConfig.CLAVE)
+  clip <id> <n>[@k] <campo> <json> --base-rev N
+                                           un campo de un clip, por su NÚMERO (clips#n.campo)
+  line <id> "Image 7" <texto> --base-rev N una línea del guion de prompts (rawClipsText)
+  apply <id> ops.json [--dry-run]          una transacción entera: {"groups":[{"ops":[{"op","path","value","prev"}]}]}
+     opciones de escritura: --clear campo (vaciar un texto largo a propósito) · --unlock · --as nombre (agent:nombre)
   reapply <conflictId> [--force]           vuelve a aplicar un valor que el filtro dejó fuera (modo enforce) sobre el
                                            documental actual (solo desde la Mac)
   export-live --target f [--mirror f] [--store-dir d] [--port n] [--live f]
@@ -90,11 +99,17 @@ interface Args {
   paths: string[] | null;
 }
 
-const VALUE_FLAGS = new Set(['rev', 'limit', 'doc', 'days', 'target', 'mirror', 'store-dir', 'port', 'live']);
-const BOOL_FLAGS = new Set(['dry-run', 'json', 'apply', 'force', 'help']);
+const VALUE_FLAGS = new Set(['rev', 'limit', 'doc', 'days', 'target', 'mirror', 'store-dir', 'port', 'live', 'base-rev', 'clear', 'as']);
+const BOOL_FLAGS = new Set(['dry-run', 'json', 'apply', 'force', 'help', 'prev-current', 'unlock']);
+const WRITE_FLAGS = ['base-rev', 'prev-current', 'force', 'clear', 'unlock', 'as', 'json'] as const;
 const COMMAND_FLAGS: Record<string, readonly string[]> = {
   list: ['json'],
-  get: ['json'],
+  get: ['json', 'rev'],
+  set: [...WRITE_FLAGS],
+  del: [...WRITE_FLAGS],
+  clip: [...WRITE_FLAGS],
+  line: [...WRITE_FLAGS],
+  apply: [...WRITE_FLAGS, 'dry-run'],
   history: ['limit', 'json'],
   restore: ['rev', 'paths', 'dry-run', 'json'],
   undelete: ['json'],
@@ -384,6 +399,20 @@ async function cmdGet(base: URL, args: Args): Promise<number> {
     }
     p = parsed;
   }
+  const atRev = args.values.get('rev');
+  if (atRev !== undefined) {
+    if (!p) throw new UsageError('get <id> <ruta> --rev N (el valor que tenía esa ruta en la rev N)');
+    if (!/^\d+$/.test(atRev)) throw new UsageError('--rev debe ser un número');
+    const r = await call(base, 'GET', `/api/docs/${encodeURIComponent(id)}/value`, {
+      query: { path: formatPathArg(p), rev: atRev },
+      timeoutMs: TIMEOUT_GET_MS,
+    });
+    const badR = failed(r, json);
+    if (badR !== null || r.kind !== 'answer') return badR ?? EXIT.ERROR;
+    const v = r.body.value;
+    print(JSON.stringify({ rev: r.body.rev, value: v === undefined ? null : v, ...(r.body.exact === false ? { exact: false } : {}) }, json ? undefined : null, json ? undefined : 2));
+    return EXIT.OK;
+  }
   const a = await call(base, 'GET', `/api/docs/${encodeURIComponent(id)}`, { timeoutMs: TIMEOUT_GET_MS });
   const bad = failed(a, json);
   if (bad !== null || a.kind !== 'answer') return bad ?? EXIT.ERROR;
@@ -530,6 +559,163 @@ async function cmdRestore(base: URL, args: Args): Promise<number> {
     }
   }
   return b.status === 'rejected' ? EXIT.CONFLICT : EXIT.OK;
+}
+
+// ---- P3: exact writes (POST /api/docs/:id/tx) ----
+
+const TX_REASON_ES: Record<string, string> = {
+  prev: 'conflicto: ese dato cambió después de tu lectura',
+  locked: 'el documental está cerrado (PRODUCTION_LOCKED): ese campo no se cambia (--unlock solo para abrirlo)',
+  'needs-intent': 'vaciaría un texto largo o un prompt escrito: si es a propósito repite con --clear <campo>',
+  'clip-missing': 'no hay ningún clip con ese número',
+  'clip-replaced': 'el clip se regeneró después de tu lectura (otro id): vuelve a leerlo',
+  'ambiguous-selector': 'hay varios clips con ese número: usa clips#N@k (k desde 1)',
+};
+
+function parseJsonArg(raw: string | undefined, what: string): unknown {
+  if (raw === undefined) throw new UsageError(`falta ${what}`);
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new UsageError(`${what} debe ser JSON; un texto va entre comillas dobles: '"Roma antigua"'`);
+  }
+}
+
+function writeGroup(args: Args, ops: unknown[]): Record<string, unknown> {
+  const baseRev = args.values.get('base-rev');
+  const prevCurrent = args.bools.has('prev-current');
+  const force = args.bools.has('force');
+  if (baseRev !== undefined && !/^\d+$/.test(baseRev)) throw new UsageError('--base-rev debe ser el número rev que dio get');
+  const name = args.values.get('as');
+  if (name !== undefined && !/^[\w.-]{1,40}$/.test(name)) throw new UsageError('--as: letras, números, punto o guion');
+  const clear = args.values.get('clear');
+  return {
+    g: 'g1',
+    src: `agent:${name || 'cli'}`,
+    ...(prevCurrent ? { prevCurrent: true } : {}),
+    ...(force ? { force: true } : {}),
+    ...(clear || args.bools.has('unlock') ? { intent: { ...(clear ? { clear: clear.split(',').map((c) => c.trim()).filter(Boolean) } : {}), ...(args.bools.has('unlock') ? { unlock: true } : {}) } } : {}),
+    ops,
+  };
+}
+
+async function sendTx(base: URL, args: Args, id: string, groups: Record<string, unknown>[], opts: { dryRun?: boolean; needsBase?: boolean } = {}): Promise<number> {
+  const json = args.bools.has('json');
+  const baseRev = args.values.get('base-rev');
+  if (opts.needsBase !== false && baseRev === undefined && !args.bools.has('prev-current') && !args.bools.has('force')) {
+    throw new UsageError('falta --base-rev N (el rev que dio get); o --prev-current para comparar con el valor de ahora');
+  }
+  const clientId = `cli-${crypto.randomBytes(5).toString('hex')}`;
+  const a = await call(base, 'POST', `/api/docs/${encodeURIComponent(id)}/tx`, {
+    body: {
+      txId: `${clientId}-1`,
+      clientId,
+      clientSeq: 1,
+      ...(baseRev !== undefined ? { baseRev: Number(baseRev) } : {}),
+      ...(opts.dryRun ? { dryRun: true } : {}),
+      groups,
+    },
+    timeoutMs: TIMEOUT_WRITE_MS,
+  });
+  const bad = failed(a, json);
+  if (bad !== null || a.kind !== 'answer') return bad ?? EXIT.ERROR;
+  const b = a.body;
+  if (json) print(JSON.stringify(b));
+  let code: number = EXIT.OK;
+  for (const r of (b.results || []) as any[]) {
+    if (r.status === 'applied') {
+      if (!json) print(`Aplicado (${r.g}): ${r.ops} cambio${r.ops === 1 ? '' : 's'} en ${id}, rev ${r.rev}`);
+    } else if (r.status === 'noop') {
+      if (!json) print(`Sin cambios (${r.g}): ya tenía ese valor`);
+    } else if (r.status === 'would-apply') {
+      if (!json) {
+        print(`Se aplicaría (${r.g}):`);
+        printOps(r.ops || []);
+      }
+    } else if (r.status === 'rejected') {
+      const reasons = (r.reasons || []) as string[];
+      if (!json) {
+        eprint(`No aplicado (${r.g}): ${reasons.map((x) => TX_REASON_ES[x] || x).join('; ')}`);
+        for (const c of (r.conflicts || []) as any[]) {
+          const w = c.lastWriter ? ` — último cambio: ${c.lastWriter.origin} el ${fmtDate(c.lastWriter.at)} (rev ${c.lastWriter.rev})` : '';
+          eprint(`  ${c.path}: ahora vale ${short(c.current)}${w}`);
+        }
+      }
+      code = Math.max(code, reasons.includes('prev') ? EXIT.CONFLICT : EXIT.VALIDATION);
+    }
+  }
+  if (!json && Array.isArray(b.dropped) && b.dropped.length) {
+    eprint(`Ignorado (lo escribe solo el servidor): ${b.dropped.join(', ')}`);
+  }
+  return code;
+}
+
+async function cmdSet(base: URL, args: Args, del: boolean): Promise<number> {
+  const [id, rawPath, rawValue, ...rest] = args.positional;
+  if (!id || !rawPath || (del ? rawValue !== undefined : rawValue === undefined) || rest.length) {
+    throw new UsageError(del ? 'del <id> <ruta> --base-rev N' : `set <id> <ruta> '<json>' --base-rev N`);
+  }
+  const p = parseLocalPath(rawPath);
+  if (typeof p === 'string') {
+    eprint(p);
+    return EXIT.VALIDATION;
+  }
+  const op = del ? { op: 'del', path: p } : { op: 'set', path: p, value: parseJsonArg(rawValue, 'el valor') };
+  return sendTx(base, args, id, [writeGroup(args, [op])]);
+}
+
+async function cmdClip(base: URL, args: Args): Promise<number> {
+  const [id, sel, field, rawValue, ...rest] = args.positional;
+  if (!id || !sel || !field || rawValue === undefined || rest.length) throw new UsageError(`clip <id> <n>[@k] <campo> '<json>' --base-rev N`);
+  if (!/^\d+(@\d+)?$/.test(sel)) throw new UsageError('el clip va por número: 12 o 34@2');
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(field)) throw new UsageError(`campo de clip no válido: ${field}`);
+  const p = parseLocalPath(`clips#${sel}.${field}`);
+  if (typeof p === 'string') {
+    eprint(p);
+    return EXIT.VALIDATION;
+  }
+  return sendTx(base, args, id, [writeGroup(args, [{ op: 'set', path: p, value: parseJsonArg(rawValue, 'el valor') }])]);
+}
+
+async function cmdLine(base: URL, args: Args): Promise<number> {
+  const [id, label, text, ...rest] = args.positional;
+  if (!id || !label || text === undefined || rest.length) throw new UsageError(`line <id> "Image 7" '<texto>' --base-rev N`);
+  const m = /^\s*(Image|Clip)\s+0*(\d+)\s*$/i.exec(label);
+  if (!m) throw new UsageError('la línea se nombra «Image N» o «Clip N»');
+  const key = `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${Number(m[2])}`;
+  let value: unknown = text;
+  if (/^\s*"/.test(text)) {
+    try {
+      value = JSON.parse(text);
+    } catch {
+      value = text;
+    }
+  }
+  return sendTx(base, args, id, [writeGroup(args, [{ op: 'line', path: ['rawClipsText', { line: key }], value }])]);
+}
+
+async function cmdApply(base: URL, args: Args): Promise<number> {
+  const [id, file, ...rest] = args.positional;
+  if (!id || !file || rest.length) throw new UsageError('apply <id> ops.json [--dry-run]');
+  let parsed: any;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    eprint(`no se pudo leer ${file}: ${(err as Error).message}`);
+    return EXIT.VALIDATION;
+  }
+  const groups: any[] = Array.isArray(parsed)
+    ? [writeGroup(args, parsed)]
+    : Array.isArray(parsed?.groups)
+      ? parsed.groups.map((g: any, i: number) => ({ ...writeGroup(args, []), g: `g${i + 1}`, ...g }))
+      : Array.isArray(parsed?.ops)
+        ? [{ ...writeGroup(args, []), ...parsed }]
+        : [];
+  if (!groups.length || groups.some((g) => !Array.isArray(g.ops) || !g.ops.length)) {
+    eprint('ops.json: una lista de operaciones, {"ops":[…]} o {"groups":[{"ops":[…]}]}');
+    return EXIT.VALIDATION;
+  }
+  return sendTx(base, args, id, groups, { dryRun: args.bools.has('dry-run'), needsBase: false });
 }
 
 async function cmdReapply(base: URL, args: Args): Promise<number> {
@@ -965,6 +1151,16 @@ async function main(argv: string[]): Promise<number> {
         return await cmdConflicts(base, args);
       case 'reapply':
         return await cmdReapply(base, args);
+      case 'set':
+        return await cmdSet(base, args, false);
+      case 'del':
+        return await cmdSet(base, args, true);
+      case 'clip':
+        return await cmdClip(base, args);
+      case 'line':
+        return await cmdLine(base, args);
+      case 'apply':
+        return await cmdApply(base, args);
       case 'export-live':
         return await cmdExportLive(args, guardRoots);
       default:
