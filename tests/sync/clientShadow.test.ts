@@ -634,5 +634,5 @@ test('P5 review: inherited key names never corrupt the per-site counters', (t) =
   const site = store.getDaySummary()!.sites['odd|h1'];
   assert.equal(site.untaggedArrayFields.toString, 1);
   assert.equal(Object.getPrototypeOf(site.untaggedArrayFields), Object.prototype, 'the prototype is untouched');
-  assert.equal(site.deepCopyFields.constructor === 1 || site.deepCopyFields.constructor === Object, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(site.deepCopyFields, 'constructor'), false, 'inherited names are skipped');
 });
