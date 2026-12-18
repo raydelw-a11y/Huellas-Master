@@ -2527,7 +2527,7 @@
         "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "🗂️ Imagen real de archivo lista (pendiente de revisión) — Manuel Fernandes · 1616 · CC0.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "videoSavedFileName": "40_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797525815066,
         "reviewedUpdatedAt": 1797540709442,
@@ -2802,7 +2802,7 @@
         "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "🗂️ Imagen real de archivo lista (pendiente de revisión) — Jkmscott · 1715 · CC BY-SA 4.0.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Izquierda) lista — movimiento 4K 60fps local en Editor.",
         "archiveSearchTerms": [
           "Spanish galleon cross section engraving 17th century",
           "Spanish galleon ship diagram engraving 1600s",
@@ -2873,7 +2873,7 @@
         "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista (pendiente de revisión) — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "videoSavedFileName": "49_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797479291973,
         "videoAuditStatus": "approved",
@@ -7601,7 +7601,18 @@
         "title": "The Sunrise Raid on Spain's 1715 Salvage Camp That Sparked Pirate Rule | Full Documentary"
       }
     ],
-    "rev": 1797556970227
+    "rev": 1797556970227,
+    "_k": {
+      "lin": "teaa69f.6148",
+      "seq": 1,
+      "at": "",
+      "known": {
+        "teaa69f.6148": 1
+      },
+      "c": {
+        "clips": 1797556970222
+      }
+    }
   },
   {
     "id": "doc-1795222673241-r5vg",
