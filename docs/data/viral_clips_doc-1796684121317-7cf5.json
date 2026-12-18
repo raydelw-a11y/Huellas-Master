@@ -1,7 +1,7 @@
 {
   "docId": "doc-1796684121317-7cf5",
-  "savedAt": 1796873683366,
-  "selectedClipId": "vc-1796685425012-0",
+  "savedAt": 1797565805866,
+  "selectedClipId": "vc-1796685425013-1",
   "selectedClipAt": 1796685425048,
   "youtubeUrl": "https://youtu.be/rJdAGfxEYkw",
   "docStyle": {
@@ -75,7 +75,7 @@
     {
       "id": "vc-1796685425013-1",
       "rank": 2,
-      "title": "Por qué en el Louvre del año 1200 bebían vino y cerveza",
+      "title": "Why the Louvre's Garrison Drank Wine and Beer in 1200",
       "viralityScore": 97,
       "scoreBreakdown": {
         "hook": 95,
@@ -98,10 +98,10 @@
           "endSec": 399.26
         }
       ],
-      "hookBannerText": "LOUVRE, AÑO 1200: POR QUÉ NO BEBÍAN AGUA EN EL CASTILLO",
-      "socialCaption": "En la fortaleza del Louvre de París en el año 1200, la dieta dependía de pan de centeno, carne salada en cubas y cereales vigilados contra hongos peligrosos. Ante el riesgo sanitario del agua estancada, soldados y sirvientes bebían a diario vino joven aguado o cerveza de baja graduación para mantenerse sanos. ¿Cómo se organizaba el resto de la supervivencia durante un asedio prolongado?",
-      "hashtags": "#DietaMedieval #CervezaAntigua #ComidaHistorica #SupervivenciaMedieval #CuriosidadesHistoricas",
-      "pinnedComment": "🍺 ¿Conocías la razón higiénica por la que en la Edad Media preferían beber cerveza suave o vino aguado en lugar de agua?",
+      "hookBannerText": "LOUVRE, 1200: WHY NO ONE DRANK WATER IN THE CASTLE",
+      "socialCaption": "At the Louvre fortress in Paris around 1200, meals relied on rye bread, salted meat stored in barrels, and grain carefully checked for dangerous mold. Because stagnant water was a real health risk, soldiers and servants drank watered-down young wine or weak beer every day to stay healthy. How was the rest of survival organized during a long siege?",
+      "hashtags": "#MedievalDiet #AncientBeer #CastleFood #SiegeSurvival #HistoryFacts",
+      "pinnedComment": "🍺 Did you know medieval people often chose weak beer or watered-down wine over plain water for hygiene reasons?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -122,7 +122,8 @@
           "hashtags": "#MedievalDiet #AncientBeer #CastleFood #SiegeSurvival #HistoryFacts",
           "pinnedComment": "🍺 Did you know medieval people often chose weak beer or watered-down wine over plain water for hygiene reasons?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796685425013-2",
