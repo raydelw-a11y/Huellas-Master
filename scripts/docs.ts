@@ -332,6 +332,12 @@ const CONFLICT_REASON_ES: Record<string, string> = {
   'membership-reinsert': 'quitaría algo añadido en otro lugar',
   'membership-drop': 'traería algo quitado en otro lugar',
   'removed-edited-here': 'quitado en otro lugar, editado aquí',
+  'github-conflict': 'de GitHub Pages: cambiado aquí también',
+  'github-needs-intent': 'de GitHub Pages: hace falta tu decisión',
+  'github-reject-validator': 'de GitHub Pages: rechazado por el validador',
+  'github-main-copy-failed': 'de GitHub Pages: copia no guardada',
+  'github-stale-echo': 'de GitHub Pages: versión antigua de la página',
+  'github-unparseable': 'de GitHub Pages: archivo ilegible',
 };
 
 /** A kept value ({v} | {absent} | {bytes, hash}) as one short line. */

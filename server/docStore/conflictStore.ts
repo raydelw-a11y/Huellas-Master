@@ -39,7 +39,8 @@ export interface ConflictEntry {
   path: string;
   /** the raw path */
   p: Path;
-  reason: EchoReason;
+  /** the filter's reason, or `github-<decision>` for a GitHub Pages change P4's ingestion did not apply */
+  reason: EchoReason | `github-${string}`;
   mode: FilterMode;
   sender: ConflictSender;
   curRev: number;
@@ -53,6 +54,9 @@ export interface ConflictEntry {
   kept: KeptValue;
   /** P2.3: false when the filter dropped the value (a flag in enforce); absent = applied (log mode) */
   applied?: boolean;
+  /** P4 ingestion: why, in the owner's words, and the doc's title */
+  message?: string;
+  title?: string;
 }
 
 export function keepValue(v: unknown): KeptValue {

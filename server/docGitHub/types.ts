@@ -158,6 +158,8 @@ export interface ConflictWrite {
   at: string; docId: string; title?: string; path: string; source: 'github-pages';
   reason: LeafDecision | 'main-copy-failed' | 'unparseable';
   message: string; commit: string; incomingHash: string; currentHash: string; baseHash: string | null;
+  /** a leaf conflict: its raw path and values, so `npm run docs -- reapply` can put the incoming value back */
+  p?: Path; value?: unknown; kept?: unknown; curRev?: number; k?: number | null;
 }
 /** server.ts → voice.ts (§5, moved state). */
 export interface VoiceDeps {
@@ -175,7 +177,8 @@ export interface DocGitHubDeps {
   live: LiveDocsPort;
   mainBlobs: MainBlobsPort;
   ownPushLog: OwnPushLogPort;
-  docTombstones: { has(id: string): boolean; add(id: string): void };
+  /** add: a delete made on Pages, recorded like the legacy pull does (content kept, journaled with the commit) */
+  docTombstones: { has(id: string): boolean; add(id: string, commit: string): void };
   docsCanWrite: () => boolean;
   /** live.docsAvailable() && store.isReady() */
   ready: () => boolean;
@@ -286,6 +289,8 @@ export interface PlannedLeaf {
   valueAtBase: unknown;
   src: 'user' | 'pages';
   incomingHash: string;
+  /** D[p], kept for a conflict entry when the commit is refused */
+  incoming?: unknown;
 }
 export type HealReason = 'tombstoned-id' | 'lost-authored-clips' | 'foreign-git' | 'unparseable';
 /** ingest.ts ingestUnit → index.ts (applies) + shadow log. */

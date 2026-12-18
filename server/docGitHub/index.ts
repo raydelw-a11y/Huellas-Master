@@ -288,6 +288,8 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
               : 'Cambio desde GitHub Pages no aplicado',
             commit: unit.last, incomingHash: leaf.incomingHash,
             currentHash: shortHash(cur ? valueAt(cur.doc, leaf.path) : undefined), baseHash: shortHash(leaf.valueAtBase),
+            p: leaf.path, value: leaf.incoming, kept: cur ? valueAt(cur.doc, leaf.path) : undefined,
+            ...(cur ? { curRev: cur.rev } : {}),
           });
           res.conflicts++;
         }
@@ -317,7 +319,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
           res.conflicts++;
         }
       }
-      for (const id of out.tombstoneAdds) deps.docTombstones.add(id);
+      for (const id of out.tombstoneAdds) deps.docTombstones.add(id, unit.last);
     }
     for (const c of out.conflicts) {
       writeConflictSafe(c);

@@ -321,6 +321,23 @@ test('listing.firstParentOnChain: parents, hops and hop limit', async () => {
 });
 
 // ── P4 review fixes (tests drafted by Neon, checked by Claude) ──
+test('listing.classifyCommit: a Pages delete («— borrado en GitHub Pages (K)») is a pages-push with its tab', () => {
+  const h = heads();
+  const info = {
+    sha: 'del1', message: 'Sync documentaries.json (18 documentales) — borrado en GitHub Pages (1) [tab t2f1c1f]',
+    parents: ['p0'], committerDate: '2026-12-18T10:00:00Z', filesTruncated: false,
+    files: [
+      { path: 'data/documentaries.json', status: 'modified', blob: 'bD' },
+      { path: 'data/doc-tombstones.json', status: 'modified', blob: 'bT' },
+      { path: 'docs/data/doc-tombstones.json', status: 'modified', blob: 'bT' },
+    ],
+  } as any;
+  const c = classifyCommit(info, h);
+  assert.equal(c.class, 'pages-push');
+  assert.equal(c.tab, 't2f1c1f');
+  assert.equal(c.docCount, 18);
+});
+
 test('listing.classifyCommit: removed data/documentaries.json with own blob sha is not own', () => {
   const hb = heads({ ownBlobs: ['b9'] });
   const removed: CommitFile = { path: D, status: 'removed', blob: 'b9' };

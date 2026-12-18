@@ -594,6 +594,8 @@ const liveDocs = new LiveDocs({
   // §12: the main checkout runs the GitHub sync, a worktree does not; test mode only against the fake GitHub (no config
   // can switch it on there).
   githubPushDefault: TEST_MODE ? Boolean(TEST_GITHUB_API_BASE) : IS_MAIN_CHECKOUT,
+  // P4: /api/docs/diagnostics shows the GitHub module's state (called per request, after the module is built)
+  githubDiag: () => githubDiagnostics(),
   ballastBytes: testModeNumber(process.env, 'HUELLAS_TEST_BALLAST_BYTES') ?? undefined,
   docTombstones,
   docBackups,
@@ -1837,6 +1839,8 @@ function withStaleEchoWarning(body: any): any {
 }
 
 let githubPushTimer: NodeJS.Timeout | null = null;
+/** P4 §5: when the scheduled data push fires (0 = none), so missing voice rides with it */
+let githubPushDueAt = 0;
 // Automatic pushes are spaced out: every commit starts a GitHub Pages deployment, and deployments that
 // arrive one on top of another cancel each other, so a new version of the page took minutes to go live.
 // The first change after a quiet minute still goes up 2.5 s later; changes made right after it go together.
@@ -1889,6 +1893,7 @@ function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }, opts?: 
   const minWait = opts?.now && opts?.result ? 0 : 2500;
   const gapWait = opts?.now ? 0 : githubLastAutoPushAt + GITHUB_AUTO_PUSH_MIN_GAP_MS - Date.now();
   const waitMs = Math.max(minWait, retry?.inMs ?? 0, gapWait);
+  githubPushDueAt = Date.now() + waitMs;
   if (retry?.announce) {
     // once per episode (the later retries are silent; GitHubHealth logs the error once per kind and the recovery)
     const span = (ms: number) => (ms >= 60000 ? `${Math.round(ms / 60000)} min` : `${Math.round(ms / 1000)} s`);
@@ -1897,6 +1902,7 @@ function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }, opts?: 
     );
   }
   githubPushTimer = setTimeout(() => {
+    githubPushDueAt = 0;
     githubLastAutoPushAt = Date.now();
     syncDocumentariesWithGitHubServer(false, opts?.result ? { result: true } : undefined)
       .then(
@@ -3273,19 +3279,27 @@ const docGitHub = createDocGitHub({
   ownPushLog: githubOwnPushLog,
   docTombstones: {
     has: (id) => docTombstones.has(id),
-    // like a delete made here: the title and the doc's content are kept so the delete can be undone
-    add: (id) => {
+    // like the legacy pull of a Pages delete (store on): the content is kept for undelete and the delete is journaled
+    add: (id, commit) => {
       const doc = liveDocs.peekAll().find((d: any) => d?.id === id);
-      docTombstones.add({ id, title: doc?.title || '', by: 'github-pages' }, doc);
+      if (docTombstones.add({ id, title: doc?.title || '', by: 'github-pages' }, liveDocs.remoteTombstoneContent(id))) {
+        liveDocs.recordRemoteTombstones([id], commit);
+      }
     },
   },
   docsCanWrite: () => liveDocs.docsCanWrite(),
   ready: () => liveDocs.docsAvailable() && Boolean(liveDocs.store?.isReady()),
   // canonical only (gated by GITHUB_CANONICAL_WIRED): main copies join the canonical push list (D6)
-  mainCopies: { entries: () => [] },
-  mainCopyToDoc: () => null,
+  mainCopies: { entries: () => liveDocs.mainCopyEntries() },
+  mainCopyToDoc: (_id, entry: any) => entry?.record?.doc ?? null,
   schedulePush: (o) => scheduleGitHubPush(undefined, o),
-  pushPendingAtBoot: () => githubPushPendingAtBoot,
+  // D16: consumed once, like the legacy watcher does
+  pushPendingAtBoot: () => {
+    const v = githubPushPendingAtBoot;
+    githubPushPendingAtBoot = false;
+    return v;
+  },
+  dataPushDueWithin: (ms) => githubPushDueAt > 0 && githubPushDueAt - Date.now() <= ms,
   storeDir: GITHUB_DOC_STORE_DIR,
   mode: () => githubEffectiveMode(),
   pushEnabled: () => liveDocs.githubPushEnabled(),
@@ -3314,16 +3328,15 @@ const docGitHub = createDocGitHub({
     const base = { kind: o.kind, actor: o.actor, src: o.src, commit: o.commit } as any;
     return { origin: githubCopyOrigin(base, remoteDoc) ?? base };
   },
-  // canonical only: its own day files until it joins the conflict store that readConflicts reads
-  writeConflict: (c) => {
-    const dir = path.join(GITHUB_DOC_STORE_DIR, 'github-conflicts');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.appendFileSync(path.join(dir, `${String(c.at).slice(0, 10)}.jsonl`), JSON.stringify(c) + '\n');
-  },
+  // the conflict store readConflicts reads (`npm run docs -- conflicts`, `reapply`)
+  writeConflict: (c) => liveDocs.recordGithubConflict(c),
   writeForeignCopy: (data, label) => writeForeignCopy(path.join(HUELLAS_STORE_ROOT, 'foreign'), data, label, { dedupe: true }),
   now: () => Date.now(),
   log: (msg) => console.log(msg),
 });
+function githubDiagnostics(): unknown {
+  return docGitHub.diagnostics();
+}
 
 function collectVoiceFilesMissingOnGitHub(
   docs: any[],
@@ -41658,9 +41671,13 @@ async function checkGitHubRemoteRenameCommands() {
       liveDocs.noteGitHubShaRead(null, false);
       return;
     }
-    const sha = await getServerGitHubFileSha('data/documentaries.json', token);
+    // P4 canonical: the module's tick (its own ref check with ETag, ingestion, voice) replaces the Contents-API sha check
+    // and the legacy pull below; the remote-order scan after it still runs (D3). Its failures alert on their own (D10).
+    const canonicalTick = githubEffectiveMode() === 'canonical';
+    if (canonicalTick) await syncDocumentariesWithGitHubServer(true, { reason: 'watcher' }).catch(() => null);
+    const sha = canonicalTick ? null : await getServerGitHubFileSha('data/documentaries.json', token);
     // J20: a Contents API that answers nothing for 10 min while a token exists raises github-unreadable
-    liveDocs.noteGitHubShaRead(sha, true, lastGitHubShaReadStatus);
+    if (!canonicalTick) liveDocs.noteGitHubShaRead(sha, true, lastGitHubShaReadStatus);
     // J31 (`on`): a version the store already knows (its own push, or a head it pulled) counts as seen without a pull
     if (sha && sha !== lastCheckedGitHubDocsSha && (liveDocs.isOwnPushBlob(sha) || liveDocs.isKnownMainBlob(sha))) {
       lastCheckedGitHubDocsSha = sha;

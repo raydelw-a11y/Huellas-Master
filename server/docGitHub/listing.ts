@@ -25,7 +25,8 @@ const LISTED: readonly GhListedPath[] = ['data/documentaries.json', 'data/doc-to
 const PAGES_FILES: ReadonlySet<string> = new Set([
   'data/documentaries.json', 'docs/data/documentaries.json', 'data/doc-tombstones.json', 'docs/data/doc-tombstones.json',
 ]);
-const PAGES_MESSAGE = /^Sync documentaries\.json \((\d+) documentales\)(?: \[tab ([a-z0-9]+)\])?$/;
+// cloudSync.ts: «Sync documentaries.json (N documentales)[ — borrado en GitHub Pages (K)][ [tab X]]»
+const PAGES_MESSAGE = /^Sync documentaries\.json \((\d+) documentales\)(?: — borrado en GitHub Pages \(\d+\))?(?: \[tab ([a-z0-9]+)\])?$/;
 const OWN_MESSAGE_PREFIX = 'Huellas canon seq';
 const PER_PAGE = 100;
 const PAGE_CAP = 5;

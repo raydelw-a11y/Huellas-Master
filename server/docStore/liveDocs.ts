@@ -2535,6 +2535,35 @@ export class LiveDocs {
       index: store.index, valueAt,
     });
   }
+  /** P4 ingestion: a GitHub Pages change that was not applied goes to the conflict store (`npm run docs -- conflicts`);
+   *  a leaf conflict carries its values, so `reapply` can put it back while the field is still as it was. */
+  recordGithubConflict(c: {
+    at: string; docId: string; title?: string; reason: string; message: string; commit: string;
+    p?: Path; value?: unknown; kept?: unknown; curRev?: number; k?: number | null;
+  }): void {
+    const atMs = Date.parse(c.at) || this.now();
+    const entry = conflictEntry({
+      atMs,
+      docId: c.docId,
+      p: Array.isArray(c.p) ? c.p : [],
+      reason: `github-${c.reason}`,
+      mode: 'enforce',
+      applied: false,
+      sender: { kind: 'github-pages', actor: 'server:github-ingest', commit: c.commit },
+      curRev: typeof c.curRev === 'number' ? c.curRev : 0,
+      k: typeof c.k === 'number' ? c.k : null,
+      kSource: 'remoteRev',
+      value: c.value,
+      kept: c.kept,
+      message: c.message,
+      ...(c.title ? { title: c.title } : {}),
+    });
+    appendConflicts(this.storeDir, [entry], atMs);
+  }
+  /** P4 canonical push (D6): main's kept copies of unavailable docs, as [docId, entry] */
+  mainCopyEntries(): Array<[string, unknown]> {
+    return this.safe(() => this.mainCopies.entries().map((e) => [e.docId, e] as [string, unknown]), [] as Array<[string, unknown]>);
+  }
   /** P4: a doc as a Pages client sees it (tunnel origin over HTTPS), for the normalizer-artifact rule */
   githubClientView(doc: unknown): unknown {
     return normalizeDocumentaryVoiceoverAudio(JSON.parse(JSON.stringify(doc)), { runtime: { localOrigin: false, https: true } });
@@ -2583,7 +2612,7 @@ export class LiveDocs {
       days: this.safe(() => summarizeFilterLogs(this.storeDir, d, now), []),
       githubDays: this.safe(() => summarizeGithubHeads(this.storeDir, d, now), []),
       conflictFiles: this.safe(() => this.conflictFiles(), []),
-      github: this.deps.githubDiag ? this.deps.githubDiag() : null,
+      github: this.deps.githubDiag ? this.safe(() => this.deps.githubDiag!(), null as unknown) : null,
     };
   }
 

@@ -311,7 +311,8 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
       dv: unknown,
       mv: unknown,
       bv: unknown,
-      hasBase: boolean
+      hasBase: boolean,
+      extra?: Partial<ConflictWrite>
     ) => {
       const title =
         typeof cur?.doc?.title === 'string' ? (cur.doc.title as string) : typeof d.title === 'string' ? (d.title as string) : undefined;
@@ -328,6 +329,7 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
         baseHash: hasBase ? hashOf(bv) : null,
       };
       if (title !== undefined) c.title = title;
+      if (extra) Object.assign(c, extra);
       out.conflicts.push(c);
     };
 
@@ -408,6 +410,7 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
       const mv = leaf(M, path);
       const bv = base ? leaf(base.doc, path) : undefined;
       const record = (dec: LeafDecision) => shadowLeaves.push({ p: key, d: dec, h: hashOf(dv) });
+      const leafExtra = (): Partial<ConflictWrite> => ({ p: path, value: dv, kept: mv, curRev: cur.rev, k: base ? base.rev : null });
 
       if (p && same(dv, pv)) {
         record('skip-parent');
@@ -417,7 +420,7 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
         // normalizer artifact; a derived blank of an authored videoPrompt needs the owner's intent
         if (lastSegment(path) === 'videoPrompt' && typeof pv === 'string' && pv.trim() && (dv === undefined || dv === '' || dv === null)) {
           record('needs-intent');
-          conflict(key, 'needs-intent', MSG_NEEDS_INTENT, dv, mv, bv, !!base);
+          conflict(key, 'needs-intent', MSG_NEEDS_INTENT, dv, mv, bv, !!base, leafExtra());
         } else record('skip-artifact');
         continue;
       }
@@ -436,7 +439,7 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
       }
       if (kind === 'order') {
         record('needs-intent');
-        conflict(key, 'needs-intent', MSG_ORDER, dv, mv, bv, !!base);
+        conflict(key, 'needs-intent', MSG_ORDER, dv, mv, bv, !!base, leafExtra());
         continue;
       }
       if (base && same(mv, bv) && !docApprox) {
@@ -453,6 +456,7 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
           valueAtBase: bv,
           src,
           incomingHash: hashOf(dv),
+          incoming: dv,
         };
         out.leaves.push(leafPlan);
         record('apply');
@@ -460,7 +464,7 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
         continue;
       }
       record('conflict');
-      conflict(key, 'conflict', MSG_CONFLICT + (docApprox ? MSG_APPROX : ''), dv, mv, bv, !!base);
+      conflict(key, 'conflict', MSG_CONFLICT + (docApprox ? MSG_APPROX : ''), dv, mv, bv, !!base, leafExtra());
     }
 
     if (applied > 0) {
