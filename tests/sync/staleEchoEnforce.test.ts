@@ -343,3 +343,40 @@ test('12/17: a rev-less agent (no base) that puts back an older value is applied
   assert.equal(isEnforced({ reason: 'agent-no-base' }, 'agent', () => 'enforce'), false, 'only counted, in every flag');
   assert.equal((live.status() as any).counters.staleEcho.enforced, 0);
 });
+
+test('12/18: keystroke PUTs of one tab that reach the server out of order: an older one never overwrites a newer one (own-superseded)', async () => {
+  const { f, live } = await booted({ docStore: 'on', staleEcho: 'enforce' });
+  const k = live.store!.getDoc('doc-a')!.rev;
+  /** one keystroke save of lineage tA.446: the whole doc as the tab held it, topic typed so far */
+  const put = (topic: string, seq: number) => {
+    const at = `2026-12-18T19:24:${String(30 + seq).padStart(2, '0')}.000Z`;
+    const ctx = requestCtx({
+      src: 'user',
+      stamp: { lin: 'tA.446', seq, at },
+      putInfo: { docId: 'doc-a', bodyRev: k, bodyUpdatedAt: at, patchKeys: ['topic'] },
+    });
+    f.ctx.current = ctx;
+    const list = live.readClones();
+    const i = list.findIndex((d: any) => d.id === 'doc-a');
+    list[i] = { ...list[i], topic, updatedAt: at };
+    const out = live.write(list);
+    f.ctx.current = undefined;
+    return { ctx, out };
+  };
+  put('prueba', 6);
+  put('prueba P5', 9);
+  put('prueba P5b', 10);
+  // seq 7 and 8 were sent before 9 and 10 but arrive after them
+  put('prueba ', 7);
+  put('prueba P', 8);
+  const stored = live.store!.peek('doc-a') as any;
+  assert.equal(stored.topic, 'prueba P5b', 'the newest keystroke stays');
+  assert.equal(stored.updatedAt, '2026-12-18T19:24:40.000Z', 'updatedAt does not go back to a late save');
+  const dropped = rows(f.storeDir)
+    .flatMap((r) => r.decisions || [])
+    .filter((d: any) => d.reason === 'own-superseded' && d.enforced && d.path === 'topic');
+  assert.equal(dropped.length, 2, 'both late keystrokes were dropped and logged');
+  // the next keystroke of the same tab still applies
+  put('prueba P5b!', 11);
+  assert.equal((live.store!.peek('doc-a') as any).topic, 'prueba P5b!');
+});

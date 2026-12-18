@@ -346,3 +346,69 @@ test('12/17: a rev-less agent with no known base putting back an older value is 
   assert.equal(withBase.kSource, 'updatedAt');
   assert.deepEqual(reasons(withBase).filter((x) => x.includes('"X"')), ['["promptConfig","X"]:raw-echo']);
 });
+
+test('own-superseded: a keystroke PUT that arrives after a later save of the same lineage is dropped (12/18/2026)', () => {
+  const TAB: Origin = { kind: 'tab', actor: 'tab', deviceKey: 'dev-1:local' };
+  const A = { ...S0, thumbnailPrompt: 'prueba' };
+  const B = { ...S0, thumbnailPrompt: 'prueba P5' };
+  const C = { ...S0, thumbnailPrompt: 'prueba P5b' };
+  // the tab's saves seq 9 and 10 already applied (they reached the server first)
+  const index = indexOf([
+    lineFor(K + 1, A, B, TAB, { lin: 'tA.446', lseq: 9 }),
+    lineFor(K + 2, B, C, TAB, { lin: 'tA.446', lseq: 10 }),
+  ]);
+  const at = S0.updatedAt;
+  const nowMs = T + (K + 5) * 1000; // the later saves are seconds old
+  // seq 7 («prueba ») arrives late: older than seq 10 of the same lineage on that path
+  const late = checkStaleEcho(
+    base({ current: C, incoming: { ...S0, thumbnailPrompt: 'prueba ' }, index, rev: K, currentRev: K + 2,
+      patchKeys: ['thumbnailPrompt'], stamp: { lin: 'tA.446', seq: 7, at }, bodyUpdatedAt: at, nowMs })
+  );
+  assert.deepEqual(reasons(late), ['["thumbnailPrompt"]:own-superseded']);
+  // a stamp not written with the body's updatedAt (an old bundle carrying it along) is not trusted for this rule
+  const untrusted = checkStaleEcho(
+    base({ current: C, incoming: { ...S0, thumbnailPrompt: 'prueba ' }, index, rev: K, currentRev: K + 2,
+      patchKeys: ['thumbnailPrompt'], stamp: { lin: 'tA.446', seq: 7, at }, bodyUpdatedAt: '2026-12-16T09:00:00.000Z', nowMs })
+  );
+  assert.ok(!reasons(untrusted).some((r) => r.endsWith(':own-superseded')));
+  assert.ok([K + 1, K + 2].includes(late.decisions[0].matchedRev!), 'a later save of the same lineage');
+  // a newer keystroke of the same lineage (seq 11) knows seq 9 and 10: nothing unseen, it applies
+  const next = checkStaleEcho(
+    base({ current: C, incoming: { ...S0, thumbnailPrompt: 'prueba P5b!' }, index, rev: K, currentRev: K + 2,
+      patchKeys: ['thumbnailPrompt'], stamp: { lin: 'tA.446', seq: 11, at }, bodyUpdatedAt: at, nowMs })
+  );
+  assert.deepEqual(reasons(next), []);
+  // another tab's lineage writing a new value is not «own-superseded» (and it is no echo either)
+  const other = checkStaleEcho(
+    base({ current: C, incoming: { ...S0, thumbnailPrompt: 'otra' }, index, rev: K, currentRev: K + 2,
+      patchKeys: ['thumbnailPrompt'], stamp: { lin: 'tB.1', seq: 3, at }, bodyUpdatedAt: at, nowMs })
+  );
+  assert.deepEqual(reasons(other), []);
+  // a retry of the same save (same seq 10) is no regression
+  const retry = checkStaleEcho(
+    base({ current: C, incoming: C, index, rev: K, currentRev: K + 2, patchKeys: ['thumbnailPrompt'], stamp: { lin: 'tA.446', seq: 10, at }, bodyUpdatedAt: at, nowMs })
+  );
+  assert.deepEqual(reasons(retry), []);
+});
+
+test('own-superseded: type then undo (the later save left the path as it was), only tabs, only recent', () => {
+  const TAB: Origin = { kind: 'tab', actor: 'tab', deviceKey: 'dev-1:local' };
+  const A = { ...S0, thumbnailPrompt: 'prueba', updatedAt: '2026-12-16T10:00:11.000Z' };
+  // seq 8 (undo back to «prueba») arrived first: only updatedAt changed, no entry on thumbnailPrompt
+  const A2 = { ...A, updatedAt: '2026-12-16T10:00:12.000Z' };
+  const index = indexOf([lineFor(K + 1, A, A2, TAB, { lin: 'tA.9', lseq: 8 })]);
+  const at = '2026-12-16T10:00:11.500Z';
+  const body = { ...A, thumbnailPrompt: 'pruebax', updatedAt: at };
+  const mk = (over: Partial<EchoInput>) =>
+    checkStaleEcho(base({ current: A2, incoming: body, index, rev: K, currentRev: K + 1, patchKeys: ['thumbnailPrompt'],
+      stamp: { lin: 'tA.9', seq: 7, at }, bodyUpdatedAt: at, nowMs: T + (K + 4) * 1000, ...over }));
+  assert.deepEqual(
+    reasons(mk({})),
+    ['["thumbnailPrompt"]:own-superseded', '["updatedAt"]:own-superseded'],
+    'the late «pruebax» never overwrites the undo, nor moves updatedAt back'
+  );
+  assert.ok(!reasons(mk({ sender: 'github-pages' })).some((r) => r.endsWith(':own-superseded')), 'tabs only');
+  assert.ok(!reasons(mk({ sender: 'agent' })).some((r) => r.endsWith(':own-superseded')), 'tabs only');
+  // a later save of the same lineage id made long ago (another page instance, 10 minutes before) does not count
+  assert.ok(!reasons(mk({ nowMs: T + (K + 1) * 1000 + 10 * 60 * 1000 })).some((r) => r.endsWith(':own-superseded')), 'recent only');
+});

@@ -13,7 +13,7 @@ import { hashValue, ABSENT_HASH } from './canonical';
 import { diffLeaves, getLeafValue, isPlainObject, type LeafOp } from './leaves';
 import { isServerOwnedPromptKey, segmentKey, type Path } from './paths';
 import { alignKeyOrder, applyOps } from './apply';
-import { isOwnEntry, keffFor, knownLineages, parseStamp, TOP, type CopyStamp } from './copyStamp';
+import { isOwnEntry, isTrustworthy, keffFor, knownLineages, parseStamp, TOP, type CopyStamp } from './copyStamp';
 
 export type FilterMode = 'off' | 'log' | 'enforce';
 export type EchoSender = 'tab' | 'agent' | 'github-pages';
@@ -99,7 +99,12 @@ export type EchoReason =
    * before. Its base is only the store start, so a deliberate revert (back to clip 48, thumbnail B) looks like a raw
    * echo: counted and logged only, never dropped.
    */
-  | 'agent-no-base';
+  | 'agent-no-base'
+  /**
+   * 12/18/2026: the same copy lineage already wrote this path in a LATER save (a higher seq): this value is older than
+   * one already applied from the same tab (a keystroke PUT that reached the server after the next one). Never newer.
+   */
+  | 'own-superseded';
 
 export type KSource =
   | 'bodyRev'
@@ -147,6 +152,7 @@ export const DROP_REASONS: ReadonlySet<EchoReason> = new Set([
   'removed-edited-here',
   'normalized-echo',
   'command-echo',
+  'own-superseded',
 ]);
 
 /** Reasons that follow `sync.serverOwned` rather than the sender's flag. */
@@ -381,6 +387,9 @@ function containerOf(p: Path): string {
 }
 
 /** Pure: the decisions for one write. Never throws on malformed `_k`/rev; never changes current or incoming. */
+/** own-superseded looks back this far (the reordering of a tab's saves takes seconds; a retry about 60 s). */
+export const OWN_SUPERSEDED_WINDOW_MS = 5 * 60 * 1000;
+
 export function checkStaleEcho(input: EchoInput): EchoResult {
   const kInfo = senderK(input);
   const current = dataOf(input.current);
@@ -388,6 +397,23 @@ export function checkStaleEcho(input: EchoInput): EchoResult {
   const remote = input.remote === undefined ? null : dataOf(input.remote);
   const stamp: CopyStamp | null = parseStamp(input.stamp);
   const kn = knownLineages(stamp);
+  // own-superseded trusts only a stamp written together with the body's updatedAt (as the journal's lin/lseq do): an
+  // old bundle may carry a stamp along unchanged
+  const stampTrusted = isTrustworthy(
+    stamp,
+    input.bodyUpdatedAt !== undefined ? input.bodyUpdatedAt : remote ? (remote as Record<string, unknown>).updatedAt : undefined
+  );
+  // own-superseded, doc level: a later save of the same tab lineage (higher seq) is already in, recent: every save
+  // journals updatedAt, so this catches it even when that save left this body's paths as they were (type, then undo).
+  // Tabs only (GitHub input is ingested in order; agents keep their own rules), a trusted stamp, within 5 minutes
+  // (the reordering is seconds; a retry lasts about 60 s), so a lineage id shared by two page instances cannot
+  // drop a change made long after.
+  let ownNewerDoc: EchoIndexEntry | undefined;
+  const ownWindowFrom = (input.nowMs ?? Date.now()) - OWN_SUPERSEDED_WINDOW_MS;
+  const ownLater = (e: EchoIndexEntry) =>
+    !!stamp && e.lin === stamp.lin && typeof e.lseq === 'number' && e.lseq > stamp.seq && e.rev <= input.currentRev && e.at >= ownWindowFrom;
+  const ownRule = !!stamp && stampTrusted && input.sender === 'tab';
+  if (ownRule) ownNewerDoc = input.index.entries(input.docId, ['updatedAt']).find(ownLater);
   const firstBoot = Number(input.firstBootSeq) || 0;
   const only = Array.isArray(input.patchKeys) && input.patchKeys.length ? new Set(input.patchKeys) : null;
   const decisions: EchoDecision[] = [];
@@ -396,7 +422,9 @@ export function checkStaleEcho(input: EchoInput): EchoResult {
   for (const op of diffLeaves(current, incoming)) {
     const top = op.p[0];
     if (typeof top !== 'string') continue;
-    if (only && !only.has(top)) continue;
+    // own-superseded (doc level) also keeps the newer save's updatedAt: a late save never moves the doc's time back
+    const lateUpdatedAt = !!ownNewerDoc && op.p.length === 1 && top === 'updatedAt';
+    if (only && !only.has(top) && !lateUpdatedAt) continue;
     // GitHub input: only values that came from the remote copy (not ones the merge built) are the remote's.
     if (remote && hashValue(getLeafValue(remote, op.p)) !== hashValue(op.nv)) continue;
     checked++;
@@ -421,6 +449,10 @@ export function checkStaleEcho(input: EchoInput): EchoResult {
         continue;
       }
     }
+    if (ownNewerDoc) {
+      decide('own-superseded', ownNewerDoc);
+      continue;
+    }
     if (isLossyArtifact(op, current, incoming)) {
       decide('lossy');
       continue;
@@ -435,6 +467,17 @@ export function checkStaleEcho(input: EchoInput): EchoResult {
       .entriesAfter(input.docId, op.p, keff)
       .filter((e) => e.rev <= input.currentRev && !isOwnEntry(kn, e));
     if (!unseen.length) continue;
+
+    // A save of this same lineage with a higher seq already changed this path: the copy that wrote it was built after
+    // this one (a tab's working copy only moves forward), so this value can only be older (12/18/2026: keystroke PUTs
+    // that reached the server out of order left «prueba P» over «prueba P5b»).
+    if (ownRule) {
+      const newerOwn = unseen.find(ownLater);
+      if (newerOwn) {
+        decide('own-superseded', newerOwn);
+        continue;
+      }
+    }
 
     if (op.k === 'insert') {
       // The body has an element the store does not: removed elsewhere after the sender's base?

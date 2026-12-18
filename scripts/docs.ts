@@ -345,6 +345,7 @@ const CONFLICT_REASON_ES: Record<string, string> = {
   'membership-reinsert': 'quitaría algo añadido en otro lugar',
   'membership-drop': 'traería algo quitado en otro lugar',
   'removed-edited-here': 'quitado en otro lugar, editado aquí',
+  'own-superseded': 'más viejo que otro guardado de la misma pestaña',
   'github-conflict': 'de GitHub Pages: cambiado aquí también',
   'github-needs-intent': 'de GitHub Pages: hace falta tu decisión',
   'github-reject-validator': 'de GitHub Pages: rechazado por el validador',

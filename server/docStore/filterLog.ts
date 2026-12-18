@@ -220,6 +220,7 @@ const DROP = new Set([
   'removed-edited-here',
   'normalized-echo',
   'command-echo',
+  'own-superseded',
 ]);
 
 export function summarizeFilterLogs(storeDir: string, days: number, nowMs: number): FilterDaySummary[] {

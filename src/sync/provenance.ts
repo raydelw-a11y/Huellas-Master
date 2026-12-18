@@ -319,7 +319,9 @@ export function newLineage(): string {
   try {
     n = Math.max(n, Number(ss?.getItem(LIN_KEY) || 0) || 0);
   } catch {}
-  if (!memLinN) n += 1 + Math.floor(Math.random() * 1000);
+  // a page instance starts its lineages far from any other instance of the same tab id (a duplicated tab copies
+  // sessionStorage): own-superseded (12/18/2026) must never mistake another instance's saves for this one's
+  if (!memLinN) n += 1 + Math.floor(Math.random() * 1_000_000);
   n += 1;
   memLinN = n;
   try {

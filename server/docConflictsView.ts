@@ -186,6 +186,7 @@ const REASON_ES: Record<string, string> = {
   'removed-edited-here': 'quitado en otro lugar, editado aquí',
   'normalizer-mismatch': 'normalizador distinto',
   'agent-no-base': 'agente sin base (solo registro)',
+  'own-superseded': 'más viejo que otro guardado de la misma pestaña',
 };
 
 const SENDER_ES: Record<string, string> = { tab: 'pestaña', agent: 'agente', 'github-pages': 'GitHub Pages' };
