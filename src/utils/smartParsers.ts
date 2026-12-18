@@ -3086,13 +3086,16 @@ export const OPENING_SLOGAN_PAUSE_MAX_SEC = 2;
  * script asked). When 2 s do not reach the next clip, the story starts inside the slogan's clip: the Stage 8
  * table closes that clip where the story starts (buildOpeningSloganStoryGridBlocks) and the editor shortens it
  * to that length (openingSloganClipSecFromRows), so the story still opens a clip of its own.
+ * The user's rule (12/18/2026): the slogan always ends in the clip of the historian's desk, and the story starts
+ * at most OPENING_SLOGAN_PAUSE_MAX_SEC into the next clip. So a long pause written in the script that already
+ * crosses into the next clip is cut down to reach at most 2 s into it (it used to start the story 4-5 s in).
  */
 export function openingSloganPauseSec(sloganEndSec: number, pauseSec: number, clipSec: number): number {
   if (!(clipSec > 0) || !(sloganEndSec >= 0) || !(pauseSec > 0)) return pauseSec;
   const sloganClip = Math.floor(Math.max(0, sloganEndSec - 0.05) / clipSec);
   const storyClip = Math.floor((sloganEndSec + pauseSec) / clipSec);
-  if (storyClip > sloganClip) return pauseSec;
   const reachSec = (sloganClip + 1) * clipSec - sloganEndSec;
+  if (storyClip > sloganClip) return Number(Math.min(pauseSec, reachSec + OPENING_SLOGAN_PAUSE_MAX_SEC).toFixed(3));
   return Number(Math.max(pauseSec, Math.min(reachSec, OPENING_SLOGAN_PAUSE_MAX_SEC)).toFixed(3));
 }
 
@@ -3767,8 +3770,8 @@ export function buildPostSloganIntroGridBlocks(
  * The voice keeps at most OPENING_SLOGAN_PAUSE_MAX_SEC of silence after the opening Slogan, so the story can
  * start inside the Slogan's clip. The table then closes that clip where the story starts (a shorter row) and
  * restarts the regular grid there: every clip after the Slogan still starts with its own narration.
- * Returns null when nothing has to change: no Slogan found, or the story already starts at (or within half a
- * second of) the start of the next clip, as in every voice made with the long pause.
+ * Returns null when nothing has to change: no Slogan found, or the story already starts at the start of the next
+ * clip (or later), as in every voice made with the long pause.
  */
 export function buildOpeningSloganStoryGridBlocks(
   positioned: NarrationGridItem[],
@@ -3785,7 +3788,7 @@ export function buildOpeningSloganStoryGridBlocks(
     String(t || '')
       .toLowerCase()
       .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
+      .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]/g, '');
   const wordIdxs: number[] = [];
   positioned.forEach((p, i) => {
@@ -3811,10 +3814,12 @@ export function buildOpeningSloganStoryGridBlocks(
   const sloganBlock = Math.floor(Math.max(0, sloganEndSec - 0.05 - voiceStartSec) / segLen);
   const sloganRowStart = voiceStartSec + sloganBlock * segLen;
   const regularEnd = sloganRowStart + segLen;
-  // The story already opens the next clip (the long pause of the voices made before 12/18/2026)
-  if (storyStartSec >= regularEnd - 0.5) return null;
-  // Whole seconds, as every row of the table; the Slogan's last word stays in its row
-  const cutSec = Math.floor(storyStartSec + 0.1);
+  // The story already opens the next clip (the long pause of the voices made before 12/18/2026). Even a story
+  // that starts a fraction of a second before that clip closes the slogan's row early: it never starts over the desk.
+  if (storyStartSec >= regularEnd - 0.05) return null;
+  // Whole seconds, as every row of the table: the second the story starts in (so it starts 0-1 s into the next
+  // clip, never before it); the Slogan's last word stays in its row
+  const cutSec = Math.floor(storyStartSec + 1e-6);
   if (cutSec <= sloganEndSec + 0.2 || cutSec - sloganRowStart < 1.5 || cutSec >= regularEnd) return null;
 
   const sentences: Array<{ text: string; start: number; end: number }> = [];
@@ -3841,12 +3846,16 @@ export function buildOpeningSloganStoryGridBlocks(
     srtSentences.push({ text: textLine, start: realStart, end: realEnd });
   };
 
-  // 1) The regular grid up to the Slogan's clip, which ends where the story starts
+  // 1) The regular grid up to the Slogan's clip, which ends where the story starts. The Slogan's last word is
+  // always in that clip's row, even when it begins just before the clip (it is the row of the historian's desk)
+  const sloganLastWord = positioned[wordIdxs[sloganLastWordPos]];
   for (let b = 0; b <= sloganBlock; b++) {
     const blockStart = voiceStartSec + b * segLen;
     const blockEnd = b === sloganBlock ? cutSec : blockStart + segLen;
     pushBlock(
-      positioned.filter((p) => p.mid >= blockStart && p.mid < blockEnd),
+      positioned.filter((p) =>
+        p === sloganLastWord ? b === sloganBlock : p.mid >= blockStart && p.mid < blockEnd
+      ),
       blockStart,
       blockEnd
     );
@@ -3880,14 +3889,8 @@ export function openingSloganClipSecFromRows(
   standardClipSec: number
 ): number | null {
   if (!Array.isArray(rows) || !(standardClipSec > 0)) return null;
-  const norm = (t: unknown) =>
-    String(t || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '');
-  const idx = rows.findIndex(
-    (r) => r && /seguimos sus rastros|we follow its trail/.test(norm(r.text)) && !/^\s*\[sin voz/i.test(String(r.text || ''))
-  );
+  // The row where the Slogan's last word is (the phrase may be split between two rows)
+  const idx = openingSloganEndIndex(rows.map((r) => (r ? String(r.text || '') : '[sin voz]')));
   if (idx < 0 || idx >= rows.length - 1) return null;
   const row = rows[idx];
   const next = rows[idx + 1];
@@ -3896,6 +3899,31 @@ export function openingSloganClipSecFromRows(
   if (!Number.isFinite(start) || !Number.isFinite(end) || Math.abs(Number(next?.start) - end) > 0.05) return null;
   const len = Number((end - start).toFixed(2));
   return len >= 1.5 && len < standardClipSec - 0.5 ? len : null;
+}
+
+/**
+ * Where the opening Slogan's last word is, in a list of narrated pieces (rows of the Stage 8 table, or the clips
+ * of Stage 6): the phrase may be split between two of them ("...seguimos" | "sus rastros."), so it is looked for
+ * across their narration laid end to end. Returns the index in the list, or -1.
+ */
+export function openingSloganEndIndex(texts: Array<string | undefined | null>): number {
+  const norm = (t: unknown) =>
+    String(t || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  let joined = '';
+  const ofChar: number[] = [];
+  texts.forEach((raw, i) => {
+    if (/^\s*\[sin voz/i.test(String(raw || ''))) return;
+    const t = `${norm(raw)} `;
+    joined += t;
+    for (let k = 0; k < t.length; k++) ofChar.push(i);
+  });
+  const m = /seguimos sus rastros|we follow its trail/.exec(joined);
+  return m ? ofChar[m.index + m[0].length - 1] : -1;
 }
 
 /** Where the note about what the automatic trim removed from a script is kept (JSON), '' when nothing was cut. */

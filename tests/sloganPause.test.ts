@@ -8,6 +8,7 @@ import {
   openingSloganPauseIsShort,
   buildOpeningSloganStoryGridBlocks,
   openingSloganClipSecFromRows,
+  openingSloganEndIndex,
   type NarrationGridItem,
 } from '../src/utils/smartParsers';
 
@@ -21,12 +22,14 @@ test('the pause after the slogan never passes 2 s, nor goes below what the scrip
   // Less than 2 s reach the next clip: exactly that, and the story opens it
   assert.equal(openingSloganPauseSec(58.8, 0.5, 10), 1.2);
   assert.equal(openingSloganPauseIsShort(58.8, 1.2, 10), false);
-  // A longer pause written in the script stays
+  // A longer pause written in the script stays while the story is still in the slogan's clip
   assert.equal(openingSloganPauseSec(52.1, 3, 10), 3);
+  // ...but one that crosses into the next clip stops 2 s into it (the story used to start 3.8 s in)
+  assert.equal(openingSloganPauseSec(58.8, 5, 10), 3.2);
 });
 
 /** A voice laid out as the voice assembly does it: words spread over each text piece, the slogan's pause in between */
-function voiceItems(opts: { voiceStartSec: number; clipSec: number; useOldRule?: boolean; beforeWords?: number }) {
+function voiceItems(opts: { voiceStartSec: number; clipSec: number; useOldRule?: boolean; beforeWords?: number; scriptPause?: number }) {
   const { voiceStartSec, clipSec } = opts;
   const before = Array.from({ length: opts.beforeWords ?? 120 }, (_, i) => `palabra${i}`).join(' ') + ' Cada historia deja una huella. Aquí seguimos sus rastros.';
   const after = Array.from({ length: 900 }, (_, i) => `historia${i}`).join(' ');
@@ -43,7 +46,7 @@ function voiceItems(opts: { voiceStartSec: number; clipSec: number; useOldRule?:
   pushWords(before);
   const sloganEnd = t;
   const longPause = (Math.floor((sloganEnd - 0.05) / clipSec) + 1) * clipSec - sloganEnd;
-  const pause = opts.useOldRule ? longPause : openingSloganPauseSec(sloganEnd, 1.5, clipSec);
+  const pause = opts.useOldRule ? longPause : openingSloganPauseSec(sloganEnd, opts.scriptPause ?? 1.5, clipSec);
   items.push({ kind: 'pause', text: `[pausa: ${pause.toFixed(1)}s]`, start: voiceStartSec + t, end: voiceStartSec + t + pause, mid: voiceStartSec + t + pause / 2 });
   t += pause;
   const storyStart = voiceStartSec + t;
@@ -65,7 +68,7 @@ test('a new voice: every clip after the slogan starts on its own row, and the st
     // The editor: regular clips, the slogan's clip as long as its row
     const sloganSec = openingSloganClipSecFromRows(rows, clipSec);
     assert.ok(sloganSec != null && sloganSec < clipSec, 'the slogan clip is shortened');
-    const sloganRowIdx = rows.findIndex((r) => /seguimos sus rastros/.test(r.text));
+    const sloganRowIdx = openingSloganEndIndex(rows.map((r) => r.text));
     let clipStart = voiceStartSec;
     rows.forEach((row, i) => {
       // Clip i of the editor starts where row i starts
@@ -103,4 +106,51 @@ test('a voice made with the long pause keeps its table and its clips as they wer
     { text: "[pausa: 7.9s] On paper, Spain's transatlantic convoy", start: 68, end: 78 },
   ];
   assert.equal(openingSloganClipSecFromRows(v35Rows, 10), null);
+});
+
+test('a slogan split between two rows: the desk is the row with its last words', () => {
+  const rows = [
+    { text: 'si te gusta, suscríbete. Cada historia deja una huella. Aquí seguimos', start: 48, end: 58 },
+    { text: 'sus rastros.', start: 58, end: 62 },
+    { text: 'En 1715 la flota zarpó de La Habana', start: 62, end: 72 },
+  ];
+  assert.equal(openingSloganEndIndex(rows.map((r) => r.text)), 1);
+  assert.equal(openingSloganClipSecFromRows(rows, 10), 4);
+  // The clips of Stage 6, in the same way
+  assert.equal(openingSloganEndIndex(['uno', 'Aquí seguimos sus', 'rastros.', 'historia']), 2);
+  assert.equal(openingSloganEndIndex(['Here, we follow its trail.', 'On paper']), 0);
+  assert.equal(openingSloganEndIndex(['nada', 'que ver']), -1);
+});
+
+test("the user's rule, every case: the slogan ends in the desk's clip and the story starts at most 2 s into the next one", () => {
+  const voiceStartSec = 16;
+  let cases = 0;
+  for (const clipSec of [8, 10]) {
+    for (let beforeWords = 100; beforeWords <= 150; beforeWords++) {
+      for (const scriptPause of [0.5, 1.5, 3, 6, 9]) {
+        const v = voiceItems({ voiceStartSec, clipSec, beforeWords, scriptPause });
+        const grid = buildOpeningSloganStoryGridBlocks(v.items, { voiceStartSec, voiceEndSec: v.voiceEndSec, segLen: clipSec });
+        // The editor's clips: regular ones, or the table's rows when the slogan's row was closed early
+        let deskStart: number;
+        let nextStart: number;
+        if (grid) {
+          const rows = grid.sentences;
+          const i = openingSloganEndIndex(rows.map((r) => r.text));
+          assert.equal(openingSloganClipSecFromRows(rows, clipSec), Number((rows[i].end - rows[i].start).toFixed(2)));
+          deskStart = rows[i].start;
+          nextStart = rows[i + 1].start;
+        } else {
+          const k = Math.floor((v.sloganEnd - 0.05 - voiceStartSec) / clipSec);
+          deskStart = voiceStartSec + k * clipSec;
+          nextStart = deskStart + clipSec;
+        }
+        const where = `clips ${clipSec} s, ${beforeWords} words, script pause ${scriptPause} s`;
+        assert.ok(v.sloganEnd > deskStart && v.sloganEnd <= nextStart + 1e-6, `slogan out of the desk's clip (${where})`);
+        assert.ok(v.storyStart >= nextStart - 0.06, `story starts ${(nextStart - v.storyStart).toFixed(2)} s before the next clip (${where})`);
+        assert.ok(v.storyStart <= nextStart + OPENING_SLOGAN_PAUSE_MAX_SEC + 0.01, `story ${(v.storyStart - nextStart).toFixed(2)} s into the next clip (${where})`);
+        cases++;
+      }
+    }
+  }
+  assert.equal(cases, 510);
 });

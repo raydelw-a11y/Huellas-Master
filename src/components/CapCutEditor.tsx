@@ -80,6 +80,7 @@ import {
   normalizeBrollImagePrompt,
   isActiveStaticBroll,
   openingSloganClipSecFromRows,
+  openingSloganEndIndex,
 } from '../utils/smartParsers';
 import { isClipShortenedToItsCut } from '../utils/clipSlots';
 import {
@@ -7740,15 +7741,22 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       // clip. It keeps the start of its video (cut, never sped up). A clip cut by hand keeps its own cut; one cut
       // here goes back to its whole video if the row becomes a regular one again.
       const sloganRowSec = openingSloganClipSecFromRows(activeDoc?.timelineSentences, stdDur);
+      // The clip of the historian's desk: the one where the Slogan's last word is (the phrase may be split
+      // between two clips), read from the script's clips in order
+      const deskScriptClips = [...allScriptClips]
+        .filter((sc) => sc && typeof sc.clipNumber === 'number' && sc.clipNumber > 1 && sc.clipNumber <= 20)
+        .sort((a, b) => a.clipNumber - b.clipNumber);
+      const deskIdx = openingSloganEndIndex(deskScriptClips.map((sc) => String(sc.narrationSegment || '')));
+      const deskClipNumber = deskIdx >= 0 ? deskScriptClips[deskIdx].clipNumber : 0;
       for (const it of narratedClips) {
-        if (!it.sloganRowCut || (sloganRowSec != null && it.clipNumber === scriptSloganClipNumber)) continue;
+        if (!it.sloganRowCut || (sloganRowSec != null && it.clipNumber === deskClipNumber)) continue;
         it.sloganRowCut = undefined;
         it.trimEnd = undefined;
         it.duration = stdDur;
         it.originalSlotDuration = stdDur;
       }
-      if (sloganRowSec != null && scriptSloganClipNumber > 1) {
-        const parts = narratedClips.filter((it) => it.clipNumber === scriptSloganClipNumber);
+      if (sloganRowSec != null && deskClipNumber > 1) {
+        const parts = narratedClips.filter((it) => it.clipNumber === deskClipNumber);
         const it = parts.length === 1 && !parts[0].partLabel ? parts[0] : null;
         const cutByHand =
           it &&
