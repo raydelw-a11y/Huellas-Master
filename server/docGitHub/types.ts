@@ -183,6 +183,8 @@ export interface DocGitHubDeps {
   /** D6: MainCopies entry → doc shape pushListFor expects (null = skip) */
   mainCopyToDoc: (id: string, entry: unknown) => any | null;
   schedulePush: (opts?: SchedulePushOpts) => void;
+  /** §5: a data push that is not held or deferred is due within ms (voice rides with it); absent = never */
+  dataPushDueWithin?: (ms: number) => boolean;
   pushPendingAtBoot: () => boolean;
   storeDir: string;
   mode: () => GithubMode;
@@ -253,8 +255,8 @@ export type BackoffMap = Map<string, BackoffEntry>;
 // ───────────────────────── ingest.ts ─────────────────────────
 /** Per-leaf decision: ingest.ts (index.ts adds reject-validator after planGroup/commitDocOps) → shadow log. */
 export type LeafDecision =
-  | 'apply' | 'conflict' | 'skip-parent' | 'skip-artifact' | 'artifact-truncated'
-  | 'already-applied' | 'stale-echo' | 'reject-validator' | 'needs-intent';
+  | 'apply' | 'conflict' | 'skip-parent' | 'skip-artifact' | 'skip-artifact-truncated'
+  | 'skip-already-applied' | 'stale-echo' | 'reject-validator' | 'needs-intent';
 /** index.ts → ingest.ts: M reader. */
 export type CurrentReaderFn = (id: string) => { doc: Readonly<Doc>; rev: number } | null;
 /** index.ts → ingest.ts: doc at rev(P) (docAtRev with paths+budget, or revAtTime for approx). */
@@ -323,7 +325,7 @@ export interface VoiceFile { name: string; absPath: string; size: number }
 /** voice.ts uploadVoiceBlobs → push.ts / voice.ts pushVoiceOnly. */
 export interface VoiceUploadResult { entries: TreeEntry[]; uploaded: string[]; failed: Array<{ name: string; error: string }> }
 /** voice.ts pushVoiceOnly → index.ts TickResult. */
-export interface VoiceCommitResult { ok: boolean; commit?: string; files: number; attempts: number; error?: string; skipped?: 'none-missing' | 'rides-with-push' | 'hold' }
+export interface VoiceCommitResult { ok: boolean; commit?: string; files: number; attempts: number; error?: string; skipped?: 'none-missing' | 'rides-with-push' | 'rides-with-data' | 'hold' }
 
 // ───────────────────────── push.ts ─────────────────────────
 /** index.ts → push.ts. */

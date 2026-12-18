@@ -119,7 +119,7 @@ test('ingest.truncatedCompiledPromptIgnored', () => {
   assert.equal(out.leaves.length, 0);
   const decs = out.docs.find((x) => x.id === 'a')?.leaves.map((l) => l.d) ?? [];
   assert.ok(decs.length > 0);
-  assert.ok(decs.every((d) => d === 'artifact-truncated'));
+  assert.ok(decs.every((d) => d === 'skip-artifact-truncated'));
 });
 
 test('isTruncationArtifact rules', () => {
@@ -135,7 +135,7 @@ test('ingest.alreadyAppliedNotConflict', () => {
   const P = [doc()];
   const D = [doc({ summary: 'S1', updatedAt: U2 })];
   const out = run({ P, D, M: { a: doc({ summary: 'S1', updatedAt: U1 }) }, B: { a: doc() } });
-  assert.equal(decisionOf(out, 'a', K('summary')), 'already-applied');
+  assert.equal(decisionOf(out, 'a', K('summary')), 'skip-already-applied');
   assert.equal(out.leaves.length, 0);
   assert.equal(out.conflicts.length, 0);
 });

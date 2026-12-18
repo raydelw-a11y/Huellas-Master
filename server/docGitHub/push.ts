@@ -17,6 +17,7 @@ import type {
   PushCtx, PushOpts, PushResult, GhResult, GhFail, TreeEntry, GhDataPath, GhListedPath,
   VoiceUploadResult, DocGitHubState, CommitInfo, LiveDocsPort, DocGitHubDeps,
 } from './types';
+import { buildHeadsView } from './listing';
 
 const DATA_PATHS: readonly GhDataPath[] = ['data/documentaries.json', 'docs/data/documentaries.json'];
 const LISTED_PATHS: ReadonlySet<string> = new Set<GhListedPath>([
@@ -132,7 +133,8 @@ function touchesListed(info: CommitInfo): boolean {
 }
 
 /** Own commit for the rebuild decision only (not classification): canon message or an own data blob. */
-function isOwnCommit(info: CommitInfo, live: LiveDocsPort): boolean {
+function isOwnCommit(info: CommitInfo, live: LiveDocsPort, ownByCommit: ReadonlyMap<string, unknown> | null): boolean {
+  if (ownByCommit?.has(info.sha)) return true; // D9 rule 1 (tombstone-only and voice-only own commits too)
   if (OWN_MESSAGE.test(info.message || '')) return true;
   const data = (info.files || []).find((f) => f.path === 'data/documentaries.json');
   return !!data?.blob && live.isOwnPushBlob(data.blob);
@@ -145,12 +147,14 @@ function isOwnCommit(info: CommitInfo, live: LiveDocsPort): boolean {
  */
 async function headAddsForeign(ctx: PushCtx, oldHead: string, newHead: string): Promise<boolean | GhFail> {
   let sha = newHead;
+  let own: ReadonlyMap<string, unknown> | null = null;
+  try { const st = ctx.deps.live.store; own = st ? buildHeadsView(st as any, false).ownByCommit : null; } catch { own = null; }
   for (let i = 0; i < MAX_FOREIGN_HOPS && sha !== oldHead; i++) {
     const c = await ctx.api.getCommit(sha);
     if ((c.ok === false)) return c;
     const info = c.data;
     if (info.filesTruncated || info.parents.length !== 1) return true;
-    if (touchesListed(info) && !isOwnCommit(info, ctx.deps.live)) return true;
+    if (touchesListed(info) && !isOwnCommit(info, ctx.deps.live, own)) return true;
     sha = info.parents[0];
   }
   return sha !== oldHead;
@@ -177,11 +181,15 @@ async function afterRefusal(ctx: PushCtx, opts: PushOpts, oldHead: string): Prom
     ctx.deps.log('[docGitHub] push: commits ajenos en main; se reconstruye sin ingerir (ingesta ya usada)');
     return { kind: 'rebuild' };
   }
+  // ingestion plans from state.head: move it to the new main, without the old head's tree, first
+  ctx.state.head = ref.data;
+  ctx.state.headTree = null;
   let backlog = 0;
   try {
     const r = await ctx.ingest();
     backlog = Math.max(r?.backlog ?? 0, ctx.state.backlog.length);
-    if (!r?.ok && r?.transient) backlog = Math.max(backlog, 1);
+    // any failed run leaves main's new commits un-ingested: a non-result push never rebuilds over them
+    if (!r?.ok) backlog = Math.max(backlog, 1);
   } catch (e) {
     ctx.deps.log(`[docGitHub] push: la ingesta falló: ${errMsg(e)}`);
     backlog = Math.max(1, ctx.state.backlog.length);
@@ -206,7 +214,7 @@ function noteOverBacklog(ctx: PushCtx, since: number): void {
 }
 
 /** Bookkeeping once the PATCH landed (legacy S:3586-3597). */
-function afterLanded(ctx: PushCtx, tomb: TreeEntry[], voice: VoiceUploadResult | null, commit: string): void {
+function afterLanded(ctx: PushCtx, tomb: TreeEntry[], voice: VoiceUploadResult | null, commit: string, noop = false): void {
   const { deps, state } = ctx;
   if (tomb.length > 0) {
     try { deps.onTombstonesPushed(tomb); } catch (e) { deps.log(`[docGitHub] push: registro de borrados fallido: ${errMsg(e)}`); }
@@ -225,7 +233,7 @@ function afterLanded(ctx: PushCtx, tomb: TreeEntry[], voice: VoiceUploadResult |
     }
     deps.log(`[docGitHub] Audio de voz subido a GitHub: ${names.join(', ')}`);
   }
-  deps.log(`[docGitHub] push canónico en main: ${commit}`);
+  deps.log(noop ? `[docGitHub] push sin cambios: main ya estaba al día (${commit})` : `[docGitHub] push canónico en main: ${commit}`);
 }
 
 async function runPush(ctx: PushCtx, opts: PushOpts): Promise<PushResult> {
@@ -333,6 +341,8 @@ async function runPush(ctx: PushCtx, opts: PushOpts): Promise<PushResult> {
     // ── no-op by tree sha (D21) ──
     if (tree.data === headTree.data) {
       if (!live.isOwnPushBlob(blob) && !live.isKnownMainBlob(blob)) live.addKnownBlob(blob);
+      // the tombstones and voice files are already on main: the same bookkeeping as a landed push
+      afterLanded(ctx, tomb, voice ?? null, head, true);
       return { synced: true, total, noop: true, commit: head, attempts: attempt };
     }
 
@@ -364,6 +374,7 @@ async function runPush(ctx: PushCtx, opts: PushOpts): Promise<PushResult> {
     if (p.status === 422 || p.status === 409) {
       if (attempt >= MAX_ATTEMPTS) break;
       const step = await afterRefusal(ctx, opts, head);
+      tomb = null; // main may carry new tombstones (ingested or not): rebuild them on the new head
       if (step.kind === 'deferred') {
         return { synced: false, total, deferred: true, reason: 'backlog-after-refusal', attempts: attempt };
       }

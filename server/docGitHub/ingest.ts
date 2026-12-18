@@ -280,7 +280,8 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
   const Pmap = new Map<string, AnyObj>();
   for (const p of Plist || []) if (!Pmap.has(p.id)) Pmap.set(p.id, p);
 
-  const approxUnit = !!unit.approxHead || unit.revP.source === 'approx' || unit.revP.source === 'none';
+  // 'none' is not approx: only §2.10 runs, and a leaf is a conflict only when both sides changed (§3 step 7)
+  const approxUnit = !!unit.approxHead || unit.revP.source === 'approx';
 
   const seen = new Set<string>();
   for (const raw of D) {
@@ -330,21 +331,26 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
       out.conflicts.push(c);
     };
 
+    // not edited by the device (D.updatedAt === P.updatedAt, both set) → no leaf decisions (§3 step 9)
+    const sameUpdatedAt = !!p && d.updatedAt != null && d.updatedAt === p.updatedAt;
+
     if (!cur) {
-      if (!p) {
+      if (sameUpdatedAt) continue;
+      if (!p && Plist !== null && !unit.approxHead) {
         out.creates.push({ docId: id, doc: d as Doc });
-        out.docs.push({ id, edited: true, sameUpdatedAt: false, leaves: [{ p: '@create', d: 'apply', h: hashOf(d) }] });
+        out.docs.push({ id, edited: true, sameUpdatedAt, leaves: [{ p: '@create', d: 'apply', h: hashOf(d) }] });
       } else {
-        // known to the parent, gone from the store without a tombstone: never recreated silently
+        // known to the parent and gone from the store without a tombstone, or the parent is unknown
+        // (approx head, unreadable parent): never created silently
         conflict('@create', 'conflict', MSG_MISSING, d, undefined, p, false);
-        out.docs.push({ id, edited: true, sameUpdatedAt: false, leaves: [{ p: '@create', d: 'conflict', h: hashOf(d) }] });
+        out.docs.push({ id, edited: true, sameUpdatedAt, leaves: [{ p: '@create', d: 'conflict', h: hashOf(d) }] });
       }
       continue;
     }
 
     const M = cur.doc as AnyObj;
-    const sameUpdatedAt = !!p && d.updatedAt === p.updatedAt;
-    // not edited by the device → no decisions at all
+    // D11: an old device copy with fewer authored clips → heal push, also when the device did not edit this doc
+    if (authoredClipCount(d) < authoredClipCount(M)) heal('lost-authored-clips');
     if (sameUpdatedAt) continue;
 
     // leaf diff D vs P; a known id absent from P is diffed against M with approx semantics
@@ -361,7 +367,10 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
     }
     if (!items.length) continue;
 
-    const base = unit.revP.source === 'none' ? null : safeBase(input, id, items.map((i) => i.path));
+    // rev(P) 'none': the parent copy is the base, so a leaf the store left as it was in P applies
+    const base = unit.revP.source === 'none'
+      ? (p ? { doc: p as unknown, rev: -1, exact: true } : null)
+      : safeBase(input, id, items.map((i) => i.path));
     const docApprox = approxUnit || !p || !base || !base.exact;
     const view = p ? input.viewOfParent(id) : undefined;
 
@@ -413,7 +422,7 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
         continue;
       }
       if (isTruncationArtifact(path, dv, mv)) {
-        record('artifact-truncated');
+        record('skip-artifact-truncated');
         continue;
       }
       if (drops.has(key)) {
@@ -422,7 +431,7 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
         continue;
       }
       if (same(mv, dv)) {
-        record('already-applied');
+        record('skip-already-applied');
         continue;
       }
       if (kind === 'order') {
@@ -458,7 +467,6 @@ export const ingestUnit: IngestUnitFn = (input: IngestUnitInput): IngestUnitOutp
       const u = maxIso(M.updatedAt, d.updatedAt);
       if (u) out.updatedAt.push({ docId: id, updatedAt: u });
     }
-    if (authoredClipCount(d) < authoredClipCount(M)) heal('lost-authored-clips');
     if (shadowLeaves.length) {
       const sd: ShadowDoc = { id, edited: true, sameUpdatedAt, leaves: shadowLeaves };
       out.docs.push(sd);

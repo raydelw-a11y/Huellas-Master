@@ -10,7 +10,7 @@
  * - store.peek(id) returns the doc (with a numeric `rev`) or null; store.docAtRev(id, rev, {paths, budget}) returns a
  *   doc or {doc, rev}; both are read through tolerant adapters.
  * - store.createDoc(doc, ctx) and store.saveMeta() signatures are assumed; they are called through `any`.
- * - planGroup's result is read as {status, ops}: 'ops' commits, 'noop'/'already-applied' maps to already-applied,
+ * - planGroup's result is read as {status, ops}: 'ops' commits, 'noop'/'already-applied' maps to skip-already-applied,
  *   a status containing "reject"/"invalid" maps to reject-validator, anything else to conflict.
  */
 import fs from 'node:fs';
@@ -163,6 +163,10 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
   };
   let stopped = false;
   let backlogHead: string | null = null;
+  /** the backlog was planned in this mode (shadow plans never feed a canonical run) */
+  let backlogDry: boolean | null = null;
+  /** state.etag was taken in this mode: a canonical tick never trusts a 304 earned by shadow ticks */
+  let etagDry: boolean | null = null;
   let pendingAdvance: string | null = null;
   let headTreeCommit: string | null = null;
   // D4: a result push gets at most one ingestion run (the tick's, or the 422 rebuild's)
@@ -266,7 +270,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
                 decision = 'reject-validator';
                 detail = String(r.error ?? r.reason ?? '');
               } else appliedDocs.add(leaf.docId);
-            } else if (status === 'noop' || status === 'already-applied') decision = 'already-applied';
+            } else if (status === 'noop' || status === 'already-applied') decision = 'skip-already-applied';
             else decision = /reject|invalid/i.test(status) ? 'reject-validator' : 'conflict';
           } catch (e) {
             decision = 'reject-validator';
@@ -464,7 +468,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
     if (!state.head) return res;
     if (resultMode) resultRunUsed = true;
     let units: Unit[];
-    if (!fresh && state.backlog.length > 0 && backlogHead === state.head) units = state.backlog.slice();
+    if (!fresh && state.backlog.length > 0 && backlogHead === state.head && backlogDry === dry) units = state.backlog.slice();
     else {
       const heads = m.buildHeadsView(store, dry);
       const limits: IngestLimits = { ...GITHUB_INGEST_LIMITS, dry, budget: HISTORY_BUDGET };
@@ -482,6 +486,9 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       }
       const plan = lr.plan;
       m.clearBackoff(state.backoff, state.head);
+      // a key that is neither the head nor a planned unit is never retried: drop it, or anyDue() re-plans every tick
+      const planned = new Set(plan.units.map((u) => u.last));
+      for (const k of [...state.backoff.keys()]) if (k !== state.head && !planned.has(k)) state.backoff.delete(k);
       res.anchorMissing = plan.anchorMissing;
       if (!dry) {
         if (plan.anchorMissing) {
@@ -499,6 +506,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       units = plan.units;
       pendingAdvance = plan.cursorAdvanceTo;
       backlogHead = state.head;
+      backlogDry = dry;
     }
     const chainSeq = new Map<string, number>();
     let i = 0;
@@ -517,7 +525,8 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       }
       pendingAdvance = null;
     }
-    if (res.ok === true) noteRunSuccess();
+    // a run stopped by a waiting unit is not a success: D10's consecutive-failure alert must still be able to fire
+    if (res.ok === true && (res.units > 0 || state.backlog.length === 0)) noteRunSuccess();
     if (res.heal && !dry) deps.schedulePush();
     return res;
   }
@@ -565,6 +574,10 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       state.ttsListing = l.data;
       const files = m.collectMissingVoice(deps.voice, m.wantedVoiceNames(deps.live.peekAll()), l.data, state.voiceQueued);
       if (!files.length) return { ok: true, files: 0, attempts: 0, skipped: 'none-missing' };
+      // §5: missing voice rides with a data push due within 60 s that is not held or deferred
+      if (resultMode || safe(() => deps.dataPushDueWithin?.(VOICE_CHECK_MS) === true, false)) {
+        return { ok: true, files: 0, attempts: 0, skipped: 'rides-with-data' };
+      }
       return await m.pushVoiceOnly(pushCtx(), files);
     } catch (e) {
       return { ok: false, files: 0, attempts: 0, error: errMsg(e) };
@@ -582,7 +595,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
     if (!deps.docsCanWrite()) return { ...base, hold: true, holdReason: 'docs-cannot-write' };
     state.lastTickAt = now;
     if (!deps.ready() || !deps.live.store) return { ...base, ok: false, error: 'el almacén de documentales no está listo' };
-    const ref = await api.checkRef(state.etag);
+    const ref = await api.checkRef(etagDry === dry ? state.etag : null);
     if ((ref.ok === false)) {
       noteRunFailure(ref.error, dry);
       log(`[GitHub] tick ${reason}: ${ref.error}`);
@@ -594,8 +607,11 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       if (ref.data.etag) state.etag = ref.data.etag;
     } else {
       state.etag = ref.data.etag;
+      etagDry = dry;
       const changed = state.head !== ref.data.sha;
       state.head = ref.data.sha;
+      // push.ts trusts state.headTree for state.head: a new head never keeps the old head's tree
+      if (changed) { state.headTree = null; headTreeCommit = null; }
       if (changed && !dry) {
         // D19: the ref gives a commit; the ring matches on blob
         const store = deps.live.store;
@@ -642,7 +658,7 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       if (t.hold) return { synced: false, total: 0, hold: true, reason: t.holdReason };
       const r = await push({ result: true });
       state.lastPushLatencyMs = deps.now() - t0;
-      if (!r.synced && !r.hold && !r.deferred) deps.schedulePush({ now: true, result: true });
+      if (!stopped && !r.synced && !r.hold && !r.deferred) deps.schedulePush({ now: true, result: true });
       return r;
     } finally {
       resultMode = false;

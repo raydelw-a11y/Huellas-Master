@@ -125,7 +125,7 @@ export function classifyCommit(
   if (h.ownByCommit.has(info.sha)) return { class: 'own', tab: null, docCount: null };
   // Rule 2: data-path commits only. A tombstone-only commit never matches.
   const data = info.files.find((f) => f.path === DATA_PATH) ?? info.files.find((f) => f.path === DOCS_DATA_PATH);
-  if (data && data.blob && h.ownBlobs.has(data.blob)) return { class: 'own', tab: null, docCount: null };
+  if (data && data.status !== 'removed' && data.blob && h.ownBlobs.has(data.blob)) return { class: 'own', tab: null, docCount: null };
 
   const msg = info.message.replace(/\s+$/, '');
   const m = PAGES_MESSAGE.exec(msg);
@@ -260,7 +260,7 @@ export function clearBackoff(m: BackoffMap, sha: string): void {
 
 // ───────────────────────── listing plan ─────────────────────────
 
-function orderOldestFirst(list: CommitListEntry[]): CommitListEntry[] {
+function orderOldestFirst(list: CommitListEntry[], rank?: ReadonlyMap<string, number>): CommitListEntry[] {
   const bySha = new Map(list.map((e) => [e.sha, e] as const));
   const pending = new Map<string, number>();
   const children = new Map<string, string[]>();
@@ -276,7 +276,10 @@ function orderOldestFirst(list: CommitListEntry[]): CommitListEntry[] {
     pending.set(e.sha, n);
   }
   const cmp = (a: CommitListEntry, b: CommitListEntry) =>
-    (Date.parse(a.committerDate) || 0) - (Date.parse(b.committerDate) || 0) || (a.sha < b.sha ? -1 : a.sha > b.sha ? 1 : 0);
+    (Date.parse(a.committerDate) || 0) - (Date.parse(b.committerDate) || 0)
+    // same second: the listing order (a higher position in GitHub's newest-first listing is older)
+    || ((rank?.get(b.sha) ?? 0) - (rank?.get(a.sha) ?? 0))
+    || (a.sha < b.sha ? -1 : a.sha > b.sha ? 1 : 0);
   const ready = list.filter((e) => pending.get(e.sha) === 0);
   const out: CommitListEntry[] = [];
   while (ready.length) {
@@ -360,7 +363,8 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
       if (!sha) continue;
       const ri = await getInfo(sha);
       if ((ri.ok === false)) { if (ri.transient) return fail(ri, sha); plan.anomalies.push(`blob-unknown:${sha}:${p}`); continue; }
-      blobs[p] = ri.data.files.find((f) => f.path === p)?.blob ?? null;
+      const f = ri.data.files.find((x) => x.path === p);
+      blobs[p] = f && f.status !== 'removed' ? f.blob ?? null : null;
     }
     const touchesTombs = r.data.files.some((f) => isListed(f.path) && f.path !== DATA_PATH);
     if (blobs[DATA_PATH] && h.knownBlobs.has(blobs[DATA_PATH] as string) && !touchesTombs) {
@@ -456,7 +460,9 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
       pathsBySha.set(e.sha, set);
     }
   }
-  const ordered = orderOldestFirst([...entryBySha.values()]);
+  const listRank = new Map<string, number>();
+  for (const s of st.values()) s.entries.forEach((e, i) => listRank.set(e.sha, Math.max(listRank.get(e.sha) ?? -1, i)));
+  const ordered = orderOldestFirst([...entryBySha.values()], listRank);
 
   // ── Walk: skip, classify, check the chain, track the blobs of the three paths.
   const cur: WalkBlobs = { 'data/documentaries.json': undefined, 'data/doc-tombstones.json': undefined, 'docs/data/doc-tombstones.json': undefined };
@@ -532,7 +538,7 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
     if (b) {
       const r = await getInfo(b);
       if ((r.ok === false)) { if (r.transient) return r; plan.anomalies.push(`blob-unknown:${b}:${p}`); }
-      else v = r.data.files.find((f) => f.path === p)?.blob ?? null;
+      else { const f = r.data.files.find((x) => x.path === p); v = f && f.status !== 'removed' ? f.blob ?? null : null; }
     }
     boundaryCache.set(p, v);
     return v;
@@ -571,5 +577,8 @@ export async function planListing(ctx: ListingCtx): Promise<ListingResult> {
       plan.units.push({ ...u, parentBlobs: pb, parentCommitterDate, revP });
     }
   }
+  // Nothing to ingest and every listed commit skipped: what lies between the last listed commit and the head
+  // misses the three paths (an own voice-only commit, say), so the cursor moves to the head (§3 step 2).
+  if (!plan.units.length && leading && !plan.anomalies.includes('commit-fetch-cap')) plan.cursorAdvanceTo = head;
   return done();
 }
