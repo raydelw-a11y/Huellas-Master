@@ -506,27 +506,22 @@ async function pushViralPublishedMarksToGitHub(docId: string, newMarks: ViralPub
 // está en los comentarios") — the documentary's own link when it was pasted, otherwise the channel's
 // Last text to copy, for every network: the call to tap the link
 // The call to tap the link: one of these, picked at random every time a clip is opened (never the one shown last)
+// Short ones only (12/17/2026: the long ones did not fit beside the link); same order as VIRAL_TAP_HERE_TEXTS_EN
 const VIRAL_TAP_HERE_TEXTS = [
-  '¡TOCA AQUÍ PARA VER EL DOCUMENTAL COMPLETO!',
-  '¡MIRA EL DOCUMENTAL COMPLETO AQUÍ!',
-  '¡LA HISTORIA COMPLETA ESTÁ AQUÍ!',
-  '¡TOCA AQUÍ Y DESCUBRE LA HISTORIA COMPLETA!',
-  '¿QUIERES SABER CÓMO TERMINA? ¡TOCA AQUÍ!',
-  '¡EL DOCUMENTAL COMPLETO TE ESPERA AQUÍ!',
-  '¡TOCA AQUÍ PARA VER TODO LO DEMÁS!',
-  '¡ESTO ES SOLO UNA PARTE: MÍRALO TODO AQUÍ!',
-  '¡SIGUE LA HISTORIA COMPLETA AQUÍ!',
-  '¡TOCA AQUÍ Y MÍRALO DE PRINCIPIO A FIN!',
-  '¡TOCA AQUÍ: DOCUMENTAL COMPLETO!',
-  '¡MIRA EL DOCUMENTAL COMPLETO!',
-  '¡LA HISTORIA COMPLETA, AQUÍ!',
-  '¡TOCA Y MIRA EL DOCUMENTAL!',
-  '¡DOCUMENTAL COMPLETO AQUÍ!',
   '¡TOCA AQUÍ!',
+  '¡DOCUMENTAL COMPLETO AQUÍ!',
   '¡VIDEO COMPLETO AQUÍ!',
   '¡MIRA EL DOCUMENTAL!',
   '¡HISTORIA COMPLETA AQUÍ!',
   '¡VER DOCUMENTAL COMPLETO!',
+  '¡MIRA EL DOCUMENTAL COMPLETO!',
+  '¡LA HISTORIA COMPLETA, AQUÍ!',
+  '¡TOCA Y MIRA EL DOCUMENTAL!',
+  '¡TOCA AQUÍ: DOCUMENTAL COMPLETO!',
+  '¡LA HISTORIA COMPLETA ESTÁ AQUÍ!',
+  '¡SIGUE LA HISTORIA AQUÍ!',
+  '¡MÍRALO COMPLETO AQUÍ!',
+  '¿CÓMO TERMINA? ¡TOCA AQUÍ!',
 ];
 const VIRAL_TAP_HERE_LAST_KEY = 'huellas_viral_tap_here_last';
 /** A text of the list at random, different from the one shown last on this device. */
@@ -4935,6 +4930,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   onYoutubeUrl={setDocYoutubeUrl}
                   websiteComment={VIRAL_WEBSITE_COMMENT}
                   tapHereText={tapHereText}
+                  tapHereTextEn={VIRAL_TAP_HERE_TEXTS_EN[tapHereIdx % VIRAL_TAP_HERE_TEXTS_EN.length] || VIRAL_TAP_HERE_TEXTS_EN[0]}
                   onOtherTapHere={() => setTapHereIdx(pickViralTapHereIndex())}
                   onSummary={(summary) => setTrailerSummaries((prev) => ({ ...prev, [slot]: summary }))}
                   publishedMark={(() => {

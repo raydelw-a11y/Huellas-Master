@@ -168,6 +168,8 @@ export function ViralTrailerPanel(props: {
   websiteComment: string;
   /** Call to tap the link (for the story's link sticker): the text shown now and a way to pick another */
   tapHereText: string;
+  /** The same call in English (the one «Otro texto» picked) */
+  tapHereTextEn?: string;
   onOtherTapHere: () => void;
   /** Newest "published" mark known outside the Mac (waiting on this device, or made on another with the Mac off) */
   publishedMark?: TrailerPublishedMark | null;
@@ -252,7 +254,7 @@ export function ViralTrailerPanel(props: {
   // The language of the next montage (12/09/2026): its voice, captions, cards, title and publication texts
   // (English by default since 12/10/2026)
   const trailerLang: ViralLang = settings?.lang || 'en';
-  const tapHereShown = trailerLang === 'en' ? VIRAL_TAP_HERE_TEXTS_EN[0] : props.tapHereText;
+  const tapHereShown = trailerLang === 'en' ? props.tapHereTextEn || VIRAL_TAP_HERE_TEXTS_EN[0] : props.tapHereText;
   const websiteCommentShown = trailerLang === 'en' ? VIRAL_WEBSITE_COMMENT_BY_LANG.en : props.websiteComment;
   const saveSettings = async (patch: { captionsOff?: boolean; lang?: ViralLang }) => {
     setSettings((prev) => ({ captionsOff: false, lang: 'en' as ViralLang, ...(prev || {}), ...patch }));
