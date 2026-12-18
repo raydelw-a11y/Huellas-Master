@@ -319,3 +319,28 @@ test('listing.firstParentOnChain: parents, hops and hop limit', async () => {
   assert.ok(ib.ok);
   assert.equal(await firstParentOnChain(c0, ib.data, ctx), false);
 });
+
+// ── P4 review fixes (tests drafted by Neon, checked by Claude) ──
+test('listing.classifyCommit: removed data/documentaries.json with own blob sha is not own', () => {
+  const hb = heads({ ownBlobs: ['b9'] });
+  const removed: CommitFile = { path: D, status: 'removed', blob: 'b9' };
+  const res = classifyCommit(info({ message: pm(3), files: [removed] }), hb);
+  assert.notEqual(res.class, 'own');
+  assert.equal(res.class, 'pages-push');
+});
+
+test('listing.planListing: all listed commits skipped and later head outside listed paths advances cursor to head', async () => {
+  const r = makeRepo();
+  const c0 = r.commit(data('b0'), 'Huellas canon seq 5');
+  const o1 = r.commit(data('b1'), 'Huellas canon seq 6', [c0]);
+  const v1 = r.commit({ 'docs/tts-files/x.mp3': 'v1' }, 'Sync audio de voz (1 archivo(s))', [o1]);
+  const h = heads({
+    own: [{ commit: c0, blob: 'b0', seq: 5 }, { commit: o1, blob: 'b1', seq: 6 }],
+    cursor: c0,
+  });
+  const res = await planListing(ctxOf(r.api, h, v1));
+  assert.ok(res.ok);
+  assert.equal(res.plan.units.length, 0);
+  assert.deepEqual(res.plan.skipped.map((s) => s.why), ['own']);
+  assert.equal(res.plan.cursorAdvanceTo, v1);
+});

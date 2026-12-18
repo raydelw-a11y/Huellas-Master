@@ -293,3 +293,55 @@ test('push normal: commit ajeno ingerido deja backlog → diferido', async () =>
   assert.equal(r.synced, false);
   assert.equal(h.ingestCalls(), 1);
 });
+
+// ── P4 review fixes (tests drafted by Neon, checked by Claude) ──
+test('push: 422 con commits ajenos mueve state.head antes de ingerir y reconstruye los borrados', async () => {
+  const h = harness();
+  let tombBuilds = 0;
+  (h.ctx.deps as any).buildTombstonesTreeEntries = async () => { tombBuilds++; return []; };
+
+  let foreignHead = '';
+  let n = 0;
+  h.fake.interleave(() => {
+    if (n++ === 0) {
+      h.fake.commit({ 'data/documentaries.json': '[{"id":"z"}]\n' }, 'Sync documentaries.json (1 documentales) [tab t1]');
+      foreignHead = h.fake.head();
+    }
+  });
+
+  let headDuringIngest: string | null = null;
+  let headTreeDuringIngest: string | null = 'sentinel';
+  h.ing.after = () => {
+    headDuringIngest = h.state.head;
+    headTreeDuringIngest = h.state.headTree;
+  };
+
+  const r = await canonicalPush(h.ctx, {});
+  assert.equal(r.synced, true, r.error);
+  assert.equal(r.attempts, 2);
+  assert.equal(h.ingestCalls(), 1);
+  assert.ok(foreignHead);
+  assert.equal(headDuringIngest, foreignHead);
+  assert.equal(headTreeDuringIngest, null);
+  assert.equal(tombBuilds, 2);
+});
+
+test('push: no-op por sha del árbol llama a onTombstonesPushed si había borrados', async () => {
+  const h = harness();
+  const tb = await h.api.postBlob(Buffer.from('["x"]\n'));
+  assert.ok(tb.ok);
+  const tombEntries = [{ path: 'data/doc-tombstones.json', mode: '100644' as const, type: 'blob' as const, sha: tb.data.sha }];
+  const pushedTombs: any[] = [];
+  (h.ctx.deps as any).buildTombstonesTreeEntries = async () => tombEntries;
+  (h.ctx.deps as any).onTombstonesPushed = (entries: any) => { pushedTombs.push(entries); };
+
+  const first = await canonicalPush(h.ctx, {});
+  assert.equal(first.synced, true, first.error);
+  pushedTombs.length = 0;
+
+  const second = await canonicalPush(h.ctx, {});
+  assert.equal(second.synced, true, second.error);
+  assert.equal(second.noop, true);
+  assert.equal(pushedTombs.length, 1);
+  assert.deepEqual(pushedTombs[0], tombEntries);
+});

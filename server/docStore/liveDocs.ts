@@ -57,7 +57,7 @@ import {
   type TempSweepResult,
   type TempSweepTarget,
 } from './fsx';
-import { echoMode, readBootMode, SyncFlagsReader, type EchoFlagName, type StoreWritesFlag, type SyncFlags } from './flags';
+import { echoMode, githubModeOf, readBootMode, SyncFlagsReader, type GithubMode, type EchoFlagName, type StoreWritesFlag, type SyncFlags } from './flags';
 import {
   checkStaleEcho,
   DROP_REASONS,
@@ -169,6 +169,9 @@ export type OwnerAlertKind =
   | 'index-unavailable'
   | 'github-push-failing'
   | 'github-unreadable'
+  | 'github-anchor-missing'
+  | 'github-ingest-failing'
+  | 'github-push-over-backlog'
   | 'store-dir-ignored';
 
 export interface GuardStep {
@@ -266,6 +269,7 @@ export interface LiveDocsDeps {
   now?: () => number;
   log?: (msg: string) => void;
   sleepSync?: (ms: number) => void;
+  githubDiag?: () => unknown;
   ownerProbes?: OwnerProbes;
   storeFactory?: (opts: StoreOptions) => DocStore;
   /** false in unit tests: no intervals, no store debouncers */
@@ -2508,6 +2512,37 @@ export class LiveDocs {
     this.log(`[agentFullPut] ${mode === 'enforce' ? 'rechazaría' : 'anotado'}: ${key} en ${info.docId}`);
     return 'log';
   }
+  /** P4: 'legacy' (default), 'shadow' or 'canonical'; read per call like the other flags */
+  githubMode(): GithubMode {
+    const flags = this.safe(() => this.flagsReader.read(), null as SyncFlags | null);
+    return githubModeOf(flags);
+  }
+  /** P4 ingestion (§3 step 9): §2.10 for one doc of a GitHub Pages copy, sender github-pages. Throws while the
+   *  store is not ready (ingest then runs without the filter; the three-way still guards every leaf). */
+  githubEchoCheck(a: {
+    docId: string; current: unknown; incoming: unknown; currentRev: number;
+    rev?: unknown; stamp?: unknown; remote?: unknown; bodyUpdatedAt?: unknown;
+  }): ReturnType<typeof checkStaleEcho> {
+    const store = this.storeIfOn();
+    if (!store || !store.index.ready) throw new Error('almacén no listo');
+    const docId = a.docId;
+    const valueAt = (p: Path, rev: number) => getLeafValue(store.docAtRev(docId, rev, { paths: [p] }).doc as any, p);
+    return checkStaleEcho({
+      docId, current: a.current, incoming: a.incoming, currentRev: a.currentRev,
+      firstBootSeq: Number(store.getMeta()?.firstBootSeq) || 0,
+      sender: 'github-pages', rev: a.rev, hasPutInfo: false, stamp: a.stamp,
+      ...(a.remote !== undefined ? { remote: a.remote } : {}),
+      index: store.index, valueAt,
+    });
+  }
+  /** P4: a doc as a Pages client sees it (tunnel origin over HTTPS), for the normalizer-artifact rule */
+  githubClientView(doc: unknown): unknown {
+    return normalizeDocumentaryVoiceoverAudio(JSON.parse(JSON.stringify(doc)), { runtime: { localOrigin: false, https: true } });
+  }
+  githubEchoMode(): 'off' | 'log' | 'enforce' {
+    const flags = this.safe(() => this.flagsReader.read(), null as SyncFlags | null);
+    return echoMode(flags, 'staleEchoPages');
+  }
   diagnostics(days = 7): Record<string, unknown> {
     const store = this.storeIfOn();
     const flags = this.safe(() => this.flagsReader.read(), null as SyncFlags | null);
@@ -2548,6 +2583,7 @@ export class LiveDocs {
       days: this.safe(() => summarizeFilterLogs(this.storeDir, d, now), []),
       githubDays: this.safe(() => summarizeGithubHeads(this.storeDir, d, now), []),
       conflictFiles: this.safe(() => this.conflictFiles(), []),
+      github: this.deps.githubDiag ? this.deps.githubDiag() : null,
     };
   }
 

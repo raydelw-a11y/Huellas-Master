@@ -282,9 +282,12 @@ import {
 } from './server/publicDocs';
 // Document store (sync plan P1): compare mode (P1.2) and the store itself (P1.3, server/docStore/liveDocs.ts decides at
 // boot which file is live and whether the store is authoritative; design p1.3-design.md §1-§5).
-import { currentRequestCtx, originFromCtx, originMiddleware, runAsActor } from './server/docStore/origin';
+import { currentRequestCtx, githubCopyOrigin, originFromCtx, originMiddleware, runAsActor } from './server/docStore/origin';
 import { runBootstrap, startCompareMode } from './server/docStore/wiring';
 import { LiveDocs, type GuardStep, type WriteCtx } from './server/docStore/liveDocs';
+import { createDocGitHub } from './server/docGitHub/index';
+import { MainBlobs, OwnPushLog } from './server/docStore/mainBlobs';
+import { writeForeignCopy } from './server/docStore/projection';
 import { registerDocRoutes } from './server/docRoutes';
 import type { ShadowComparer } from './server/docStore/shadow';
 import { setFsFaultInjector } from './server/docStore/fsx';
@@ -1875,7 +1878,7 @@ const GITHUB_PUSH_RETRY_MAX_MS = GITHUB_PUSH_RETRY_BASE_MS * 30;
 let githubPushRetryMs = 0;
 /** bumped by every scheduled push: an attempt whose push is no longer the newest one neither retries nor un-marks */
 let githubPushGeneration = 0;
-function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }) {
+function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }, opts?: { now?: boolean; result?: boolean }) {
   // §12: a server without the GitHub sync (sync.githubPush; a worktree by default, test mode without the fake GitHub)
   // neither pushes nor leaves a pending marker
   if (!liveDocs.githubPushEnabled()) return;
@@ -1883,7 +1886,9 @@ function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }) {
   markGitHubPushPending();
   const generation = ++githubPushGeneration;
   const isRetry = retry !== undefined;
-  const waitMs = Math.max(2500, retry?.inMs ?? 0, githubLastAutoPushAt + GITHUB_AUTO_PUSH_MIN_GAP_MS - Date.now());
+  const minWait = opts?.now && opts?.result ? 0 : 2500;
+  const gapWait = opts?.now ? 0 : githubLastAutoPushAt + GITHUB_AUTO_PUSH_MIN_GAP_MS - Date.now();
+  const waitMs = Math.max(minWait, retry?.inMs ?? 0, gapWait);
   if (retry?.announce) {
     // once per episode (the later retries are silent; GitHubHealth logs the error once per kind and the recovery)
     const span = (ms: number) => (ms >= 60000 ? `${Math.round(ms / 60000)} min` : `${Math.round(ms / 1000)} s`);
@@ -1893,15 +1898,21 @@ function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }) {
   }
   githubPushTimer = setTimeout(() => {
     githubLastAutoPushAt = Date.now();
-    syncDocumentariesWithGitHubServer(false)
+    syncDocumentariesWithGitHubServer(false, opts?.result ? { result: true } : undefined)
       .then(
-        (r) => ({ synced: Boolean(r?.synced), error: r?.error, hold: Boolean(r?.hold) }),
+        (r) => ({ synced: Boolean(r?.synced), error: r?.error, hold: Boolean(r?.hold), deferred: Boolean(r?.deferred) }),
         (e) => {
           console.warn('[CloudSync] Auto push warning:', e?.message || e);
-          return { synced: false, error: String(e?.message || e), hold: false };
+          return { synced: false, error: String(e?.message || e), hold: false, deferred: false };
         }
       )
       .then((r) => {
+        if (r.deferred) {
+          if (generation === githubPushGeneration) {
+            scheduleGitHubPush({ inMs: 10000, announce: false }, { now: true, result: opts?.result });
+          }
+          return;
+        }
         // J20: failed pushes are counted (github-push-failing after 3 in a row or a marker older than 15 min); a retry
         // is not one more push in a row (a minute without network must not alert), only the marker's age counts for it
         try {
@@ -3226,6 +3237,94 @@ function saveVoiceReuploadList() {
   } catch {}
 }
 
+// ───────── P4: GitHub without merges (server/docGitHub). sync.githubMode: absent/'legacy' = today's behaviour. ─────────
+/** Canonical still needs the watcher, the conflict writer and main copies wired: until then 'canonical' runs as 'shadow'. */
+const GITHUB_CANONICAL_WIRED = false;
+function githubEffectiveMode(): 'legacy' | 'shadow' | 'canonical' {
+  const m = liveDocs.githubMode();
+  return m === 'canonical' && !GITHUB_CANONICAL_WIRED ? 'shadow' : m;
+}
+const GITHUB_DOC_STORE_DIR = path.join(HUELLAS_STORE_ROOT, 'doc-store');
+const githubMainBlobs = new MainBlobs(GITHUB_DOC_STORE_DIR);
+const githubOwnPushLog = new OwnPushLog(GITHUB_DOC_STORE_DIR);
+const docGitHub = createDocGitHub({
+  token: () => getLocalGitHubToken() || null,
+  fetch: (input, init) => fetch(input, init),
+  api: { repoApi: GITHUB_REPO_API, branch: GITHUB_BRANCH },
+  live: {
+    get store() { return liveDocs.store as any; },
+    peekAll: () => liveDocs.peekAll(),
+    seq: () => liveDocs.seq(),
+    docsAvailable: () => liveDocs.docsAvailable(),
+    githubPushEnabled: () => liveDocs.githubPushEnabled(),
+    pushListFor: (list, remoteList) => liveDocs.pushListFor(list, remoteList),
+    retryMainCopies: () => liveDocs.retryMainCopies(),
+    recordMainCopies: (copies, commit, blob) => liveDocs.recordMainCopies(copies, commit, blob),
+    recordPushedHead: (commit, blob, seqAtBuild) => liveDocs.recordPushedHead(commit, blob, seqAtBuild),
+    forgetRefusedPush: (commit) => liveDocs.forgetRefusedPush(commit),
+    noteOwnMainHead: (blob) => liveDocs.noteOwnMainHead(blob),
+    addKnownBlob: (blob) => liveDocs.addKnownBlob(blob),
+    isOwnPushBlob: (blob) => liveDocs.isOwnPushBlob(blob),
+    isKnownMainBlob: (blob) => liveDocs.isKnownMainBlob(blob),
+    noteGithubHead: (args) => liveDocs.noteGithubHead(args as any),
+    ownerAlert: (kind, message) => liveDocs.ownerAlert(kind, message),
+  },
+  mainBlobs: githubMainBlobs,
+  ownPushLog: githubOwnPushLog,
+  docTombstones: {
+    has: (id) => docTombstones.has(id),
+    // like a delete made here: the title and the doc's content are kept so the delete can be undone
+    add: (id) => {
+      const doc = liveDocs.peekAll().find((d: any) => d?.id === id);
+      docTombstones.add({ id, title: doc?.title || '', by: 'github-pages' }, doc);
+    },
+  },
+  docsCanWrite: () => liveDocs.docsCanWrite(),
+  ready: () => liveDocs.docsAvailable() && Boolean(liveDocs.store?.isReady()),
+  // canonical only (gated by GITHUB_CANONICAL_WIRED): main copies join the canonical push list (D6)
+  mainCopies: { entries: () => [] },
+  mainCopyToDoc: () => null,
+  schedulePush: (o) => scheduleGitHubPush(undefined, o),
+  pushPendingAtBoot: () => githubPushPendingAtBoot,
+  storeDir: GITHUB_DOC_STORE_DIR,
+  mode: () => githubEffectiveMode(),
+  pushEnabled: () => liveDocs.githubPushEnabled(),
+  buildPublicDocsJson: (list) => buildPublicDocsJson(list),
+  // its mode is always '100644' (a plain blob): the narrower type of the module's TreeEntry
+  buildTombstonesTreeEntries: (h) => buildTombstonesTreeEntries(h) as Promise<any[]>,
+  onTombstonesPushed: (entries) => {
+    // the legacy push's bookkeeping after a landed commit
+    for (const e of entries) remoteTombstonesShas[e.path] = e.sha;
+    if (entries.length > 0) lastIngestedRemoteTombstonesSha = entries[0].sha;
+  },
+  voice: {
+    dirs: [TTS_DIR, DOCS_TTS_DIR],
+    maxFile: VOICE_SYNC_MAX_FILE_BYTES,
+    maxBatch: VOICE_SYNC_MAX_BATCH_BYTES,
+    reupload: voiceFilesToReupload,
+    saveReupload: saveVoiceReuploadList,
+    blobShaCache: voiceSyncBlobShaCache,
+  },
+  clientView: (d) => liveDocs.githubClientView(d),
+  staleEcho: {
+    mode: () => liveDocs.githubEchoMode(),
+    check: (a) => liveDocs.githubEchoCheck(a),
+  },
+  pagesCtx: (o, remoteDoc) => {
+    const base = { kind: o.kind, actor: o.actor, src: o.src, commit: o.commit } as any;
+    return { origin: githubCopyOrigin(base, remoteDoc) ?? base };
+  },
+  // canonical only: its own day files until it joins the conflict store that readConflicts reads
+  writeConflict: (c) => {
+    const dir = path.join(GITHUB_DOC_STORE_DIR, 'github-conflicts');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, `${String(c.at).slice(0, 10)}.jsonl`), JSON.stringify(c) + '\n');
+  },
+  writeForeignCopy: (data, label) => writeForeignCopy(path.join(HUELLAS_STORE_ROOT, 'foreign'), data, label, { dedupe: true }),
+  now: () => Date.now(),
+  log: (msg) => console.log(msg),
+});
+
 function collectVoiceFilesMissingOnGitHub(
   docs: any[],
   remoteTtsFiles: Set<string> | null
@@ -3290,7 +3389,10 @@ async function uploadVoiceFileBlobToGitHub(
 
 let githubSyncMutexPromise: Promise<any> | null = null;
 
-async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
+async function syncDocumentariesWithGitHubServer(
+  pullFirst = true,
+  opts: { result?: boolean; reason?: 'boot' | 'relay' | 'watcher' } = {}
+): Promise<{
   synced: boolean;
   total: number;
   error?: string;
@@ -3300,11 +3402,32 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
    * list against a broken GitHub file. Its own trigger pushes later (the unpause, a save, the boot's pending marker).
    */
   hold?: boolean;
+  deferred?: boolean;
 }> {
-  const runCore = async (): Promise<{ synced: boolean; total: number; error?: string; hold?: boolean }> => {
+  const runCore = async (): Promise<{ synced: boolean; total: number; error?: string; hold?: boolean; deferred?: boolean }> => {
     // §12: without the GitHub sync (sync.githubPush; a worktree by default) no token is read, nothing pulled or pushed
     if (!liveDocs.githubPushEnabled()) {
       return { synced: false, total: liveDocs.peekAll().length, error: 'sync.githubPush apagado', hold: true };
+    }
+    const ghMode = githubEffectiveMode();
+    if (ghMode === 'canonical') {
+      const r: any = pullFirst
+        ? await docGitHub.tick(opts.reason)
+        : opts.result
+          ? await docGitHub.pushResultNow()
+          : await docGitHub.push();
+      return {
+        synced: Boolean(r?.synced ?? r?.ok),
+        total: typeof r?.total === 'number' ? r.total : liveDocs.peekAll().length,
+        ...(r?.error ? { error: String(r.error) } : {}),
+        ...(r?.hold ? { hold: true } : {}),
+        ...(r?.deferred ? { deferred: true } : {}),
+      };
+    }
+    if (ghMode === 'shadow' && pullFirst) {
+      await docGitHub.tick(opts.reason, { dry: true }).catch((e: any) => {
+        console.warn('[DocGitHub] shadow tick warning:', e?.message || e);
+      });
     }
     const token = getLocalGitHubToken();
     // Read only (§4; never mutated): `on` counts the store's cached list; the legacy rows keep their full read, which
@@ -3576,7 +3699,11 @@ async function syncDocumentariesWithGitHubServer(pullFirst = true): Promise<{
         // which holds these same bytes. G02 (option 2): also a push that carries main's newer copy of an unavailable doc
         // (that copy was kept apart above).
         const ownDataBlob = pushedDocsBlobSha || (remoteHasTheseDocs ? dataBlobSha : '');
-        if (ownDataBlob) liveDocs.recordPushedHead(String(newCommitData.sha), ownDataBlob, seqAtBuild);
+        if (ownDataBlob) {
+          const pushedCommit = String(newCommitData.sha);
+          liveDocs.recordPushedHead(pushedCommit, ownDataBlob, seqAtBuild);
+          githubOwnPushLog.append({ commit: pushedCommit, blob: ownDataBlob, seq: seqAtBuild, at: Date.now(), by: 'legacy' }); // D14, never throws
+        }
         const patchRes = await fetch(
           `${GITHUB_REPO_API}/git/refs/heads/${GITHUB_BRANCH}`,
           {
@@ -15550,7 +15677,7 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
       res.json({ ok: false, notSaved: true });
       return;
     }
-    syncDocumentariesWithGitHubServer(false).catch(() => null);
+    syncDocumentariesWithGitHubServer(false, { result: true }).catch(() => null);
     publishRemoteMacAck({
       commandId: ackIdAtCapture,
       docId: cur.id,
@@ -15744,7 +15871,7 @@ app.post('/api/gemini-web/fail-captured-thumbnail', async (req, res) => {
         res.json({ ok: false, notSaved: true });
         return;
       }
-      syncDocumentariesWithGitHubServer(false).catch(() => null);
+      syncDocumentariesWithGitHubServer(false, { result: true }).catch(() => null);
       publishRemoteMacAck({
         commandId: resolvedCmdId,
         docId: list[idx].id,
@@ -40513,7 +40640,7 @@ function expireStaleRunningStage3JobsServer(): void {
     }
     if (mutated) {
       writeDocumentaries(list);
-      syncDocumentariesWithGitHubServer(false).catch(() => null);
+      syncDocumentariesWithGitHubServer(false, { result: true }).catch(() => null);
     }
   } catch {}
 }
@@ -40782,7 +40909,7 @@ async function handleRemoteGeminiStageTrigger(trigger: any) {
           return;
         }
       } catch {}
-      await syncDocumentariesWithGitHubServer(true).catch(() => null);
+      await syncDocumentariesWithGitHubServer(true, { reason: 'boot' }).catch(() => null);
       await new Promise((r) => setTimeout(r, 3000));
     }
   } finally {
@@ -41262,7 +41389,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
       };
       if (writeDocumentaries(list)) {
         console.log(`[RemoteGeminiStage] Resultado etapa ${stageNumber} (${fieldKey}, ${text.length} chars, partial=${isPartialContinuation}) guardado en ${docId}`);
-        await syncDocumentariesWithGitHubServer(false).catch(() => null);
+        await syncDocumentariesWithGitHubServer(false, { result: true }).catch(() => null);
       } else {
         stageResultNotSaved = true;
       }
@@ -41475,7 +41602,7 @@ async function handleRemoteRenameTrigger(trigger: any) {
         return;
       }
     } catch {}
-    await syncDocumentariesWithGitHubServer(true).catch(() => null);
+    await syncDocumentariesWithGitHubServer(true, { reason: 'relay' }).catch(() => null);
     await new Promise((r) => setTimeout(r, 2500));
   }
   console.warn(`[RemoteRelay] Rename ${commandId} ignorado: no coincide con ninguna orden en GitHub.`);

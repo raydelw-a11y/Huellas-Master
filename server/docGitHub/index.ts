@@ -626,7 +626,8 @@ export function createDocGitHubWith(deps: DocGitHubDeps, overrides: Partial<DocG
       state.firstTickDone = true;
       if (safe(() => deps.pushPendingAtBoot(), false)) deps.schedulePush(); // D16
     }
-    const voice = await voiceCheck(now);
+    // shadow never commits voice on its own: the legacy push still uploads it
+    const voice = dry ? null : await voiceCheck(now);
     return {
       ...base, ok, notModified, head: state.head, ingest, voice,
       ...(ingest?.transient ? { error: ingest.transient.error } : {}),

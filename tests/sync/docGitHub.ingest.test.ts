@@ -272,3 +272,65 @@ test('ingest: create, tombstoned id heal, unavailable → main copy, user src', 
   assert.equal(s.leaves[0].src, 'user');
   assert.equal(s.leaves[0].group.src, 'user');
 });
+
+// ── P4 review fixes (tests drafted by Neon, checked by Claude) ──
+test('ingest: missing doc not created on approxHead or null parentDataText; created with known P', () => {
+  const incoming = [doc({ id: 'new', updatedAt: U2 })];
+
+  const approxOut = run({ P: [], D: incoming, unit: { approxHead: true } });
+  assert.equal(approxOut.creates.length, 0);
+  assert.equal(decisionOf(approxOut, 'new', '@create'), 'conflict');
+  assert.equal(approxOut.conflicts.length, 1);
+  assert.equal(approxOut.conflicts[0].docId, 'new');
+  assert.equal(approxOut.conflicts[0].reason, 'conflict');
+
+  const nullParentOut = run({ P: null, D: incoming });
+  assert.equal(nullParentOut.creates.length, 0);
+  assert.equal(decisionOf(nullParentOut, 'new', '@create'), 'conflict');
+  assert.equal(nullParentOut.conflicts.length, 1);
+  assert.equal(nullParentOut.conflicts[0].docId, 'new');
+  assert.equal(nullParentOut.conflicts[0].reason, 'conflict');
+
+  const normalOut = run({ P: [], D: incoming });
+  assert.equal(normalOut.creates.length, 1);
+  assert.equal(normalOut.creates[0].docId, 'new');
+  assert.equal(decisionOf(normalOut, 'new', '@create'), 'apply');
+  assert.equal(normalOut.conflicts.length, 0);
+});
+
+test('ingest: revP source none applies store-unchanged leaf and conflicts when both sides changed', () => {
+  const P = [doc()];
+  const M = { a: doc({ title: 'T1', updatedAt: U1 }) };
+  const D = [doc({ title: 'T2', summary: 'S1', updatedAt: U2 })];
+  const out = run({ P, D, M, unit: { revP: { source: 'none', rev: null, approxAt: null } } });
+  assert.equal(decisionOf(out, 'a', K('summary')), 'apply');
+  assert.deepEqual(out.leaves.map((l) => l.pathKey), [K('summary')]);
+  assert.equal(out.leaves[0].group.ops[0].value, 'S1');
+  assert.equal(decisionOf(out, 'a', K('title')), 'conflict');
+  assert.equal(out.conflicts.length, 1);
+  assert.equal(out.conflicts[0].docId, 'a');
+});
+
+test('ingest: unedited doc (D.updatedAt === P.updatedAt) with fewer authored clips still heals', () => {
+  const authored = (n: number) => ({
+    id: `c${n}`, n, number: n, clipNumber: n,
+    videoPrompt: `v${n}`, imagePrompt: `i${n}`, narration: `n${n}`, text: `t${n}`,
+  });
+  const P = [doc({ clips: [] })];
+  const D = [doc({ clips: [] })];
+  const M = { a: doc({ clips: [authored(1), authored(2)], updatedAt: U1 }) };
+  const out = run({ P, D, M, B: { a: P[0] } });
+  assert.ok(out.heal.includes('lost-authored-clips'));
+  assert.deepEqual(out.leaves, []);
+  assert.deepEqual(out.docs, []);
+});
+
+test('ingest: both D.updatedAt and P.updatedAt undefined is not treated as unedited', () => {
+  const P = [doc({ updatedAt: undefined })];
+  const M = { a: doc({ updatedAt: undefined }) };
+  const D = [doc({ summary: 'S1', updatedAt: undefined })];
+  const out = run({ P, D, M, B: { a: P[0] } });
+  assert.equal(decisionOf(out, 'a', K('summary')), 'apply');
+  assert.equal(out.leaves.length, 1);
+  assert.equal(out.docs[0].sameUpdatedAt, false);
+});

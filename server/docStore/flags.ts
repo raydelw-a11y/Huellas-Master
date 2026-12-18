@@ -28,8 +28,11 @@ export interface SyncFlags {
   autoVsUser?: EchoFlagMode;
   /** P3: a non-browser PUT without `_patchKeys` or without `rev` (log: counted; enforce: 428 use-docs-cli) */
   agentFullPut?: EchoFlagMode;
+  /** P4: GitHub sync mode (absent = 'legacy'). */
+  githubMode?: GithubMode;
 }
 
+export type GithubMode = 'legacy' | 'shadow' | 'canonical';
 export type EchoFlagMode = 'off' | 'log' | 'enforce';
 export type EchoFlagName = 'staleEcho' | 'staleEchoPages' | 'serverOwned' | 'autoVsUser' | 'agentFullPut';
 const ECHO_FLAG_NAMES: EchoFlagName[] = ['staleEcho', 'staleEchoPages', 'serverOwned', 'autoVsUser', 'agentFullPut'];
@@ -41,6 +44,11 @@ const ECHO_FLAG_NAMES: EchoFlagName[] = ['staleEcho', 'staleEchoPages', 'serverO
 export function echoMode(flags: SyncFlags | null | undefined, name: EchoFlagName): EchoFlagMode {
   const v = flags?.[name];
   return v === 'off' || v === 'enforce' ? v : 'log';
+}
+
+export function githubModeOf(flags: SyncFlags | null | undefined): GithubMode {
+  const v = flags?.githubMode;
+  return v === 'shadow' || v === 'canonical' ? v : 'legacy';
 }
 
 const DEFAULT_FLAGS: SyncFlags = { docStore: 'off', storeWrites: 'on' };
@@ -56,6 +64,8 @@ function flagsFrom(cfg: any): SyncFlags {
   const storeWrites: StoreWritesFlag = sync?.storeWrites === 'paused' ? 'paused' : 'on';
   const out: SyncFlags = { docStore, storeWrites };
   if (typeof sync?.githubPush === 'boolean') out.githubPush = sync.githubPush;
+  const gm = sync?.githubMode;
+  if (gm === 'legacy' || gm === 'shadow' || gm === 'canonical') out.githubMode = gm;
   for (const name of ECHO_FLAG_NAMES) {
     const v = sync?.[name];
     if (v === 'off' || v === 'log' || v === 'enforce') out[name] = v;

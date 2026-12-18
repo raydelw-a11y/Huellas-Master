@@ -412,7 +412,7 @@ export class OwnPushLog {
    * the new line is never glued onto it; a failed write is cut back to the previous size. Throws on I/O errors and
    * on an invalid entry: the caller decides (the push itself already happened).
    */
-  append(entry: { commit: string; blob: string; seq: number; at?: number; by: 'legacy' | 'canonical' }): OwnPushEntry {
+  append(entry: { commit: string; blob: string; seq: number; at?: number; by: 'legacy' | 'canonical' | 'voice' }): OwnPushEntry {
     const commit = normCommit(entry?.commit);
     if (!commit) throw new TypeError('OwnPushLog.append: commit vacío');
     if (entry.by !== 'legacy' && entry.by !== 'canonical') throw new TypeError(`OwnPushLog.append: by inválido (${String(entry.by)})`);

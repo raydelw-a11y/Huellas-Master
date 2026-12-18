@@ -116,7 +116,7 @@ function harness(o: { mode?: string; token?: string | null; refs?: any[]; pendin
     clearBackoff: (m: Map<string, any>, sha: string) => { m.delete(sha); },
     ingestUnit: (inp: any) => { ev.push(`ingest:${inp.unit.last}:${inp.dry}`); return out(); },
     parseDocsText: (t: string) => { try { const v = JSON.parse(t); return Array.isArray(v) ? v : null; } catch { return null; } },
-    planGroup: (_cur: any, g: any) => ({ status: 'ops', ops: g.ops }),
+    planGroup: ((_cur: any, g: any) => ({ status: 'ops', ops: g.ops })) as any,
     canonicalPush: async (ctx: any, opts: any) => { ev.push(`push:${!!opts.result}:${ctx.canIngest()}`); return ctl.pushRes; },
   };
   return { gh: createDocGitHubWith(deps, mods), ev, tmp, ctl, deps };
@@ -248,4 +248,130 @@ test('stop() makes later ticks fail without touching GitHub', async () => {
   const r = await gh.tick('watcher');
   assert.equal(r.ok, false);
   assert.ok(!ev.includes('checkRef'));
+});
+
+// ── P4 review fixes (tests drafted by Neon, checked by Claude) ──
+test('new head sha clears state.headTree instead of keeping the previous head tree', async () => {
+  const { deps } = harness({ mode: 'canonical' });
+  const refs = [ok200('c2'), ok200('c3')];
+  let refI = 0;
+  let seenHead: string | null = null;
+  let seenTree: string | null = 'unset';
+  let seedTree = true;
+  const gh = createDocGitHubWith(deps, {
+    createGithubApi: () => ({
+      checkRef: async () => refs[Math.min(refI++, refs.length - 1)],
+      getBlob: async () => ({ ok: false, status: 404, transient: false, error: 'nf' }),
+      getCommit: async (sha: string) => ({ ok: true, status: 200, data: { sha, tree: 'T', parents: [], message: '', committerDate: '', files: [], filesTruncated: false } }),
+      stats: () => ({ total: 0, notModified: 0, failures: 0, byRoute: {}, lastStatus: null, lastCallAt: null }),
+    }) as any,
+    createTokenBucket: () => ({ capacity: 60, refillPerHour: 600, take: () => true, available: () => 60 }),
+    gitBlobSha,
+    buildHeadsView: () => ({ ownByCommit: new Map(), ownBlobs: new Set(), pulledByCommit: new Map(), pulledByBlob: new Map(),
+      ingestedByCommit: new Map(), knownBlobs: new Set(), canonicalSwitch: null, cursor: null }),
+    chooseAnchor: () => null,
+    planListing: async () => ({ ok: true, plan: planOf([]) }),
+    noteFailure: () => null,
+    isDue: () => true,
+    clearBackoff: () => {},
+    ingestUnit: () => out(),
+    parseDocsText: () => [],
+    planGroup: ((_cur: any, g: any) => ({ status: 'ops', ops: g.ops })) as any,
+    canonicalPush: async (ctx: any) => {
+      if (seedTree) {
+        ctx.state.headTree = 'tree-of-c2';
+        seedTree = false;
+      } else {
+        seenHead = ctx.state.head;
+        seenTree = ctx.state.headTree;
+      }
+      return { synced: true, total: 1 };
+    },
+  });
+
+  await gh.tick('watcher');
+  await gh.push();
+  await gh.tick('watcher');
+  await gh.push();
+  assert.equal(seenHead, 'c3');
+  assert.equal(seenTree, null);
+});
+
+test('shadow tick followed by canonical tick calls checkRef with etag null', async () => {
+  const { deps, ctl } = harness({ mode: 'shadow' });
+  const etags: Array<string | null> = [];
+  const gh = createDocGitHubWith(deps, {
+    createGithubApi: () => ({
+      checkRef: async (etag: string | null) => { etags.push(etag); return ok200('c2'); },
+      getBlob: async () => ({ ok: false, status: 404, transient: false, error: 'nf' }),
+      getCommit: async (sha: string) => ({ ok: true, status: 200, data: { sha, tree: 'T', parents: [], message: '', committerDate: '', files: [], filesTruncated: false } }),
+      stats: () => ({ total: 0, notModified: 0, failures: 0, byRoute: {}, lastStatus: null, lastCallAt: null }),
+    }) as any,
+    createTokenBucket: () => ({ capacity: 60, refillPerHour: 600, take: () => true, available: () => 60 }),
+    gitBlobSha,
+    buildHeadsView: () => ({ ownByCommit: new Map(), ownBlobs: new Set(), pulledByCommit: new Map(), pulledByBlob: new Map(),
+      ingestedByCommit: new Map(), knownBlobs: new Set(), canonicalSwitch: null, cursor: null }),
+    chooseAnchor: () => null,
+    planListing: async () => ({ ok: true, plan: planOf([]) }),
+    noteFailure: () => null,
+    isDue: () => true,
+    clearBackoff: () => {},
+    ingestUnit: () => out(),
+    parseDocsText: () => [],
+    planGroup: ((_cur: any, g: any) => ({ status: 'ops', ops: g.ops })) as any,
+    canonicalPush: async () => ({ synced: true, total: 1 }),
+  });
+
+  await gh.tick('watcher');
+  ctl.mode = 'canonical';
+  await gh.tick('watcher');
+  assert.deepEqual(etags, [null, null]);
+});
+
+test('backlog planned by a dry run is not reused by a canonical run', async () => {
+  const { deps, ctl } = harness({ mode: 'shadow' });
+  const blobs = new Map([[DB, Buffer.from(DATA_TEXT)], [PB, Buffer.from(PARENT_TEXT)]]);
+  let failBlob = true;
+  let planCalls = 0;
+  const gh = createDocGitHubWith(deps, {
+    createGithubApi: () => ({
+      checkRef: async () => ok200('c2'),
+      getBlob: async (sha: string) => {
+        if (failBlob) return { ok: false, status: 503, transient: true, error: 'tmp' };
+        const b = blobs.get(sha);
+        return b ? { ok: true, status: 200, data: { sha, bytes: b } } : { ok: false, status: 404, transient: false, error: 'nf' };
+      },
+      getCommit: async (sha: string) => ({ ok: true, status: 200, data: { sha, tree: 'T', parents: [], message: '', committerDate: '', files: [], filesTruncated: false } }),
+      stats: () => ({ total: 0, notModified: 0, failures: 0, byRoute: {}, lastStatus: null, lastCallAt: null }),
+    }) as any,
+    createTokenBucket: () => ({ capacity: 60, refillPerHour: 600, take: () => true, available: () => 60 }),
+    gitBlobSha,
+    buildHeadsView: () => ({ ownByCommit: new Map(), ownBlobs: new Set(), pulledByCommit: new Map(), pulledByBlob: new Map(),
+      ingestedByCommit: new Map(), knownBlobs: new Set(), canonicalSwitch: null, cursor: null }),
+    chooseAnchor: () => null,
+    planListing: async () => { planCalls++; return { ok: true, plan: planOf([unit('c2')]) }; },
+    noteFailure: (m: Map<string, any>, sha: string, _k: string, err: string, now: number) => {
+      const e = { n: (m.get(sha)?.n ?? 0) + 1, nextAt: now - 1, firstAt: now, lastError: err };
+      m.set(sha, e);
+      return e;
+    },
+    isDue: (m: Map<string, any>, sha: string, now: number) => !m.has(sha) || m.get(sha).nextAt <= now,
+    clearBackoff: (m: Map<string, any>, sha: string) => { m.delete(sha); },
+    ingestUnit: () => out(),
+    parseDocsText: (t: string) => { try { const v = JSON.parse(t); return Array.isArray(v) ? v : null; } catch { return null; } },
+    planGroup: ((_cur: any, g: any) => ({ status: 'ops', ops: g.ops })) as any,
+    canonicalPush: async () => ({ synced: true, total: 1 }),
+  });
+
+  const r1 = await gh.tick('watcher');
+  assert.equal(r1.dry, true);
+  assert.equal(r1.ingest?.backlog, 1);
+  assert.equal(planCalls, 1);
+
+  ctl.mode = 'canonical';
+  failBlob = false;
+  const r2 = await gh.tick('watcher');
+  assert.equal(r2.dry, false);
+  assert.equal(r2.ok, true);
+  assert.equal(planCalls, 2);
 });
