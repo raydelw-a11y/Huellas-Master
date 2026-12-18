@@ -1470,7 +1470,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const dm = r.stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
     return dm ? Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]) : 0;
   };
-  const povKey = (shot: PovShotOrder, engine: string) => `${engine}|${shot.seconds}|${cleanFlowPrompt(shot.imagePrompt)}|${cleanFlowPrompt(shot.videoPrompt)}`;
+  // (its length is not part of it: a shot already made is kept while it is long enough for the montage)
+  const povKey = (shot: PovShotOrder, engine: string) => `${engine}|${cleanFlowPrompt(shot.imagePrompt)}|${cleanFlowPrompt(shot.videoPrompt)}`;
 
   async function runPovShots(spec: PovRunSpec): Promise<PovRunResult> {
     if (povActiveTid && povActiveTid !== spec.tid) return { ok: false, error: 'Gemini ya está haciendo las escenas de otro Tráiler 3: espera a que termine.' };
@@ -1548,9 +1549,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const st: any = state.shots[String(shot.n)] || {};
         const videoFile = path.join(outDir, `${base}.mp4`);
         const imageFile = path.join(outDir, `${base}_Imagen.jpg`);
-        if (st.key === key && st.done && fs.existsSync(videoFile)) {
+        // A shot already made is kept while it is long enough (a new voice moves the cuts a little); a shorter one is
+        // made again with its new length
+        if (st.key === key && st.done && fs.existsSync(videoFile) && (Number(st.seconds) || 0) >= Math.min(shot.seconds, 15) - 1.4) {
           files[shot.n] = videoFile;
           continue;
+        }
+        if (st.key === key && st.done) {
+          st.done = false;
+          st.attempts = 0;
         }
         if (st.key !== key) {
           // another prompt or length: a fresh shot (its picture too when the picture's prompt changed)
