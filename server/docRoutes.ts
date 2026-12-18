@@ -71,6 +71,8 @@ export interface DocRoutesStore {
     opts: { paths?: Path[]; dryRun?: boolean },
     ctx: CommitCtx
   ): { ops: LeafOp[]; result?: OpsCommitResult; inexactPaths: Path[] };
+  /** P3: a new doc (POST /api/docs/create); refuses an existing or tombstoned id */
+  createDoc?(doc: Doc, ctx: CommitCtx): OpsCommitResult;
   /** P3: the doc as it was at a rev (CLI --base-rev) */
   docAtRev?(id: string, rev: number, opts?: { paths?: Path[] }): { doc: Doc | null; exact: boolean; inexactPaths: Path[]; beyondHorizon?: boolean };
   /** P2.3 reapply: checked ops on the current doc */
@@ -614,6 +616,52 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
     const reply = { ok: true, docId: id, rev: store.getDoc(id)?.rev, applied, results, ...(allDropped.length ? { dropped: allDropped } : {}) };
     txResults.set(`${id}|${txId}`, { at: now(), body: reply });
     res.json(reply);
+  }));
+
+  // POST /api/docs/create {txId, doc} (P3, Mac only): a new documentary with the id it brings; the same txId again
+  // answers the first result (an import that is retried creates nothing twice)
+  app.post('/api/docs/create', guarded('create', (req, res) => {
+    if (!deps.isLocal(req)) return localOnly(res);
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    if (typeof store.createDoc !== 'function') return fail(res, 503, 'unavailable', 'Crear no está disponible en este servidor.');
+    const body = bodyOf(req);
+    const txId = typeof body.txId === 'string' ? body.txId.trim() : '';
+    if (!/^[\w.:-]{4,120}$/.test(txId)) return fail(res, 400, 'invalid-tx', 'txId falta o no es válido.');
+    const doc = body.doc as Doc | undefined;
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc) || !validDocId(doc.id)) {
+      return fail(res, 400, 'invalid-doc', 'doc debe ser un documental con un id válido.');
+    }
+    forgetOldTx();
+    const seen = txResults.get(`create|${txId}`);
+    if (seen) {
+      res.json({ ...seen.body, replayed: true });
+      return;
+    }
+    if (store.tombstones.has(doc.id)) return fail(res, 410, 'deleted', MSG_DELETED, { deleted: true });
+    if (store.peek(doc.id) || store.isUnavailable(doc.id)) return fail(res, 409, 'exists', `Ya existe un documental ${doc.id}: cámbialo con transacciones.`);
+    applyWritesFlag();
+    if (store.writesPaused) return fail(res, 503, 'paused', MSG_PAUSED, { retryAfterMs: 5000 });
+    const clean: Doc = { ...doc };
+    for (const k of Object.keys(clean)) if (k.startsWith('_') || k === 'rev') delete (clean as Record<string, unknown>)[k];
+    const ctx: CommitCtx = { origin: { ...originFromCtx(currentRequestCtx(), 'agent'), kind: 'agent', src: 'agent:create' }, txId };
+    let result: OpsCommitResult;
+    try {
+      result = store.createDoc(clean, ctx);
+    } catch (err) {
+      if (isStoreUnavailable(err)) return fail(res, 503, 'not-saved', `${MSG_NOT_SAVED} (${messageOf(err)})`);
+      throw err;
+    }
+    if (result.status === 'applied') {
+      afterDirectCommit(result, ctx);
+      const reply = { ok: true, docId: doc.id, rev: result.rev, status: 'created' };
+      txResults.set(`create|${txId}`, { at: now(), body: reply });
+      res.json(reply);
+      return;
+    }
+    if (result.status === 'deleted') return fail(res, 410, 'deleted', MSG_DELETED, { deleted: true });
+    if (result.status === 'rejected') return fail(res, 409, 'exists', `Ya existe un documental ${doc.id}.`);
+    return fail(res, 503, 'not-saved', MSG_NOT_SAVED, { retryAfterMs: 5000 });
   }));
 
   // POST /api/docs/not-saved (P2.2b): a tab reports a change it did not save (typed on the stand-in shown while the

@@ -292,6 +292,7 @@ test('Gate 3: literal paths on a parameter named app, in the order of §23.4', (
     'post /api/docs/conflicts/:id/reapply',
     'get /api/docs/:id/value',
     'post /api/docs/:id/tx',
+    'post /api/docs/create',
     'post /api/docs/not-saved',
     'get /api/docs/:id',
     'get /api/docs/:id/history',
@@ -1256,4 +1257,20 @@ test('P3 tx refusals: malformed 400, unknown doc 404, deleted 410, store off 503
   env.state.pausedFlag = false;
   env.state.storeOn = false;
   assert.equal((await env.req('POST', '/api/docs/doc-a/tx', body('cli-t3-d'))).status, 503);
+});
+
+test('P3 create: a new doc from the Mac (journal mark create, push scheduled); the same txId replays; an existing id 409; tunnel 403', async (t) => {
+  const env = await makeEnv();
+  t.after(env.close);
+  const doc = { id: 'doc-n', title: 'Nuevo', topic: 'Cuba', promptConfig: {}, clips: [{ id: 'doc-n-clip-01', clipNumber: 1 }], _patchKeys: ['x'] };
+  const r = await env.req('POST', '/api/docs/create', { txId: 'import-doc-n', doc });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.status, 'created');
+  assert.equal((env.store.peek('doc-n') as any).title, 'Nuevo');
+  assert.equal((env.store.peek('doc-n') as any)._patchKeys, undefined, '_ keys are never stored');
+  assert.equal(env.calls.after.length, 1);
+  assert.equal((await env.req('POST', '/api/docs/create', { txId: 'import-doc-n', doc })).body.replayed, true);
+  assert.equal((await env.req('POST', '/api/docs/create', { txId: 'import-doc-n-2', doc })).status, 409);
+  assert.equal((await env.req('POST', '/api/docs/create', { txId: 'import-doc-x', doc: { ...doc, id: 'doc-x' } }, TUNNEL)).status, 403);
+  assert.equal((await env.req('POST', '/api/docs/create', { txId: 'import-doc-y', doc: { title: 'sin id' } })).status, 400);
 });

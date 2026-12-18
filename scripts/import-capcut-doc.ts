@@ -449,10 +449,16 @@ const main = async () => {
   const docId = existing?.id || `doc-${now}-${crypto.randomBytes(2).toString('hex')}`;
   const mixFile = path.join(MASTERS, `${docId}_mezcla_original.m4a`);
 
+  // A scene used again gets its own id (`…-clip-NN-sK`, k ≥ 2, sync plan §2.7) in a NEW import; a documentary that
+  // already exists keeps the ids its montage and clip-audio edits point to.
+  const seenScene = new Map<number, number>();
   const clips = scenes.map((sc) => {
     const info = clipInfo.get(sc.clip)!;
+    const k = (seenScene.get(sc.clip) || 0) + 1;
+    seenScene.set(sc.clip, k);
+    const baseId = `${docId}-clip-${String(sc.clip).padStart(2, '0')}`;
     return {
-      id: `${docId}-clip-${String(sc.clip).padStart(2, '0')}`,
+      id: k >= 2 && !existing ? `${baseId}-s${k}` : baseId,
       clipNumber: sc.clip,
       timeRange: `${fmt(sc.start)} - ${fmt(sc.end)}`,
       cameraSelection: '',
@@ -611,12 +617,36 @@ const main = async () => {
   run(['-y', '-i', refPath, '-vn', '-c:a', 'copy', mixFile]);
   console.log(`Sonido original guardado: ${path.relative(APP, mixFile)}`);
 
-  const put = await fetch(`${SERVER}/api/documentaries/${encodeURIComponent(docId)}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(record),
-  });
-  if (!put.ok) throw new Error(`No se pudo guardar el documental (${put.status}): ${await put.text()}`);
+  // Exact writes (sync plan P3): a new documentary through /api/docs/create, a new import of an existing one as one
+  // checked transaction against the rev read now (a change made meanwhile is a conflict, never overwritten)
+  if (!existing) {
+    const created = await fetch(`${SERVER}/api/docs/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'huellas-import-capcut/1' },
+      body: JSON.stringify({ txId: `import-${docId}`, doc: record }),
+    });
+    const cj: any = await created.json().catch(() => ({}));
+    if (!created.ok || !cj.ok) throw new Error(`No se pudo crear el documental (${created.status}): ${JSON.stringify(cj)}`);
+  } else {
+    const cur = await fetch(`${SERVER}/api/docs/${encodeURIComponent(docId)}`);
+    const curJson: any = await cur.json().catch(() => ({}));
+    if (!cur.ok || !curJson.ok) throw new Error(`No se pudo leer el documental (${cur.status}): ${JSON.stringify(curJson)}`);
+    const skip = new Set(['id', 'rev', 'createdAt', 'updatedAt']);
+    const ops = Object.keys(record)
+      .filter((k) => !skip.has(k) && !k.startsWith('_'))
+      .map((k) => ({ op: 'set', path: [k], value: (record as any)[k] }));
+    const clientId = `import-${crypto.randomBytes(4).toString('hex')}`;
+    const tx = await fetch(`${SERVER}/api/docs/${encodeURIComponent(docId)}/tx`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'huellas-import-capcut/1' },
+      body: JSON.stringify({ txId: `${clientId}-1`, clientId, clientSeq: 1, baseRev: curJson.rev, groups: [{ g: 'import', src: 'agent:import-capcut', ops }] }),
+    });
+    const tj: any = await tx.json().catch(() => ({}));
+    const r = tj?.results?.[0];
+    if (!tx.ok || !tj.ok || !r || r.status === 'rejected') {
+      throw new Error(`No se pudo guardar la nueva importación (${tx.status}): ${JSON.stringify(r?.reasons || tj)}${r?.reasons?.includes('locked') ? ' — el documental está cerrado (PRODUCTION_LOCKED)' : ''}`);
+    }
+  }
   console.log(`Documental guardado: ${TITLE} (${docId}).`);
 
   // The viral clips' YouTube link, where the studio reads it
