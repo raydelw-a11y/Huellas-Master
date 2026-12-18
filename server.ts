@@ -3845,11 +3845,19 @@ const clientShadowStore = new ClientShadowStore({
   docSource: {
     getDoc: (id) => {
       const d = liveDocs.getDoc(id);
-      return d && d.rev > 0 ? { rev: d.rev, doc: d.doc as Record<string, unknown> } : null;
+      return d && d.rev > 0 && d.doc && typeof d.doc === 'object' ? { rev: d.rev, doc: d.doc as Record<string, unknown> } : null;
     },
     entries: (docId, p) => liveDocs.leafEntries(docId, p),
   },
 });
+// the day's site summary is written at most once a minute: write it once more when the server stops
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+  process.once(sig, () => {
+    try {
+      clientShadowStore.flush();
+    } catch {}
+  });
+}
 registerDocRoutes(app, {
   live: liveDocs,
   clientShadow: clientShadowStore,

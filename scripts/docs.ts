@@ -477,10 +477,14 @@ function compareShadowSites(a: ShadowSiteAggregate, b: ShadowSiteAggregate): num
 
   const staleA = num(a.closureStaleMsMax);
   const staleB = num(b.closureStaleMsMax);
-  d = byDesc(staleA > 60_000 ? 1 : 0, staleB > 60_000 ? 1 : 0);
+  const overA = staleA > 60_000 ? 1 : 0;
+  const overB = staleB > 60_000 ? 1 : 0;
+  d = byDesc(overA, overB);
   if (d !== 0) return d;
-  d = byDesc(staleA, staleB);
-  if (d !== 0) return d;
+  if (overA && overB) {
+    d = byDesc(staleA, staleB);
+    if (d !== 0) return d;
+  }
 
   d = byDesc(num(a.untaggedArrays), num(b.untaggedArrays));
   if (d !== 0) return d;
@@ -620,8 +624,8 @@ function classifyNormalizeOp(p: Path, prev: unknown): NormalizeClass {
   if (/url|path/i.test(lastField)) return 'url-runtime';
   if (lastField === 'clipNumber') return 'renumber';
   if (
-    (lastField && isJunkPublishMetadata(lastField, prev)) ||
-    (topField && topField !== lastField && isJunkPublishMetadata(topField, prev)) ||
+    // isJunkPublishMetadata judges a TOP-LEVEL field and its value: only a top-level leaf qualifies
+    (p.length === 1 && topField && isJunkPublishMetadata(topField, prev)) ||
     /publish|youtube|seo|metadata/i.test(topField)
   ) {
     return 'publish-metadata';
@@ -641,7 +645,7 @@ async function cmdNormalizeReport(base: URL, args: Args): Promise<number> {
     const a = await call(base, 'GET', `/api/docs/${encodeURIComponent(singleId)}`, { timeoutMs: TIMEOUT_GET_MS });
     const bad = failed(a, json);
     if (bad !== null || a.kind !== 'answer') return bad ?? EXIT.ERROR;
-    const rawDoc = a.body?.doc ?? a.body;
+    const rawDoc = a.body && 'doc' in a.body ? a.body.doc : null;
     if (rawDoc && typeof rawDoc === 'object') {
       docs.push({ id: singleId, doc: rawDoc as Record<string, any> });
     }
@@ -653,11 +657,11 @@ async function cmdNormalizeReport(base: URL, args: Args): Promise<number> {
     for (const row of rows) {
       if (typeof row?.id !== 'string' || !row.id) continue;
       const a = await call(base, 'GET', `/api/docs/${encodeURIComponent(row.id)}`, { timeoutMs: TIMEOUT_GET_MS });
-      if (a.kind !== 'answer' || !a.body || a.body.ok === false) {
+      if (a.kind !== 'answer' || a.status < 200 || a.status >= 300 || !a.body || a.body.ok === false) {
         docsSkipped += 1;
         continue;
       }
-      const rawDoc = a.body.doc ?? a.body;
+      const rawDoc = 'doc' in a.body ? a.body.doc : null;
       if (!rawDoc || typeof rawDoc !== 'object') {
         docsSkipped += 1;
         continue;
@@ -683,17 +687,24 @@ async function cmdNormalizeReport(base: URL, args: Args): Promise<number> {
 
   for (const { id, doc } of docs) {
     for (const { name, runtime } of runtimes) {
-      const normalized = normalizeDocumentaryVoiceoverAudio(doc as Parameters<typeof normalizeDocumentaryVoiceoverAudio>[0], { runtime });
-      const ops = diffLeaves(doc, normalized as Record<string, any>);
+      let ops: ReturnType<typeof diffLeaves>;
+      try {
+        const normalized = normalizeDocumentaryVoiceoverAudio(doc as Parameters<typeof normalizeDocumentaryVoiceoverAudio>[0], { runtime });
+        ops = diffLeaves(doc, normalized as Record<string, any>);
+      } catch {
+        docsSkipped += 1;
+        continue;
+      }
       if (ops.length) docsWithDiffs.add(id);
       for (const op of ops) {
         const pattern = collapseNormalizePath(op.p);
         const prevVal = op.pv;
         const cls = classifyNormalizeOp(op.p, prevVal);
-        let stat = byPattern.get(pattern);
+        const statKey = `${cls}\0${pattern}`;
+        let stat = byPattern.get(statKey);
         if (!stat) {
           stat = { pattern, cls, total: 0, local: 0, remote: 0, examples: [] };
-          byPattern.set(pattern, stat);
+          byPattern.set(statKey, stat);
         }
         stat.total += 1;
         stat[name] += 1;

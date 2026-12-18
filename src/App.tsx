@@ -191,7 +191,7 @@ import {
 } from './utils/smartParsers';
 import { nextClipNumber, newClipId } from './sync/core/clipNumbers';
 import { clientBuild, setMinTag, srcFor, stampDoc, stampForSave, tagUntagged } from './sync/provenance';
-import { nextDocTagVer, noteDocReplaced, noteRawServerDoc, rawServerDoc, setShadowCanPost, shadowObserve } from './sync/shadow';
+import { nextDocTagVer, noteDocReplaced, noteRawServerDoc, rawServerDoc, setShadowCanPost, shadowActive, shadowObserve } from './sync/shadow';
 import { putWithRetry } from './sync/putRetry';
 import {
   STAGE1_PASO2_SOURCE_KEY,
@@ -4461,6 +4461,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     prevActiveDocRef.current = found ?? null;
     // P2.2a / P5 (§4.2): tags only the containers that carry none yet (full tags: ver, view, work, docTag)
     if (found) {
+      // sync.clientOps 'off' (the server said so): back to the P2 tags only
+      if (!shadowActive()) return tagUntagged(found);
       return tagUntagged(found, {
         ver: nextDocTagVer(found.id),
         now: Date.now(),

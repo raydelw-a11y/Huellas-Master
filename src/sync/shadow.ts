@@ -19,6 +19,7 @@ const docTagVersions = new Map<string, number>();
 
 export function noteRawServerDoc(raw: unknown): void {
   try {
+    if (!shadowActive()) return;
     if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return;
     const obj = raw as Record<string, unknown>;
     if (typeof obj.id !== 'string' || typeof obj.rev !== 'number' || !Number.isFinite(obj.rev)) {
@@ -257,6 +258,48 @@ const FLUSH_DELAY_MS = 5_000;
 const DEFAULT_ENDPOINT = '/api/docs/shadow-report';
 const MAX_BODY_CHARS = 200_000;
 const KEEPALIVE_MAX_CHARS = 60_000;
+const DRAIN_CHUNK = 20;
+const MAX_STR = 200;
+const MAX_PATH = 6;
+const MAX_DIAG_ITEMS = 50;
+
+/** UTF-8 bytes (the keepalive limit counts bytes); falls back to a safe upper bound. */
+function byteLength(s: string): number {
+  try {
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(s).byteLength;
+  } catch {
+    /* fall through */
+  }
+  return s.length * 3;
+}
+
+function okSegment(seg: unknown): boolean {
+  if (typeof seg === 'string') return seg.length <= MAX_STR;
+  if (!seg || typeof seg !== 'object') return false;
+  for (const v of Object.values(seg as Record<string, unknown>)) {
+    if (typeof v === 'string' && v.length > MAX_STR) return false;
+  }
+  return true;
+}
+
+/** Keeps a report inside the server's caps, so one odd value never gets a whole batch refused. */
+function sanitizeReport(r: ShadowReport): ShadowReport {
+  const cut = (s: string) => (s.length > MAX_STR ? s.slice(0, MAX_STR) : s);
+  r.docId = cut(r.docId);
+  r.src = cut(r.src);
+  if (r.eventType !== undefined) r.eventType = cut(r.eventType);
+  r.diag.untaggedArrays = r.diag.untaggedArrays.slice(0, MAX_DIAG_ITEMS).map(cut);
+  r.diag.deepCopies = r.diag.deepCopies.slice(0, MAX_DIAG_ITEMS).map(cut);
+  if (r.closureLagRevs !== undefined && !Number.isFinite(r.closureLagRevs)) delete r.closureLagRevs;
+  if (r.closureStaleMs !== undefined && !Number.isFinite(r.closureStaleMs)) delete r.closureStaleMs;
+  for (const g of r.groups) {
+    g.src = cut(g.src);
+    const kept = g.ops.filter((o) => o.path.length >= 1 && o.path.length <= MAX_PATH && o.path.every(okSegment));
+    if (kept.length !== g.ops.length) g.truncated = true;
+    g.ops = kept;
+  }
+  return r;
+}
 
 function detectUserAgent(rawUa: string): {
   ua: 'chrome' | 'safari' | 'firefox' | 'other';
@@ -281,11 +324,11 @@ function normalizeFrame(line: string): string {
   if (parenMatch) {
     cleaned = parenMatch[1];
   } else {
-    const atIdx = cleaned.indexOf('@');
-    if (atIdx >= 0) {
-      cleaned = cleaned.slice(atIdx + 1);
-    } else if (cleaned.startsWith('at ')) {
+    if (cleaned.startsWith('at ')) {
       cleaned = cleaned.slice(3);
+    } else {
+      const atIdx = cleaned.indexOf('@');
+      if (atIdx >= 0) cleaned = cleaned.slice(atIdx + 1);
     }
   }
   return cleaned.trim().slice(0, 200);
@@ -348,7 +391,7 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
   const reqIdle =
     opts.requestIdleCallback ??
     (opts.setTimeout === undefined && typeof gIdle.requestIdleCallback === 'function'
-      ? (cb: () => void) => gIdle.requestIdleCallback!(cb)
+      ? (cb: () => void) => (gIdle.requestIdleCallback as (c: () => void, o?: { timeout: number }) => unknown)(cb, { timeout: 2000 })
       : undefined);
   const cancelIdle =
     opts.cancelIdleCallback ??
@@ -360,7 +403,7 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
   const getBuild = toGetter(opts.build, clientBuild);
   const getTab = toGetter(opts.tab, tabId);
   // post-level lineage is informative only; each report carries its copy's stamp (never create a lineage here)
-  const lineage = typeof opts.lin === 'function' ? opts.lin() : (opts.lin ?? '');
+  const getLin = toGetter(opts.lin, () => '');
   const endpoint = opts.endpoint ?? DEFAULT_ENDPOINT;
 
   const rawUa =
@@ -379,6 +422,7 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
   const rateTimestamps: number[] = [];
 
   let drainScheduled = false;
+  let flushing = false;
   let drainIdleHandle: unknown = null;
   let drainTimerHandle: unknown = null;
   let flushTimerHandle: unknown = null;
@@ -522,26 +566,31 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
     return report;
   }
 
-  function drainPending(): void {
+  /** `all`: an explicit or timed flush empties the queue; an idle drain takes DRAIN_CHUNK items per turn. */
+  function drainPending(all = false): void {
     clearDrainSchedule();
     if (stopped) {
       pending.length = 0;
       return;
     }
-    const items = pending.splice(0, pending.length);
+    if (!safeCanPost()) {
+      pending.length = 0;
+      return;
+    }
+    const items = pending.splice(0, all ? pending.length : DRAIN_CHUNK);
     for (const item of items) {
       if (stopped) return;
       try {
-        const report = buildReport(item);
         if (!allowRate(item.now)) {
           dropped += 1;
           continue;
         }
-        outbox.push(report);
+        outbox.push(sanitizeReport(buildReport(item)));
       } catch {
         // Observation only: skip failing item.
       }
     }
+    if (pending.length > 0 && !stopped) scheduleDrain();
   }
 
   function drain(): void {
@@ -559,12 +608,23 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
   }
 
   async function flush(): Promise<void> {
+    if (flushing) return;
+    flushing = true;
+    try {
+      await flushInner();
+    } finally {
+      flushing = false;
+      if (!stopped && outbox.length > 0) scheduleFlush();
+    }
+  }
+
+  async function flushInner(): Promise<void> {
     try {
       clearFlushTimer();
-      drainPending();
+      drainPending(true);
       if (stopped || outbox.length === 0) return;
 
-      if (!canPostFn() || !fetchFn) {
+      if (!safeCanPost() || !fetchFn) {
         // Drop queued reports when posting is disabled to bound memory.
         outbox.length = 0;
         return;
@@ -576,7 +636,7 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
           v: 1,
           build: getBuild(),
           tab: getTab(),
-          lin: lineage,
+          lin: getLin(),
           ua: uaInfo.ua,
           mobile: uaInfo.mobile,
           reports: batch,
@@ -593,12 +653,12 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
         }
 
         let body = JSON.stringify(payload);
-        if (body.length > MAX_BODY_CHARS && batch.length > 1) {
+        while (byteLength(body) > MAX_BODY_CHARS && batch.length > 1) {
           // too big for one post: send the first half now, the rest in the next round
           outbox.unshift(...batch.splice(Math.ceil(batch.length / 2)));
           body = JSON.stringify(payload);
         }
-        if (body.length > MAX_BODY_CHARS) {
+        if (byteLength(body) > MAX_BODY_CHARS) {
           for (const r of batch) {
             for (const g of r.groups) {
               if (g.ops.length > 20) {
@@ -608,8 +668,9 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
             }
           }
           body = JSON.stringify(payload);
-          if (body.length > MAX_BODY_CHARS) {
-            dropped += batch.length;
+          if (byteLength(body) > MAX_BODY_CHARS) {
+            dropped += batch.length + (payload.dropped ?? 0);
+            if (payload.probe) probeSent = false;
             continue;
           }
         }
@@ -619,7 +680,7 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
             headers: { 'Content-Type': 'application/json' },
             body,
             // keepalive bodies are limited to 64 KB: only small posts use it
-            ...(body.length < KEEPALIVE_MAX_CHARS ? { keepalive: true } : {}),
+            ...(byteLength(body) < KEEPALIVE_MAX_CHARS ? { keepalive: true } : {}),
           });
 
           if (res && res.ok) {
@@ -642,9 +703,17 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
     }
   }
 
+  function safeCanPost(): boolean {
+    try {
+      return !!canPostFn();
+    } catch {
+      return false;
+    }
+  }
+
   function observe(call: ShadowCall): void {
     try {
-      if (stopped) return;
+      if (stopped || !safeCanPost()) return;
       if (pending.length >= MAX_PENDING_QUEUE) {
         dropped += 1;
         return;
@@ -698,6 +767,19 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
 // --- Default singleton ---
 
 const defaultShadowClient = createShadowClient();
+
+/** False once the server answered clientOps 'off': the page stops collecting (raw copies, full tags). */
+export function shadowActive(): boolean {
+  try {
+    if (defaultShadowClient.isStopped()) {
+      rawServerDocs.clear();
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function setShadowCanPost(fn: () => boolean): void {
   try {

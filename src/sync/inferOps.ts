@@ -162,12 +162,15 @@ function findMatchingClipSlot(
     const exact = slots.find((s) => s.value.clipNumber === num && s.value.id === id);
     if (exact) return exact;
   }
+  // same number but another id is another clip (a new one in the place of an old one), never a match
+  const otherId = (s: ElementSlot) =>
+    id !== undefined && typeof s.value.id === 'string' && s.value.id.length > 0 && s.value.id !== id;
   if (fallbackKey !== undefined) {
     const byK = byKey.get(fallbackKey);
-    if (byK) return byK;
+    if (byK && !otherId(byK)) return byK;
   }
   if (typeof num === 'number') {
-    return slots.find((s) => s.value.clipNumber === num);
+    return slots.find((s) => s.value.clipNumber === num && !otherId(s));
   }
   return undefined;
 }
@@ -524,7 +527,7 @@ export function inferOps(
           if (prev === UNKNOWN) diag.unknownPrev++;
           ops.push({
             op: 'remove',
-            path: [field, s.seg],
+            path: [field, field === CLIPS_FIELD ? buildClipSelector(s) : s.seg],
             prev,
             srcRev: oldestTag?.rev ?? null,
           });

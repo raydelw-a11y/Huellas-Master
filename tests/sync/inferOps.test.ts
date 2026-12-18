@@ -636,3 +636,15 @@ describe('inferOps — mass removal suppression & stand-in drop', () => {
     assert.deepEqual(res.groups, []);
   });
 });
+
+describe('inferOps — review fixes (P5)', () => {
+  it('a new untagged clip with the number of an existing one but another id is an insert, never a match', () => {
+    const doc = tagDoc(makeDoc({ rev: 4 }), 4, 4_000);
+    // clip 2 is replaced by a brand-new clip that took its number (fresh object, no tag, another id)
+    const patch = { clips: [doc.clips[0], { id: 'c9', clipNumber: 2, imagePrompt: 'img-new', videoPrompt: 'v9' }] };
+    const res = inferOps(patch, { targetDocId: doc.id, workingDoc: doc, closureDoc: doc, now: 4_100 });
+    const ops = flattenOps(res.groups).map((f) => f.op);
+    assert.ok(ops.some((o) => o.op === 'insert'), `expected an insert, got ${JSON.stringify(ops.map((o) => o.op))}`);
+    assert.ok(!ops.some((o) => o.op === 'set'), 'no set ops onto the old clip c2');
+  });
+});

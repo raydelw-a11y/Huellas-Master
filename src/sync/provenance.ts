@@ -76,18 +76,34 @@ export function tagUntagged<T>(doc: T, full?: FullTagOptions): T {
     return doc;
   }
 
+  try {
+    return tagFull(doc, d as Record<string, unknown> & { id: string; rev: number }, full);
+  } catch {
+    // P5 is observation only: a failure here falls back to the P2 tags (never raised, never replaced)
+    return tagUntagged(doc);
+  }
+}
+
+function tagFull<T>(doc: T, d: Record<string, unknown> & { id: string; rev: number }, full: FullTagOptions): T {
   const rawMatch = !!full.raw && full.raw.rev === d.rev && isObj(full.raw.doc);
   const rawDoc = rawMatch ? full.raw!.doc : undefined;
-  const docTag: SrcTag = {
-    docId: d.id,
-    rev: d.rev,
-    ver: full.ver,
-    view: shallowFreeze(d),
-    work: rawDoc,
-    at: full.now,
-  };
-  docTag.docTag = docTag;
-  setTag(d, docTag);
+  // a doc already tagged keeps its tag: its children reuse it instead of a phantom one
+  const existing = tagOf(d);
+  let docTag: SrcTag;
+  if (existing) {
+    docTag = existing;
+  } else {
+    docTag = {
+      docId: d.id,
+      rev: d.rev,
+      ver: full.ver,
+      view: shallowFreeze(d),
+      work: rawDoc,
+      at: full.now,
+    };
+    docTag.docTag = docTag;
+    setTag(d, docTag);
+  }
 
   for (const k of TAGGED_MAPS) {
     const map = d[k];
@@ -108,6 +124,7 @@ export function tagUntagged<T>(doc: T, full?: FullTagOptions): T {
   for (const k of ['clips', ...KEYED_FIELDS]) {
     const arr = d[k];
     if (!Array.isArray(arr)) continue;
+    if (tagOf(arr) && arr.every((el) => !isObj(el) || tagOf(el))) continue;
     const rawArr = rawDoc && Array.isArray(rawDoc[k]) ? rawDoc[k] : undefined;
     if (!tagOf(arr)) {
       setTag(arr, {
@@ -450,11 +467,10 @@ export function retagLikeServer(merged: Record<string, unknown>, server: Record<
   const docId = String(merged?.id || '');
   if (typeof rev !== 'number' || !docId || server?.id !== docId) return;
   // Preserve full SrcTag from server container/element when present for this rev.
+  // the server container's own full tag when it has one for this rev; never the doc-level tag (its view is the doc)
   const pickTag = (candidate: unknown): SrcTag => {
     const ct = tagOf(candidate);
     if (ct && ct.docId === docId && ct.rev === rev && ct.ver !== undefined) return ct;
-    const st = tagOf(server);
-    if (st && st.docId === docId && st.rev === rev && st.ver !== undefined) return st;
     return { docId, rev };
   };
   for (const k of TAGGED_MAPS) {
@@ -465,13 +481,19 @@ export function retagLikeServer(merged: Record<string, unknown>, server: Record<
     const arr = merged[k];
     const sarr = server[k];
     if (!Array.isArray(arr) || !Array.isArray(sarr)) continue;
-    if (sameJson(arr, sarr)) forceTag(arr, pickTag(sarr));
     const byId = new Map<string, unknown>();
     for (const el of sarr) if (isObj(el) && typeof el.id === 'string') byId.set(el.id, el);
+    let allInOrder = arr.length === sarr.length;
     arr.forEach((el, i) => {
-      if (!isObj(el)) return;
+      if (!isObj(el)) {
+        if (el !== sarr[i]) allInOrder = false;
+        return;
+      }
       const twin = typeof el.id === 'string' ? byId.get(el.id) : sarr[i];
-      if (twin !== undefined && sameJson(el, twin)) forceTag(el, pickTag(twin));
+      const same = twin !== undefined && sameJson(el, twin);
+      if (same) forceTag(el, pickTag(twin));
+      if (!same || twin !== sarr[i]) allInOrder = false;
     });
+    if (allInOrder) forceTag(arr, pickTag(sarr));
   }
 }

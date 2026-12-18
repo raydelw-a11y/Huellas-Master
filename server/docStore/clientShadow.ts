@@ -16,11 +16,24 @@ export const SHADOW_LIMITS = {
   stringLen: 200,
   frames: 8,
   pathLen: 6,
+  diagArrays: 50,
 } as const;
 
 const AUTO_OVER_USER_WINDOW_MS = 24 * 3600 * 1000;
 const AUTO_LOOP_WINDOW_MS = 10 * 60 * 1000;
 const AUTO_LOOP_MAX_KEYS = 10_000;
+const AUTO_LOOP_MAX_ENTRIES_PER_KEY = 64;
+const MAX_SITES_PER_DAY = 2_000;
+const MAX_FIELDS_PER_SITE = 50;
+const OVERFLOW_KEY = '(otros)';
+
+/** Count map increment safe against inherited keys (toString, __proto__…), with a cap on distinct keys. */
+function incMap(map: Record<string, number>, key: string, maxKeys = MAX_FIELDS_PER_SITE): void {
+  if (key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+  const has = Object.prototype.hasOwnProperty.call(map, key);
+  const k = has || Object.keys(map).length < maxKeys ? key : OVERFLOW_KEY;
+  map[k] = (Object.prototype.hasOwnProperty.call(map, k) ? map[k] : 0) + 1;
+}
 const MAX_BUILDS_PER_SITE = 50;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -391,9 +404,9 @@ export function validateShadowPost(
       if (!isNonNegNum(r.diag.massRemovalSuppressed)) {
         return { ok: false, error: `reports[${i}].diag.massRemovalSuppressed invalid` };
       }
-      const untaggedArrays = validateStringArray(r.diag.untaggedArrays);
+      const untaggedArrays = validateStringArray(r.diag.untaggedArrays, SHADOW_LIMITS.diagArrays);
       if (!untaggedArrays) return { ok: false, error: `reports[${i}].diag.untaggedArrays invalid` };
-      const deepCopies = validateStringArray(r.diag.deepCopies);
+      const deepCopies = validateStringArray(r.diag.deepCopies, SHADOW_LIMITS.diagArrays);
       if (!deepCopies) return { ok: false, error: `reports[${i}].diag.deepCopies invalid` };
 
       if (!Array.isArray(r.groups) || r.groups.length > SHADOW_LIMITS.groups) {
@@ -530,6 +543,7 @@ export class AutoLoopTracker {
       const last = list.length > 0 ? list[list.length - 1] : null;
       if (!last || last.hash !== valueHash) {
         list.push({ hash: valueHash, lin, at: nowMs });
+        if (list.length > AUTO_LOOP_MAX_ENTRIES_PER_KEY) list = list.slice(list.length - AUTO_LOOP_MAX_ENTRIES_PER_KEY);
       }
 
       if (list.length > 0) {
@@ -540,6 +554,11 @@ export class AutoLoopTracker {
 
       if (this.buckets.size > AUTO_LOOP_MAX_KEYS) {
         this.pruneStale(cutoff);
+        // still too many live keys: drop the oldest-inserted ones (a Map iterates in insertion order)
+        for (const k of this.buckets.keys()) {
+          if (this.buckets.size <= AUTO_LOOP_MAX_KEYS) break;
+          this.buckets.delete(k);
+        }
       }
 
       const changes = list.length - 1;
@@ -633,13 +652,14 @@ export function dryRunReport(
 
         let opAutoOverUser = false;
         let opAutoLoop = false;
-        if (isAuto) {
+        if (isAuto && stored) {
           const entries = docSource.entries(report.docId, o.path);
           if (entries.length > 0) {
             const last = entries[entries.length - 1];
             const ageMs = nowMs - last.at;
             const ownTab = !!postTab && typeof last.lin === 'string' && last.lin.startsWith(`${postTab}.`);
-            if (last.src === 'user' && !ownTab && ageMs >= 0 && ageMs < AUTO_OVER_USER_WINDOW_MS) {
+            // an op that only re-sends the stored value undoes nothing; a just-committed entry (age < 0) counts
+            if (last.src === 'user' && !ownTab && !opAlreadyEqual && ageMs < AUTO_OVER_USER_WINDOW_MS) {
               opAutoOverUser = true;
             }
           }
@@ -797,10 +817,12 @@ export class ClientShadowStore {
         if (dryRun.unknownDoc) summary.unknownDocs += 1;
 
         const key = `${report.site.label}|${report.site.hash}`;
-        let agg = summary.sites[key];
+        const knownSite = Object.prototype.hasOwnProperty.call(summary.sites, key);
+        const siteKey = knownSite || Object.keys(summary.sites).length < MAX_SITES_PER_DAY ? key : OVERFLOW_KEY;
+        let agg = Object.prototype.hasOwnProperty.call(summary.sites, siteKey) ? summary.sites[siteKey] : undefined;
         if (!agg) {
-          agg = newSiteAggregate(key, report.site.label, report.site.hash, report.site.frames);
-          summary.sites[key] = agg;
+          agg = newSiteAggregate(siteKey, report.site.label, report.site.hash, report.site.frames);
+          summary.sites[siteKey] = agg;
         }
 
         agg.calls += 1;
@@ -811,7 +833,7 @@ export class ClientShadowStore {
         }
 
         if (report.drop) {
-          agg.drops[report.drop] = (agg.drops[report.drop] ?? 0) + 1;
+          incMap(agg.drops, report.drop);
         }
         if (typeof report.closureStaleMs === 'number' && report.closureStaleMs > agg.closureStaleMsMax) {
           agg.closureStaleMsMax = report.closureStaleMs;
@@ -823,13 +845,13 @@ export class ClientShadowStore {
         agg.untaggedArrays += report.diag.untaggedArrays.length;
         for (let ui = 0; ui < report.diag.untaggedArrays.length; ui++) {
           const f = report.diag.untaggedArrays[ui];
-          agg.untaggedArrayFields[f] = (agg.untaggedArrayFields[f] ?? 0) + 1;
+          incMap(agg.untaggedArrayFields, f);
         }
 
         agg.deepCopies += report.diag.deepCopies.length;
         for (let di = 0; di < report.diag.deepCopies.length; di++) {
           const f = report.diag.deepCopies[di];
-          agg.deepCopyFields[f] = (agg.deepCopyFields[f] ?? 0) + 1;
+          incMap(agg.deepCopyFields, f);
         }
 
         agg.massRemovalSuppressed += report.diag.massRemovalSuppressed;
@@ -877,6 +899,8 @@ export class ClientShadowStore {
       this.lastFlushAt = this.now();
       return true;
     } catch {
+      // back off for one interval: a failing disk is not retried on every report
+      if (this.current) this.lastFlushAt = this.now();
       return false;
     }
   }
@@ -981,7 +1005,14 @@ export class ClientShadowStore {
       if (!isRecord(parsed) || parsed.v !== 1 || parsed.day !== day || !isRecord(parsed.sites)) {
         return null;
       }
-      return parsed as unknown as DayShadowSummary;
+      const num = (v: unknown) => (isFiniteNum(v) ? v : 0);
+      return {
+        ...(parsed as unknown as DayShadowSummary),
+        reports: num(parsed.reports),
+        unknownDocs: num(parsed.unknownDocs),
+        droppedFromClient: num(parsed.droppedFromClient),
+        probes: isRecord(parsed.probes) ? (parsed.probes as DayShadowSummary['probes']) : {},
+      };
     } catch {
       return null;
     }

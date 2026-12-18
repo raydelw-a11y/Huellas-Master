@@ -613,3 +613,26 @@ test('persistence writes JSONL with dayCapBytes, throttles sites JSON by 60s, fl
   assert.equal(prevDay.reports, 13);
   assert.equal(reloadedStore.getDaySummary('2026-12-17'), null);
 });
+
+test('P5 review: inherited key names never corrupt the per-site counters', (t) => {
+  const storeDir = makeTempDir(t);
+  const nowMs = Date.UTC(2026, 11, 18, 12, 0, 0);
+  const store = new ClientShadowStore({ storeDir, docSource: createDocSource({}, {}), now: () => nowMs });
+  const v = validateShadowPost(
+    makeValidPost({
+      reports: [
+        makeReport({
+          site: { label: 'odd', hash: 'h1', frames: [] },
+          diag: { carried: 0, unknownPrev: 0, untaggedArrays: ['toString', '__proto__'], deepCopies: ['constructor'], massRemovalSuppressed: 0 },
+        }),
+      ],
+    }),
+  );
+  assert.equal(v.ok, true);
+  if (!v.ok) return;
+  store.ingest(v.post);
+  const site = store.getDaySummary()!.sites['odd|h1'];
+  assert.equal(site.untaggedArrayFields.toString, 1);
+  assert.equal(Object.getPrototypeOf(site.untaggedArrayFields), Object.prototype, 'the prototype is untouched');
+  assert.equal(site.deepCopyFields.constructor === 1 || site.deepCopyFields.constructor === Object, true);
+});
