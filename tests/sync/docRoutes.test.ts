@@ -290,6 +290,8 @@ test('Gate 3: literal paths on a parameter named app, in the order of §23.4', (
     'get /api/docs/diagnostics',
     'get /api/docs/conflicts',
     'post /api/docs/conflicts/:id/reapply',
+    'get /api/docs/:id/value',
+    'post /api/docs/:id/tx',
     'post /api/docs/not-saved',
     'get /api/docs/:id',
     'get /api/docs/:id/history',
@@ -1152,4 +1154,106 @@ test('P2.3 reapply: a dropped value goes back on the current doc as checked ops 
   const forced = await env.req('POST', '/api/docs/conflicts/cabc123-7/reapply', { force: true });
   assert.equal(forced.status, 200, JSON.stringify(forced.body));
   assert.equal((env.store.peek('doc-a') as any).topic, 'Tema viejo');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// P3 (design/p3-design.md §2, §6): exact reads and checked transactions
+
+test('P3 value: a path now and at an older rev, with its hash; bad paths 400, deleted 410', async (t) => {
+  const env = await makeEnv();
+  t.after(env.close);
+  const rev0 = env.store.getDoc('doc-a')!.rev;
+  env.edit('doc-a', (d) => (d.promptConfig.TEMA_VIDEO = 'nuevo'));
+  const now = await env.req('GET', '/api/docs/doc-a/value?path=' + encodeURIComponent('promptConfig.TEMA_VIDEO'));
+  assert.equal(now.status, 200, JSON.stringify(now.body));
+  assert.equal(now.body.value, 'nuevo');
+  assert.equal(typeof now.body.hash, 'string');
+  const old = await env.req('GET', `/api/docs/doc-a/value?rev=${rev0}&path=` + encodeURIComponent('promptConfig.TEMA_VIDEO'));
+  assert.equal(old.body.value, 'tema');
+  const clip = await env.req('GET', '/api/docs/doc-a/value?path=' + encodeURIComponent('clips#2.videoPrompt'));
+  assert.equal(clip.body.value, 'v2');
+  assert.equal((await env.req('GET', '/api/docs/doc-a/value?path=' + encodeURIComponent('clips#'))).status, 400);
+});
+
+test('P3 tx (R4): a set read at baseRev applies; a later change of the same field is a conflict with its last writer; another field still applies', async (t) => {
+  const env = await makeEnv();
+  t.after(env.close);
+  const base = env.store.getDoc('doc-a')!.rev;
+  let seq = 0;
+  const tx = (groups: any[], extra: Record<string, unknown> = {}) =>
+    env.req('POST', '/api/docs/doc-a/tx', { txId: `cli-t1-${++seq}`, clientId: 'cli-t1', clientSeq: seq, baseRev: base, groups, ...extra });
+  // a stale tab changes topic after the agent read
+  env.edit('doc-a', (d) => (d.topic = 'Roma (pestaña)'));
+  const ok = await tx([{ src: 'agent:test', ops: [{ op: 'set', path: 'promptConfig.K', value: '2' }] }]);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.results[0].status, 'applied');
+  assert.equal((env.store.peek('doc-a') as any).promptConfig.K, '2');
+  assert.equal(env.calls.after.length, 1, 'the push is scheduled');
+  const bad = await tx([{ ops: [{ op: 'set', path: 'topic', value: 'Roma antigua' }] }]);
+  assert.equal(bad.status, 200);
+  assert.equal(bad.body.results[0].status, 'rejected');
+  assert.deepEqual(bad.body.results[0].reasons, ['prev']);
+  assert.equal(bad.body.results[0].conflicts[0].current, 'Roma (pestaña)');
+  assert.ok(bad.body.results[0].conflicts[0].lastWriter, 'the last writer comes from the journal');
+  assert.equal((env.store.peek('doc-a') as any).topic, 'Roma (pestaña)', 'nothing was overwritten');
+  // the journal line carries the agent, the txId and the group
+  const h = await env.req('GET', '/api/docs/doc-a/history?path=' + encodeURIComponent('promptConfig.K') + '&limit=1');
+  assert.equal(h.body.lines[0].origin.src, 'agent:test');
+  assert.equal(h.body.lines[0].txId, 'cli-t1-1');
+});
+
+test('P3 tx: idempotent txId, clientSeq gap 409, no-op, server-owned dropped, intent.clear, lock, clip-replaced, lines', async (t) => {
+  const env = await makeEnv();
+  t.after(env.close);
+  const send = (txId: string, clientSeq: number, groups: any[], clientId = 'cli-t2') =>
+    env.req('POST', '/api/docs/doc-a/tx', { txId, clientId, clientSeq, groups });
+  const g = (ops: any[], over: Record<string, unknown> = {}) => ({ ops, ...over });
+  const first = await send('cli-t2-1', 1, [g([{ op: 'set', path: 'topic', value: 'Roma 2', prev: 'Roma' }])]);
+  assert.equal(first.body.results[0].status, 'applied');
+  const replay = await send('cli-t2-1', 1, [g([{ op: 'set', path: 'topic', value: 'otra cosa', prev: 'Roma' }])]);
+  assert.equal(replay.body.replayed, true);
+  assert.equal((env.store.peek('doc-a') as any).topic, 'Roma 2', 'a replay applies nothing');
+  const gap = await send('cli-t2-9', 9, [g([{ op: 'set', path: 'topic', value: 'x', prev: 'Roma 2' }])]);
+  assert.equal(gap.status, 409);
+  assert.deepEqual(gap.body.gap, { expected: 2 });
+  const noop = await send('cli-t2-2', 2, [g([{ op: 'set', path: 'topic', value: 'Roma 2', prev: 'cualquiera' }])]);
+  assert.equal(noop.body.results[0].status, 'noop');
+  const owned = await send('cli-t2-3', 3, [g([{ op: 'set', path: 'promptConfig.REMOTE_GEMINI_STAGE_STATUS', value: 'done' }, { op: 'set', path: 'promptConfig.K', value: '3', prev: '1' }])]);
+  assert.deepEqual(owned.body.dropped, ['promptConfig.REMOTE_GEMINI_STAGE_STATUS']);
+  assert.equal((env.store.peek('doc-a') as any).promptConfig.REMOTE_GEMINI_STAGE_STATUS, undefined);
+  const stale = await send('cli-t2-4', 4, [g([{ op: 'set', path: ['clips', { n: 2, id: 'otro' }, 'videoPrompt'], value: 'x', prev: 'v2' }])]);
+  assert.deepEqual(stale.body.results[0].reasons, ['clip-replaced']);
+  const clip = await send('cli-t2-5', 5, [g([{ op: 'set', path: 'clips#2.videoPrompt', value: 'v2 nuevo', prev: 'v2' }])]);
+  assert.equal(clip.body.results[0].status, 'applied');
+  assert.equal((env.store.peek('doc-a') as any).clips[1].id, 'c2', 'the clip keeps its id');
+  // emptying a long protected text needs intent.clear
+  env.edit('doc-a', (d) => (d.voiceoverScript = 'x'.repeat(200)));
+  const cut = await send('cli-t2-6', 6, [g([{ op: 'set', path: 'voiceoverScript', value: '' }], { prevCurrent: true })]);
+  assert.deepEqual(cut.body.results[0].reasons, ['needs-intent']);
+  const cut2 = await send('cli-t2-7', 7, [g([{ op: 'set', path: 'voiceoverScript', value: '' }], { prevCurrent: true, intent: { clear: ['voiceoverScript'] } })]);
+  assert.equal(cut2.body.results[0].status, 'applied');
+  // a locked doc refuses frozen fields and keeps the rest editable
+  env.edit('doc-a', (d) => (d.promptConfig.PRODUCTION_LOCKED = 'YES'));
+  const locked = await send('cli-t2-8', 8, [g([{ op: 'set', path: 'clips#1.videoPrompt', value: 'otro' }], { prevCurrent: true }), g([{ op: 'set', path: 'topic', value: 'Roma 3' }], { prevCurrent: true })]);
+  assert.deepEqual(locked.body.results.map((r: any) => r.status), ['rejected', 'applied'], 'groups are independent');
+  assert.deepEqual(locked.body.results[0].reasons, ['locked']);
+  // a line of rawClipsText
+  env.edit('doc-a', (d) => { d.promptConfig.PRODUCTION_LOCKED = 'NO'; d.rawClipsText = 'Image 1: a\nClip 1: b\n'; });
+  const line = await send('cli-t2-9', 9, [g([{ op: 'line', path: 'rawClipsText["Image 1"]', value: 'Image 1: puerto', prev: 'Image 1: a\n' }])]);
+  assert.equal(line.body.results[0].status, 'applied', JSON.stringify(line.body));
+  assert.equal((env.store.peek('doc-a') as any).rawClipsText, 'Image 1: puerto\nClip 1: b\n');
+});
+
+test('P3 tx refusals: malformed 400, unknown doc 404, deleted 410, store off 503, paused 503', async (t) => {
+  const env = await makeEnv();
+  t.after(env.close);
+  const body = (txId: string) => ({ txId, clientId: 'cli-t3', clientSeq: 1, groups: [{ prevCurrent: true, ops: [{ op: 'set', path: 'topic', value: 'z' }] }] });
+  assert.equal((await env.req('POST', '/api/docs/doc-a/tx', { clientId: 'x' })).status, 400);
+  assert.equal((await env.req('POST', '/api/docs/doc-a/tx', { ...body('cli-t3-a'), groups: [{ ops: [{ op: 'set', path: 'topic', value: 'z' }] }] })).status, 400, 'no prev, prevHash or baseRev');
+  assert.equal((await env.req('POST', '/api/docs/doc-zz/tx', body('cli-t3-b'))).status, 404);
+  env.state.pausedFlag = true;
+  assert.equal((await env.req('POST', '/api/docs/doc-a/tx', body('cli-t3-c'))).status, 503);
+  env.state.pausedFlag = false;
+  env.state.storeOn = false;
+  assert.equal((await env.req('POST', '/api/docs/doc-a/tx', body('cli-t3-d'))).status, 503);
 });

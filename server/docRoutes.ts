@@ -37,6 +37,7 @@ import { type NotSavedRingEntry } from './docsFile';
 import { fmtBytes, renderConflictsView } from './docConflictsView';
 import type { ConflictEntry, ConflictQuery } from './docStore/conflictStore';
 import { reapplyOps } from './docStore/reapply';
+import { parseTxPath, planGroup, type TxGroupIn } from './docStore/tx';
 
 // Kept importable from here (tests and earlier callers).
 export { foreignLabel, tailLines } from './docConflictsView';
@@ -70,6 +71,8 @@ export interface DocRoutesStore {
     opts: { paths?: Path[]; dryRun?: boolean },
     ctx: CommitCtx
   ): { ops: LeafOp[]; result?: OpsCommitResult; inexactPaths: Path[] };
+  /** P3: the doc as it was at a rev (CLI --base-rev) */
+  docAtRev?(id: string, rev: number, opts?: { paths?: Path[] }): { doc: Doc | null; exact: boolean; inexactPaths: Path[]; beyondHorizon?: boolean };
   /** P2.3 reapply: checked ops on the current doc */
   commitDocOps?(id: string, ops: ReadonlyArray<LeafOp>, ctx: CommitCtx, opts: { mode: 'checked' | 'force'; mark?: 'restore' }): OpsCommitResult;
   proposeForeignImport(text: string, opts?: { mtimeMs?: number; docId?: string }): ForeignProposal;
@@ -438,6 +441,171 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       default:
         return fail(res, 500, 'internal', `Resultado inesperado: ${String(result.status)}`);
     }
+  }));
+
+  // ---- P3 (design/p3-design.md §2): exact reads and checked transactions for agents and the CLI ----
+  const txResults = new Map<string, { at: number; body: Record<string, unknown> }>();
+  const lastSeq = new Map<string, number>();
+  const TX_KEEP_MS = 14 * 86_400_000;
+  const forgetOldTx = () => {
+    const cut = now() - TX_KEEP_MS;
+    for (const [k, v] of txResults) if (v.at < cut) txResults.delete(k);
+    while (txResults.size > 20_000) txResults.delete(txResults.keys().next().value as string);
+  };
+  const lastWriterOf = (store: DocRoutesStore, id: string, p: Path) => {
+    try {
+      const line = store.historyScan(id, { path: p, limit: 1, maxScan: 5000 }).lines[0];
+      return line ? { origin: [line.origin.kind, line.origin.src || line.origin.actor].filter(Boolean).join(':'), at: line.at, rev: line.rev } : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // GET /api/docs/:id/value?path=<CLI syntax>[&rev=N] → {ok, rev, value, hash} (rev: the value at that rev)
+  app.get('/api/docs/:id/value', guarded('value', (req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    const id = String(req.params.id || '');
+    if (!validDocId(id)) return fail(res, 400, 'invalid-id', `Id de documental inválido: «${id}»`);
+    if (store.tombstones.has(id)) return fail(res, 410, 'deleted', MSG_DELETED);
+    if (store.isUnavailable(id)) return fail(res, 503, 'unavailable', MSG_UNAVAILABLE);
+    const got = store.getDoc(id);
+    if (!got) return fail(res, 404, 'not-found', MSG_NOT_FOUND);
+    let p: Path;
+    try {
+      p = parseTxPath(String(req.query.path ?? ''));
+    } catch (err) {
+      return fail(res, 400, 'invalid-path', messageOf(err));
+    }
+    if (req.query.rev !== undefined) {
+      const rev = parseRev(req.query.rev);
+      if (rev === null) return fail(res, 400, 'invalid-rev', 'rev debe ser un número entero.');
+      if (typeof store.docAtRev !== 'function') return fail(res, 503, 'unavailable', 'Leer una rev anterior no está disponible.');
+      let at;
+      try {
+        at = store.docAtRev(id, rev, { paths: [p] });
+      } catch (err) {
+        if (isTooMuchHistory(err)) return fail(res, 422, 'too-much-history', tooMuchMessage(err));
+        throw err;
+      }
+      if (at.beyondHorizon) return fail(res, 422, 'beyond-horizon', MSG_HORIZON);
+      const value = getLeafValue(at.doc as Record<string, unknown>, p);
+      res.json({ ok: true, docId: id, rev, path: formatPathArg(p), value, hash: hashValue(value), exact: at.exact });
+      return;
+    }
+    const value = getLeafValue(got.doc as Record<string, unknown>, p);
+    res.json({ ok: true, docId: id, rev: got.rev, path: formatPathArg(p), value, hash: hashValue(value) });
+  }));
+
+  // POST /api/docs/:id/tx (§2.5): {txId, clientId, clientSeq, baseRev?, groups:[{g, src, label, intent, force,
+  // prevCurrent, ops:[{op, path, value, prev | prevAbsent | prevHash}]}]} → 200 {ok, rev, results, dropped}
+  app.post('/api/docs/:id/tx', guarded('tx', (req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    if (typeof store.commitDocOps !== 'function') return fail(res, 503, 'unavailable', 'Las transacciones no están disponibles en este servidor.');
+    const id = String(req.params.id || '');
+    if (!validDocId(id)) return fail(res, 400, 'invalid-id', `Id de documental inválido: «${id}»`);
+    const body = bodyOf(req);
+    const txId = typeof body.txId === 'string' ? body.txId.trim() : '';
+    const clientId = typeof body.clientId === 'string' ? body.clientId.trim() : '';
+    const clientSeq = Number(body.clientSeq);
+    if (!/^[\w.:-]{4,120}$/.test(txId)) return fail(res, 400, 'invalid-tx', 'txId falta o no es válido.');
+    if (!/^[\w.:-]{2,80}$/.test(clientId) || !Number.isSafeInteger(clientSeq) || clientSeq < 1) {
+      return fail(res, 400, 'invalid-tx', 'clientId y clientSeq (entero desde 1) son obligatorios.');
+    }
+    const groups = Array.isArray(body.groups) ? (body.groups as TxGroupIn[]) : null;
+    if (!groups || !groups.length || groups.length > 50) return fail(res, 400, 'invalid-tx', 'groups: de 1 a 50 grupos.');
+    forgetOldTx();
+    const seen = txResults.get(`${id}|${txId}`);
+    if (seen) {
+      res.json({ ...seen.body, replayed: true });
+      return;
+    }
+    const expected = (lastSeq.get(clientId) ?? clientSeq - 1) + 1;
+    if (clientSeq > expected) return fail(res, 409, 'gap', `Falta la petición ${expected} de ${clientId}.`, { gap: { expected } });
+    if (store.tombstones.has(id)) return fail(res, 410, 'deleted', MSG_DELETED, { deleted: true });
+    if (store.isUnavailable(id)) return fail(res, 503, 'unavailable', MSG_UNAVAILABLE, { retryAfterMs: 5000 });
+    if (!store.peek(id)) return fail(res, 404, 'not-found', MSG_NOT_FOUND);
+    applyWritesFlag();
+    if (store.writesPaused || store.degraded) return fail(res, 503, 'paused', MSG_PAUSED, { retryAfterMs: 5000 });
+    const baseRev = body.baseRev === undefined ? null : parseRev(body.baseRev);
+    if (body.baseRev !== undefined && baseRev === null) return fail(res, 400, 'invalid-rev', 'baseRev debe ser un número entero.');
+    let baseDoc: { doc: Doc | null; exact: boolean; inexactPaths: Path[]; beyondHorizon?: boolean } | null = null;
+    const valueAtBase = (p: Path): { value: unknown } | null => {
+      if (baseRev === null || typeof store.docAtRev !== 'function') return null;
+      if (!baseDoc) baseDoc = store.docAtRev(id, baseRev);
+      if (!baseDoc || baseDoc.beyondHorizon || !baseDoc.doc) return null;
+      return { value: getLeafValue(baseDoc.doc as Record<string, unknown>, p) };
+    };
+    const origin = originFromCtx(currentRequestCtx(), 'agent');
+    const results: Array<Record<string, unknown>> = [];
+    const allDropped: string[] = [];
+    let applied = false;
+    for (let gi = 0; gi < groups.length; gi++) {
+      const group = groups[gi];
+      const g = typeof group?.g === 'string' && group.g ? group.g : `g${gi + 1}`;
+      const current = store.peek(id);
+      if (!current) return fail(res, 404, 'not-found', MSG_NOT_FOUND);
+      let plan;
+      try {
+        plan = planGroup(current as Record<string, unknown>, group, valueAtBase);
+      } catch (err) {
+        if (isTooMuchHistory(err)) return fail(res, 422, 'too-much-history', tooMuchMessage(err));
+        throw err;
+      }
+      if (plan.status === 'invalid') return fail(res, 400, 'invalid-op', `Grupo ${g}: ${plan.error}`, { results });
+      for (const d of plan.dropped) allDropped.push(formatPathArg(d));
+      if (plan.status === 'noop') {
+        results.push({ g, status: 'noop' });
+        continue;
+      }
+      if (plan.status === 'rejected') {
+        results.push({
+          g,
+          status: 'rejected',
+          reasons: plan.reasons,
+          conflicts: plan.conflicts.map((c) => ({
+            i: c.i,
+            path: formatPathArg(c.path),
+            current: compactValue(c.current),
+            currentHash: c.currentHash,
+            lastWriter: lastWriterOf(store, id, c.path),
+          })),
+        });
+        continue;
+      }
+      const src = typeof group.src === 'string' && /^[\w:.-]{1,60}$/.test(group.src) ? group.src : 'agent:cli';
+      const ctx: CommitCtx = {
+        origin: { ...origin, kind: 'agent', src: group.force ? `${src}+force` : src, lin: clientId, lseq: clientSeq },
+        txId,
+        g: [g],
+      };
+      let result: OpsCommitResult;
+      try {
+        result = store.commitDocOps(id, plan.ops, ctx, { mode: 'checked' });
+      } catch (err) {
+        if (isStoreUnavailable(err)) return fail(res, 503, 'not-saved', `${MSG_NOT_SAVED} (${messageOf(err)})`, { results });
+        throw err;
+      }
+      if (result.status === 'applied') {
+        applied = true;
+        afterDirectCommit(result, ctx);
+        results.push({ g, status: 'applied', rev: result.rev, ops: plan.ops.length });
+      } else if (result.status === 'noop') {
+        results.push({ g, status: 'noop' });
+      } else if (result.status === 'rejected') {
+        // changed between the plan and the commit (cannot happen synchronously; kept for safety)
+        results.push({ g, status: 'rejected', reasons: ['prev'], ...compactResult(result) });
+      } else if (result.status === 'deleted') {
+        return fail(res, 410, 'deleted', MSG_DELETED, { deleted: true, results });
+      } else {
+        return fail(res, 503, result.status === 'not-saved' ? 'not-saved' : 'unavailable', MSG_NOT_SAVED, { results, retryAfterMs: 5000 });
+      }
+    }
+    lastSeq.set(clientId, Math.max(clientSeq, lastSeq.get(clientId) ?? 0));
+    const reply = { ok: true, docId: id, rev: store.getDoc(id)?.rev, applied, results, ...(allDropped.length ? { dropped: allDropped } : {}) };
+    txResults.set(`${id}|${txId}`, { at: now(), body: reply });
+    res.json(reply);
   }));
 
   // POST /api/docs/not-saved (P2.2b): a tab reports a change it did not save (typed on the stand-in shown while the
