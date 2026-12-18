@@ -30068,6 +30068,20 @@ async function viralLangTranscript(
   return { segments, aligned: Boolean(cueAligner && cueAligner.matched() > 0), stale: track.stale, problem: '' };
 }
 
+/** A clip in the other language whose track was only in iCloud: waits (up to 10 min) until its words can be read. */
+async function waitForViralLangWords(body: any, cancelled: () => boolean = () => false): Promise<void> {
+  const until = Date.now() + 10 * 60 * 1000;
+  while (body?._langWordsPending && Date.now() < until && !cancelled()) {
+    await new Promise((r) => setTimeout(r, 5000));
+    await applyRealViralWords(body);
+  }
+  if (body?._langWordsPending && !cancelled()) {
+    delete body._langWordsPending;
+    const inName = viralLangOf(body?.lang) === 'en' ? 'en inglés' : 'en español';
+    throw new Error(`La pista ${inName} de la Etapa 11 sigue solo en iCloud: vuelve a guardar el clip en unos minutos (no se monta con los subtítulos de otro idioma).`);
+  }
+}
+
 // The words a clip is saved with are the Mac's own, read again from the final video's subtitles: the page's
 // copy can be an estimate (it spreads each sentence by length when it could not reach the Mac while the
 // documentary loaded), and a clip saved with it had its captions up to a second ahead of the voice.
@@ -30099,7 +30113,15 @@ async function applyRealViralWords(body: any): Promise<void> {
     // voice is the one the clip carries), and its pieces follow that track's sentences
     const clipLang = viralLangOf(body?.lang);
     if (clipLang !== (isDocEnglish(doc) ? 'en' : 'es')) {
+      delete body._langWordsPending;
       const tr = await viralLangTranscript(doc, rootFolder, clipLang);
+      // The track only in iCloud (Video 32 clip 4, 12/18/2026: English voice with the page's Spanish captions):
+      // it is asked down and the clip waits for its words (waitForViralLangWords), never the page's
+      if (tr.segments.length === 0 && tr.inIcloud) {
+        readLangTrack(DATA_DIR, docId, rootFolder, clipLang, { askIcloud: true });
+        body._langWordsPending = true;
+        return;
+      }
       if (tr.segments.length > 0) {
         const moved = adaptViralClipTimesToLang(
           { startSec: Number(body?.startSec) || 0, endSec: Number(body?.endSec) || 0, segments: body?.segments },
@@ -34665,6 +34687,8 @@ type ViralRenderJob = {
   body: any;
   /** The user's "Cancelar": stops the encoder of this clip */
   cancel: ViralRenderCancel;
+  /** Waiting for its language track to come down from iCloud (waitForViralLangWords running) */
+  langWait?: boolean;
 };
 const VIRAL_RENDER_PARALLEL = 2;
 const viralRenderJobs = new Map<string, ViralRenderJob>();
@@ -34673,6 +34697,24 @@ function pumpViralRenderQueue() {
   for (const job of viralRenderJobs.values()) {
     if (job.status !== 'queued' && job.status !== 'waiting_master') continue;
     if (!job.docId || !job.body) continue;
+    // Its words in the clip's language are not read yet (track only in iCloud): the times may still move with them
+    if (job.body._langWordsPending) {
+      job.status = 'waiting_master';
+      if (!job.langWait) {
+        job.langWait = true;
+        const body = job.body;
+        waitForViralLangWords(body, () => job.cancel.cancelled)
+          .catch((err: any) => {
+            if (job.cancel.cancelled) return;
+            job.status = 'error';
+            job.error = String(err?.message || err);
+            job.finishedAt = Date.now();
+            job.body = undefined;
+          })
+          .finally(() => pumpViralRenderQueue());
+      }
+      continue;
+    }
     const st = viralTramoStatus(job.docId, 'final', viralClipPartsFromBody(job.body), true, viralLangOf(job.body.lang));
     if (st.state === 'error') {
       job.status = 'error';
@@ -34841,6 +34883,7 @@ app.post('/api/viral-clips/render', async (req, res) => {
     return res.json({ ok: true, jobId });
   }
   try {
+    if (req.body) await waitForViralLangWords(req.body);
     const result = await renderViralClipMp4Internal({ ...(req.body || {}), viralStems: undefined });
     res.json({
       ok: true,
@@ -39115,6 +39158,7 @@ app.post('/api/viral-clips/publish-instagram', async (req, res) => {
           : (await (async () => {
               const params = { ...renderParams };
               await applyRealViralWords(params);
+              await waitForViralLangWords(params);
               return renderViralClipMp4Internal(params);
             })()).outputFilePath;
       reelResult = await publishReelToInstagramResumable({
