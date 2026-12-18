@@ -80,6 +80,7 @@ import {
   normalizeBrollImagePrompt,
   isActiveStaticBroll,
 } from '../utils/smartParsers';
+import { isClipShortenedToItsCut } from '../utils/clipSlots';
 import {
   getMediaBridgeSnapshot,
   subscribeMediaBridge,
@@ -7640,7 +7641,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         scaleClipsToExactSpan(postClips, remVoiceDur, true);
       } else if (!isVideo76Doc) {
         [...preClips, ...postClips].forEach((it) => {
-          const hasManualEdit = (it.trimStart && it.trimStart > 0.05) || (it.speed && it.speed !== 1) || it.partLabel;
+          const hasManualEdit =
+            (it.trimStart && it.trimStart > 0.05) || (it.speed && it.speed !== 1) || it.partLabel || isClipShortenedToItsCut(it, stdDur);
           const isPollutedDur =
             it.duration === 5.65 ||
             (typeof it.duration === 'number' &&
@@ -7712,7 +7714,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     if (!isVideo76Doc) {
       const narratedClips = cleanBody.slice(firstNarratedIdx);
       narratedClips.forEach((it) => {
-        const hasManualEdit = (it.trimStart && it.trimStart > 0.05) || (it.speed && it.speed !== 1) || it.partLabel;
+        const hasManualEdit =
+          (it.trimStart && it.trimStart > 0.05) || (it.speed && it.speed !== 1) || it.partLabel || isClipShortenedToItsCut(it, stdDur);
         const isPollutedDur =
           it.duration === 5.65 ||
           (typeof it.duration === 'number' &&
