@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796684121317-7cf5",
-  "savedAt": 1797565805866,
+  "savedAt": 1797567986399,
   "selectedClipId": "vc-1796685425013-1",
   "selectedClipAt": 1796685425048,
   "youtubeUrl": "https://youtu.be/rJdAGfxEYkw",
@@ -86,8 +86,8 @@
       "viralityReason": "Responde a una curiosidad histórica muy viral sobre la alimentación medieval, el hongo cornezuelo y por qué el alcohol sustituía al agua.",
       "structureMode": "continuous",
       "startSec": 303.7,
-      "endSec": 399.26,
-      "durationSec": 69.6,
+      "endSec": 405.83,
+      "durationSec": 76.2,
       "segments": [
         {
           "startSec": 303.7,
@@ -95,7 +95,7 @@
         },
         {
           "startSec": 375.81,
-          "endSec": 399.26
+          "endSec": 405.83
         }
       ],
       "hookBannerText": "LOUVRE, 1200: WHY NO ONE DRANK WATER IN THE CASTLE",
