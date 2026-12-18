@@ -13159,7 +13159,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     if (hookPlayerOpen && hookPlayable) setHookLiveActive(true);
   }, [hookPlayerOpen, hookPlayable]);
   useEffect(() => {
-    if (!hookPlayable || hookLiveActive || !isLocalMediaRuntimeOrigin()) return;
+    // Away from the Mac too (published page, phone): its scenes are kept in the browser, so after the first time
+    // they come from there and Play from the start no longer waits for them
+    if (!hookPlayable || hookLiveActive) return;
     const timer = window.setTimeout(() => setHookLiveActive(true), 6000);
     return () => window.clearTimeout(timer);
   }, [hookPlayable, hookLiveActive]);

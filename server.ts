@@ -38894,13 +38894,23 @@ app.get('/api/hook-block', (req, res) => {
     if (proxies.ready < proxies.total) void prepareHookBlockProxies(docId, hook).catch(() => {});
     const scenes =
       String(req.query.scenes || '') === '1'
-        ? hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).map((s) => ({
-            clip: s.clip,
-            still: s.still,
-            voice: s.voice,
-            image: s.image,
-            url: `/api/hook-block/scene?docId=${encodeURIComponent(docId)}&clip=${s.clip}`,
-          }))
+        ? hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).map((s) => {
+            // The scene file's version: the page keeps each scene in the browser and takes it again only when the
+            // clip changes (a regenerated clip has another date or size)
+            let v = '';
+            try {
+              const st = fs.statSync(s.file);
+              v = `${Math.round(st.mtimeMs)}-${st.size}`;
+            } catch {}
+            return {
+              clip: s.clip,
+              still: s.still,
+              voice: s.voice,
+              image: s.image,
+              v,
+              url: `/api/hook-block/scene?docId=${encodeURIComponent(docId)}&clip=${s.clip}${v ? `&v=${encodeURIComponent(v)}` : ''}`,
+            };
+          })
         : undefined;
     res.json({
       ok: true,

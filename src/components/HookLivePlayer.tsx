@@ -63,6 +63,36 @@ export function subscribeHookSceneBlobs(fn: () => void): () => void {
     sceneListeners.delete(fn);
   };
 }
+// The browser's own store for the scenes (Cache Storage): one documentary's scenes at a time, each under the
+// address the Mac gave it (which carries the scene's version, so a regenerated clip is downloaded again)
+const HOOK_SCENE_CACHE = 'huellas-hook-scenes-v1';
+const hookSceneCacheKey = (docId: string, clip: number, url: string) =>
+  `${location.origin}/__hook-scene/${encodeURIComponent(docId)}/${clip}?u=${encodeURIComponent(url)}`;
+async function readCachedHookScene(docId: string, clip: number, url: string): Promise<Blob | null> {
+  try {
+    if (typeof caches === 'undefined' || !/[?&]v=/.test(url)) return null;
+    const cache = await caches.open(HOOK_SCENE_CACHE);
+    const hit = await cache.match(hookSceneCacheKey(docId, clip, url));
+    return hit ? await hit.blob() : null;
+  } catch {
+    return null;
+  }
+}
+async function storeCachedHookScene(docId: string, clip: number, url: string, blob: Blob): Promise<void> {
+  try {
+    if (typeof caches === 'undefined' || !/[?&]v=/.test(url)) return;
+    const cache = await caches.open(HOOK_SCENE_CACHE);
+    const key = hookSceneCacheKey(docId, clip, url);
+    // Other documentaries' scenes and older versions of this one go
+    const prefixThis = `${location.origin}/__hook-scene/${encodeURIComponent(docId)}/`;
+    const prefixClip = `${prefixThis}${clip}?`;
+    for (const req of await cache.keys()) {
+      if (!req.url.startsWith(prefixThis) || (req.url.startsWith(prefixClip) && req.url !== key)) await cache.delete(req);
+    }
+    await cache.put(key, new Response(blob, { headers: { 'Content-Type': blob.type || 'video/mp4' } }));
+  } catch {}
+}
+
 /** Downloads a scene's small copy (true once it is in memory; false while the Mac is still making it, or on failure) */
 export function loadHookSceneBlob(docId: string, clip: number, url: string): Promise<boolean> {
   keepScenesOf(docId);
@@ -71,10 +101,16 @@ export function loadHookSceneBlob(docId: string, clip: number, url: string): Pro
   if (running) return running;
   const job = (async () => {
     try {
-      const resp = await fetch(hookMedia(url));
-      // 503: the Mac is still making its small copy
-      if (!resp.ok) return false;
-      const blob = await resp.blob();
+      // Kept in the browser between visits (the page reloads on every publish): read from there when this same
+      // version of the scene is already in it
+      let blob = await readCachedHookScene(docId, clip, url);
+      if (!blob) {
+        const resp = await fetch(hookMedia(url));
+        // 503: the Mac is still making its small copy
+        if (!resp.ok) return false;
+        blob = await resp.blob();
+        void storeCachedHookScene(docId, clip, url, blob);
+      }
       if (sceneBlobsDoc !== docId) return false;
       sceneBlobs.set(clip, URL.createObjectURL(blob));
       for (const fn of sceneListeners) {
