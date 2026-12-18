@@ -235,6 +235,7 @@ import { compareAudioAtPoints } from './server/audioMatch';
 import {
   readSpanishTrack,
   readLangTrack,
+  langTrackDir,
   spanishVoicePieces,
   finalToDocSec,
   type VoiceTimelineClock,
@@ -33630,6 +33631,10 @@ function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRan
         if (own) candidates.push(path.join(dir, own));
       } catch {}
     }
+    // ...and that track itself (08_Idiomas): read while it was only in iCloud, the recipe counts it as missing and
+    // the stretch made after it came down no longer matches (Reel 72, 12/17/2026)
+    const trackDir = langTrackDir(info.rootFolder, lang === 'en' ? 'en' : 'es');
+    candidates.push(path.join(trackDir, `Voz_Narrativa_${lang}.mp3`), path.join(trackDir, `Subtitulos_${lang}.srt`));
   }
   const tracks: any[] =
     otherLang && Array.isArray(body.otherLangMusicTracks) && body.otherLangMusicTracks.length > 0
@@ -33820,8 +33825,14 @@ function dropViralTramo(t: ViralTramoMeta) {
   }
 }
 async function buildViralTramo(req: ViralTramoRequest) {
-  const info = viralRecipeInfoFor(req.docId);
-  if (!info || viralTramoBuilding) return;
+  if (viralTramoBuilding) return;
+  // Read afresh, now that its files are on the Mac: a recipe read while a scene was only in iCloud lacks that
+  // scene's mute and trims (its file is not known yet), and the stretch made from it would not match the recipe
+  // read afterwards ("no contiene todas las escenas", Reel 72 and Reel 71, 12/17/2026)
+  viralRecipeInfoCache.delete(req.docId);
+  const firstInfo = viralRecipeInfoFor(req.docId);
+  if (!firstInfo) return;
+  let info: ViralRecipeInfo = firstInfo;
   const quality = VIRAL_TRAMO_QUALITY[req.quality];
   const windows = normalizeRenderWindows(
     req.parts.map((p) => ({ start: Math.max(0, p.start - quality.padSec), end: p.end + quality.padSec }))
@@ -33854,6 +33865,10 @@ async function buildViralTramo(req: ViralTramoRequest) {
         return;
       }
       spanishVoice = sv.file;
+      // (that track may have just come down from iCloud: the recipe is read again with it)
+      viralRecipeInfoCache.delete(req.docId);
+      const infoWithTrack = viralRecipeInfoFor(req.docId);
+      if (infoWithTrack) info = infoWithTrack;
     }
     // Only the songs this stretch plays reach the exporter (12/17/2026): it opens every song it is given, and one
     // that iCloud took off the Mac would stop the stretch (only the ones played here were brought down)
