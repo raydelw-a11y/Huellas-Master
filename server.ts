@@ -288,6 +288,7 @@ import { registerDocRoutes } from './server/docRoutes';
 import type { ShadowComparer } from './server/docStore/shadow';
 import { setFsFaultInjector } from './server/docStore/fsx';
 import { authoredSceneNumbers, clipLineSceneNumber, imageLineSceneNumber } from './server/sceneHeaders';
+import { clearVideoAudit, isNewVideoForClip } from './server/clipVideoAudit';
 // Test mode (sync plan P1.3 §18) and the launcher env (J34)
 import {
   captureBootEnv,
@@ -17605,6 +17606,18 @@ function syncUpscaledClipsToDocumentariesJson(
         };
         delete nextClip.discardedVideoFileName;
         delete nextClip.videoDiscardedAt;
+        // Another video than the one the automatic review saw: that review no longer applies (the production reviews
+        // the new one after linking it).
+        if (
+          isNewVideoForClip(
+            String(c.videoSavedFileName || ''),
+            fName,
+            { regenPromotion: isRegenPromotion, replacedSameName },
+            isSameServerClipVideoFile
+          )
+        ) {
+          clearVideoAudit(nextClip);
+        }
         // A regenerated clip (another video in place of the reviewed one) goes back to "por revisar":
         // only the user marks it as reviewed again.
         if (
@@ -17622,9 +17635,8 @@ function syncUpscaledClipsToDocumentariesJson(
           nextClip.videoAttempts = Math.max(2, Number(c.videoAttempts || 1) + 1);
           nextClip.auditStatus = 'ok';
           nextClip.auditReason = '✅ Clip regenerado y cargado.';
-          nextClip.videoAuditStatus = 'approved';
-          nextClip.videoAuditReason = '';
-          nextClip.videoAuditIssues = [];
+          // the rejection was about the old video, and nobody has reviewed the new one yet
+          clearVideoAudit(nextClip);
         }
         return nextClip;
       }
@@ -22547,9 +22559,8 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
                   clipEntry.auditStatus = 'ok';
                   clipEntry.auditReason =
                     '🖼️ Escena B-Roll Solo Imagen lista (pendiente de revisión) — movimiento 4K 60fps local en Editor.';
-                  clipEntry.videoAuditStatus = 'approved';
-                  clipEntry.videoAuditReason = '';
-                  clipEntry.videoAuditIssues = [];
+                  // a new B-Roll (an image redone): no automatic review describes it yet
+                  clearVideoAudit(clipEntry);
                   clipEntry.imagePrompt = formatServerBrollImagePromptLine(
                     clipEntry.imagePrompt || effImagePrompt,
                     clipNumber,
