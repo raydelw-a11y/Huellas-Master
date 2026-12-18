@@ -457,7 +457,11 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
   const lastWriterOf = (store: DocRoutesStore, id: string, p: Path) => {
     try {
       const line = store.historyScan(id, { path: p, limit: 1, maxScan: 5000 }).lines[0];
-      return line ? { origin: [line.origin.kind, line.origin.src || line.origin.actor].filter(Boolean).join(':'), at: line.at, rev: line.rev } : null;
+      if (!line) return null;
+      const who = line.origin.src || line.origin.actor || '';
+      // src already carries its kind ('agent:claude'); kind alone when nothing else is known
+      const origin = !who ? line.origin.kind : who.startsWith(`${line.origin.kind}:`) ? who : `${line.origin.kind}:${who}`;
+      return { origin, at: line.at, rev: line.rev };
     } catch {
       return null;
     }
