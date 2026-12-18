@@ -12835,6 +12835,8 @@ interface SmartReframeClipResult {
   cutSec?: number;
   /** …and the fixed focus (0..100) of the shot before the cut and of the shot after it. */
   cutFocusX?: [number, number];
+  /** The window was placed on people Vision found (12/18/2026), not guessed from the picture */
+  byPeople?: boolean;
 }
 
 /** Part of the file to analyse (one shot of a clip that has a cut). */
@@ -13021,6 +13023,7 @@ async function analyzeClipSmartReframe9x16(
       reason: pans
         ? `Persona detectada (Vision): la ventana la sigue (${onPeople.start}% → ${onPeople.end}%)`
         : `Persona detectada (Vision): ventana sobre ella (${onPeople.start}%)`,
+      byPeople: true,
     };
   }
 
@@ -13801,6 +13804,7 @@ async function analyzeClipSmartReframeByShots(
     reason: `Clip con corte en ${cut.cutSec.toFixed(2)} s: plano 1 al ${focus[0]}% y plano 2 al ${focus[1]}% (ventana fija en cada plano, cambia en el corte)`,
     cutSec: cut.cutSec,
     cutFocusX: focus,
+    ...(shots.some((r) => r.byPeople) ? { byPeople: true } : {}),
   };
 }
 
@@ -32557,7 +32561,8 @@ function postInternalJson(pathname: string, body: any): Promise<{ status: number
 }
 const VIRAL_TRAMOS_DIR = path.join(VIRAL_MASTERS_DIR, 'tramos');
 /** Bump when the window render changes what a stretch looks or sounds like (older stretches are then remade). */
-const VIRAL_TRAMO_VERSION = 1;
+// 2 (12/18/2026): each scene's 9:16 window on the people Vision finds in it (viralClipsFramedOnPeople)
+const VIRAL_TRAMO_VERSION = 2;
 type ViralTramoQuality = 'final' | 'preview';
 const VIRAL_TRAMO_QUALITY: Record<ViralTramoQuality, { resolution: string; bitrateMbps: number; padSec: number }> = {
   // What a saved clip is cut from (the clip itself comes out in 2K)
@@ -34035,6 +34040,116 @@ function dropViralTramo(t: ViralTramoMeta) {
     } catch {}
   }
 }
+/**
+ * The 9:16 window of each scene of a stretch, on the people in it (12/18/2026, the user: "que no vuelva a pasar"
+ * after Video 32 clip 4 left two people out of the frame). The windows came from an analysis that guessed people
+ * from skin tones and edges, or were centred in a CapCut import; now Vision looks at each scene the stretch
+ * plays (its file is on the Mac by then) and the window follows whoever it finds. A scene the user framed by hand
+ * (or zoomed, moved, or gave its own points) keeps its frame, and so does one where Vision sees nobody.
+ * The result is kept in the folder's .reframe_9x16_cache.json, as the editor's analysis is.
+ */
+async function viralClipsFramedOnPeople(info: ViralRecipeInfo, windows: RenderTimeRange[], clips: any[]): Promise<any[]> {
+  const ffmpegBin = getFfmpegPath();
+  if (!ffmpegBin || !info.rootFolder || !Array.isArray(clips)) return clips;
+  const sceneDirs = ['05_Clips_Video', '', 'Clips_Aprobados'].map((sub) => {
+    const dir = sub ? path.join(info.rootFolder, sub) : info.rootFolder;
+    let files: string[] = [];
+    try {
+      files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => !n.startsWith('.') && /\.(mp4|mov|webm)$/i.test(n)) : [];
+    } catch {}
+    return { dir, files };
+  });
+  const cacheDir = fs.existsSync(path.join(info.rootFolder, '05_Clips_Video')) ? path.join(info.rootFolder, '05_Clips_Video') : info.rootFolder;
+  const cacheFile = path.join(cacheDir, '.reframe_9x16_cache.json');
+  const cache: Record<string, any> = readJsonSafe(cacheFile) || {};
+  let cacheChanged = false;
+  const out = clips.slice();
+  const notes: string[] = [];
+  for (const i of viralScenesForRanges(info, windows)) {
+    const c = out[i];
+    if (!c || c.isIntro) continue;
+    if (c.userReframed9x16 || c.reframe9x16Mode === 'manual') continue;
+    if ((Number(c.frameZoom) || 100) !== 100 || Number(c.frameOffsetX) || Number(c.frameOffsetY)) continue;
+    const keys: any[] = Array.isArray(c.frameKeys) ? c.frameKeys : [];
+    // Points with a zoom or a move are the user's (or CapCut's vertical edit): kept as they are
+    if (keys.some((k) => (Number(k?.z) || 100) !== 100 || Number(k?.x) || Number(k?.y))) continue;
+    const num = Number(c.clipNumber || i + 1);
+    const name = String(c.fileName || '');
+    let file = '';
+    const named = name ? sceneDirs.find((d) => d.files.includes(name)) : null;
+    if (named) file = path.join(named.dir, name);
+    else {
+      const byNumber = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
+      const found = sceneDirs
+        .flatMap((d) => d.files.filter((n) => byNumber.test(n) && !/9x16|vertical/i.test(n)).map((n) => path.join(d.dir, n)))
+        .sort((a, b) => Number(/[_\-]4k\./i.test(b)) - Number(/[_\-]4k\./i.test(a)));
+      file = found[0] || '';
+    }
+    if (!file) continue;
+    let st: fs.Stats;
+    try {
+      st = fs.statSync(file);
+    } catch {
+      continue;
+    }
+    if (!(st.blocks > 0)) continue; // only in iCloud: left as it was
+    const key = `v7_${num}_${path.basename(file)}`;
+    let res: SmartReframeClipResult | null = cache[key];
+    if (!res || res.mtimeMs !== Math.round(st.mtimeMs) || res.sizeBytes !== st.size) {
+      res = await analyzeClipSmartReframeByShots(ffmpegBin, file, num, path.basename(file), '', '', '', false);
+      if (res.unreadable) continue;
+      res.mtimeMs = Math.round(st.mtimeMs);
+      res.sizeBytes = st.size;
+      cache[key] = res;
+      cacheChanged = true;
+    }
+    if (!res.byPeople) continue;
+    const speed = Number(c.speed) || 1;
+    const trimStart = Number(c.trimStart) || 0;
+    const next: any = {
+      ...c,
+      reframe9x16Mode: res.reframe9x16Mode,
+      reframeFocusXStart: res.focusXStart,
+      reframeFocusXEnd: res.focusXEnd,
+      reframeFocusY: 50,
+    };
+    if (typeof res.cutSec === 'number' && Array.isArray(res.cutFocusX)) {
+      // One window per shot, jumping at the cut: the points the analysis gives a clip with a cut
+      const [f0, f1] = res.cutFocusX;
+      const tCut = (res.cutSec - trimStart) / speed;
+      const dur = Math.max(0, (Number(c.trimEnd) || 0) - trimStart) / speed;
+      if (keys.length > 0) {
+        next.frameKeys = keys.map((k) => {
+          const src = Number.isFinite(Number(k?.src)) ? Number(k.src) : trimStart + (Number(k?.t) || 0) * speed;
+          return { ...k, f: src >= res!.cutSec! - 0.02 ? f1 : f0 };
+        });
+      } else if (tCut > 0.05 && (dur <= 0 || tCut < dur - 0.05)) {
+        next.frameKeys = [
+          { t: 0, z: 100, x: 0, y: 0, f: f0 },
+          { t: Number((tCut - 0.04).toFixed(3)), z: 100, x: 0, y: 0, f: f0 },
+          { t: Number(tCut.toFixed(3)), z: 100, x: 0, y: 0, f: f1, src: res.cutSec },
+        ];
+      } else {
+        const f = tCut <= 0.05 ? f1 : f0;
+        next.reframe9x16Mode = f === 50 ? 'auto_center' : 'auto_focus';
+        next.reframeFocusXStart = f;
+        next.reframeFocusXEnd = f;
+      }
+    } else if (keys.length > 0) {
+      next.frameKeys = [];
+    }
+    out[i] = next;
+    notes.push(`${num}: ${res.focusXStart}${res.focusXEnd !== res.focusXStart ? `→${res.focusXEnd}` : ''}%`);
+  }
+  if (cacheChanged) {
+    try {
+      writeJsonAtomicSafe(cacheFile, cache);
+    } catch {}
+  }
+  if (notes.length) console.log(`[ViralTramo] Encuadre sobre las personas (Vision) en ${notes.length} escena(s): ${notes.join(', ')}`);
+  return out;
+}
+
 async function buildViralTramo(req: ViralTramoRequest) {
   if (viralTramoBuilding) return;
   // Read afresh, now that its files are on the Mac: a recipe read while a scene was only in iCloud lacks that
@@ -34091,22 +34206,26 @@ async function buildViralTramo(req: ViralTramoRequest) {
       const len = Math.max(10, Number(t?.durationSec ?? t?.duration ?? 90));
       return windows.some((w) => a < w.end && a + len > w.start);
     });
+    const sceneClips = await viralClipsFramedOnPeople(
+      info,
+      windows,
+      spanishVoice && Number(info.recipe.body.otherLangSceneSound) > 0
+        ? (Array.isArray(info.recipe.body.clips) ? info.recipe.body.clips : []).map((c: any) =>
+            c && !c.isIntro ? { ...c, audioMuted: false, foleyVolume: Number(info.recipe.body.otherLangSceneSound), customVolumeSet: false } : c
+          )
+        : Array.isArray(info.recipe.body.clips)
+          ? info.recipe.body.clips
+          : []
+    );
     const result = await postInternalJson('/api/editor/render-ffmpeg', {
       ...info.recipe.body,
+      clips: sceneClips,
       ...(spanishVoice ? { voiceoverFilePath: spanishVoice } : {}),
       // (the other language's own songs, when the documentary has them: its sound as published keeps the original)
       musicTracks: songsHere,
       ...(otherSongs ? { sunoMasterVolume: 0.12589 } : {}),
-      // (and each scene's own sound, when the published sound cannot be used for that language: a CapCut import
-      // whose music only exists mixed with the original voice — Ep. 13, Ep. 14, Video 15, 12/13/2026, the user's
-      // choice "música nueva de Suno y los efectos de los clips sueltos"; level 0.2 as in the app)
-      ...(spanishVoice && Number(info.recipe.body.otherLangSceneSound) > 0
-        ? {
-            clips: (Array.isArray(info.recipe.body.clips) ? info.recipe.body.clips : []).map((c: any) =>
-              c && !c.isIntro ? { ...c, audioMuted: false, foleyVolume: Number(info.recipe.body.otherLangSceneSound), customVolumeSet: false } : c
-            ),
-          }
-        : {}),
+      // (each scene's own sound, when the published sound cannot be used for that language — a CapCut import whose
+      // music only exists mixed with the original voice, Ep. 13, Ep. 14, Video 15, 12/13/2026 — is in sceneClips)
       resolution: quality.resolution,
       bitrateMbps: quality.bitrateMbps,
       docId: req.docId,
