@@ -2527,7 +2527,7 @@
         "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🗂️ Imagen real de archivo lista (pendiente de revisión) — Manuel Fernandes · 1616 · CC0.",
         "videoSavedFileName": "40_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797525815066,
         "reviewedUpdatedAt": 1797540709442,
@@ -2802,7 +2802,7 @@
         "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Izquierda) lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🗂️ Imagen real de archivo lista (pendiente de revisión) — Jkmscott · 1715 · CC BY-SA 4.0.",
         "archiveSearchTerms": [
           "Spanish galleon cross section engraving 17th century",
           "Spanish galleon ship diagram engraving 1600s",
@@ -2873,7 +2873,7 @@
         "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🖼️ Escena B-Roll Solo Imagen lista (pendiente de revisión) — movimiento 4K 60fps local en Editor.",
         "videoSavedFileName": "49_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797479291973,
         "videoAuditStatus": "approved",
@@ -7607,7 +7607,7 @@
       "seq": 1,
       "at": "",
       "known": {
-        "teaa69f.6148": 1
+        "td8fe2a.553": 1
       },
       "c": {
         "clips": 1797556970222
@@ -7621,7 +7621,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-18T01:51:21.562Z",
+    "updatedAt": "2026-12-18T01:51:43.693Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -7634,7 +7634,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "UBICACION_INTRO_MARCA": "INTRO_POST_GANCHO",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
-      "PROMPTS_RESTORED_AT": "1797558681562",
+      "PROMPTS_RESTORED_AT": "1797558703693",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "GEMINI_CHAT_URL": "https://gemini.google.com/app/bdee564ddf4bf54b",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Se quitó la marca de B-roll antigua de los clips 4, 18, 28, 39, 43, 47: en esta generación Gemini escribió clip de video para ellos.",
@@ -7651,10 +7651,11 @@
       "FIELD_CLEARED_AT_rawYoutubeMetadata": "0",
       "REMOTE_GEMINI_STAGE_ACK_ID": "viral-1796325401535-2kyjk",
       "REMOTE_PRUEBA_SYNC_COMMAND_JSON": "",
-      "CLAUDE_P2_TEST": ""
+      "CLAUDE_P2_TEST": "",
+      "TEMA_VIDEO": "Prueba A"
     },
     "compiledMasterPrompt": "",
-    "topic": "El Puente de Londres: la calle que flotó 600 años sobre el Támesis",
+    "topic": "Prueba A",
     "typology": "Un suceso histórico",
     "historicalTime": "años 1209 a 1831",
     "historicalLocation": "Puente de Londres, Londres, Inglaterra",
@@ -8085,7 +8086,16 @@
         "at": 1796779332425
       }
     },
-    "rev": 1797556970228
+    "rev": 1797556970213,
+    "_k": {
+      "lin": "td8fe2a.554",
+      "seq": 11,
+      "at": "2026-12-18T01:51:43.693Z",
+      "c": {
+        "clips": 1797556970213,
+        "promptConfig": 1797556970213
+      }
+    }
   },
   {
     "id": "doc-1796304464154-ixuz",
