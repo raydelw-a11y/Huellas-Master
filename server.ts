@@ -17496,7 +17496,16 @@ function resolveDocPipelineContext(
 function syncUpscaledClipsToDocumentariesJson(
   resolvedRoot: string,
   updates: Array<{ clipNumber: number; fileName: string; mtimeMs?: number }>,
-  opts: { docId?: string; docTitle?: string; skipCloudPush?: boolean } = {}
+  opts: {
+    docId?: string;
+    docTitle?: string;
+    skipCloudPush?: boolean;
+    /**
+     * 12/17/2026: the file was just written by the server (Gemini production). Under the clip's current name but newer
+     * than its videoSavedAt it is a NEW video (a redo that kept the initial image): it goes back to «por revisar».
+     */
+    justSaved?: boolean;
+  } = {}
 ) {
   if (!resolvedRoot || !Array.isArray(updates) || updates.length === 0) return;
   // J10 (§3.2 d): nothing while the documentaries cannot be saved (no purge of discarded files for a record that would
@@ -17542,6 +17551,9 @@ function syncUpscaledClipsToDocumentariesJson(
         Boolean(effDiscFile);
       const isRegenPromotion =
         wasRejected && (fName !== effDiscFile || isNewerFileThanDiscard || overridden);
+      const replacedSameName = Boolean(
+        opts.justSaved && c.videoSavedFileName === fName && upd.mtimeMs > Number(c.videoSavedAt || 0)
+      );
       const hasStaleDiscardField = Boolean(
         c.discardedVideoFileName &&
           (overridden || isNewerFileThanDiscard || Number(c.videoSavedAt || 0) > Number(c.videoDiscardedAt || 0))
@@ -17552,7 +17564,8 @@ function syncUpscaledClipsToDocumentariesJson(
         !c.videoReady ||
         !c.imageReady ||
         isRegenPromotion ||
-        hasStaleDiscardField
+        hasStaleDiscardField ||
+        replacedSameName
       ) {
         changed = true;
         try {
@@ -17578,6 +17591,7 @@ function syncUpscaledClipsToDocumentariesJson(
         if (
           c.reviewedForEditor &&
           (isRegenPromotion ||
+            replacedSameName ||
             (c.videoSavedFileName && !isSameServerClipVideoFile(c.videoSavedFileName, fName)))
         ) {
           nextClip.reviewedForEditor = false;
@@ -41866,7 +41880,11 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   // with Etapa 6 visible
   linkClipVideo: (docId, root, clipNumber, fileName) => {
     const st = fs.statSync(path.join(root, '05_Clips_Video', fileName));
-    syncUpscaledClipsToDocumentariesJson(root, [{ clipNumber, fileName, mtimeMs: st.mtimeMs }], { docId, skipCloudPush: false });
+    syncUpscaledClipsToDocumentariesJson(root, [{ clipNumber, fileName, mtimeMs: st.mtimeMs }], {
+      docId,
+      skipCloudPush: false,
+      justSaved: true,
+    });
   },
 });
 
