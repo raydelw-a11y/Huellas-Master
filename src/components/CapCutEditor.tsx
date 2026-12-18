@@ -1923,16 +1923,54 @@ const freeEditorStorageFromMacKeptMontages = (keepDocIds: (string | undefined)[]
   }
   return freed;
 };
+// Next step when there is still no room: the subtitles of OTHER documentaries that nobody edited by hand. They are
+// only a copy: the editor makes them again from the voice when that documentary is opened. They filled the
+// published page of the Mac's Chrome (3.6 of its 5.2 M characters, 20 documentaries, 12/18/2026), and then
+// Video 35 could neither save its trims nor take the Mac's montage. One documentary at a time, the largest first.
+const freeEditorStorageFromCaptionCaches = (keepDocIds: (string | undefined)[] = []): number => {
+  const candidates: { key: string; size: number }[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) || '';
+      if (!key.startsWith(EDITOR_DOC_OVERLAYS_PREFIX)) continue;
+      const docId = key.slice(EDITOR_DOC_OVERLAYS_PREFIX.length);
+      if (!docId || docId === 'default' || keepDocIds.includes(docId)) continue;
+      const raw = localStorage.getItem(key) || '';
+      if (raw.length < 4000 || !raw.includes('"captions"')) continue;
+      candidates.push({ key, size: raw.length });
+    }
+  } catch {
+    return 0;
+  }
+  candidates.sort((a, b) => b.size - a.size);
+  for (const { key } of candidates) {
+    try {
+      const raw = localStorage.getItem(key) || '';
+      const saved = JSON.parse(raw);
+      if (!saved || saved.userEditedCaptions || !Array.isArray(saved.captions) || saved.captions.length === 0) continue;
+      delete saved.captions;
+      delete saved.captionsAlignVersion;
+      delete saved.captionsSourceSignature;
+      delete saved.captionsSyncV3;
+      const next = JSON.stringify(saved);
+      localStorage.setItem(key, next);
+      console.warn(`[Storage] Freed ${raw.length - next.length} chars: ${key} (its subtitles are made again when it is opened)`);
+      return raw.length - next.length;
+    } catch {}
+  }
+  return 0;
+};
 /** Saves to the browser's storage, making room if it is full (see above). False: it could not be saved. */
 const saveEditorStorage = (key: string, value: string, keepDocIds: (string | undefined)[] = []): boolean => {
-  for (let attempt = 0; attempt < 8; attempt++) {
+  for (let attempt = 0; attempt < 12; attempt++) {
     try {
       localStorage.setItem(key, value);
       return true;
     } catch (err) {
       if (!isStorageQuotaError(err)) return false;
       if (dropLocalDocumentariesCache() > 0) continue;
-      if (freeEditorStorageFromMacKeptMontages(keepDocIds) <= 0) return false;
+      if (freeEditorStorageFromMacKeptMontages(keepDocIds) > 0) continue;
+      if (freeEditorStorageFromCaptionCaches(keepDocIds) <= 0) return false;
     }
   }
   return false;
