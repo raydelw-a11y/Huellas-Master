@@ -37,6 +37,12 @@ interface ClipJobState {
   reviews?: ClipReview[];
   note?: string;
   updatedAt: number;
+  /**
+   * 12/17/2026: the video to be replaced (rejected by the review, or «Rehacer»). It stays in the folder, and the
+   * documentary keeps pointing at it, until the new one is saved (saving removes the old one); a stop or a restart in
+   * between leaves the clip with a video that exists. Pending while that file is there with the same mtime.
+   */
+  replaceVideo?: { file: string; mtimeMs: number };
 }
 
 interface RefJobState {
@@ -79,6 +85,11 @@ export interface GeminiProdDeps {
   ffmpegPath: () => string;
   /** When the extension took an order of the queue (0 = not taken yet) */
   orderClaimedAt?: (commandId: string) => number;
+  /**
+   * 12/17/2026: points the clip at the video just saved (videoSavedFileName, videoSavedAt; the server's own write), so
+   * the documentary does not wait for a tab with Etapa 6 visible to link it.
+   */
+  linkClipVideo?: (docId: string, root: string, clipNumber: number, fileName: string) => void;
 }
 
 /** Stage number of the review questions (text answers come back through /api/gemini-web/remote-stage-result). */
@@ -225,6 +236,34 @@ function moveOut(from: string, toDir: string): boolean {
     console.warn('[GeminiProd] No se pudo apartar', from, e);
   }
   return !fs.existsSync(from);
+}
+/** Keeps a copy of a file in `toDir` (for comparing) and leaves the file where it is; true when the copy was made. */
+export function keepCopyOut(from: string, toDir: string): boolean {
+  try {
+    fs.mkdirSync(toDir, { recursive: true });
+    fs.copyFileSync(from, path.join(toDir, `${Date.now()}_${path.basename(from)}`));
+    return true;
+  } catch (e) {
+    console.warn('[GeminiProd] No se pudo copiar', from, e);
+    return false;
+  }
+}
+/** The marker for a video that will be replaced: its name and mtime now. */
+export function replaceMarkerFor(clipsDir: string, file: string): { file: string; mtimeMs: number } | undefined {
+  try {
+    return { file, mtimeMs: fs.statSync(path.join(clipsDir, file)).mtimeMs };
+  } catch {
+    return undefined;
+  }
+}
+/** True while `file` is still the very video the marker says must be replaced (same name, same mtime). */
+export function isPendingReplace(marker: { file: string; mtimeMs: number } | undefined, clipsDir: string, file: string): boolean {
+  if (!marker || !file || marker.file !== file) return false;
+  try {
+    return fs.statSync(path.join(clipsDir, file)).mtimeMs === marker.mtimeMs;
+  } catch {
+    return false;
+  }
 }
 /** A data URL that really holds an MP4 (or a picture) of a sensible size. */
 function checkMedia(dataUrl: string, kind: 'video' | 'image'): string {
@@ -772,6 +811,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const clipIsFinished = (clip: any, st: ClipJobState) => {
       const v = clipVideoOf(listDir(clipsDir), Number(clip.clipNumber));
       if (!v) return false;
+      if (isPendingReplace(st.replaceVideo, clipsDir, v)) return false;
       if (st.videoFile === v && opts.review && !st.review && !clip.isStaticBroll) return false;
       if (st.video !== 'done') {
         st.video = 'done';
@@ -914,6 +954,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           if (stopNow()) return;
           imageFile = initialImageOf(listDir(clipsDir), n);
           let videoFile = clipVideoOf(listDir(clipsDir), n);
+          // the old video stays in the folder until the new one is saved (12/17/2026)
+          if (videoFile && isPendingReplace(st.replaceVideo, clipsDir, videoFile)) videoFile = '';
           if (!videoFile) {
             if (!imageFile) {
               const r = await makeImage(clip, st);
@@ -1014,6 +1056,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             videoFile = savedVideo || clipVideoOf(listDir(clipsDir), n);
             st.video = 'done';
             st.videoFile = videoFile;
+            st.replaceVideo = undefined;
+            // the documentary points at the new video now, not when a tab with Etapa 6 visible links it (12/17/2026)
+            try {
+              if (videoFile) deps.linkClipVideo?.(job.docId, root, n, videoFile);
+            } catch (e) {
+              console.warn('[GeminiProd] No se pudo enlazar el video del clip', n, e);
+            }
             st.review = undefined;
             st.note = '';
             st.updatedAt = Date.now();
@@ -1057,12 +1106,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             say(job, `❌ Clip ${n}: ${st.note}`);
             break;
           }
-          // the rejected video leaves the folder (kept in the job's «rechazados» folder for comparing)
-          if (!moveOut(path.join(clipsDir, videoFile), rejectDir)) {
-            st.note = '❌ no se pudo apartar el video rechazado de la carpeta: revísalo a mano.';
+          // the rejected video stays in the folder (and the documentary keeps pointing at it) until the new one is
+          // saved, which removes it; a copy goes to the job's «rechazados» folder for comparing (12/17/2026)
+          const marker = replaceMarkerFor(clipsDir, videoFile);
+          if (!marker) {
+            st.note = '❌ no se encontró el video rechazado en la carpeta: revísalo a mano.';
             say(job, `⚠️ Clip ${n}: ${st.note}`);
             break;
           }
+          keepCopyOut(path.join(clipsDir, videoFile), rejectDir);
+          st.replaceVideo = marker;
           st.video = 'pending';
           // the picture first when the fault was already in it (twice at most), else only the video
           if (review.cause === 'imagen' && st.imageAttempts < MAX_IMAGE_ATTEMPTS * 2) {
@@ -1248,8 +1301,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       ? req.body.onlyClips.map((x: any) => Number(x)).filter((x: number) => x > 0)
       : undefined;
     const review = req.body?.review !== false;
-    // «Rehacer» a clip by hand: its video leaves the folder (kept in the job's «rechazados» folder), the picture too
-    // when asked, and its earlier tries are forgotten so it gets its full number of attempts again
+    // «Rehacer» a clip by hand: its video is marked to be replaced (it stays in the folder until the new one is saved; a
+    // copy goes to the job's «rechazados» folder), the picture leaves when asked, and its earlier tries are forgotten
+    // so it gets its full number of attempts again
     if (onlyClips && onlyClips.length && req.body?.redo) {
       const docClips: any[] = Array.isArray(doc.clips) ? doc.clips : [];
       // every clip is checked before anything is moved
@@ -1266,15 +1320,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         delete job.clips[String(n)];
         if (!clipsDir) continue;
         const files = listDir(clipsDir);
-        const leaving = [
-          ...clipVideosOf(files, n),
-          ...(req.body?.redoImage ? files.filter((f) => new RegExp(`^0*${n}_Imagen_Inicial_`, 'i').test(f)) : []),
-        ];
+        const leaving = req.body?.redoImage ? files.filter((f) => new RegExp(`^0*${n}_Imagen_Inicial_`, 'i').test(f)) : [];
         for (const f of leaving) {
           if (!moveOut(path.join(clipsDir, f), rejectDir)) {
             saveJob(job);
             return res.status(500).json({ ok: false, error: `No se pudo apartar ${f} de la carpeta.` });
           }
+        }
+        // 12/17/2026: the video stays in the folder (the documentary keeps pointing at it) until the new one is saved,
+        // which removes it; a copy goes to «rechazados» for comparing
+        for (const f of clipVideosOf(files, n)) keepCopyOut(path.join(clipsDir, f), rejectDir);
+        const current = clipVideoOf(files, n);
+        const marker = current ? replaceMarkerFor(clipsDir, current) : undefined;
+        if (marker) {
+          job.clips[String(n)] = { n, image: 'pending', video: 'pending', imageAttempts: 0, videoAttempts: 0, updatedAt: Date.now(), replaceVideo: marker };
         }
       }
       saveJob(job);

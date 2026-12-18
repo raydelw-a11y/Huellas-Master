@@ -287,6 +287,7 @@ import { LiveDocs, type GuardStep, type WriteCtx } from './server/docStore/liveD
 import { registerDocRoutes } from './server/docRoutes';
 import type { ShadowComparer } from './server/docStore/shadow';
 import { setFsFaultInjector } from './server/docStore/fsx';
+import { authoredSceneNumbers, clipLineSceneNumber, imageLineSceneNumber } from './server/sceneHeaders';
 // Test mode (sync plan P1.3 §18) and the launcher env (J34)
 import {
   captureBootEnv,
@@ -2021,15 +2022,8 @@ function countServerRealAuthoredClips(clips?: any): number {
 function countServerAuthoredBlocksInRawText(raw?: any): number {
   const body = stripServerOperationalHeaderOnly(raw);
   if (!body || isServerAutoSkeletonPromptText(body)) return 0;
-  const uniqueSceneNums = new Set<number>();
-  const re =
-    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Clip|Image|Imagen)\s*\[?0*(\d+)\]?\s*(?:\([^)]*\))?\s*[:\-–]/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(body)) !== null) {
-    const n = parseInt(m[1], 10);
-    if (n > 0) uniqueSceneNums.add(n);
-  }
-  return uniqueSceneNums.size;
+  // 12/17/2026: «Image N [B-Roll: …]:» counts too (server/sceneHeaders.ts)
+  return authoredSceneNumbers(body).size;
 }
 
 function hasServerClipBackingForVideoReady(clip: any): boolean {
@@ -2818,9 +2812,9 @@ function mergeServerDocObjects(winner: any, other: any) {
         const parsedByNum = new Map<number, { imagePrompt?: string; videoPrompt?: string; isStaticBroll?: boolean; brollCameraMotion?: string }>();
         for (const rawLine of String(baseWinner.rawClipsText || '').split(/\r?\n/)) {
           const line = rawLine.trim();
-          const mImg = line.match(/^(?:Image|Imagen)\s+\[?0*(\d+)\]?(?:\s*\([^)]*\))?\s*:\s*(.+)$/i);
-          if (mImg) {
-            const num = parseInt(mImg[1], 10);
+          const imgNum = imageLineSceneNumber(line);
+          if (imgNum) {
+            const num = imgNum;
             if (num > 0) {
               const broll = parseServerBrollMotionFromText(line);
               parsedByNum.set(num, {
@@ -2833,9 +2827,9 @@ function mergeServerDocObjects(winner: any, other: any) {
             }
             continue;
           }
-          const mClip = line.match(/^Clip\s+\[?0*(\d+)\]?(?:\s*\([^)]*\))?\s*:\s*(.+)$/i);
-          if (mClip) {
-            const num = parseInt(mClip[1], 10);
+          const clipNum = clipLineSceneNumber(line);
+          if (clipNum) {
+            const num = clipNum;
             if (num > 0) {
               parsedByNum.set(num, { ...(parsedByNum.get(num) || {}), videoPrompt: line });
             }
@@ -41868,6 +41862,12 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   extensionSeenAgoMs: () => (lastExtensionOrderPollAt ? Date.now() - lastExtensionOrderPollAt : null),
   ffmpegPath: () => getFfmpegPath(),
   orderClaimedAt: (commandId) => Number(pendingGeminiCommands.get(String(commandId))?.claimedAt) || 0,
+  // 12/17/2026: the saved video is linked to its clip by the server (as the clips pipeline does), not only by a tab
+  // with Etapa 6 visible
+  linkClipVideo: (docId, root, clipNumber, fileName) => {
+    const st = fs.statSync(path.join(root, '05_Clips_Video', fileName));
+    syncUpscaledClipsToDocumentariesJson(root, [{ clipNumber, fileName, mtimeMs: st.mtimeMs }], { docId, skipCloudPush: false });
+  },
 });
 
 // Voice check (server/voiceCheck.ts): the recorded voice against its script, and "Corregir frase"
