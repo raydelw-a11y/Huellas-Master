@@ -4,6 +4,9 @@ export interface TTSSegmentTiming {
   startSec: number;
   endSec: number;
   durationSec: number;
+  /** The pause after the opening slogan, kept short (≤ 2 s) although the story then starts inside the slogan's
+   *  clip: the Stage 8 table closes that clip where the story starts (buildOpeningSloganStoryGridBlocks) */
+  openingSloganShortPause?: boolean;
 }
 
 export interface TTSRecord {

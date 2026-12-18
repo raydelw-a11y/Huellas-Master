@@ -151,6 +151,7 @@ import {
   cleanVoiceoverNarrationOnly,
   computeCalibratedVoiceoverBudget,
   buildPostSloganIntroGridBlocks,
+  buildOpeningSloganStoryGridBlocks,
   autoFitVoiceoverScriptToDuration,
   VOICEOVER_TRIM_NOTE_KEY,
   voiceoverTrimNoteJson,
@@ -333,7 +334,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '04:17 PM - 12/18/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '04:29 PM - 12/18/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -18174,6 +18175,22 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         if (!postSloganGrid) return false;
         sentences.push(...postSloganGrid.sentences);
         srtSentences.push(...postSloganGrid.srtSentences);
+        return true;
+      })()
+    ) {
+      // Blocks already added above
+    } else if (
+      (() => {
+        // Opción A / C with a voice made since 12/18/2026: the pause after the Slogan stays at 2 s, so the story can
+        // start inside the Slogan's clip. That row ends where the story starts and the grid restarts there (the
+        // editor gives that clip the row's length), so every later clip keeps its own narration. Only for a voice
+        // that says so in its timings: the voices made before keep their table as it was.
+        if (introPlacement === 'INTRO_POST_SLOGAN') return false;
+        if (!usableTimings || !usableTimings.some((t) => t.type === 'pause' && t.openingSloganShortPause)) return false;
+        const storyGrid = buildOpeningSloganStoryGridBlocks(positioned, { voiceStartSec, voiceEndSec, segLen });
+        if (!storyGrid) return false;
+        sentences.push(...storyGrid.sentences);
+        srtSentences.push(...storyGrid.srtSentences);
         return true;
       })()
     ) {

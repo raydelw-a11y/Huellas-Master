@@ -79,6 +79,7 @@ import {
   BROLL_MOTION_UI_LABEL_ES,
   normalizeBrollImagePrompt,
   isActiveStaticBroll,
+  openingSloganClipSecFromRows,
 } from '../utils/smartParsers';
 import { isClipShortenedToItsCut } from '../utils/clipSlots';
 import {
@@ -850,6 +851,7 @@ interface TimelineClipItem {
   opticalFlowBakedKey?: string;
   parentGroupId?: string; // links split parts of the same original clip so deleting a piece stretches the sibling
   originalSlotDuration?: number; // original timeline duration (e.g. 8s) before splitting/trimming
+  sloganRowCut?: boolean; // cut by the editor to the Slogan's shorter row of the Stage 8 table (openingSloganClipSecFromRows)
   partLabel?: string; // e.g., "Parte A", "Parte B"
   foleyVolume: number; // 0 to 100
   customVolumeSet?: boolean; // true when user explicitly edited this clip's volume
@@ -7733,6 +7735,38 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           }
         }
       });
+      // The clip where the opening Slogan ends is as long as its row in the Stage 8 table: shorter than a regular
+      // clip when the voice keeps only 2 s of silence after the Slogan (12/18/2026), so the story opens the next
+      // clip. It keeps the start of its video (cut, never sped up). A clip cut by hand keeps its own cut; one cut
+      // here goes back to its whole video if the row becomes a regular one again.
+      const sloganRowSec = openingSloganClipSecFromRows(activeDoc?.timelineSentences, stdDur);
+      for (const it of narratedClips) {
+        if (!it.sloganRowCut || (sloganRowSec != null && it.clipNumber === scriptSloganClipNumber)) continue;
+        it.sloganRowCut = undefined;
+        it.trimEnd = undefined;
+        it.duration = stdDur;
+        it.originalSlotDuration = stdDur;
+      }
+      if (sloganRowSec != null && scriptSloganClipNumber > 1) {
+        const parts = narratedClips.filter((it) => it.clipNumber === scriptSloganClipNumber);
+        const it = parts.length === 1 && !parts[0].partLabel ? parts[0] : null;
+        const cutByHand =
+          it &&
+          !it.sloganRowCut &&
+          ((Number(it.trimStart) || 0) > 0.05 ||
+            Math.abs((Number(it.speed) || 1) - 1) > 0.01 ||
+            (typeof it.trimEnd === 'number' && it.trimEnd < (Number(it.sourceDuration) || stdDur) - 0.15));
+        if (it && !cutByHand) {
+          it.duration = sloganRowSec;
+          it.originalSlotDuration = sloganRowSec;
+          if (!it.isStaticBroll) {
+            it.trimStart = 0;
+            it.trimEnd = sloganRowSec;
+            it.speed = 1;
+          }
+          it.sloganRowCut = true;
+        }
+      }
       if (isFullScheduleReviewed && effectiveVoiceDurationSec > 20 && narratedClips.length > 0) {
         const introDurSec = Number(fixedIntroClip.duration) || 8;
         const voiceTimelineEndSec = introDurSec + voiceEntrySec + effectiveVoiceDurationSec;

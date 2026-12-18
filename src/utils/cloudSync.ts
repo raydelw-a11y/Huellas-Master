@@ -41,6 +41,7 @@ import {
   autoFitVoiceoverScriptToDuration,
   openingSloganPausePlan,
   openingSloganPauseSec,
+  openingSloganPauseIsShort,
   normalizeClip1Line1Format,
   resolveClipFlowVideoEngine,
   applyClipFlowVideoEngineTag,
@@ -5523,6 +5524,8 @@ ${segText}`;
   const cutPieces = new Map<number, Uint8Array>();
   // The pause after the opening slogan reaches the next clip, so the story never starts over the slogan's scene
   const sloganPause = openingSloganPausePlan(params.docContext, segments);
+  // Its timing is marked when it stays short (≤ 2 s) and the story starts inside the slogan's clip
+  let sloganShortPauseIdx = -1;
   let sentenceGapsOn = Number(params.sentenceGapSec) > 0;
   for (let idx = 0; idx < segments.length; idx++) {
     const seg = segments[idx];
@@ -5531,6 +5534,9 @@ ${segText}`;
         sloganPause && idx === sloganPause.pauseIdx
           ? openingSloganPauseSec(runningCursorSec, seg.duration, sloganPause.clipSec)
           : seg.duration;
+      if (sloganPause && idx === sloganPause.pauseIdx && openingSloganPauseIsShort(runningCursorSec, pauseSec, sloganPause.clipSec)) {
+        sloganShortPauseIdx = idx;
+      }
       pcmResults[idx] = new Uint8Array(Math.round(24000 * pauseSec) * 2);
     } else if (seg.type === 'text' && seg.text) {
       const group = groupingOn ? groupByFirstIdx.get(idx) : undefined;
@@ -5591,6 +5597,7 @@ ${segText}`;
         startSec: Number(runningCursorSec.toFixed(3)),
         endSec: Number((runningCursorSec + segDur).toFixed(3)),
         durationSec: segDur,
+        ...(idx === sloganShortPauseIdx ? { openingSloganShortPause: true } : {}),
       });
       runningCursorSec += segDur;
     }

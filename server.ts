@@ -29,6 +29,7 @@ import {
   autoFitVoiceoverScriptToDuration,
   openingSloganPausePlan,
   openingSloganPauseSec,
+  openingSloganPauseIsShort,
   VOICEOVER_TRIM_NOTE_KEY,
   voiceoverTrimNoteJson,
   parseStage5TriggerBlocksShared,
@@ -5905,6 +5906,7 @@ app.post('/api/tts', async (req, res) => {
       startSec: number;
       endSec: number;
       durationSec: number;
+      openingSloganShortPause?: boolean;
     }> = [];
 
     if (!hasPauses && segments.length <= 1) {
@@ -5975,6 +5977,10 @@ app.post('/api/tts', async (req, res) => {
             sloganPause && segIdx === sloganPause.pauseIdx
               ? openingSloganPauseSec(runningSec, seg.duration, sloganPause.clipSec)
               : seg.duration;
+          // Marked when it stays short (≤ 2 s) and the story starts inside the slogan's clip
+          const sloganShortPause = Boolean(
+            sloganPause && segIdx === sloganPause.pauseIdx && openingSloganPauseIsShort(runningSec, pauseSec, sloganPause.clipSec)
+          );
           const pauseSamples = Math.round(24000 * pauseSec);
           const pauseBuf = Buffer.alloc(pauseSamples * 2);
           pcmBuffers.push(pauseBuf);
@@ -5984,6 +5990,7 @@ app.post('/api/tts', async (req, res) => {
             startSec: Number(runningSec.toFixed(3)),
             endSec: Number((runningSec + dSec).toFixed(3)),
             durationSec: dSec,
+            ...(sloganShortPause ? { openingSloganShortPause: true } : {}),
           });
           runningSec += dSec;
         } else if (seg.type === 'text' && seg.text) {
