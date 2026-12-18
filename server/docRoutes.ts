@@ -38,6 +38,14 @@ import { fmtBytes, renderConflictsView } from './docConflictsView';
 import type { ConflictEntry, ConflictQuery } from './docStore/conflictStore';
 import { reapplyOps } from './docStore/reapply';
 import { parseTxPath, planGroup, type TxGroupIn } from './docStore/tx';
+import {
+  SHADOW_MAX_BODY_BYTES,
+  validateShadowPost,
+  type DayShadowSummary,
+  type DiagnosticsShadowSummary,
+  type ShadowPost,
+} from './docStore/clientShadow';
+import type { ClientOpsMode } from './docStore/flags';
 
 // Kept importable from here (tests and earlier callers).
 export { foreignLabel, tailLines } from './docConflictsView';
@@ -119,6 +127,13 @@ export interface DocRoutesDeps {
   legacyBackup: (label: string) => { file: string; docs: number; health: unknown };
   /** today's legacy undelete body (server.ts POST /api/documentaries/:id/undelete after its localhost check) */
   legacyUndelete: (id: string) => { httpStatus: number; body: Record<string, unknown> };
+  /** P5: client shadow telemetry recorder (observation only) */
+  clientShadow?: {
+    mode(): ClientOpsMode;
+    ingest(post: ShadowPost): { ok: true; clientOps: ClientOpsMode; accepted: number };
+    getDaySummary(day?: string): DayShadowSummary | null;
+    diagnosticsSummary(): DiagnosticsShadowSummary;
+  };
   now?: () => number;
   log?: (msg: string) => void;
 }
@@ -329,7 +344,11 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
     const live = deps.live;
     if (typeof live.diagnostics !== 'function') return fail(res, 503, 'unavailable', 'Diagnóstico no disponible en este servidor.');
     const days = typeof req.query.days === 'string' && /^\d{1,2}$/.test(req.query.days) ? Number(req.query.days) : 7;
-    res.set('Cache-Control', 'no-store').json({ ok: true, ...live.diagnostics(days) });
+    res.set('Cache-Control', 'no-store').json({
+      ok: true,
+      ...live.diagnostics(days),
+      ...(deps.clientShadow ? { clientShadow: deps.clientShadow.diagnosticsSummary() } : {}),
+    });
   }));
 
   // GET /api/docs/conflicts?doc=<id>&days=N&limit=N&values=1 (P2.1 L2): the filter's would-drops, newest first.
@@ -690,6 +709,58 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       ...(patchKeys?.length ? { patchKeys } : {}),
     });
     res.json({ ok: !!w?.ok, ...(w?.file ? { file: path.basename(w.file) } : {}) });
+  }));
+
+  // POST /api/docs/shadow-report (P5): ingest client shadow telemetry batch (observation only)
+  app.post('/api/docs/shadow-report', guarded('shadow-report', (req, res) => {
+    const rawLen = req.headers['content-length'];
+    const contentLength = typeof rawLen === 'string' ? Number(rawLen) : Number.NaN;
+    if (Number.isFinite(contentLength) && contentLength > SHADOW_MAX_BODY_BYTES) {
+      return fail(res, 413, 'too-large', 'Reporte shadow demasiado grande.');
+    }
+    if (req.body !== undefined) {
+      let bodyBytes = 0;
+      try {
+        const serialized = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+        bodyBytes = typeof serialized === 'string' ? Buffer.byteLength(serialized, 'utf8') : 0;
+      } catch {
+        return void res.status(400).json({ ok: false, error: 'Cuerpo JSON inválido.' });
+      }
+      if (bodyBytes > SHADOW_MAX_BODY_BYTES) {
+        return fail(res, 413, 'too-large', 'Reporte shadow demasiado grande.');
+      }
+    }
+    const shadow = deps.clientShadow;
+    if (!shadow || shadow.mode() === 'off') {
+      return void res.json({ ok: true, clientOps: 'off', accepted: 0 });
+    }
+    const v = validateShadowPost(req.body);
+    if (v.ok === false) {
+      return void res.status(400).json({ ok: false, error: (v as { error: string }).error });
+    }
+    res.json(shadow.ingest(v.post));
+  }));
+
+  // GET /api/docs/shadow-report?day=YYYY-MM-DD (P5): inspect daily client shadow summary
+  app.get('/api/docs/shadow-report', guarded('shadow-report-get', (req, res) => {
+    const rawDay = req.query.day;
+    let day: string | undefined;
+    if (rawDay !== undefined && rawDay !== '') {
+      if (typeof rawDay !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(rawDay)) {
+        return void res.status(400).json({ ok: false, error: 'Formato de día inválido (usa YYYY-MM-DD)' });
+      }
+      day = rawDay;
+    }
+    const shadow = deps.clientShadow;
+    if (!shadow) return fail(res, 503, 'unavailable', 'Shadow report no disponible en este servidor.');
+    const summary = shadow.getDaySummary(day);
+    const today = new Date(deps.now ? deps.now() : Date.now()).toISOString().slice(0, 10);
+    res.set('Cache-Control', 'no-store').json({
+      ok: true,
+      day: day ?? summary?.day ?? today,
+      mode: shadow.mode(),
+      summary,
+    });
   }));
 
   // GET /api/docs/:id → {ok, rev, docHash, doc}; 404 unknown, 410 deleted, 503 unavailable

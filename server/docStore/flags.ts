@@ -30,8 +30,11 @@ export interface SyncFlags {
   agentFullPut?: EchoFlagMode;
   /** P4: GitHub sync mode (absent = 'legacy'). */
   githubMode?: GithubMode;
+  /** P5: client shadow ops mode (absent = 'shadow'). */
+  clientOps?: ClientOpsMode;
 }
 
+export type ClientOpsMode = 'off' | 'shadow';
 export type GithubMode = 'legacy' | 'shadow' | 'canonical';
 export type EchoFlagMode = 'off' | 'log' | 'enforce';
 export type EchoFlagName = 'staleEcho' | 'staleEchoPages' | 'serverOwned' | 'autoVsUser' | 'agentFullPut';
@@ -51,6 +54,10 @@ export function githubModeOf(flags: SyncFlags | null | undefined): GithubMode {
   return v === 'shadow' || v === 'canonical' ? v : 'legacy';
 }
 
+export function clientOpsModeOf(flags: SyncFlags | null | undefined): ClientOpsMode {
+  return flags?.clientOps === 'off' ? 'off' : 'shadow';
+}
+
 const DEFAULT_FLAGS: SyncFlags = { docStore: 'off', storeWrites: 'on' };
 
 function sleepSync(ms: number) {
@@ -66,6 +73,8 @@ function flagsFrom(cfg: any): SyncFlags {
   if (typeof sync?.githubPush === 'boolean') out.githubPush = sync.githubPush;
   const gm = sync?.githubMode;
   if (gm === 'legacy' || gm === 'shadow' || gm === 'canonical') out.githubMode = gm;
+  const co = sync?.clientOps;
+  if (co === 'off' || co === 'shadow') out.clientOps = co;
   for (const name of ECHO_FLAG_NAMES) {
     const v = sync?.[name];
     if (v === 'off' || v === 'log' || v === 'enforce') out[name] = v;

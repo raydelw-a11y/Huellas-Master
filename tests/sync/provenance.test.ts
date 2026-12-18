@@ -335,3 +335,19 @@ test('R1h: one tab locks and unlocks before any merge: the unlock is its own lin
   const other = checkStaleEcho({ docId: 'd', current: { ...locked, rev: r + 1 }, incoming: stale, currentRev: r + 1, firstBootSeq: 1, sender: 'tab', rev: r, patchKeys: ['promptConfig'], hasPutInfo: true, stamp: stale._k, index });
   assert.deepEqual(reasonsOf(other), ['promptConfig.PRODUCTION_LOCKED:raw-echo']);
 });
+
+// P5: the full tags also tag whole arrays (for inference). The save floors must stay exactly as in P2: elements only.
+test('P5: a whole-array tag never changes the save floors', () => {
+  const emptyDoc: Record<string, unknown> = { id: 'd1', rev: 3, clips: [], promptConfig: {} };
+  tagUntagged(emptyDoc, { ver: 1, now: 0, raw: null });
+  assert.ok(tagOf(emptyDoc.clips), 'P5 tags the array itself');
+  const a = patchFloors({ id: 'd1', clips: emptyDoc.clips } as Record<string, unknown>, ['clips']);
+  assert.equal(a.floors.clips, undefined, 'an empty tagged array lowers nothing (as in P2)');
+
+  const el = { clipNumber: 1, id: 'c1' };
+  Object.defineProperty(el, SRC, { value: { docId: 'd1', rev: 9 }, enumerable: true, writable: true, configurable: true });
+  const arr = [el];
+  Object.defineProperty(arr, SRC, { value: { docId: 'd1', rev: 2 }, enumerable: true, writable: true, configurable: true });
+  const b = patchFloors({ id: 'd1', clips: arr } as Record<string, unknown>, ['clips']);
+  assert.equal(b.floors.clips, 9, 'the floor comes from the elements, never from the array tag');
+});

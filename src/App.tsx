@@ -191,6 +191,7 @@ import {
 } from './utils/smartParsers';
 import { nextClipNumber, newClipId } from './sync/core/clipNumbers';
 import { clientBuild, setMinTag, srcFor, stampDoc, stampForSave, tagUntagged } from './sync/provenance';
+import { nextDocTagVer, noteDocReplaced, noteRawServerDoc, rawServerDoc, setShadowCanPost, shadowObserve } from './sync/shadow';
 import { putWithRetry } from './sync/putRetry';
 import {
   STAGE1_PASO2_SOURCE_KEY,
@@ -4447,10 +4448,25 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   const [restoredVaultTrackUrls, setRestoredVaultTrackUrls] = useState<Record<string, string>>({});
 
 
+  // P5 (client shadow, observation only): reports go to the Mac only when the page talks to it
+  useEffect(() => {
+    setShadowCanPost(() => !isCloudMode);
+  }, [isCloudMode]);
+  const prevActiveDocRef = useRef<DocumentaryProject | null>(null);
   const activeDoc = useMemo(() => {
     const found = documentaries.find((d) => d.id === activeDocId);
-    // P2.2a (§4.2): tags only the containers that carry none yet, with this copy's rev
-    if (found) return tagUntagged(found);
+    const prev = prevActiveDocRef.current;
+    // P5: when the doc object of the same documentary is replaced, a closure holding the old one becomes stale
+    if (prev && found && prev.id === found.id && prev !== found) noteDocReplaced(prev);
+    prevActiveDocRef.current = found ?? null;
+    // P2.2a / P5 (§4.2): tags only the containers that carry none yet (full tags: ver, view, work, docTag)
+    if (found) {
+      return tagUntagged(found, {
+        ver: nextDocTagVer(found.id),
+        now: Date.now(),
+        raw: rawServerDoc(found.id) ?? null,
+      });
+    }
     // The documentary that was opened is not in this list yet (e.g. the phone has an older copy without it): show
     // the documentaries list instead of silently opening ANOTHER one (a "Limpiar Etapa 1" once hit the wrong one).
     // It opens by itself as soon as it arrives.
@@ -4752,6 +4768,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             if (docsRes && docsRes.ok) {
               const srvList: DocumentaryProject[] = await docsRes.json();
               if (Array.isArray(srvList) && srvList.length > 0) {
+                for (const d of srvList) noteRawServerDoc(d);
                 const normalizedSrv = srvList.map((d) => normalizeDocumentaryVoiceoverAudio(d));
                 setDocumentaries((prev) => {
                   const localBase = prev.length > 0 ? prev : loadLocalCachedDocumentaries();
@@ -4793,6 +4810,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 if (docsRes && docsRes.ok) {
                   const srvList: DocumentaryProject[] = await docsRes.json();
                   if (Array.isArray(srvList) && srvList.length > 0) {
+                    for (const d of srvList) noteRawServerDoc(d);
                     const normalizedSrv = srvList.map((d) => normalizeDocumentaryVoiceoverAudio(d));
                     const mergedBeforeReload = mergeDocumentariesLists(
                       loadLocalCachedDocumentaries(),
@@ -4830,6 +4848,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           applyServerTombstones(data);
           if (Array.isArray(data.documentaries) && data.documentaries.length > 0) {
             if (Date.now() - lastLocalEditAtRef.current >= 3000) {
+              for (const d of data.documentaries) noteRawServerDoc(d);
               const normalizedFromDisk = data.documentaries.map((d: DocumentaryProject) =>
                 normalizeDocumentaryVoiceoverAudio(d)
               );
@@ -4918,6 +4937,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         applyServerTombstones(st);
 
         const list: DocumentaryProject[] = await docsRes.json();
+        if (Array.isArray(list)) for (const d of list) noteRawServerDoc(d);
         const normalizedList = list.map((d) => {
           const withAudio = normalizeDocumentaryVoiceoverAudio(d);
           if (withAudio.rawClipsText && withAudio.rawClipsText.trim()) {
@@ -4979,6 +4999,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               syncData.documentaries.length > 0 &&
               Date.now() - lastLocalEditAtRef.current >= 3000
             ) {
+              for (const d of syncData.documentaries) noteRawServerDoc(d);
               const normalizedSynced = syncData.documentaries.map((d: DocumentaryProject) =>
                 normalizeDocumentaryVoiceoverAudio(d)
               );
@@ -6177,6 +6198,16 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       return;
     }
 
+    // P5: observe patch against tagged working/closure docs before mutation
+    shadowObserve({
+      patch: patch as Record<string, unknown>,
+      options,
+      closureDoc: (activeDoc as unknown as Record<string, unknown> | null) ?? null,
+      workingDoc: (currentBaseDoc as unknown as Record<string, unknown> | null) ?? null,
+      targetDocId: currentBaseDoc.id,
+      chosenDocId: options?.docId ?? activeDocIdRef.current ?? undefined,
+    });
+
     const allowedClearSet = new Set(options?.allowClearFields || []);
     const protectedFieldSet = new Set<string>(PROTECTED_DOC_TEXT_FIELDS);
     const sanitizedPatch: Partial<DocumentaryProject> = { ...patch };
@@ -6441,7 +6472,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         const hdrDocsVer = Number(res.headers.get('X-Server-Docs-Version') || 0);
         if (hdrCodeVer > 0) serverCodeVersionRef.current = hdrCodeVer;
         if (hdrDocsVer > 0) serverDocsVersionRef.current = hdrDocsVer;
-        const serverSavedDoc = normalizeDocumentaryVoiceoverAudio(await res.json());
+        const rawSavedDoc = await res.json();
+        noteRawServerDoc(rawSavedDoc);
+        const serverSavedDoc = normalizeDocumentaryVoiceoverAudio(rawSavedDoc);
         if (serverSavedDoc && serverSavedDoc.id === updated.id) {
           const serverRestoredAt = Number(serverSavedDoc.promptConfig?.PROMPTS_RESTORED_AT || 0);
           const localRestoredAt = Number(activeDocRef.current?.promptConfig?.PROMPTS_RESTORED_AT || 0);

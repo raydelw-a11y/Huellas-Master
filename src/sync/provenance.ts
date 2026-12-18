@@ -9,6 +9,7 @@
  * tag is never raised. The floors a save writes into `_k.c` are the minimum tag of each container it ships.
  */
 import { KEYED_FIELDS, MAP_FIELDS } from './core/paths';
+import { clipSlots, idSlots } from './core/leaves';
 import { minFloor, nextStamp, type CopyStamp, type StampFloor } from './core/copyStamp';
 
 export const SRC: unique symbol = Symbol.for('huellas.src');
@@ -16,6 +17,17 @@ export const SRC: unique symbol = Symbol.for('huellas.src');
 export interface SrcTag {
   docId: string;
   rev: number;
+  ver?: number;
+  view?: unknown;
+  work?: unknown;
+  docTag?: SrcTag;
+  at?: number;
+}
+
+export interface FullTagOptions {
+  ver: number;
+  now: number;
+  raw?: { rev: number; doc: Record<string, unknown> } | null;
 }
 
 /** The containers tagged besides the doc itself, the clips and the keyed collections. */
@@ -46,16 +58,132 @@ function setTag(v: unknown, tag: SrcTag): void {
  * doc (tags are added in place: they are invisible to JSON and to key listings). A doc without a numeric rev is left
  * alone.
  */
-export function tagUntagged<T>(doc: T): T {
+function shallowFreeze(obj: Record<string | symbol, unknown>): Record<string | symbol, unknown> {
+  return Object.freeze({ ...obj });
+}
+
+export function tagUntagged<T>(doc: T, full?: FullTagOptions): T {
   const d = doc as unknown as Record<string, unknown>;
   if (!isObj(d) || typeof d.id !== 'string' || typeof d.rev !== 'number') return doc;
-  const tag: SrcTag = { docId: d.id, rev: d.rev };
-  setTag(d, tag);
-  for (const k of TAGGED_MAPS) if (isObj(d[k]) && !Array.isArray(d[k])) setTag(d[k], tag);
+  if (!full) {
+    const tag: SrcTag = { docId: d.id, rev: d.rev };
+    setTag(d, tag);
+    for (const k of TAGGED_MAPS) if (isObj(d[k]) && !Array.isArray(d[k])) setTag(d[k], tag);
+    for (const k of ['clips', ...KEYED_FIELDS]) {
+      const arr = d[k];
+      if (Array.isArray(arr)) for (const el of arr) setTag(el, tag);
+    }
+    return doc;
+  }
+
+  const rawMatch = !!full.raw && full.raw.rev === d.rev && isObj(full.raw.doc);
+  const rawDoc = rawMatch ? full.raw!.doc : undefined;
+  const docTag: SrcTag = {
+    docId: d.id,
+    rev: d.rev,
+    ver: full.ver,
+    view: shallowFreeze(d),
+    work: rawDoc,
+    at: full.now,
+  };
+  docTag.docTag = docTag;
+  setTag(d, docTag);
+
+  for (const k of TAGGED_MAPS) {
+    const map = d[k];
+    if (isObj(map) && !Array.isArray(map) && !tagOf(map)) {
+      const rawMap = rawDoc && isObj(rawDoc[k]) && !Array.isArray(rawDoc[k]) ? rawDoc[k] : undefined;
+      setTag(map, {
+        docId: d.id,
+        rev: d.rev,
+        ver: full.ver,
+        view: shallowFreeze(map),
+        work: rawMap,
+        docTag,
+        at: full.now,
+      });
+    }
+  }
+
   for (const k of ['clips', ...KEYED_FIELDS]) {
     const arr = d[k];
-    if (Array.isArray(arr)) for (const el of arr) setTag(el, tag);
+    if (!Array.isArray(arr)) continue;
+    const rawArr = rawDoc && Array.isArray(rawDoc[k]) ? rawDoc[k] : undefined;
+    if (!tagOf(arr)) {
+      setTag(arr, {
+        docId: d.id,
+        rev: d.rev,
+        ver: full.ver,
+        view: Object.freeze([...arr]),
+        work: rawArr,
+        docTag,
+        at: full.now,
+      });
+    }
+
+    const rawBySlot = new Map<string, Record<string | symbol, unknown>>();
+    const curKeyByEl = new Map<unknown, string>();
+    const rawByNumId = new Map<string, Record<string | symbol, unknown>>();
+    const rawById = new Map<string, Record<string | symbol, unknown>>();
+
+    if (k === 'clips') {
+      if (rawArr) {
+        for (const r of rawArr) {
+          if (isObj(r) && typeof r.clipNumber === 'number' && typeof r.id === 'string' && r.id) {
+            const pairKey = `${r.clipNumber}\0${r.id}`;
+            if (!rawByNumId.has(pairKey)) rawByNumId.set(pairKey, r);
+          }
+        }
+        const rSlots = clipSlots(rawArr);
+        if (rSlots) for (const s of rSlots) rawBySlot.set(s.key, s.value);
+      }
+      const cSlots = clipSlots(arr);
+      if (cSlots) for (const s of cSlots) curKeyByEl.set(s.value, s.key);
+    } else {
+      if (rawArr) {
+        for (const r of rawArr) {
+          if (isObj(r) && typeof r.id === 'string' && r.id && !rawById.has(r.id)) {
+            rawById.set(r.id, r);
+          }
+        }
+        const rSlots = idSlots(rawArr);
+        if (rSlots) for (const s of rSlots) rawBySlot.set(s.key, s.value);
+      }
+      const cSlots = idSlots(arr);
+      if (cSlots) for (const s of cSlots) curKeyByEl.set(s.value, s.key);
+    }
+
+    for (const el of arr) {
+      if (!isObj(el) || tagOf(el)) continue;
+      let workEl: Record<string | symbol, unknown> | undefined;
+      if (k === 'clips') {
+        if (typeof el.clipNumber === 'number' && typeof el.id === 'string' && el.id) {
+          workEl = rawByNumId.get(`${el.clipNumber}\0${el.id}`);
+        }
+        if (workEl === undefined) {
+          const slotKey = curKeyByEl.get(el);
+          if (slotKey !== undefined) workEl = rawBySlot.get(slotKey);
+        }
+      } else {
+        const slotKey = curKeyByEl.get(el);
+        if (slotKey !== undefined) {
+          workEl = rawBySlot.get(slotKey);
+        } else if (typeof el.id === 'string' && el.id) {
+          workEl = rawById.get(el.id);
+        }
+      }
+      setTag(el, {
+        docId: d.id,
+        rev: d.rev,
+        ver: full.ver,
+        view: shallowFreeze(el),
+        work: workEl,
+        docTag,
+        at: full.now,
+      });
+    }
   }
+
   return doc;
 }
 
@@ -72,7 +200,8 @@ function minTagRev(v: unknown, docId: string): { rev?: number; foreign: boolean 
     }
     if (rev === undefined || t.rev < rev) rev = t.rev;
   };
-  look(v);
+  // P5 also tags whole arrays (for inference only): the floors keep reading only elements, as in P2
+  if (!Array.isArray(v)) look(v);
   if (Array.isArray(v)) for (const el of v) look(el);
   return { rev, foreign };
 }
@@ -320,21 +449,29 @@ export function retagLikeServer(merged: Record<string, unknown>, server: Record<
   const rev = server?.rev;
   const docId = String(merged?.id || '');
   if (typeof rev !== 'number' || !docId || server?.id !== docId) return;
-  const tag: SrcTag = { docId, rev };
+  // Preserve full SrcTag from server container/element when present for this rev.
+  const pickTag = (candidate: unknown): SrcTag => {
+    const ct = tagOf(candidate);
+    if (ct && ct.docId === docId && ct.rev === rev && ct.ver !== undefined) return ct;
+    const st = tagOf(server);
+    if (st && st.docId === docId && st.rev === rev && st.ver !== undefined) return st;
+    return { docId, rev };
+  };
   for (const k of TAGGED_MAPS) {
     const v = merged[k];
-    if (isObj(v) && !Array.isArray(v) && sameJson(v, server[k])) forceTag(v, tag);
+    if (isObj(v) && !Array.isArray(v) && sameJson(v, server[k])) forceTag(v, pickTag(server[k]));
   }
   for (const k of ['clips', ...KEYED_FIELDS]) {
     const arr = merged[k];
     const sarr = server[k];
     if (!Array.isArray(arr) || !Array.isArray(sarr)) continue;
+    if (sameJson(arr, sarr)) forceTag(arr, pickTag(sarr));
     const byId = new Map<string, unknown>();
     for (const el of sarr) if (isObj(el) && typeof el.id === 'string') byId.set(el.id, el);
     arr.forEach((el, i) => {
       if (!isObj(el)) return;
       const twin = typeof el.id === 'string' ? byId.get(el.id) : sarr[i];
-      if (twin !== undefined && sameJson(el, twin)) forceTag(el, tag);
+      if (twin !== undefined && sameJson(el, twin)) forceTag(el, pickTag(twin));
     });
   }
 }

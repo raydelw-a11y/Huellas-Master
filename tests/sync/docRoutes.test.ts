@@ -294,6 +294,8 @@ test('Gate 3: literal paths on a parameter named app, in the order of §23.4', (
     'post /api/docs/:id/tx',
     'post /api/docs/create',
     'post /api/docs/not-saved',
+    'post /api/docs/shadow-report',
+    'get /api/docs/shadow-report',
     'get /api/docs/:id',
     'get /api/docs/:id/history',
     'post /api/docs/:id/restore',

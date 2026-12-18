@@ -22,8 +22,18 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { formatPathArg, parsePathArg, PathSyntaxError } from '../src/sync/core/pathParse';
-import { getLeafValue } from '../src/sync/core/leaves';
-import { pathKey, type Path } from '../src/sync/core/paths';
+import { diffLeaves, getLeafValue } from '../src/sync/core/leaves';
+import {
+  isClipSelector,
+  isIdSelector,
+  isLineSelector,
+  pathKey,
+  type Path,
+} from '../src/sync/core/paths';
+import {
+  isJunkPublishMetadata,
+  normalizeDocumentaryVoiceoverAudio,
+} from '../src/sync/core/clientNormalize';
 import {
   checkTestModeEnv,
   defaultGuardRoots,
@@ -59,6 +69,9 @@ const USAGE = `Uso: npm run docs -- <orden> [opciones]
   conflicts [--doc id] [--days N] [--limit N]
                                            lo que el filtro de copias viejas habría dejado fuera (modo registro),
                                            con el valor que llegó y el que se habría conservado (N días: 7; hasta 30)
+  shadow-report [--day YYYY-MM-DD] [--json]
+                                           resumen por sitio del modo shadow del cliente (peor primero) y probes
+  normalize-report [<id>] [--json]         revisa qué hojas cambia normalizeDocumentaryVoiceoverAudio (local/remoto)
   set <id> <ruta> <json> --base-rev N      cambia UN dato; N es el rev que leíste con get (si alguien lo cambió
                                            después, sale con conflicto, código 2). --prev-current: contra el valor
                                            de ahora. --force: sin comprobar (queda anotado)
@@ -389,6 +402,344 @@ async function cmdConflicts(base: URL, args: Args): Promise<number> {
     print(`    se habría conservado: ${keptPreview(e.kept)}`);
   }
   if (a.body.truncated) print('(hay más: usa --limit N o --days N)');
+  return EXIT.OK;
+}
+
+interface ShadowProbeResult {
+  spread?: boolean;
+  assign?: boolean;
+  rest?: boolean;
+  jsonDrops?: boolean;
+  cloneDrops?: boolean;
+}
+
+interface ShadowSiteAggregate {
+  key: string;
+  label?: string;
+  hash?: string;
+  calls: number;
+  groups: number;
+  ops: number;
+  drops?: Record<string, number>;
+  closureStaleMsMax: number;
+  closureLagRevsMax: number;
+  untaggedArrays: number;
+  untaggedArrayFields?: Record<string, number>;
+  deepCopies: number;
+  deepCopyFields?: Record<string, number>;
+  massRemovalSuppressed: number;
+  unknownPrev: number;
+  wouldConflict: number;
+  alreadyEqual: number;
+  autoOverUser: number;
+  autoLoop: number;
+  userGroups: number;
+  userGroupsUntrusted: number;
+  firstFrames?: string[];
+  builds?: string[];
+  uas?: string[];
+}
+
+interface DayShadowSummaryView {
+  v: 1;
+  day: string;
+  updatedAt: string;
+  reports: number;
+  unknownDocs: number;
+  droppedFromClient: number;
+  sites?: Record<string, ShadowSiteAggregate>;
+  probes?: Partial<Record<string, ShadowProbeResult>>;
+}
+
+// Sum drop counts across all drop reasons for a shadow site.
+function sumShadowDrops(drops?: Record<string, number>): number {
+  if (!drops || typeof drops !== 'object') return 0;
+  let total = 0;
+  for (const v of Object.values(drops)) {
+    if (typeof v === 'number' && Number.isFinite(v)) total += v;
+  }
+  return total;
+}
+
+// Compare two shadow sites worst-first per P5 section H ordering.
+function compareShadowSites(a: ShadowSiteAggregate, b: ShadowSiteAggregate): number {
+  const num = (v: number | undefined): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  const byDesc = (av: number, bv: number): number => bv - av;
+
+  let d = byDesc(num(a.wouldConflict), num(b.wouldConflict));
+  if (d !== 0) return d;
+  d = byDesc(num(a.autoOverUser), num(b.autoOverUser));
+  if (d !== 0) return d;
+  d = byDesc(num(a.autoLoop), num(b.autoLoop));
+  if (d !== 0) return d;
+  d = byDesc(sumShadowDrops(a.drops), sumShadowDrops(b.drops));
+  if (d !== 0) return d;
+
+  const staleA = num(a.closureStaleMsMax);
+  const staleB = num(b.closureStaleMsMax);
+  d = byDesc(staleA > 60_000 ? 1 : 0, staleB > 60_000 ? 1 : 0);
+  if (d !== 0) return d;
+  d = byDesc(staleA, staleB);
+  if (d !== 0) return d;
+
+  d = byDesc(num(a.untaggedArrays), num(b.untaggedArrays));
+  if (d !== 0) return d;
+  d = byDesc(num(a.deepCopies), num(b.deepCopies));
+  if (d !== 0) return d;
+  d = byDesc(num(a.userGroupsUntrusted), num(b.userGroupsUntrusted));
+  if (d !== 0) return d;
+  d = byDesc(num(a.calls), num(b.calls));
+  if (d !== 0) return d;
+  return String(a.key || '').localeCompare(String(b.key || ''));
+}
+
+async function cmdShadowReport(base: URL, args: Args): Promise<number> {
+  const json = args.bools.has('json');
+  if (args.positional.length) throw new UsageError('shadow-report [--day YYYY-MM-DD] [--json]');
+  const day = args.values.get('day');
+  if (day !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    eprint('--day debe tener formato YYYY-MM-DD');
+    return EXIT.VALIDATION;
+  }
+  const q = new URLSearchParams();
+  if (day) q.set('day', day);
+  const qs = q.toString();
+  const a = await call(base, 'GET', `/api/docs/shadow-report${qs ? `?${qs}` : ''}`, { timeoutMs: TIMEOUT_GET_MS });
+  const bad = failed(a, json);
+  if (bad !== null || a.kind !== 'answer') return bad ?? EXIT.ERROR;
+  if (json) {
+    print(JSON.stringify(a.body));
+    return EXIT.OK;
+  }
+
+  const body = (a.body ?? {}) as {
+    day?: string;
+    mode?: string;
+    summary?: DayShadowSummaryView | null;
+  };
+  const summary = body.summary ?? null;
+  const labelDay = summary?.day || body.day || day || 'hoy';
+  const mode = body.mode || '?';
+  if (!summary) {
+    print(`Shadow ${labelDay} (modo: ${mode}) — sin reportes.`);
+    return EXIT.OK;
+  }
+
+  print(
+    `Shadow ${labelDay} (modo: ${mode}) — ${summary.reports ?? 0} reportes, ${summary.unknownDocs ?? 0} docs desconocidos, ${summary.droppedFromClient ?? 0} descartados en cliente`,
+  );
+  if (summary.updatedAt) print(`Actualizado: ${summary.updatedAt}`);
+
+  const sites = summary.sites && typeof summary.sites === 'object'
+    ? Object.values(summary.sites).sort(compareShadowSites)
+    : [];
+
+  if (!sites.length) {
+    print('\nSitios: (ninguno)');
+  } else {
+    print(`\nSitios (${sites.length}, peor primero):`);
+    for (const s of sites) {
+      const dropsTotal = sumShadowDrops(s.drops);
+      const title = s.label && s.label !== s.key ? `${s.label} [${s.key}]` : s.key;
+      print(`  ${title}`);
+      print(
+        `    calls=${s.calls ?? 0}  groups=${s.groups ?? 0}  ops=${s.ops ?? 0}  wouldConflict=${s.wouldConflict ?? 0}  autoOverUser=${s.autoOverUser ?? 0}  autoLoop=${s.autoLoop ?? 0}  drops=${dropsTotal}`,
+      );
+      print(
+        `    staleMax=${s.closureStaleMsMax ?? 0}ms  lagRevsMax=${s.closureLagRevsMax ?? 0}  untaggedArr=${s.untaggedArrays ?? 0}  deepCopies=${s.deepCopies ?? 0}  untrustedUser=${s.userGroupsUntrusted ?? 0}/${s.userGroups ?? 0}  alreadyEq=${s.alreadyEqual ?? 0}  unknownPrev=${s.unknownPrev ?? 0}  massRemSup=${s.massRemovalSuppressed ?? 0}`,
+      );
+      if (dropsTotal > 0 && s.drops) {
+        const parts = Object.entries(s.drops)
+          .filter(([, count]) => typeof count === 'number' && count > 0)
+          .sort((x, y) => y[1] - x[1])
+          .map(([reason, count]) => `${reason}=${count}`);
+        if (parts.length) print(`    drops detalle: ${parts.join(', ')}`);
+      }
+    }
+  }
+
+  const probeEntries = summary.probes && typeof summary.probes === 'object'
+    ? Object.entries(summary.probes)
+    : [];
+  if (!probeEntries.length) {
+    print('\nProbes por navegador: (ninguno)');
+  } else {
+    print(`\nProbes por navegador (${probeEntries.length}):`);
+    const flag = (v: boolean | undefined): string => (v === true ? 'ok' : v === false ? 'NO' : '?');
+    for (const [ua, p] of probeEntries) {
+      if (!p) continue;
+      print(
+        `  ${ua}: spread=${flag(p.spread)}  assign=${flag(p.assign)}  rest=${flag(p.rest)}  jsonDrops=${flag(p.jsonDrops)}  cloneDrops=${flag(p.cloneDrops)}`,
+      );
+    }
+  }
+
+  return EXIT.OK;
+}
+
+type NormalizeClass = 'url-runtime' | 'renumber' | 'publish-metadata' | 'other';
+
+interface NormalizePatternStat {
+  pattern: string;
+  cls: NormalizeClass;
+  total: number;
+  local: number;
+  remote: number;
+  examples: string[];
+}
+
+// Collapse a concrete leaf path into a generic pattern string.
+function collapseNormalizePath(p: Path): string {
+  let out = '';
+  for (const seg of p) {
+    if (typeof seg === 'string') {
+      out = out ? `${out}.${seg}` : seg;
+    } else if (isClipSelector(seg)) {
+      out = out ? `${out}#*` : 'clips#*';
+    } else if (isIdSelector(seg)) {
+      out = out ? `${out}[*]` : '[*]';
+    } else if (isLineSelector(seg)) {
+      out = out ? `${out}[line]` : '[line]';
+    } else {
+      out = out ? `${out}.*` : '*';
+    }
+  }
+  return out || '(root)';
+}
+
+// Classify a normalized leaf diff into one of the four P5 buckets.
+function classifyNormalizeOp(p: Path, prev: unknown): NormalizeClass {
+  let topField = '';
+  let lastField = '';
+  for (const seg of p) {
+    if (typeof seg === 'string') {
+      if (!topField) topField = seg;
+      lastField = seg;
+    }
+  }
+  if (/url|path/i.test(lastField)) return 'url-runtime';
+  if (lastField === 'clipNumber') return 'renumber';
+  if (
+    (lastField && isJunkPublishMetadata(lastField, prev)) ||
+    (topField && topField !== lastField && isJunkPublishMetadata(topField, prev)) ||
+    /publish|youtube|seo|metadata/i.test(topField)
+  ) {
+    return 'publish-metadata';
+  }
+  return 'other';
+}
+
+async function cmdNormalizeReport(base: URL, args: Args): Promise<number> {
+  const json = args.bools.has('json');
+  if (args.positional.length > 1) throw new UsageError('normalize-report [<id>] [--json]');
+  const singleId = args.positional[0];
+
+  const docs: Array<{ id: string; doc: Record<string, any> }> = [];
+  let docsSkipped = 0;
+
+  if (singleId) {
+    const a = await call(base, 'GET', `/api/docs/${encodeURIComponent(singleId)}`, { timeoutMs: TIMEOUT_GET_MS });
+    const bad = failed(a, json);
+    if (bad !== null || a.kind !== 'answer') return bad ?? EXIT.ERROR;
+    const rawDoc = a.body?.doc ?? a.body;
+    if (rawDoc && typeof rawDoc === 'object') {
+      docs.push({ id: singleId, doc: rawDoc as Record<string, any> });
+    }
+  } else {
+    const listAns = await call(base, 'GET', '/api/docs', { timeoutMs: TIMEOUT_GET_MS });
+    const bad = failed(listAns, json);
+    if (bad !== null || listAns.kind !== 'answer') return bad ?? EXIT.ERROR;
+    const rows: Array<{ id?: unknown }> = Array.isArray(listAns.body?.docs) ? listAns.body.docs : [];
+    for (const row of rows) {
+      if (typeof row?.id !== 'string' || !row.id) continue;
+      const a = await call(base, 'GET', `/api/docs/${encodeURIComponent(row.id)}`, { timeoutMs: TIMEOUT_GET_MS });
+      if (a.kind !== 'answer' || !a.body || a.body.ok === false) {
+        docsSkipped += 1;
+        continue;
+      }
+      const rawDoc = a.body.doc ?? a.body;
+      if (!rawDoc || typeof rawDoc !== 'object') {
+        docsSkipped += 1;
+        continue;
+      }
+      docs.push({ id: row.id, doc: rawDoc as Record<string, any> });
+    }
+  }
+
+  const runtimes = [
+    { name: 'local' as const, runtime: { localOrigin: true, https: false } },
+    { name: 'remote' as const, runtime: { localOrigin: false, https: true } },
+  ];
+
+  const byPattern = new Map<string, NormalizePatternStat>();
+  const byClass: Record<NormalizeClass, number> = {
+    'url-runtime': 0,
+    renumber: 0,
+    'publish-metadata': 0,
+    other: 0,
+  };
+  const docsWithDiffs = new Set<string>();
+  let totalOps = 0;
+
+  for (const { id, doc } of docs) {
+    for (const { name, runtime } of runtimes) {
+      const normalized = normalizeDocumentaryVoiceoverAudio(doc as Parameters<typeof normalizeDocumentaryVoiceoverAudio>[0], { runtime });
+      const ops = diffLeaves(doc, normalized as Record<string, any>);
+      if (ops.length) docsWithDiffs.add(id);
+      for (const op of ops) {
+        const pattern = collapseNormalizePath(op.p);
+        const prevVal = op.pv;
+        const cls = classifyNormalizeOp(op.p, prevVal);
+        let stat = byPattern.get(pattern);
+        if (!stat) {
+          stat = { pattern, cls, total: 0, local: 0, remote: 0, examples: [] };
+          byPattern.set(pattern, stat);
+        }
+        stat.total += 1;
+        stat[name] += 1;
+        if (stat.examples.length < 3 && !stat.examples.includes(id)) {
+          stat.examples.push(id);
+        }
+        byClass[cls] += 1;
+        totalOps += 1;
+      }
+    }
+  }
+
+  const patterns = Array.from(byPattern.values()).sort(
+    (a, b) => b.total - a.total || a.pattern.localeCompare(b.pattern),
+  );
+
+  if (json) {
+    print(
+      JSON.stringify({
+        ok: true,
+        docsChecked: docs.length,
+        docsSkipped,
+        docsWithDiffs: docsWithDiffs.size,
+        totalOps,
+        byClass,
+        patterns,
+      }),
+    );
+    return EXIT.OK;
+  }
+
+  print(
+    `Normalización revisada: ${docs.length} docs (${docsWithDiffs.size} con cambios, ${docsSkipped} omitidos), ${totalOps} hojas distintas`,
+  );
+  if (!patterns.length) {
+    print('Sin diferencias al ejecutar normalizeDocumentaryVoiceoverAudio en local y remoto.');
+    return EXIT.OK;
+  }
+  print(
+    `Por clase: url-runtime=${byClass['url-runtime']}  renumber=${byClass.renumber}  publish-metadata=${byClass['publish-metadata']}  other=${byClass.other}`,
+  );
+  print('\nPatrones (mayor conteo primero):');
+  for (const p of patterns) {
+    const ex = p.examples.length ? `  ej: ${p.examples.join(', ')}` : '';
+    print(`  ${String(p.total).padStart(5)}  [${p.cls}]  ${p.pattern}  (local=${p.local}, remote=${p.remote})${ex}`);
+  }
   return EXIT.OK;
 }
 
@@ -1155,6 +1506,10 @@ async function main(argv: string[]): Promise<number> {
         return await cmdImportForeign(base, args);
       case 'conflicts':
         return await cmdConflicts(base, args);
+      case 'shadow-report':
+        return await cmdShadowReport(base, args);
+      case 'normalize-report':
+        return await cmdNormalizeReport(base, args);
       case 'reapply':
         return await cmdReapply(base, args);
       case 'set':

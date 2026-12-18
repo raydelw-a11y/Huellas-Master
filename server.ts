@@ -285,6 +285,8 @@ import {
 import { currentRequestCtx, githubCopyOrigin, originFromCtx, originMiddleware, runAsActor } from './server/docStore/origin';
 import { runBootstrap, startCompareMode } from './server/docStore/wiring';
 import { LiveDocs, type GuardStep, type WriteCtx } from './server/docStore/liveDocs';
+import { ClientShadowStore } from './server/docStore/clientShadow';
+import { clientOpsModeOf } from './server/docStore/flags';
 import { createDocGitHub } from './server/docGitHub/index';
 import { MainBlobs, OwnPushLog } from './server/docStore/mainBlobs';
 import { writeForeignCopy } from './server/docStore/projection';
@@ -3835,8 +3837,22 @@ app.post('/api/cloud/sync', (_req, res) => {
 // restore, import-foreign, the named backup (npm run docs:backup -- <label>) and undelete, all Mac-only where they
 // write. Registered here, before bootstrap's static files and catch-all. While the store is not on, the backup and
 // undelete keep today's behaviour through the two closures below.
+// P5 (client shadow, observation only): what the page's shadow observer reports, dry-run against the store
+// (doc-store/filter-log/client-shadow-<day>.jsonl and doc-store/client-shadow/sites-<day>.json). sync.clientOps 'off' stops it.
+const clientShadowStore = new ClientShadowStore({
+  storeDir: path.join(HUELLAS_STORE_ROOT, 'doc-store'),
+  getMode: () => clientOpsModeOf(liveDocs.syncFlags()),
+  docSource: {
+    getDoc: (id) => {
+      const d = liveDocs.getDoc(id);
+      return d && d.rev > 0 ? { rev: d.rev, doc: d.doc as Record<string, unknown> } : null;
+    },
+    entries: (docId, p) => liveDocs.leafEntries(docId, p),
+  },
+});
 registerDocRoutes(app, {
   live: liveDocs,
+  clientShadow: clientShadowStore,
   isLocal: isDirectLocalRequest,
   storeRoot: HUELLAS_STORE_ROOT,
   docBackups,

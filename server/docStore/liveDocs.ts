@@ -24,6 +24,7 @@ import type { DocBackups } from '../docBackups';
 import type { NotSavedRing, NotSavedRingEntry, NotSavedWrite } from '../docsFile';
 import { getLeafValue, isPlainObject } from '../../src/sync/core/leaves';
 import { pathKey, pathLabel, type Path } from '../../src/sync/core/paths';
+import type { LeafIndexEntry } from './index';
 import {
   BASE,
   DocStore,
@@ -2256,6 +2257,13 @@ export class LiveDocs {
 
   syncFlags(): SyncFlags {
     return this.flagsReader.read();
+  }
+
+  /** P5 client shadow (dry run): the leaf index changes of one path; none while the store is off or still indexing. */
+  leafEntries(docId: string, p: Path): ReadonlyArray<LeafIndexEntry> {
+    const store = this.storeIfOn();
+    if (!store || !store.index.ready) return [];
+    return this.safe(() => store.index.entries(docId, p), [] as LeafIndexEntry[]);
   }
 
   /** sync.githubPush, boot only (§12): absent → the default (main checkout yes, worktree no); test mode needs the fake. */
