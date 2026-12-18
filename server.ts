@@ -110,6 +110,7 @@ import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsA
 import { docGraphicsDesignOf, makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
 import { docGraphicsDesignFromViralStyle, hookWordsLook, viralClipsGraphicsDesign, viralStyleFromDocDesign, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
 import { trailerTextLookFor } from './src/utils/trailerLook';
+import { findPeopleInClip, reframeFromPeople } from './server/visionSubjects';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac, archiveCreditGraphics } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
@@ -13003,6 +13004,26 @@ async function analyzeClipSmartReframe9x16(
     };
   }
 
+  // People found with Vision (12/18/2026): the window follows them. The guess from skin tones and edges below left
+  // the person out of the frame (Video 32, scenes 52 and 56); it stays for shots where Vision sees nobody.
+  const peopleXs = await findPeopleInClip(ffmpegBin, mp4Path, range);
+  const onPeople = peopleXs ? reframeFromPeople(peopleXs) : null;
+  if (onPeople) {
+    const pans = onPeople.start !== onPeople.end;
+    return {
+      clipNumber,
+      fileName,
+      reframe9x16Mode: pans ? 'auto_pan' : onPeople.start === 50 ? 'auto_center' : 'auto_focus',
+      focusXStart: onPeople.start,
+      focusXEnd: onPeople.end,
+      focusY: 50,
+      confidence: 0.92,
+      reason: pans
+        ? `Persona detectada (Vision): la ventana la sigue (${onPeople.start}% → ${onPeople.end}%)`
+        : `Persona detectada (Vision): ventana sobre ella (${onPeople.start}%)`,
+    };
+  }
+
   const cameraPan = await estimateClipCameraPanX(ffmpegBin, mp4Path, range);
   if (isClipCameraPan(cameraPan)) {
     return {
@@ -13920,9 +13941,11 @@ app.post('/api/editor/auto-reframe-9x16', async (req, res) => {
         // v4: clips that pan on their own are kept centred (v3 results could carry a reframe pan on top of them)
         // v5: shots without people are kept centred (v4 chose their window by texture)
         // v6: a clip with a cut gets one window per shot (v5 gave it one window or one pan across both)
+        // v7: people found with Vision (12/18/2026); v6 guessed them from skin tones and edges
         const peopleFree = peopleFreeByClipNum.get(clipNum) === true;
-        const cacheKey = `v6_${clipNum}_${info.fileName}`;
+        const cacheKey = `v7_${clipNum}_${info.fileName}`;
         const legacyKeys = [
+          `v6_${clipNum}_${info.fileName}`,
           `v5_${clipNum}_${info.fileName}`,
           `v4_${clipNum}_${info.fileName}`,
           `v3_${clipNum}_${info.fileName}`,
