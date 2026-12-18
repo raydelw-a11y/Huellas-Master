@@ -636,3 +636,44 @@ test('P5 review: inherited key names never corrupt the per-site counters', (t) =
   assert.equal(Object.getPrototypeOf(site.untaggedArrayFields), Object.prototype, 'the prototype is untouched');
   assert.equal(Object.prototype.hasOwnProperty.call(site.deepCopyFields, 'constructor'), false, 'inherited names are skipped');
 });
+
+test('P5 dry run: later writes of the same tab are a forward chain, not a conflict (§4.3 step 6)', (t) => {
+  const storeDir = makeTempDir(t);
+  const nowMs = Date.UTC(2026, 11, 18, 19, 13, 50);
+  const e = (rev: number, lin: string): LeafIndexEntry => ({
+    rev, at: nowMs - 1000, ph: shortHash('x'), nh: shortHash('y'), originKey: 'tab|||', lin, src: 'user',
+  });
+  const docSource = createDocSource(
+    { 'doc-1': { rev: 30, doc: { thumbnailPrompt: 'prueba P5', topic: 'ajeno' } } },
+    {
+      // the tab typed on: revs 21..30 are all its own keystrokes
+      [`doc-1\0${pathKey(['thumbnailPrompt'])}`]: [e(21, 'tabA.70'), e(25, 'tabA.70'), e(30, 'tabA.71')],
+      // another tab wrote in between: a real conflict
+      [`doc-1\0${pathKey(['topic'])}`]: [e(22, 'tabA.70'), e(26, 'tabB.3')],
+    },
+  );
+  const store = new ClientShadowStore({ storeDir, docSource, now: () => nowMs });
+  const v = validateShadowPost(
+    makeValidPost({
+      tab: 'tabA',
+      reports: [
+        makeReport({
+          site: { label: 'user-textarea', hash: 'k1', frames: [] },
+          src: 'user',
+          groups: [
+            { src: 'user', nOps: 2, ops: [
+              { op: 'set', path: ['thumbnailPrompt'], prevHash: shortHash('prueb'), valueHash: shortHash('prueba'), srcRev: 20 },
+              { op: 'set', path: ['topic'], prevHash: shortHash('viejo'), valueHash: shortHash('mio'), srcRev: 20 },
+            ] },
+          ],
+        }),
+      ],
+    }),
+  );
+  assert.equal(v.ok, true);
+  if (!v.ok) return;
+  store.ingest(v.post);
+  const site = store.getDaySummary()!.sites['user-textarea|k1'];
+  assert.equal(site.ownChain, 1, 'own keystrokes after the source rev');
+  assert.equal(site.wouldConflict, 1, 'another tab in between is still a conflict');
+});

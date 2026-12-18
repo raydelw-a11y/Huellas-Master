@@ -430,6 +430,7 @@ interface ShadowSiteAggregate {
   massRemovalSuppressed: number;
   unknownPrev: number;
   wouldConflict: number;
+  ownChain?: number;
   alreadyEqual: number;
   autoOverUser: number;
   autoLoop: number;
@@ -547,7 +548,7 @@ async function cmdShadowReport(base: URL, args: Args): Promise<number> {
       const title = s.label && s.label !== s.key ? `${s.label} [${s.key}]` : s.key;
       print(`  ${title}`);
       print(
-        `    calls=${s.calls ?? 0}  groups=${s.groups ?? 0}  ops=${s.ops ?? 0}  wouldConflict=${s.wouldConflict ?? 0}  autoOverUser=${s.autoOverUser ?? 0}  autoLoop=${s.autoLoop ?? 0}  drops=${dropsTotal}`,
+        `    calls=${s.calls ?? 0}  groups=${s.groups ?? 0}  ops=${s.ops ?? 0}  wouldConflict=${s.wouldConflict ?? 0}  cadenaPropia=${s.ownChain ?? 0}  autoOverUser=${s.autoOverUser ?? 0}  autoLoop=${s.autoLoop ?? 0}  drops=${dropsTotal}`,
       );
       print(
         `    staleMax=${s.closureStaleMsMax ?? 0}ms  lagRevsMax=${s.closureLagRevsMax ?? 0}  untaggedArr=${s.untaggedArrays ?? 0}  deepCopies=${s.deepCopies ?? 0}  untrustedUser=${s.userGroupsUntrusted ?? 0}/${s.userGroups ?? 0}  alreadyEq=${s.alreadyEqual ?? 0}  unknownPrev=${s.unknownPrev ?? 0}  massRemSup=${s.massRemovalSuppressed ?? 0}`,

@@ -118,6 +118,8 @@ export interface SiteAggregate {
   unknownPrev: number;
   wouldConflict: number;
   alreadyEqual: number;
+  /** ops whose stored value moved on only through the same tab's later writes (not counted in wouldConflict) */
+  ownChain?: number;
   autoOverUser: number;
   autoLoop: number;
   userGroups: number;
@@ -174,6 +176,8 @@ export interface DryRunOpResult {
   curHash: string | null;
   alreadyEqual: boolean;
   wouldConflict: boolean;
+  /** the stored value moved on only through this same tab's later writes (§4.3 step 6: a chain, not a conflict) */
+  ownChain: boolean;
   unknownPrev: boolean;
   autoOverUser: boolean;
   autoLoop: boolean;
@@ -192,6 +196,7 @@ export interface DryRunReportResult {
   opCount: number;
   alreadyEqual: number;
   wouldConflict: number;
+  ownChain: number;
   unknownPrev: number;
   autoOverUser: number;
   autoLoop: number;
@@ -602,6 +607,7 @@ export function dryRunReport(
     opCount: 0,
     alreadyEqual: 0,
     wouldConflict: 0,
+    ownChain: 0,
     unknownPrev: 0,
     autoOverUser: 0,
     autoLoop: 0,
@@ -618,6 +624,7 @@ export function dryRunReport(
     let opCount = 0;
     let alreadyEqual = 0;
     let wouldConflict = 0;
+    let ownChain = 0;
     let unknownPrev = 0;
     let autoOverUser = 0;
     let autoLoopCount = 0;
@@ -641,6 +648,7 @@ export function dryRunReport(
         let curHash: string | null = null;
         let opAlreadyEqual = false;
         let opWouldConflict = false;
+        let opOwnChain = false;
         const opUnknownPrev = o.prevHash === '?';
 
         if (stored) {
@@ -648,6 +656,16 @@ export function dryRunReport(
           curHash = val === undefined ? ABSENT_HASH : hashValue(val).slice(0, 16);
           opAlreadyEqual = curHash === o.valueHash;
           opWouldConflict = !opAlreadyEqual && !opUnknownPrev && curHash !== o.prevHash;
+          // The report reaches the server seconds after the call: every change of the path after the op's source rev
+          // made by this same tab (its next keystrokes) is a forward chain (plan §4.3 step 6), never a conflict.
+          if (opWouldConflict && postTab && typeof o.srcRev === 'number') {
+            const srcRev = o.srcRev;
+            const after = docSource.entries(report.docId, o.path).filter((e) => e.rev > srcRev);
+            if (after.length > 0 && after.every((e) => typeof e.lin === 'string' && e.lin.startsWith(`${postTab}.`))) {
+              opWouldConflict = false;
+              opOwnChain = true;
+            }
+          }
         }
 
         let opAutoOverUser = false;
@@ -668,6 +686,7 @@ export function dryRunReport(
 
         if (opAlreadyEqual) alreadyEqual += 1;
         if (opWouldConflict) wouldConflict += 1;
+        if (opOwnChain) ownChain += 1;
         if (opUnknownPrev) unknownPrev += 1;
         if (opAutoOverUser) autoOverUser += 1;
         if (opAutoLoop) autoLoopCount += 1;
@@ -680,6 +699,7 @@ export function dryRunReport(
           curHash,
           alreadyEqual: opAlreadyEqual,
           wouldConflict: opWouldConflict,
+          ownChain: opOwnChain,
           unknownPrev: opUnknownPrev,
           autoOverUser: opAutoOverUser,
           autoLoop: opAutoLoop,
@@ -697,6 +717,7 @@ export function dryRunReport(
       opCount,
       alreadyEqual,
       wouldConflict,
+      ownChain,
       unknownPrev,
       autoOverUser,
       autoLoop: autoLoopCount,
@@ -745,6 +766,7 @@ function newSiteAggregate(key: string, label: string, hash: string, frames: stri
     unknownPrev: 0,
     wouldConflict: 0,
     alreadyEqual: 0,
+    ownChain: 0,
     autoOverUser: 0,
     autoLoop: 0,
     userGroups: 0,
@@ -857,6 +879,7 @@ export class ClientShadowStore {
         agg.massRemovalSuppressed += report.diag.massRemovalSuppressed;
         agg.unknownPrev += Math.max(report.diag.unknownPrev, dryRun.unknownPrev);
         agg.wouldConflict += dryRun.wouldConflict;
+        agg.ownChain = (agg.ownChain ?? 0) + dryRun.ownChain;
         agg.alreadyEqual += dryRun.alreadyEqual;
         agg.autoOverUser += dryRun.autoOverUser;
         agg.autoLoop += dryRun.autoLoop;
@@ -1059,6 +1082,7 @@ export class ClientShadowStore {
           ops: dryRun.opCount,
           alreadyEqual: dryRun.alreadyEqual,
           wouldConflict: dryRun.wouldConflict,
+          ownChain: dryRun.ownChain,
           unknownPrev: dryRun.unknownPrev,
           autoOverUser: dryRun.autoOverUser,
           autoLoop: dryRun.autoLoop,
