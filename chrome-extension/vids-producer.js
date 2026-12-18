@@ -385,6 +385,102 @@ function huellasVidsDrop() {
   return true;
 }
 
+// ---------------------------------------------------------------- nothing plays in the work tab (12/17/2026)
+// A finished clip went on playing in the Vids tab of the work window, picture and sound, while the user worked in
+// Huellas Master (the tab's speaker still showed minutes after the order). The tab is muted for its orders, and a guard
+// in the page pauses whatever starts playing: from the order's start, off while Vids makes the clip (so «ready» is seen
+// exactly as before), on again once the clip is ready and left on until the tab closes. The synthetic mouse is also
+// taken off the result card: the last spot it hovered stays «under the mouse» after the debugger lets go.
+// Runs in the page; gives what was playing (for the log) and Vids' own «Pause» button if the editor is playing.
+function huellasVidsQuiet(q) {
+  const Q = window.__huellasVidsQuiet || (window.__huellasVidsQuiet = { on: false, n: 0, last: [], installed: false });
+  const where = (m) => {
+    const r = m.getBoundingClientRect();
+    return r.width < 2 || r.height < 2 ? 'hidden' : r.x >= window.innerWidth * 0.55 ? 'panel' : 'canvas';
+  };
+  const tail = (m) => String(m.currentSrc || m.src || '').slice(-32);
+  const secs = (v) => Math.round((Number(v) || 0) * 10) / 10;
+  const hush = (m, how) => {
+    try {
+      m.pause();
+    } catch {}
+    Q.n++;
+    Q.last = [{ how, where: where(m), src: tail(m), t: secs(m.currentTime), at: Date.now() }].concat(Q.last).slice(0, 6);
+  };
+  if (!Q.installed) {
+    Q.installed = true;
+    document.addEventListener(
+      'play',
+      (e) => {
+        const m = e.target;
+        if (Q.on && m instanceof HTMLMediaElement && !m.paused) hush(m, 'play');
+      },
+      true
+    );
+  }
+  const media = Array.from(document.querySelectorAll('video,audio'));
+  const seen = media.slice(0, 14).map((m) => ({
+    tag: m.tagName.toLowerCase(),
+    where: where(m),
+    paused: m.paused,
+    muted: m.muted,
+    loop: m.loop,
+    autoplay: m.autoplay,
+    t: secs(m.currentTime),
+    dur: secs(m.duration),
+    src: tail(m),
+  }));
+  if (typeof q.on === 'boolean') Q.on = q.on;
+  let paused = 0;
+  let pauseBtn = null;
+  if (Q.on && q.pauseNow !== false) {
+    for (const m of media) {
+      if (!m.paused) {
+        hush(m, 'now');
+        paused++;
+      }
+    }
+    // the editor itself playing the timeline shows its «Pause» button
+    const b = Array.from(document.querySelectorAll('button,[role=button]')).find((e) => {
+      const r = e.getBoundingClientRect();
+      return /^Pause(?: \(.{1,12}\))?$/i.test(String(e.getAttribute('aria-label') || '').trim()) && r.width > 2 && r.height > 2;
+    });
+    if (b) {
+      const r = b.getBoundingClientRect();
+      pauseBtn = { x: r.x + r.width / 2, y: r.y + r.height / 2, label: String(b.getAttribute('aria-label')).slice(0, 40) };
+    }
+  }
+  return { on: Q.on, n: Q.n, paused, total: media.length, playing: seen.filter((m) => !m.paused), last: Q.last, pauseBtn };
+}
+
+// The tab's own mute (Chrome's, unseen by the page). Gives true when it changed something.
+async function huellasVidsMuteTab(tabId, muted) {
+  const t = await chrome.tabs.get(tabId).catch(() => null);
+  if (!t || Boolean(t.mutedInfo && t.mutedInfo.muted) === muted) return false;
+  return chrome.tabs
+    .update(tabId, { muted })
+    .then(() => true)
+    .catch(() => false);
+}
+
+// The guard on (pausing what plays now) or off; logged at the stages that tell what Vids played by itself
+async function huellasVidsHush(tabId, stage, on, step, pauseNow = true) {
+  try {
+    const r = await huellasVidsEval(tabId, huellasVidsQuiet, { on, pauseNow }, false, 5000);
+    if (r && r.pauseBtn) {
+      await huellasVidsClickAt(tabId, r.pauseBtn.x, r.pauseBtn.y);
+      await sleep(400);
+    }
+    if (r && (stage === 'ready' || stage === 'end' || r.paused || r.pauseBtn)) {
+      step('media', { stage, on: r.on, guardPauses: r.n, pausedNow: r.paused, total: r.total, playing: r.playing, last: r.last, pauseBtn: r.pauseBtn ? r.pauseBtn.label : '' });
+    }
+    return r;
+  } catch (e) {
+    step('media', { stage, error: String((e && e.message) || e).slice(0, 120) });
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------- the Vids tab of the documentary
 // (a new one opens in the work window of work-tabs.js, beside Gemini and Suno and never in the Huellas Master window)
 async function huellasVidsWaitUrl(tabId, re, ms) {
@@ -439,6 +535,11 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
   ctx.tabId = tabId;
   ctx.freshTab = Boolean(created);
   await huellasVidsAttach(tabId);
+  // a tab the extension opened stays muted and quiet; a tab of the user's gets its sound and its playing back at the end
+  const workTab = typeof huellasWorkTabs !== 'undefined' && huellasWorkTabs.has(tabId);
+  const mutedByUs = await huellasVidsMuteTab(tabId, true);
+  if (mutedByUs) step('muted', { workTab });
+  await huellasVidsHush(tabId, 'start', true, step);
   try {
     if (isNew) {
       const card = await huellasVidsWaitFor(tabId, { op: 'homeCreate' }, 30000);
@@ -663,6 +764,7 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
     const linesBefore = new Set((await huellasVidsEval(tabId, huellasVidsPage, { op: 'lines' })) || []);
     const gen = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Generate', inPanel: true });
     if (!gen || gen.disabled) return { ok: false, error: 'El botón «Generate» de Vids no está disponible.', docUrl };
+    await huellasVidsHush(tabId, 'generate', false, step);
     ctx.generated = true;
     await huellasVidsClickAt(tabId, gen.x, gen.y);
     step('generate', { seconds, promptLen: prompt.length });
@@ -712,6 +814,7 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
     }
     if (!video) return { ok: false, error: `Vids no terminó el video en ${Math.round((Date.now() - t0) / 60000)} minutos.`, docUrl };
     step('video-ready', { ms: Date.now() - t0, dur: video.dur, w: video.w, h: video.h });
+    await huellasVidsHush(tabId, 'ready', true, step);
 
     // the MP4, read by the page (its usercontent address answers the page's cookies), in 3 MB pieces
     const held = await huellasVidsEval(tabId, huellasVidsHold, video.src, true, 120000).catch((e) => ({ ok: false, why: String((e && e.message) || e) }));
@@ -773,6 +876,13 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
     step('saved', { bytes: held.size, inserted });
     return { ok: true, parts, size: held.size, inserted, docUrl };
   } finally {
+    const spot = await huellasVidsEval(tabId, huellasVidsPage, { op: 'canvasMargin' }, false, 5000).catch(() => null);
+    await huellasVidsCdp(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(spot ? spot.x : 2), y: Math.round(spot ? spot.y : 300) }, 3000).catch(() => {});
+    await huellasVidsHush(tabId, 'end', true, step);
+    if (!workTab) {
+      await huellasVidsHush(tabId, 'release', false, step, false);
+      if (mutedByUs) await huellasVidsMuteTab(tabId, false);
+    }
     await huellasVidsDetach(tabId);
   }
 }
