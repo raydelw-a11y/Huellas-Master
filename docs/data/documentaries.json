@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-19T04:30:26.588Z",
+    "updatedAt": "2026-12-19T04:34:30.952Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -229,12 +229,15 @@
         "videoPrompt": "Clip 92: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing Animate the attached image (the starting frame). Smooth tracking shot, the camera travels alongside the boat at exactly its speed, so the boat stays in the same place in the frame while the water, the surf and the shore slide steadily past from right to left behind it. Natural, lively, purposeful movement throughout the whole 10 seconds. The boat sails briskly forward, its bow cutting through the small waves, spray flying at the bow and a foamy wake trailing behind. The sail is full and taut. The boat rises and dips over each small wave as it moves ahead, and the palms and dunes on the shore keep sliding past behind it. The grey-bearded helmsman moves the tiller slightly with his right hand to hold the course; the young sailor in the striped shirt holds the sail rope and looks ahead along the coast, shading his eyes with his free hand; the bald sailor in the leather vest grips the side of the boat as it rocks and turns his head to look back at the shore. Nobody throws or scoops water. The three men keep their own different faces and clothes the whole time. Exactly three people, no new people appear. Object permanence, every object keeps its exact shape, size, number and position; nothing appears, disappears, morphs or duplicates. Single continuous take, no cuts, no jump back, no restart, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of water slapping the hull, wind in the sail, creaking wood, distant gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_92_generate_a_video_in_16_9",
         "narrationSegment": "río. [pausa: 1.5s] Cada historia deja una huella. Aquí seguimos sus rastros.",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "48_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797654870951,
+        "videoDiscardOverriddenAt": 1797654870951
       }
     ],
     "capcutRawSrt": "",
@@ -483,7 +486,7 @@
         "at": 1797568570117
       }
     },
-    "rev": 1797654679717
+    "rev": 1797654679718
   },
   {
     "id": "doc-1797317860301-2lxy",
