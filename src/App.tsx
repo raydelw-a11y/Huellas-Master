@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { buildQuoteSourcesBlock } from './utils/quoteSources';
 import { flushSync, createPortal } from 'react-dom';
 import {
   Film,
@@ -335,7 +336,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '07:49 PM - 12/18/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '08:06 PM - 12/18/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -7809,11 +7810,16 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   ]);
 
   // Full credits of the real archive images used (Stage 9 description); the heading follows the main language
-  const archiveCreditsBlock = useMemo(
-    () =>
-      buildArchiveCreditsBlock(activeDoc?.clips || [], activeDoc && isDocEnglish(activeDoc) ? 'en' : 'es'),
-    [activeDoc?.clips, activeDoc?.promptConfig, activeDoc]
-  );
+  // ...and the sources of the quotes shown on screen, with their links from the research (12/18/2026)
+  const archiveCreditsBlock = useMemo(() => {
+    const lang = activeDoc && isDocEnglish(activeDoc) ? 'en' : 'es';
+    return [
+      buildArchiveCreditsBlock(activeDoc?.clips || [], lang),
+      buildQuoteSourcesBlock(activeDoc?.docGraphics || [], activeDoc?.deepResearchResult || '', lang),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }, [activeDoc?.clips, activeDoc?.promptConfig, activeDoc?.docGraphics, activeDoc?.deepResearchResult, activeDoc]);
 
   // Automatically strip any unwanted Stage 12 closing chatter ("¡Metadata completada!...") and recover complete Stage 9 sections (YouTube, Facebook, Comentario Fijado, Tags) from the active Gemini tab
   useEffect(() => {

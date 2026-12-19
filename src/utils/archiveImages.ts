@@ -288,9 +288,21 @@ export function buildArchiveCreditsBlock(
   return `${head}\n${lines.join('\n')}`;
 }
 
-/** Appends (or refreshes) the credits block at the end of a description. */
+/**
+ * Appends (or refreshes) the credits block at the end of a description. The block may hold several parts (the
+ * archive images and the sources of the quotes on screen): every one of them already there is replaced.
+ */
 export function withArchiveCredits(description: string, block: string): string {
-  const base = String(description || '').replace(/\n*(?:Imágenes de archivo|Archival images):\n(?:•[^\n]*\n?)+\s*$/i, '').trimEnd();
+  let base = String(description || '');
+  for (let i = 0; i < 4; i++) {
+    const next = base.replace(
+      /\n*(?:Imágenes de archivo|Archival images|Fuentes de las citas|Quote sources):\n(?:•[^\n]*\n?)+\s*$/i,
+      ''
+    );
+    if (next === base) break;
+    base = next;
+  }
+  base = base.trimEnd();
   if (!block) return base;
   return base ? `${base}\n\n${block}` : block;
 }
