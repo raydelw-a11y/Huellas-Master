@@ -1469,14 +1469,11 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
     let v = 'vcat';
     if (input.logo?.file) {
       args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', (total + 0.2).toFixed(3), '-i', input.logo.file);
-      const blacks = timeline.segments
-        .filter((s) => s.type === 'black')
-        .map((s) => `between(t,${s.startSec.toFixed(3)},${(s.startSec + s.durSec - 0.001).toFixed(3)})`);
+      // (also over the black cards: the user, 12/19/2026, «during the black screens our logo was missing»)
       const lw = 2 * Math.round((outW * input.logo.wPct) / 200);
       parts.push(
         `[${idx}:v]scale=${lw}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${input.logo.opacity.toFixed(2)}[lg]`,
-        `[${v}][lg]overlay=${Math.round((outW * input.logo.xPct) / 100)}:${Math.round((outH * input.logo.yPct) / 100)}` +
-          `${blacks.length ? `:enable='not(${blacks.join('+')})'` : ''}[vlg]`
+        `[${v}][lg]overlay=${Math.round((outW * input.logo.xPct) / 100)}:${Math.round((outH * input.logo.yPct) / 100)}[vlg]`
       );
       v = 'vlg';
       idx++;
