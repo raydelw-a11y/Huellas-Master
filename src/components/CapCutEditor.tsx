@@ -2097,6 +2097,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     return 'medium';
   });
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
+  // Warning before exporting the documentary with captions, Intro or Outro on (user, 12/19/2026: the Video 35 went
+  // out with its captions burned in after they were left on from a check; YouTube carries captions in several
+  // languages). Answer: 'off' = turn them off (in the documentary too) and export; 'keep' = export as it is.
+  const [exportExtrasAsk, setExportExtrasAsk] = useState<{
+    captions: boolean;
+    intro: boolean;
+    outro: boolean;
+    resolve: (answer: 'off' | 'keep' | 'cancel') => void;
+  } | null>(null);
   const [exportFps, setExportFps] = useState<24 | 30 | 60>(() => {
     if (aspectRatio === '9:16') {
       const saved916Fps = Number(
@@ -17789,6 +17798,47 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       alert(`${blockMsg}\n\n${missingForExport.map((m) => `• ${m}`).join('\n')}\n\nCompleta lo que falta y vuelve a exportar.`);
       return;
     }
+    // The documentary's 16:9 video with captions, Intro or Outro on: asked first (never for Viral Clips, trailers
+    // or the 9:16 version, where the captions are burned on purpose, nor for "solo audio")
+    let exportCaptionsOn = burnInCaptions;
+    let exportHiddenBrandRanges = payloadHiddenBrandRanges;
+    if (!stemOnly && payloadAspect === '16:9') {
+      const extrasOn = { captions: burnInCaptions, intro: showOfficialIntro, outro: showOfficialOutro };
+      if (extrasOn.captions || extrasOn.intro || extrasOn.outro) {
+        const answer = await new Promise<'off' | 'keep' | 'cancel'>((resolve) =>
+          setExportExtrasAsk({ ...extrasOn, resolve })
+        );
+        setExportExtrasAsk(null);
+        if (answer === 'cancel') {
+          setStatusMessage('Exportación cancelada: no se ha cambiado nada.');
+          return;
+        }
+        if (answer === 'off') {
+          // Off in the documentary too (one save, so the three keys never overwrite each other), and in this export
+          if (activeDoc) {
+            updateActiveDoc({
+              promptConfig: {
+                ...(activeDoc.promptConfig || {}),
+                ...(extrasOn.captions ? { CAPTIONS_ON_16X9: 'NO' } : {}),
+                ...(extrasOn.intro ? { [SHOW_INTRO_KEY]: false } : {}),
+                ...(extrasOn.outro ? { [SHOW_OUTRO_KEY]: false } : {}),
+              } as any,
+            });
+          }
+          exportCaptionsOn = false;
+          exportHiddenBrandRanges = hiddenBrandClipRanges(clipsWithTimelineBounds, true, true);
+          setStatusMessage(
+            `Apagado en este documental: ${[
+              extrasOn.captions ? 'subtítulos' : '',
+              extrasOn.intro ? 'Intro' : '',
+              extrasOn.outro ? 'Outro' : '',
+            ]
+              .filter(Boolean)
+              .join(', ')}. Exportando sin ellos.`
+          );
+        }
+      }
+    }
     // Ask once (needs a user gesture) for permission to show the "8K export stopped" browser notification.
     try {
       if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
@@ -18195,7 +18245,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             hPct: number;
           }> = [];
 
-          if (burnInCaptions && captions.length > 0 && captions.length <= 40) {
+          if (exportCaptionsOn && captions.length > 0 && captions.length <= 40) {
             const stripH = Math.round(refH * 0.24);
             const yBottomRef = Math.round(refH * (1 - captionBottomPct / 100));
             const stripTopPx = Math.max(
@@ -18404,7 +18454,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               musicTracks: buildExportMusicEntries(),
               skipRanges916: payloadAspect === '9:16' ? hiddenIntroOutroRanges : [],
               // 16:9 without Intro and/or Outro: those clips are not encoded and their time is taken out of the mix
-              hiddenBrandRanges: payloadAspect === '9:16' ? [] : payloadHiddenBrandRanges,
+              hiddenBrandRanges: payloadAspect === '9:16' ? [] : exportHiddenBrandRanges,
+              // What was decided about captions, Intro and Outro (the Mac refuses a documentary export without it)
+              exportExtrasConfirmed: true,
               srtContent: srtText,
               srtCoordinateSpace: 'timeline',
               // Opción C: the Mac puts the gancho de apertura in front of the finished documentary
@@ -18470,7 +18522,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 docGraphicsSfxVolume: graphicsSfxVolumePct,
                 // The documentary's own graphics design (null: today's look)
                 docGraphicsDesign: graphicsDesign,
-                burnInCaptions,
+                burnInCaptions: exportCaptionsOn,
                 ...(karaokeCaptions
                   ? {
                       captionWordStarts: captions.map((c) => ({
@@ -19890,6 +19942,82 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       {/* =====================================================================
           EXPORT CONFIGURATION MODAL (QUALITY, FPS, BITRATE & BURNED-IN OVERLAYS)
       ===================================================================== */}
+      {exportExtrasAsk && (
+        <div
+          className="fixed inset-0 z-[400] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          data-export-extras-warning="true"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              exportExtrasAsk.resolve('off');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') exportExtrasAsk.resolve('cancel');
+            }}
+            className="w-full max-w-lg rounded-2xl bg-[#14110d] border border-amber-500/60 shadow-2xl shadow-black/90 p-5 text-slate-100 space-y-3"
+          >
+            <div className="text-base font-bold text-amber-300">
+              ⚠️ Antes de exportar: {[
+                exportExtrasAsk.captions ? 'subtítulos' : '',
+                exportExtrasAsk.intro ? 'Intro' : '',
+                exportExtrasAsk.outro ? 'Outro' : '',
+              ]
+                .filter(Boolean)
+                .join(', ')
+                .replace(/, ([^,]*)$/, ' y $1')}{' '}
+              {Number(exportExtrasAsk.captions) + Number(exportExtrasAsk.intro) + Number(exportExtrasAsk.outro) > 1
+                ? 'están encendidos'
+                : 'está encendido'}
+            </div>
+            <ul className="text-sm text-slate-200 space-y-1.5 list-disc pl-5">
+              {exportExtrasAsk.captions && (
+                <li>
+                  <b>Subtítulos:</b> quedan escritos dentro de la imagen del video y no se pueden quitar después (en
+                  YouTube no se podrán cambiar por otros idiomas).
+                </li>
+              )}
+              {exportExtrasAsk.intro && (
+                <li>
+                  <b>Intro:</b> se añaden sus 8 segundos al video.
+                </li>
+              )}
+              {exportExtrasAsk.outro && (
+                <li>
+                  <b>Outro:</b> se añaden sus 8 segundos al final del video.
+                </li>
+              )}
+            </ul>
+            <div className="text-xs text-slate-400">
+              «Apagar y continuar» los apaga también en este documental (como sus botones del editor) y exporta sin
+              ellos.
+            </div>
+            <div className="flex flex-wrap gap-2 justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => exportExtrasAsk.resolve('cancel')}
+                className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => exportExtrasAsk.resolve('keep')}
+                className="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm font-semibold"
+              >
+                Seguir así
+              </button>
+              <button
+                type="submit"
+                autoFocus
+                className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-sm font-bold"
+              >
+                Apagar y continuar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {showExportModal && (
         <div
           onClick={() => setShowExportModal(false)}

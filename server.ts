@@ -9666,6 +9666,21 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
   // Two lanes (see RenderLane): the editor's exports, one at a time (the editor can be minimized while rendering,
   // so a second request is refused); and a viral clip's stretch, one at a time, which may run beside them.
   const lane = isBackgroundMaster ? viralRenderLane : userRenderLane;
+  // The documentary's 16:9 video is exported only after the editor asked about captions, Intro and Outro left on
+  // (user, 12/19/2026: the Video 35 went out with its captions burned in, launched from a tab nobody watched). A
+  // request that did not go through that warning (by API, or an old page) is refused, never exported silently.
+  if (
+    !isBackgroundMaster &&
+    !langStemOnly &&
+    String(req.body?.aspectRatio || '16:9') !== '9:16' &&
+    req.body?.exportExtrasConfirmed !== true
+  ) {
+    return res.status(428).json({
+      ok: false,
+      error:
+        'Exportación rechazada: falta confirmar subtítulos, Intro y Outro. Recarga el editor y vuelve a pulsar Exportar (si alguno está encendido, el editor pregunta antes). Por API: manda exportExtrasConfirmed: true después de comprobarlos.',
+    });
+  }
   if (lane.state.running) {
     return res.status(409).json({
       ok: false,
