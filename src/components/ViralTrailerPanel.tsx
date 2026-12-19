@@ -1327,7 +1327,8 @@ export function ViralTrailerPanel(props: {
             {timelineFits ? '' : ' en «Épico» (este documental no tiene fechas suficientes)'}.
           </p>
         )}
-      {!offline && recipe && estimateTrailerSec(recipe) < TIKTOK_MIN_SEC && (
+      {/* (Tráileres 3 and 4: their montage always reaches the minute on its own, the estimate is not shown as a warning) */}
+      {!offline && recipe && templateOf(recipe) !== 'pov' && templateOf(recipe) !== 'mystery' && estimateTrailerSec(recipe) < TIKTOK_MIN_SEC && (
         <p className="text-[11px] text-amber-300">
           ⚠️ Este guion da menos de 1 minuto, y TikTok solo paga a partir de 1 minuto. La Mac alargará los planos hasta {TIKTOK_MIN_SEC} s,
           pero queda mejor con otra frase o pidiendo otro guion.

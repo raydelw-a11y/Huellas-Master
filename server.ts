@@ -36150,8 +36150,8 @@ function decodeViralTrailerAudio(ffmpegBin: string, args: string[]): Promise<Flo
 // «Tú estás ahí» speaks to the viewer, close and contained; «El misterio» low and slow, as if telling a secret
 const VIRAL_TRAILER_VOICE_STYLE_POV =
   'Speak as the narrator of a first-person film trailer, talking quietly and directly to the listener, close to the microphone: ' +
-  'intimate, tense and contained, as if describing what is happening to them right now. Short sentences with a real pause after each one. ' +
-  'Never cheerful, never casual, never shouting, never drawn out.';
+  'intimate, tense and contained, as if describing what is happening to them right now, at a natural steady pace ' +
+  '(about two and a half words per second). Never slow, never drawn out, never cheerful, never casual, never shouting.';
 const VIRAL_TRAILER_VOICE_STYLE_MYSTERY =
   'Speak as the narrator of a mystery film teaser: a deep, low, unhurried voice, almost a whisper with weight, as if revealing a secret. ' +
   'Leave silence around the key words. Grave and unsettling. Never cheerful, never casual, never rushed, never theatrical.';
@@ -36535,7 +36535,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     voice: String(doc.selectedVoice || 'Charon'),
     language: trailerLang === 'en' ? 'en' : isDocEnglish(doc) ? 'es-la' : String(doc.selectedLanguage || 'es-la'),
     ...(template === 'pov'
-      ? { style: VIRAL_TRAILER_VOICE_STYLE_POV, speed: 'medium' }
+      ? { style: VIRAL_TRAILER_VOICE_STYLE_POV }
       : template === 'mystery'
         ? { style: VIRAL_TRAILER_VOICE_STYLE_MYSTERY, speed: 'medium' }
         : {}),
