@@ -246,6 +246,32 @@ def build_issue(kind: str, severity: str, tokens: List[dict], tok_lo: int, tok_h
     return out
 
 
+def split_figure_readings(tokens: List[dict], tok_lo: int, tok_hi: int, heard_words: List[str], start: float,
+                          end: float, token_has_figure) -> List[dict]:
+    """The number words heard for each figure of tokens tok_lo..tok_hi, when all of them can be told apart and
+    every figure was said in one of its own forms. Only the figures read in a form other than the first (the
+    usual cardinal) are returned: {'token', 'text', 'heard', 'startSec', 'endSec'}."""
+    rem = normalize_heard_numbers(heard_words)
+    found: List[dict] = []
+    for t in range(tok_lo, tok_hi + 1):
+        if token_has_figure(t):
+            t_alts = [[w for w in alt if w not in NUMBER_NOISE] for alt in number_alternatives(tokens[t]['text'])]
+        else:
+            words = [A.strip_accents_lower(w) for w in A.expand_token_to_spoken_words(tokens[t]['text'])]
+            if A.ALIGN_LANG == 'en':
+                words = [EN_HOMOPHONES.get(w, w) for w in words]
+            t_alts = [[w for w in words if is_number_word(w) and w not in NUMBER_NOISE]]
+        t_alts = [a for a in t_alts if a] or [[]]
+        pick = next((a for a in sorted(t_alts, key=len, reverse=True) if rem[: len(a)] == a), None)
+        if pick is None:
+            return []
+        if token_has_figure(t) and pick and pick != t_alts[0]:
+            found.append({'token': t, 'text': tokens[t]['text'], 'heard': ' '.join(pick),
+                          'startSec': round(start, 3), 'endSec': round(end, 3)})
+        rem = rem[len(pick):]
+    return found if not rem else []
+
+
 def compare_voice_with_script(raw_script: str, stt_words: List[dict], audio_dur: float) -> dict:
     tokens, atoms = A.tokenize_voiceover_script(raw_script)
     matched = A.banded_phonetic_align(atoms, stt_words)
@@ -272,6 +298,9 @@ def compare_voice_with_script(raw_script: str, stt_words: List[dict], audio_dur:
             ok[i] = True
 
     issues: List[dict] = []
+    # Figures the voice read in a form other than the usual one ("2,500" said "twenty five hundred"): the
+    # subtitles write them as they are heard (user, 12/18/2026)
+    readings: List[dict] = []
     words_per_sec = 2.6 if A.ALIGN_LANG == 'en' else 2.5
 
     def last_ok_stt(i: int) -> Optional[int]:
@@ -349,6 +378,7 @@ def compare_voice_with_script(raw_script: str, stt_words: List[dict], audio_dur:
                     t_alts = [[w for w in words if is_number_word(w)]]
                 alts = [a + b for a in alts for b in t_alts][:256]
             heard_words = [w['word'] for w in heard]
+            readings.extend(split_figure_readings(tokens, tok_lo, tok_hi, heard_words, start, end, token_has_figure))
             verdict = figures_match(alts, heard_words)
             if verdict:
                 continue
@@ -406,6 +436,7 @@ def compare_voice_with_script(raw_script: str, stt_words: List[dict], audio_dur:
     spoken_total = sum(1 for a in atoms if a['word'])
     return {
         'issues': issues,
+        'readings': readings,
         'tokens': [t['text'] for t in tokens],
         'matchRate': round(matched_count / max(1, spoken_total), 4),
         'scriptWords': spoken_total,

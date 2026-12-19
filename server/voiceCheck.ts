@@ -73,6 +73,26 @@ interface VoiceReport {
   issues: VoiceIssue[];
 }
 
+/** One figure the voice read in a form other than the usual one ("2,500" heard "twenty five hundred"). */
+export interface VoiceNumberReading {
+  /** The figure as the script writes it, punctuation included ("2,500", "1,500.") */
+  text: string;
+  /** The number words heard ("twenty five hundred") */
+  heard: string;
+  /** Where in the voice (seconds of the voice file) */
+  startSec: number;
+  endSec: number;
+}
+
+interface NumberReadingsFile {
+  stem: string;
+  audioKey: string;
+  scriptHash: string;
+  createdAt: number;
+  readings: VoiceNumberReading[];
+  error?: string;
+}
+
 interface FixState {
   fixId: string;
   issueKey: string;
@@ -205,6 +225,20 @@ export function registerVoiceCheckRoutes(app: any, deps: VoiceCheckDeps) {
   const reportFile = (docId: string) => path.join(docDir(docId), 'report.json');
   const dismissedFile = (docId: string) => path.join(docDir(docId), 'dismissed.json');
   const fixDir = (docId: string, fixId: string) => path.join(docDir(docId), 'fixes', safeId(fixId));
+  const readingsFile = (docId: string) => path.join(docDir(docId), 'number-readings.json');
+  const readingJobs = new Set<string>();
+  const keepReadings = (docId: string, stem: string, audioKey: string, scriptHash: string, raw: any, error?: string) => {
+    const readings: VoiceNumberReading[] = (Array.isArray(raw) ? raw : [])
+      .map((r: any) => ({
+        text: String(r?.text || ''),
+        heard: String(r?.heard || ''),
+        startSec: Number(r?.startSec),
+        endSec: Number(r?.endSec),
+      }))
+      .filter((r: VoiceNumberReading) => r.text && r.heard && Number.isFinite(r.startSec) && Number.isFinite(r.endSec));
+    const file: NumberReadingsFile = { stem, audioKey, scriptHash, createdAt: Date.now(), readings, ...(error ? { error } : {}) };
+    writeJsonAtomic(readingsFile(docId), file);
+  };
 
   const findDoc = (docId: string) => (deps.readDocumentaries() || []).find((d: any) => d && d.id === docId) || null;
 
@@ -326,6 +360,8 @@ export function registerVoiceCheckRoutes(app: any, deps: VoiceCheckDeps) {
       issues,
     };
     writeJsonAtomic(reportFile(docId), report);
+    // The same listening says how the voice read each figure (the subtitles write them that way)
+    if (Array.isArray(out.readings)) keepReadings(docId, files.stem, audioKey, sha1(script), out.readings);
     try {
       fs.unlinkSync(outFile);
     } catch {}
@@ -346,6 +382,51 @@ export function registerVoiceCheckRoutes(app: any, deps: VoiceCheckDeps) {
         console.warn('[VoiceCheck] Revisión fallida:', e?.message || e);
         jobs.set(docId, { kind: 'check', status: 'failed', step: '', error: String(e?.message || e), startedAt: Date.now() });
       });
+  };
+
+  /**
+   * How the voice read its figures, for the subtitles (user, 12/18/2026: Video 35 said "twenty-five hundred
+   * sailors" under a "two thousand five hundred" subtitle). Listens to the voice once (the listening is kept for
+   * the voice check too) without touching the voice check's report. English only: a Spanish narrator reads a
+   * figure one way ("dos mil quinientos").
+   */
+  const runReadings = async (docId: string) => {
+    const doc = findDoc(docId);
+    const files = doc ? voiceFilesOf(doc, deps) : null;
+    if (!doc || !files) return;
+    const script = String(doc.voiceoverScript || '');
+    const audioKey = audioKeyOf(files.mp3);
+    const scriptHash = sha1(script);
+    try {
+      if (!script.trim()) throw new Error('El documental no tiene el texto de la voz.');
+      const { pythonBin, modelDir, lang: modelLang } = await modelFor('en');
+      if (modelLang !== 'en') throw new Error('Falta el modelo de Vosk en inglés.');
+      const dir = docDir(docId);
+      fs.mkdirSync(dir, { recursive: true });
+      const scriptFile = path.join(dir, 'readings-script.txt');
+      const outFile = path.join(dir, 'readings-out.json');
+      let out: any = null;
+      try {
+        fs.rmSync(outFile, { force: true });
+        fs.writeFileSync(scriptFile, script, 'utf8');
+        await run(
+          '/usr/sbin/taskpolicy',
+          ['-b', pythonBin, '-I', '-B', path.join(deps.scriptsDir, 'voice_check_vosk.py'), '--audio', files.mp3, '--script-file', scriptFile,
+            '--model-dir', modelDir, '--language', 'en', '--output', outFile, '--stt-cache', path.join(dir, `stt-${files.stem}.json`)],
+          40 * 60 * 1000
+        );
+        out = readJson<any>(outFile);
+      } finally {
+        fs.rmSync(outFile, { force: true });
+        fs.rmSync(scriptFile, { force: true });
+      }
+      if (!out || !Array.isArray(out.readings)) throw new Error('La escucha de la voz no dio resultado.');
+      keepReadings(docId, files.stem, audioKey, scriptHash, out.readings);
+      console.log(`[VoiceCheck] ${doc.title || docId}: ${out.readings.length} cifra(s) leída(s) de otra forma por la voz.`);
+    } catch (e: any) {
+      console.warn('[VoiceCheck] Lectura de cifras fallida:', e?.message || e);
+      keepReadings(docId, files.stem, audioKey, scriptHash, [], String(e?.message || e));
+    }
   };
 
   const saveFix = (docId: string, st: FixState) => writeJsonAtomic(path.join(fixDir(docId, st.fixId), 'state.json'), st);
@@ -543,6 +624,38 @@ export function registerVoiceCheckRoutes(app: any, deps: VoiceCheckDeps) {
       return;
     }
     res.json(stateFor(docId));
+  });
+
+  // How the voice read its figures (English documentaries): ready, pending (listening now) or not needed
+  app.get('/api/voice-check/number-readings', (req: any, res: any) => {
+    const docId = safeId(req.query?.docId);
+    const doc = docId ? findDoc(docId) : null;
+    if (!doc) {
+      res.status(404).json({ ok: false, error: 'No existe ese documental.' });
+      return;
+    }
+    const files = voiceFilesOf(doc, deps);
+    if (deps.docLanguage(doc) !== 'en' || !files || !String(doc.voiceoverScript || '').trim()) {
+      res.json({ ok: true, status: 'not-needed', readings: [] });
+      return;
+    }
+    const audioKey = audioKeyOf(files.mp3);
+    const scriptHash = sha1(String(doc.voiceoverScript || ''));
+    res.setHeader('Cache-Control', 'no-store');
+    const kept = readJson<NumberReadingsFile>(readingsFile(docId));
+    const keptFits = Boolean(kept && kept.stem === files.stem && kept.audioKey === audioKey && kept.scriptHash === scriptHash);
+    // A failed listening is tried again only after 6 hours (no loop on every visit)
+    if (kept && keptFits && (!kept.error || Date.now() - (Number(kept.createdAt) || 0) < 6 * 3600 * 1000)) {
+      res.json({ ok: true, status: kept.error ? 'failed' : 'ready', readings: kept.readings || [], ...(kept.error ? { error: kept.error } : {}) });
+      return;
+    }
+    if (!readingJobs.has(docId)) {
+      readingJobs.add(docId);
+      enqueue(() => runReadings(docId))
+        .catch((e: any) => console.warn('[VoiceCheck] Lectura de cifras fallida:', e?.message || e))
+        .finally(() => readingJobs.delete(docId));
+    }
+    res.json({ ok: true, status: 'pending', readings: [] });
   });
 
   app.post('/api/voice-check/run', (req: any, res: any) => {

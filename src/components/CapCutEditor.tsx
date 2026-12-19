@@ -3483,17 +3483,70 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // and "2,500 sailors"); years, dates, money and percentages stay in digits. Each caption is read with its
   // neighbours, so a date or a coin cut by the caption break still counts ("December / 27, 1715"). The view,
   // the .srt and the export all take their text from formatCaptionTextCase.
+  // How the voice read its figures (English documentaries; the Mac listens to the voice once): a figure said
+  // "twenty-five hundred" is written so, never "two thousand five hundred" under it (user, 12/18/2026)
+  const activeVoiceUrlForReadings = String(
+    activeDoc?.masterAudioUrl || (Array.isArray(activeDoc?.audioTracks) ? activeDoc?.audioTracks?.[0]?.audioUrl : '') || ''
+  );
+  const [voiceNumberReadings, setVoiceNumberReadings] = useState<{
+    docId: string;
+    voice: string;
+    readings: Array<{ text: string; heard: string; startSec: number; endSec: number }>;
+  }>({ docId: '', voice: '', readings: [] });
+  useEffect(() => {
+    const docId = activeDoc?.id || '';
+    const voice = activeVoiceUrlForReadings;
+    if (!docId || !voice || !isDocEnglish(activeDoc)) return;
+    let stopped = false;
+    let timer: number | undefined;
+    const load = async (attempt: number) => {
+      const origin = getEditorPrimaryServerOrigin();
+      if (!origin) return;
+      try {
+        const resp = await fetch(`${origin}/api/voice-check/number-readings?docId=${encodeURIComponent(docId)}`, { cache: 'no-store' });
+        const data = resp.ok ? await resp.json().catch(() => null) : null;
+        if (stopped) return;
+        // The Mac is listening to the voice (a few minutes, once per voice) or did not answer: ask again later
+        if (!data || data.status === 'pending') {
+          if (attempt < 90) timer = window.setTimeout(() => void load(attempt + 1), 30000);
+          return;
+        }
+        const readings = Array.isArray(data.readings) ? data.readings : [];
+        setVoiceNumberReadings({ docId, voice, readings });
+      } catch {
+        // Mac off or unreachable: the figures keep their usual words meanwhile
+        if (!stopped && attempt < 90) timer = window.setTimeout(() => void load(attempt + 1), 30000);
+      }
+    };
+    void load(0);
+    return () => {
+      stopped = true;
+      if (timer) window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDoc?.id, activeVoiceUrlForReadings, activeDoc?.primaryLanguage]);
   const captionsSpelledByText = useMemo(() => {
     const lang = isDocEnglish(activeDoc) ? 'en' : 'es';
+    const readings =
+      lang === 'en' && voiceNumberReadings.docId === activeDoc?.id && voiceNumberReadings.voice === activeVoiceUrlForReadings
+        ? voiceNumberReadings.readings
+        : [];
     const map = new Map<string, string>();
     captions.forEach((c, i) => {
       const t = String(c?.text || '');
       if (!/\d/.test(t) || map.has(t)) return;
-      map.set(t, spellOutCaptionTextNumbers(t, lang, { before: captions[i - 1]?.text, after: captions[i + 1]?.text }));
+      // The readings heard inside this caption's stretch of the voice
+      const a0 = typeof c?.audioStartSec === 'number' ? c.audioStartSec : NaN;
+      const a1 = typeof c?.audioEndSec === 'number' ? c.audioEndSec : NaN;
+      const heard =
+        readings.length > 0 && Number.isFinite(a0) && Number.isFinite(a1) && a1 >= a0
+          ? readings.filter((r) => r.endSec >= a0 - 0.75 && r.startSec <= a1 + 0.75).sort((x, y) => x.startSec - y.startSec)
+          : [];
+      map.set(t, spellOutCaptionTextNumbers(t, lang, { before: captions[i - 1]?.text, after: captions[i + 1]?.text, heard }));
     });
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [captions, activeDoc?.primaryLanguage]);
+  }, [captions, activeDoc?.id, activeDoc?.primaryLanguage, voiceNumberReadings, activeVoiceUrlForReadings]);
   const formatCaptionTextCase = (text: string): string => {
     const srcText = String(text || '');
     let raw = captionsSpelledByText.get(srcText) ?? spellOutCaptionTextNumbers(srcText, isDocEnglish(activeDoc) ? 'en' : 'es');

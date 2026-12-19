@@ -537,6 +537,21 @@ function viralNumberIsPercent(words: ViralCutWord[], i: number): boolean {
   const a = bare(i + 1);
   return a === '%' || a === 'percent' || a === 'percentage' || ((a === 'per' || a === 'por') && /^(cent|ciento)$/.test(bare(i + 2)));
 }
+/**
+ * A figure as the voice said it ("twenty five hundred" → "twenty-five hundred"), keeping the punctuation the
+ * written figure carried ("1,500." → "fifteen hundred."). Null when the words are not number words.
+ */
+function heardNumberWords(heard: string, raw: string, spanish: boolean): string | null {
+  const words = String(heard || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.some((w) => !/^\p{L}+$/u.test(w))) return null;
+  let text = words.join(' ');
+  if (!spanish) {
+    text = text.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety) (one|two|three|four|five|six|seven|eight|nine)\b/g, '$1-$2');
+  }
+  const lead = (String(raw).match(/^[^\d]*/) || [''])[0];
+  const tail = (String(raw).match(/[^\d]*$/) || [''])[0];
+  return lead + text + tail;
+}
 /** Words that give a figure its size ("5 thousand", "12 million", "11 mil", "3 millones"). */
 const CAPTION_SCALE_WORD = /^(thousands?|millions?|billions?|trillions?|mil|mill[oó]n|millones|billones)$/i;
 /**
@@ -563,7 +578,12 @@ const EN_MONTH_WORD = /^(january|february|march|april|may|june|july|august|septe
  * date, ordinals, money ("$5", "40 cents", "1.500 pesetas") and percentages ("96 percent", "96%", "96 por ciento";
  * user, 12/18/2026) stay in digits (see spellOutEnglishNumbers and spellOutSpanishNumberWord).
  */
-export function spellOutViralCaptionNumbers(words: ViralCutWord[], lang: string = 'en'): ViralCutWord[] {
+export function spellOutViralCaptionNumbers(
+  words: ViralCutWord[],
+  lang: string = 'en',
+  /** The number words the voice said for the figure at word `i` ("twenty five hundred"), when known */
+  heardAt?: (i: number) => string | null | undefined
+): ViralCutWord[] {
   const spanish = String(lang || '').toLowerCase() !== 'en';
   const out: ViralCutWord[] = [];
   words.forEach((w, i) => {
@@ -589,7 +609,12 @@ export function spellOutViralCaptionNumbers(words: ViralCutWord[], lang: string 
     // ("11,000" → "11 thousand", "5.000.000" → "5 millones"); other amounts go in words ("2,500" → "two
     // thousand five hundred")
     if (CAPTION_SCALE_WORD.test(next.replace(/[^\p{L}]/gu, ''))) return void out.push(w);
-    const spelled = captionRoundScale(raw, spanish) ?? (spanish ? spellOutSpanishNumberWord(raw, next, next2, prev) : spellOutEnglishNumbers(raw));
+    // A figure that goes in words is written as the voice said it, when that is known ("twenty-five hundred");
+    // one the rules keep in digits (a year, a date) stays so however it was read
+    const round = captionRoundScale(raw, spanish);
+    const usual = round ?? (spanish ? spellOutSpanishNumberWord(raw, next, next2, prev) : spellOutEnglishNumbers(raw));
+    const heard = !round && usual !== raw && heardAt ? heardAt(i) : null;
+    const spelled = (heard ? heardNumberWords(heard, raw, spanish) : null) ?? usual;
     const parts = spelled.split(/\s+/).filter(Boolean);
     if (spelled === raw || parts.length === 0) return void out.push(w);
     const total = parts.reduce((n, p) => n + Math.max(1, p.replace(/[^\p{L}\p{N}]/gu, '').length), 0);
@@ -616,13 +641,22 @@ export function spellOutViralCaptionNumbers(words: ViralCutWord[], lang: string 
 export function spellOutCaptionTextNumbers(
   text: string,
   lang: string = 'en',
-  opts: { sentenceStart?: boolean; before?: string; after?: string } = {}
+  opts: {
+    sentenceStart?: boolean;
+    before?: string;
+    after?: string;
+    /** How the voice read figures of this caption ({ text: "2,500", heard: "twenty five hundred" }), in order */
+    heard?: Array<{ text: string; heard: string }>;
+  } = {}
 ): string {
   const raw = String(text ?? '');
   if (!/\d/.test(raw)) return raw;
   const locale = String(lang || '').toLowerCase() === 'en' ? 'en-US' : 'es-ES';
   const toWords = (t: string | undefined) => String(t ?? '').trim().split(/\s+/).filter(Boolean);
   const lines = raw.split('\n');
+  // A figure by its digits alone ("1,500.", "1,500" and "1500" are the same figure)
+  const figureKey = (t: string) => String(t || '').replace(/\D/g, '');
+  const heardLeft = (opts.heard || []).map((h) => ({ key: figureKey(h.text), heard: h.heard, used: false })).filter((h) => h.key);
   return lines
     .map((line, li) => {
       if (!/\d/.test(line)) return line;
@@ -634,7 +668,17 @@ export function spellOutCaptionTextNumbers(
       const all = [...pre, ...words, ...post].map((word, i) => ({ word, start: i - pre.length, end: i - pre.length }));
       let prevIdx = -1;
       const out: string[] = [];
-      for (const w of spellOutViralCaptionNumbers(all, lang)) {
+      // A figure that goes in words takes the first reading of the same figure not taken yet (one the rules keep
+      // in digits never asks, so it takes none)
+      const heardAt = (i: number) => {
+        const k = i - pre.length;
+        if (k < 0 || k >= words.length) return null;
+        const h = heardLeft.find((x) => !x.used && x.key === figureKey(words[k]));
+        if (!h) return null;
+        h.used = true;
+        return h.heard;
+      };
+      for (const w of spellOutViralCaptionNumbers(all, lang, heardAt)) {
         const k = Number(w.start);
         if (k < 0 || k >= words.length) continue;
         const first = k !== prevIdx;
