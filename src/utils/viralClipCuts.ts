@@ -597,7 +597,10 @@ export function spellOutViralCaptionNumbers(
   words: ViralCutWord[],
   lang: string = 'en',
   /** The number words the voice said for the figure at word `i` ("twenty five hundred"), when known */
-  heardAt?: (i: number) => string | null | undefined
+  heardAt?: (i: number) => string | null | undefined,
+  /** The voice of these words was already listened to (12/19/2026): a figure with no reading was said the usual
+   *  way («two thousand five hundred»), so the hundreds form is not used for it */
+  heardKnown: boolean = false
 ): ViralCutWord[] {
   const spanish = String(lang || '').toLowerCase() !== 'en';
   const out: ViralCutWord[] = [];
@@ -627,7 +630,7 @@ export function spellOutViralCaptionNumbers(
     // A figure that goes in words is written as the voice said it, when that is known ("twenty-five hundred");
     // one the rules keep in digits (a year, a date) stays so however it was read
     const round = captionRoundScale(raw, spanish);
-    const usual = round ?? (spanish ? spellOutSpanishNumberWord(raw, next, next2, prev) : englishHundreds(raw) ?? spellOutEnglishNumbers(raw));
+    const usual = round ?? (spanish ? spellOutSpanishNumberWord(raw, next, next2, prev) : (heardKnown ? null : englishHundreds(raw)) ?? spellOutEnglishNumbers(raw));
     const heard = !round && usual !== raw && heardAt ? heardAt(i) : null;
     const spelled = (heard ? heardNumberWords(heard, raw, spanish) : null) ?? usual;
     const parts = spelled.split(/\s+/).filter(Boolean);
@@ -662,6 +665,8 @@ export function spellOutCaptionTextNumbers(
     after?: string;
     /** How the voice read figures of this caption ({ text: "2,500", heard: "twenty five hundred" }), in order */
     heard?: Array<{ text: string; heard: string }>;
+    /** The voice of this caption was already listened to (see spellOutViralCaptionNumbers) */
+    heardKnown?: boolean;
   } = {}
 ): string {
   const raw = String(text ?? '');
@@ -693,7 +698,7 @@ export function spellOutCaptionTextNumbers(
         h.used = true;
         return h.heard;
       };
-      for (const w of spellOutViralCaptionNumbers(all, lang, heardAt)) {
+      for (const w of spellOutViralCaptionNumbers(all, lang, heardAt, Boolean(opts.heardKnown))) {
         const k = Number(w.start);
         if (k < 0 || k >= words.length) continue;
         const first = k !== prevIdx;

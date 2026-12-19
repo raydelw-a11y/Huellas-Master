@@ -3545,10 +3545,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   }, [activeDoc?.id, activeVoiceUrlForReadings, activeDoc?.primaryLanguage]);
   const captionsSpelledByText = useMemo(() => {
     const lang = isDocEnglish(activeDoc) ? 'en' : 'es';
-    const readings =
-      lang === 'en' && voiceNumberReadings.docId === activeDoc?.id && voiceNumberReadings.voice === activeVoiceUrlForReadings
-        ? voiceNumberReadings.readings
-        : [];
+    // (the readings arrive only once the Mac has listened to this voice: then a figure with no reading was said the
+    // usual way, and keeps its usual words instead of the hundreds form)
+    const readingsReady = lang === 'en' && voiceNumberReadings.docId === activeDoc?.id && voiceNumberReadings.voice === activeVoiceUrlForReadings;
+    const readings = readingsReady ? voiceNumberReadings.readings : [];
     const map = new Map<string, string>();
     captions.forEach((c, i) => {
       const t = String(c?.text || '');
@@ -3560,7 +3560,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         readings.length > 0 && Number.isFinite(a0) && Number.isFinite(a1) && a1 >= a0
           ? readings.filter((r) => r.endSec >= a0 - 0.75 && r.startSec <= a1 + 0.75).sort((x, y) => x.startSec - y.startSec)
           : [];
-      map.set(t, spellOutCaptionTextNumbers(t, lang, { before: captions[i - 1]?.text, after: captions[i + 1]?.text, heard }));
+      const heardKnown = readingsReady && Number.isFinite(a0) && Number.isFinite(a1) && a1 >= a0;
+      map.set(t, spellOutCaptionTextNumbers(t, lang, { before: captions[i - 1]?.text, after: captions[i + 1]?.text, heard, heardKnown }));
     });
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
