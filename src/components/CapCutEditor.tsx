@@ -116,6 +116,7 @@ import {
   maxAutoDateCards,
   docGraphicSfxEvents,
   findSpokenInCaptions,
+  findClosingCallSec,
   screenPlanKey,
   splitScreenGraphicsBlock,
   synthGraphicSfx,
@@ -151,6 +152,11 @@ import {
   VOLUME_DB_CEIL,
   VOLUME_DB_STEP,
   DEFAULT_MUSIC_VOLUME_PCT,
+  CLOSING_CALL_MAX_BEFORE_END_SEC,
+  CLOSING_CALL_PHRASES,
+  CLOSING_MUSIC_RAMP_SEC,
+  CLOSING_MUSIC_VOLUME_PCT,
+  closingMusicPct,
   LEGACY_MUSIC_DEFAULT_PCTS,
   DEFAULT_FOLEY_DUCKED_PCT,
   DEFAULT_FOLEY_HIGH_PCT,
@@ -11783,6 +11789,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         .map((c) => ({ start: c.start, end: c.end, text: c.text, wordStarts: getCaptionWordStarts(c) })),
     [captions]
   );
+  // Where the narration starts its closing call ("Let us know in the comments…"): the music rises from there
+  const closingCallSec = useMemo(
+    () => findClosingCallSec(timedCaptionsForGraphics, CLOSING_CALL_PHRASES, CLOSING_CALL_MAX_BEFORE_END_SEC),
+    [timedCaptionsForGraphics]
+  );
   const [docGraphicsAutoTick, setDocGraphicsAutoTick] = useState(0);
   useEffect(() => {
     // Wait until the subtitles have stopped changing (they are re-projected and re-aligned while the editor opens)
@@ -12605,6 +12616,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         targetBasePct = CLIP1_SONG_BOOST_PCT + (rawBasePct - CLIP1_SONG_BOOST_PCT) * smooth;
       }
     }
+    // Closing call to the audience: the music fades up to -16 dB from its first word and stays there
+    if (closingCallSec !== null && currentTime >= closingCallSec) {
+      targetBasePct = closingMusicPct(rawBasePct, currentTime, closingCallSec);
+    }
 
     const fadeInSec = Math.max(0, activeMusicAtPlayhead.fadeInSec ?? 5);
     const fadeOutSec = Math.max(0, activeMusicAtPlayhead.fadeOutSec ?? 5);
@@ -12633,6 +12648,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     autoDuckingEnabled,
     isNarratorSpeakingAtPlayhead,
     currentTime,
+    closingCallSec,
   ]);
 
   // Subtle Web Audio API Cinematic Ambience & Foley Synthesizer when a clip has no .MP4 audio yet
@@ -17174,8 +17190,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     };
   };
 
-  // Music tracks of an export request (shared by the user's export and the Viral Clips master recipe)
-  const buildExportMusicEntries = () =>
+  // Music tracks of an export request (shared by the user's export and the Viral Clips master recipe). The rise
+  // under the closing call is left out of the Viral Clips recipe: a change there rebuilds the whole 9:16 master.
+  const buildExportMusicEntries = (opts: { closingRise?: boolean } = {}) =>
     musicTracks.map((mt) => ({
       trackNumber: mt.trackNumber,
       title: mt.title,
@@ -17189,6 +17206,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             clip1BoostVolume: CLIP1_SONG_BOOST_PCT / 100,
             clip1BoostRampStartSec: (clipsWithTimelineBounds.find((c) => c.clipNumber === 1)?.end ?? 0) - CLIP1_BOOST_RAMP_BEFORE_SEC,
             clip1BoostRampEndSec: (clipsWithTimelineBounds.find((c) => c.clipNumber === 1)?.end ?? 0) + CLIP1_BOOST_RAMP_AFTER_SEC,
+          }
+        : {}),
+      ...(opts.closingRise !== false && closingCallSec !== null && mt.start + mt.duration > closingCallSec
+        ? {
+            closingBoostVolume: CLOSING_MUSIC_VOLUME_PCT / 100,
+            closingBoostRampStartSec: closingCallSec,
+            closingBoostRampEndSec: Number((closingCallSec + CLOSING_MUSIC_RAMP_SEC).toFixed(3)),
           }
         : {}),
       audioDataUrl: mt.audioUrl && mt.audioUrl.startsWith('data:') ? mt.audioUrl : '',
@@ -17278,7 +17302,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               : '',
           sunoSilenceGapSec: 15,
           sunoMasterVolume: masterMusicVolume / 100,
-          musicTracks: buildExportMusicEntries(),
+          musicTracks: buildExportMusicEntries({ closingRise: false }),
           skipRanges916: skip916,
           srtContent: '',
           srtCoordinateSpace: 'timeline',

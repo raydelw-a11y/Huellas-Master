@@ -218,6 +218,8 @@ import {
   PRE_INTRO_CLIP_FADE_OUT_SEC,
   END_WITHOUT_OUTRO_FADE_OUT_SEC,
   VOICE_PREVIEW_MAKEUP_DB,
+  CLOSING_MUSIC_RAMP_SEC,
+  musicBlockVolumeFilter,
   type FoleyLevelSegment,
 } from './src/utils/audioMix';
 import { getOrQueueClipLoudness, measureClipLoudness, type ClipLoudnessResult } from './server/clipLoudness';
@@ -11791,6 +11793,10 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       clip1BoostVolume?: number;
       clip1BoostRampStartSec?: number;
       clip1BoostRampEndSec?: number;
+      /** Rise under the closing call to the audience (timeline seconds; utils/audioMix closingMusicPct) */
+      closingBoostVolume?: number;
+      closingBoostRampStartSec?: number;
+      closingBoostRampEndSec?: number;
     }> = [];
     if (Array.isArray(musicTracks) && musicTracks.length > 0) {
       for (let i = 0; i < musicTracks.length; i++) {
@@ -11836,6 +11842,15 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
                   clip1BoostVolume: Math.min(1, Number(mt.clip1BoostVolume)),
                   clip1BoostRampStartSec: Number(mt.clip1BoostRampStartSec),
                   clip1BoostRampEndSec: Number(mt.clip1BoostRampEndSec),
+                }
+              : {}),
+            ...(Number(mt.closingBoostVolume) > 0 && Number.isFinite(Number(mt.closingBoostRampStartSec))
+              ? {
+                  closingBoostVolume: Math.min(1, Number(mt.closingBoostVolume)),
+                  closingBoostRampStartSec: Number(mt.closingBoostRampStartSec),
+                  closingBoostRampEndSec: Number.isFinite(Number(mt.closingBoostRampEndSec))
+                    ? Number(mt.closingBoostRampEndSec)
+                    : Number(mt.closingBoostRampStartSec) + CLOSING_MUSIC_RAMP_SEC,
                 }
               : {}),
           });
@@ -12061,20 +12076,33 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         }
         const fadeChain = fadeFilters.length > 0 ? `,${fadeFilters.join(',')}` : '';
         const lbl = `mus${mIdx}`;
-        // Canción 1: 50% durante el Clip 1 y rampa suave (smoothstep) al volumen normal
-        let volumeFilter = `volume=${trackVol.toFixed(4)}`;
+        // Canción 1: 50% durante el Clip 1 y rampa suave (smoothstep) al volumen normal; y, desde la llamada final
+        // al público («Let us know in the comments…»), subida suave a -16 dB hasta el final (como el editor)
         const boostVol =
           typeof mItem.clip1BoostVolume === 'number'
             ? Math.min(1.0, mItem.clip1BoostVolume * MUSIC_EXPORT_CALIBRATION)
             : 0;
-        if (boostVol > trackVol && typeof mItem.clip1BoostRampEndSec === 'number') {
-          const a = Math.max(0, Number(mItem.clip1BoostRampStartSec) - mItem.startSec);
-          const b = Math.max(a + 0.1, mItem.clip1BoostRampEndSec - mItem.startSec);
-          const P = boostVol.toFixed(4);
-          const B = trackVol.toFixed(4);
-          const x = `((t-${a.toFixed(3)})/${(b - a).toFixed(3)})`;
-          volumeFilter = `volume='if(lt(t,${a.toFixed(3)}),${P},if(lt(t,${b.toFixed(3)}),${P}+(${B}-${P})*${x}*${x}*(3-2*${x}),${B}))':eval=frame`;
-        }
+        const closingVol =
+          typeof mItem.closingBoostVolume === 'number'
+            ? Math.min(1.0, mItem.closingBoostVolume * MUSIC_EXPORT_CALIBRATION)
+            : 0;
+        const volumeFilter = musicBlockVolumeFilter(
+          trackVol,
+          boostVol > trackVol && typeof mItem.clip1BoostRampEndSec === 'number'
+            ? {
+                volume: boostVol,
+                rampStartSec: Number(mItem.clip1BoostRampStartSec) - mItem.startSec,
+                rampEndSec: mItem.clip1BoostRampEndSec - mItem.startSec,
+              }
+            : null,
+          closingVol > trackVol && typeof mItem.closingBoostRampStartSec === 'number'
+            ? {
+                volume: closingVol,
+                rampStartSec: mItem.closingBoostRampStartSec - mItem.startSec,
+                rampEndSec: Number(mItem.closingBoostRampEndSec) - mItem.startSec,
+              }
+            : null
+        );
         // Intro Opción B (mid-timeline Intro): the song never sounds during the Intro. It fades out before it,
         // stops, and resumes after it from the point where it stopped, fading back in (same as the editor,
         // utils/audioMix musicSourceSecAtTimeline / introMusicGainAtTimeline). Times below are local to the block.

@@ -77,6 +77,75 @@ export const DEFAULT_FOLEY_DUCKED_PCT = 20;
 /** Clip audio without narration (Clip 1 and pauses): -1.9 dB. */
 export const DEFAULT_FOLEY_HIGH_PCT = 80;
 
+// ---------------------------------------------------------------------------------------------------------------
+// Closing of the documentary: the music rises under the call to the audience (user request 12/18/2026)
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * From the moment the narration says "Let us know in the comments…" (Spanish: "Déjanos saber en los
+ * comentarios…") the music fades up to -16 dB and stays there to the end. A song set louder by hand is left as it is.
+ */
+export const CLOSING_MUSIC_VOLUME_PCT = 15.849;
+/** Length of the fade up (smooth, from the first word of the call). */
+export const CLOSING_MUSIC_RAMP_SEC = 3;
+/** How the closing call to the audience starts in the narration (the last one in the narration counts). */
+export const CLOSING_CALL_PHRASES: readonly string[] = [
+  'let us know in the comments',
+  'tell us in the comments',
+  'déjanos saber en los comentarios',
+  'cuéntanos en los comentarios',
+];
+/** The call is only taken this close to the end of the narration (it opens the closing paragraph). */
+export const CLOSING_CALL_MAX_BEFORE_END_SEC = 150;
+
+/** Level (stored percentage) of a song at a timeline second, with the closing rise applied. */
+export function closingMusicPct(basePct: number, t: number, closingStartSec: number | null | undefined): number {
+  const s = Number(closingStartSec);
+  const b = Number(basePct);
+  if (closingStartSec === null || closingStartSec === undefined || !Number.isFinite(s)) return basePct;
+  if (!(b > 0) || b >= CLOSING_MUSIC_VOLUME_PCT || !(t >= s)) return basePct;
+  const p = Math.min(1, (t - s) / CLOSING_MUSIC_RAMP_SEC);
+  const smooth = p * p * (3 - 2 * p);
+  return b + (CLOSING_MUSIC_VOLUME_PCT - b) * smooth;
+}
+
+/** A level change of a song block for the export: linear volume and its ramp, in seconds local to the block. */
+export interface MusicBlockRamp {
+  volume: number;
+  rampStartSec: number;
+  rampEndSec: number;
+}
+
+/**
+ * FFmpeg volume filter of a song block (same curves as the editor): its level, the Clip 1 rise (louder until the
+ * ramp, then down to the level) and the closing rise (the level until the ramp, then up, kept to the end).
+ */
+export function musicBlockVolumeFilter(
+  trackVol: number,
+  clip1?: MusicBlockRamp | null,
+  closing?: MusicBlockRamp | null
+): string {
+  const B = trackVol.toFixed(4);
+  const smooth = (a: number, b: number) => {
+    const x = `((t-${a.toFixed(3)})/${(b - a).toFixed(3)})`;
+    return `${x}*${x}*(3-2*${x})`;
+  };
+  let expr = '';
+  if (clip1 && clip1.volume > trackVol && Number.isFinite(clip1.rampEndSec)) {
+    const a = Math.max(0, Number(clip1.rampStartSec) || 0);
+    const b = Math.max(a + 0.1, clip1.rampEndSec);
+    const P = clip1.volume.toFixed(4);
+    expr = `if(lt(t,${a.toFixed(3)}),${P},if(lt(t,${b.toFixed(3)}),${P}+(${B}-${P})*${smooth(a, b)},${B}))`;
+  }
+  if (closing && closing.volume > trackVol && Number.isFinite(closing.rampStartSec)) {
+    const a = Math.max(0, closing.rampStartSec);
+    const b = Math.max(a + 0.1, Number.isFinite(closing.rampEndSec) ? closing.rampEndSec : a + CLOSING_MUSIC_RAMP_SEC);
+    const C = closing.volume.toFixed(4);
+    expr = `if(lt(t,${a.toFixed(3)}),${expr || B},if(lt(t,${b.toFixed(3)}),${B}+(${C}-${B})*${smooth(a, b)},${C}))`;
+  }
+  return expr ? `volume='${expr}':eval=frame` : `volume=${B}`;
+}
+
 /**
  * Value a timeline clip carries in `foleyVolume` when nobody set its volume by hand. It only marks "automatic":
  * the level actually used then comes from the two foley sliders.

@@ -1876,6 +1876,26 @@ export function findSpokenInCaptions(
 }
 
 /**
+ * Timeline second where the narration starts its closing call to the audience ("Let us know in the comments…"):
+ * the last time one of `phrases` is said, and only near the end of the narration. null when it is not said.
+ */
+export function findClosingCallSec(
+  captions: TimedCaptionLike[],
+  phrases: readonly string[],
+  maxBeforeEndSec: number
+): number | null {
+  if (!Array.isArray(captions) || captions.length === 0) return null;
+  const narrationEnd = captions.reduce((m, c) => Math.max(m, Number(c.end) || 0), 0);
+  let best: number | null = null;
+  for (const phrase of phrases) {
+    const hit = findSpokenInCaptions(phrase, captions, { nearSec: narrationEnd, probeWords: 6, minWords: 4 });
+    if (!hit || hit.startSec < narrationEnd - maxBeforeEndSec) continue;
+    if (best === null || hit.startSec > best) best = hit.startSec;
+  }
+  return best === null ? null : Number(best.toFixed(3));
+}
+
+/**
  * Cards created from the narration keep the words they were taken from (`anchorSpoken`): their times are
  * worked out again from the current subtitles, so they stay on the voice when subtitles are re-aligned.
  */
