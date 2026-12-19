@@ -47,6 +47,7 @@ import {
   detectPromptSceneHasHumanSubjects,
 } from './src/utils/smartParsers';
 import { buildShotDirectionClause } from './src/utils/shotCatalogue';
+import { previewProxyHoldReasonFor, type PreviewProxyHold } from './src/utils/previewProxyQueue';
 import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish } from './src/utils/docLanguage';
 import {
   STAGE1_PASO2_SOURCE_KEY,
@@ -14626,6 +14627,28 @@ const inFlightPreviewProxies = new Map<string, Promise<void>>();
 const queuedPreviewProxyKeys = new Set<string>();
 const queuedPreviewProxyTasks: Array<{ key: string; run: () => Promise<void> }> = [];
 let activePreviewProxyWorkers = 0;
+/** ffmpeg processes of the copies being made right now (so the queue can be stopped by the API) */
+const activePreviewProxyProcs = new Set<ChildProcess>();
+/** Paused by hand through the API (POST /api/flow/preview-proxy-queue) until resumed or the server restarts */
+let previewProxyQueuePausedByHand = false;
+/** Above this load (1-minute average) no new copy starts: the Mac is busy with something heavier */
+const PREVIEW_PROXY_MAX_LOAD = 16;
+let previewProxyResumeTimer: NodeJS.Timeout | null = null;
+
+/**
+ * Why no new preview copy may start now ('' = free). An export encodes with the same video engine
+ * (VideoToolbox) as the copies: two copies beside an 8K export left it almost stopped for 10 minutes
+ * (12/19/2026, Video 35, load 442). The copies wait in the queue and start again when it is free.
+ */
+function previewProxyQueueHoldReason(): PreviewProxyHold {
+  return previewProxyHoldReasonFor({
+    pausedByHand: previewProxyQueuePausedByHand,
+    exportRunning: Boolean(userRenderLane.state.running),
+    viralExportRunning: Boolean(viralRenderLane.state.running),
+    load: os.loadavg()[0],
+    maxLoad: PREVIEW_PROXY_MAX_LOAD,
+  });
+}
 let lastPreviewProxyPruneAtMs = 0;
 
 function parseRequestedPreviewQuality(req: express.Request): PreviewProxyQuality | null {
@@ -14703,35 +14726,65 @@ async function prunePreviewProxyCacheIfNeeded(): Promise<void> {
   } catch {}
 }
 
-function runFfmpegPreviewTranscode(args: string[]): Promise<boolean> {
+/** 'ok', 'failed' (ffmpeg could not make it: worth another encoder) or 'stopped' (took too long, or stopped by
+ * the API: never retried with another encoder, which would only add more work to a busy Mac) */
+type PreviewTranscodeOutcome = 'ok' | 'failed' | 'stopped';
+
+function runFfmpegPreviewTranscode(args: string[]): Promise<PreviewTranscodeOutcome> {
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (ok: boolean) => {
-      if (settled) return;
-      settled = true;
-      resolve(ok);
-    };
+    let stoppedOnPurpose = false;
     const proc = spawn(getFfmpegPath(), args, {
       stdio: ['ignore', 'ignore', 'pipe'],
     });
-    const timer = setTimeout(() => {
+    // (stderr is piped: read it so a long run never blocks on a full pipe)
+    proc.stderr?.on('data', () => {});
+    activePreviewProxyProcs.add(proc);
+    (proc as any).__previewStop = () => {
+      stoppedOnPurpose = true;
       try {
         proc.kill('SIGKILL');
       } catch {}
-      finish(false);
+    };
+    const finish = (outcome: PreviewTranscodeOutcome) => {
+      activePreviewProxyProcs.delete(proc);
+      if (settled) return;
+      settled = true;
+      resolve(outcome);
+    };
+    // A copy that runs past 45 s (a paused process, a very busy Mac) is given up. Before 12/19/2026 a copy given
+    // up this way was started again at once with the CPU encoder (libx264), which is why a copy paused by hand
+    // «disappeared» and another started a few seconds later.
+    const timer = setTimeout(() => {
+      stoppedOnPurpose = true;
+      try {
+        proc.kill('SIGKILL');
+      } catch {}
+      finish('stopped');
     }, 45_000);
     proc.on('close', (code) => {
       clearTimeout(timer);
-      finish(code === 0);
+      finish(code === 0 ? 'ok' : stoppedOnPurpose ? 'stopped' : 'failed');
     });
     proc.on('error', () => {
       clearTimeout(timer);
-      finish(false);
+      finish(stoppedOnPurpose ? 'stopped' : 'failed');
     });
   });
 }
 
 function pumpPreviewProxyQueue(): void {
+  if (queuedPreviewProxyTasks.length > 0 && previewProxyQueueHoldReason()) {
+    // On hold: looks again in 20 s (nothing runs meanwhile; the queue keeps its order)
+    if (!previewProxyResumeTimer) {
+      previewProxyResumeTimer = setTimeout(() => {
+        previewProxyResumeTimer = null;
+        pumpPreviewProxyQueue();
+      }, 20_000);
+      previewProxyResumeTimer.unref?.();
+    }
+    return;
+  }
   while (activePreviewProxyWorkers < MAX_PREVIEW_PROXY_WORKERS && queuedPreviewProxyTasks.length > 0) {
     const nextTask = queuedPreviewProxyTasks.pop();
     if (!nextTask) break;
@@ -14776,7 +14829,7 @@ function enqueuePreviewProxyBuild(
         const baseInputArgs = ['-nostdin', '-y', '-i', sourcePath, '-vf', scaleFilter];
         const audioAndMuxArgs = ['-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-movflags', '+faststart', tmpPath];
 
-        let ok = await runFfmpegPreviewTranscode([
+        let outcome = await runFfmpegPreviewTranscode([
           ...baseInputArgs,
           '-c:v',
           'h264_videotoolbox',
@@ -14789,9 +14842,11 @@ function enqueuePreviewProxyBuild(
           ...audioAndMuxArgs,
         ]);
 
-        if (!ok) {
+        // Only when the video engine could not make it (not when it was stopped, or the queue was put on hold
+        // meanwhile): the CPU encoder is far heavier
+        if (outcome === 'failed' && !previewProxyQueueHoldReason()) {
           await fsp.unlink(tmpPath).catch(() => {});
-          ok = await runFfmpegPreviewTranscode([
+          outcome = await runFfmpegPreviewTranscode([
             ...baseInputArgs,
             '-c:v',
             'libx264',
@@ -14803,7 +14858,7 @@ function enqueuePreviewProxyBuild(
           ]);
         }
 
-        if (ok) {
+        if (outcome === 'ok') {
           const stTmp = await fsp.stat(tmpPath).catch(() => null);
           if (stTmp && stTmp.isFile() && stTmp.size > 4096) {
             await fsp.rename(tmpPath, proxyPath);
@@ -14981,6 +15036,48 @@ app.head('/api/assets/official-outro-poster', (req, res) => {
   void officialAssetsManager.handlePoster('outro', req, res);
 });
 
+// The preview copies' queue: see it, pause it, resume it or empty it without restarting the server.
+// GET → state. POST { action: 'pause' | 'resume' | 'clear' | 'stop' }: 'pause' holds new copies (until 'resume' or
+// a restart); 'clear' empties the waiting ones; 'stop' empties them and also stops the ones being made now.
+function previewProxyQueueState() {
+  return {
+    ok: true,
+    paused: previewProxyQueuePausedByHand,
+    hold: previewProxyQueueHoldReason(),
+    queued: queuedPreviewProxyTasks.length,
+    building: activePreviewProxyWorkers,
+    load: Number(os.loadavg()[0].toFixed(1)),
+    maxLoad: PREVIEW_PROXY_MAX_LOAD,
+  };
+}
+app.get('/api/flow/preview-proxy-queue', (_req, res) => {
+  res.json(previewProxyQueueState());
+});
+app.post('/api/flow/preview-proxy-queue', (req, res) => {
+  const action = String(req.body?.action || '').toLowerCase();
+  if (action === 'pause') {
+    previewProxyQueuePausedByHand = true;
+  } else if (action === 'resume') {
+    previewProxyQueuePausedByHand = false;
+    pumpPreviewProxyQueue();
+  } else if (action === 'clear' || action === 'stop') {
+    const dropped = queuedPreviewProxyTasks.splice(0, queuedPreviewProxyTasks.length);
+    for (const t of dropped) queuedPreviewProxyKeys.delete(t.key);
+    if (action === 'stop') {
+      for (const proc of Array.from(activePreviewProxyProcs)) {
+        try {
+          (proc as any).__previewStop?.();
+        } catch {}
+      }
+    }
+  } else {
+    res.status(400).json({ ok: false, error: "action: 'pause', 'resume', 'clear' o 'stop'" });
+    return;
+  }
+  console.log(`[preview-proxy] cola: ${action} (${JSON.stringify(previewProxyQueueState())})`);
+  res.json(previewProxyQueueState());
+});
+
 app.post('/api/flow/preview-proxy-status', async (req, res) => {
   try {
     const rawQuality = String(req.body?.quality || 'low').toLowerCase();
@@ -15083,6 +15180,7 @@ app.post('/api/flow/preview-proxy-status', async (req, res) => {
       missing: missingCount,
       percent,
       activeWorkers: activePreviewProxyWorkers,
+      hold: previewProxyQueueHoldReason(),
       items,
     });
   } catch (err: any) {

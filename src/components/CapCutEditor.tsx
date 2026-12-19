@@ -3224,15 +3224,20 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   useEffect(() => {
     if (previewQuality === 'high') return;
+    // The copies are asked for only while the editor's panel is open and the page is on screen (user, 12/19/2026:
+    // «ni tampoco debería pedir esas copias si no está en el panel del editor»: choosing a documentary in Viral
+    // Clips on the iPhone asked the Mac for all its copies in the middle of an 8K export)
+    if (!isEditorActive) return;
+    const pageOnScreen = () => typeof document === 'undefined' || document.visibilityState === 'visible';
     // Auto-generate missing proxies silently in background:
-    void fetchPreviewProxyStatus(true);
+    if (pageOnScreen()) void fetchPreviewProxyStatus(true);
     const interval = setInterval(() => {
       // Durante la reproducción no se sondea: cada respuesta repinta el editor y traba la aguja
-      if (isPlayingRef.current) return;
+      if (isPlayingRef.current || !pageOnScreen()) return;
       void fetchPreviewProxyStatus(true);
     }, 3500);
     return () => clearInterval(interval);
-  }, [fetchPreviewProxyStatus, previewQuality]);
+  }, [fetchPreviewProxyStatus, previewQuality, isEditorActive]);
   const autoAttemptedFoleyClipIdsRef = useRef<Set<string>>(new Set());
   const [draggedClipIndex, setDraggedClipIndex] = useState<number | null>(null);
   const [showOnlyReviewedClips, setShowOnlyReviewedClips] = useState<boolean>(true);
