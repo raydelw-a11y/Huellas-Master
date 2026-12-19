@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-19T14:17:45.924Z",
+    "updatedAt": "2026-12-19T14:18:01.046Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5938,6 +5938,9 @@
       ],
       "routeFiles": [
         "18|18_gemini_4K.mp4"
+      ],
+      "deletedIds": [
+        "date_card_mxpl34m7_09f8o|1797689881005"
       ]
     },
     "docGraphics": [
@@ -6113,17 +6116,6 @@
         "kind": "stamp",
         "text": "WRECKED",
         "anchorSpoken": "all of the ships were wrecked on"
-      },
-      {
-        "id": "date_card_mxpl34m7_09f8o",
-        "startSec": 808.07,
-        "durationSec": 6,
-        "editedAt": 1797392499738,
-        "kind": "date_card",
-        "line1": "100",
-        "line2": "",
-        "position": "center",
-        "anchorSpoken": "Around 100"
       },
       {
         "id": "quote_card_mxpl34ne_uj971",
@@ -7759,7 +7751,7 @@
         "title": "The Sunrise Raid on Spain's 1715 Salvage Camp That Sparked Pirate Rule | Full Documentary"
       }
     ],
-    "rev": 1797662185363
+    "rev": 1797662185364
   },
   {
     "id": "doc-1795222673241-r5vg",
