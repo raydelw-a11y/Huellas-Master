@@ -1424,14 +1424,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   let povActiveTid = '';
   const POV_MAX_VIDEO_ATTEMPTS = 3;
   const POV_RULES =
-    'First-person point of view: the camera IS the eyes of the person, at their eye height, moving with their head and breathing (a slight natural handheld sway, never a tripod, never a drone). Their own hands, forearms, sleeves, body and feet are seen from their eyes, exactly as in the reference picture: same skin, same sleeves and clothes, same objects carried. Their face is never seen: no mirrors, no reflections, no shadows showing the face. Hands keep exactly five fingers each and never melt, multiply or change. Object permanence: every object keeps its shape, size and number. Other people never look into the lens for long and never speak clear words: only murmurs, shouts without words, breathing and the sound of the place. No on-screen text, captions or subtitles.';
+    'First-person point of view: the camera IS the eyes of the person, at their eye height, moving with their head and breathing (a slight natural handheld sway, never a tripod, never a drone). The eyes look where the action is (ahead, up, to the side, or at what the hands are doing), at the eye height of someone standing unless the scene says they sit, kneel or lie. Their own hands and forearms come into view from their eyes with the same skin and sleeves as in the reference picture; their legs, lap and feet are seen only when the scene says they look down at them. Their face is never seen: no mirrors, no reflections, no shadows showing the face. Hands keep exactly five fingers each and never melt, multiply or change. Object permanence: every object keeps its shape, size and number. Other people never look into the lens for long and never speak clear words: only murmurs, shouts without words, breathing and the sound of the place. No on-screen text, captions or subtitles.';
   const povReviewPrompt = (shot: PovShotOrder, person: string, frameTimes: number[], seconds: number) =>
     [
       `Revisa el video adjunto: una toma en primera persona (la cámara son los ojos de ${person}) de unos ${seconds} segundos para el tráiler de un documental histórico, contra el prompt con el que se creó.`,
       `Adjuntos, en este orden: el video, su imagen inicial, la imagen de referencia de las manos y la ropa de la persona${
         frameTimes.length ? ` y ${frameTimes.length} fotogramas sacados del video en los segundos ${frameTimes.map((t) => t.toFixed(1)).join(', ')}` : ''
       }.`,
-      'Comprueba, toma por toma: 1) que se ve como si fueran los ojos de la persona (sus manos, brazos o cuerpo desde su mirada; nunca su cara, ni espejos); 2) que las manos y las mangas son las de la referencia (misma piel, misma ropa) y tienen cinco dedos, sin deformarse ni duplicarse; 3) que ningún objeto aparece, desaparece, cambia de forma o se duplica; 4) que nadie habla con palabras claras; 5) que la acción, el lugar y la época coinciden con el prompt.',
+      'Comprueba, toma por toma: 1) que se ve como si fueran los ojos de la persona (sus manos, brazos o cuerpo desde su mirada; nunca su cara, ni espejos); 2) que las manos y las mangas son las de la referencia (misma piel, misma ropa) y tienen cinco dedos, sin deformarse ni duplicarse; 3) que ningún objeto aparece, desaparece, cambia de forma o se duplica; 4) que nadie habla con palabras claras; 5) que la acción, el lugar y la época coinciden con el prompt; 6) que la mirada va hacia donde ocurre la acción (al frente, arriba, a un lado o a lo que hacen las manos), a la altura de los ojos de alguien de pie, y que NO se ven su regazo, sus piernas ni sus pies, salvo que el prompt diga que está tumbado, sentado o que mira hacia abajo (si se ven sin que el prompt lo diga, es ❌ con causa imagen).',
       `Prompt del video: «${cleanFlowPrompt(shot.videoPrompt)}»`,
       'Escribe una línea que empiece por «Objetos:» con cada objeto importante y las manos, y si en algún momento cambian.',
       'Escribe una línea que empiece por «Personas:» con quién aparece aparte de la persona que mira y si alguien aparece, desaparece o cambia.',
@@ -1527,19 +1527,22 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const outDir = spec.outDir;
       fs.mkdirSync(outDir, { recursive: true });
       const total = spec.shots.length;
-      // 1. The reference picture of the person's hands and clothes
+      // 1. The reference picture of the person's hands and clothes. Standing, hands raised in front: a reference
+      // looking down at the lap made every shot copy that pose (12/18/2026), so it shows only the hands and sleeves.
+      // (the "v2|" in its key makes a reference from before that change be drawn again, and its shots with it)
       const refFile = path.join(outDir, 'POV_Referencia.jpg');
-      if (!fs.existsSync(refFile) || state.refPrompt !== spec.refPrompt) {
+      const refKey = `v2|${spec.refPrompt}`;
+      if (!fs.existsSync(refFile) || state.refPrompt !== refKey) {
         spec.progress('Tráiler 3: Gemini dibuja las manos y la ropa de la persona (referencia)…', 1);
         const out = await ask(
           'IMAGE',
-          `${cleanFlowPrompt(spec.refPrompt)} First-person point of view looking down at their own hands, forearms, sleeves, clothes and what they carry, at their eye height; their face is never seen. Hands with exactly five fingers. Landscape 16:9, photorealistic, cinematic natural light, no text.`,
+          `Reference picture of how this person's hands, skin and sleeves look, seen from their own eyes while STANDING: both hands raised in front of them at chest height, one showing the palm and one the back, forearms and sleeves in view, the front of the shirt at the bottom edge, the place softly behind them; their legs, lap and feet are out of the frame, whatever the description below says about posture. Their face is never seen. The person and the place: ${cleanFlowPrompt(spec.refPrompt)} Hands with exactly five fingers. Landscape 16:9, photorealistic, cinematic natural light, no text.`,
           [],
           IMAGE_TIMEOUT_MS
         );
         if (!out.ok || !out.dataUrl) return { ok: false, error: `No se pudo crear la imagen de referencia de la persona: ${String(out.error || 'Gemini no la devolvió').slice(0, 200)}` };
         await writeMedia(outDir, 'POV_Referencia', out.dataUrl, 'image');
-        state.refPrompt = spec.refPrompt;
+        state.refPrompt = refKey;
         // a new person: every shot is made again
         state.shots = {};
         save();
@@ -1588,7 +1591,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             spec.progress(`Tráiler 3 · escena ${i + 1} de ${total}: Gemini dibuja su primer fotograma…`, pctBase);
             const out = await ask(
               'IMAGE',
-              `Attached image 1 is the reference of the person whose eyes this is: keep their hands, skin, sleeves, clothes and carried objects identical. ${cleanFlowPrompt(shot.imagePrompt)} First-person point of view from their eyes; their face is never seen. Hands with exactly five fingers. Landscape 16:9, photorealistic, cinematic, no text.`,
+              `Attached image 1 shows ONLY how the hands, skin and sleeves of the person whose eyes this is look: keep that look identical (and their clothes when seen), but do NOT copy its pose, framing or gaze. ${cleanFlowPrompt(shot.imagePrompt)} First-person point of view from their eyes, at the eye height of someone standing unless this scene says they sit, kneel or lie, looking where this scene's action is (ahead, up, to the side, or at what the hands are doing). Only the hands and forearms that act come into the frame, usually from its bottom edge; their legs, lap and feet are NOT seen unless this scene says they look down at them. Their face is never seen. Hands with exactly five fingers. Landscape 16:9, photorealistic, cinematic, no text.`,
               [refFile],
               IMAGE_TIMEOUT_MS
             );
