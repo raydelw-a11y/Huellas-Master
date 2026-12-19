@@ -13852,17 +13852,29 @@ function resolveLocalFlowProjectFolder(
  * does not lower anything). For work nobody is waiting for, such as the editor's automatic 9:16 analysis.
  */
 let backgroundFfmpegLauncher = '';
-// Folders whose automatic 9:16 analysis is running now (one at a time per folder)
-const autoReframeRunningFolders = new Set<string>();
+// Folders whose 9:16 analysis is running now, and whether it is the automatic one (a forced run stops it)
+const autoReframeRunningFolders = new Map<string, { automatic: boolean; stop: boolean }>();
 function getBackgroundFfmpegPath(): string {
   const bin = getFfmpegPath();
   if (!bin || process.platform !== 'darwin' || !fs.existsSync('/usr/sbin/taskpolicy')) return bin;
   try {
     const dir = path.join(os.homedir(), '.huellas-runtime');
     const file = path.join(dir, `ffmpeg-fondo-${sha1Of(bin).slice(0, 10)}.sh`);
-    if (backgroundFfmpegLauncher !== file || !fs.existsSync(file)) {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file, `#!/bin/sh\nexec /usr/sbin/taskpolicy -b '${bin.replace(/'/g, `'\\''`)}' "$@"\n`, { mode: 0o755 });
+    const body = `#!/bin/sh\nexec /usr/sbin/taskpolicy -b '${bin.replace(/'/g, `'\\''`)}' "$@"\n`;
+    if (backgroundFfmpegLauncher !== file) {
+      let ready = false;
+      try {
+        fs.accessSync(file, fs.constants.X_OK);
+        ready = fs.readFileSync(file, 'utf8') === body;
+      } catch {}
+      if (!ready) {
+        // written whole elsewhere, made executable, then moved into place (never read half written)
+        fs.mkdirSync(dir, { recursive: true });
+        const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+        fs.writeFileSync(tmp, body);
+        fs.chmodSync(tmp, 0o755);
+        fs.renameSync(tmp, file);
+      }
       backgroundFfmpegLauncher = file;
     }
     return file;
@@ -13971,10 +13983,14 @@ app.post('/api/editor/auto-reframe-9x16', async (req, res) => {
 
     const sortedNums = Array.from(clipFilesByNum.keys()).sort((a, b) => a - b);
     const results: SmartReframeClipResult[] = [];
+    // This run's entry in autoReframeRunningFolders (set just before the analysis starts)
+    let runState: { automatic: boolean; stop: boolean } | null = null;
     let queueIdx = 0;
 
     const runWorker = async () => {
       while (queueIdx < sortedNums.length) {
+        // A forced run of the same folder took over: this automatic one ends here
+        if (runState?.stop) return;
         const myIdx = queueIdx++;
         const clipNum = sortedNums[myIdx];
         const info = clipFilesByNum.get(clipNum)!;
@@ -14002,8 +14018,10 @@ app.post('/api/editor/auto-reframe-9x16', async (req, res) => {
           String(clipNum),
         ];
         const legacy = legacyKeys.map((k) => cachedMap[k]).find(Boolean);
-        // (the automatic run keeps an older analysis of the same file: v8 is for the button and the Viral Clips stretches)
-        const existing = cachedMap[cacheKey] || ((legacy as any)?.verifiedAudit === true || automatic ? legacy : undefined);
+        // (the automatic run keeps an older analysis of the same file name, never the oldest key by clip number alone:
+        // v8 is for the button and the Viral Clips stretches)
+        const sameFileLegacy = legacyKeys.slice(0, -1).map((k) => cachedMap[k]).find(Boolean);
+        const existing = cachedMap[cacheKey] || ((legacy as any)?.verifiedAudit === true ? legacy : automatic ? sameFileLegacy : undefined);
         if (
           existing &&
           ((existing as any).verifiedAudit === true ||
@@ -14051,36 +14069,61 @@ app.post('/api/editor/auto-reframe-9x16', async (req, res) => {
         analyzed.sizeBytes = statSize;
         cachedMap[cacheKey] = analyzed;
         for (const k of legacyKeys) delete cachedMap[k];
+        touched.set(cacheKey, legacyKeys);
         results.push(analyzed);
         // Kept after every clip: a restart in the middle no longer throws away what was done (12/18/2026)
         saveCache();
       }
     };
+    // What this run analysed (and the old keys each one replaces): only that is laid over the file as it is on disk,
+    // so two runs on the same folder never undo each other's work
+    const touched = new Map<string, string[]>();
     const saveCache = () => {
+      if (runState?.stop) return;
+      const tmp = `${cacheFilePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}.tmp`;
       try {
-        const tmp = `${cacheFilePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}.tmp`;
-        fs.writeFileSync(tmp, JSON.stringify(cachedMap, null, 2), 'utf8');
+        let onDisk: Record<string, SmartReframeClipResult> = {};
+        try {
+          onDisk = JSON.parse(fs.readFileSync(cacheFilePath, 'utf8')) || {};
+        } catch {}
+        const merged = touched.size || Object.keys(onDisk).length ? onDisk : cachedMap;
+        for (const [k, olds] of touched) {
+          merged[k] = cachedMap[k];
+          for (const o of olds) delete merged[o];
+        }
+        // entries this run only renamed (an older analysis kept under the new key) go too
+        for (const [k, v] of Object.entries(cachedMap)) if (!(k in merged)) merged[k] = v;
+        fs.writeFileSync(tmp, JSON.stringify(merged, null, 2), 'utf8');
         fs.renameSync(tmp, cacheFilePath);
-      } catch {}
+      } catch (e: any) {
+        try {
+          fs.unlinkSync(tmp);
+        } catch {}
+        console.warn('[Auto-Reframe 9:16] No se pudo guardar la caché:', e?.message || e);
+      }
     };
 
     const concurrency = automatic ? 1 : Math.min(4, Math.max(1, sortedNums.length));
-    // After a restart every open tab asks at once: one automatic run per folder; the others answer with what is kept
-    if (automatic && autoReframeRunningFolders.has(cacheFilePath)) {
+    // After a restart every open tab asks at once: one run per folder; an automatic one asked meanwhile answers with what
+    // is kept, and a forced one (the button) takes over from an automatic one
+    const running = autoReframeRunningFolders.get(cacheFilePath);
+    if (automatic && running) {
       for (const num of sortedNums) {
         const fileName = clipFilesByNum.get(num)!.fileName;
-        const kept = cachedMap[`v8_${num}_${fileName}`] || cachedMap[`v7_${num}_${fileName}`] || cachedMap[`v6_${num}_${fileName}`];
+        const kept = ['v8', 'v7', 'v6', 'v5', 'v4', 'v3'].map((v) => cachedMap[`${v}_${num}_${fileName}`]).find(Boolean);
         if (kept) results.push(kept);
       }
       results.sort((a, b) => a.clipNumber - b.clipNumber);
       res.json({ ok: true, totalAnalyzed: results.length, results, busy: true });
       return;
     }
-    if (automatic) autoReframeRunningFolders.add(cacheFilePath);
+    if (running) running.stop = true;
+    runState = { automatic, stop: false };
+    autoReframeRunningFolders.set(cacheFilePath, runState);
     try {
       await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
     } finally {
-      if (automatic) autoReframeRunningFolders.delete(cacheFilePath);
+      if (autoReframeRunningFolders.get(cacheFilePath) === runState) autoReframeRunningFolders.delete(cacheFilePath);
     }
 
     results.sort((a, b) => a.clipNumber - b.clipNumber);
