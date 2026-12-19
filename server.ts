@@ -36155,7 +36155,7 @@ function decodeViralTrailerAudio(ffmpegBin: string, args: string[]): Promise<Flo
 const VIRAL_TRAILER_VOICE_STYLE_POV =
   'Speak as the narrator of a first-person film trailer, talking quietly and directly to the listener, close to the microphone: ' +
   'plain and natural, like a person calmly telling a friend what is happening to them, at a normal conversational pace ' +
-  '(about two and a half words per second). Not dramatic, not theatrical, no whispering, no breathy pauses, never slow, never shouting.';
+  '(about two and a quarter words per second). Not dramatic, not theatrical, no whispering, no breathy pauses, never slow, never shouting.';
 const VIRAL_TRAILER_VOICE_STYLE_MYSTERY =
   'Speak as the narrator of a mystery film teaser: a deep, low, unhurried voice, almost a whisper with weight, as if revealing a secret. ' +
   'Leave silence around the key words. Grave and unsettling. Never cheerful, never casual, never rushed, never theatrical.';
@@ -36568,7 +36568,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     voice: String(doc.selectedVoice || 'Charon'),
     language: trailerLang === 'en' ? 'en' : isDocEnglish(doc) ? 'es-la' : String(doc.selectedLanguage || 'es-la'),
     ...(template === 'pov'
-      ? { style: VIRAL_TRAILER_VOICE_STYLE_POV, minWordsPerSec: 2.5 }
+      ? { style: VIRAL_TRAILER_VOICE_STYLE_POV, minWordsPerSec: 2.3 }
       : template === 'mystery'
         ? { style: VIRAL_TRAILER_VOICE_STYLE_MYSTERY, speed: 'medium' }
         : {}),
