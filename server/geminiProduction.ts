@@ -9,6 +9,7 @@
 // tocar el guardado de los documentales.
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { execFile } from 'child_process';
 
 export type GeminiProdEngine = 'FLOW' | 'GEMINI' | 'VIDS';
@@ -25,6 +26,26 @@ interface ClipReview {
   videoFile: string;
 }
 
+/**
+ * 12/18/2026 (user: «que evalúe las imágenes iniciales antes de crear los clips… que valga para todos los clips»): Gemini
+ * checks the initial image against its prompt before its video is made. Kept per picture (its content's hash), so the
+ * same picture is never checked twice.
+ */
+interface ImageCheck {
+  verdict: Verdict;
+  summary: string;
+  /** «Debe verse:» / «No debe verse:», the short list Gemini takes out of the prompts */
+  mustSee?: string;
+  mustNot?: string;
+  file: string;
+  hash: string;
+  at: number;
+  /** how long the check took */
+  ms: number;
+  /** two pictures checked and the last one still wrong: the clip went on to its video, for the user to decide */
+  gaveUp?: boolean;
+}
+
 interface ClipJobState {
   n: number;
   image: StepState;
@@ -35,6 +56,10 @@ interface ClipJobState {
   videoAttempts: number;
   review?: ClipReview;
   reviews?: ClipReview[];
+  /** the check of the initial image before its video (12/18/2026) */
+  imageCheck?: ImageCheck;
+  /** pictures checked in this run (at most MAX_IMAGE_CHECKS) */
+  imageChecks?: number;
   note?: string;
   updatedAt: number;
   /**
@@ -66,6 +91,9 @@ interface ProdJob {
   finishedAt?: number;
   updatedAt: number;
   current?: { kind: 'ref' | 'image' | 'video' | 'review' | 'broll'; clip?: number; tag?: string; since: number };
+  /** what the checks of the initial images cost in this run (12/18/2026): pictures checked, rejected, given up on, and
+   * the time they took (`ms`) and the time the videos waited for them (`waitMs`) */
+  imageCheckStats?: { checked: number; rejected: number; remade: number; gaveUp: number; ms: number; waitMs: number };
   refs: Record<string, RefJobState>;
   clips: Record<string, ClipJobState>;
   log: string[];
@@ -101,7 +129,7 @@ export interface PovRunSpec {
   progress: (step: string, pct: number) => void;
   cancelled: () => boolean;
 }
-export type PovRunResult = { ok: true; files: Record<number, string> } | { ok: false; error: string };
+export type PovRunResult = { ok: true; files: Record<number, string>; warnings?: string[] } | { ok: false; error: string };
 
 export interface GeminiProdDeps {
   dataDir: string;
@@ -133,6 +161,9 @@ const VIDS_TIMEOUT_MS = 12 * 60 * 1000;
 const REVIEW_TIMEOUT_MS = 7 * 60 * 1000;
 const MAX_IMAGE_ATTEMPTS = 2;
 const MAX_VIDEO_ATTEMPTS = 3;
+/** Pictures checked per clip in a run (the user's cap, 12/18/2026): the second one still wrong goes on to its video. */
+const MAX_IMAGE_CHECKS = 2;
+const IMAGE_REVIEW_TIMEOUT_MS = 5 * 60 * 1000;
 // What the user learned on the Video 35 test (12/15/2026): objects change, vanish or multiply, above all the ones a
 // person handles. Every video order carries this.
 const VIDEO_STABILITY_RULES =
@@ -348,6 +379,118 @@ export function parseReview(text: string): {
   };
 }
 
+// ---------------------------------------------------------------- the check of the initial image (12/18/2026)
+/** The content of a picture (its name and mtime change when a video is saved from it: the same picture is put back). */
+export function fileHash(file: string): string {
+  try {
+    return crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The parts of a prompt that ask for something NOT to be seen («there is no scoop, bucket or bailer in the boat»,
+ * «Nobody throws or scoops water»): whole sentences when short, else only their clauses with a «no» (Video 35,
+ * clip 92: the bailer's clause sat at the end of a 900-character sentence). Sound and the prompt's own boilerplate
+ * («no music», «no text») are left out.
+ */
+const NEGATION_RE = /\b(no|not|never|without|nobody|no one|nothing|none|avoid|cannot|don['’]t|doesn['’]t|can['’]t|won['’]t|isn['’]t|aren['’]t|do not|sin|ningún|ninguna|nadie|nunca)\b/i;
+const NOT_A_PICTURE_RE = /\b(voice|speech|speaking|music|sound|audio|dialogue|narration|CGI|8k|resolution|aspect ratio|fix the name|jump back|restart|shot changes?|cuts?|loop|zoom(?:s|ing)?|morphs?)\b/i;
+export function negativePhrases(...texts: string[]): string[] {
+  const out: string[] = [];
+  const add = (raw: string) => {
+    const t = raw.replace(/@/g, '').replace(/\s+/g, ' ').replace(/^[,;\s]+|[,;\s]+$/g, '').trim();
+    if (t.length < 8 || !NEGATION_RE.test(t) || NOT_A_PICTURE_RE.test(t)) return;
+    // what we add to every prompt ourselves says nothing about this scene
+    if (/^(?:no (?:on-screen )?text|no modern objects|no tables, chairs|landscape 16:9)\b/i.test(t)) return;
+    const short = t.length > 200 ? `${t.slice(0, 197)}…` : t;
+    if (!out.some((x) => x.toLowerCase() === short.toLowerCase())) out.push(short);
+  };
+  for (const raw of texts) {
+    for (const sentence of String(raw || '').split(/(?<=[.;!?])\s+|\n+/)) {
+      if (out.length >= 8) return out;
+      if (sentence.length <= 200) add(sentence);
+      else for (const clause of sentence.split(/,\s+/)) if (out.length < 8) add(clause);
+    }
+  }
+  return out;
+}
+
+export function parseImageReview(text: string): { verdict: Verdict; summary: string; mustSee: string; mustNot: string } {
+  const r = parseReview(text);
+  const t = String(text || '');
+  const last = (re: RegExp) => {
+    const all = Array.from(t.matchAll(re));
+    return all.length ? all[all.length - 1] : null;
+  };
+  // «Debe verse:» at the start of its line (never the end of «No debe verse:»), also numbered, as a heading or in bold;
+  // its text on the same line or on the next one
+  const ms = last(/(?:^|\n)[\s*_>•#-]*(?:\d+[.)]\s*)?[*_]*Debe verse[ \t*_]*:[ \t*_]*([^\n]{0,600})(?:\n([^\n]{0,600}))?/gi);
+  const mn = last(/(?:^|\n)[\s*_>•#-]*(?:\d+[.)]\s*)?[*_]*No debe verse[ \t*_]*:[ \t*_]*([^\n]{0,600})(?:\n([^\n]{0,600}))?/gi);
+  const value = (m: RegExpMatchArray | null) => {
+    if (!m) return '';
+    const own = m[1].replace(/[*_]+$/g, '').trim();
+    if (own) return own;
+    const next = String(m[2] || '');
+    // the next line is the other list (or the verdict), not this one's text
+    if (/^[\s*_>•#-]*(?:\d+[.)]\s*)?[*_]*(?:No debe verse|Debe verse|RESUMEN|VEREDICTO|CAUSA)\b/i.test(next)) return '';
+    return next.replace(/^[\s*_>•-]+|[*_]+$/g, '').trim();
+  };
+  return { verdict: r.verdict, summary: r.summary, mustSee: value(ms), mustNot: value(mn) };
+}
+
+/**
+ * The question for the check of an initial image: Gemini takes a short list out of the prompts (what must be seen,
+ * what must not) and checks the picture against it, plus text and watermarks, anachronisms, the likeness to the
+ * references, the number of people and the hands. Its answer ends like the clip review (RESUMEN / VEREDICTO / CAUSA).
+ */
+export function imageReviewPrompt(o: {
+  what: string;
+  imagePrompt: string;
+  videoPrompt: string;
+  /** what each attached reference shows, in order (images 2, 3…) */
+  refNames: string[];
+  extraChecks?: string[];
+}): string {
+  const plain = (x: string) => cleanFlowPrompt(x).replace(TAG_RE, (_m, name) => humanName(`@${name}`));
+  const imagePrompt = plain(o.imagePrompt);
+  const videoPrompt = plain(o.videoPrompt);
+  const negatives = negativePhrases(imagePrompt, videoPrompt);
+  const checks = [
+    'Todo lo de «Debe verse» está en la imagen, con el número exacto de personas que el prompt de imagen pide para este primer fotograma.',
+    'Nada de «No debe verse» aparece: ni un objeto en la mano de alguien, ni una acción que el video pide que todavía no haya empezado o que prohíbe.',
+    'No hay texto, letras, números, subtítulos, logotipos ni marcas de agua en ninguna parte de la imagen, salvo el texto que el prompt de imagen pida expresamente (un letrero, una carta, una fecha).',
+    'No hay anacronismos: ropa, objetos, armas, barcos, vehículos o edificios de otra época que la de los prompts.',
+    ...(o.refNames.length
+      ? ['Cada persona, objeto o lugar que tiene imagen de referencia se parece a ella: cara, edad, pelo, ropa y complexión de las personas; forma y detalles de los objetos; arquitectura de los lugares.']
+      : []),
+    'Manos con cinco dedos, cuerpos y caras sin deformar, nada duplicado ni fundido.',
+    ...(o.extraChecks || []),
+  ];
+  return [
+    videoPrompt
+      ? `Revisa la imagen adjunta ANTES de animarla: es ${o.what}. Se creó con el prompt de imagen de abajo y después se animará con el prompt de video, así que tiene que poder empezar ese video.`
+      : `Revisa la imagen adjunta ANTES de usarla: es ${o.what}. Se creó con el prompt de imagen de abajo.`,
+    `Adjuntos, en este orden: la imagen inicial${
+      o.refNames.length ? ` y las imágenes de referencia de: ${o.refNames.map((name, i) => `${i + 2} = ${name}`).join('; ')}` : ''
+    }.`,
+    `Prompt de la imagen: «${imagePrompt}»`,
+    ...(videoPrompt ? [`Prompt del video (lo que pasará después): «${videoPrompt}»`] : []),
+    ...(negatives.length ? [`Frases de los prompts que piden que algo NO se vea o no pase: ${negatives.map((n) => `«${n}»`).join('; ')}.`] : []),
+    'Primero escribe dos líneas sacadas de los prompts, cortas y concretas:',
+    'Debe verse: las personas (con su número), los objetos y el lugar que el primer fotograma tiene que mostrar.',
+    videoPrompt
+      ? 'No debe verse: lo que los prompts prohíben y lo que el video pide que todavía no esté ni haya pasado.'
+      : 'No debe verse: lo que el prompt prohíbe.',
+    `Después comprueba la imagen punto por punto: ${checks.map((c, i) => `${i + 1}) ${c}`).join(' ')}`,
+    'Termina con estas tres líneas exactas, en este orden y al final de todo:',
+    'RESUMEN: una frase con lo más importante (si falla, qué falla).',
+    'VEREDICTO: ✅ si la imagen sirve, ⚠️ si hay un detalle menor que no estropea el clip, ❌ si hay que rehacerla.',
+    'CAUSA: imagen si hay que rehacerla, ninguna si sirve.',
+  ].join('\n');
+}
+
 const run = (bin: string, args: string[], timeoutMs = 30000) =>
   new Promise<{ code: number; stderr: string }>((resolve) => {
     execFile(bin, args, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err: any, _out, stderr) =>
@@ -429,12 +572,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   const say = (job: ProdJob, step: string) => {
     job.step = step;
     const stamp = new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' });
-    job.log = [...job.log, `${stamp} ${step}`].slice(-80);
+    // 150 lines: the checks of the pictures add about three per clip (12/18/2026)
+    job.log = [...job.log, `${stamp} ${step}`].slice(-150);
     console.log(`[GeminiProd] ${job.docId}: ${step}`);
     saveJob(job);
   };
 
   const findDoc = (docId: string) => deps.readDocumentaries().find((d: any) => d && d.id === docId) || null;
+  // The checks of the initial images switched off without a restart (12/18/2026): a file named
+  // «revision-imagen-apagada» in this folder (data/gemini-production); read before every check
+  const imageChecksOff = () => fs.existsSync(path.join(dir, 'revision-imagen-apagada'));
 
   // ---------------------------------------------------------------- orders to Gemini (through the extension)
   type OrderOutcome = {
@@ -514,6 +661,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         ...extra,
       });
     });
+  };
+
+  // Gemini's text reviews one at a time (12/18/2026): the checks of the pictures run beside the reviews of the videos,
+  // and two review orders never share the extension's work at once. Each holder lets go when its order settles.
+  let reviewQueue: Promise<void> = Promise.resolve();
+  const takeReviewTurn = (): Promise<() => void> => {
+    let release: () => void = () => {};
+    const turn = new Promise<void>((r) => (release = r));
+    const before = reviewQueue;
+    reviewQueue = before.then(() => turn);
+    return before.then(() => release);
   };
 
   const settle = (commandId: string, outcome: OrderOutcome): boolean => {
@@ -699,7 +857,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       let restartWaits = 0;
       for (;;) {
         if (stopNow()) return { ok: false, error: 'Parado.' };
-        out = await sendOrder(kind, job.docId, prompt, attachPaths, timeoutMs, extra);
+        const release = kind === 'REVIEW' ? await takeReviewTurn() : null;
+        try {
+          if (stopNow()) return { ok: false, error: 'Parado.' };
+          out = await sendOrder(kind, job.docId, prompt, attachPaths, timeoutMs, extra);
+        } finally {
+          if (release) release();
+        }
         if (out.ok || stopNow()) return out;
         // The extension restarted with the order in its hands (a reload for new code: clip 32 at 4:49 PM and clip 41
         // at 10:06 PM of Video 35, 12/16/2026, each waited for the time-out until stopped by hand): asked again at
@@ -901,11 +1065,125 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       return 'fail';
     };
 
+    // The check of the initial image before its video (12/18/2026; Video 35, clip 92: the picture had a bailer the
+    // prompt forbids and three videos were made from it before the video review blamed it). Gemini checks the picture
+    // against a short list taken from its prompts; a ❌ picture is made again, two pictures at most per clip and run;
+    // the second one still ❌ goes on to its video, marked ⚠️ for the user. Never twice for the same picture.
+    // Runs with «Revisar cada clip»; in the pictures' worker, ahead of the video being made, and again before a video
+    // when its picture changed.
+    const imageCheckOn = Boolean(opts.review);
+    const stats = (job.imageCheckStats = job.imageCheckStats || { checked: 0, rejected: 0, remade: 0, gaveUp: 0, ms: 0, waitMs: 0 });
+    // pictures whose check could not be made (Gemini failed twice) in this run: not asked again until «Retomar»
+    const uncheckable = new Set<string>();
+    // `onPath`: called by the videos' worker (a B-Roll, or a picture that changed after the pictures' worker saw it),
+    // so the time is on the clip's critical path and the panel shows it as what is being done now
+    const checkImage = async (clip: any, st: ClipJobState, onPath = false): Promise<'ok' | 'stop'> => {
+      if (!imageCheckOn || imageChecksOff()) return 'ok';
+      const n = Number(clip.clipNumber);
+      let remakes = 0;
+      for (;;) {
+        if (stopNow()) return 'stop';
+        const imageFile = initialImageOf(listDir(clipsDir), n);
+        if (!imageFile) return 'ok';
+        const imagePath = path.join(clipsDir, imageFile);
+        const hash = fileHash(imagePath);
+        if (!hash || uncheckable.has(hash)) return 'ok';
+        const known = st.imageCheck && st.imageCheck.hash && st.imageCheck.hash === hash ? st.imageCheck : undefined;
+        let check: ImageCheck;
+        if (known) {
+          // this very picture was checked already: it passed, or it is the one the user has to decide on
+          if (known.verdict !== 'bad' || known.gaveUp) return 'ok';
+          // checked ❌ in a run that stopped before it was made again
+          st.imageChecks = Math.max(st.imageChecks || 0, 1);
+          check = known;
+        } else {
+          // the cap holds whatever picture turns up (never a third check in a run)
+          if ((st.imageChecks || 0) >= MAX_IMAGE_CHECKS) return 'ok';
+          st.imageChecks = (st.imageChecks || 0) + 1;
+          const refs = refAttachments(clip.imagePrompt, refsDir).slice(0, 4);
+          const prompt = imageReviewPrompt({
+            what: `el primer fotograma de un clip de ${clipSeconds(clip, fallbackSec)} segundos de un documental histórico`,
+            imagePrompt: clip.imagePrompt || '',
+            videoPrompt: clip.isStaticBroll ? '' : clip.videoPrompt || '',
+            refNames: refs.map((a) => humanName(a.tag)),
+          });
+          const files = [imagePath, ...refs.map((a) => a.file)];
+          if (onPath) job.current = { kind: 'review', clip: n, since: Date.now() };
+          say(job, `🔎 Clip ${n}: Gemini revisa la imagen inicial antes del video (imagen ${st.imageChecks} de ${MAX_IMAGE_CHECKS})…`);
+          const t0 = Date.now();
+          let rev = await orderWithPatience('REVIEW', prompt, files, IMAGE_REVIEW_TIMEOUT_MS);
+          if (!rev.ok && !stopNow() && !isLimit(rev)) {
+            await pause(30_000);
+            if (!stopNow()) rev = await orderWithPatience('REVIEW', prompt, files, IMAGE_REVIEW_TIMEOUT_MS);
+          }
+          const ms = Date.now() - t0;
+          if (onPath) stats.waitMs += ms;
+          if (stopNow() || !rev.ok || !rev.text) {
+            // a check that was not made does not use up one of the clip's two
+            st.imageChecks = Math.max(0, (st.imageChecks || 1) - 1);
+            if (stopNow()) return 'stop';
+            if (giveUpOnLimit(rev)) return 'stop';
+            // and never holds the clip back (the video review still sees the picture); asked again on «Retomar»
+            uncheckable.add(hash);
+            st.imageCheck = {
+              verdict: 'warn',
+              summary: `no se pudo revisar la imagen (${String(rev.error || 'sin respuesta').slice(0, 160)})`,
+              file: imageFile,
+              hash: '',
+              at: Date.now(),
+              ms,
+            };
+            say(job, `⚠️ Clip ${n}: no se pudo revisar la imagen inicial (${String(rev.error || 'sin respuesta').slice(0, 120)}); se sigue con el video.`);
+            saveJob(job);
+            return 'ok';
+          }
+          check = { ...parseImageReview(rev.text), file: imageFile, hash, at: Date.now(), ms };
+          st.imageCheck = check;
+          stats.checked += 1;
+          stats.ms += ms;
+          const icon = check.verdict === 'ok' ? '✅' : check.verdict === 'warn' ? '⚠️' : '❌';
+          say(job, `${icon} Clip ${n} · imagen inicial: ${check.summary.slice(0, 220)} (${Math.round(ms / 1000)} s)`);
+          if (check.verdict !== 'bad') return 'ok';
+          stats.rejected += 1;
+        }
+        // two pictures checked (or a remake that brought back the very same picture): on to the video, for the user
+        if ((st.imageChecks || 0) >= MAX_IMAGE_CHECKS || remakes >= MAX_IMAGE_CHECKS - 1) {
+          check.gaveUp = true;
+          stats.gaveUp += 1;
+          say(
+            job,
+            `⚠️ Clip ${n}: la imagen inicial sigue mal tras ${MAX_IMAGE_CHECKS} imágenes («${check.summary.slice(0, 160)}»); se hace el video igual y el clip queda marcado para que decidas.`
+          );
+          saveJob(job);
+          return 'ok';
+        }
+        // made again (the rejected one is kept apart for comparing); the new one is checked in the next turn
+        keepCopyOut(imagePath, rejectDir);
+        say(job, `🔁 Clip ${n}: la imagen inicial no sirve; se rehace antes de crear el video.`);
+        remakes += 1;
+        stats.remade += 1;
+        const r = await makeImage(clip, st, true);
+        if (r === 'stop') return 'stop';
+        if (r === 'fail') {
+          // no new picture: the clip goes on with the one it has (still there), marked for the user
+          check.gaveUp = true;
+          stats.gaveUp += 1;
+          st.image = 'done';
+          st.imageFile = imageFile;
+          say(job, `⚠️ Clip ${n}: no se pudo rehacer la imagen inicial; se sigue con la que había y el clip queda marcado para que decidas.`);
+          saveJob(job);
+          return 'ok';
+        }
+      }
+    };
+
     // ---- worker 1: the pictures, up to 3 clips ahead of the videos (Gemini makes pictures in another tab while
     // a video is being made) ----
     let videoIndex = 0;
     let imagesDoneUpTo = -1;
     let imageWorkerOver = false;
+    // the clip whose picture the pictures' worker is checking now (-1: none): the videos' wait for it is the check's cost
+    let checkingIndex = -1;
     const imageWorker = async () => {
       try {
         for (let i = 0; i < eligible.length; i++) {
@@ -922,6 +1200,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               st.image = 'done';
               st.imageFile = initialImageOf(listDir(clipsDir), n);
             }
+            // checked here, ahead of the video being made (12/18/2026)
+            checkingIndex = i;
+            const checked = await checkImage(clip, st);
+            checkingIndex = -1;
+            if (checked === 'stop') return;
             saveJob(job);
           }
           imagesDoneUpTo = i;
@@ -938,14 +1221,22 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const clip = eligible[i];
         const n = Number(clip.clipNumber);
         const st = stateOf(clip);
-        // its picture first (made by the other worker)
-        while (!stopNow() && imagesDoneUpTo < i && !imageWorkerOver) await new Promise((r) => setTimeout(r, 1500));
+        // its picture first (made, and checked, by the other worker)
+        while (!stopNow() && imagesDoneUpTo < i && !imageWorkerOver) {
+          const t = Date.now();
+          await new Promise((r) => setTimeout(r, 1500));
+          if (imageCheckOn && checkingIndex === i) stats.waitMs += Date.now() - t;
+        }
         if (stopNow()) return;
         if (clipIsFinished(clip, st)) continue;
         let imageFile = initialImageOf(listDir(clipsDir), n);
         if (!imageFile) continue; // the picture failed: the clip waits for «Retomar» or «Rehacer»
 
         if (clip.isStaticBroll) {
+          // a B-Roll is its picture: checked like every other one (nothing again when the pictures' worker did it)
+          if ((await checkImage(clip, st, true)) === 'stop') return;
+          imageFile = initialImageOf(listDir(clipsDir), n);
+          if (!imageFile) continue;
           job.current = { kind: 'broll', clip: n, since: Date.now() };
           say(job, `🎞️ Clip ${n}: B-Roll con movimiento de cámara a partir de la imagen…`);
           try {
@@ -992,6 +1283,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               imageFile = initialImageOf(listDir(clipsDir), n);
               if (r === 'fail' || !imageFile) break;
             }
+            // the picture checked before its video (nothing again when this picture was checked already)
+            if ((await checkImage(clip, st, true)) === 'stop') return;
+            imageFile = initialImageOf(listDir(clipsDir), n);
+            if (!imageFile) break;
             if (st.videoAttempts >= MAX_VIDEO_ATTEMPTS) {
               st.note = `Sin video bueno tras ${st.videoAttempts} intentos: revísalo a mano o pulsa «Rehacer».`;
               say(job, `⚠️ Clip ${n}: ${st.note}`);
@@ -1135,6 +1430,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             say(job, `❌ Clip ${n}: ${st.note}`);
             break;
           }
+          // the fault is in the picture and its two pictures are used (12/18/2026): another video from it fails the
+          // same way (Video 35, clip 92: three videos), so the clip stays for the user
+          if (imageCheckOn && review.cause === 'imagen' && (st.imageCheck?.gaveUp || (st.imageChecks || 0) >= MAX_IMAGE_CHECKS)) {
+            // ⚠️ (for the user to decide), never a silent ❌: the review's own ❌ stays in its history
+            if (!st.imageCheck?.gaveUp) stats.gaveUp += 1;
+            st.review = { ...review, verdict: 'warn' };
+            st.reviews = [...(st.reviews || []).slice(0, -1), review];
+            st.note = `⚠️ Por la imagen inicial: «${review.summary.slice(0, 160)}». Ya se probaron ${MAX_IMAGE_CHECKS} imágenes, así que el video se queda así para que decidas (🖼️ Rehacer imagen y video).`;
+            say(job, `⚠️ Clip ${n}: ${st.note}`);
+            break;
+          }
           // the rejected video stays in the folder (and the documentary keeps pointing at it) until the new one is
           // saved, which removes it; a copy goes to the job's «rechazados» folder for comparing (12/17/2026)
           const marker = replaceMarkerFor(clipsDir, videoFile);
@@ -1146,9 +1452,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           keepCopyOut(path.join(clipsDir, videoFile), rejectDir);
           st.replaceVideo = marker;
           st.video = 'pending';
-          // the picture first when the fault was already in it (twice at most), else only the video
-          if (review.cause === 'imagen' && st.imageAttempts < MAX_IMAGE_ATTEMPTS * 2) {
+          // the picture first when the fault was already in it (twice at most), else only the video; with the check
+          // of the pictures on, the new picture is checked before its video (the loop's checkImage), within its cap
+          if (review.cause === 'imagen' && (imageCheckOn || st.imageAttempts < MAX_IMAGE_ATTEMPTS * 2)) {
             say(job, `🔁 Clip ${n}: el fallo viene de la imagen inicial; se rehace la imagen y luego el video.`);
+            if (imageFile) keepCopyOut(path.join(clipsDir, imageFile), rejectDir);
             const r = await makeImage(clip, st, true);
             if (r === 'stop') return;
             if (r === 'fail') break;
@@ -1180,8 +1488,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       if (st.video !== 'done') {
         st.imageAttempts = 0;
         st.videoAttempts = 0;
+        st.imageChecks = 0;
       }
     }
+    // what the checks of the pictures cost, counted per run (12/18/2026)
+    job.imageCheckStats = { checked: 0, rejected: 0, remade: 0, gaveUp: 0, ms: 0, waitMs: 0 };
     activeDocId = docId;
     say(job, job.engine === 'VIDS' ? '▶️ Empezando: imágenes en Gemini web, videos en Google Vids…' : '▶️ Empezando en Gemini web…');
     void (async () => {
@@ -1202,7 +1513,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           } catch {}
           const states = Object.values(job.clips).filter((c) => !staleState(c, dirNow, filesNow, c.n));
           const withProblems = states.filter((c) => c.image === 'error' || c.video === 'error' || c.review?.verdict === 'bad').length;
-          const toDecide = states.filter((c) => c.review?.verdict === 'warn').length;
+          const toDecide = states.filter(
+            (c) => !(c.image === 'error' || c.video === 'error' || c.review?.verdict === 'bad') && (c.review?.verdict === 'warn' || c.imageCheck?.gaveUp)
+          ).length;
+          const ic = job.imageCheckStats;
+          if (ic && (ic.checked || ic.gaveUp)) {
+            say(
+              job,
+              `🔎 Revisión de las imágenes iniciales: ${ic.checked} revisada(s), ${ic.rejected} con ❌, ${ic.remade || 0} rehecha(s)${
+                ic.gaveUp ? `, ${ic.gaveUp} clip(s) marcado(s) 🖼️⚠️ para decidir` : ''
+              }; ${ic.checked ? Math.round(ic.ms / ic.checked / 1000) : 0} s de media por revisión y ${Math.round(ic.waitMs / 1000)} s que los videos esperaron por ellas.`
+            );
+          }
           const refsFailed = Object.values(job.refs).filter((r) => r.status === 'error').length;
           say(
             job,
@@ -1263,6 +1585,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           imageAttempts: st?.imageAttempts || 0,
           videoAttempts: st?.videoAttempts || 0,
           review: st?.review || null,
+          imageCheck: st?.imageCheck
+            ? { verdict: st.imageCheck.verdict, summary: st.imageCheck.summary, mustSee: st.imageCheck.mustSee || '', mustNot: st.imageCheck.mustNot || '', gaveUp: Boolean(st.imageCheck.gaveUp), at: st.imageCheck.at }
+            : null,
           note: st?.note || '',
         };
       });
@@ -1349,7 +1674,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const clipsDir = root ? path.join(root, '05_Clips_Video') : '';
       const rejectDir = path.join(dir, 'rechazados', docId.replace(/[^a-zA-Z0-9_-]/g, '_'));
       for (const n of onlyClips) {
+        // «Rehacer video» keeps its picture: the check of that picture stays (a picture already checked, or left for the
+        // user to decide, is not checked again); «Rehacer imagen y video» starts from a new picture
+        const keptCheck = req.body?.redoImage ? undefined : job.clips[String(n)]?.imageCheck;
         delete job.clips[String(n)];
+        if (keptCheck) job.clips[String(n)] = { n, image: 'pending', video: 'pending', imageAttempts: 0, videoAttempts: 0, updatedAt: Date.now(), imageCheck: keptCheck };
         if (!clipsDir) continue;
         const files = listDir(clipsDir);
         const leaving = req.body?.redoImage ? files.filter((f) => new RegExp(`^0*${n}_Imagen_Inicial_`, 'i').test(f)) : [];
@@ -1365,7 +1694,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const current = clipVideoOf(files, n);
         const marker = current ? replaceMarkerFor(clipsDir, current) : undefined;
         if (marker) {
-          job.clips[String(n)] = { n, image: 'pending', video: 'pending', imageAttempts: 0, videoAttempts: 0, updatedAt: Date.now(), replaceVideo: marker };
+          job.clips[String(n)] = {
+            n,
+            image: 'pending',
+            video: 'pending',
+            imageAttempts: 0,
+            videoAttempts: 0,
+            updatedAt: Date.now(),
+            replaceVideo: marker,
+            ...(keptCheck ? { imageCheck: keptCheck } : {}),
+          };
         }
       }
       saveJob(job);
@@ -1501,7 +1839,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       let restarted = 0;
       for (;;) {
         if (spec.cancelled()) return { ok: false, error: 'Parado.' };
-        const out = await sendOrder(kind, spec.docId, prompt, attach, timeoutMs, extra);
+        const release = kind === 'REVIEW' ? await takeReviewTurn() : null;
+        let out: OrderOutcome;
+        try {
+          if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+          out = await sendOrder(kind, spec.docId, prompt, attach, timeoutMs, extra);
+        } finally {
+          if (release) release();
+        }
         if (out.ok || spec.cancelled()) return out;
         if (out.restarted && restarted < 5) {
           restarted++;
@@ -1522,6 +1867,79 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         }
         return out;
       }
+    };
+    // The check of a shot's opening frame before its video (12/18/2026, the user: «que valga para todos los clips que
+    // hacemos, documentales y trailers 3»): as the documentary's clips, two pictures at most; the second one still ❌
+    // goes on to its video and is noted in `warnings`. Never twice for the same picture.
+    const warningOf = new Map<number, string>();
+    const povRejectDir = path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_'));
+    const checkShotImage = async (
+      shot: PovShotOrder,
+      s2: any,
+      label: string,
+      imageFile: string,
+      refFile: string,
+      pct: number
+    ): Promise<'ok' | 'stop' | 'remake'> => {
+      if (imageChecksOff()) return 'ok';
+      const hash = fileHash(imageFile);
+      const known = s2.imageCheck && s2.imageCheck.hash && s2.imageCheck.hash === hash ? s2.imageCheck : undefined;
+      if (known) {
+        if (known.gaveUp && !warningOf.has(shot.n)) {
+          warningOf.set(shot.n, `${label}: su primer fotograma sigue mal tras ${MAX_IMAGE_CHECKS} imágenes («${String(known.summary).slice(0, 160)}»).`);
+        }
+        if (known.verdict !== 'bad' || known.gaveUp) return 'ok';
+        s2.imageChecks = Math.max(Number(s2.imageChecks) || 0, 1);
+      } else {
+        s2.imageChecks = (Number(s2.imageChecks) || 0) + 1;
+        spec.progress(`${label}: Gemini revisa su primer fotograma antes del video (imagen ${s2.imageChecks} de ${MAX_IMAGE_CHECKS})…`, pct);
+        const t0 = Date.now();
+        const rev = await ask(
+          'REVIEW',
+          imageReviewPrompt({
+            what: `el primer fotograma de una toma en primera persona (la cámara son los ojos de ${spec.person}) para el tráiler de un documental histórico`,
+            imagePrompt: shot.imagePrompt,
+            videoPrompt: shot.videoPrompt,
+            refNames: ['las manos, los brazos, las mangas y la ropa de la persona que mira'],
+            extraChecks: [
+              'Se ve desde los ojos de la persona, a la altura de sus ojos: sus manos, brazos o cuerpo desde su mirada; nunca su cara, ni espejos o reflejos que la muestren.',
+              'Las manos y las mangas que se ven son las de la referencia (misma piel, misma ropa, mismos objetos).',
+              // Viral Clips, 12/18/2026: every opening frame looked down at the sailor's lap (the reference's pose)
+              'La mirada va a la acción de la escena: si se ven el regazo, las piernas o los pies sin que el prompt diga que la persona está tumbada, sentada o mirando hacia abajo, es ❌.',
+            ],
+          }),
+          [imageFile, refFile],
+          IMAGE_REVIEW_TIMEOUT_MS
+        );
+        if (spec.cancelled()) {
+          s2.imageChecks = Math.max(0, (Number(s2.imageChecks) || 1) - 1);
+          return 'stop';
+        }
+        const ms = Date.now() - t0;
+        if (!rev.ok || !rev.text) {
+          // a check that could not be made never holds the shot back (the video review still sees the picture)
+          s2.imageCheck = { verdict: 'warn', summary: `no se pudo revisar la imagen (${String(rev.error || 'sin respuesta').slice(0, 160)})`, file: path.basename(imageFile), hash, at: Date.now(), ms };
+          save();
+          return 'ok';
+        }
+        s2.imageCheck = { ...parseImageReview(rev.text), file: path.basename(imageFile), hash, at: Date.now(), ms };
+        const icon = s2.imageCheck.verdict === 'ok' ? '✅' : s2.imageCheck.verdict === 'warn' ? '⚠️' : '❌';
+        console.log(`[Tráiler 3] ${spec.tid} escena ${shot.n} · imagen inicial ${icon} (${Math.round(ms / 1000)} s): ${String(s2.imageCheck.summary).slice(0, 200)}`);
+        save();
+        if (s2.imageCheck.verdict !== 'bad') return 'ok';
+      }
+      if ((Number(s2.imageChecks) || 0) >= MAX_IMAGE_CHECKS) {
+        s2.imageCheck.gaveUp = true;
+        save();
+        warningOf.set(shot.n, `${label}: su primer fotograma sigue mal tras ${MAX_IMAGE_CHECKS} imágenes («${String(s2.imageCheck.summary).slice(0, 160)}»).`);
+        spec.progress(`${label}: su primer fotograma sigue mal tras ${MAX_IMAGE_CHECKS} imágenes; se hace el video igual y queda anotado…`, pct);
+        return 'ok';
+      }
+      keepCopyOut(imageFile, povRejectDir);
+      fs.rmSync(imageFile, { force: true });
+      save();
+      spec.progress(`${label}: su primer fotograma no sirve; se rehace antes del video…`, pct);
+      return 'remake';
     };
     try {
       const outDir = spec.outDir;
@@ -1561,6 +1979,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // (Gemini makes its own length: there a shot already made always stays)
         if (st.key === key && st.done && fs.existsSync(videoFile) && (spec.engine !== 'VIDS' || (Number(st.seconds) || 0) >= Math.min(shot.seconds, 15) - 1.4)) {
           files[shot.n] = videoFile;
+          // a shot kept from an earlier run keeps its notice (12/18/2026)
+          if (st.imageCheck?.gaveUp) warningOf.set(shot.n, `Escena ${i + 1}: su primer fotograma quedó marcado («${String(st.imageCheck.summary || '').slice(0, 160)}»); se usa así.`);
           continue;
         }
         // A shot not finished gets its full tries again on every run (the last run may have stopped on it)
@@ -1568,6 +1988,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           st.done = false;
           st.attempts = 0;
           st.imageAttempts = 0;
+          st.imageChecks = 0;
         }
         if (st.key !== key) {
           // another prompt or length: a fresh shot (its picture too when the picture's prompt changed)
@@ -1602,6 +2023,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             await writeMedia(outDir, `${base}_Imagen`, out.dataUrl, 'image');
             save();
           }
+          // its opening frame checked before its video (12/18/2026)
+          const chk = await checkShotImage(shot, s2, `Tráiler 3 · escena ${i + 1} de ${total}`, imageFile, refFile, pctBase);
+          if (chk === 'stop') return { ok: false, error: 'Parado.' };
+          if (chk === 'remake') continue;
           s2.attempts += 1;
           save();
           const useVids = spec.engine === 'VIDS';
@@ -1646,6 +2071,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           if (spec.cancelled()) return { ok: false, error: 'Parado.' };
           const review = rev.ok && rev.text ? { ...parseReview(rev.text), at: Date.now() } : { verdict: 'warn' as Verdict, cause: '' as const, objects: '', people: '', summary: `sin revisión (${String(rev.error || 'sin respuesta').slice(0, 120)})`, at: Date.now() };
           s2.reviews = [...(s2.reviews || []), review].slice(-6);
+          // the fault is in its picture and the picture's two tries are used (12/18/2026): another video from it fails
+          // the same way. The Tráiler 3 «stops and tells» (the user's decision for it): the shot is not used; its video
+          // and its picture go to «rechazados», so the next «Vista previa» starts from a new picture
+          if (review.verdict === 'bad' && review.cause === 'imagen' && (s2.imageCheck?.gaveUp || (Number(s2.imageChecks) || 0) >= MAX_IMAGE_CHECKS)) {
+            keepCopyOut(fresh, povRejectDir);
+            fs.rmSync(fresh, { force: true });
+            keepCopyOut(imageFile, povRejectDir);
+            fs.rmSync(imageFile, { force: true });
+            save();
+            return {
+              ok: false,
+              error: `La escena ${i + 1} del Tráiler 3 sigue mal por su primer fotograma tras ${MAX_IMAGE_CHECKS} imágenes («${String(review.summary).slice(0, 160)}»). Se paró el tráiler; el video y la imagen quedaron aparte, y al volver a pulsar «Vista previa» se dibuja una imagen nueva.`,
+            };
+          }
           if (review.verdict === 'bad') {
             // kept apart for comparing; the picture is made again when the fault was already in it
             const rejectDir = path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_'));
@@ -1664,8 +2103,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           break;
         }
       }
-      spec.progress('Tráiler 3: todas las escenas listas.', 99);
-      return { ok: true, files };
+      const warnings = [...warningOf.entries()].sort((x, y) => x[0] - y[0]).map(([, w]) => w);
+      spec.progress(warnings.length ? `Tráiler 3: todas las escenas listas (${warnings.length} con aviso: ${warnings[0]})` : 'Tráiler 3: todas las escenas listas.', 99);
+      for (const w of warnings) console.log(`[Tráiler 3] ${spec.tid} ⚠️ ${w}`);
+      return { ok: true, files, ...(warnings.length ? { warnings } : {}) };
     } catch (e: any) {
       return { ok: false, error: `Tráiler 3: ${String(e?.message || e).slice(0, 300)}` };
     } finally {

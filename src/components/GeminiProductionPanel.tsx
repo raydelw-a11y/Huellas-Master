@@ -18,6 +18,16 @@ interface ReviewInfo {
   at: number;
   videoFile: string;
 }
+// 12/18/2026: Gemini checks the initial image before its video is made (two pictures at most per clip)
+interface ImageCheckInfo {
+  verdict: 'ok' | 'warn' | 'bad';
+  summary: string;
+  mustSee: string;
+  mustNot: string;
+  /** the second picture was still wrong: the video was made anyway, for the user to decide */
+  gaveUp: boolean;
+  at: number;
+}
 interface ClipRow {
   n: number;
   broll: boolean;
@@ -29,6 +39,7 @@ interface ClipRow {
   imageAttempts: number;
   videoAttempts: number;
   review: ReviewInfo | null;
+  imageCheck?: ImageCheckInfo | null;
   note: string;
 }
 interface RefRow {
@@ -67,6 +78,12 @@ const post = (pathname: string, body: Record<string, any>) =>
   fetch(api(pathname), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 const verdictIcon = (v?: ReviewInfo | null) => (!v ? '' : v.verdict === 'ok' ? '✅' : v.verdict === 'warn' ? '⚠️' : '❌');
+// 12/18/2026: a ⚠️ because of the initial image (its check gave up after two pictures, or the video review blamed the
+// picture once its two pictures were used) is shown apart from a ⚠️ of the video
+const imageWarned = (c: { review: ReviewInfo | null; imageCheck?: { gaveUp: boolean } | null }) =>
+  Boolean(c.imageCheck?.gaveUp || (c.review?.verdict === 'warn' && c.review.cause === 'imagen'));
+const videoIcon = (c: { review: ReviewInfo | null }) =>
+  c.review?.verdict === 'warn' && c.review.cause === 'imagen' ? '' : verdictIcon(c.review);
 const currentText = (c: ProdStatus['current']) => {
   if (!c) return '';
   const mins = Math.max(0, Math.round((Date.now() - c.since) / 60000));
@@ -149,12 +166,15 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
   const counts = {
     images: clips.filter((c) => c.hasImage).length,
     videos: clips.filter((c) => c.hasVideo).length,
-    ok: clips.filter((c) => c.review?.verdict === 'ok').length,
-    warn: clips.filter((c) => c.review?.verdict === 'warn').length,
+    ok: clips.filter((c) => c.review?.verdict === 'ok' && !imageWarned(c)).length,
+    warn: clips.filter((c) => c.review?.verdict === 'warn' && c.review.cause !== 'imagen').length,
+    warnImage: clips.filter((c) => c.review?.verdict !== 'bad' && imageWarned(c)).length,
     bad: clips.filter((c) => c.review?.verdict === 'bad').length,
   };
   const refsDone = status.refs.filter((r) => r.hasFile).length;
-  const shownClips = clips.filter((c) => showAll || c.review || c.note || c.image === 'working' || c.video === 'working');
+  const shownClips = clips.filter(
+    (c) => showAll || c.review || c.note || (c.imageCheck && c.imageCheck.verdict !== 'ok') || c.image === 'working' || c.video === 'working'
+  );
 
   return (
     <div className="bg-[#14120f] border border-violet-500/30 rounded-2xl p-4 space-y-3">
@@ -190,8 +210,8 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                   isVids ? ' (Con «Vids», las imágenes se siguen creando en Gemini: Vids solo hace los videos.)' : ''
                 }`
               : isVids
-              ? 'La Mac crea en Gemini web la imagen inicial (16:9, con sus @Referencias) de cada clip que falte, y el video en Google Vids («Animate», 1080p, con la duración elegida en la Etapa 1). Gemini revisa cada clip segundo a segundo (líneas «Personas:» y «Objetos:»); lo que sale ❌ se rehace solo. Si Vids llega a su límite de uso, los videos siguientes se hacen en Gemini. Los clips que ya tienen video no se tocan.'
-              : 'La Mac crea en Gemini web, uno tras otro, la imagen inicial (16:9, con sus @Referencias) y el video de 10 s de cada clip que falte, y Gemini revisa cada clip segundo a segundo (líneas «Personas:» y «Objetos:»). Lo que sale ❌ se rehace solo (la imagen primero si el fallo viene de ella). Los clips que ya tienen video no se tocan.'}
+              ? 'La Mac crea en Gemini web la imagen inicial (16:9, con sus @Referencias) de cada clip que falte, y el video en Google Vids («Animate», 1080p, con la duración elegida en la Etapa 1). Con «Revisar cada clip», Gemini revisa la imagen inicial antes de crear el video (lo que debe verse y lo que no, texto, anacronismos, parecido con las referencias; como mucho 2 imágenes por clip) y después el clip segundo a segundo (líneas «Personas:» y «Objetos:»); lo que sale ❌ se rehace solo. Si Vids llega a su límite de uso, los videos siguientes se hacen en Gemini. Los clips que ya tienen video no se tocan.'
+              : 'La Mac crea en Gemini web, uno tras otro, la imagen inicial (16:9, con sus @Referencias) y el video de 10 s de cada clip que falte. Con «Revisar cada clip», Gemini revisa la imagen inicial antes de crear el video (lo que debe verse y lo que no, texto, anacronismos, parecido con las referencias; como mucho 2 imágenes por clip) y después el clip segundo a segundo (líneas «Personas:» y «Objetos:»). Lo que sale ❌ se rehace solo (la imagen primero si el fallo viene de ella). Los clips que ya tienen video no se tocan.'}
           </p>
           {isVids && mode === 'clips' && status.vidsDocUrl && (
             <a href={status.vidsDocUrl} target="_blank" rel="noreferrer" className="inline-block text-xs text-violet-300 underline hover:text-violet-200">
@@ -259,7 +279,7 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                 ? `Referencias con imagen: ${refsDone}/${status.refs.length}`
                 : `Imágenes ${counts.images}/${clips.length} · Videos ${counts.videos}/${clips.length} (${videoClips.length} con video de Gemini, ${
                     clips.length - videoClips.length
-                  } B-Roll) · ✅ ${counts.ok} · ⚠️ ${counts.warn} · ❌ ${counts.bad}`}
+                  } B-Roll) · ✅ ${counts.ok} · ⚠️ video ${counts.warn} · 🖼️⚠️ imagen ${counts.warnImage} · ❌ ${counts.bad}`}
             </span>
           </div>
 
@@ -300,8 +320,9 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
               <div className="max-h-80 overflow-y-auto space-y-1 pr-1">
                 {shownClips.map((c) => (
                   <div key={c.n} className="text-[11px] bg-slate-900/60 border border-slate-800 rounded-lg px-2 py-1.5 flex gap-2 items-start">
-                    <div className="w-16 shrink-0 font-bold text-slate-200">
-                      Clip {c.n} {verdictIcon(c.review)}
+                    <div className="w-24 shrink-0 font-bold text-slate-200 whitespace-nowrap">
+                      Clip {c.n} {videoIcon(c)}
+                      {imageWarned(c) ? ' 🖼️⚠️' : ''}
                     </div>
                     <div className="flex-1 min-w-0 text-slate-300 space-y-0.5">
                       <div className="text-slate-500">
@@ -309,6 +330,15 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                         {c.hasVideo ? '✓' : c.video === 'working' ? '⏳' : '—'}
                         {c.videoAttempts > 1 ? ` · ${c.videoAttempts} intentos` : ''}
                       </div>
+                      {c.imageCheck && (
+                        <div className={c.imageCheck.gaveUp ? 'text-amber-300' : 'text-slate-400'}>
+                          🖼️ Imagen inicial {c.imageCheck.verdict === 'ok' ? '✅' : c.imageCheck.verdict === 'warn' ? '⚠️' : '❌'}
+                          {c.imageCheck.summary ? `: ${c.imageCheck.summary}` : ''}
+                          {c.imageCheck.gaveUp
+                            ? ` — sigue mal tras 2 imágenes; ${c.hasVideo ? 'el video se hizo igual' : 'se sigue con el video igual'}: decide tú (🖼️ Rehacer imagen y video).`
+                            : ''}
+                        </div>
+                      )}
                       {c.review?.summary && <div>{c.review.summary}</div>}
                       {c.review?.people && <div className="text-slate-400">Personas: {c.review.people}</div>}
                       {c.review?.objects && <div className="text-slate-400">Objetos: {c.review.objects}</div>}
